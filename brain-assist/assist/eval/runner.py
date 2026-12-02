@@ -317,7 +317,21 @@ def agent_id_of(p: Any, name: str) -> str:
     raise ValueError(f"no agent called {name!r} for {p.user_id!r}")
 
 
-async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
+async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str], **kw: Any) -> Dict[str, Any]:
+    """An eval turn run as an agent leaves no «recently used» trace on it. A context flag for THIS call only: the
+    old version replaced `agents.service.note_use` for the whole process and never put it back, so every later
+    turn in the same process (a test run after an eval one) silently stopped recording agent use."""
+    from ..agents import service as _agents
+    as_agent = case.get("as_agent") or (kw.get("set_defaults") or {}).get("as_agent")
+    tok = _agents.NO_USE_TRACE.set(True) if as_agent else None
+    try:
+        return await _run_case(p, case, client=client, allow=allow, **kw)
+    finally:
+        if tok is not None:
+            _agents.NO_USE_TRACE.reset(tok)
+
+
+async def _run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str],
                    verify_mode: str, prefs: Dict[str, Any],
                    here: Optional[Dict[str, Any]] = None,
                    device_tools: Optional[List[Dict[str, Any]]] = None,
@@ -335,9 +349,6 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
     o.set_device_tools(sess, case.get("device_tools") if case.get("device_tools") is not None else device_tools)
     as_agent = case.get("as_agent") or (set_defaults or {}).get("as_agent")
     agent_id = agent_id_of(p, as_agent) if as_agent else None
-    if as_agent:        # an eval turn leaves no «recently used» trace on the agent
-        from ..agents import service as _agents
-        _agents.note_use = lambda *a, **k: None
     channel = {"eval": True, "eval_allow": list(allow) + list(case.get("allow_tools") or []),
                "verify": verify_mode, "eval_attempts": []}
     if case.get("consult_session") or (set_defaults or {}).get("consult_session"):
@@ -355,6 +366,7 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                            "question": case["question"], "tool_packs": tool_packs_mode(p.user_id)}
     if as_agent:
         out["agent_packs"] = os.environ.get("AGENT_TOOL_PACKS", "off") or "off"
+        out["agent_subpacks"] = os.environ.get("AGENT_TOOL_SUBPACKS", "off") or "off"
     if seed is not None:
         out["seed"] = seed
     # multi-turn cases: earlier questions run as REAL turns of the same
@@ -439,6 +451,7 @@ async def run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[str
                    args_valid=all(not c["errors"] for c in calls) if calls else None,
                    packs=tm.get("packs") or {}, tools_tokens=tm.get("tools_tokens"),
                    tools_offered=tm.get("tools_offered"), use_tool_errors=tm.get("use_tool_errors"),
+                   use_tool_autoloads=tm.get("use_tool_autoloads"),
                    **_step_figures(tm.get("llm") or []))
         # where the time went (SPEC §167): first visible text, the work before the
         # first model call, every tool, every hidden thought

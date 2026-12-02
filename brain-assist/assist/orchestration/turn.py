@@ -402,9 +402,11 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
     if pmode != "off":
         prof = packs_mod.surface(history.channel_of(sess, channel), input_kind=input_kind, car=car)
         if agent_pk:
-            avail = packs_mod.server_only(packs_mod.available([], mcp, prof), packs_mod.agent_packs_min())
+            # SPEC §745.8: the threshold counts a connector's tools; the themed split (flag) happens after it
+            avail = packs_mod.split(packs_mod.server_only(packs_mod.available([], mcp, prof),
+                                                         packs_mod.agent_packs_min()), True)
         else:
-            avail = packs_mod.available(r.server_tools + ticket_names, mcp, prof)
+            avail = packs_mod.split(packs_mod.available(r.server_tools + ticket_names, mcp, prof))
         if avail:
             r.server_tools = packs_mod.core(r.server_tools, avail, pmode)
             packed = {t for ts in avail.values() for t in ts}
@@ -595,7 +597,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
 async def _compose_message(p: Principal, sess: Session, context: Optional[dict], channel: Optional[dict], input_kind: str,
                            image: Optional["vision.TurnImage"], files: List["attachments.Attachment"], held: Any, text: str,
                            model: Optional[str], r: Any, mcp: List[Any], agent: Any, binding: Any, quote: Any,
-                           ctx: ToolContext, brain_block: str, pinned: str, pin_at: str) -> tuple:
+                           ctx: ToolContext, brain_block: str, pinned: str, pin_at: str, pk: Any = None) -> tuple:
     """Phase 12: the user message body (context, agent, history, Brain, files, quote, text)."""
     # Everything that changes on every turn (time, screen text, image)
     # goes in the user message, NEVER in the system prompt: tools + system
@@ -628,8 +630,10 @@ async def _compose_message(p: Principal, sess: Session, context: Optional[dict],
             ctx.conversation["id"])) if x)
     # The connected MCP/OpenAPI tools (SPEC §19) belong in the agent's «tools
     # enabled» line too: without them the model is told not to call them.
+    _themed = pk.avail if pk is not None and pk.agent and any("." in k for k in pk.avail) else None
     agent_block = (agents.turn_block(agent, r.server_tools + r.device_tools + [t.name for t in mcp],
-                                     r.device_tools, continues=bool(sess.history or sess.summary))
+                                     r.device_tools, continues=bool(sess.history or sess.summary),
+                                     packed=_themed)
                    if agent is not None else "")
     if agent is not None and (channel or {}).get("auto_resume"):
         agent_block = "\n".join((agent_block, agents.RESUME_TOOLS_NOTE))
@@ -943,7 +947,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
             shared, files, image, timings, step_log)
         asked, body, user_msg, window, wsrc = await _compose_message(
             p, sess, context, channel, input_kind, image, files, held, text, model, r, plan.mcp, agent,
-            binding, quote, ctx, brain_block, pinned, pin_at)
+            binding, quote, ctx, brain_block, pinned, pin_at, pk)
         messages, pinned, condensed = await _fit_context(
             sess, model, plan.tools, tkw, system, user_msg, body, image, binding, pinned, pin_at, pk,
             window, on_status, on_event, turn_id, timings)

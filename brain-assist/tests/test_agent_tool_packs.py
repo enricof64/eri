@@ -231,3 +231,25 @@ def test_eval_runs_a_case_as_an_agent_with_the_arm_of_the_process(client, fam, s
     assert res["on"][0]["packs"] == {"api-media": "model"}
     with pytest.raises(ValueError):
         runner.agent_id_of(asyncio.run(runner._principal("alice")), "no such agent")
+
+
+def test_an_eval_turn_does_not_leave_agent_use_switched_off_for_the_process():
+    """The eval runner used to replace `agents.service.note_use` for good: later turns of the same process (the
+    gallery's «recent», the temporary-chat control) recorded nothing, only when run after an eval test."""
+    import asyncio
+    from assist.agents import service as agents
+    from assist.eval import runner
+    seen = []
+
+    async def probe(*a, **k):
+        seen.append(agents.NO_USE_TRACE.get())
+        return {}
+    orig = runner._run_case
+    runner._run_case = probe
+    try:
+        asyncio.run(runner.run_case(None, {"as_agent": "x"}, client="chat", allow=[]))
+        asyncio.run(runner.run_case(None, {}, client="chat", allow=[]))
+    finally:
+        runner._run_case = orig
+    assert seen == [True, False] and agents.NO_USE_TRACE.get() is False
+    assert agents.note_use.__name__ == "note_use"

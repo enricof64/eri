@@ -20,6 +20,7 @@ which tools it may use. The agent's instructions go in the user message too.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import os
 import re
 from dataclasses import dataclass, field
@@ -709,11 +710,14 @@ def duplicate(src: Dict[str, Any], p: Any, owner: str, name: Optional[str]) -> D
     return store().create(owner, fields, **space_fields(p))
 
 
+NO_USE_TRACE: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_agent_no_use_trace", default=False)
+
+
 def note_use(user_id: str, aid: str, binding: Any = None) -> None:
     """Remembers that the person used the agent (gallery «Recent»); never
     fails a turn. A temporary chat (SPEC §713) leaves no «recent» trace."""
     from .. import ephemeral
-    if ephemeral.QUIET.get():
+    if ephemeral.QUIET.get() or NO_USE_TRACE.get():
         return
     try:
         conv = None
@@ -919,9 +923,12 @@ RESUME_TOOLS_NOTE = ("[Automatic step after an approval: the tools listed above 
 
 
 def turn_block(agent: AgentTurn, offered: Sequence[str], device: Sequence[str] = (),
-               continues: bool = False) -> str:
+               continues: bool = False, packed: Optional[Dict[str, Sequence[str]]] = None) -> str:
     """Lines of the USER message (never the system prompt: cache).
-    `continues`: the conversation has earlier turns (history or summary)."""
+    `continues`: the conversation has earlier turns (history or summary).
+    `packed` (SPEC §745.8, themed sub-packs on): `{pack: tools}` of the connector tools that leave the declared block;
+    the line names their packs instead of every tool, so the model picks a theme and does not call a tool by a name
+    it read here without its schema."""
     parts = []
     if agent.instructions.strip():
         parts.append(f"[Agent \"{_clip(agent.name, NAME_CHARS)}\": in this conversation you act as "
@@ -934,11 +941,19 @@ def turn_block(agent: AgentTurn, offered: Sequence[str], device: Sequence[str] =
         parts.append(CONSULTED)
     if agent.tools is not None:
         ok = [n for n in offered if n not in ALWAYS and agent.allows(n, device=n in device)]
+        if packed:
+            inpack = {t for ts in packed.values() for t in ts}
+            ok = [n for n in ok if n not in inpack]
         always = [n for n in offered if n in ALWAYS and agent.allows(n)]
         extra = (" (" + ", ".join(always) + (" stays" if len(always) == 1 else " stay")
                  + " available: " + ", ".join(ALWAYS_USE.get(n, n) for n in always) + ".)"
                  ) if always else ""
-        if ok:
+        if packed:
+            parts.append("[Tools enabled for this agent: " + (", ".join(ok) + " and " if ok else "")
+                         + "the tools of the packs " + ", ".join(packed) + " (load_tools, then use_tool). Do not "
+                         "call any other tool: it would be refused. If another one is needed, say so."
+                         + extra + "]")
+        elif ok:
             parts.append("[Tools enabled for this agent: " + ", ".join(ok) + ". Do not call any "
                          "other tool: it would be refused. If another one is needed, say so."
                          + extra + "]")

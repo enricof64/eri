@@ -674,6 +674,8 @@ def _finish_timings(st: TurnState) -> None:
     st.timings["steps"] = st.step
     if st.ctx.packs is not None:
         st.timings["use_tool_errors"] = st.ctx.packs.errors
+        if st.ctx.packs.autoloads:
+            st.timings["use_tool_autoloads"] = st.ctx.packs.autoloads      # SPEC §745.8
     st.timings["total"] = round((time.perf_counter() - st.t0) * 1000)
     _record_paid(st)
 

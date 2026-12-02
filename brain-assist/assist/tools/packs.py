@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
 from .. import livebus
 from . import REGISTRY, ServerTool, ToolContext, register
+from . import subpacks as sub_mod
 
 LOAD = "load_tools"
 USE = "use_tool"
@@ -234,10 +235,14 @@ INDEX_HEAD = {
 }
 #: SPEC §745.6: an agent's instructions often name its connector's tools; the model then called `use_tool` with
 #: guessed arguments (8 refused calls in 54 chef turns). Said once, in the index of an agent turn only.
+AGENT_INDEX_NOTE_SUB = ("A tool named in your instructions is in one of the packs below: load the pack of the theme "
+                        "of the request (several at once if needed) before use_tool. A use_tool call of a tool of "
+                        "a pack not loaded yet loads it and answers with the schema.")
 AGENT_INDEX_NOTE = ("A tool named in your instructions that is in a pack below still needs load_tools first: "
                     "use_tool without the schema fails on the arguments.")
 HEAD = "[Tool packs loaded: "
-_BLOCK = re.compile(r"\[Tool packs loaded: ([a-z0-9_, -]+)\.")
+_ID = r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)?"          # a pack id, or a sub-pack `connector.theme` (SPEC §745.8)
+_BLOCK = re.compile(r"\[Tool packs loaded: (" + _ID + r"(?:, " + _ID + r")*)\.")
 LOAD_MAX_CHARS = 24000
 
 
@@ -401,6 +406,14 @@ def says_no_tool(text: str) -> bool:
     return bool(text and _NOTOOL.search(text))
 
 
+def subs_of(avail: Dict[str, List[str]], raw: str) -> List[str]:
+    """SPEC §745.8: the sub-packs of the connector `raw` names (its pack id, or its slug); [] when it is none."""
+    r = (raw or "").strip().lower().replace(" ", "-")
+    if not r or "." in r:
+        return []
+    return [pid for pid in avail if "." in pid and pid.split(".", 1)[0] in (r, "api-" + r, "mcp-" + r)]
+
+
 def resolve_id(raw: str, avail: Dict[str, List[str]], profile: str = "chat") -> Optional[str]:
     """A pack id the model wrote, resolved: exact; a tool name of a pack; a pack id/tool prefix or substring;
     a word of the pack's triggers («calendar», «email», «tasks», «lights»). None = nothing close."""
@@ -412,6 +425,14 @@ def resolve_id(raw: str, avail: Dict[str, List[str]], profile: str = "chat") -> 
     for pid, ts in avail.items():
         if r in ts:
             return pid
+    for pid, ts in avail.items():
+        if "." in pid and any(sub_mod.short(t).lower().replace("-", "_") == r.replace("-", "_") for t in ts):
+            return pid                      # SPEC §745.8: a tool's short name opens the theme that holds it
+    if subs_of(avail, r):
+        return None                         # SPEC §745.8: a connector with themes: the model must choose one
+    tails = [pid for pid in avail if "." in pid and pid.rsplit(".", 1)[1] == r]
+    if len(tails) == 1:
+        return tails[0]                     # «recipes» for api-chef.recipes
     for pid in avail:
         if len(r) >= 3 and (pid.startswith(r) or r.startswith(pid) or r in pid or pid in r):
             return pid
@@ -510,6 +531,40 @@ def available(names: Iterable[str], servers: Sequence[ServerTool] = (),
     return out
 
 
+def split(avail: Dict[str, List[str]], agent: bool = False) -> Dict[str, List[str]]:
+    """SPEC §745.8: the connector packs of `avail` that have themed groups (`subpacks.json`) become sub-packs
+    `<connector>.<theme>` (a tool no group takes falls in `<connector>.other`), in the data's order, `other` last.
+    Off (`AGENT_TOOL_SUBPACKS` for an agent turn, `TOOL_SUBPACKS` for plain ERI) or no data: `avail` as it is."""
+    if not sub_mod.on(agent) or not avail:
+        return avail
+    out: Dict[str, List[str]] = {}
+    for pid, ts in avail.items():
+        gs = sub_mod.groups(pid) if pid.startswith(tuple(SERVER_PREFIX.values())) else ()
+        by: Dict[str, List[str]] = {g.id: [] for g in gs}
+        by[sub_mod.OTHER] = []
+        for n in ts:
+            by[sub_mod.classify(pid, n)].append(n)
+        if not gs or len(by[sub_mod.OTHER]) == len(ts):
+            out[pid] = ts                   # no data, or none of the data fits: one pack, as in §745
+            continue
+        t0 = tool(ts[0])
+        label = (_server_label(t0) if t0 is not None else "") or pid
+        idx = {g.id: g.index for g in gs}
+        idx[sub_mod.OTHER] = sub_mod.OTHER_INDEX
+        words = {g.id: g.words for g in gs}
+        for gid in list(idx):
+            if not by[gid]:
+                continue
+            sid = f"{pid}.{gid}"
+            names = [sub_mod.short(n) for n in by[gid]]
+            more = ", …" if len(names) > 4 else ""
+            _SERVER_PACKS[sid] = Pack(sid, tuple(by[gid]),
+                                      f"{sid} — «{label}»: {idx[gid]} ({', '.join(names[:4])}{more})",
+                                      words=words.get(gid))
+            out[sid] = by[gid]
+    return out
+
+
 def core(names: Sequence[str], avail: Dict[str, List[str]], mode: str) -> List[str]:
     """The declared built-in block: `names` without the pack tools, with
     `load_tools` (and `use_tool` in dispatch mode) right after the `CANONICAL`
@@ -527,8 +582,9 @@ def index_block(avail: Dict[str, List[str]], mode: str, profile: str = "chat", a
     """The system prompt's pack index: fixed per profile (the packs it can see)."""
     if not avail:
         return ""
+    subs = any("." in pid for pid in avail)
     return "\n".join([INDEX_HEAD.get(mode, INDEX_HEAD["dispatch"])]
-                     + ([AGENT_INDEX_NOTE] if agent else [])
+                     + ([AGENT_INDEX_NOTE_SUB if subs else AGENT_INDEX_NOTE] if agent else [])
                      + [f"- {pack(pid, profile).index}" for pid in avail if pack(pid, profile) is not None])
 
 
@@ -642,6 +698,7 @@ class TurnPacks:
     loaded: Dict[str, str] = field(default_factory=dict)
     session: Any = None
     errors: int = 0                 # use_tool calls refused by the validation
+    autoloads: int = 0              # SPEC §745.8: use_tool calls that loaded their pack themselves
     new_native: List[str] = field(default_factory=list)
     profile: str = "chat"           # SPEC §180.7: `chat` or `pill`
     agent: bool = False             # SPEC §745: the packs of a scoped agent's turn
@@ -649,9 +706,38 @@ class TurnPacks:
     def tools(self) -> set:
         return {t for ts in self.avail.values() for t in ts}
 
+    @property
+    def themed(self) -> bool:
+        """SPEC §745.8: the connectors of this turn are split in themed sub-packs (`connector.theme`)."""
+        return any("." in pid for pid in self.avail)
+
     def pack_of(self, name: str) -> Optional[str]:
         pid = pack_id_of(name, self.profile)
-        return pid if pid in self.avail and name in self.avail[pid] else None
+        if pid in self.avail and name in self.avail[pid]:
+            return pid
+        if pid and any("." in p for p in self.avail):           # SPEC §745.8: a sub-pack of its connector
+            for p, ts in self.avail.items():
+                if p.startswith(f"{pid}.") and name in ts:
+                    return p
+        return None
+
+    def canonical(self, name: str) -> Tuple[Optional[str], str]:
+        """SPEC §745.8: `(full tool name, "")` for a name of an offered pack tool, written in full or by its short
+        name (`simula_micro_entreprise`), case and `-`/`_` insensitive, when one tool answers to it; else
+        `(None, candidates hint)`. Only tools of this turn's packs: the agent's list is already applied."""
+        if self.pack_of(name) is not None:
+            return name, ""
+        key = re.sub(r"[-\s]+", "_", name.strip().lower())
+        hits = [t for t in sorted(self.tools())
+                if re.sub(r"[-\s]+", "_", t.lower()) == key or re.sub(r"[-\s]+", "_", sub_mod.short(t).lower()) == key]
+        if len(hits) == 1:
+            return hits[0], ""
+        if hits:
+            return None, "Which one: " + ", ".join(hits) + "."
+        import difflib
+        near = difflib.get_close_matches(key, [sub_mod.short(t).lower() for t in self.tools()], n=2, cutoff=0.8)
+        full = [t for t in sorted(self.tools()) if sub_mod.short(t).lower() in near]
+        return None, ("Did you mean " + " or ".join(full) + "?") if full else ""
 
     def load(self, pid: str, source: str) -> bool:
         """Marks `pid` loaded; True when it was not before (in this turn)."""
@@ -690,7 +776,10 @@ class TurnPacks:
                             "are required. " + self._listing())
         name = name.strip()
         if self.pack_of(name) is None:
-            return name, {}, f'use_tool: unknown tool "{name}". ' + self._listing()
+            full, hint = self.canonical(name) if self.themed else (None, "")    # SPEC §745.8: the short name is an alias
+            if full is None:
+                return name, {}, f'use_tool: unknown tool "{name}". ' + (hint + " " if hint else "") + self._listing()
+            name = full
         schema = tool(name).parameters
         errs = argcheck.errors(schema, inner)
         if errs:
@@ -736,6 +825,8 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if pk is None:
         return "load_tools: no tool packs in this conversation; use the declared tools."
     ids = list(dict.fromkeys(resolve_id(i, pk.avail, pk.profile) or i for i in _ids(args)))     # SPEC §751
+    themed = [i for i in ids if i not in pk.avail and subs_of(pk.avail, i)]    # SPEC §745.8
+    ids = [i for i in ids if i not in themed]
     new = [i for i in ids if i in pk.avail and pk.load(i, "model")]
     for i in new:
         livebus.pack(ctx, i, True, "model")             # SPEC §221
@@ -747,7 +838,11 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if already:
         parts.append(f"Already loaded: {', '.join(already)}. Call its tools with "
                      + ("use_tool." if pk.mode == "dispatch" else "their names."))
-    if unknown or not ids:
+    for i in themed:
+        parts.append(f"{i} is split into themes: load the one the request needs (several at once is fine).\n"
+                     + "\n".join(f"- {pack(p, pk.profile).index}" for p in subs_of(pk.avail, i)
+                                  if pack(p, pk.profile) is not None))
+    if (unknown or not ids) and not themed:
         parts.append((f"Unknown pack: {', '.join(unknown)}. " if unknown else "No pack named. ")
                      + index_block(pk.avail, pk.mode, pk.profile, pk.agent))
     return "\n".join(parts)

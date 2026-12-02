@@ -117,3 +117,84 @@ Recommendation: do not enable by default for connector-job agents (Media, Fiscal
 
 The dispatch of an agent turn resolves a call to an offered server tool written without its `mcp__<server>__`/`oapi__<server>__` prefix when exactly ONE offered tool ends with `__<name>` (`tooling.short_name`); two matches or none leave the usual refusal. Before, ERI Fiscale Francia looped on `simula_micro_entreprise` until the loop guard stopped it (2026-12-01). It does not touch packs or `use_tool` (their own listing and refusals stay as they are).
 
+
+### 745.8 Themed sub-packs for connector tools (`AGENT_TOOL_SUBPACKS`, `TOOL_SUBPACKS`) (2026-12-02)
+
+§745.6 showed where the cost of packs is: a turn that needs the connector loads the whole connector (Media ~20k tokens,
+Chef's recipe request also drags the shopping list) and, in two turns out of three, first fails a `use_tool` call made
+from a tool name read in the instructions. This splits each big connector into **themed sub-packs** and fixes the
+refusals. Behind its own flags, default off; everything below applies only when a turn has sub-packs.
+
+| Variable | Values | Meaning |
+|---|---|---|
+| `AGENT_TOOL_SUBPACKS` | unset/`off` / `on` | sub-packs on the turns of scoped agents (needs `AGENT_TOOL_PACKS=on`) |
+| `TOOL_SUBPACKS` | unset/`off` / `on` | the same split on plain ERI's connector packs (§180.13) |
+| `TOOL_SUBPACKS_FILE` | path | JSON of the same shape as `assist/tools/subpacks.json`; replaces whole connectors of the built-in data |
+
+**Grouping is data** (`assist/tools/subpacks.json`, read by `assist/tools/subpacks.py`): per connector pack id
+(`api-chef`, `mcp-fisco-fr`…) an ordered list of groups `{id, index, tools[], match[], words[]}`. A tool goes to the
+FIRST group whose `tools` names its short name (what follows `oapi__<slug>__`) or whose `match` regexes find it; any
+tool no group takes falls in `<connector>.other` (never unreachable; a new tool of the server shows up there until the
+data is updated). Data exists for Chef (recipes, cooking, food, menu, shopping, kitchen-tools), Media (requests,
+search-add, downloads, library, music, books), Fiscale FR (norms, doctrine, simulations), Finance (portfolio, banking,
+planning), Health (wearables, exams, medications, profile), Tarot (reference, analysis, sessions, topics, readings),
+Server Ops (health, containers, host-files, network) and Viaggi (packing, sharing, places, account, trips). A
+connector with no entry, or whose tools no group takes, stays one pack (§745). Checked against the live tools of the
+eight connectors on 2026-12-02: 0 tools in `other`.
+
+- Pack ids are `api-chef.recipes`; the index line of the system prompt lists the sub-packs, one line each
+  (`api-chef.recipes — «ERI Chef»: find, read… (cerca_ricette, leggi_ricetta, …)`). The `AGENT_TOOL_PACKS_MIN`
+  threshold counts the connector's tools (a connector below it stays declared) and is applied BEFORE the split.
+- `load_tools` takes one or several sub-packs, a sub-pack by its tail (`recipes`) or by a tool's short name; the bare
+  connector id answers with the list of its themes instead of loading all of them.
+- The declared block and the system prompt stay a function of (agent, user, surface) only; loading never moves them.
+  The «Tools enabled for this agent» line of the user message names the packs instead of every connector tool.
+- **Preload**: each sub-pack has router `words` (`ricett`, `spesa`, `cottur`, `escono`…). A request that names the
+  theme gets that sub-pack as the pinned block at the head of the message (as §180.13), so no `load_tools` step.
+- **`use_tool` no longer refuses bare** (themed turns only): the short tool name is an alias of the full name
+  (case and `-`/`_` insensitive, one match only; a typo gets a «did you mean»); a tool whose pack is not loaded loads
+  it and runs when the arguments validate; with bad arguments it loads the pack and answers with the precise
+  parameters AND the schema text, so the retry is right. Permissions unchanged: the alias resolves to the full name
+  and `ctx.may_call` (agent list, space) is checked on it before anything is loaded or run.
+- Trace/timings: `use_tool_autoloads` next to `use_tool_errors` (a bad-arguments call is still counted as an error,
+  now one that hands the schema back).
+
+Tests: `tests/test_tool_subpacks.py` (data valid and first-match, override file, flag off = §745 text byte for byte,
+index and declared bytes stable across loads, recipe request preloads only recipes, one/several/tail/short-name
+loads, auto-load on direct `use_tool`, alias and permissions, threshold, plain ERI switch).
+
+#### 745.7.1 Measured with the local model (2026-12-02)
+
+Same harness as §745.6 (`agent-packs`, `eri-nothink` with the user's reasoning, read-only, fixtures, 3 repetitions, Chef +
+Media + Fiscale FR, 22 cases = 66 runs per arm), three arms run one after the other in the same session:
+`off`, `on` = §745 packs (`AGENT_TOOL_PACKS=on`), `sub` = `on` + `AGENT_TOOL_SUBPACKS=on` (`--agent-subpacks on`).
+The brain-assist container was redeployed twice by merges while the first attempt ran (a run killed by a restart is
+discarded and repeated whole); the GPU was shared (`gpu_busy` true in all three) and a CI job loaded the CPU during
+`off` and `on` (load 15-19 against 6 for `sub`), so compare the arms in order of magnitude, not to the second.
+
+| Chef + Media + Fiscale FR (off / on / sub) | needing the connector (48 runs) | not needing it (18 runs) |
+|---|---|---|
+| pass rate | 87.5 % / 87.5 % / 87.5 % | 100 % / 100 % / 100 % |
+| «I have no tool» refusals | 0 / 0 / 0 | 0 / 0 / 0 |
+| `load_tools` called first | 0 / 22 / 1 (the router preloaded the theme) | 0 / 0 / 0 |
+| steps per turn | 3.0 / 3.9 / 2.3 | 1.0 / 1.0 / 1.1 |
+| step-1 prompt tokens | 18 353 / 10 228 / 12 581 | 18 451 / 10 366 / 10 138 |
+| uncached prompt tokens | 3 382 / 11 301 / 4 727 | 332 / 460 / 520 |
+| turn time | 38.6 s / 64.5 s / **24.8 s** | 6.2 s / 3.4 s / 4.3 s |
+| `use_tool` calls that failed validation | 0 / 126 / 21 | 0 / 0 / 0 |
+
+The 3 failing cases are the same in the three arms (chef-need6 expects `converti_forno` and the model picks
+`converti_unita`; fr-need2 expects a figure the fixture does not give): not a pack effect.
+Per agent, needing the connector (turn time off / on / sub): Chef 13.7 / 39.7 / 10.7 s, Media 15.0 / 50.1 / 12.1 s,
+Fiscale FR 92 / 109 / 54 s. Prompt tokens per turn (all steps): 51.9k / 58.8k / 30.3k.
+Failed `use_tool` calls: `on` Chef 10, Media 2, Fiscale FR 114 (two runs looped on `cerca_giurisprudenza` with 90 and
+19 calls); `sub` Chef 0, Media 0, Fiscale FR 21, all in ONE run (parallel bad calls in a step, each answered with the
+schema: 2 auto-loads). Refused calls with no schema handed back: 0.
+Owner's Chef criterion: chef-need1 (recipe) loaded exactly `api-chef.recipes` in 3/3 runs (no shopping tool in the
+prompt); chef-need4 (shopping) `api-chef.shopping`, chef-need2 (cooking) `api-chef.cooking`, media-need3
+`api-media.library`; chef-need6 (oven conversion for a recipe) preloads recipes and cooking, as it should.
+
+Recommendation: with sub-packs the cost of §745's packs on the connector turns is gone (24.8 s against 38.6 s with
+the full block and 64.5 s with whole-connector packs), with the declared block 8k tokens smaller and no
+`load_tools` step in the usual case. `AGENT_TOOL_SUBPACKS=on` (with `AGENT_TOOL_PACKS=on`) is the arm to enable if
+packs for agents are enabled at all; plain ERI (`TOOL_SUBPACKS`) is built but not measured here. Not enabled anywhere.

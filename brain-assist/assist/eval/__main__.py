@@ -88,12 +88,15 @@ def set_tool_packs(arm: str) -> None:
     config.reset()
 
 
-def set_agent_tool_packs(arm: str, minimum: int = 0) -> None:
-    """SPEC §745 arm for THIS process only: `AGENT_TOOL_PACKS` and `AGENT_TOOL_PACKS_MIN` for `as_agent` turns."""
+def set_agent_tool_packs(arm: str, minimum: int = 0, subpacks: str = "") -> None:
+    """SPEC §745 arm for THIS process only: `AGENT_TOOL_PACKS` and `AGENT_TOOL_PACKS_MIN` for `as_agent` turns;
+    §745.8: `AGENT_TOOL_SUBPACKS` (the themed split of the connectors)."""
     import os
     from .. import config
     if arm:
         os.environ["AGENT_TOOL_PACKS"] = arm
+    if subpacks:
+        os.environ["AGENT_TOOL_SUBPACKS"] = subpacks
     if minimum:
         os.environ["AGENT_TOOL_PACKS_MIN"] = str(minimum)
     config.reset()
@@ -128,6 +131,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                    help="tool-pack arm for this run (SPEC §180.9; default: the server's TOOL_PACKS)")
     r.add_argument("--agent-tool-packs", choices=("off", "on"), default="",
                    help="SPEC §745 arm for the turns of agents (`as_agent`), this process only")
+    r.add_argument("--agent-subpacks", choices=("off", "on"), default="",
+                   help="SPEC §745.8 arm: themed sub-packs of the connectors (needs --agent-tool-packs on), this process only")
     r.add_argument("--agent-packs-min", type=int, default=0, help="AGENT_TOOL_PACKS_MIN for this process only")
     r.add_argument("--packs-placement", choices=("head", "tail"), default="",
                    help="pinned pack block placement for this run (SPEC §180.15; default: the server's)")
@@ -184,8 +189,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     only: List[str] = a.case
     if a.tool_packs:
         set_tool_packs(a.tool_packs)
-    if a.agent_tool_packs or a.agent_packs_min:
-        set_agent_tool_packs(a.agent_tool_packs, a.agent_packs_min)
+    if a.agent_tool_packs or a.agent_packs_min or a.agent_subpacks:
+        set_agent_tool_packs(a.agent_tool_packs, a.agent_packs_min, a.agent_subpacks)
     if a.packs_placement:
         set_packs_placement(a.packs_placement)
     run_ = runner.run_sync(runner.run(a.set, user=a.user, only=only or None, verify_mode=a.verify,

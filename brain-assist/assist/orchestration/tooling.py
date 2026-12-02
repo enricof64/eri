@@ -9,7 +9,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from .. import agents, idempotency, steps, toollog, undo_log
+from .. import agents, idempotency, livebus, steps, toollog, undo_log
 from .. import spaces as spaces_mod
 from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
@@ -134,6 +134,15 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
     inner, iargs, err = pk.resolve(args)
     if err:
         pk.errors += 1
+        pid = pk.pack_of(inner) if inner else None
+        if (pid is not None and pk.themed and pk.mode == "dispatch" and spaces_mod.tool_allowed(ctx.principal, inner)
+                and (ctx.may_call is None or ctx.may_call(inner))):
+            # SPEC §745.8: the tool exists but the call was made without its schema (guessed arguments, a pack not
+            # loaded yet): load its pack now and hand over the schema with the precise hint, instead of a bare refusal
+            if pk.load(pid, "model"):
+                pk.autoloads += 1
+                livebus.pack(ctx, pid, True, "model")
+            err = f"{err}\n\n{packs_mod.text([pid], pk.avail)}"
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, inner or packs_mod.USE, "use_tool",
                              args, None, 0, False, "use_tool.invalid")
         entry["via"] = packs_mod.USE

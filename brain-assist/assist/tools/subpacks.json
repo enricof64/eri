@@ -1,0 +1,867 @@
+{
+ "_doc": "SPEC §745.8 tool sub-packs: a connector's tools (pack id `api-<slug>` / `mcp-<slug>`) split into themed sub-packs `<connector>.<group>`. A tool goes to the FIRST group whose `tools` (short name) lists it or whose `match` regexes find it in its short name; the rest fall in `<connector>.other`. `words` = router words that preload the sub-pack. Override per connector with the file named by TOOL_SUBPACKS_FILE (same shape).",
+ "connectors": {
+  "api-chef": {
+   "groups": [
+    {
+     "id": "recipes",
+     "index": "find, read, create, edit and import recipes, variants, scaling",
+     "tools": [
+      "cerca_ricette",
+      "leggi_ricetta",
+      "crea_ricetta",
+      "aggiorna_ricetta",
+      "importa_ricetta_url",
+      "anteprima_ricetta_url",
+      "leggi_ricetta_video",
+      "crea_variante",
+      "varianti_ricetta",
+      "suggerisci_ricette",
+      "scala_porzioni"
+     ],
+     "words": [
+      "ricett",
+      "ricettario",
+      "carbonara",
+      "variante",
+      "varianti",
+      "porzion",
+      "come si (?:fa|prepara|cucina)",
+      "preparare",
+      "reel\\b",
+      "tiktok",
+      "recipes?\\b",
+      "importa(?:re)? (?:da|dal|questa)",
+      "video di cucina"
+     ]
+    },
+    {
+     "id": "cooking",
+     "index": "cooking times and temperatures, oven and unit conversions, cooking manual",
+     "tools": [
+      "calcola_cottura",
+      "tabella_cotture",
+      "cerca_manuale",
+      "converti_forno",
+      "converti_unita"
+     ],
+     "words": [
+      "cottur",
+      "cuoc",
+      "cuocio",
+      "cuocere",
+      "cott[oa]\\b",
+      "al sangue",
+      "temperatura al cuore",
+      "forno",
+      "ventilat",
+      "fahrenheit",
+      "converti",
+      "conversion",
+      "quanti (?:grammi|ml|cucchiai|tazze)",
+      "tazz[ae]",
+      "cucchiai",
+      "sottovuoto",
+      "cooking time"
+     ]
+    },
+    {
+     "id": "food",
+     "index": "nutrition facts of a food, allergens, pairings of ingredients",
+     "tools": [
+      "info_alimento",
+      "abbinamenti"
+     ],
+     "words": [
+      "nutrizional",
+      "calorie",
+      "kcal",
+      "allergen",
+      "abbinament",
+      "sta bene con",
+      "valori nutri",
+      "proteine"
+     ]
+    },
+    {
+     "id": "menu",
+     "index": "weekly meal plan: show, add and remove dishes",
+     "tools": [
+      "menu",
+      "pianifica_pasto",
+      "rimuovi_dal_menu"
+     ],
+     "words": [
+      "\\bmenu\\b",
+      "piano pasti",
+      "pianific",
+      "cosa (?:mangiamo|cuciniamo|c'è per)",
+      "pasti della settimana",
+      "meal plan"
+     ]
+    },
+    {
+     "id": "shopping",
+     "index": "shopping list: show, add (also from a recipe), tick off, clear",
+     "tools": [
+      "lista_spesa",
+      "aggiungi_alla_spesa",
+      "aggiungi_ricetta_alla_spesa",
+      "spunta_spesa",
+      "svuota_spesa"
+     ],
+     "words": [
+      "spesa",
+      "comprare",
+      "da comprare",
+      "supermerc",
+      "shopping",
+      "grocery"
+     ]
+    },
+    {
+     "id": "kitchen-tools",
+     "index": "the utensils the person has in the kitchen",
+     "tools": [
+      "strumenti_cucina",
+      "aggiungi_strumento",
+      "rimuovi_strumento"
+     ],
+     "words": [
+      "utensil",
+      "strument[io] (?:di|da|in) cucina",
+      "pentol",
+      "frullator",
+      "planetaria",
+      "friggitrice",
+      "che ho in cucina",
+      "attrezz"
+     ]
+    }
+   ]
+  },
+  "api-media": {
+   "groups": [
+    {
+     "id": "requests",
+     "index": "Jellyseerr requests: find a title to request, request it, list, approve, decline, cancel",
+     "tools": [
+      "cerca_da_richiedere",
+      "richiedi",
+      "elenca_richieste",
+      "annulla_richiesta",
+      "approva_richiesta",
+      "rifiuta_richiesta"
+     ],
+     "words": [
+      "richied",
+      "richiest",
+      "jellyseerr",
+      "vorrei vedere",
+      "posso (?:vedere|guardare)",
+      "approva",
+      "rifiuta"
+     ]
+    },
+    {
+     "id": "search-add",
+     "index": "find a movie or series in Radarr/Sonarr, add it, pick and download a release, Usenet search, Italian audio versions",
+     "tools": [
+      "cerca_film",
+      "cerca_serie",
+      "aggiungi_film",
+      "aggiungi_serie",
+      "monitora_stagioni",
+      "cerca_film_automatico",
+      "cerca_episodi",
+      "release_film",
+      "release_serie",
+      "scarica_release_film",
+      "scarica_release_serie",
+      "cerca_versione_italiana",
+      "scarica_versione_italiana",
+      "cerca_usenet",
+      "scarica_usenet",
+      "indexer_usenet"
+     ],
+     "words": [
+      "\\bfilm\\b",
+      "\\bserie\\b",
+      "radarr",
+      "sonarr",
+      "usenet",
+      "indexer",
+      "release",
+      "scaric",
+      "cerca(?:re|mi)? (?:il|la|un|una)",
+      "in italiano",
+      "audio italiano",
+      "stagion",
+      "episodi",
+      "nzb"
+     ]
+    },
+    {
+     "id": "downloads",
+     "index": "download queues and torrents (SABnzbd, Deluge, Radarr/Sonarr), imports, blocked or suspicious downloads",
+     "tools": [
+      "stato_download",
+      "controlla_sabnzbd",
+      "stato_torrent",
+      "pausa_torrent",
+      "riprendi_torrent",
+      "ricontrolla_torrent",
+      "sposta_in_coda_torrent",
+      "proponi_rimozione_torrent",
+      "conferma_rimozione_torrent",
+      "proponi_rimozione_download",
+      "conferma_rimozione_download",
+      "controlla_sospetti",
+      "rimuovi_sospetto",
+      "conferma_rimozione_sospetto",
+      "diagnostica_blocchi",
+      "diagnostica_blocchi_serie",
+      "importa",
+      "importa_serie",
+      "organizza_film"
+     ],
+     "words": [
+      "download",
+      "scaricamenti",
+      "torrent",
+      "deluge",
+      "sabnzbd",
+      "coda\\b",
+      "bloccat",
+      "sospett",
+      "import",
+      "in corso"
+     ]
+    },
+    {
+     "id": "library",
+     "index": "what is in the library (Jellyfin, Radarr, Sonarr): lists, missing episodes, calendar, new arrivals, collections, audio languages, metadata, quality profiles, deletions, service health",
+     "tools": [
+      "stato_libreria",
+      "stato_serie",
+      "dettaglio_serie",
+      "episodi_mancanti",
+      "calendario_serie",
+      "ultimi_arrivi",
+      "contenuti_jellyfin",
+      "verifica_film",
+      "correggi_poster",
+      "aggiorna_libreria",
+      "collezioni",
+      "crea_collezione",
+      "proponi_cancellazione_collezione",
+      "conferma_cancellazione_collezione",
+      "lingue_audio",
+      "film_senza_italiano",
+      "lingua_metadati",
+      "imposta_metadati_italiano",
+      "proponi_abbinamento",
+      "conferma_abbinamento",
+      "profili_qualita",
+      "proponi_cambio_profilo",
+      "conferma_cambio_profilo",
+      "proponi_cancellazione",
+      "conferma_cancellazione",
+      "salute"
+     ],
+     "words": [
+      "libreria",
+      "jellyfin",
+      "arrivat",
+      "nuov[io] (?:in|arriv)",
+      "mancant",
+      "calendario",
+      "prossimi giorni",
+      "collezion",
+      "poster",
+      "copertina",
+      "metadat",
+      "profilo",
+      "qualit[aà]",
+      "cancell",
+      "elimina",
+      "tracci[ae] ",
+      "lingue? audio",
+      "stato dei servizi",
+      "escono",
+      "in uscita",
+      "usciranno",
+      "prossim[ie] (?:\\d+ )?giorni",
+      "uscir[àa]",
+      "puntate"
+     ]
+    },
+    {
+     "id": "music",
+     "index": "music: search artists, albums and tracks, download albums, playlists, music library rescan",
+     "tools": [
+      "cerca_musica",
+      "cerca_album",
+      "scarica_album",
+      "stato_download_musica",
+      "aggiorna_libreria_musica",
+      "aggiungi_brano",
+      "brani_playlist",
+      "crea_playlist",
+      "elenca_playlist",
+      "togli_brano_playlist",
+      "proponi_eliminazione_playlist",
+      "conferma_eliminazione_playlist",
+      "organizza_music"
+     ],
+     "words": [
+      "music",
+      "album",
+      "brano",
+      "brani",
+      "canzon",
+      "playlist",
+      "artist",
+      "navidrome",
+      "aurral",
+      "\\bcd\\b"
+     ]
+    },
+    {
+     "id": "books",
+     "index": "ebooks, audiobooks and podcasts: search, request, import, queue, reading progress",
+     "tools": [
+      "cerca_libri",
+      "cerca_libro_da_richiedere",
+      "coda_libri",
+      "importa_libro",
+      "richiedi_libri_batch",
+      "richiedi_libro",
+      "stato_richieste_libri",
+      "avanzamento_lettura",
+      "proponi_scarto_libro",
+      "conferma_scarto_libro"
+     ],
+     "words": [
+      "\\blibr[oi]\\b",
+      "ebook",
+      "audiolibr",
+      "podcast",
+      "bookshelf",
+      "calibre",
+      "lettura",
+      "romanz"
+     ]
+    }
+   ]
+  },
+  "mcp-fisco-fr": {
+   "groups": [
+    {
+     "id": "norms",
+     "index": "French codes and articles: search, read, history, table of contents, linked sources, Légifrance status",
+     "tools": [
+      "cerca_norma",
+      "leggi_articolo",
+      "storico_articolo",
+      "sommaire_code",
+      "fonti_collegate",
+      "stato_legifrance"
+     ],
+     "words": [
+      "\\bcgi\\b",
+      "code g[eé]n[eé]ral",
+      "articol",
+      "codice",
+      "norma\\b",
+      "l[eé]gifrance",
+      "\\bcode\\b",
+      "livre des proc"
+     ]
+    },
+    {
+     "id": "doctrine",
+     "index": "BOFiP doctrine, case law (Conseil d'État, Cour de cassation), citation check",
+     "tools": [
+      "cerca_prassi",
+      "leggi_bofip",
+      "cerca_giurisprudenza",
+      "verifica_citazioni"
+     ],
+     "words": [
+      "bofip",
+      "\\bboi\\b",
+      "dottrina",
+      "doctrine",
+      "prassi",
+      "giurisprudenza",
+      "cassation",
+      "conseil d",
+      "sentenza",
+      "citazion"
+     ]
+    },
+    {
+     "id": "simulations",
+     "index": "tax simulations: micro-entreprise, regime comparison, Mon entreprise rules",
+     "tools": [
+      "simula_micro_entreprise",
+      "simula_regime",
+      "regole_mon_entreprise"
+     ],
+     "words": [
+      "simula",
+      "micro-?entreprise",
+      "fatturato",
+      "chiffre d",
+      "confronta",
+      "regime",
+      "quanto (?:pago|devo pagare)",
+      "mon entreprise",
+      "cotisation",
+      "contribut"
+     ]
+    }
+   ]
+  },
+  "api-finance": {
+   "groups": [
+    {
+     "id": "portfolio",
+     "index": "net worth and investments: accounts, positions, allocation, returns, fees, dividends, operations (Wealthfolio)",
+     "tools": [
+      "patrimonio",
+      "storico_patrimonio",
+      "conti",
+      "posizioni",
+      "allocazione",
+      "rendimento",
+      "costi_e_commissioni",
+      "redditi_da_investimenti",
+      "cerca_operazioni",
+      "registra_operazione"
+     ],
+     "words": [
+      "patrimonio",
+      "portafoglio",
+      "investiment",
+      "\\betf\\b",
+      "titol[io]",
+      "azioni",
+      "allocazion",
+      "rendiment",
+      "dividend",
+      "commission",
+      "wealthfolio",
+      "conto titoli",
+      "posizion"
+     ]
+    },
+    {
+     "id": "banking",
+     "index": "bank accounts and spending: transactions, categories, anomalies, merchants, subscriptions, monthly flows",
+     "tools": [
+      "conti_bancari",
+      "cerca_movimenti",
+      "spese_per_categoria",
+      "spese_anomale",
+      "top_esercenti",
+      "abbonamenti_ricorrenti",
+      "flussi_mensili"
+     ],
+     "words": [
+      "spes[ae]",
+      "movimenti",
+      "bancari",
+      "abbonament",
+      "ricorrent",
+      "esercent",
+      "entrate",
+      "uscite",
+      "risparmi",
+      "categori",
+      "carta"
+     ]
+    },
+    {
+     "id": "planning",
+     "index": "what-if and goals: FIRE, PAC/DCA, rebalancing, goals, emergency fund",
+     "tools": [
+      "simula_fire",
+      "simula_pac",
+      "simula_ribilanciamento",
+      "obiettivi",
+      "fondo_emergenza"
+     ],
+     "words": [
+      "simula",
+      "\\bfire\\b",
+      "\\bpac\\b",
+      "ribilanci",
+      "obiettiv",
+      "fondo (?:di )?emergenza",
+      "pensione",
+      "indipendenza finanziaria"
+     ]
+    }
+   ]
+  },
+  "api-health": {
+   "groups": [
+    {
+     "id": "wearables",
+     "index": "wearable data: health status, trends, workouts",
+     "tools": [
+      "stato_salute",
+      "andamento",
+      "allenamenti"
+     ],
+     "words": [
+      "salute",
+      "settiman",
+      "sonno",
+      "hrv",
+      "allenament",
+      "bracciale",
+      "whoop",
+      "battiti",
+      "recupero",
+      "andamento"
+     ]
+    },
+    {
+     "id": "exams",
+     "index": "lab results: history, save, delete, health manual",
+     "tools": [
+      "esami",
+      "registra_esami",
+      "elimina_esami",
+      "cerca_manuale_salute"
+     ],
+     "words": [
+      "esam[ei]",
+      "analisi del sangue",
+      "colesterol",
+      "referto",
+      "fuori norma",
+      "valori",
+      "manuale"
+     ]
+    },
+    {
+     "id": "medications",
+     "index": "medications and supplements: list, update, interactions",
+     "tools": [
+      "farmaci_e_integratori",
+      "aggiorna_farmaci_e_integratori",
+      "interazioni"
+     ],
+     "words": [
+      "farmac",
+      "integrator",
+      "medicin",
+      "interazion",
+      "\\bpillol",
+      "prendo\\b"
+     ]
+    },
+    {
+     "id": "profile",
+     "index": "health profile and symptom triage",
+     "tools": [
+      "scheda_salute",
+      "aggiorna_scheda_salute",
+      "sintomi_triage"
+     ],
+     "words": [
+      "scheda",
+      "sintom",
+      "febbre",
+      "dolore",
+      "mal di",
+      "triage",
+      "allergi",
+      "anno di nascita"
+     ]
+    }
+   ]
+  },
+  "mcp-tarot": {
+   "groups": [
+    {
+     "id": "reference",
+     "index": "how the service works, method, the 78 cards, spreads, users",
+     "match": [
+      "^(?:how_tarot_works|reading_guide|list_users)$",
+      "card",
+      "spread"
+     ],
+     "words": [
+      "\\bcart[ae]\\b",
+      "significato",
+      "arcan",
+      "\\bstes[ae]\\b",
+      "spread",
+      "il matto",
+      "metodolog"
+     ]
+    },
+    {
+     "id": "analysis",
+     "index": "the service's interpretation of a reading: start, progress, wait, text",
+     "match": [
+      "analy",
+      "wait_for",
+      "models"
+     ],
+     "words": [
+      "analisi",
+      "interpretazion",
+      "interpret"
+     ]
+    },
+    {
+     "id": "sessions",
+     "index": "expert sessions: list, read, summarize, link",
+     "match": [
+      "expert_session"
+     ],
+     "words": [
+      "sedut[ae]",
+      "esperto",
+      "expert"
+     ]
+    },
+    {
+     "id": "topics",
+     "index": "topics (long-running threads): create, read, link, chats, timeline, summaries",
+     "match": [
+      "topic"
+     ],
+     "words": [
+      "topic",
+      "percors[oi]",
+      "filo\\b",
+      "fili\\b"
+     ]
+    },
+    {
+     "id": "readings",
+     "index": "readings: record, open, list, correct, notes, daily draw, chats on a reading",
+     "match": [
+      "reading",
+      "note",
+      "daily",
+      "project"
+     ],
+     "words": [
+      "lettur",
+      "estrazion",
+      "carta del giorno",
+      "\\bnote?\\b",
+      "progett",
+      "domanda"
+     ]
+    }
+   ]
+  },
+  "mcp-server-ops": {
+   "groups": [
+    {
+     "id": "health",
+     "index": "server and hardware state: overview, GPU, disks, SMB, syslog, alerts, runbook, Unraid UI checks",
+     "tools": [
+      "server_overview",
+      "gpu_status",
+      "disks_smart",
+      "disk_io_sample",
+      "smb_status",
+      "syslog",
+      "explain_alert",
+      "server_runbook",
+      "unraid_runtime_check"
+     ],
+     "words": [
+      "server\\b",
+      "panoramica",
+      "\\bgpu\\b",
+      "vram",
+      "dischi?\\b",
+      "smart",
+      "\\bsmb\\b",
+      "syslog",
+      "allert?[ae]",
+      "alert\\b",
+      "runbook",
+      "sta il server",
+      "stato del server"
+     ]
+    },
+    {
+     "id": "containers",
+     "index": "Docker containers: overview, diagnose, restart",
+     "tools": [
+      "container_diagnose",
+      "container_restart",
+      "containers_overview"
+     ],
+     "words": [
+      "container",
+      "docker",
+      "riavvia",
+      "restart",
+      "diagnostic"
+     ]
+    },
+    {
+     "id": "host-files",
+     "index": "host files, commands and cron",
+     "tools": [
+      "list_dir",
+      "read_file",
+      "edit_file",
+      "run_command",
+      "run_readonly",
+      "cron_list"
+     ],
+     "words": [
+      "\\bcron\\b",
+      "crontab",
+      "file\\b",
+      "cartella",
+      "comando",
+      "shell",
+      "leggi (?:il )?file",
+      "log\\b"
+     ]
+    },
+    {
+     "id": "network",
+     "index": "reverse proxy and tunnel: Caddy config and reload, Cloudflare tunnel hostnames",
+     "tools": [
+      "caddy_config",
+      "caddy_reload",
+      "tunnel_ingress"
+     ],
+     "words": [
+      "caddy",
+      "reverse proxy",
+      "tunnel",
+      "cloudflare",
+      "dominio",
+      "hostname"
+     ]
+    }
+   ]
+  },
+  "api-trip": {
+   "groups": [
+    {
+     "id": "packing",
+     "index": "packing lists and checklists (also in shared trips)",
+     "match": [
+      "packing",
+      "checklist"
+     ],
+     "words": [
+      "valigia",
+      "packing",
+      "checklist",
+      "cosa portare",
+      "lista(?: delle)? cose"
+     ]
+    },
+    {
+     "id": "sharing",
+     "index": "trip members, invitations, share links, shared trips",
+     "match": [
+      "member",
+      "invit",
+      "share",
+      "shared"
+     ],
+     "words": [
+      "condivid",
+      "invit",
+      "partecipant",
+      "membri",
+      "link di condivisione"
+     ]
+    },
+    {
+     "id": "places",
+     "index": "places, geocoding, routes, nearby search, categories",
+     "match": [
+      "place",
+      "completions",
+      "categor"
+     ],
+     "words": [
+      "\\bluog[oh]i?\\b",
+      "posto\\b",
+      "posti\\b",
+      "ristorant",
+      "vicin",
+      "percors",
+      "itinerario",
+      "categori",
+      "geocod"
+     ]
+    },
+    {
+     "id": "account",
+     "index": "login, settings, backups, API token, TOTP, admin",
+     "match": [
+      "auth",
+      "settings",
+      "backup",
+      "totp",
+      "token",
+      "admin",
+      "magic",
+      "user",
+      "password",
+      "login",
+      "register",
+      "oidc",
+      "checkversion"
+     ],
+     "words": [
+      "impostazion",
+      "backup",
+      "password",
+      "token",
+      "totp",
+      "account"
+     ]
+    },
+    {
+     "id": "trips",
+     "index": "trips, days and items, bookings, calendar and ICS, attachments, expense balance",
+     "match": [
+      "trip",
+      "booking",
+      "calendar",
+      "\\bics\\b",
+      "balance"
+     ],
+     "words": [
+      "viagg",
+      "gita",
+      "prenotazion",
+      "volo\\b",
+      "voli\\b",
+      "hotel",
+      "giorno",
+      "bilancio",
+      "spese del viaggio",
+      "programma",
+      "tappe?\\b",
+      "calendario",
+      "allegat"
+     ]
+    }
+   ]
+  }
+ }
+}
