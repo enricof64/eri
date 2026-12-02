@@ -132,6 +132,19 @@ class WikiApi(
         return resp.readRawBytes()
     }
 
+    /**
+     * Adds a picture to the wiki's `_assets/` (at most 10 MiB; the server judges the bytes, not the name, and answers 415 for anything but
+     * png, jpeg, gif and webp). The answer's [WikiUpload.path] goes into the page as `../_assets/<path>` (see `MdEdit.assetRef`).
+     */
+    suspend fun uploadAsset(space: String, slug: String, bytes: ByteArray, filename: String, mime: String): WikiUpload = decode(call {
+        http.post("$baseUrl$BASE/wikis/${seg(space)}/${seg(slug)}/assets") {
+            auth()
+            parameter("filename", filename)
+            contentType(runCatching { ContentType.parse(mime) }.getOrDefault(ContentType.Application.OctetStream))
+            setBody(bytes)
+        }
+    }, WikiUpload.serializer())
+
     /** The «Wiki · N» of a project page: counts only what the caller may read. */
     suspend fun projectSummary(projectId: String): ProjectWikiSummary =
         get("/projects/${seg(projectId)}/summary", ProjectWikiSummary.serializer())

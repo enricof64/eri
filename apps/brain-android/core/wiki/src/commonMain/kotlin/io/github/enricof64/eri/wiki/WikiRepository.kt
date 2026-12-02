@@ -129,6 +129,13 @@ class WikiRepository(private val identity: WikiIdentity, val cache: WikiCache) {
     suspend fun asset(space: String, slug: String, path: String): ByteArray? =
         WikiAssets.fetch("${identity.profileId}|$space|$slug|$path") { runCatching { identity.api().asset(space, slug, path) }.getOrNull() }
 
+    /** Uploads one picture to [space]/[slug]; the new picture is cached so the page shows it at once. */
+    suspend fun uploadAsset(space: String, slug: String, picked: WikiPicked, filename: String): WikiUpload {
+        val up = identity.api().uploadAsset(space, slug, picked.bytes, filename, picked.mime)
+        WikiAssets.remember("${identity.profileId}|$space|$slug|${up.path}", picked.bytes)
+        return up
+    }
+
     /** The spaces this person may name when creating a wiki (the server's own list). */
     suspend fun status(): WikiStatus = identity.api().status()
 

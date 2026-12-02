@@ -329,7 +329,7 @@ object WikiLogic {
 
     // ── errors ───────────────────────────────────────────────────────────────
     /** The kinds of failure the screens explain; each maps to a catalogue string in the UI layer. */
-    enum class WikiError { Disabled, NotFound, Forbidden, Stale, Conflict, Secret, TooLarge, Exists, Offline, Unauthorized, Other }
+    enum class WikiError { Disabled, NotFound, Forbidden, Stale, Conflict, Secret, TooLarge, Exists, BadAsset, Offline, Unauthorized, Other }
 
     /** A `wiki.*` code (or a transport status) → the kind of failure; unknown codes are [WikiError.Other] (show the server's message). */
     fun errorKind(code: String, status: Int = 0): WikiError = when (code) {
@@ -341,6 +341,7 @@ object WikiLogic {
         "wiki.secret" -> WikiError.Secret
         "wiki.too_large" -> WikiError.TooLarge
         "wiki.exists" -> WikiError.Exists
+        "wiki.bad_asset" -> WikiError.BadAsset
         "network" -> WikiError.Offline
         else -> when {
             status == 0 && code == "no_profile" -> WikiError.Offline

@@ -8,6 +8,7 @@ folders such as `.obsidian` or `.git`). Formats only; no code from other project
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -29,6 +30,44 @@ ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".webp": "image/webp", ".pdf": "application/pdf"}          # no svg: it can carry script
 _SKIP_TOP = {"__MACOSX"}
 _SIYUAN_BOX = re.compile(r"^\d{14}-[a-z0-9]{7}$")
+
+
+MAX_UPLOAD = 10 * 1024 * 1024
+_SNIFF = ((b"\x89PNG\r\n\x1a\n", ".png", "image/png"), (b"\xff\xd8\xff", ".jpg", "image/jpeg"),
+          (b"GIF87a", ".gif", "image/gif"), (b"GIF89a", ".gif", "image/gif"))
+
+
+def sniff_image(data: bytes) -> Optional[Tuple[str, str]]:
+    """(extension, media type) from the first bytes, never from the name: png, jpeg, gif, webp. No SVG (it can carry script)."""
+    for magic, ext, ct in _SNIFF:
+        if data.startswith(magic):
+            return ext, ct
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp", "image/webp"
+    return None
+
+
+def upload_asset(svc: WikiService, act, space: str, slug: str, data: bytes, filename: str = "") -> Dict[str, Any]:
+    """A picture for a page: kept in the wiki's `_assets/uploads/<year-month>/<name>-<hash>.<ext>`. The type comes from the bytes
+    (the allow-list of the asset route), the size is capped, the name is reduced to a safe stem, and the same bytes always land on the
+    same path (a second paste of one screenshot adds nothing). Needs write access to the wiki."""
+    w = svc._wiki(act, space, slug, write=True)
+    if not data:
+        raise WikiError(422, "wiki.bad_asset", "the file is empty")
+    if len(data) > MAX_UPLOAD:
+        raise WikiError(413, "wiki.too_large", "a picture is at most 10 MiB")
+    kind = sniff_image(data)
+    if not kind:
+        raise WikiError(415, "wiki.bad_asset", "only png, jpeg, gif and webp pictures can be added")
+    ext, ct = kind
+    stem = fm.slugify(os.path.splitext(os.path.basename(str(filename or "")))[0], "image")[:40].strip("-") or "image"
+    digest = hashlib.sha1(data).hexdigest()[:10]
+    rel = f"uploads/{time.strftime('%Y-%m', time.gmtime(svc.clock()))}/{stem}-{digest}{ext}"
+    try:
+        svc.vault.write_bytes(f"{wiki_dir(w['space'], w['slug'])}/_assets/{clean_rel(rel)}", data)
+    except VaultError as e:
+        raise WikiError(e.status, e.code, e.message)
+    return {"path": rel, "type": ct, "size": len(data), "name": f"{stem}{ext}"}
 
 
 def asset_type(name: str) -> Optional[str]:
@@ -287,6 +326,16 @@ def add_routes(router, guarded, B: str, svc: Callable[[], WikiService], any_acto
         if fetch is None or not s.siyuan_allowed(act):
             raise WikiError(404, "wiki.not_found", "SiYuan is not connected for you")
         return import_siyuan_notebook(s, act, space, slug, str(d.get("box") or ""), fetch, dry_run=dry_run)
+
+    @router.post(B + "/wikis/{space}/{slug}/assets", status_code=201)
+    @guarded
+    async def upload(space: str, slug: str, request: Request, filename: str = Query("", max_length=200),
+                     act=Depends(any_actor)):
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_UPLOAD + 1024:
+            raise WikiError(413, "wiki.too_large", "a picture is at most 10 MiB")
+        data = await request.body()
+        return upload_asset(svc(), act, space, slug, data, filename)
 
     @router.get(B + "/wikis/{space}/{slug}/assets/{path:path}")
     @guarded

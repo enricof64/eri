@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -114,5 +115,59 @@ class WikiImagesTest {
         assertNull(c.image(page, "../../../x/ok.png"))
         assertEquals(1, count[0])
         assertEquals(1, fake.seen.size)
+    }
+
+    private fun uploadServer(status: HttpStatusCode = HttpStatusCode.Created) = FakeWiki { req ->
+        val p = req.url.encodedPath
+        when {
+            req.method.value == "POST" && p.endsWith("/assets") && status == HttpStatusCode.Created ->
+                respond("""{"path":"uploads/2026-12/shot-0123456789.png","type":"image/png","size":4,"name":"shot.png"}""", status, JSON_HEADERS)
+            req.method.value == "POST" && p.endsWith("/assets") ->
+                respond("""{"error":{"code":"wiki.bad_asset","message":"only png"}}""", status, JSON_HEADERS)
+            else -> FakeWiki.run { happy(req) }
+        }
+    }
+
+    @Test fun uploadSendsTheBytesWithTheTypeAndTheNameAsAParameter() = runTest {
+        val fake = uploadServer()
+        val up = fake.api("sbmcp_alice").uploadAsset("personal:alice", "server", png, "My shot.png", "image/png")
+        assertEquals("uploads/2026-12/shot-0123456789.png", up.path)
+        val req = fake.seen.single()
+        assertEquals("POST", req.method.value)
+        assertEquals("Bearer sbmcp_alice", req.headers[HttpHeaders.Authorization])
+        assertEquals("My shot.png", req.url.parameters["filename"])
+        assertEquals("image/png", req.body.contentType?.toString())
+        assertTrue(req.url.encodedPath.endsWith("/wikis/personal%3Aalice/server/assets") || req.url.encodedPath.endsWith("/wikis/personal:alice/server/assets"), req.url.encodedPath)
+    }
+
+    @Test fun addImageGivesTheControllerTheAddressForThePageAndCachesThePicture() = runTest {
+        val fake = uploadServer()
+        val c = WikiController(repo(fake, "p-up"), backgroundScope, searchDelayMs = 10)
+        c.start(); c.state.first { it.wikis.isNotEmpty() && !it.loading }
+        c.openPage(PAGE_ID); c.state.first { it.page != null && !it.loading }
+        val done = kotlinx.coroutines.CompletableDeferred<String?>()
+        c.addImage(WikiPicked(png, "image/png", "shot.png")) { done.complete(it) }
+        val got = done.await()
+        assertEquals("_assets/uploads/2026-12/shot-0123456789.png", got)        // the page sits at the wiki's top: no ../
+        // the picture is already in the cache: showing it costs no request
+        val before = fake.seen.size
+        assertNotNull(repo(fake, "p-up").asset("personal:alice", "server", "uploads/2026-12/shot-0123456789.png"))
+        assertEquals(before, fake.seen.size)
+    }
+
+    @Test fun aRefusedPictureShowsTheErrorAndWritesNothing() = runTest {
+        val fake = uploadServer(HttpStatusCode.UnsupportedMediaType)
+        val c = WikiController(repo(fake, "p-up2"), backgroundScope, searchDelayMs = 10)
+        c.start(); c.state.first { it.wikis.isNotEmpty() && !it.loading }
+        c.openPage(PAGE_ID); c.state.first { it.page != null && !it.loading }
+        val done = kotlinx.coroutines.CompletableDeferred<String?>()
+        c.addImage(WikiPicked(png, "image/png", "x.png")) { done.complete(it) }
+        assertNull(done.await())
+        assertEquals(WikiLogic.WikiError.BadAsset, c.state.value.error?.kind)
+        // nothing is open: nothing to upload to
+        val idle = WikiController(repo(fake, "p-up3"), backgroundScope)
+        var none: String? = "unset"
+        idle.addImage(WikiPicked(png, "image/png")) { none = it }
+        assertNull(none)
     }
 }

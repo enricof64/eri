@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.wiki.WikiAssistant
 import io.github.enricof64.eri.wiki.WikiHost
+import io.github.enricof64.eri.wiki.WikiMedia
+import io.github.enricof64.eri.wiki.WikiPicked
 import io.github.enricof64.eri.wiki.WikiIdentity
 import io.github.enricof64.eri.wiki.WikiNavigation
 import io.github.enricof64.eri.wiki.WikiStorage
@@ -22,12 +24,20 @@ class NotesWiki(
     val assistant: WikiAssistant = object : WikiAssistant {},
 )
 
-internal fun NotesWiki.asHost(notes: NotesHost?, onClose: () -> Unit): WikiHost {
+internal fun NotesWiki.asHost(notes: NotesHost?, tools: NoteTools?, onClose: () -> Unit): WikiHost {
     val src = this
     return object : WikiHost {
         override val identity: WikiIdentity = src.identity
         override val storage: WikiStorage = src.storage
         override val assistant: WikiAssistant = src.assistant
+        // the same photo picker the notes use (Android's, iOS's), so the wiki editor adds no second one
+        override val media: WikiMedia = object : WikiMedia {
+            override val canPickImage: Boolean get() = tools?.canPickImage == true
+            override fun pickImage(onResult: (WikiPicked?) -> Unit) {
+                val t = tools
+                if (t == null) onResult(null) else t.pickImage { p -> onResult(p?.let { WikiPicked(it.bytes, it.mime) }) }
+            }
+        }
         override val navigation: WikiNavigation = object : WikiNavigation {
             override fun close() = onClose()
             @Composable

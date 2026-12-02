@@ -13,6 +13,9 @@ interface WikiHost {
     val navigation: WikiNavigation
     val assistant: WikiAssistant
     val storage: WikiStorage
+
+    /** Camera/gallery for a page's pictures; a host that has none says so and the editor hides the button. */
+    val media: WikiMedia get() = NoWikiMedia
 }
 
 /** Identity and scope: who is asking, which client talks for them, and which project (if any) the section is narrowed to. */
@@ -53,6 +56,20 @@ interface WikiAssistant {
 interface WikiStorage {
     val cache: KeyValueStorage
 }
+
+/** A picture chosen on the phone, already scaled by the host (a 48 MP photo is never sent whole). */
+class WikiPicked(val bytes: ByteArray, val mime: String, val name: String = "")
+
+/** The media port: the system photo picker (gallery, and the camera where the picker offers it). Implemented by the app that hosts the wiki. */
+interface WikiMedia {
+    /** True when [pickImage] does something. */
+    val canPickImage: Boolean get() = false
+
+    /** Opens the picker; [onResult] gets the picture, or null when the person cancelled or it cannot be read. */
+    fun pickImage(onResult: (WikiPicked?) -> Unit) { onResult(null) }
+}
+
+internal object NoWikiMedia : WikiMedia
 
 /** A host that offers nothing optional: back closes, no assistant. */
 class MinimalWikiHost(

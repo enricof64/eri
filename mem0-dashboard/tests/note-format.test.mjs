@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Note editor: the pure formatting transforms (js/tabs/note-format.js, SPEC §216).
+// Note editor: the pure formatting transforms (js/md-format.js, SPEC §216).
 // Notation: «|» is a caret, «‹…›» a selection.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as F from '../js/tabs/note-format.js';
+import * as F from '../js/md-format.js';
 import * as NM from '../js/tabs/note-model.js';
 import { renderMarkdown } from '../js/chat/markdown.js';
 

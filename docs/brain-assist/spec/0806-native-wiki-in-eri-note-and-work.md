@@ -336,3 +336,19 @@ Decisions: the editing model stays Markdown (806.7); highlighting stays the in-h
   `assetPath`), fetched through `WikiApi.asset` with the bearer token (at most 3 at a time, a 24 MiB in-memory LRU), shown by the shared
   `BitmapImage` of `:core:designsystem` (tap = zoom, retry when missing). `ChatMarkdown` never hands a web address to the host's image loader.
 - **Parity**: `WikiLogic.groupWikis` gains the `Reference` group like the web; `assetPath` is driven by one table in `wiki-asset-url.test.mjs` and `WikiLogicTest`.
+
+### 806.15 Closing the wiki, part 2: editor and pictures (2026-12-02)
+
+- **One set of text transforms.** The wiki editor no longer carries its own copy of bold, lists, quotes, links, indent and Enter/Backspace continuation:
+  `js/md-format.js` (the Note editor's transforms, moved out of `tabs/`, mirrors `NoteDoc.kt`) is the only implementation, and `js/wiki/md-edit.js`
+  is a thin adapter plus what only a wiki page has (heading cycle, code block with language, `[[wikilinks]]`, pictures, the `/` menu).
+  On the phones the editor transforms are `MdEdit` in `:core:model` (text and selection); the Notes app edits by blocks (`NoteDoc`), a different model,
+  so nothing is shared there except the **photo picker** (`NoteTools`, handed to the wiki as `WikiMedia`) and the image cache/zoom (`ImageBitmapCache`, `BitmapImage`).
+- **`/` menu** (web): at a line start or after a space, never in a URL or a code block; headings, lists, to-do, quote, code, table, picture, page link, callout,
+  divider, date. Toolbar, shortcuts and the autosave are unchanged.
+- **Upload**: `POST /v1/wiki/wikis/{space}/{slug}/assets?filename=` (raw bytes, write access; through brain-assist up to 11 MiB on this route only, 4 MiB elsewhere).
+  png, jpeg, gif or webp judged by the first bytes (never by the name, no SVG), at most 10 MiB, stored at
+  `_assets/uploads/<year-month>/<safe-name>-<sha1[:10]>.<ext>`; the same bytes land on the same path. Answer `{path, type, size, name}`; errors `wiki.bad_asset`
+  (415/422) and `wiki.too_large` (413). The editor asks for the alt text, then writes `![alt](../_assets/uploads/…)` with one `../` per folder of the page (`assetRef`,
+  the exact inverse of the reader's `assetPath`; one case table in web and Kotlin tests).
+- **Where**: toolbar button and `/picture` (file chooser: gallery and camera on a phone), paste of a clipboard image, drag and drop (web); toolbar button on Android and iOS.

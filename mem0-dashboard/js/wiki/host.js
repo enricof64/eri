@@ -76,5 +76,6 @@ export const api = {
   search: (o) => wassist(`/v1/wiki/search${q(o)}`).then(r => r.data.hits),
   exportZip: (space, slug) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/export`, { blob: true }).then(r => r.data),
   importZip: (space, slug, file, dry) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/import${q({ dry_run: dry ? 1 : '' })}`, { body: file }).then(r => r.data),
+  uploadAsset: (space, slug, file, filename) => wassist(`/v1/wiki/wikis/${encodeURIComponent(space)}/${slug}/assets${q({ filename })}`, { body: file }).then(r => r.data),
   projectSummary: (pid) => wassist(`/v1/wiki/projects/${pid}/summary`).then(r => r.data),
 };

@@ -213,4 +213,36 @@ object MdEdit {
         val m = HEADING.find(text.substring(ls, le)) ?: return 1
         return if (m.groupValues[1].length >= 3) m.groupValues[1].length else m.groupValues[1].length + 1
     }
+
+    // ── pictures (mirror of `assetRef`, `insertImage`, `altFromName` in js/wiki/md-edit.js) ──────────────
+
+    /** The page-relative address of an uploaded picture: `../` for every folder the page sits in, then `_assets/<path>`, each segment encoded. */
+    fun assetRef(pagePath: String, assetPath: String): String {
+        val depth = pagePath.split('/').filter { it.isNotEmpty() }.size - 1
+        val enc = assetPath.split('/').joinToString("/") { percent(it) }
+        return "../".repeat(maxOf(0, depth)) + "_assets/" + enc
+    }
+
+    private fun percent(seg: String): String {
+        val ok = { c: Char -> c.isLetterOrDigit() && c.code < 128 || c in "-_.!~*'()" }
+        val sb = StringBuilder()
+        for (b in seg.encodeToByteArray()) {
+            val ch = (b.toInt() and 0xFF).toChar()
+            if (b >= 0 && ok(ch)) sb.append(ch) else sb.append('%').append((b.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0'))
+        }
+        return sb.toString()
+    }
+
+    /** `![alt](ref)` on a line of its own at the selection; brackets and line breaks leave the alt. The caret lands after it. */
+    fun insertImage(text: String, a: Int, b: Int, alt: String, ref: String): MdEditResult {
+        val (s, e) = clamp(text, a, b)
+        val md = "![" + alt.replace(Regex("[\\[\\]\\n\\r]+"), " ").replace(Regex("\\s+"), " ").trim() + "](" + ref + ")"
+        val lead = if (s > 0 && text[s - 1] != '\n') "\n\n" else ""
+        val tail = if (e < text.length && text[e] != '\n') "\n\n" else "\n"
+        return MdEditResult(text.substring(0, s) + lead + md + tail + text.substring(e), s + lead.length + md.length + tail.length)
+    }
+
+    /** A readable alt text from a file name: `IMG_2041-final.png` becomes `IMG 2041 final`. */
+    fun altFromName(name: String): String =
+        name.replace(Regex("\\.[A-Za-z0-9]{2,5}$"), "").replace(Regex("[_\\-.]+"), " ").replace(Regex("\\s+"), " ").trim().take(120)
 }

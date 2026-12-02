@@ -170,3 +170,7 @@ data class WikiTemplate(val name: String, val builtin: Boolean = false)
 
 @Serializable
 internal data class TemplatesBody(val templates: List<WikiTemplate> = emptyList())
+
+/** `POST /wikis/{space}/{slug}/assets`: where an uploaded picture was stored (under the wiki's `_assets/`). */
+@Serializable
+data class WikiUpload(val path: String, val type: String = "", val size: Long = 0, val name: String = "")

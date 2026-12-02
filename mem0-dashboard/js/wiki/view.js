@@ -29,18 +29,19 @@ const TOOLS = [
   { fmt: 'quote', icon: 'format_quote', label: 'nwiki.fmt_quote' },
   { fmt: 'link', icon: 'link', label: 'nwiki.fmt_link' },
   { fmt: 'wikilink', icon: 'add_link', label: 'nwiki.fmt_wikilink' },
+  { act: 'image', icon: 'image', label: 'nwiki.fmt_image' },
 ];
 const FORMATS = {
-  bold: (x, s, e) => E.wrapSelection(x, s, e, '**'),
-  italic: (x, s, e) => E.wrapSelection(x, s, e, '*'),
-  code: (x, s, e) => E.wrapSelection(x, s, e, '\x60'),
+  bold: (x, s, e) => E.bold(x, s, e),
+  italic: (x, s, e) => E.italic(x, s, e),
+  code: (x, s, e) => E.inlineCode(x, s, e),
   codeblock: (x, s, e) => E.toggleCodeBlock(x, s, e),
   heading: (x, s, e) => E.toggleHeading(x, s, e),
-  bullet: (x, s, e) => E.toggleLinePrefix(x, s, e, '- '),
-  numbered: (x, s, e) => E.toggleNumbered(x, s, e),
-  check: (x, s, e) => E.toggleLinePrefix(x, s, e, '- [ ] '),
-  quote: (x, s, e) => E.toggleLinePrefix(x, s, e, '> '),
-  link: (x, s, e) => E.insertLink(x, s, e),
+  bullet: (x, s, e) => E.bullet(x, s, e),
+  numbered: (x, s, e) => E.numbered(x, s, e),
+  check: (x, s, e) => E.checklist(x, s, e),
+  quote: (x, s, e) => E.quote(x, s, e),
+  link: (x, s, e) => E.link(x, s, e),
   wikilink: (x, s, e) => E.insertWikilink(x, s, e),
 };
 const RECENT_KEY = 'eri.wiki.recent';
@@ -186,6 +187,11 @@ export function mountWiki(el, opts = {}) {
   home: ['nwiki.kind_home', 'nwiki.kind_home_hint'], product: ['nwiki.kind_product', 'nwiki.kind_product_hint'],
   reference: ['nwiki.kind_reference', 'nwiki.kind_reference_hint'],
 };
+const SLASH_KEYS = {
+  h1: 'nwiki.slash_h1', h2: 'nwiki.slash_h2', h3: 'nwiki.slash_h3', bullet: 'nwiki.slash_bullet', numbered: 'nwiki.slash_numbered',
+  task: 'nwiki.slash_task', quote: 'nwiki.slash_quote', code: 'nwiki.slash_code', table: 'nwiki.slash_table', image: 'nwiki.slash_image',
+  link: 'nwiki.slash_link', callout: 'nwiki.slash_callout', rule: 'nwiki.slash_rule', date: 'nwiki.slash_date',
+};
 const TPL_KEYS = { note: 'nwiki.tpl_note', runbook: 'nwiki.tpl_runbook', meeting: 'nwiki.tpl_meeting', decision: 'nwiki.tpl_decision', daily: 'nwiki.tpl_daily' };
 const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'work-project': 'work' };
 
@@ -327,7 +333,7 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
   }
 
   function editorHtml(p) {
-    const toolsHtml = TOOLS.map(x => '<button type="button" class="btn" data-fmt="' + x.fmt + '" aria-label="' + escHtml(t(x.label)) + '" title="' + escHtml(t(x.label)) + '">' + icon(x.icon, { size: 16 }) + '</button>').join('');
+    const toolsHtml = TOOLS.map(x => '<button type="button" class="btn" ' + (x.fmt ? 'data-fmt="' + x.fmt + '"' : 'data-act="' + x.act + '"') + ' aria-label="' + escHtml(t(x.label)) + '" title="' + escHtml(t(x.label)) + '">' + icon(x.icon, { size: 16 }) + '</button>').join('');
     const previewHtml = bodyHtml(S.draft);
     const itemsHtml = suggestItems();
     return `<div class="nw-editor">
@@ -351,7 +357,8 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
   }
 
   function suggestItems() {
-    return S.suggest.map((s, i) => '<li><button type="button" role="option" aria-selected="' + (i === S.suggestAt) + '" data-act="pick-link" data-title="' + escHtml(s.title) + '">' + escHtml(s.title) + (s.via ? ' <span class="nw-crumbs">(' + escHtml(s.via) + ')</span>' : '') + '</button></li>').join('');
+    return S.suggest.map((s, i) => '<li><button type="button" role="option" aria-selected="' + (i === S.suggestAt) + '" data-act="pick-suggest" data-i="' + i + '">'
+      + (s.icon ? icon(s.icon, { size: 16 }) + ' ' : '') + escHtml(s.title) + (s.via ? ' <span class="nw-crumbs">(' + escHtml(s.via) + ')</span>' : '') + '</button></li>').join('');
   }
 
   function historyHtml(p) {
@@ -419,6 +426,9 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
     if (ta) {
       ta.addEventListener('input', () => { S.draft = ta.value; S.draftFor = S.page ? S.page.id : ''; suggestFor(ta); renderPreview(); });
       ta.addEventListener('keydown', (ev) => onEditorKey(ev, ta));
+      ta.addEventListener('paste', onPaste);
+      ta.addEventListener('drop', onDrop);
+      ta.addEventListener('dragover', (ev) => { if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')) ev.preventDefault(); });
     }
     if (S.focusTitle) {
       S.focusTitle = false;
@@ -579,7 +589,7 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
         const box = root.querySelector('#nw-suggest'); if (box) box.innerHTML = suggestItems();
         return;
       }
-      if (key === 'Enter' || key === 'Tab') { ev.preventDefault(); insertLink(S.suggest[S.suggestAt].title); return; }
+      if (key === 'Enter' || key === 'Tab') { ev.preventDefault(); pickSuggest(S.suggest[S.suggestAt]); return; }
       if (key === 'Escape') { ev.preventDefault(); S.suggest = []; const box = root.querySelector('#nw-suggest'); if (box) box.hidden = true; return; }
     }
     const s = ta.selectionStart, e = ta.selectionEnd;
@@ -595,20 +605,97 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
       const onList = LIST_LINE.test(v.slice(lineStart, nl < 0 ? v.length : nl));
       if (v.slice(s, e).includes('\n') || onList) {
         ev.preventDefault();
-        applyEdit(ta, (ev.shiftKey ? E.outdentLines : E.indentLines)(v, s, e));
+        applyEdit(ta, (ev.shiftKey ? E.outdent : E.indent)(v, s, e));
       }
       return;
     }
-    if (key === 'Enter' && !mod && !ev.shiftKey && !ev.altKey && !ev.isComposing && s === e) {
-      const r = E.continueList(ta.value, s);
+    if (ev.isComposing || mod || ev.altKey || ev.shiftKey) return;
+    if (key === 'Enter') {
+      const r = E.enter(ta.value, s, e);
+      if (r) { ev.preventDefault(); applyEdit(ta, r); }
+    } else if (key === 'Backspace' && s === e) {
+      const r = E.backspace(ta.value, s, e);
       if (r) { ev.preventDefault(); applyEdit(ta, r); }
     }
+  }
+
+  // ── pictures: toolbar, `/image`, paste, drop ──────────────────────────────────
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  const MAX_UPLOAD = 10 * 1024 * 1024;
+
+  /** The system file chooser; on a phone it offers the camera and the gallery. Resolves a File or null. */
+  function chooseImage() {
+    return new Promise((resolve) => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = IMAGE_TYPES.join(','); inp.hidden = true;
+      inp.addEventListener('change', () => { resolve(inp.files && inp.files[0] ? inp.files[0] : null); inp.remove(); });
+      inp.addEventListener('cancel', () => { resolve(null); inp.remove(); });
+      document.body.appendChild(inp);
+      inp.click();
+    });
+  }
+
+  /** Upload one picture to the page's wiki and write `![alt](../_assets/…)` where the caret was. Alt text is asked, never skipped silently. */
+  async function addImage(file, at) {
+    const ta = root.querySelector('#nw-text');
+    if (!ta || !S.page || !S.cur) return;
+    if (!IMAGE_TYPES.includes(file.type)) { toast(t('nwiki.img_type')); return; }
+    if (file.size > MAX_UPLOAD) { toast(t('nwiki.img_too_big')); return; }
+    const pos = at || { s: ta.selectionStart, e: ta.selectionEnd };
+    const alt = await D.askText({ title: t('nwiki.img_alt_title'), label: t('nwiki.img_alt_label'), value: E.altFromName(file.name), ok: t('nwiki.img_insert'), cancel: t('common.cancel'), maxLength: 120 });
+    if (alt === null) return;
+    toast(t('nwiki.img_uploading'));
+    try {
+      const up = await api.uploadAsset(S.cur.space, S.cur.slug, file, file.name || 'image');
+      const live = root.querySelector('#nw-text');
+      if (!live) return;
+      applyEdit(live, E.insertImage(live.value, Math.min(pos.s, live.value.length), Math.min(pos.e, live.value.length), alt, E.assetRef(S.page.path, up.path)));
+      toast(t('nwiki.img_added'));
+    } catch (e) { fail(e); }
+  }
+
+  function onPaste(ev) {
+    const files = [...((ev.clipboardData && ev.clipboardData.files) || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;                      // text and links paste as they are
+    ev.preventDefault();
+    addImage(files[0]);
+  }
+  function onDrop(ev) {
+    const files = [...((ev.dataTransfer && ev.dataTransfer.files) || [])].filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    ev.preventDefault();
+    const ta = ev.target;
+    addImage(files[0], { s: ta.selectionStart, e: ta.selectionStart });
+  }
+
+  // ── the `/` menu and the `[[` list share one listbox ────────────────────────────
+  async function pickSuggest(it) {
+    if (!it) return;
+    if (!it.slash) { insertLink(it.title); return; }
+    const ta = root.querySelector('#nw-text');
+    if (!ta) return;
+    const ctx = S.slashCtx;
+    S.suggest = []; S.slashCtx = null;
+    if (it.slash === 'image') {
+      applyEdit(ta, { text: ta.value.slice(0, ctx.from) + ta.value.slice(ta.selectionStart), selStart: ctx.from, selEnd: ctx.from });
+      const f = await chooseImage();
+      if (f) await addImage(f);
+      return;
+    }
+    const ins = E.slashInsert(it.slash, { date: new Date().toISOString().slice(0, 10) });
+    applyEdit(ta, E.applySlash(ta.value, ctx, ta.selectionStart, ins));
   }
 
   function suggestFor(ta) {
     const before = ta.value.slice(0, ta.selectionStart);
     const m = /\[\[([^\[\]\n|#]*)$/.exec(before);
+    S.slashCtx = null;
     S.suggest = m ? M.suggestLinks(S.pageIndex, m[1]) : [];
+    if (!m) {
+      const sl = E.slashAt(ta.value, ta.selectionStart);
+      const found = sl ? E.slashMatches(sl.query) : [];
+      if (sl && found.length) { S.slashCtx = sl; S.suggest = found.map(x => ({ slash: x.id, icon: x.icon, title: t(SLASH_KEYS[x.id]) })); }
+    }
     S.suggestAt = 0;
     const box = root.querySelector('#nw-suggest');
     if (!box) return;
@@ -737,7 +824,8 @@ const KIND_ICON = { server: 'terminal', home: 'home', reference: 'menu_book', 'w
       else if (act === 'crumbs-more') { S.crumbsOpen = true; draw(); }
       else if (act === 'cancel') { S.mode = 'read'; S.banner = ''; S.draftFor = ''; draw(); }
       else if (act === 'save') await save();
-      else if (act === 'pick-link') insertLink(el2.dataset.title);
+      else if (act === 'pick-suggest') pickSuggest(S.suggest[Number(el2.dataset.i)]);
+      else if (act === 'image') { const ta = root.querySelector('#nw-text'); const at = ta ? { s: ta.selectionStart, e: ta.selectionEnd } : null; const f = await chooseImage(); if (f) await addImage(f, at); }
       else if (act === 'delete') {
         const title = S.page.title;
         if (!await D.askConfirm({ title: t('nwiki.confirm_delete', { title }), message: t('nwiki.confirm_delete_note'), ok: t('nwiki.delete'), cancel: t('common.cancel'), danger: true })) return;

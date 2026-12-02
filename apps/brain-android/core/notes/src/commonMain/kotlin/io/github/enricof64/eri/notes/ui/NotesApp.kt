@@ -185,7 +185,7 @@ fun NotesApp(env: NotesEnv) {
                 val vm = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class)
                 TrashScreen(vm, env.clock(), onBack = { screen = null })
             }
-            screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, null) { screen = null }
+            screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, null, env.tools) { screen = null }
             else -> NotesListScreen(env, onOpen = { openId = it }, onChange = onChange, onScreen = { screen = it })
         }
         notice?.let { ConflictNoticeBar(it, Modifier.align(Alignment.BottomCenter)) { notice = null } }
@@ -262,7 +262,7 @@ private fun PanesHome(
                         val trash = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class, host, "trash")
                         TrashScreen(trash, env.clock(), onBack = { setScreen(null) })
                     }
-                    screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, host) { setScreen(null) }
+                    screen == "wiki" && env.wiki != null -> NotesWikiScreen(env.wiki, host, env.tools) { setScreen(null) }
                     else -> panes.Layout(
                         openId = openId,
                         list = { m, selected ->
@@ -296,15 +296,15 @@ private fun PanesHome(
 @Composable
 private fun rememberWikiOn(wiki: NotesWiki?): Boolean {
     if (wiki == null) return false
-    val host = remember(wiki) { wiki.asHost(null) {} }
+    val host = remember(wiki) { wiki.asHost(null, null) {} }
     val on by produceState(initialValue = host.wikiEnabledCached(), wiki) { value = runCatching { host.wikiEnabled() }.getOrDefault(value) }
     return on
 }
 
 /** The wiki section inside ERI Note: «close» (and back) return to the notes. */
 @Composable
-private fun NotesWikiScreen(wiki: NotesWiki, host: NotesHost?, onClose: () -> Unit) {
-    val wikiHost = remember(wiki, host) { wiki.asHost(host) { NotesWikiLink.pageId = null; onClose() } }
+private fun NotesWikiScreen(wiki: NotesWiki, host: NotesHost?, tools: NoteTools?, onClose: () -> Unit) {
+    val wikiHost = remember(wiki, host, tools) { wiki.asHost(host, tools) { NotesWikiLink.pageId = null; onClose() } }
     WikiSection(wikiHost, startPageId = NotesWikiLink.pageId)
 }
 

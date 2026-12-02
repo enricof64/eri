@@ -496,6 +496,28 @@ class WikiController(
         return repo.asset(page.space, page.wiki, rest)
     }
 
+    /**
+     * Uploads a picture for the page being edited and hands back the address to write into the text (`../_assets/uploads/…`), or null
+     * after showing the error. The server decides (type, size, rights); the page's own path decides how many `../` the address needs.
+     */
+    fun addImage(picked: WikiPicked, onDone: (String?) -> Unit) {
+        val st = _state.value
+        val page = st.page?.page
+        if (page == null) { onDone(null); return }
+        scope.launch {
+            val ref = try {
+                val up = repo.uploadAsset(page.space, page.wiki, picked, picked.name.ifBlank { "image" })
+                io.github.enricof64.eri.shared.text.MdEdit.assetRef(page.path, up.path)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.update { it.copy(error = fail(e)) }
+                null
+            }
+            onDone(ref)
+        }
+    }
+
     fun noticeShown() = _state.update { it.copy(savedNotice = false) }
     fun dismissError() = _state.update { it.copy(error = null) }
 }

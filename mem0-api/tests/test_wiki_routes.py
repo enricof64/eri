@@ -147,3 +147,47 @@ def test_duplicate_page_refuses_a_stranger_and_a_missing_page(env):
     page = setup(c)
     assert c.post(f"/v1/wiki/page/{page['id']}/duplicate", json={}, headers=H("bob")).status_code == 404
     assert c.post("/v1/wiki/page/01ARZ3NDEKTSV4RRFFQ69G5FAV/duplicate", json={}).status_code == 404
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 16
+
+
+def test_upload_stores_a_picture_by_content_and_serves_it_back(env):
+    c = env
+    setup(c)
+    r = c.post(f"/v1/wiki/wikis/{PERSONAL}/notes/assets?filename=My%20Screen%20Shot.PNG", content=PNG)
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d["type"] == "image/png" and d["size"] == len(PNG) and d["name"] == "my-screen-shot.png"
+    assert d["path"].startswith("uploads/") and d["path"].endswith(".png") and "/my-screen-shot-" in d["path"]
+    got = c.get(f"/v1/wiki/wikis/{PERSONAL}/notes/assets/{d['path']}")
+    assert got.status_code == 200 and got.content == PNG and got.headers["content-type"] == "image/png"
+    # the same bytes land on the same path: a second paste adds nothing
+    assert c.post(f"/v1/wiki/wikis/{PERSONAL}/notes/assets?filename=other.png", content=PNG).json()["path"].split("/")[-1][-14:] == d["path"][-14:]
+    assert c.post(f"/v1/wiki/wikis/{PERSONAL}/notes/assets?filename=x.jpg", content=JPG).json()["type"] == "image/jpeg"
+    assert c.post(f"/v1/wiki/wikis/{PERSONAL}/notes/assets", content=WEBP).json()["path"].endswith(".webp")
+
+
+def test_upload_judges_the_bytes_not_the_name_and_caps_the_size(env):
+    c = env
+    setup(c)
+    u = f"/v1/wiki/wikis/{PERSONAL}/notes/assets"
+    r = c.post(u + "?filename=evil.png", content=b"<svg onload=alert(1)></svg>")
+    assert r.status_code == 415 and r.json()["error"]["code"] == "wiki.bad_asset"
+    assert c.post(u + "?filename=a.svg", content=b"<svg xmlns='http://www.w3.org/2000/svg'/>").status_code == 415
+    assert c.post(u, content=b"").status_code == 422
+    big = c.post(u, content=PNG + b"\x00" * (10 * 1024 * 1024))
+    assert big.status_code == 413 and big.json()["error"]["code"] == "wiki.too_large"
+    # a name cannot steer the path
+    p = c.post(u + "?filename=../../etc/passwd.png", content=PNG).json()["path"]
+    assert p.startswith("uploads/") and ".." not in p and p.count("/") == 2
+
+
+def test_upload_needs_write_access_to_that_wiki(env):
+    c = env
+    setup(c)
+    u = f"/v1/wiki/wikis/{PERSONAL}/notes/assets"
+    assert c.post(u, content=PNG, headers=H("bob")).status_code == 404            # a stranger sees nothing
+    assert c.post(f"/v1/wiki/wikis/{PERSONAL}/missing/assets", content=PNG).status_code == 404

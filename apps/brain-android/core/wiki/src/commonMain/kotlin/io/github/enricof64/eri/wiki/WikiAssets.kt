@@ -27,6 +27,8 @@ internal object WikiAssets {
         return got
     }
 
+    suspend fun remember(key: String, value: ByteArray) = lock.withLock { put(key, value) }
+
     private fun put(key: String, value: ByteArray) {
         if (value.size > MAX_BYTES / 2) return                         // a single huge file is shown but not kept
         cache.remove(key)?.let { bytes -= it.size }

@@ -110,4 +110,9 @@
     <string name="wiki_image_close">Close the picture</string>
     <string name="wiki_image_missing">Picture not available</string>
     <string name="wiki_image_retry">Try again</string>
+    <string name="wiki_tb_image">Picture</string>
+    <string name="wiki_image_alt_title">Add the picture</string>
+    <string name="wiki_image_alt_label">Describe it for people who cannot see it</string>
+    <string name="wiki_image_insert">Insert</string>
+    <string name="wiki_err_bad_asset">Only png, jpeg, gif and webp pictures up to 10 MB can be added.</string>
 </resources>

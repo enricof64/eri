@@ -45,3 +45,16 @@ def test_forwards_as_the_caller_and_passes_etag_and_412(client, fake, monkeypatc
 def test_unauthenticated_is_refused(client, fake, monkeypatch):
     monkeypatch.setenv("WIKI_ENABLED", "1")
     assert client.get("/v1/wiki/wikis").status_code in (401, 403)
+
+
+def test_a_picture_upload_may_be_larger_than_a_page_but_not_than_eleven_mib(client, fake, monkeypatch):
+    monkeypatch.setenv("WIKI_ENABLED", "1")
+    fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
+    fake.routes["POST mem0/v1/internal/wiki/wikis/personal:alice/notes/assets"] = lambda req: httpx.Response(201, json={"path": "uploads/x.png"})
+    ok = client.post("/v1/wiki/wikis/personal:alice/notes/assets", headers=A, content=b"\x89PNG" + b"0" * (6 * 1024 * 1024))
+    assert ok.status_code == 201
+    big = client.post("/v1/wiki/wikis/personal:alice/notes/assets", headers=A, content=b"0" * (12 * 1024 * 1024))
+    assert big.status_code == 413
+    # any other write is still capped at 4 MiB
+    other = client.post("/v1/wiki/pages", headers=A, content=b"0" * (5 * 1024 * 1024))
+    assert other.status_code == 413

@@ -93,4 +93,19 @@ class EditHistoryTest {
         h.record(r("a\nz"), true)
         assertEquals(false, h.canRedo)
     }
+
+    // the cases of `wiki-md-edit.test.mjs` (assetRef, insertImage, altFromName): the phones and the web write the same address
+    @Test fun assetRefIsOneDotDotPerFolderWithEachSegmentEncoded() {
+        assertEquals("_assets/uploads/2026-12/a.png", MdEdit.assetRef("page.md", "uploads/2026-12/a.png"))
+        assertEquals("../_assets/uploads/2026-12/a%20b.png", MdEdit.assetRef("guide/page.md", "uploads/2026-12/a b.png"))
+        assertEquals("../../_assets/uploads/x/%C3%A9.png", MdEdit.assetRef("a/b/_index.md", "uploads/x/\u00e9.png"))
+        assertEquals("IMG 2041 final", MdEdit.altFromName("IMG_2041-final.PNG"))
+        assertEquals("", MdEdit.altFromName(""))
+    }
+
+    @Test fun insertImageGivesThePictureALineOfItsOwn() {
+        assertEquals(MdEditResult("![Disk front](_assets/a.png)\n", 29), MdEdit.insertImage("", 0, 0, "Disk [front]", "_assets/a.png"))
+        assertEquals("before \n\n![x](_assets/a.png)\n\nafter", MdEdit.insertImage("before after", 7, 7, "x", "_assets/a.png").text)
+        assertEquals("a\n![](_assets/a.png)\n\nb", MdEdit.insertImage("a\nb", 2, 2, "", "_assets/a.png").text)
+    }
 }

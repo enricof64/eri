@@ -27,7 +27,8 @@ from .errors import ApiError
 router = APIRouter(prefix="/v1/wiki")
 TIMEOUT_S = 60.0
 MAX_BODY = 4 * 1024 * 1024
-MAX_IMPORT = 33 * 1024 * 1024           # imports (zip, PDF) are the only large bodies (SPEC §806.10)
+MAX_IMPORT = 33 * 1024 * 1024           # imports (zip, PDF) are large bodies (SPEC §806.10)
+MAX_UPLOAD = 11 * 1024 * 1024           # one picture for a page (`POST …/assets`, at most 10 MiB; SPEC §806.15)
 _PASS_IN = ("if-match", "if-none-match", "content-type")
 _PASS_OUT = ("etag", "content-type", "content-disposition")
 
@@ -42,7 +43,9 @@ async def forward(rest: str, request: Request, p: Principal = Depends(require_pr
         return JSONResponse({"error": {"code": "wiki.disabled", "message": "the wiki is not enabled on this server"}},
                             status_code=404)
     body = await request.body()
-    if len(body) > (MAX_IMPORT if rest.rsplit('/', 1)[-1].startswith('import') else MAX_BODY):
+    last = rest.rsplit('/', 1)[-1]
+    cap = MAX_IMPORT if last.startswith('import') else MAX_UPLOAD if (request.method == 'POST' and last == 'assets') else MAX_BODY
+    if len(body) > cap:
         raise ApiError(413, "wiki.too_large", "request too large")
     params: Dict[str, Any] = {k: v for k, v in request.query_params.multi_items() if k not in ("as_user", "via")}
     params["as_user"] = p.user_id                      # the caller, never a parameter of the client

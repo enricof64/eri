@@ -13,6 +13,7 @@ Contract of a page write (SPEC §806.6): `PUT /v1/wiki/page/{id}` needs `If-Matc
 from __future__ import annotations
 
 import functools
+import inspect
 import os
 from typing import Any, Callable, Dict, Mapping, Optional
 
@@ -42,6 +43,17 @@ def make_router(*, get_service: Callable[[], WikiService], any_actor, enabled: C
     B = "/v1/internal/wiki" if internal else "/v1/wiki"
 
     def guarded(fn):
+        if inspect.iscoroutinefunction(fn):                       # the body-reading routes (import, upload) are async
+            @functools.wraps(fn)
+            async def awrap(*a, **kw):
+                try:
+                    if not enabled():
+                        raise WikiError(404, "wiki.disabled", "the wiki is not enabled on this server")
+                    return await fn(*a, **kw)
+                except WikiError as e:
+                    return _err(e)
+            return awrap
+
         @functools.wraps(fn)
         def wrap(*a, **kw):
             try:

@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
@@ -120,6 +121,7 @@ import io.github.enricof64.eri.wiki.WikiController
 import io.github.enricof64.eri.wiki.WikiEdit
 import io.github.enricof64.eri.wiki.WikiFailure
 import io.github.enricof64.eri.wiki.WikiHost
+import io.github.enricof64.eri.wiki.WikiPicked
 import io.github.enricof64.eri.wiki.WikiInfo
 import io.github.enricof64.eri.wiki.WikiLogic
 import io.github.enricof64.eri.wiki.WikiPage
@@ -175,7 +177,7 @@ fun WikiSection(host: WikiHost, modifier: Modifier = Modifier, startPageId: Stri
                 WikiState.Route.Wiki -> WikiScreen(s, controller)
                 WikiState.Route.Search -> SearchScreen(s, controller)
                 WikiState.Route.Page -> PageScreen(host, s, controller)
-                WikiState.Route.Edit -> s.edit?.let { EditorScreen(s, it, controller) }
+                WikiState.Route.Edit -> s.edit?.let { EditorScreen(host, s, it, controller) }
             }
         }
     }
@@ -313,6 +315,7 @@ private fun ErrorBanner(f: WikiFailure, onClose: () -> Unit) {
         WikiLogic.WikiError.Secret -> stringResource(Res.string.wiki_err_secret)
         WikiLogic.WikiError.TooLarge -> stringResource(Res.string.wiki_err_too_large)
         WikiLogic.WikiError.Exists -> stringResource(Res.string.wiki_err_exists)
+        WikiLogic.WikiError.BadAsset -> stringResource(Res.string.wiki_err_bad_asset)
         WikiLogic.WikiError.Offline -> stringResource(Res.string.wiki_err_offline)
         WikiLogic.WikiError.Unauthorized -> stringResource(Res.string.wiki_err_unauthorized)
         WikiLogic.WikiError.Other -> stringResource(Res.string.wiki_err_other, f.message)
@@ -635,7 +638,7 @@ private fun TextFieldValue.asResult() = MdEditResult(text, selection.min, select
 private fun MdEditResult.asValue() = TextFieldValue(text, TextRange(start, end))
 
 @Composable
-private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) {
+private fun EditorScreen(host: WikiHost, s: WikiState, e: WikiEdit, controller: WikiController) {
     val c = BrainTheme.colors
     var body by remember(e.id ?: "new") { mutableStateOf(TextFieldValue(e.body)) }
     // the fields own their text and caret while typing (a state echoed one frame late would move the caret on iOS)
@@ -679,6 +682,36 @@ private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) 
         }
     }
     fun edit(f: (String, Int, Int) -> MdEditResult) = apply(f(body.text, body.selection.min, body.selection.max))
+
+    // a picture from the gallery or the camera: asked for its description, uploaded, then written as ![alt](../_assets/…) where the caret was
+    var picked by remember { mutableStateOf<WikiPicked?>(null) }
+    var imageAlt by remember { mutableStateOf("") }
+    var uploading by remember { mutableStateOf(false) }
+    val canAddImage = host.media.canPickImage && s.page != null && !uploading
+
+    picked?.let { p ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { picked = null },
+            title = { Text(stringResource(Res.string.wiki_image_alt_title)) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    imageAlt, { imageAlt = it.take(120) }, singleLine = true,
+                    label = { Text(stringResource(Res.string.wiki_image_alt_label)) },
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    val from = body.selection.min; val to = body.selection.max; val alt = imageAlt
+                    picked = null; uploading = true
+                    controller.addImage(p) { ref ->
+                        uploading = false
+                        if (ref != null) apply(MdEdit.insertImage(body.text, from, to, alt, ref))
+                    }
+                }) { Text(stringResource(Res.string.wiki_image_insert)) }
+            },
+            dismissButton = { TextButton({ picked = null }) { Text(stringResource(Res.string.wiki_cancel)) } },
+        )
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val sideBySide = maxWidth >= 720.dp
@@ -749,6 +782,9 @@ private fun EditorScreen(s: WikiState, e: WikiEdit, controller: WikiController) 
                 ToolbarButton(Icons.Rounded.FormatQuote, Res.string.wiki_tb_quote) { edit { t, a, b -> MdEdit.togglePrefix(t, a, b, MdEdit.LinePrefix.Quote) } }
                 ToolbarButton(Icons.Rounded.AddLink, Res.string.wiki_tb_link) { edit { t, a, b -> MdEdit.link(t, a, b) } }
                 ToolbarButton(Icons.Rounded.Link, Res.string.wiki_tb_wikilink) { edit { t, a, b -> MdEdit.wikilink(t, a, b) } }
+                if (host.media.canPickImage) ToolbarButton(Icons.Rounded.Image, Res.string.wiki_tb_image, enabled = canAddImage) {
+                    host.media.pickImage { p -> if (p != null) { picked = p; imageAlt = MdEdit.altFromName(p.name) } }
+                }
                 ToolbarButton(Icons.AutoMirrored.Rounded.FormatIndentIncrease, Res.string.wiki_tb_indent) { edit { t, a, b -> MdEdit.indent(t, a, b) } }
                 ToolbarButton(Icons.AutoMirrored.Rounded.FormatIndentDecrease, Res.string.wiki_tb_outdent) { edit { t, a, b -> MdEdit.indent(t, a, b, outdent = true) } }
                 if (!sideBySide) ToolbarButton(Icons.Rounded.Visibility, Res.string.wiki_preview, active = preview) { preview = !preview }

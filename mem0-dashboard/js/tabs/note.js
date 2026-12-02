@@ -27,7 +27,7 @@ import { renderMarkdown } from '../chat/markdown.js';
 import { errMessage } from '../api.js';
 import { escHtml, toast, spinner, icon } from '../ui.js';
 import * as NM from './note-model.js';
-import * as NF from './note-format.js';
+import * as NF from '../md-format.js';
 import { t, d } from '../i18n.js';
 
 const OPT = { space: false };
