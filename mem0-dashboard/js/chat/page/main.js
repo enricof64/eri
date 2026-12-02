@@ -300,7 +300,7 @@ function pickerCtx(screen) {
   const caps = reasonCaps();
   const cur = pickOption(opts, S.modelChoice);
   return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(), moreOpen: S.moreModels, lang, t, escHtml, icon,
-    price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed };
+    price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed, spaceScoped: S.modelsSpaceScoped };
 }
 
 function secondPickerHtml() {

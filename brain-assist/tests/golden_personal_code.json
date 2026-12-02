@@ -409,6 +409,7 @@
      "vision": false
     }
    ],
+   "space_scoped": false,
    "use": "code"
   },
   "status": 200

@@ -67,6 +67,8 @@ data class ModelChoiceState(
     val auto: ModelThinking? = null,
     /** The default chat model, named (null = older server: show «Automatico»). */
     val defaultModel: CodeModelInfo? = null,
+    /** The list is a work space's: its own keys only (SPEC §73.2); the picker says so. */
+    val spaceScoped: Boolean = false,
 ) {
     val selectedModel: CodeModelInfo? get() = models.firstOrNull { it.id == selected }
     /** «Sul telefono» is picked: turns are answered on the phone, online or not. */

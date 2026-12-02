@@ -101,3 +101,11 @@ provider unless a person picks one of their (or their space's) models explicitly
   key is the space's; the paid confirmation adds the privacy note; the menu ends with a hint on
   where keys are added (the web page). Keys are not entered on the phone.
 
+
+- **Why a project shows only local models (2026-12-02)**: a chat inside a work-space project is a work-space request
+  (`X-Brain-Space`), so `GET /v1/models/registry` lists the space's own keys' models and never a member's personal
+  key, even the owner's (`may_use`: `scope == person`, §73.2/§200). This is the rule, not a filter bug. The response
+  carries `space_scoped: true` and the picker (Android/iOS shared KMP and web) adds one note: «In questo progetto di
+  lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.» A space owner who wants cloud
+  models there adds a key to the space (web, Settings → Modelli, scope selector). A per-project override («use my key
+  here») is deliberately not implemented: it needs a decision on whose budget pays and on who can see the data sent.

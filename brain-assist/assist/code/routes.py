@@ -85,6 +85,8 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
         from .model_choice import code_rows
         rows = code_rows(rows, person, reg)
     result = {"use": use, "results": rows, "defaults": reg.defaults}
+    # §73.2: a work space lists only its own keys' models (never a member's personal key): the apps say so in the picker
+    result["space_scoped"] = getattr(p, "space", None) is not None
     if use == "chat":
         result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
         result["default_model"] = model_registry.default_row(reg)    # §25.4.1

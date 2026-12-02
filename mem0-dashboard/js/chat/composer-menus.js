@@ -102,7 +102,7 @@ function headHtml({ title, back, t, escHtml, icon }) {
  * The model picker. `screen`: `model` (the list) or `effort` (the levels) or `second` (the models a second opinion can
  * ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
  */
-export function modelPickerHtml({ screen = 'model', options, current, caps, effort, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '' }) {
+export function modelPickerHtml({ screen = 'model', options, current, caps, effort, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false }) {
   if (screen === 'effort') return effortHtml({ caps, effort, t, escHtml, icon });
   if (screen === 'second') {
     const apis = (options || []).filter(o => !o.auto && o.paid && o.available);
@@ -132,6 +132,7 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
       + (moreOpen ? `<div role="listbox">${moreHtml}</div>` : '') + '</div>';
   }
   if (g.main.length || g.more.length) h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.api_note'))}</p>`;
+  if (spaceScoped) h += `<p class="mpick-note">${escHtml(t('tab.chat.pick.space_note'))}</p>`;
   return h + '</div></div>';
 }
 

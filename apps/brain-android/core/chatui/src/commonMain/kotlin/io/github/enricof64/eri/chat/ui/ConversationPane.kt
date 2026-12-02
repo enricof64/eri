@@ -619,6 +619,7 @@ fun ConversationPane(
                     onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy && s.conversation?.readOnly != true && s.messages.isNotEmpty() },
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
+                    spaceScoped = model.modelChoice.spaceScoped,
                     chatTotal = model.modelChoice.total?.let { t -> stringResource(Res.string.model_chat_total, moneyText(t.amount, t.currency)) },
                     onVoiceChat = actions.voice.onStart.takeIf { model.voiceChatOffered },
                     contextRing = extras?.contextRing ?: ringContext?.let { ctx ->

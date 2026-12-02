@@ -159,6 +159,9 @@ def test_a_work_space_has_its_own_keys(client, code_env, people, work):  # noqa:
     # in Personal: only one's own; the space's key does not follow the person home
     assert set(_chat_ids(client, WEB)) == {m_mine}
     assert set(_chat_ids(client, BOB)) == set()
+    # the registry says which list it is, so the pickers can explain a missing personal cloud model (§73.2)
+    assert client.get("/v1/models/registry?use=chat", headers=erin_ws).json()["space_scoped"] is True
+    assert client.get("/v1/models/registry?use=chat", headers=WEB).json()["space_scoped"] is False
     # a member uses the space's models but does not manage its keys
     lst = client.get("/v1/models/paid", headers=bob_ws).json()
     assert lst["can_manage"] is False and lst["space"] == {"id": WS, "name": "Lavoro"}

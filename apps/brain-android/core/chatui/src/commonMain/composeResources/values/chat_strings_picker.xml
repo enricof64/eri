@@ -22,4 +22,5 @@
     <string name="deep_search_remove">Remove Deep Search</string>
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
     <string name="pill_thinking">Thinking: %1$s</string>
+    <string name="picker_space_note">In this work project, cloud models use only the work space\'s own API keys, not your personal ones.</string>
 </resources>

@@ -661,6 +661,8 @@ data class CodeModelList(
     val auto: ModelThinking? = null,
     /** The default chat model, named (null = older server: show «Automatico»). */
     @SerialName("default_model") val defaultModel: CodeModelInfo? = null,
+    /** The list is a work space's (SPEC §73.2): only the space's own keys' models, never a member's personal key. */
+    @SerialName("space_scoped") val spaceScoped: Boolean = false,
 )
 
 @Serializable

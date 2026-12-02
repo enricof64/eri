@@ -123,6 +123,8 @@ fun ModelPickerSheet(
     empty: PickerEmpty = PickerEmpty.Auto,
     /** ERI Code lists the models it cannot use dimmed; a row then says why (the registry's `reason`) in place of its description. */
     explainUnavailable: Boolean = false,
+    /** A work space's list (own keys only, SPEC §73.2): the picker says why none of the person's cloud models is there. */
+    spaceScoped: Boolean = false,
 ) {
     val c = BrainTheme.colors
     var screen by remember { mutableStateOf(start) }
@@ -147,7 +149,7 @@ fun ModelPickerSheet(
             Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
                 when (screen) {
                     PickerScreen.MODEL -> ModelScreen(
-                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more },
+                        models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more }, spaceScoped,
                         reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended,
                         onEffort = { screen = PickerScreen.EFFORT },
                         onPick = { id -> onSelectModel(id); onDismiss() },
@@ -223,7 +225,7 @@ private fun PickRow(name: String, loc: ModelLocation?, description: String, pric
 @Composable
 private fun ModelScreen(
     models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, empty: PickerEmpty, explainUnavailable: Boolean, lang: String,
-    moreOpen: Boolean, onToggleMore: () -> Unit, effortOptions: List<String>?, effort: String?, recommended: String?,
+    moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, effortOptions: List<String>?, effort: String?, recommended: String?,
     onEffort: () -> Unit, onPick: (String?) -> Unit,
 ) {
     val c = BrainTheme.colors
@@ -293,6 +295,7 @@ private fun ModelScreen(
         }
     }
     if (groups.main.isNotEmpty() || groups.more.isNotEmpty()) Note(stringResource(Res.string.picker_api_note))
+    if (spaceScoped) Note(stringResource(Res.string.picker_space_note))
 }
 
 @Composable

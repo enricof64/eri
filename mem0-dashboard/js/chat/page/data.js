@@ -64,8 +64,10 @@ export async function loadImageOffer() {
 
 export async function loadModels() {
   try {
-    S.models = chatModelOptions(await assist('/v1/models/registry?use=chat'));
-  } catch { S.models = chatModelOptions([]); }
+    const reg = await assist('/v1/models/registry?use=chat');
+    S.models = chatModelOptions(reg);
+    S.modelsSpaceScoped = !!(reg && reg.space_scoped);      // SPEC §73.2: a work space lists only its own keys
+  } catch { S.models = chatModelOptions([]); S.modelsSpaceScoped = false; }
   const o = pickOption(S.models, S.modelChoice);
   if (!o || o.key !== S.modelChoice) S.modelChoice = '';
   if (alive()) renderComposer();

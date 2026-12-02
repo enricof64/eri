@@ -5121,6 +5121,7 @@
   "tab.chat.pick.more": "More models",
   "tab.chat.pick.more_count": "{count} API models",
   "tab.chat.pick.api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.",
+  "tab.chat.pick.space_note": "In this work project, cloud models use only the work space's own API keys, not your personal ones.",
   "tab.chat.pick.effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.",
   "tab.chat.shared.menu": "Share…",
   "tab.chat.shared.chip": "Shared with {names}",

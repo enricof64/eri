@@ -6132,6 +6132,7 @@
         "more": "Altri modelli",
         "more_count": "{count} modelli API",
         "api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.",
+        "space_note": "In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.",
         "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più."
       },
       "shared": {

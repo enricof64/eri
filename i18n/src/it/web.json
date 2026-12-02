@@ -5206,6 +5206,7 @@
   "tab.chat.pick.more": "Altri modelli",
   "tab.chat.pick.more_count": "{count} modelli API",
   "tab.chat.pick.api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.",
+  "tab.chat.pick.space_note": "In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.",
   "tab.chat.pick.effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.",
   "tab.chat.shared.menu": "Condividi…",
   "tab.chat.shared.chip": "Condivisa con {names}",

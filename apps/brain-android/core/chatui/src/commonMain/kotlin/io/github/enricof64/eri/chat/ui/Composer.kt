@@ -153,6 +153,8 @@ fun Composer(
     localModel: String? = null,
     /** The default chat model (null = older server: show «Automatico»). */
     defaultModel: CodeModelInfo? = null,
+    /** The model list is a work space's (own keys only, SPEC §73.2): the picker says why no personal cloud model is there. */
+    spaceScoped: Boolean = false,
     /** «Questa chat ≈ 0,05 $»: what the conversation cost on paid models; null = nothing to show. */
     chatTotal: String? = null,
     /** Starts the in-chat voice mode (the empty composer's button); null = not offered now. */
@@ -398,7 +400,7 @@ fun Composer(
     }
     picker?.let { start ->
         ModelPickerSheet(
-            start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel,
+            start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel, spaceScoped = spaceScoped,
             reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
             reasoningLocked = reasoningLocked, secondSelected = secondModel,
             onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,

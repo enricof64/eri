@@ -84,6 +84,12 @@ test('modelPickerHtml: title, Effort row with the recommended mark, groups, a ch
   assert.ok(!/pick\.recommended/.test(open.split('data-act="effort-open"')[1].split('</button>')[0]));
 });
 
+test('modelPickerHtml: a work space list says why no personal cloud model is there (SPEC §73.2)', () => {
+  const base = { screen: 'model', options: OPTS, current: '', caps: null, effort: '', moreOpen: false, lang: 'en', t, escHtml, icon };
+  assert.match(CM.modelPickerHtml({ ...base, spaceScoped: true }), /pick\.space_note/);
+  assert.ok(!/pick\.space_note/.test(CM.modelPickerHtml(base)));
+});
+
 test('modelPickerHtml: a model without reasoning has no Effort row', () => {
   const h = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: null, effort: '', moreOpen: false, lang: 'en', t, escHtml, icon });
   assert.ok(!h.includes('effort-open'));

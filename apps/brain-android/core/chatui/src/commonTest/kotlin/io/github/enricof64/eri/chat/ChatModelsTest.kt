@@ -133,6 +133,19 @@ class ChatModelSelectionTest {
         models = models,
     )
 
+    @Test fun aWorkSpaceListIsMarkedSoThePickerCanExplainIt() = runTest {
+        val spaced = object : ChatModelSource {
+            override suspend fun chatModels() = listOf(LOCAL)
+            override suspend fun chatModelList() = io.github.enricof64.eri.shared.history.CodeModelList(listOf(LOCAL), spaceScoped = true)
+            override suspend fun paidUsage(conversationId: String) = PaidUsage()
+        }
+        assertTrue(vm(spaced).modelChoice.value.spaceScoped)
+        assertFalse(vm().modelChoice.value.spaceScoped, "the personal list is not marked")
+        val parsed = io.github.enricof64.eri.shared.model.BrainJson.decodeFromString(
+            io.github.enricof64.eri.shared.history.CodeModelList.serializer(), """{"results":[],"space_scoped":true}""")
+        assertTrue(parsed.spaceScoped)
+    }
+
     private fun texts() = sockets.flatMap { it.sent }.filterIsInstance<ClientMessage.Text>()
 
     @Test fun theSelectorListsTheRegistryAndStartsOnAutomatic() = runTest {
