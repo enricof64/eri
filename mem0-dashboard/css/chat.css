@@ -1671,3 +1671,10 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-picker-confirm { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }
 .toast.toast--action { pointer-events: auto; display: flex; align-items: center; gap: var(--s-3, 12px); }
 .toast-action { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 0 4px; }
+
+/* ERI Architect zone of the Studio (SPEC §814) */
+.st-arch { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-4, 16px); }
+.st-arch-main { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.st-arch-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85em; margin: var(--s-1, 4px) 0; }
+.st-arch-side h3 { margin: 0 0 var(--s-1, 4px); font-size: 1em; }
+@media (max-width: 720px) { .st-arch { grid-template-columns: 1fr; } }

@@ -48,6 +48,7 @@ import * as notesUi from './studio-notes.js';
 import * as triggersUi from './studio-triggers.js';
 import * as boardUi from './studio-board.js';
 import * as hubUi from './hub-ui.js';
+import * as architectUi from './studio-architect.js';
 
 const enc = encodeURIComponent;
 // Studio panels (studio-panels.js): one registration per extra tab, each in its own module (SPEC §423)
@@ -55,9 +56,11 @@ panels.registerPanel(proposalsUi.panel);
 panels.registerPanel(notesUi.panel);
 panels.registerPanel(rosterUi.panel);
 panels.registerPanel(triggersUi.panel);   // SPEC §428: only with `autonomy.triggers`
+panels.registerPanel(architectUi.panel);   // SPEC §814: only when GET /v1/builder/status says so (owner, web or desktop login)
 panels.registerPanel(boardUi.panel);       // SPEC §428: only with `autonomy.handoff_record`
 // …and one per edit-screen section (SPEC §425: home, alarm clock and limits of an agent)
 panels.registerSection(alarmUi.section);
+panels.registerSection(architectUi.section);   // SPEC §814: «Modify with Architect» inside an agent's edit screen
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';
 let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton(), assist?, spaceId?}
@@ -95,6 +98,7 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 /** `c`: {me, agents, reloadAgents, errorText, startChat, sideButton}. */
 export function configure(c) {
   ctx = c;
+  architectUi.setReload(() => c.reloadAgents && c.reloadAgents());
   skillsUi.configure({ assist: c.assist, render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
   panels.configureAll({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && panels.isPanel(ST.sub)) render(); }, errorText: e => c.errorText(e),
     openConversation: id => { if (c.openConversation) c.openConversation(id); },
