@@ -86,6 +86,8 @@ class ProjectSharing(
     fun invite(p: HistoryProject, userId: String, role: String) = change(p) { it.invite(p.id, userId, role) }
     fun setRole(p: HistoryProject, m: SharedMember, role: String) = change(p) { it.setRole(p.id, m.userId, role) }
     fun remove(p: HistoryProject, m: SharedMember) = change(p) { it.remove(p.id, m.userId) }
+    /** The instructions of a work project (name, colour and folders stay the project's): owner and writers. */
+    fun saveInstructions(p: HistoryProject, text: String) = launchCall { a -> a.setProjectInstructions(p.id, text); onChanged() }
     fun accept(i: SharedInvitation) = answer { it.accept(i.folderId) }
     fun decline(i: SharedInvitation) = answer { it.decline(i.folderId) }
 

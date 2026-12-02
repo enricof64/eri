@@ -75,6 +75,7 @@ class ProjectsPageActions(
     val onClose: () -> Unit,
     /** The «Wiki · N» row of a project page (SPEC §809.3); null = not offered. */
     val hub: ProjectHubSource? = null,
+    val tasks: io.github.enricof64.eri.tasks.ui.ProjectTasksRemote? = null,
     /** null = back to the list. */
     val onSelect: (String?) -> Unit,
     val onNewChat: (HistoryProject) -> Unit,
@@ -227,6 +228,7 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
         onLinkFolder = fa?.let { f -> { f.onLink(p) } },
         memory = actions.memory,
         hub = actions.hub,
+        tasks = actions.tasks,
         chatCount = rows.size,
         artifacts = actions.libraryArtifacts?.let { projectArtifacts(it, chatIds) },
         onOpenArtifact = actions.onOpenArtifact,

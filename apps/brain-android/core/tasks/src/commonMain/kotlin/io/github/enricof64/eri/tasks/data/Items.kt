@@ -48,6 +48,11 @@ data class RemoteItem(
     @SerialName("space_id") val spaceId: String? = null,
     @SerialName("space_name") val spaceName: String? = null,
     @SerialName("deep_link") val deepLink: String? = null,
+    /** Tasks: what the native `/v1/tasks/lists/{list}/tasks/{id}` route needs (the id of the item is the ref). */
+    val ref: String? = null,
+    @SerialName("task_id") val taskId: String? = null,
+    @SerialName("list_id") val listId: String? = null,
+    val etag: String? = null,
 )
 
 @Serializable

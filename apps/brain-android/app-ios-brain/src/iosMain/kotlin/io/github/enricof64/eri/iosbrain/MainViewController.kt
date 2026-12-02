@@ -90,7 +90,7 @@ fun MainViewController(): UIViewController {
     val env = BrainShellEnv(
         repository = repository,
         // a fixture run has no server to list work spaces: the personal shell only
-        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(), devTab = dev?.workTab, devTicket = dev?.workTicket, devProject = dev?.workProject, devChat = dev?.workChat, devProfile = dev?.workProfile == true),
+        work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(repository), devTab = dev?.workTab, devTicket = dev?.workTicket, devProject = dev?.workProject, devChat = dev?.workChat, devProfile = dev?.workProfile == true),
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),

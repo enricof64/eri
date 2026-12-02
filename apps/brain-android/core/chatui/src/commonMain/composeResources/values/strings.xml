@@ -162,7 +162,7 @@ Connect a profile to start.</string>
     <string name="shared_full">This folder has reached its member limit.</string>
     <string name="shared_banner">Visible to everyone in this folder. This chat only uses what the folder shares, not your private data.</string>
     <string name="shared_author_you">You</string>
-    <string name="shared_invitation_title">%1$s invited you to the folder «%2$s»</string>
+    <string name="shared_invitation_title">%1$s invited you to the project «%2$s»</string>
     <string name="shared_invitation_role">You will be able to: %1$s</string>
     <string name="shared_accept">Accept</string>
     <string name="shared_decline">Decline</string>

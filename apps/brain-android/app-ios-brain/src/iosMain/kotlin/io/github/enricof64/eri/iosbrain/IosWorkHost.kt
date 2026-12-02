@@ -17,8 +17,17 @@ import platform.UIKit.UIApplication
  * (`httpsOnly` = the links the server sends for the settings). Chats, ERI Code, file pickers, attachments and the Mappe tab stay
  * at the defaults of [WorkHost] («the platform has none»: the screens hide or refuse them) until their own slices.
  */
-class IosWorkHost : WorkHost {
+class IosWorkHost(private val repository: io.github.enricof64.eri.shared.BrainRepository? = null) : WorkHost {
     private val artifacts = IosArtifactPlatform()
+
+    /** «Add member…» of the Membri tab: the same host as ERI Chat's shared folders (routes `/v1/history/projects/{id}/shares`). */
+    override val projectSharing: io.github.enricof64.eri.chat.ui.ProjectSharing? by lazy {
+        repository?.let { r ->
+            io.github.enricof64.eri.chat.ui.ProjectSharing(
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
+                { r.sharedFolders() }, { r.history().info().sharedFolders })
+        }
+    }
 
     /**
      * SPEC 681.7: the architecture diagram in the same sandboxed WKWebView as the chat's artifacts (`ArtifactSandbox`: JavaScript on,

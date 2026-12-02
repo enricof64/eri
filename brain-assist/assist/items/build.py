@@ -122,7 +122,7 @@ def task_item(t: Task, known: Dict[str, Dict[str, Any]], complete: bool, tz) -> 
            "status": {"category": "done" if t.done else "open", "name": "done" if t.done else "open"},
            "assignee": t.assigned_to, "priority": _PRIO_TASK.get(t.priority, "none"),
            "labels": list(t.labels), "updated": t.modified or t.created,
-           "ref": t.ref, "list_id": t.list_id, "etag": t.etag, "rrule": t.rrule}
+           "ref": t.ref, "task_id": t.id, "list_id": t.list_id, "etag": t.etag, "rrule": t.rrule}
     if missing:
         row["project_missing"] = True
     return row

@@ -120,6 +120,12 @@ fun ProjectOverview(
                 }
             })
         }
+        // the person's own tasks filed under this project (personal even here), with a quick add: base projects have only these
+        item("tasks") {
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val model = remember(pid) { io.github.enricof64.eri.tasks.ui.ProjectTasks(vm.projectTasks, pid, scope) }
+            BrainCard { io.github.enricof64.eri.tasks.screens.ProjectTasksSection(model) }
+        }
         // SPEC §105: the status written by ERI (no card at all when the request failed: degrade silently)
         val statusPart = ui.status[pid]
         if (statusPart != null && !(statusPart.data == null && statusPart.error != null)) item {

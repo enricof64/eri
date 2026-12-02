@@ -6162,7 +6162,7 @@
         "remove": "Rimuovi",
         "leave": "Esci dalla cartella",
         "banner": "Visibile a tutti nella cartella. Questa chat usa solo ciò che la cartella condivide, non i tuoi dati privati.",
-        "invitation": "{who} ti ha invitato nella cartella «{folder}»",
+        "invitation": "{who} ti ha invitato nel progetto «{folder}»",
         "invitation_role": "Potrai: {role}",
         "accept": "Accetta",
         "decline": "Rifiuta",
@@ -6411,6 +6411,13 @@
         "open": "ticket aperti",
         "prs": "PR aperte"
       },
+      "tasks_title": "I miei compiti",
+      "tasks_personal": "Li vedi solo tu, anche in un progetto condiviso.",
+      "tasks_empty": "Nessun compito aperto in questo progetto.",
+      "tasks_error": "Compiti: {message}",
+      "tasks_add_hint": "Nuovo compito in questo progetto",
+      "tasks_add": "Aggiungi",
+      "tasks_done": "Fatto: {title}",
       "vis": {
         "project": "condivisa",
         "private": "privata"

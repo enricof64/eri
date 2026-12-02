@@ -10,6 +10,9 @@ import io.github.enricof64.eri.shared.history.SharedInvitations
 import io.github.enricof64.eri.shared.history.SharedMember
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.shared.model.MemoryItem
+import io.ktor.client.request.put
+import kotlinx.serialization.Serializable
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
@@ -83,6 +86,38 @@ class SharedFoldersApi(
             http.post("$baseUrl/v1/history/shared-invitations/${seg(folderId)}/$verb") { bearerAuth(token) }
         }, SharedMember.serializer())
 
+    /**
+     * The memory of a SHARED work project (SPEC §812): read through the project's work scope on the server, so a member
+     * never sees the owner's personal memories. [ProjectMemories.role] = owner / writer / viewer.
+     */
+    suspend fun projectMemories(folderId: String): ProjectMemories =
+        decode(call { http.get("$baseUrl${base(folderId)}/memories") { bearerAuth(token) } }, ProjectMemories.serializer())
+
+    suspend fun updateProjectMemory(folderId: String, memoryId: String, text: String) {
+        call {
+            http.patch("$baseUrl${base(folderId)}/memories/${seg(memoryId)}") {
+                bearerAuth(token); contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(ProjectTextBody.serializer(), ProjectTextBody(text)))
+            }
+        }
+    }
+
+    suspend fun deleteProjectMemory(folderId: String, memoryId: String) {
+        call { http.delete("$baseUrl${base(folderId)}/memories/${seg(memoryId)}") { bearerAuth(token) } }
+    }
+
+    /** The custom instructions of a work project (owner and writers; name, colour and folders stay the project's). */
+    suspend fun setProjectInstructions(folderId: String, text: String) {
+        call {
+            http.put("$baseUrl${base(folderId)}/instructions") {
+                bearerAuth(token); contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(ProjectInstructionsBody.serializer(), ProjectInstructionsBody(text)))
+            }
+        }
+    }
+
+    private fun base(folderId: String) = "/v1/history/projects/${seg(folderId)}"
+
     private fun shares(folderId: String, userId: String?) =
         "/v1/history/projects/${seg(folderId)}/shares" + (userId?.let { "/${seg(it)}" } ?: "")
 
@@ -117,3 +152,14 @@ class SharedFoldersApi(
         }
     }
 }
+
+@Serializable
+data class ProjectMemories(val role: String = "viewer", val results: List<MemoryItem> = emptyList()) {
+    val canWrite: Boolean get() = role == "owner" || role == "writer"
+}
+
+@Serializable
+private data class ProjectTextBody(val text: String)
+
+@Serializable
+private data class ProjectInstructionsBody(val instructions: String)

@@ -30,6 +30,7 @@ import {
 } from '../work/ui.js';
 import { openTicket, newTicket } from '../work/ticket-ui.js';
 import { openMoveDialog } from '../project-move-ui.js';
+import * as PT from '../work/project-tasks.js';
 import { mountBoard } from '../kanban/ui.js';
 import * as F from '../chat/forks.js';
 import * as FG from '../chat/fork-graph.js';
@@ -344,7 +345,10 @@ async function tabOverview() {
     act ? (act.events.length ? '<div class="wk-list">' + act.events.map(eventRow).join('') + '</div>' : empty(t('tab.progetti.activity_none')))
       : sectionError(h, 'activity'));
   const gridHtml = sectionGridHtml(p, h);
-  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+  // my own tasks filed under this project (personal even here); every project has them, base ones have nothing else
+  const tasksHtml = card('task_alt', t('tab.progetti.tasks_title'), '', '<div data-ptasks></div>');
+  setTimeout(() => PT.mount(root && root.querySelector('[data-ptasks]'), p.id, appState.user), 0);
+  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${tasksHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
 }
 
 function docRow(d) {

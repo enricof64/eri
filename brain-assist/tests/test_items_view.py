@@ -138,6 +138,7 @@ def test_union_has_both_types_prefixed_ids_and_a_stable_order(client, world):
     assert [i["title"] for i in d["items"]][:3] == ["Bozza contratto", "Login lento", "Ordine del giorno"]
     assert d["items"][-1]["due"] is None
     t = by[f"task:{ref}"]
+    assert t["task_id"] and t["list_id"] and "etag" in t   # what a client needs to PATCH it natively
     assert t["type"] == "task" and t["priority"] == "high" and t["status"] == {"category": "open", "name": "open"}
     assert t["project"] == {"id": "pr_acme", "key": "ACME", "name": "Acme Care", "space_id": WS, "capabilities": CODE}
     k = by["ticket:tk_1"]

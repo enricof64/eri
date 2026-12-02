@@ -316,4 +316,12 @@
     <string name="project_shared_hint">Un compito di una lista condivisa non può appartenere a un progetto: smetterebbe di essere personale.</string>
     <string name="project_only_you">Solo tu vedi questo compito, anche in un progetto condiviso.</string>
     <string name="project_unknown">Progetto non più disponibile</string>
+    <!-- La sezione «Compiti» di un progetto (pagina progetto di Chat, home progetto di Work) -->
+    <string name="project_tasks_title">Compiti · %1$d</string>
+    <string name="project_tasks_personal">Li vedi solo tu, anche in un progetto condiviso.</string>
+    <string name="project_tasks_empty">Nessun compito aperto in questo progetto.</string>
+    <string name="project_tasks_error">Al momento non riesco a leggere i compiti.</string>
+    <string name="project_tasks_retry">Riprova</string>
+    <string name="project_tasks_add_hint">Nuovo compito in questo progetto</string>
+    <string name="project_tasks_add">Aggiungi</string>
 </resources>

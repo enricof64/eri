@@ -45,5 +45,17 @@ store, auth, project validation, shared list, VTODO round trip and clearing, for
 Nextcloud or ticket table was read or written. iOS was not built here (the Mac has no Java for `ios-verify-all`): the
 shared Kotlin is compiled and tested on Android, the iOS app only reuses it through `TasksApp`.
 
-Not done on purpose: promotion/demotion (a later PR), a «Compiti» section on the project page, any write through
-`/v1/items`, and the Vikunja leftovers.
+### 813.3 The project's «Tasks» section (step A, 2026-12-02)
+
+Every project that has a Brain project id (`brain_projects.id`) shows the caller's OWN open tasks filed under it, a tick to
+finish one and a field that files a new task there (`project_id` set). Same on four surfaces, one piece each:
+Chat project page (Android `ProjectPageLayout`, iOS `ProjectsArea`), Work project home (`ProjectOverview`), web Work project
+home (`progetti.js`) and web Chat project page (`project-page.js`). Android/iOS share `core/tasks`
+`ProjectTasks` + `ProjectTasksSection` (the hosts only hand over a `ProjectTasksRemote` over `TasksApi`); the web shares
+`js/work/project-tasks.js`. No new route: `GET /v1/items?type=task&project=` lists, `POST /v1/tasks` creates in the default
+list with `project_id`, `PATCH /v1/tasks/lists/{list}/tasks/{id}` (apps) or `/v1/tasks/{ref}` (web) ticks it. The item
+row now also carries `task_id` (the native id the app route needs). The section is online only (the offline copy is ERI
+Task); a failure is one quiet line with a retry. The tasks stay personal in a shared project and the section says so. A
+base project (no code base) shows this section only; the tickets come with the code base (`project_capabilities`).
+
+Not done on purpose: promotion/demotion (a later PR), any write through `/v1/items`, and the Vikunja leftovers.

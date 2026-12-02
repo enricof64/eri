@@ -103,6 +103,41 @@ interface ProjectMemorySource {
     suspend fun list(p: HistoryProject): List<MemoryItem>
     suspend fun update(id: String, text: String)
     suspend fun delete(id: String)
+    /** Per-project variants: a source that needs the project (a shared work project's scope) overrides these. */
+    suspend fun update(p: HistoryProject, id: String, text: String) = update(id, text)
+    suspend fun delete(p: HistoryProject, id: String) = delete(id)
+    /** True when the person only reads this project's memory (known after [list]); the sheet then offers no edit. */
+    fun readOnly(p: HistoryProject): Boolean = false
+}
+
+/**
+ * The memory of a WORK project, read and written through the project's own scope on the server
+ * (`/v1/history/projects/{id}/memories`): a person the project is shared with sees the project's memories and never the
+ * owner's personal ones. A viewer only reads.
+ */
+class WorkProjectMemory(private val api: suspend () -> io.github.enricof64.eri.shared.net.SharedFoldersApi) : ProjectMemorySource {
+    private val writable = mutableMapOf<String, Boolean>()
+    override suspend fun list(p: HistoryProject): List<MemoryItem> {
+        val d = api().projectMemories(p.id)
+        writable[p.id] = d.canWrite
+        return d.results
+    }
+    override suspend fun update(id: String, text: String) = error("needs the project")
+    override suspend fun delete(id: String) = error("needs the project")
+    override suspend fun update(p: HistoryProject, id: String, text: String) { api().updateProjectMemory(p.id, id, text.trim()) }
+    override suspend fun delete(p: HistoryProject, id: String) { api().deleteProjectMemory(p.id, id) }
+    override fun readOnly(p: HistoryProject): Boolean = writable[p.id] == false
+}
+
+/** A work project's memory comes from its own scope, any other project's from the person's own memories. */
+class AutoProjectMemory(private val personal: ProjectMemorySource, private val work: ProjectMemorySource) : ProjectMemorySource {
+    private fun pick(p: HistoryProject) = if (p.spaceId != null && !p.brainProjectId.isNullOrBlank()) work else personal
+    override suspend fun list(p: HistoryProject) = pick(p).list(p)
+    override suspend fun update(id: String, text: String) = personal.update(id, text)
+    override suspend fun delete(id: String) = personal.delete(id)
+    override suspend fun update(p: HistoryProject, id: String, text: String) = pick(p).update(p, id, text)
+    override suspend fun delete(p: HistoryProject, id: String) = pick(p).delete(p, id)
+    override fun readOnly(p: HistoryProject) = pick(p).readOnly(p)
 }
 
 /**
@@ -149,6 +184,8 @@ class ProjectPageActions(
     val hub: ProjectHubSource? = null,
     /** How many chats the project has (the «Chat · N» row, SPEC §809.3); null = not known, no row. */
     val chatCount: Int? = null,
+    /** The project's «Tasks» section (my tasks filed under it + quick add); null = not offered. */
+    val tasks: io.github.enricof64.eri.tasks.ui.ProjectTasksRemote? = null,
     /** The artifacts of the project's chats; null = not offered. */
     val artifacts: List<ArtifactSummary>? = null,
     val onOpenArtifact: (ArtifactSummary) -> Unit = {},
@@ -209,6 +246,12 @@ fun ProjectPageLayout(
         listOf(ProjectMenuEntry(shareLabel) { shareSheet = true })
     } else emptyList()
 
+    // a work project's instructions belong to its chat folder, not to the project: owner and writers edit them
+    val saveInstructions: ((String) -> Unit)? = actions.onSaveInstructions
+        ?: if (workProject && p.managed && !p.system && sharing != null && folderShares?.canWrite == true) {
+            { text: String -> sharing.saveInstructions(p, text) }
+        } else null
+
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(modifier.fillMaxSize()) {
@@ -251,7 +294,7 @@ fun ProjectPageLayout(
                     InstructionsCard(p, Modifier.weight(1f).fillMaxHeight()) { sheet = ProjectSheet.INSTRUCTIONS }
                 }
             }
-            if (actions.memory != null && p.spaceId == null) item("memory") {
+            if (actions.memory != null) item("memory") {
                 MemoryRow(memory, Modifier.padding(horizontal = Space.gutter)) { sheet = ProjectSheet.MEMORY }
             }
             val hub = actions.hub
@@ -263,6 +306,11 @@ fun ProjectPageLayout(
             }
             if (hub != null && brainId != null && hub.openBrain != null) item("brain-row") {
                 ProjectRow(stringResource(Res.string.project_page_brain), null, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm)) { hub.openBrain?.invoke(brainId) }
+            }
+            val tasksRemote = actions.tasks
+            if (tasksRemote != null && brainId != null && !p.system) item("tasks") {
+                val model = remember(p.id, brainId) { io.github.enricof64.eri.tasks.ui.ProjectTasks(tasksRemote, brainId, scope) }
+                io.github.enricof64.eri.tasks.screens.ProjectTasksSection(model, Modifier.padding(horizontal = Space.gutter, vertical = Space.sm))
             }
             if (hub != null && brainId != null) item("hub") {
                 val pages by androidx.compose.runtime.produceState<Int?>(null, p.id, brainId) {
@@ -314,7 +362,7 @@ fun ProjectPageLayout(
         onDismiss = { shareSheet = false; sharing.clearError() },
     )
     when (sheet) {
-        ProjectSheet.INSTRUCTIONS -> InstructionsSheet(p.instructions, actions.onSaveInstructions) { sheet = null }
+        ProjectSheet.INSTRUCTIONS -> InstructionsSheet(p.instructions, saveInstructions) { sheet = null }
         ProjectSheet.MEMORY -> actions.memory?.let { MemorySheet(p, it, memory) { sheet = null } }
         ProjectSheet.CONTEXT -> ContextSheet(p, actions, context) { sheet = null }
         ProjectSheet.ARTIFACTS -> ArtifactsSheet(actions.artifacts.orEmpty(), actions.onOpenArtifact) { sheet = null }
@@ -444,15 +492,16 @@ private fun MemoryRow(m: ProjectMemoryState, modifier: Modifier, onClick: () -> 
 class ProjectMemoryState {
     var items by mutableStateOf<List<MemoryItem>?>(null)
     var failed by mutableStateOf(false)
+    var readOnly by mutableStateOf(false)
 }
 
 @Composable
 private fun rememberProjectMemory(p: HistoryProject, source: ProjectMemorySource?): ProjectMemoryState {
     val st = remember(p.id) { ProjectMemoryState() }
     LaunchedEffect(p.id, source) {
-        if (source == null || p.spaceId != null) return@LaunchedEffect
+        if (source == null) return@LaunchedEffect
         st.failed = false
-        try { st.items = source.list(p) } catch (e: CancellationException) { throw e } catch (e: Exception) { st.failed = true }
+        try { st.items = source.list(p); st.readOnly = source.readOnly(p) } catch (e: CancellationException) { throw e } catch (e: Exception) { st.failed = true }
     }
     return st
 }
@@ -521,7 +570,7 @@ private fun MemorySheet(p: HistoryProject, source: ProjectMemorySource, st: Proj
                                 editing = null
                                 scope.launch {
                                     try {
-                                        source.update(m.id, text)
+                                        source.update(p, m.id, text)
                                         st.items = st.items?.map { if (it.id == m.id) it.copy(memory = text) else it }
                                     } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
                                 }
@@ -530,9 +579,10 @@ private fun MemorySheet(p: HistoryProject, source: ProjectMemorySource, st: Proj
                     } else Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             m.memory, style = BrainType.body, color = c.t1,
-                            modifier = Modifier.weight(1f).clickable { editing = m.id; draft = m.memory }.padding(vertical = Space.sm),
+                            modifier = (if (st.readOnly) Modifier else Modifier.clickable { editing = m.id; draft = m.memory })
+                                .weight(1f).padding(vertical = Space.sm),
                         )
-                        IconButton(onClick = { deleting = m }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.delete), tint = c.t3) }
+                        if (!st.readOnly) IconButton(onClick = { deleting = m }) { Icon(Icons.Rounded.Delete, stringResource(Res.string.delete), tint = c.t3) }
                     }
                 }
             }
@@ -547,7 +597,7 @@ private fun MemorySheet(p: HistoryProject, source: ProjectMemorySource, st: Proj
         ) {
             scope.launch {
                 try {
-                    source.delete(m.id)
+                    source.delete(p, m.id)
                     st.items = st.items?.filterNot { it.id == m.id }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
             }

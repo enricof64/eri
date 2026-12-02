@@ -18,6 +18,7 @@ kotlin {
             api(project(":core:today"))
             api(project(":core:kanban"))
             api(project(":core:chatui"))
+            api(project(":core:tasks"))
             api(project(":core:assist"))
             api(project(":core:onboarding"))
             implementation(libs.kotlinx.coroutines.core)

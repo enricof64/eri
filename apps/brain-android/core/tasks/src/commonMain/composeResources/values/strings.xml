@@ -314,4 +314,12 @@
     <string name="project_shared_hint">A task of a shared list cannot belong to a project: it would stop being personal.</string>
     <string name="project_only_you">Only you see this task, also in a shared project.</string>
     <string name="project_unknown">Project no longer available</string>
+    <!-- A project's «Tasks» section (Chat project page, Work project home) -->
+    <string name="project_tasks_title">Tasks · %1$d</string>
+    <string name="project_tasks_personal">Only you see these, even in a shared project.</string>
+    <string name="project_tasks_empty">No open tasks in this project.</string>
+    <string name="project_tasks_error">The tasks cannot be read right now.</string>
+    <string name="project_tasks_retry">Retry</string>
+    <string name="project_tasks_add_hint">New task in this project</string>
+    <string name="project_tasks_add">Add</string>
 </resources>

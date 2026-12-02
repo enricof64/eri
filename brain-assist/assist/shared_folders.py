@@ -312,6 +312,11 @@ async def invite(pid: str, owner: str, user_id: str, role: str) -> Dict[str, Any
 
 async def answer(pid: str, user_id: str, accept: bool) -> Dict[str, Any]:
     require_enabled()
+    wr = _winv(pid, user_id)
+    if wr is not None and wr["status"] == "invited":
+        pr = _st().get_project(pid)
+        if is_work_folder(pr):
+            return await work_answer(pr, wr, user_id, accept)  # type: ignore[arg-type]
     reg = await brain.registry()
     row = _row(pid, user_id)
     if row is None or row["status"] != "invited":
@@ -465,8 +470,11 @@ def _person(p: Principal) -> str:
 # person joins the space as a PROJECT-SCOPED member (`project_scope=selected`)
 # of this project only, so they see its folder and chats and nothing else of the
 # space (`history.service.folder_visible`/`sees`). Roles: viewer = `guest_readonly`,
-# writer = `member`. There is no second table and no invitation step: ERI Work
-# adds people directly; the person is notified.
+# writer = `member`. Same semantics as a shared folder: an invitation is PENDING
+# (`work_project_invites`) until the person accepts; only then they join the project
+# members, so the project appears for them after accept and not before. The
+# manager sees the person as «invited»; revoking works on a pending invitation.
+# Who may invite is whoever mem0-api says `can_manage` (no names here).
 
 WORK_ROLE = {"viewer": "guest_readonly", "writer": "member"}
 FROM_WORK_ROLE = {"guest_readonly": "viewer", "guest": "viewer", "member": "writer", "admin": "writer"}
@@ -512,13 +520,30 @@ async def _work_view(pr: Dict[str, Any], me: str, reg: Dict[str, Any]) -> Dict[s
         role = "writer"                       # a whole-space member who is not a manager
     else:
         role = FROM_WORK_ROLE.get((mine or {}).get("project_role") or "", "viewer")
+    people = [{"user_id": r["user_id"], "name": display(r["user_id"], reg),
+               "role": FROM_WORK_ROLE.get(r.get("project_role") or "", "viewer"),
+               "status": "active", "invited_by": "", "invited_at": 0.0, "answered_at": None}
+              for r in proj]
+    if manage:                                # only a manager sees who was invited and has not answered
+        have = {r["user_id"] for r in rows}
+        people += [{"user_id": i["user_id"], "name": display(i["user_id"], reg), "role": i["role"],
+                    "status": "invited", "invited_by": i["invited_by"], "invited_at": i["invited_at"],
+                    "answered_at": None} for i in work_invites(pr["id"]) if i["user_id"] not in have]
     return {"owner": {"user_id": owner_id, "name": display(owner_id, reg)},
             "role": role,
-            "members": [{"user_id": r["user_id"], "name": display(r["user_id"], reg),
-                         "role": FROM_WORK_ROLE.get(r.get("project_role") or "", "viewer"),
-                         "status": "active", "invited_by": "", "invited_at": 0.0, "answered_at": None}
-                        for r in proj],
-            "limits": {"max_members": max(max_members(), len(proj) + 2)}}
+            "members": people,
+            "limits": {"max_members": max(max_members(), len(people) + 2)}}
+
+
+def _winv(pid: str, uid: str) -> Optional[Dict[str, Any]]:
+    r = _st().execute("SELECT * FROM work_project_invites WHERE folder_id=? AND user_id=?", (pid, uid))
+    return r[0] if r else None
+
+
+def work_invites(pid: str) -> List[Dict[str, Any]]:
+    """The PENDING invitations of one work project, oldest first."""
+    return _st().execute("SELECT * FROM work_project_invites WHERE folder_id=? AND status='invited' "
+                         "ORDER BY invited_at, user_id", (pid,))
 
 
 def _forget_reach() -> None:
@@ -527,13 +552,73 @@ def _forget_reach() -> None:
     spaces.reset_cache()
 
 
-async def work_invite(pr: Dict[str, Any], me: str, user_id: str, role: str, *, notify: bool = True) -> Dict[str, Any]:
+async def _manager_view(pr: Dict[str, Any], me: str) -> Dict[str, Any]:
+    """mem0-api's answer for `me` on this project; 404 when `me` cannot see it, 403 when they cannot manage."""
+    try:
+        d = await brain.project_members(pr["space_id"], pr["brain_project_id"], me)
+    except ApiError as e:
+        raise _upstream(e)
+    if not d.get("can_manage"):
+        raise ApiError(403, "shared.owner_only", "only whoever manages the project can share it")
+    return d
+
+
+def _pending_count(user_id: str) -> int:
+    st = _st()
+    n = st.execute("SELECT COUNT(*) AS n FROM shared_folder_members WHERE user_id=? AND status='invited'",
+                   (user_id,))[0]["n"]
+    return n + st.execute("SELECT COUNT(*) AS n FROM work_project_invites WHERE user_id=? AND status='invited'",
+                          (user_id,))[0]["n"]
+
+
+async def work_invite(pr: Dict[str, Any], me: str, user_id: str, role: str) -> Dict[str, Any]:
+    """Invite a person to ONE work project: PENDING until they accept (nothing is written to the project's
+    members yet). A person who is already a member of the project just gets the new role."""
     reg = await brain.registry()
     user_id = (user_id or "").strip().lower()
     if role not in ROLES:
         raise ApiError(422, "shared.invalid_role", "role must be viewer or writer")
     if user_id == me or not human(user_id, reg):
         raise ApiError(422, "shared.invalid_user", "choose another active user of this server")
+    d = await _manager_view(pr, me)
+    row = next((r for r in d.get("members") or [] if r["user_id"] == user_id), None)
+    if row is not None:
+        if row.get("via") != "project":
+            raise ApiError(409, "shared.already", "this person already has access to the whole space")
+        return await work_set_role(pr, me, user_id, role)
+    now = time.time()
+    old = _winv(pr["id"], user_id)
+    if not (old and old["status"] == "invited") and _pending_count(user_id) >= max_invitations():
+        raise ApiError(409, "shared.limit", "that person has too many open invitations")
+    _st().execute("INSERT INTO work_project_invites (folder_id, user_id, role, status, invited_by, invited_at, "
+                  "answered_at, updated_at) VALUES (?,?,?,?,?,?,NULL,?) "
+                  "ON CONFLICT(folder_id, user_id) DO UPDATE SET role=excluded.role, status='invited', "
+                  "invited_by=excluded.invited_by, invited_at=excluded.invited_at, answered_at=NULL, "
+                  "updated_at=excluded.updated_at", (pr["id"], user_id, role, "invited", me, now, now))
+    audit(pr["id"], me, "invite", user_id, role=role, work=True)
+    await _notify(user_id, "shared_folder:invite", pr["id"], pr["name"],
+                  f"{display(me, reg)} invited you to a project",
+                  key=f"wp-inv:{pr['id']}:{user_id}:{int(now)}")
+    return {"user_id": user_id, "name": display(user_id, reg), "role": role, "status": "invited",
+            "invited_by": me, "invited_at": now, "answered_at": None}
+
+
+async def work_set_role(pr: Dict[str, Any], me: str, user_id: str, role: str) -> Dict[str, Any]:
+    """A new role for a project member, or for a pending invitation (no notification)."""
+    reg = await brain.registry()
+    user_id = (user_id or "").strip().lower()
+    if role not in ROLES:
+        raise ApiError(422, "shared.invalid_role", "role must be viewer or writer")
+    d = await _manager_view(pr, me)
+    row = next((r for r in d.get("members") or [] if r["user_id"] == user_id), None)
+    inv = _winv(pr["id"], user_id)
+    if row is None and inv and inv["status"] == "invited":
+        _st().execute("UPDATE work_project_invites SET role=?, updated_at=? WHERE folder_id=? AND user_id=?",
+                      (role, time.time(), pr["id"], user_id))
+        return {"user_id": user_id, "name": display(user_id, reg), "role": role, "status": "invited",
+                "invited_by": inv["invited_by"], "invited_at": inv["invited_at"], "answered_at": None}
+    if row is None:
+        raise ApiError(404, "shared.no_member", "not a member of this project")
     try:
         await brain.set_project_member(pr["space_id"], pr["brain_project_id"], me, user_id, WORK_ROLE[role])
     except ApiError as e:
@@ -541,10 +626,6 @@ async def work_invite(pr: Dict[str, Any], me: str, user_id: str, role: str, *, n
             raise ApiError(409, "shared.already", "this person already has access to the whole space")
         raise _upstream(e)
     _forget_reach()
-    if notify:
-        await _notify(user_id, "shared_folder:invite", pr["id"], pr["name"],
-                      f"{display(me, reg)} shared the project with you",
-                      key=f"wp-inv:{pr['id']}:{user_id}:{int(time.time())}")
     return {"user_id": user_id, "name": display(user_id, reg), "role": role, "status": "active",
             "invited_by": me, "invited_at": time.time(), "answered_at": None}
 
@@ -570,6 +651,7 @@ async def candidates(pid: str, me: str) -> Dict[str, Any]:
         if not d.get("can_manage"):
             raise ApiError(403, "shared.owner_only", "only the owner of the folder can do this")
         taken |= {r["user_id"] for r in d.get("members") or []}
+        taken |= {r["user_id"] for r in work_invites(pr["id"])}   # a pending invitation (§812.5) is not a member yet
         need_scope = False
     else:
         _owner_folder(pid, me)
@@ -592,6 +674,35 @@ async def candidates(pid: str, me: str) -> Dict[str, Any]:
 @router.get("/projects/{pid}/share-candidates")
 async def get_share_candidates(pid: str, p: Principal = Depends(require_principal)):
     return await candidates(pid, _person(p))
+
+
+async def work_answer(pr: Dict[str, Any], inv: Dict[str, Any], user_id: str, accept: bool) -> Dict[str, Any]:
+    """The invitee answers. Accepting joins the project members (as the inviter, who must still manage it)."""
+    reg = await brain.registry()
+    now = time.time()
+    if accept:
+        try:
+            await brain.set_project_member(pr["space_id"], pr["brain_project_id"], inv["invited_by"], user_id,
+                                           WORK_ROLE[inv["role"]])
+        except ApiError as e:
+            if e.status_code in (403, 404):
+                _st().execute("UPDATE work_project_invites SET status='revoked', updated_at=? "
+                              "WHERE folder_id=? AND user_id=?", (now, pr["id"], user_id))
+                raise ApiError(404, "shared.no_invitation", "no open invitation")
+            if e.status_code == 422:
+                raise ApiError(409, "shared.already", "you already have access to the whole space")
+            raise
+        _forget_reach()
+    _st().execute("UPDATE work_project_invites SET status=?, answered_at=?, updated_at=? "
+                  "WHERE folder_id=? AND user_id=?",
+                  ("accepted" if accept else "declined", now, now, pr["id"], user_id))
+    audit(pr["id"], user_id, "accept" if accept else "decline", user_id, work=True)
+    await _notify(inv["invited_by"], "shared_folder:answer", pr["id"], pr["name"],
+                  f"{display(user_id, reg)} {'joined' if accept else 'declined'}",
+                  key=f"wp-ans:{pr['id']}:{user_id}:{int(now)}")
+    return {"user_id": user_id, "name": display(user_id, reg), "role": inv["role"],
+            "status": "active" if accept else "declined", "invited_by": inv["invited_by"],
+            "invited_at": inv["invited_at"], "answered_at": now}
 
 
 @router.post("/projects/{pid}/shares", status_code=201)
@@ -626,7 +737,7 @@ async def get_shares(pid: str, p: Principal = Depends(require_principal)):
 async def patch_share(pid: str, uid: str, req: RoleIn, p: Principal = Depends(require_principal)):
     pr = work_folder(pid)
     if pr is not None:
-        return await work_invite(pr, _person(p), uid, req.role, notify=False)
+        return await work_set_role(pr, _person(p), uid, req.role)
     return await set_role(pid, _person(p), uid.strip().lower(), req.role)
 
 
@@ -635,6 +746,16 @@ async def delete_share(pid: str, uid: str, p: Principal = Depends(require_princi
     pr = work_folder(pid)
     if pr is not None:
         me, uid = _person(p), uid.strip().lower()
+        inv = _winv(pr["id"], uid)
+        if inv and inv["status"] == "invited":
+            # a pending invitation: the manager revokes it, the invitee may withdraw (= decline)
+            if uid != me:
+                await _manager_view(pr, me)
+            _st().execute("UPDATE work_project_invites SET status=?, answered_at=?, updated_at=? "
+                          "WHERE folder_id=? AND user_id=?",
+                          ("declined" if uid == me else "revoked", time.time(), time.time(), pr["id"], uid))
+            audit(pr["id"], me, "revoke", uid, work=True)
+            return {"user_id": uid, "role": inv["role"], "status": "removed", "copied_chats": 0}
         try:
             await brain.remove_project_member(pr["space_id"], pr["brain_project_id"], me, uid)
         except ApiError as e:
@@ -654,7 +775,13 @@ async def get_invitations(p: Principal = Depends(require_principal)):
                          "WHERE m.user_id=? AND m.status='invited' ORDER BY m.invited_at DESC", (me,))
     return {"results": [{"folder_id": r["folder_id"], "folder_name": r["folder_name"],
                          "invited_by": r["invited_by"], "invited_by_name": display(r["invited_by"], reg),
-                         "role": r["role"], "invited_at": r["invited_at"]} for r in rows]}
+                         "role": r["role"], "invited_at": r["invited_at"]} for r in rows] + [
+        {"folder_id": r["folder_id"], "folder_name": r["folder_name"],
+         "invited_by": r["invited_by"], "invited_by_name": display(r["invited_by"], reg),
+         "role": r["role"], "invited_at": r["invited_at"]}
+        for r in _st().execute("SELECT m.*, p.name AS folder_name FROM work_project_invites m "
+                               "JOIN projects p ON p.id=m.folder_id WHERE m.user_id=? AND m.status='invited' "
+                               "ORDER BY m.invited_at DESC", (me,))]}
 
 
 @router.post("/shared-invitations/{pid}/accept")

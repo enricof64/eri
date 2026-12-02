@@ -162,7 +162,7 @@ Collega un profilo per iniziare.</string>
     <string name="shared_full">La cartella ha raggiunto il numero massimo di membri.</string>
     <string name="shared_banner">Visibile a tutti nella cartella. Questa chat usa solo ciò che la cartella condivide, non i tuoi dati privati.</string>
     <string name="shared_author_you">Tu</string>
-    <string name="shared_invitation_title">%1$s ti ha invitato nella cartella «%2$s»</string>
+    <string name="shared_invitation_title">%1$s ti ha invitato nel progetto «%2$s»</string>
     <string name="shared_invitation_role">Potrai: %1$s</string>
     <string name="shared_accept">Accetta</string>
     <string name="shared_decline">Rifiuta</string>

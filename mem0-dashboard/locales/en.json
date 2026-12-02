@@ -6077,7 +6077,7 @@
         "remove": "Remove",
         "leave": "Leave folder",
         "banner": "Visible to everyone in this folder. This chat only uses what the folder shares, not your private data.",
-        "invitation": "{who} invited you to the folder «{folder}»",
+        "invitation": "{who} invited you to the project «{folder}»",
         "invitation_role": "You will be able to: {role}",
         "accept": "Accept",
         "decline": "Decline",
@@ -6320,6 +6320,13 @@
         "open": "open tickets",
         "prs": "open PRs"
       },
+      "tasks_title": "My tasks",
+      "tasks_personal": "Only you see these, even in a shared project.",
+      "tasks_empty": "No open tasks in this project.",
+      "tasks_error": "Tasks: {message}",
+      "tasks_add_hint": "New task in this project",
+      "tasks_add": "Add",
+      "tasks_done": "Done: {title}",
       "vis": {
         "project": "shared",
         "private": "private"

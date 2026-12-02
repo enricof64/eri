@@ -311,6 +311,25 @@ CREATE TABLE project_user_state (
   PRIMARY KEY (project_id, user_id)
 );
 """),
+    (16, "work_project_invites", """
+-- Invitations to share ONE work project (the project members themselves live in
+-- mem0-api: a row here is only the pending step). Kept apart from
+-- `shared_folder_members` on purpose: a pending work invitation must not make the
+-- owner's folder count as a shared folder (tool allow-list, visibility).
+-- status: invited | accepted | declined | revoked
+CREATE TABLE work_project_invites (
+  folder_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  invited_by TEXT NOT NULL,
+  invited_at REAL NOT NULL,
+  answered_at REAL,
+  updated_at REAL NOT NULL,
+  PRIMARY KEY (folder_id, user_id)
+);
+CREATE INDEX ix_wpi_user ON work_project_invites(user_id, status);
+"""),
 ]
 
 

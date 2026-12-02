@@ -584,13 +584,16 @@ private fun ChatApp(
         queue = chatQueue,
         studio = studio,
         projectFolders = projectFolders,
-        projectMemory = remember(app) { io.github.enricof64.eri.chat.ui.SectionsProjectMemory { app.repository.sections() } },
+        projectMemory = remember(app) { io.github.enricof64.eri.chat.ui.AutoProjectMemory(io.github.enricof64.eri.chat.ui.SectionsProjectMemory { app.repository.sections() }, io.github.enricof64.eri.chat.ui.WorkProjectMemory { app.repository.sharedFolders() }) },
         projectHub = androidx.compose.ui.platform.LocalContext.current.let { hostCtx ->
             remember(app) {
                 io.github.enricof64.eri.chat.ui.WikiProjectHub(openBrain = { id ->
                     runCatching { hostCtx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("brain://project/$id?section=brain")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }) { app.repository.let { r -> r.clientFor(r.profiles.state.value.active?.id.orEmpty(), { u, t, h -> io.github.enricof64.eri.wiki.WikiApi(u, t, h) }) } }
             }
+        },
+        projectTasks = remember(app) {
+            io.github.enricof64.eri.tasks.ui.ApiProjectTasksRemote { app.repository.let { r -> r.clientFor(r.profiles.state.value.active?.id.orEmpty(), { u, t, h -> io.github.enricof64.eri.tasks.data.TasksApi(u, t, h) }) } }
         },
         projectSharing = androidx.compose.runtime.rememberCoroutineScope().let { sc ->
             remember(app, sc) { io.github.enricof64.eri.chat.ui.ProjectSharing(sc, { app.repository.sharedFolders() }, { app.repository.history().info().sharedFolders }) }

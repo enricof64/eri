@@ -22,6 +22,8 @@ kotlin {
             implementation(project(":core:kanban"))
             // the «Wiki · N» row of a project page counts the project's wiki pages (SPEC §809.3)
             api(project(":core:wiki"))
+            // the «Tasks» section of a project page is ERI Task's own (ProjectTasksSection), not a second one
+            api(project(":core:tasks"))
             // the voice-chat bridge (VoiceChatBridge) reads :core:assist's voice state; the iOS phone tools implement its device-tool contracts
             implementation(project(":core:assist"))
             implementation(libs.kotlinx.coroutines.core)

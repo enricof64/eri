@@ -142,6 +142,13 @@ class WorkViewModel(private val app: BrainServices, val spaceId: String) : ViewM
 
     private suspend fun api(): WorkApi = app.repository.workApi(spaceId)
 
+    /** The project home's «Tasks» section: my own tasks filed under the project, through ERI Task's routes (the person's profile, not the space's). */
+    val projectTasks: io.github.enricof64.eri.tasks.ui.ProjectTasksRemote by lazy {
+        io.github.enricof64.eri.tasks.ui.ApiProjectTasksRemote {
+            app.repository.let { r -> r.clientFor(r.profiles.state.value.active?.id.orEmpty(), { u, t, h -> io.github.enricof64.eri.tasks.data.TasksApi(u, t, h) }) }
+        }
+    }
+
     /** SPEC §147: the profile's ERI Code API, for the project's read-only «File» tab. */
     suspend fun codeApi(): io.github.enricof64.eri.shared.net.CodeApi = app.repository.code()
 

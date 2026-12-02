@@ -65,6 +65,7 @@ export function bodyHtml(p, { agentHtml, memory, visibilityLabel, visibilityHtml
         <small class="chat-muted" data-pp-mem-line>…</small></span><span aria-hidden="true">›</span></button>` : ''}
     <button type="button" class="pp-row" data-pp-artifacts><span><strong data-pp-art-title>${escHtml(t('tab.chat.project.page_artifacts'))}</strong></span><span aria-hidden="true">›</span></button>
     <div data-pp-hub></div>
+    ${p.brain_project_id && !p.system ? `<section class="pp-card pp-tasks" aria-label="${escHtml(t('tab.progetti.tasks_title'))}"><h3>${escHtml(t('tab.progetti.tasks_title'))}</h3><div data-pp-tasks></div></section>` : ''}
     <h3 class="pp-section">${escHtml(t('tab.chat.project.page_chats'))}</h3>`;
 }
 
@@ -93,6 +94,8 @@ export function mount(el, p, h) {
   // SPEC §809.3: «Wiki · N» / «Brain» rows of the same project (counted as the caller); only a project that already has its
   // first-class id shows them — a plain chat folder gets one only when the person links something to it.
   if (p.brain_project_id) import('../wiki/hub-rows.js').then(m => m.mountRows(q('[data-pp-hub]'), p.brain_project_id)).catch(() => {});
+  // the project's own tasks (mine, personal): the same card as the Work project home
+  if (p.brain_project_id && !p.system) import('../work/project-tasks.js').then(m => m.mount(q('[data-pp-tasks]'), p.brain_project_id, h.userId)).catch(() => {});
   const fail = e => toast(h.errorText ? h.errorText(e) : t('tab.chat.project.page_failed'));
 
   // ⋮ menu

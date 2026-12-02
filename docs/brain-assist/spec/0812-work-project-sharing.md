@@ -19,8 +19,8 @@ One source of truth: `brain_project_members` (the ERI Work «Membri» model, mem
   space with the last one. A person can always leave a project.
 * Roles: viewer = `guest_readonly`, writer = `member`. `GET` answers `role: owner` when mem0-api says `can_manage`
   (space owner/admin): that is how `isOwner` is true for the owner whatever the folder's `owner` column (the work scope).
-* No invitation step: ERI Work has always added people directly. The person gets a push (`brain://chat/folder/{id}`) and
-  the project appears in ERI Chat on the next list. (Personal folders keep the invite/accept flow of §805.)
+* Invitation step (§812.4, since the follow-ups): `POST …/shares` leaves the invitation PENDING; the person is added to the
+  project members only when they accept.
 * Sharing a project NEVER adds the person to the space. Personal folders: unchanged.
 * Needs `SHARED_FOLDERS=1` (the clients read `GET /v1/history → shared_folders` to offer it).
 
@@ -66,3 +66,28 @@ by the chat project page and ERI Work «Add member…») and the web (`shared-fo
 * Fallback: only if the list cannot be read (older server 404, network error) the sheet shows the previous free-text field.
 * iOS: `ShareFolderSheet` is shared KMP/Compose code, so the picker comes with it where a host shows the sheet (follow-up A,
   no iOS host yet); the iOS check is run by the lead.
+
+
+### 812.5 Follow-ups done: invitation, memory, instructions
+
+* **Invitation = the shared-folder semantics (§805).** `POST …/shares` on a work project writes a pending row in
+  `work_project_invites` (its own table: a pending row must not make the folder count as «shared» for the tool allow-list)
+  and pushes the invitee; NOTHING is written to `brain_project_members` yet. The invitee sees it in
+  `GET /v1/history/shared-invitations` (the same list and cards as shared folders: `SharedInvitationsList`) and answers with
+  `POST …/shared-invitations/{folder}/accept|decline`. Accept joins the project members **as the inviter** (who must still
+  manage it; otherwise the invitation is void, 404). Until then the project does not exist for the person (no folder, no chats,
+  404). The manager sees the person as `invited` in `GET …/shares`; `DELETE …/shares/{uid}` revokes a pending invitation
+  (the invitee may withdraw too = decline); `PATCH` changes a pending role; inviting an existing project member just changes
+  the role; a decline can be re-invited. Who may invite is whoever mem0-api says `can_manage`: no name is special-cased
+  (Chiara can invite Enrico on her projects).
+* **Project memory through the work scope.** `GET/PATCH/DELETE /v1/history/projects/{id}/memories[/{mid}]`
+  (`project_memory.py`): the server reads the SPACE scope (the owner of the work folder), keeps only the memories whose
+  `metadata.project` is this project and checks every memory it touches. The person's own scope is never read, so a viewer
+  never sees the owner's personal memories. viewer reads; writer and manager edit/delete; non-members get 404.
+* **Instructions.** `PUT /v1/history/projects/{id}/instructions`: the one managed-folder field a member may change
+  (manager and writers). Name, colour, archive and knowledge folders stay the ERI Work project's.
+* **Clients.** The project page shows the memory row for work projects (`WorkProjectMemory`, read-only for viewers) and the
+  instructions editor for managers/writers; the invitation card says «project». iOS: `IosWorkHost.projectSharing` gives ERI
+  Work «Add member…» (the chat project page already shares the Kotlin sheet).
+* Left: D (tickets tab for a project with tickets and no link); web memory row for work projects; knowledge folders of a
+  managed folder.

@@ -116,6 +116,7 @@ fun ChatHome(
     projectMemory: ProjectMemorySource? = null,
     /** The «Wiki · N» row of a project page (SPEC §809.3); null = not offered. */
     projectHub: ProjectHubSource? = null,
+    projectTasks: io.github.enricof64.eri.tasks.ui.ProjectTasksRemote? = null,
     /** Shared chat folders (SPEC §805): the host of the share sheet, the chip and the invitations; null = not offered. */
     projectSharing: ProjectSharing? = null,
     library: ArtifactLibraryViewModel? = null,
@@ -995,6 +996,7 @@ fun ChatHome(
                     onPickAgent = { p, id -> history.setProjectDefaultAgent(p, id) },
                     memory = projectMemory,
                     hub = projectHub,
+                    tasks = projectTasks,
                     libraryArtifacts = libItems,
                     onOpenArtifact = { a ->
                         val ref = ArtifactLibraryViewModel.refOf(a)
