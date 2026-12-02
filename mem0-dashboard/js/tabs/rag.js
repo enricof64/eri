@@ -8,7 +8,7 @@
  * -----------------------------------------------------------------------
  * The handoff describes this section as «Vector index on your files ·
  * Qdrant». On this stack Qdrant does not exist: the chunks live in **pgvector**,
- * inside the Second Brain's Postgres (`jarvis_rag`), and search is **hybrid** —
+ * inside the Second Brain's Postgres (`eri_rag`), and search is **hybrid** —
  * cosine on pgvector + Postgres full-text (`simple` and
  * `italian` configurations), fused with RRF (k=60) and then reranked by a cross-encoder on CPU
  * (`eri-rag-api/server.py:523`). The subtitle in the topbar had already been

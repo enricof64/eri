@@ -94,11 +94,13 @@ object VoicePacks {
      * con sherpa-onnx Python il 06/10; questa variante invece riconosce la parola
      * di attivazione predefinita ([WAKE_WORD]) e tace su una frase senza.
      *
-     * L'`id` resta quello storico: e' la chiave del pacchetto gia' scaricato sui
-     * telefoni (cambiarlo lo farebbe riscaricare e lascerebbe l'altro orfano).
+     * Il modello e' generico (inglese, vocabolario aperto): le frasi stanno nelle
+     * [WAKE_WORDS], non nel pacchetto. L'`id` e' solo la chiave in memoria: sul
+     * disco il pacchetto sta in [VoicePack.dir] (il nome del modello), quindi
+     * rinominare l'id non fa riscaricare niente.
      */
     val KWS_WAKE_WORD = VoicePack(
-        id = "kws-jarvis",
+        id = "kws-wake-word",
         kind = VoicePack.Kind.KWS,
         langs = VoiceLang.entries.toSet(),
         title = "Parola di attivazione (KWS zipformer 3.3M)",
@@ -134,18 +136,18 @@ object VoicePacks {
      * italiane per i mancati, ore di film italiani e Wikipedia letta per i falsi
      * allarmi, con il tetto di circa un falso allarme all'ora.
      */
-    val JARVIS = WakeWordSpec(
-        id = "jarvis",
-        label = "Jarvis",
-        keywords = JARVIS_KEYWORDS,
+    val ERI = WakeWordSpec(
+        id = "eri",
+        label = "Hey ERI",
+        keywords = ERI_KEYWORDS,
     )
 
     /**
      * «Ehi ERI»: piu' righe perche' il modello e' inglese e sente la frase
      * italiana in piu' modi («hey eri», «ehi eri», «hey eddie» per la r battuta,
-     * «hey airy»…). Misurata: la riconosce molto meno spesso di «Jarvis» (SPEC
-     * §178), per questo non e' la predefinita. «ERI» da solo NO: due token,
-     * scatta su «eri», «e ieri», «Harry».
+     * «hey airy»…). Misurata (SPEC §178): la riconosce circa una volta su tre, molto
+     * meno di una parola inglese; per ora e' il prezzo del nome. «ERI» da solo NO:
+     * due token, scatta su «eri», «e ieri», «Harry».
      */
     val EHI_ERI = WakeWordSpec(
         id = "ehi-eri",
@@ -153,8 +155,8 @@ object VoicePacks {
         keywords = EHI_ERI_KEYWORDS,
     )
 
-    /** La scelta nelle impostazioni, la prima e' la predefinita (e la consigliata). */
-    val WAKE_WORDS: List<WakeWordSpec> = listOf(JARVIS, EHI_ERI)
+    /** La scelta nelle impostazioni, la prima e' la predefinita. */
+    val WAKE_WORDS: List<WakeWordSpec> = listOf(ERI, EHI_ERI)
 
     /** La parola di attivazione predefinita. */
     val WAKE_WORD: WakeWordSpec get() = WAKE_WORDS.first()
@@ -163,16 +165,13 @@ object VoicePacks {
     fun wakeWordById(id: String?): WakeWordSpec = WAKE_WORDS.firstOrNull { it.id == id } ?: WAKE_WORD
 
     /**
-     * Quale parola usa chi aggiorna l'app: chi non ha mai scelto e aveva gia'
-     * acceso la parola di attivazione la usava con «Jarvis» e la tiene anche se
-     * un giorno la predefinita cambia (cambiarla da sola lo lascerebbe a parlare
-     * a un telefono sordo); tutti gli altri partono da [WAKE_WORD].
+     * Quale parola usa chi aggiorna l'app: una scelta nota resta; qualsiasi altro
+     * valore (assente, o una parola ritirata da una versione precedente) diventa
+     * la predefinita [WAKE_WORD]. E' la migrazione una tantum del valore salvato:
+     * non nomina le parole ritirate, quindi non serve ripulirla in seguito.
      */
-    fun migrateWakeWordId(storedId: String?, wakeWordEnabled: Boolean): String = when {
-        storedId != null && WAKE_WORDS.any { it.id == storedId } -> storedId
-        storedId == null && wakeWordEnabled -> JARVIS.id
-        else -> WAKE_WORD.id
-    }
+    fun migrateWakeWordId(storedId: String?): String =
+        storedId?.takeIf { id -> WAKE_WORDS.any { it.id == id } } ?: WAKE_WORD.id
 
     /**
      * La parola di attivazione della build: [label] e [keywords] dalle
@@ -194,12 +193,15 @@ object VoicePacks {
     }
 }
 
-// Spinta 3.0 e soglia 0.05: col modello 3.3M e una voce italiana la vecchia
-// taratura (2.0 / 0.20) perdeva «Jarvis» una volta su quattro; questa resta sotto
-// il falso allarme all'ora (SPEC §178, misure in tabella).
-private const val JARVIS_KEYWORDS =
-    "▁JA R VI S :3.0 #0.05 @JARVIS\n" +
-        "▁HE Y ▁JA R VI S :3.0 #0.05 @JARVIS"
+// Spinta 3.0 e soglia 0.05 come per «Ehi ERI» (SPEC §178). «Hey ERI» e' il
+// sottoinsieme inglese delle righe di «Ehi ERI»: stesse frasi misurate, ma non
+// ancora tarato a parte.
+private const val ERI_KEYWORDS =
+    "▁HE Y ▁E RI :3.0 #0.05 @ERI\n" +
+        "▁HE Y ▁ Y E RI :3.0 #0.05 @ERI\n" +
+        "▁HE Y ▁A RI :3.0 #0.05 @ERI\n" +
+        "▁HE Y ▁A IR Y :3.0 #0.05 @ERI\n" +
+        "▁HE Y ▁ ED DI E :3.0 #0.05 @ERI"
 
 // «hey eri», «ehi eri», «hey yeri», «hey ari», «hey airy», «hey eddie» (la r
 // battuta italiana il modello inglese la sente come una d). Piu' spinta o meno

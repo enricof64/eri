@@ -1,0 +1,45 @@
+# scripts/word-guard.py ceilings: `path:count` = lines of that file that contain the old name.
+# Only shrinks. Lower it with `python3 scripts/word-guard.py --update`; never raise it by hand.
+#
+# [permanent]: the old name is the point. A released migration cannot change (its
+#   checksum is recorded), the migration that renames the table and its test must name
+#   it, and eri-rag-api's startup guard must name the table it refuses to find.
+# [shrinking]: still to rename, by the other parts of the rename plan
+#   (docs/history/rename.md): mail, agent user, model aliases, wiki map, docs, fixtures.
+
+[permanent]
+eri-rag-api/server.py:1
+packages/brain_core/db/migrations/0001_baseline.sql:22
+packages/brain_core/db/migrations/0026_rename_rag_table.sql:12
+packages/brain_core/db/rollback/0026_rename_rag_table.sql:8
+packages/brain_core/db/test_migrate.py:1
+packages/brain_core/db/test_rag_rename_migration.py:2
+
+[shrinking]
+.env.example:1
+apps/brain-android/core/brainshell/src/commonMain/kotlin/io/github/enricof64/eri/brainshell/sections/MemoriesController.kt:1
+apps/brain-android/core/brainshell/src/commonTest/kotlin/io/github/enricof64/eri/brainshell/MemoriesControllerTest.kt:1
+brain-assist/assist/jobs.py:1
+brain-assist/assist/mail_autoreply.py:6
+brain-assist/tests/test_install_names.py:2
+brain-assist/tests/test_mail.py:3
+brain-assist/tests/test_paid_key_access.py:1
+docs/brain-assist/spec/0009-p9-posta-via-himalaya.md:1
+docs/brain-assist/spec/0174-voice-regression-after-161-no-transcript-of-leading-silence.md:1
+docs/brain-assist/spec/0340-profile-scoping-no-one-click-switch.md:1
+docs/design/2026-11-18-centralized-i18n-community.md:1
+docs/dev/going-public.md:1
+docs/operate/configuration.md:2
+docs/operate/model-names.md:1
+docs/operate/upgrade.md:16
+eri-pi/core/test/runner-gate.test.ts:1
+mem0-api/mem0api/knowledge_wiki.py:2
+mem0-api/tests/bench/embed.py:2
+mem0-api/tests/bench/test_bench.py:2
+mem0-api/tests/test_knowledge_wiki.py:1
+mem0-api/tests/test_siyuan_to_wiki.py:1
+mem0-dashboard/tests/assistant.test.mjs:1
+mem0-dashboard/tests/gestisci.test.mjs:3
+packages/brain_core/db/migrations/0003_scope_grants.sql:7
+scripts/siyuan_to_wiki.py:1
+tests/test_host_env_scripts.py:2

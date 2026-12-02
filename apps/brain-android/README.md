@@ -50,7 +50,7 @@ tests green), **run** (actually run, with evidence).
 | P4: `TierRouter` 0-3, offline queue, hooks in voice/chat, `timings.tier` + L0-L3 pill | ✅ | ✅ `TierRouterTest`, `LocalVoiceSessionTest` | ❌ UI not tried by hand |
 | P4: LiteRT-LM local model (Gemma 4 E2B/E4B), "Model on the phone" card, download with resume + SHA-256 | ✅ | ✅ `ModelFilesTest` (fakes) | partial: LiteRT-LM on emulator with a small test model; Gemma 4 never run |
 | P4b offline voice: Parakeet STT, Piper TTS it/fr/en + system, automatic/private mode, mid-turn server fallback | ✅ | ✅ 3 test files (phrases, language, rule, unloading, local transport) | ✅ emulator with WAV; test phone ❌ |
-| P4b wake word ("Jarvis" or "Hey ERI", KWS, `microphone` service, off by default) | ✅ | — | ✅ emulator with WAV; real microphone and battery ❌ |
+| P4b wake word ("Hey ERI" or "Ehi ERI", KWS, `microphone` service, off by default) | ✅ | — | ✅ emulator with WAV; real microphone and battery ❌ |
 | P4b model downloads (Profiles → Offline voice) | ✅ | ✅ resume/SHA/space/Wi-Fi with fakes | ✅ emulator: 2 packages from GitHub |
 | ERI Chat: panel (categories, projects, pinned, search, archive, mine/shared), WS streaming with `client: "chat"`, Markdown (code/tables/links), branches ‹ 2/3 ›, edit, regenerate, "Reason", attachments, voice, read-only offline, `brain://chat/<id>` | ✅ | ✅ 29 tests (view model, reducer, paging) + `HistoryApiTest`, `HistoryModelsTest` | ✅ emulator, phone and 2176×1812, against the development `brain-assist` (main + `model` on the WS) with fake data |
 | "Continue in ERI Chat" from the pill (and action on reply notifications): Assist turns promoted into a real chat, validated `brain://chat/<id>` link, unlock if locked, download page from the server if ERI Chat is missing | ✅ | ✅ `ChatLinkTest`, `ChatContinuationTest`, `VoiceSessionTest`, `ConversationViewModelTest` | ✅ emulator against development `brain-assist`: warm and cold start, phone locked with PIN, missing app; notification action not tried |
@@ -631,17 +631,18 @@ go back to the orb; Shortcuts → Read my messages → ERI says them by voice.
 The word you SAY is one of those the included keyword-spotting model
 can recognise (sherpa-onnx KWS, zipformer gigaspeech 3.3M, English,
 open vocabulary). It is chosen in **Profile → Offline voice → Wake
-word**: "Jarvis" (default, recommended) or "Hey ERI" (in trial).
-Changing it rebuilds the spotter on the fly, without downloading anything again. Whoever had
-already turned on the wake word before the choice keeps "Jarvis".
-Catalogue and tuning in `VoicePacks.WAKE_WORDS` (`JARVIS`, `EHI_ERI`), choice in
-`WakeWordConfig`; measurements in SPEC §178. The model package keeps the
-historical id `kws-jarvis`: it is the key of the file already downloaded on phones.
+word**: "Hey ERI" (default) or "Ehi ERI".
+Changing it rebuilds the spotter on the fly, without downloading anything again. A stored
+value that is no longer in the catalogue becomes the default (`VoicePacks.migrateWakeWordId`).
+Catalogue and tuning in `VoicePacks.WAKE_WORDS` (`ERI`, `EHI_ERI`), choice in
+`WakeWordConfig`; measurements in SPEC §178. The model package id is `kws-wake-word`;
+on disk it lives in the model's own folder, so the id is only an in-memory key.
 
 Measured on the server (2026-11-06): with synthetic Italian voices "Ehi ERI" is
-recognised much less often than "Jarvis" (a third against more than nine in ten
-with the most natural voice), at equal false alarms. For "Ehi ERI" as
-the default a purpose-trained model (or a multilingual KWS) would be needed.
+recognised about a third of the time, against more than nine in ten for a common English
+word, at equal false alarms. The settings say so. A configurable assistant name (user-chosen
+phrase, tokenised on the device) is planned; a purpose-trained model (or a multilingual KWS)
+would be needed for better recognition.
 
 A build can impose its own word (and then the settings offer no
 choice), without retraining:

@@ -463,7 +463,7 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
 # Why live CalDAV and not the chunks already in the RAG, which would be the apparently cheaper
 # fix. Three facts, all verified in
 # Postgres or on the endpoint:
-#  1. the `jarvis_rag` payload has no date field at all (keys present:
+#  1. the `eri_rag` payload has no date field at all (keys present:
 #     text, title, doc_id, source, tags, category, file_type, chunk_index,
 #     content_hash, status, user_id, pipeline_version, part_*): the date
 #     exists only INSIDE the text. Filtering by range would require

@@ -35,7 +35,7 @@ match), `correspondent`, `document_type` (case-insensitive equality), `group_by`
 `correspondent`, `document_type`, `order` adds `date` (document date, newest first, undated last). `date_basis` is
 `doc_date` when a document-date filter, grouping or order is used, else `indexed_at`; with a date filter the
 answer adds `undated_excluded` (documents matching the other filters but without a date). Listed documents carry
-`doc_date` and `meta`. Partial index `jarvis_rag_doc_date_idx` on (`user_id`, `doc_date`) of the document heads.
+`doc_date` and `meta`. Partial index `eri_rag_doc_date_idx` on (`user_id`, `doc_date`) of the document heads.
 
 The tools follow: `elenca_documenti` / `conta_documenti` and `list_documents` / `count_documents` gain the four
 filters, `order=date` and the new groupings; their descriptions tell the document date («the right choice for

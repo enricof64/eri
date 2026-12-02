@@ -192,6 +192,10 @@ def c_prompt_lang(ctx: Ctx) -> Result:
     return py_script(ctx, ".github/scripts/prompt-language-check.py")
 
 
+def c_word_guard(ctx: Ctx) -> Result:
+    return py_script(ctx, "scripts/word-guard.py", "--base", ctx.base)
+
+
 def c_migrations(ctx: Ctx) -> Result:
     return py_script(ctx, "scripts/migrations_gate.py", "--base", ctx.base)
 
@@ -445,6 +449,7 @@ CHECKS: list[Check] = [
     Check("pin-check", 0.5, True, lambda c: _deps_touched(c) or _any(c, "docker-compose", suffix=".yml"), c_pin, "floating versions"),
     Check("licence-check", 1, True, lambda c: _deps_touched(c) or _any(c, "apps/brain-android", suffix=(".toml", ".kts")), c_licence, "dependencies listed in THIRD_PARTY_NOTICES"),
     Check("spdx-headers", 0.5, True, lambda c: bool(c.live()), c_spdx, "SPDX-License-Identifier in new source files"),
+    Check("word-guard", 0.5, True, lambda c: True, c_word_guard, "the former name does not spread (baseline only shrinks)"),
     Check("migrations-gate", 0.5, True, lambda c: _any(c, "packages/brain_core/db", "scripts/migrations"), c_migrations, "reversible migrations"),
     Check("i18n-lint", 1, True, lambda c: _any(c, "mem0-dashboard", "scripts/i18n"), c_i18n_lint, "dashboard keys, dynamic keys"),
     Check("i18n-central", 1, True, lambda c: _any(c, "mem0-dashboard/locales", "i18n", "scripts/i18n"), c_i18n_central, "roundtrip + i18n-check + its tests"),

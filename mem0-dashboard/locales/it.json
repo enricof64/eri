@@ -1608,10 +1608,9 @@
         "wake": {
           "title": "Parola di attivazione",
           "label": "Parola per chiamare ERI",
-          "jarvis": "Jarvis",
+          "eri": "Hey ERI",
           "ehi-eri": "Ehi ERI",
-          "recommended": "(consigliata)",
-          "note": "Il modello del telefono è inglese: «Jarvis» è la parola che sente meglio, «Ehi ERI» è in prova. L'ascolto si accende sul telefono (serve il permesso del microfono)."
+          "note": "Il modello del telefono è inglese, quindi per ora il riconoscimento è peggiore che con una parola inglese comune: «Ehi ERI» è stata riconosciuta circa una volta su tre nelle prove. Se non risponde, ripetila. Il nome dell'assistente sarà configurabile. L'ascolto si accende sul telefono (serve il permesso del microfono)."
         },
         "earcons": {
           "title": "Suoni dell'Assist",

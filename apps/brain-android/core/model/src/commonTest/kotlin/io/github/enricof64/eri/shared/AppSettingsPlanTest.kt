@@ -31,7 +31,7 @@ class AppSettingsPlanTest {
     }
 
     @Test fun patchCarriesOnlyThePushedFields() {
-        val local = AppSettingsValues("jarvis", 1.5f, true, false, emptyList())
+        val local = AppSettingsValues("eri", 1.5f, true, false, emptyList())
         val p = AppSettingsPlan.patch(local, setOf(F.EARCON_VOLUME, F.SCREEN_EXCLUDED_APPS))
         assertEquals(AppSettingsValues(earconVolume = 1f, screenExcludedApps = emptyList()), p)
         // nulls are left out of the JSON: the server keeps the other fields as they are
@@ -50,9 +50,9 @@ class AppSettingsPlanTest {
     @Test fun viewDecodesTolerantly() {
         val v = BrainJson.decodeFromString(
             AppSettingsView.serializer(),
-            """{"settings":{"wake_phrase":"jarvis","earcon_volume":0.35,"future":1},"stored":["wake_phrase"],"devices":[]}""",
+            """{"settings":{"wake_phrase":"eri","earcon_volume":0.35,"future":1},"stored":["wake_phrase"],"devices":[]}""",
         )
-        assertEquals("jarvis", v.settings.wakePhrase)
+        assertEquals("eri", v.settings.wakePhrase)
         assertEquals(listOf("wake_phrase"), v.stored)
     }
 

@@ -123,11 +123,11 @@ def q(s: str) -> str:
 def statements(source: str, relabel, delete, distilled: str) -> List[str]:
     out = []
     for doc_id, old, new in relabel:
-        out.append("UPDATE jarvis_rag SET payload = jsonb_set(payload, '{user_id}', "
+        out.append("UPDATE eri_rag SET payload = jsonb_set(payload, '{user_id}', "
                    f"to_jsonb({q(new)}::text)) WHERE payload->>'source' = {q(source)} "
                    f"AND payload->>'doc_id' = {q(doc_id)} AND payload->>'user_id' = {q(old)};")
     for doc_id, old, _new in delete:
-        out.append(f"DELETE FROM jarvis_rag WHERE payload->>'source' = {q(source)} "
+        out.append(f"DELETE FROM eri_rag WHERE payload->>'source' = {q(source)} "
                    f"AND payload->>'doc_id' = {q(doc_id)} AND payload->>'user_id' = {q(old)};")
     for doc_id, old, new in list(relabel) + list(delete):
         where = (f"payload->>'user_id' = {q(old)} AND payload->>'source' = {q(source)} "
@@ -206,7 +206,7 @@ def main() -> int:
         raise SystemExit(f"utente {owner!r} non esiste in brain_users")
 
     if not a.skip_calendar:
-        cal = rows("SELECT DISTINCT payload->>'doc_id', payload->>'user_id' FROM jarvis_rag "
+        cal = rows("SELECT DISTINCT payload->>'doc_id', payload->>'user_id' FROM eri_rag "
                    "WHERE payload->>'source' = 'calendar'")
         relabel, delete = plan_moves([tuple(r) for r in cal], calendar_target(shared, owner))
         print(f"calendar: {len(relabel)} documenti {shared} → {owner}, "
@@ -234,7 +234,7 @@ def main() -> int:
         for b, n in sorted(per_box.items()):
             print(f"siyuan: taccuino {b} «{_NAMES.get(b, '?')}» ({n} documenti) → "
                   f"{notebook_owner(b, mapping, owner)}{'' if b in mapping else ' (non mappato)'}")
-        siy = rows("SELECT DISTINCT payload->>'doc_id', payload->>'user_id' FROM jarvis_rag "
+        siy = rows("SELECT DISTINCT payload->>'doc_id', payload->>'user_id' FROM eri_rag "
                    "WHERE payload->>'source' = 'siyuan'")
         relabel, delete = plan_moves([tuple(r) for r in siy], siyuan_target(boxes, mapping, owner))
         moves: Dict[str, int] = {}

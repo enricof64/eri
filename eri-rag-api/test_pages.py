@@ -63,7 +63,7 @@ def test_ingest_stores_page_start_and_end(client, monkeypatch):
         "text": text, "source": "nextcloud", "doc_id": "/d/c.pdf", "user_id": "alice",
         "content_hash": "h", "page_starts": starts})
     assert r.status_code == 200, r.text[:300]
-    rows = [json.loads(p[2]) for s, p in ti.CONN.executed if s.startswith("INSERT INTO jarvis_rag")]
+    rows = [json.loads(p[2]) for s, p in ti.CONN.executed if s.startswith("INSERT INTO eri_rag")]
     assert rows and all("page_start" in x and "page_end" in x for x in rows)
     assert rows[0]["page_start"] == 1 and rows[-1]["page_end"] == 4
     for x in rows:
@@ -79,7 +79,7 @@ def test_ingest_without_pages_stores_none(client, monkeypatch):
         "text": "nota di testo " * 20, "source": "nextcloud", "doc_id": "/d/n.md",
         "user_id": "alice", "content_hash": "h"})
     assert r.status_code == 200
-    rows = [json.loads(p[2]) for s, p in ti.CONN.executed if s.startswith("INSERT INTO jarvis_rag")]
+    rows = [json.loads(p[2]) for s, p in ti.CONN.executed if s.startswith("INSERT INTO eri_rag")]
     assert rows and not any("page_start" in x for x in rows)
 
 
@@ -109,13 +109,13 @@ ITEM = {"user_id": "alice", "source": "paperless", "doc_id": "paperless:7", "con
 def test_patch_pages_is_service_only(client, caller):
     r = client.patch("/v1/documents/pages", json={"items": [ITEM]}, headers=ti.CALLERS[caller])
     assert r.status_code == 403
-    assert not [e for e in ti.CONN.executed if "jarvis_rag" in e[0]]
+    assert not [e for e in ti.CONN.executed if "eri_rag" in e[0]]
 
 
 def test_patch_pages_updates_payload_only_of_that_version(client):
     r = client.patch("/v1/documents/pages", json={"items": [ITEM]}, headers=ti.CALLERS["service-all"])
     assert r.status_code == 200, r.text[:200]
-    (sql, params), = [e for e in ti.CONN.executed if "UPDATE jarvis_rag" in e[0]]
+    (sql, params), = [e for e in ti.CONN.executed if "UPDATE eri_rag" in e[0]]
     assert "embedding" not in sql and "content_hash' = %s" in sql and "IS DISTINCT FROM" in sql
     assert json.loads(params[0]) == [{"chunk_index": 0, "page_start": 1, "page_end": 1},
                                      {"chunk_index": 1, "page_start": 1, "page_end": 2}]

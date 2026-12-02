@@ -94,10 +94,10 @@ def cmd_sample(a):
     cur = conn.cursor()
     cur.execute("SET statement_timeout = '120s'")
     rows = []
-    cur.execute("""SELECT id, payload FROM jarvis_rag TABLESAMPLE SYSTEM (%s) REPEATABLE (%s)
+    cur.execute("""SELECT id, payload FROM eri_rag TABLESAMPLE SYSTEM (%s) REPEATABLE (%s)
                    WHERE payload->>'user_id' = ANY(%s) AND payload->>'source'='nextcloud'""", [a.pct, a.seed, USERS])
     rows += cur.fetchall()
-    cur.execute("""SELECT id, payload FROM jarvis_rag WHERE payload->>'user_id' = ANY(%s)
+    cur.execute("""SELECT id, payload FROM eri_rag WHERE payload->>'user_id' = ANY(%s)
                    AND payload->>'source' = ANY(%s)""", [USERS, ["wiki", "siyuan", "paperless", "affine", "digest", "monica", "wealth"]])
     rows += cur.fetchall()
     rnd = random.Random(a.seed)
@@ -238,7 +238,7 @@ def cmd_run(a):
         return r.json()["data"][0]["embedding"]
 
     def vec(emb):
-        cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score FROM jarvis_rag WHERE {where}
+        cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score FROM eri_rag WHERE {where}
                         ORDER BY embedding <=> %s::vector LIMIT %s""", [emb, scopes, emb, LIM if srv else LIMIT])
         return cur.fetchall()
 
@@ -248,7 +248,7 @@ def cmd_run(a):
         cur.execute(f"""SELECT id, payload,
                 GREATEST(ts_rank(to_tsvector('simple', payload->>'text'), websearch_to_tsquery('simple', %s)),
                          ts_rank(to_tsvector('italian', payload->>'text'), websearch_to_tsquery('italian', %s))) AS score
-            FROM jarvis_rag WHERE {where}
+            FROM eri_rag WHERE {where}
               AND (to_tsvector('simple', payload->>'text') @@ websearch_to_tsquery('simple', %s)
                 OR to_tsvector('italian', payload->>'text') @@ websearch_to_tsquery('italian', %s))
             ORDER BY score DESC LIMIT %s""", [q, q, scopes, q, q, LIMIT])

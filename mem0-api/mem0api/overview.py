@@ -46,7 +46,7 @@ def ingest_overview():
         with conn.cursor() as cur:
             cur.execute("""SELECT payload->>'source', payload->>'user_id',
                                   count(DISTINCT payload->>'doc_id'), count(*)
-                             FROM jarvis_rag GROUP BY 1,2""")
+                             FROM eri_rag GROUP BY 1,2""")
             coverage = cur.fetchall()
 
             cur.execute("SELECT source, status, details, updated_at FROM ingest_source_status")
@@ -166,7 +166,7 @@ def ingest_overview():
 # admin-only: these three are per-user and must stay fast, because
 # `/v1/stats` is called every time Oggi is opened.
 
-# Time-based cache, and only where it is really needed. Measured in 2026-11 (jarvis_rag at
+# Time-based cache, and only where it is really needed. Measured in 2026-11 (eri_rag at
 # 489k rows): `/v1/stats` cost 4-14 s cold (the old «21 ms» dated from
 # when there were a thousand rows) and ~5 ms from cache: it is now served with
 # stale-while-revalidate (`swr.py`), so no request pays the bill any more.
@@ -227,7 +227,7 @@ async def _chunk_count(scopes) -> Optional[int]:
         conn = get_pg_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("""SELECT count(*) FROM jarvis_rag
+                cur.execute("""SELECT count(*) FROM eri_rag
                                 WHERE payload->>'user_id' = ANY(%s)""", (list(scopes),))
                 return cur.fetchone()[0]
         finally:
@@ -266,7 +266,7 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
             with conn.cursor() as cur:
                 # `payload->>'created_at'` and not a column: mem0_memories has no
                 # created_at column, only inside the payload. On 1060 rows it is an
-                # irrelevant scan; on jarvis_rag the column exists.
+                # irrelevant scan; on eri_rag the column exists.
                 # `type` distinguishes the four layers that live in this table:
                 # real memory (NULL), journal, coding session. `total` counts
                 # ONLY memories, because that is the word that appears on the card.
@@ -300,14 +300,14 @@ async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
                 # Documents: we count the HEADS (chunk_index = '0'), not all
                 # chunks. `count(DISTINCT doc_id)` over the ~340k chunks of a scope
                 # sorted on disk (4 s cold); on the heads it uses the
-                # partial index `jarvis_rag_doc_head_idx` (0.17 s). DISTINCT stays,
+                # partial index `eri_rag_doc_head_idx` (0.17 s). DISTINCT stays,
                 # because the same doc_id can exist in two scopes or sources.
                 # Verified on every user: same number as the full DISTINCT.
                 cur.execute("""SELECT count(DISTINCT payload->>'doc_id'),
                                       count(DISTINCT payload->>'doc_id')
                                         FILTER (WHERE created_at >= %s),
                                       min(created_at)
-                                 FROM jarvis_rag
+                                 FROM eri_rag
                                 WHERE payload->>'user_id' = ANY(%s)
                                   AND payload->>'chunk_index' = '0'""",
                     (datetime.now(timezone.utc).date(), scopes))
@@ -382,7 +382,7 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
                         try:
                             cur.execute(
                                 """SELECT count(DISTINCT payload->>'doc_id')
-                                     FROM jarvis_rag
+                                     FROM eri_rag
                                     WHERE payload->>'source' = %s
                                       AND payload->>'user_id' = ANY(%s)
                                       AND created_at >= %s""",

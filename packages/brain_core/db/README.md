@@ -78,7 +78,7 @@ ambiguous and the runner refuses to start.
 * `ADD CONSTRAINT` does not support `IF NOT EXISTS`: check `pg_constraint`
   inside a `DO $$ ... $$` block (see the template, example 4).
 * `CREATE INDEX CONCURRENTLY`, `VACUUM` and the like do **not** work inside a
-  transaction. On large tables (`jarvis_rag` has tens of thousands of chunks)
+  transaction. On large tables (`eri_rag` has tens of thousands of chunks)
   create the index by hand outside the migration and leave in the file a
   `CREATE INDEX IF NOT EXISTS` that will be a no-op.
 * Data backfill: fine in the same file *if it is small*. An `UPDATE` on

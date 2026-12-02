@@ -108,6 +108,12 @@ async def _lifespan(_app):
         suspended.purge()
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
+    # a wake phrase the catalogue no longer has is rewritten once to the default (SPEC §178.5)
+    try:
+        if app_settings.heal_store():
+            logging.getLogger("brain-assist").info("app settings: retired wake phrase migrated")
+    except Exception:  # noqa: BLE001 — unreadable store: the Assist starts anyway
+        logging.getLogger("brain-assist").exception("app settings: wake phrase migration")
     # P9: background jobs left half-done by a restart -> back in the queue
     try:
         n = bgtasks.recover()

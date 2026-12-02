@@ -325,8 +325,8 @@ services:
 
   # ───────────────────────────────────────────────────────────────────────────
   #  eri-rag-api — chunk documentali, ricerca ibrida, rerank
-  #  (servizio, cartella del sorgente e immagine hanno lo stesso nome; fino
-  #  all'ottobre 2026 si chiamavano `jarvis-rag-api`, la tabella resta `jarvis_rag`)
+  #  (servizio, cartella del sorgente e immagine hanno lo stesso nome; la tabella
+  #  è `eri_rag`, rinominata dalla migrazione 0026)
   # ───────────────────────────────────────────────────────────────────────────
   eri-rag-api:
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-rag-api:${SB_TAG:-latest}
@@ -340,7 +340,7 @@ services:
     depends_on:
       postgres:
         # È questo servizio a creare l'estensione pgvector e le tabelle
-        # `jarvis_rag`, con i due indici full-text ('simple' e 'italian') su cui
+        # `eri_rag`, con i due indici full-text ('simple' e 'italian') su cui
         # si regge metà della ricerca ibrida.
         condition: service_healthy
     environment:
@@ -634,7 +634,7 @@ services:
 
   # ───────────────────────────────────────────────────────────────────────────
   #  eri-coding-mcp — server MCP del mondo codice
-  #  (servizio, cartella e immagine con lo stesso nome; prima `jarvis-coding-mcp`)
+  #  (servizio, cartella e immagine con lo stesso nome)
   # ───────────────────────────────────────────────────────────────────────────
   eri-coding-mcp:
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}

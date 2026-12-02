@@ -13,7 +13,7 @@ One row per **document**: a document is its chunk 0 (`payload->>'chunk_index' = 
 `part_index * CHUNK_INDEX_STRIDE + n`, so only the first chunk of part 0 is 0 and a multi-part book is one
 document. On a real index of ~15k documents and ~490k chunks every document had exactly one chunk-0 row; a
 `GROUP BY doc_id` over every chunk took ≈5 s there (an external sort of the full payloads), the chunk-0 filter
-≈0.3 s without an index. The lifespan creates the partial index `jarvis_rag_doc_head_idx` on
+≈0.3 s without an index. The lifespan creates the partial index `eri_rag_doc_head_idx` on
 (`user_id`, `source`, `created_at`) `WHERE chunk_index = '0'` (about one entry per document).
 
 Body (every field optional, every value a bound parameter; anything else is 422 and no SQL runs):
@@ -98,7 +98,7 @@ Measured read-only on the production index (counts only): the route's per-source
 ### 118.5 Deploy
 
 Image rebuild of eri-rag-api, brain-assist and mem0-mcp. At the first start eri-rag-api builds
-`jarvis_rag_doc_head_idx` (`CREATE INDEX IF NOT EXISTS`, not concurrent: writes to `jarvis_rag` wait the few
+`eri_rag_doc_head_idx` (`CREATE INDEX IF NOT EXISTS`, not concurrent: writes to `eri_rag` wait the few
 seconds of the build). No migration, no re-embedding.
 
 | Variable | Default | Meaning |

@@ -23,6 +23,9 @@ class _Cur:
     def execute(self, sql, *a, **k):
         self.log.append(" ".join(sql.split())[:40])
 
+    def fetchone(self):
+        return (False, False)      # neither the old table nor the new one exists yet
+
 
 class _Conn:
     def __init__(self, log):
@@ -72,3 +75,38 @@ def test_extension_connection_is_autocommit_and_closed(monkeypatch):
     srv.ensure_vector_extension()
     assert len(conns) == 1 and conns[0].autocommit is True
     assert conns[0].log == ["CREATE EXTENSION IF NOT EXISTS vector", "close"]
+
+
+class _GuardCur:
+    def __init__(self, legacy, current):
+        self.row = (legacy, current)
+        self.asked = []
+
+    def execute(self, sql, params=None):
+        self.asked.append((sql, params))
+
+    def fetchone(self):
+        return self.row
+
+
+def test_guard_passes_on_a_fresh_or_migrated_database():
+    srv.guard_legacy_table(_GuardCur(False, False))
+    srv.guard_legacy_table(_GuardCur(False, True))
+
+
+def test_guard_refuses_when_only_the_old_table_exists():
+    with pytest.raises(RuntimeError, match="0026_rename_rag_table"):
+        srv.guard_legacy_table(_GuardCur(True, False))
+
+
+def test_guard_refuses_when_both_tables_exist():
+    with pytest.raises(RuntimeError, match="both"):
+        srv.guard_legacy_table(_GuardCur(True, True))
+
+
+def test_the_service_never_creates_the_old_table():
+    import inspect
+    body = inspect.getsource(srv.lifespan)
+    assert "CREATE TABLE IF NOT EXISTS eri_rag" in body
+    assert "CREATE TABLE IF NOT EXISTS " + srv.LEGACY_TABLE not in body
+    assert srv.LEGACY_TABLE not in body

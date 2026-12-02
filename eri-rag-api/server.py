@@ -406,41 +406,64 @@ def chunk_spans(text: str):
         start = max(end - CHUNK_OVER, start + 1)
     return chunks
 
+# The table used to have another name (renamed by migration 0026). The service never
+# creates it and refuses to start while it exists: a second, empty table next to the
+# full one would silently hide every document.
+LEGACY_TABLE = "jarvis_rag"
+
+
+def guard_legacy_table(cur) -> None:
+    """Fail loudly, before any CREATE, when the pre-0026 table is still there."""
+    cur.execute("SELECT to_regclass(%s) IS NOT NULL, to_regclass('public.eri_rag') IS NOT NULL",
+                (f"public.{LEGACY_TABLE}",))
+    legacy, current = cur.fetchone()
+    if legacy and current:
+        raise RuntimeError(
+            f"both {LEGACY_TABLE} and eri_rag exist: refusing to start. Keep the one that holds "
+            "the documents and drop the other, or run migration 0026 "
+            "(packages/brain_core/db/migrate.py), which does it when one of them is empty")
+    if legacy:
+        raise RuntimeError(
+            f"{LEGACY_TABLE} still exists: run packages/brain_core/db/migrate.py "
+            "(migration 0026_rename_rag_table) with the writers stopped, then start this service")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_vector_extension()
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    cur.execute("""CREATE TABLE IF NOT EXISTS jarvis_rag (
+    guard_legacy_table(cur)
+    cur.execute("""CREATE TABLE IF NOT EXISTS eri_rag (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         embedding vector(1024), payload JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW())""")
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_hnsw
-        ON jarvis_rag USING hnsw (embedding vector_cosine_ops)""")
-    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_user_idx ON jarvis_rag ((payload->>'user_id'))")
-    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_doc_idx ON jarvis_rag ((payload->>'doc_id'))")
-    cur.execute("CREATE INDEX IF NOT EXISTS jarvis_rag_source_idx ON jarvis_rag ((payload->>'source'))")
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_hnsw
+        ON eri_rag USING hnsw (embedding vector_cosine_ops)""")
+    cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_user_idx ON eri_rag ((payload->>'user_id'))")
+    cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_doc_idx ON eri_rag ((payload->>'doc_id'))")
+    cur.execute("CREATE INDEX IF NOT EXISTS eri_rag_source_idx ON eri_rag ((payload->>'source'))")
     # Prefix search on doc_id (SPEC §21.6, a project's folders): the plain
     # btree above cannot serve `LIKE 'prefix%'` outside the C collation.
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_prefix_idx
-        ON jarvis_rag ((payload->>'doc_id') text_pattern_ops)""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_doc_prefix_idx
+        ON eri_rag ((payload->>'doc_id') text_pattern_ops)""")
     # One row per DOCUMENT (its chunk 0) for POST /v1/documents/query: list
     # and count read only these rows, never every chunk. Partial, so it holds
     # ~one entry per document and the planner uses it whenever the query
     # carries the same predicate (DOC_HEAD).
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_head_idx
-        ON jarvis_rag ((payload->>'user_id'), (payload->>'source'), created_at)
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_doc_head_idx
+        ON eri_rag ((payload->>'user_id'), (payload->>'source'), created_at)
         WHERE (payload->>'chunk_index') = '0'""")
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_doc_date_idx
-        ON jarvis_rag ((payload->>'user_id'), (payload->>'doc_date'))
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_doc_date_idx
+        ON eri_rag ((payload->>'user_id'), (payload->>'doc_date'))
         WHERE (payload->>'chunk_index') = '0'""")
     # 'simple' config: language-agnostic (content is mixed IT/FR/EN);
     # 'italian' adds stemming so 'contratti' matches 'contratto'
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts
-        ON jarvis_rag USING gin (to_tsvector('simple', payload->>'text'))""")
-    cur.execute("""CREATE INDEX IF NOT EXISTS jarvis_rag_fts_it
-        ON jarvis_rag USING gin (to_tsvector('italian', payload->>'text'))""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_fts
+        ON eri_rag USING gin (to_tsvector('simple', payload->>'text'))""")
+    cur.execute("""CREATE INDEX IF NOT EXISTS eri_rag_fts_it
+        ON eri_rag USING gin (to_tsvector('italian', payload->>'text'))""")
     cur.execute("""CREATE TABLE IF NOT EXISTS ingest_jobs (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         job_key TEXT NOT NULL UNIQUE,
@@ -688,7 +711,7 @@ def _distinct_sources():
         conn = get_conn()
         try:
             cur = conn.cursor()
-            cur.execute("""SELECT DISTINCT payload->>'source' FROM jarvis_rag
+            cur.execute("""SELECT DISTINCT payload->>'source' FROM eri_rag
                 WHERE payload->>'source' IS NOT NULL ORDER BY 1""")
             rows = [r[0] for r in cur.fetchall() if r[0]]
             cur.close()
@@ -752,7 +775,7 @@ def ingest(req: IngestRequest):
             # idempotente e indipendente dall'ordine di arrivo delle parti —
             # qualunque parte della versione nuova sfratta l'intera versione
             # vecchia, e nessuna parte tocca le sorelle.
-            cur.execute("""DELETE FROM jarvis_rag
+            cur.execute("""DELETE FROM eri_rag
                 WHERE payload->>'doc_id' = %s AND payload->>'user_id' = %s
                   AND payload->>'source' = %s
                   AND (payload->>'content_hash' IS DISTINCT FROM %s
@@ -764,7 +787,7 @@ def ingest(req: IngestRequest):
             # "Gia' indicizzato" e' una domanda sulla PARTE, non sul documento:
             # con il controllo per documento la presenza della parte 1 avrebbe
             # dichiarato invariato un libro di cui mancano le parti 2..N.
-            cur.execute("""SELECT 1 FROM jarvis_rag
+            cur.execute("""SELECT 1 FROM eri_rag
                 WHERE payload->>'doc_id' = %s AND payload->>'user_id' = %s
                   AND payload->>'source' = %s AND payload->>'content_hash' = %s
                   AND COALESCE(payload->>'pipeline_version','v1') = %s
@@ -811,7 +834,7 @@ def ingest(req: IngestRequest):
                 pages = chunk_pages(req.page_starts, spans[i0 + j][1], spans[i0 + j][2])
                 if pages:
                     payload["page_start"], payload["page_end"] = pages
-                cur.execute("INSERT INTO jarvis_rag (id, embedding, payload) VALUES (%s,%s,%s)",
+                cur.execute("INSERT INTO eri_rag (id, embedding, payload) VALUES (%s,%s,%s)",
                     (str(uuid.uuid4()), emb, json.dumps(payload)))
                 stored += 1
         conn.commit(); cur.close()
@@ -874,7 +897,7 @@ def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         # Repairing a missing Markdown mirror must not create a new embedding
         # job or repeat distill_to_memory when this exact RAG version exists.
-        cur.execute("""SELECT 1 FROM jarvis_rag WHERE payload->>'doc_id'=%s
+        cur.execute("""SELECT 1 FROM eri_rag WHERE payload->>'doc_id'=%s
             AND payload->>'source'=%s AND payload->>'user_id'=%s
             AND payload->>'content_hash'=%s
             AND COALESCE(payload->>'pipeline_version','v1')=%s
@@ -960,7 +983,7 @@ def prune_ingest_jobs(days: int = 14, act = Depends(require_service)):
     giorni pesano 59 MB, cioe' circa 3 GB l'anno per dati gia' indicizzati
     altrove. Nessuna potatura esisteva.
 
-    PERCHE' e' sicuro: l'idempotenza di `enqueue_ingest` passa da `jarvis_rag`
+    PERCHE' e' sicuro: l'idempotenza di `enqueue_ingest` passa da `eri_rag`
     (content_hash + pipeline_version), non da qui — la riga del job viene
     consultata solo dai due endpoint di conteggio. L'unica eccezione sono i job
     riusciti la cui riga RAG non esiste piu': per quelli il job e' davvero
@@ -977,7 +1000,7 @@ def prune_ingest_jobs(days: int = 14, act = Depends(require_service)):
         cur.execute("""DELETE FROM ingest_jobs j
             WHERE j.status IN ('succeeded','superseded')
               AND j.completed_at < now() - (%s || ' days')::interval
-              AND EXISTS (SELECT 1 FROM jarvis_rag r
+              AND EXISTS (SELECT 1 FROM eri_rag r
                           WHERE r.payload->>'doc_id'       = j.payload->>'doc_id'
                             AND r.payload->>'source'       = j.payload->>'source'
                             AND r.payload->>'content_hash' = j.payload->>'content_hash')""",
@@ -1109,12 +1132,12 @@ def search(req: SearchRequest):
             # filter them afterwards: a small folder would come back empty.
             # OFFSET 0 is the fence that keeps the planner off the index.
             cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score
-                FROM (SELECT id, payload, embedding FROM jarvis_rag WHERE {where} OFFSET 0) AS f
+                FROM (SELECT id, payload, embedding FROM eri_rag WHERE {where} OFFSET 0) AS f
                 ORDER BY embedding <=> %s::vector LIMIT %s""",
                 [emb]+params+[emb, req.limit])
         else:
             cur.execute(f"""SELECT id, payload, 1-(embedding <=> %s::vector) AS score
-                FROM jarvis_rag WHERE {where}
+                FROM eri_rag WHERE {where}
                 ORDER BY embedding <=> %s::vector LIMIT %s""",
                 [emb]+params+[emb, req.limit])
         vec_rows = cur.fetchall()
@@ -1129,7 +1152,7 @@ def search(req: SearchRequest):
                               websearch_to_tsquery('simple', %s)),
                       ts_rank(to_tsvector('italian', payload->>'text'),
                               websearch_to_tsquery('italian', %s))) AS score
-                FROM jarvis_rag
+                FROM eri_rag
                 WHERE {where}
                   AND (to_tsvector('simple', payload->>'text') @@ websearch_to_tsquery('simple', %s)
                     OR to_tsvector('italian', payload->>'text') @@ websearch_to_tsquery('italian', %s))
@@ -1243,7 +1266,7 @@ def list_sources(user_id: str = "", source: Optional[str] = None,
         cur.execute(f"""SELECT payload->>'source', payload->>'title', payload->>'doc_id',
                 COUNT(*), MAX(payload->>'content_hash'), MAX(COALESCE(payload->>'pipeline_version','v1')),
                 MAX(created_at)
-            FROM jarvis_rag WHERE {where}
+            FROM eri_rag WHERE {where}
             GROUP BY 1,2,3 ORDER BY 1,2""", params)
         rows = cur.fetchall(); cur.close()
         return {"sources": [{"source": r[0], "title": r[1], "doc_id": r[2],
@@ -1272,7 +1295,7 @@ def apply_doc_meta(cur, user: str, source: str, doc_id: str,
     patch = doc_meta_patch(doc_date, meta)
     if not patch or not doc_id:
         return 0
-    cur.execute("""UPDATE jarvis_rag SET payload = payload || %s::jsonb
+    cur.execute("""UPDATE eri_rag SET payload = payload || %s::jsonb
         WHERE payload->>'user_id' = %s AND payload->>'source' = %s
           AND payload->>'doc_id' = %s AND NOT (payload @> %s::jsonb)""",
                 (json.dumps(patch), user, source, doc_id, json.dumps(patch)))
@@ -1367,7 +1390,7 @@ def patch_documents_pages(req: DocPagesRequest, act = Depends(require_service)):
             rows = json.dumps([{"chunk_index": ch.chunk_index, "page_start": ch.page_start,
                                 "page_end": max(ch.page_start, ch.page_end)} for ch in it.chunks])
             # one statement per document: the chunks of a doc_id through its index
-            cur.execute("""UPDATE jarvis_rag AS r
+            cur.execute("""UPDATE eri_rag AS r
                 SET payload = r.payload || jsonb_build_object('page_start', v.page_start,
                                                               'page_end', v.page_end)
                 FROM jsonb_to_recordset(%s::jsonb) AS v(chunk_index int, page_start int, page_end int)
@@ -1588,7 +1611,7 @@ def documents_query(req: DocumentQuery):
         cur = conn.cursor()
         try:
             cur.execute(f"SET LOCAL statement_timeout = {int(DOC_QUERY_TIMEOUT_MS)}")
-            cur.execute(f"SELECT COUNT(*) FROM jarvis_rag WHERE {where}", params)
+            cur.execute(f"SELECT COUNT(*) FROM eri_rag WHERE {where}", params)
             row = cur.fetchone()
             total = int(row[0]) if row else 0
             by_doc_date = uses_doc_date(req)
@@ -1597,11 +1620,11 @@ def documents_query(req: DocumentQuery):
             if req.date_from or req.date_to:
                 # what the date filter could not judge: same filters, no date
                 w2, p2 = build_document_query(req, scopes, slugs, skip_doc_date=True)
-                cur.execute(f"SELECT COUNT(*) FROM jarvis_rag WHERE {w2} AND {DOC_DATE} IS NULL", p2)
+                cur.execute(f"SELECT COUNT(*) FROM eri_rag WHERE {w2} AND {DOC_DATE} IS NULL", p2)
                 r2 = cur.fetchone()
                 out["undated_excluded"] = int(r2[0]) if r2 else 0
             if req.mode == "list":
-                cur.execute(f"""SELECT payload - 'text', created_at FROM jarvis_rag
+                cur.execute(f"""SELECT payload - 'text', created_at FROM eri_rag
                     WHERE {where} ORDER BY {_ORDER_SQL[req.order]} LIMIT %s OFFSET %s""",
                             params + [req.limit, req.offset])
                 out["documents"] = [_doc_row(r[0] or {}, r[1]) for r in cur.fetchall()]
@@ -1614,7 +1637,7 @@ def documents_query(req: DocumentQuery):
                                "CASE WHEN jsonb_typeof(payload->'tags') = 'array' "
                                "THEN payload->'tags' ELSE '[]'::jsonb END) AS t(tag)")
                 order = "1" if req.group_by == "month" else "2 DESC, 1"
-                cur.execute(f"""SELECT COALESCE({key}, ''), COUNT(*) FROM jarvis_rag{lateral}
+                cur.execute(f"""SELECT COALESCE({key}, ''), COUNT(*) FROM eri_rag{lateral}
                     WHERE {where} GROUP BY 1 ORDER BY {order} LIMIT %s""",
                             params + [DOC_QUERY_MAX_GROUPS + 1])
                 groups = [{"key": r[0] or "(none)", "count": int(r[1])} for r in cur.fetchall()]
@@ -1647,12 +1670,12 @@ def _fetch_document_chunks(doc_id: str, user_id: str, source: Optional[str] = No
         params = [doc_id, norm_user(user_id)]
         if source:
             where += " AND payload->>'source' = %s"; params.append(source)
-        cur.execute(f"SELECT payload FROM jarvis_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
+        cur.execute(f"SELECT payload FROM eri_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
         rows = cur.fetchall()
         lookup_doc_id = doc_id
         if not rows and doc_id and not doc_id.startswith("/"):
             lookup_doc_id = f"/{doc_id}"; params[0] = lookup_doc_id
-            cur.execute(f"SELECT payload FROM jarvis_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
+            cur.execute(f"SELECT payload FROM eri_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)
             rows = cur.fetchall()
         cur.close()
         if not rows:
@@ -1682,7 +1705,7 @@ def delete_doc(doc_id: str, source: str, user_id: str, reason: str = "stale"):
     conn = get_conn()
     try:
         cur = conn.cursor()
-        cur.execute("""DELETE FROM jarvis_rag WHERE payload->>'doc_id' = %s
+        cur.execute("""DELETE FROM eri_rag WHERE payload->>'doc_id' = %s
             AND payload->>'source' = %s AND payload->>'user_id' = %s""",
             (doc_id, source, user))
         deleted = cur.rowcount

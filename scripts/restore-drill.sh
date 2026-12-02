@@ -81,7 +81,7 @@ _count() {  # $1 = db, $2 = table
 }
 
 FAIL=0
-for TBL in mem0_memories jarvis_rag; do
+for TBL in mem0_memories eri_rag; do
     LIVE=$(_count mem0 "$TBL"); REST=$(_count "$DRILL_DB" "$TBL")
     echo "restore-drill: $TBL live=$LIVE restored=$REST"
     if ! [[ "$REST" =~ ^[0-9]+$ ]] || [ "$REST" -eq 0 ]; then

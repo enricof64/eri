@@ -328,6 +328,11 @@ jobs:
       - name: docs-link-check
         run: python3 scripts/docs-link-check.py
 
+      # The project's former name must not come back: counted per file against a baseline
+      # that only shrinks (scripts/word-guard.py, docs/history/rename.md).
+      - name: word-guard
+        run: python3 scripts/word-guard.py --base "origin/${{ github.base_ref || 'main' }}"
+
       # Decrement-only: Italian literals in the server and `it` language defaults (SPEC §421).
       - name: server-texts-check
         run: python3 .github/scripts/server-texts-check.py

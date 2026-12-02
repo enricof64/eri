@@ -13,7 +13,7 @@
  */
 
 export const DEFAULTS = Object.freeze({
-  wake_phrase: 'jarvis',
+  wake_phrase: 'eri',
   earcon_volume: 0.35,
   earcon_mute_in_dnd: true,
   calls_wifi_only: true,
@@ -33,7 +33,7 @@ export const DEFAULTS = Object.freeze({
 
 /** Fields with a fixed list of values (the server sends `choices`; these are the fallback, first = default). */
 export const CHOICES = Object.freeze({
-  wake_phrase: Object.freeze(['jarvis', 'ehi-eri']),
+  wake_phrase: Object.freeze(['eri', 'ehi-eri']),
   theme: Object.freeze(['system', 'light', 'dark']),
   voice_offline_mode: Object.freeze(['auto', 'private']),
   voice_offline_lang: Object.freeze(['auto', 'it', 'fr', 'en']),

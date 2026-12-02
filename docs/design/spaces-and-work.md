@@ -109,7 +109,7 @@ federation endpoint to brain-assist.
 | Roles authority | `brain-assist/assist/authz.py` (SPEC §39.5) | `primary_user`, `is_admin`, `can_administer`, `owners(...)` | — |
 | Admin audit | `brain_admin_audit` (SPEC §32.6) | actions on another person, names only | — |
 | Memories | Postgres `mem0_memories.payload` | `user_id` (= scope), `project` (indexed), `type`, `metadata.source_ui`, `fact_key` | a few scopes, tens of thousands of memories, a minority tagged with a project |
-| Documents (RAG) | Postgres `jarvis_rag.payload` | `user_id`, `source`, `doc_id` | a few scopes, hundreds of thousands of chunks |
+| Documents (RAG) | Postgres `eri_rag.payload` | `user_id`, `source`, `doc_id` | a few scopes, hundreds of thousands of chunks |
 | Per-user connectors | Postgres `brain_user_services (user_id, service, config jsonb)` | per person, or per shared account; multi-account keys `email:<id>` | one row per linked service |
 | Credential broker | brain-assist `mcp_client/` + `brain_core/broker.py` (SPEC §32) | Ed25519 JWS `X-Brain-Identity` (`sub`, `aud`, `conns`, `cred`), JWKS at `/v1/broker/jwks` | key at `/data/broker_ed25519.pem` |
 | OIDC | Pocket ID → oauth2-proxy (`brain-auth`) → nginx 8770 | `X-Forwarded-Email` (+ `X-Forwarded-Groups` already passed by default, unused) | — |

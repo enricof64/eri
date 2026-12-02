@@ -1593,10 +1593,9 @@
         "wake": {
           "title": "Wake word",
           "label": "Word to call ERI",
-          "jarvis": "Jarvis",
+          "eri": "Hey ERI",
           "ehi-eri": "Ehi ERI",
-          "recommended": "(recommended)",
-          "note": "The phone's model is English: «Jarvis» is the word it hears best, «Ehi ERI» is experimental. Listening is turned on on the phone (it needs the microphone permission)."
+          "note": "The phone's model is English, so for now recognition is worse than with a common English word: «Ehi ERI» was recognised about a third of the time in tests. If it does not answer, repeat it. A configurable assistant name is planned. Listening is turned on on the phone (it needs the microphone permission)."
         },
         "earcons": {
           "title": "Assist sounds",

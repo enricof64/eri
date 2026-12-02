@@ -237,7 +237,7 @@ object TierRouter {
 
     // il nome dell'assistente e la parola di attivazione predefinita (VoicePacks.WAKE_WORD):
     // in testa a una frase non sono il nome di un contatto
-    private val properNameExceptions = setOf("eri", "jarvis", "ok")
+    private val properNameExceptions = setOf("eri", "ok")
 
     /** Verbi da comando del telefono che le regole non hanno preso (forme libere, nomi di contatti, orari relativi). */
     private val phoneVerbs = listOf(

@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """App settings (SPEC §182): web-first, the apps in parity through the same API."""
+import json
+
 import pytest
 
 from conftest import bearer
@@ -19,7 +21,7 @@ def users(fake, monkeypatch, tmp_path):
 
 def test_defaults_and_nothing_stored(client, users):
     d = client.get(URL, headers=A).json()
-    assert d["settings"] == {"wake_phrase": "jarvis", "earcon_volume": 0.35, "earcon_mute_in_dnd": True,
+    assert d["settings"] == {"wake_phrase": "eri", "earcon_volume": 0.35, "earcon_mute_in_dnd": True,
                              "calls_wifi_only": True, "screen_excluded_apps": [],
                              "theme": "system", "voice_offline_mode": "auto", "voice_offline_lang": "auto",
                              "voice_offline_wifi_only": True, "chat_focus_portrait": False,
@@ -28,7 +30,7 @@ def test_defaults_and_nothing_stored(client, users):
                              "phone_contact_channels": {}, "phone_spam_lookup": False,
                              "phone_reply_templates": []}
     assert d["stored"] == [] and d["devices"] == []
-    assert d["choices"]["wake_phrase"] == ["jarvis", "ehi-eri"]
+    assert d["choices"]["wake_phrase"] == ["eri", "ehi-eri"]
     assert d["defaults"] == d["settings"]
 
 
@@ -124,7 +126,30 @@ def test_corrupt_store_falls_back_to_defaults(client, users, tmp_path):
     # a stored value of the wrong type is ignored, not served
     (tmp_path / "app_settings.json").write_text('{"users": {"alice": {"settings": {"wake_phrase": "x"}}}}')
     d = client.get(URL, headers=A).json()
-    assert d["settings"]["wake_phrase"] == "jarvis" and d["stored"] == []
+    # the default is served and the value is not reported as stored (the apps push theirs)
+    assert d["settings"]["wake_phrase"] == "eri" and d["stored"] == []
+
+
+def test_retired_wake_phrase_is_migrated_once_at_startup_and_other_fields_kept(client, users, tmp_path):
+    from assist import app_settings
+    store = tmp_path / "app_settings.json"
+    store.write_text(json.dumps({"users": {
+        "alice": {"settings": {"wake_phrase": "retired-word", "earcon_volume": 0.5}},
+        "bob": {"settings": {"wake_phrase": "ehi-eri"}}}}))
+    assert app_settings.heal_store() is True
+    assert app_settings.heal_store() is False            # one-shot: nothing left to do
+    d = client.get(URL, headers=A).json()
+    assert d["settings"]["wake_phrase"] == "eri" and d["settings"]["earcon_volume"] == 0.5
+    assert sorted(d["stored"]) == ["earcon_volume", "wake_phrase"]
+    assert client.get(URL, headers=B).json()["settings"]["wake_phrase"] == "ehi-eri"
+
+
+def test_put_heals_the_store_under_the_lock(client, users, tmp_path):
+    store = tmp_path / "app_settings.json"
+    store.write_text(json.dumps({"users": {"alice": {"settings": {"wake_phrase": "retired-word"}}}}))
+    client.put(URL, json={"calls_wifi_only": False}, headers=A)
+    saved = json.loads(store.read_text())["users"]["alice"]["settings"]
+    assert saved == {"wake_phrase": "eri", "calls_wifi_only": False}
 
 
 def test_other_apps_settings_round_trip(client, users):

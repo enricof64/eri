@@ -55,13 +55,13 @@ def test_le_istruzioni_toccano_solo_sorgente_documento_e_vecchio_proprietario(rl
     assert "DELETE FROM mem0_memories" in joined
     assert "payload->>'distilled' = 'true'" in joined
     assert "UPDATE distill_candidates SET status='superseded'" in joined
-    assert "DELETE FROM jarvis_rag" not in joined
+    assert "DELETE FROM eri_rag" not in joined
 
 
 def test_distillati_spostati_se_richiesto(rl):
     st = rl.statements("calendar", [], [("calendar-a", "family", "alice")], "relabel")
     joined = "\n".join(st)
-    assert "DELETE FROM jarvis_rag" in joined
+    assert "DELETE FROM eri_rag" in joined
     assert "UPDATE mem0_memories SET payload = jsonb_set" in joined
     assert "DELETE FROM mem0_memories" not in joined
 

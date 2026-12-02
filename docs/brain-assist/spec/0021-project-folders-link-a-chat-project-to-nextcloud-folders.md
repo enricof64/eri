@@ -85,7 +85,7 @@ Optional list (≤ 10, each ≤ 1000 chars) of doc id prefixes, OR-ed, applied t
 rows exactly (`OFFSET 0` fence) instead of the HNSW index: an HNSW scan returns its
 `ef_search` nearest rows of the whole table and filters them afterwards, so a small folder
 would almost always come back empty.
-A new index `jarvis_rag_doc_prefix_idx` (`(payload->>'doc_id') text_pattern_ops`, created at
+A new index `eri_rag_doc_prefix_idx` (`(payload->>'doc_id') text_pattern_ops`, created at
 startup like the others) serves the prefix; no explicit `ESCAPE` clause, so the constant
 prefix becomes an index range. Measured on the real index (2026-10-07, before that index):
 a folder query returned 20 chunks from 7 files, **all** inside the folder, SQL 1.8 s

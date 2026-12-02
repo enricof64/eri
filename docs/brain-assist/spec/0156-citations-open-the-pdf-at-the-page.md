@@ -1,6 +1,6 @@
 ## 156. Citations open the PDF at the page (2026-11-05, branch `feat/rag-page-numbers`)
 
-**Symptom.** §153.3 opens a cited document at its chunk with the quote marked, but «open the PDF at page N» was impossible: no ingestion stored a page per chunk (`jarvis_rag` payload: `chunk_index`, `part_index`/`part_total`).
+**Symptom.** §153.3 opens a cited document at its chunk with the quote marked, but «open the PDF at page N» was impossible: no ingestion stored a page per chunk (`eri_rag` payload: `chunk_index`, `part_index`/`part_total`).
 
 ### 156.1 Pages at ingestion
 

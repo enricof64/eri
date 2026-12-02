@@ -41,7 +41,7 @@ def client():
 
 
 def _rag_sql():
-    return [(s, p) for s, p in ti.CONN.executed if "jarvis_rag" in s]
+    return [(s, p) for s, p in ti.CONN.executed if "eri_rag" in s]
 
 
 # ── The builder ──────────────────────────────────────────────────────────────
@@ -166,11 +166,11 @@ def real_db(monkeypatch):
     psycopg = pytest.importorskip("psycopg")
     conn = psycopg.connect(PG_DSN)
     cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS jarvis_rag")
-    cur.execute("""CREATE TABLE jarvis_rag (id SERIAL PRIMARY KEY, payload JSONB,
+    cur.execute("DROP TABLE IF EXISTS eri_rag")
+    cur.execute("""CREATE TABLE eri_rag (id SERIAL PRIMARY KEY, payload JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW())""")
-    cur.execute("""CREATE INDEX jarvis_rag_doc_head_idx
-        ON jarvis_rag ((payload->>'user_id'), (payload->>'source'), created_at)
+    cur.execute("""CREATE INDEX eri_rag_doc_head_idx
+        ON eri_rag ((payload->>'user_id'), (payload->>'source'), created_at)
         WHERE (payload->>'chunk_index') = '0'""")
     for (u, src, did, title, chunks, parts, tags, cat, ft, at) in DOCS:
         ts = datetime.fromisoformat(at).replace(tzinfo=timezone.utc)
@@ -184,7 +184,7 @@ def real_db(monkeypatch):
                     p["tags"] = tags
                 if cat:
                     p["category"] = cat
-                cur.execute("INSERT INTO jarvis_rag (payload, created_at) VALUES (%s, %s)",
+                cur.execute("INSERT INTO eri_rag (payload, created_at) VALUES (%s, %s)",
                             (json.dumps(p), ts))
     conn.commit()
 
@@ -195,7 +195,7 @@ def real_db(monkeypatch):
 
     monkeypatch.setattr(srv, "get_conn", Wrap())
     yield conn
-    cur.execute("DROP TABLE IF EXISTS jarvis_rag")
+    cur.execute("DROP TABLE IF EXISTS eri_rag")
     conn.commit()
     conn.close()
 
@@ -283,9 +283,9 @@ def test_pg_uses_the_partial_index(real_db):
     cur = real_db.cursor()
     where, params = srv.build_document_query(srv.DocumentQuery(source="paperless"), ["alice"])
     cur.execute("SET enable_seqscan = off")
-    cur.execute(f"EXPLAIN SELECT COUNT(*) FROM jarvis_rag WHERE {where}", params)
+    cur.execute(f"EXPLAIN SELECT COUNT(*) FROM eri_rag WHERE {where}", params)
     plan = "\n".join(r[0] for r in cur.fetchall())
-    assert "jarvis_rag_doc_head_idx" in plan, plan
+    assert "eri_rag_doc_head_idx" in plan, plan
     real_db.rollback()
 
 

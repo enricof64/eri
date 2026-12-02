@@ -5,7 +5,7 @@
 - **Settings: web first, apps in parity (owner's rule of 2026-10-27).** Every setting that is the person's choice lives on the server and is edited on the web (mem0-dashboard, Impostazioni). The apps (ERI Brain, Chat, Note, Task) read the same server API and, when they offer the setting, write it there too: an edit in an app is never only local. The apps keep a local copy so they work offline (last known value) and push their changes when they can. §108's «apps show, the web edits» is superseded by this; §176.3 already follows it.
 - **Device-bound settings stay on the device.** What depends on the phone — permissions, the calendars or folders chosen on it, switches that must differ between two phones (wake word listening on/off, caller card, recordings import, phone calendar upload, places check, push) — is set on the phone. The web may list it read-only, per device (§182.3).
 - **Language.** Text the model reads (prompts, tool descriptions, agent instructions) is in English; replies and UI text are in Italian, with the en/it catalogues on the web.
-- **Product name.** The product is **ERI** (never «Jarvis», except as one of the wake phrases); the apps are ERI Brain, ERI Chat, ERI Note, ERI Task.
+- **Product name.** The product is **ERI** (the wake phrases are «Hey ERI» and «Ehi ERI»); the apps are ERI Brain, ERI Chat, ERI Note, ERI Task.
 
 ### 182.2 API (`assist/app_settings.py`)
 
@@ -14,7 +14,7 @@
 
 | Field | Type, default | Was (only on the phone) |
 |---|---|---|
-| `wake_phrase` | `jarvis` \| `ehi-eri`, `jarvis` (§178) | `voce_offline.wake_phrase` |
+| `wake_phrase` | `eri` \| `ehi-eri`, `eri` (§178) | `voce_offline.wake_phrase` |
 | `earcon_volume` | 0..1, 0.35 (§41) | `brain_earcons.volume` |
 | `earcon_mute_in_dnd` | bool, true (§41.6) | `brain_earcons.mute_in_dnd` |
 | `calls_wifi_only` | bool, true (P7) | `brain_calls.wifi_only` |

@@ -21,9 +21,9 @@ const check = (field, label, on, attr = 'data-aset') => '<div class="settings-ro
 const tr = (key, fallback) => t(key, undefined, fallback);
 
 function wakeHtml(v) {
-  const opts = v.choices.wake_phrase.map((id, i) => '<option value="' + escHtml(id) + '"'
+  const opts = v.choices.wake_phrase.map(id => '<option value="' + escHtml(id) + '"'
     + (v.settings.wake_phrase === id ? ' selected' : '') + '>'
-    + escHtml(tr(`tab.sistema.appset.wake.${id}`, id) + (i === 0 ? ' ' + t('tab.sistema.appset.wake.recommended') : ''))
+    + escHtml(tr(`tab.sistema.appset.wake.${id}`, id))
     + '</option>').join('');
   return card(t('tab.sistema.appset.wake.title'),
     '<div class="settings-row settings-row--center"><label class="settings-key settings-key--auto" for="aset-wake">'

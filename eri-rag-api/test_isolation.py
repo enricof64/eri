@@ -198,7 +198,7 @@ def test_data_route_matrix(client, route, caller, target):
                        headers=CALLERS[caller])
     if expected(caller, target) == "deny":
         assert r.status_code == DENY_STATUS.get(caller, 403), (name, caller, target, r.text[:200])
-        assert not [e for e in CONN.executed if "jarvis_rag" in e[0]], "query ran on a denied request"
+        assert not [e for e in CONN.executed if "eri_rag" in e[0]], "query ran on a denied request"
     else:
         # 404 = document not found in the empty fake index: past authorisation
         assert r.status_code not in (401, 403, 500), (name, caller, target, r.status_code, r.text[:200])
@@ -317,7 +317,7 @@ def test_reader_grant_cannot_write(client, method, path, body):
     r = client.request(method, path, json=body, headers=CALLERS["oidc-bob"])
     assert r.status_code == 403, r.text[:200]
     assert "readable but not writable" in r.text, r.text[:200]
-    assert not [e for e in CONN.executed if "jarvis_rag" in e[0]]
+    assert not [e for e in CONN.executed if "eri_rag" in e[0]]
     # reading what the grant shares still works, writing his own too
     assert client.get("/v1/sources?user_id=helper", headers=CALLERS["oidc-bob"]).status_code == 200
     r = client.post("/v1/ingest", json={"text": "hi", "source": "t", "user_id": "bob"},
@@ -353,7 +353,7 @@ def test_delete_reaches_doc_ids_with_slashes(client):
     r = client.delete(f"/v1/source/{quote(href, safe='')}?source=nextcloud&user_id=bob",
                       headers=bearer(T_SERVICE))
     assert r.status_code == 200, r.status_code
-    sql = [p for s, p in CONN.executed if "DELETE FROM jarvis_rag" in s]
+    sql = [p for s, p in CONN.executed if "DELETE FROM eri_rag" in s]
     assert sql and sql[0][0] == href
 
 

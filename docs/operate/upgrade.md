@@ -228,8 +228,12 @@ What keeps working without any variable:
 - `MAIL_JARVIS_*` are read when the matching `MAIL_AUTOREPLY_*` is unset; the
   job still answers to `POST /v1/internal/jobs/mail-jarvis`; an existing
   `/data/mail_jarvis_state.json` is kept as the state file.
-- The database table `jarvis_rag` and its indexes, the agent id stored in the
-  registry and the grants: unchanged, no migration.
+- The agent id stored in the registry and the grants: unchanged, no migration.
+- The RAG table and its indexes are renamed by migration `0026_rename_rag_table`
+  (reversible). Stop `mem0-ingest` and `eri-rag-api`, back up, run
+  `packages/brain_core/db/migrate.py`, then start the new images: `eri-rag-api`
+  refuses to start while the old table exists. The host checklist is in
+  `docs/operate/rename-rag-table.md`.
 - The images are now published as `eri-rag-api` and `eri-coding-mcp` (the
   source folders have the same names). The `jarvis-rag-api` and
   `jarvis-coding-mcp` packages on the registry stop receiving new tags but are
@@ -240,8 +244,10 @@ What keeps working without any variable:
 - Inside ERI Code sessions the owner's MCP servers are now called `eri-brain`
   and `eri-coding` (runner, egress proxy and sandbox policy change together:
   deploy code-runner, code-egress and the sandbox image as one).
-- The Android wake word is still the word the bundled keyword model knows
-  («Jarvis»); see `brain.wakeWord.*` in `apps/brain-android/androidApp/build.gradle.kts`.
+- The Android wake word is now «Hey ERI» or «Ehi ERI» (`brain.wakeWord.*` in
+  `apps/brain-android/androidApp/build.gradle.kts` still sets a build's own phrase);
+  a stored value that is no longer offered becomes the default, on the phone and
+  on the server, with no action needed.
 
 ## 8. Web search is off unless you configure it
 

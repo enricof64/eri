@@ -10,12 +10,16 @@ import kotlin.test.assertTrue
 
 class WakeWordSpecTest {
 
-    @Test fun jarvisStaysTheDefaultAndEhiEriIsTheAlternative() {
-        // misurato (SPEC §178): «Ehi ERI» si riconosce molto meno spesso
-        assertSame(VoicePacks.JARVIS, VoicePacks.WAKE_WORD)
-        assertEquals(listOf("jarvis", "ehi-eri"), VoicePacks.WAKE_WORDS.map { it.id })
+    @Test fun eriIsTheDefaultAndEhiEriIsTheAlternative() {
+        assertSame(VoicePacks.ERI, VoicePacks.WAKE_WORD)
+        assertEquals(listOf("eri", "ehi-eri"), VoicePacks.WAKE_WORDS.map { it.id })
         assertEquals("Ehi ERI", VoicePacks.EHI_ERI.label)
-        assertEquals("Jarvis", VoicePacks.JARVIS.label)
+        assertEquals("Hey ERI", VoicePacks.ERI.label)
+    }
+
+    @Test fun theKwsPackIsGenericAndHasNoWakeWordInItsId() {
+        assertEquals("kws-wake-word", VoicePacks.KWS_WAKE_WORD.id)
+        assertSame(VoicePacks.KWS_WAKE_WORD, VoicePacks.byId("kws-wake-word"))
     }
 
     @Test fun keywordLinesAreWellFormedSherpaKeywords() {
@@ -28,9 +32,9 @@ class WakeWordSpecTest {
         }
     }
 
-    @Test fun ehiEriNeverListensForEriAlone() {
+    @Test fun noWakeWordEverListensForEriAlone() {
         // «▁E RI» da solo scatta su «eri», «Harry», «very»: ogni riga ha un saluto davanti
-        VoicePacks.EHI_ERI.keywords.split('\n').forEach { l ->
+        VoicePacks.WAKE_WORDS.flatMap { it.keywords.split('\n') }.forEach { l ->
             val tokens = l.substringBefore(" :").split(' ')
             assertTrue(tokens.size > 2, "riga troppo corta: «$l»")
         }
@@ -39,19 +43,17 @@ class WakeWordSpecTest {
     @Test fun unknownOrMissingChoiceFallsBackToTheDefault() {
         assertSame(VoicePacks.WAKE_WORD, VoicePacks.wakeWordById(null))
         assertSame(VoicePacks.WAKE_WORD, VoicePacks.wakeWordById("computer"))
-        assertSame(VoicePacks.JARVIS, VoicePacks.wakeWordById("jarvis"))
+        assertSame(VoicePacks.EHI_ERI, VoicePacks.wakeWordById("ehi-eri"))
     }
 
-    @Test fun migrationKeepsJarvisForWhoAlreadyUsedIt() {
-        // mai scelto, parola accesa: la usava con «Jarvis» e la tiene
-        assertEquals("jarvis", VoicePacks.migrateWakeWordId(null, wakeWordEnabled = true))
-        // mai scelto, parola spenta: parte dalla predefinita
-        assertEquals(VoicePacks.WAKE_WORD.id, VoicePacks.migrateWakeWordId(null, wakeWordEnabled = false))
-        // una scelta salvata vince sempre
-        assertEquals("ehi-eri", VoicePacks.migrateWakeWordId("ehi-eri", wakeWordEnabled = true))
-        assertEquals("jarvis", VoicePacks.migrateWakeWordId("jarvis", wakeWordEnabled = false))
-        // salvata ma sconosciuta (versione futura tolta): la predefinita
-        assertEquals(VoicePacks.WAKE_WORD.id, VoicePacks.migrateWakeWordId("computer", wakeWordEnabled = true))
+    @Test fun migrationKeepsKnownChoicesAndMapsAnythingElseToTheDefault() {
+        // una scelta salvata e nota vince sempre
+        assertEquals("ehi-eri", VoicePacks.migrateWakeWordId("ehi-eri"))
+        assertEquals("eri", VoicePacks.migrateWakeWordId("eri"))
+        // mai scelta: la predefinita
+        assertEquals(VoicePacks.WAKE_WORD.id, VoicePacks.migrateWakeWordId(null))
+        // salvata ma sconosciuta (parola ritirata o versione futura): la predefinita
+        assertEquals("eri", VoicePacks.migrateWakeWordId("computer"))
     }
 
     @Test fun emptyBuildSettingsLeaveTheChoiceToTheSettings() {
@@ -59,17 +61,17 @@ class WakeWordSpecTest {
         assertNull(VoicePacks.buildWakeWord("Computer", " ; "))
         assertSame(VoicePacks.WAKE_WORD, VoicePacks.wakeWord("", "", null))
         assertSame(VoicePacks.EHI_ERI, VoicePacks.wakeWord("", "", "ehi-eri"))
-        assertSame(VoicePacks.JARVIS, VoicePacks.wakeWord("", "", "jarvis"))
+        assertSame(VoicePacks.ERI, VoicePacks.wakeWord("", "", "eri"))
     }
 
     @Test fun aLabelAloneOnlyRenamesWhatTheUiShows() {
-        val w = VoicePacks.wakeWord("Computer", "", "jarvis")
+        val w = VoicePacks.wakeWord("Computer", "", "eri")
         assertEquals("Computer", w.label)
-        assertEquals(VoicePacks.JARVIS.keywords, w.keywords)
+        assertEquals(VoicePacks.ERI.keywords, w.keywords)
     }
 
     @Test fun buildKeywordsOverrideTheChoiceOneLinePerPhrase() {
-        val w = VoicePacks.wakeWord("Ehi ERI", "▁HE Y ▁E RI :2.0 #0.25 @HEY_ERI; ▁E RI :1.5 #0.30 @ERI", "jarvis")
+        val w = VoicePacks.wakeWord("Ehi ERI", "▁HE Y ▁E RI :2.0 #0.25 @HEY_ERI; ▁E RI :1.5 #0.30 @ERI", "eri")
         assertEquals("build", w.id)
         assertEquals("Ehi ERI", w.label)
         assertEquals("▁HE Y ▁E RI :2.0 #0.25 @HEY_ERI\n▁E RI :1.5 #0.30 @ERI", w.keywords)

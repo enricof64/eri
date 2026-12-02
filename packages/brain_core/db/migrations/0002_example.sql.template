@@ -29,7 +29,7 @@
 --
 -- `CREATE INDEX CONCURRENTLY`, `ALTER TYPE ... ADD VALUE` (su Postgres < 12) e
 -- `VACUUM` non funzionano dentro un blocco transazionale. Su tabelle grandi
--- (jarvis_rag ha decine di migliaia di chunk) un CREATE INDEX normale prende
+-- (eri_rag ha decine di migliaia di chunk) un CREATE INDEX normale prende
 -- un lock in scrittura: se il tempo di blocco è un problema, crea l'indice a
 -- mano fuori migrazione e lascia qui solo un `CREATE INDEX IF NOT EXISTS` che
 -- diventerà un no-op.

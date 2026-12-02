@@ -10,19 +10,19 @@ const DASH = new URL('..', import.meta.url).pathname;
 test('normalizeSettings: defaults and tolerance', () => {
   for (const raw of [null, {}, { settings: null }]) {
     const v = M.normalizeSettings(raw);
-    assert.deepEqual(v.settings, { wake_phrase: 'jarvis', earcon_volume: 0.35, earcon_mute_in_dnd: true,
+    assert.deepEqual(v.settings, { wake_phrase: 'eri', earcon_volume: 0.35, earcon_mute_in_dnd: true,
       calls_wifi_only: true, screen_excluded_apps: [], theme: 'system', voice_offline_mode: 'auto',
       voice_offline_lang: 'auto', voice_offline_wifi_only: true, chat_focus_portrait: false,
       chat_focus_landscape: false, chat_gallery_resume_last: false, notes_text_size: 'normal',
       notes_eri_reads: true, notes_list_hidden: false });
     assert.deepEqual(v.stored, []);
-    assert.deepEqual(v.choices.wake_phrase, ['jarvis', 'ehi-eri']);
+    assert.deepEqual(v.choices.wake_phrase, ['eri', 'ehi-eri']);
     assert.equal(v.maxApps, 100);
   }
   const v = M.normalizeSettings({
     settings: { wake_phrase: 'ehi-eri', earcon_volume: 0.6, earcon_mute_in_dnd: false, calls_wifi_only: false,
       screen_excluded_apps: ['fr.lcl.*'] },
-    stored: ['wake_phrase'], choices: { wake_phrase: ['jarvis', 'ehi-eri'] }, limits: { screen_excluded_apps: 50 },
+    stored: ['wake_phrase'], choices: { wake_phrase: ['eri', 'ehi-eri'] }, limits: { screen_excluded_apps: 50 },
     devices: [{ id: 'dev-1' }, null, { label: 'no id' }],
   });
   assert.equal(v.settings.wake_phrase, 'ehi-eri');
@@ -34,7 +34,7 @@ test('normalizeSettings: defaults and tolerance', () => {
   assert.equal(v.devices.length, 1);
   // unknown phrase / out-of-range volume → defaults
   const bad = M.normalizeSettings({ settings: { wake_phrase: 'computer', earcon_volume: 7 } });
-  assert.equal(bad.settings.wake_phrase, 'jarvis');
+  assert.equal(bad.settings.wake_phrase, 'eri');
   assert.equal(bad.settings.earcon_volume, 0.35);
 });
 
@@ -89,7 +89,7 @@ test('every label the page uses exists in both catalogues', () => {
   for (const cat of [it, en]) {
     assert.ok(cat.section.telefono);
     for (const k of M.DEVICE_KEYS) assert.ok(cat.appset.devices.key[k], k);
-    for (const w of ['jarvis', 'ehi-eri']) assert.ok(cat.appset.wake[w], w);
+    for (const w of ['eri', 'ehi-eri']) assert.ok(cat.appset.wake[w], w);
   }
   const src = readFileSync(DASH + 'js/tabs/app-settings.js', 'utf8');
   const keys = [...src.matchAll(/t\('tab\.sistema\.appset\.([a-z_.]+)'/g)].map(m => m[1]);

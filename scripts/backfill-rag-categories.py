@@ -5,7 +5,7 @@
 WHY THIS EXISTS
 ---------------
 Not to be confused with backfill-categories.py, which fixes MEMORIES from the
-pre-RAG era. This one targets `jarvis_rag`, the document chunks.
+pre-RAG era. This one targets `eri_rag`, the document chunks.
 
 Between 2026-07-26 17:00 UTC and 2026-07-27, mem0-ingest had
 AUTOTAG_MODEL=eri-fast pointing at the 4B that had just been decommissioned
@@ -96,7 +96,7 @@ def fetch_documents(limit):
         "         payload->>'source'  AS source,"
         "         payload->>'title'   AS title,"
         "         left(payload->>'text', 600) AS excerpt"
-        "  FROM jarvis_rag"
+        "  FROM eri_rag"
         "  WHERE COALESCE(payload->>'category','') = ''"
         "    AND payload ? 'doc_id'"
         "  ORDER BY payload->>'doc_id', (payload->>'chunk_index')::int NULLS LAST"
@@ -154,7 +154,7 @@ def main():
         patch = json.dumps({"category": cat, "tags": tags})
         if args.apply:
             # every chunk of the document gets the same verdict, as the live path does
-            n = sql("WITH upd AS (UPDATE jarvis_rag SET payload = payload || "
+            n = sql("WITH upd AS (UPDATE eri_rag SET payload = payload || "
                     + _sql_str(patch) + "::jsonb WHERE payload->>'doc_id' = "
                     + _sql_str(d["doc_id"]) + " RETURNING 1) SELECT count(*) FROM upd;")
             chunks += int((n.strip() or "0").splitlines()[0])

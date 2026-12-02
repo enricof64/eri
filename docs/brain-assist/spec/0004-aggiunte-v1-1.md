@@ -164,7 +164,7 @@ Codice: `apps/brain-android/core/assist/…/assist/local/` e `…/assist/offline
 
 ### 4.C Funzionamento offline completo (voce IT/FR/EN sul telefono)
 Richiesta del proprietario (06/10): senza connessione l'Assist continua a funzionare col modello locale, con STT e TTS locali in italiano, francese e inglese.
-- **Runtime unico: sherpa-onnx** (Apache-2.0, binding Android/Kotlin) per VAD (Silero), wake word (KWS "Jarvis"), STT e TTS.
+- **Runtime unico: sherpa-onnx** (Apache-2.0, binding Android/Kotlin) per VAD (Silero), wake word (KWS "ERI"), STT e TTS.
 - **STT locale**: Parakeet TDT 0.6B v3 int8 (multilingue, ~0,6 GB) — alternativa Whisper small/turbo. Lingue it/fr/en; lingua dal profilo o rilevata.
 - **TTS locale**: Piper, una voce per lingua (~60 MB ciascuna); alternativa Kokoro. Ripiego finale: TTS di sistema Android.
 - **Modalità**: online = STT/TTS sul server (Whisper GPU + voce ERI); offline o rete scarsa (timeout/RTT alto) = passaggio automatico a STT/TTS locali + livelli 0–1, dichiarato all'utente, richieste server in coda; modalità "privata" manuale = tutto sul telefono anche online.

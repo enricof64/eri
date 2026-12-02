@@ -39,7 +39,7 @@ log = logging.getLogger("brain-assist.app_settings")
 
 # The phone's wake phrases (apps/brain-android VoicePacks.WAKE_WORDS, same ids and order:
 # the first one is the default).
-WAKE_PHRASES = ("jarvis", "ehi-eri")
+WAKE_PHRASES = ("eri", "ehi-eri")
 MAX_EXCLUDED_APPS = 100
 MAX_DEVICES = 24          # 4 apps on a few phones (SPEC §188.4)
 MAX_DEVICE_KEYS = 30
@@ -95,6 +95,29 @@ _LOCK = asyncio.Lock()
 
 def _path() -> str:
     return os.getenv("APP_SETTINGS_STORE", "/data/app_settings.json")
+
+
+def _heal_wake_phrase(data: Dict[str, Any]) -> bool:
+    """One-shot migration of a stored wake phrase the catalogue no longer has (a retired
+    word) to the default; it does not name the retired words, so nothing is left to clean
+    up later. True when something changed. Called at startup (`heal_store`) and inside
+    `put` under the lock; `view` never writes (it already serves the default for such a value)."""
+    changed = False
+    for mine in (data.get("users") or {}).values():
+        settings = (mine or {}).get("settings") if isinstance(mine, dict) else None
+        if isinstance(settings, dict) and "wake_phrase" in settings and settings["wake_phrase"] not in WAKE_PHRASES:
+            settings["wake_phrase"] = WAKE_PHRASES[0]
+            changed = True
+    return changed
+
+
+def heal_store() -> bool:
+    """Run `_heal_wake_phrase` on the store once, at startup (no request is in flight)."""
+    data = _load()
+    if _heal_wake_phrase(data):
+        _save(data)
+        return True
+    return False
 
 
 def _load() -> Dict[str, Any]:
@@ -189,6 +212,7 @@ def view(user_id: str) -> Dict[str, Any]:
 async def put(user_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
+        _heal_wake_phrase(data)           # under the lock: saved with this write
         mine = data.setdefault("users", {}).setdefault(user_id, {})
         settings = mine.setdefault("settings", {})
         for name, value in changes.items():

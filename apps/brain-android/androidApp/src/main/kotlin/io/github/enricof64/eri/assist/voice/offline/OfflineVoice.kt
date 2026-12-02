@@ -119,8 +119,8 @@ class OfflineVoice(private val context: Context, private val appScope: Coroutine
         preference = runCatching { VoicePreference.valueOf(prefs.getString("preference", null) ?: "AUTO") }.getOrDefault(VoicePreference.AUTO),
         wifiOnly = prefs.getBoolean("wifi_only", true),
         wakeWord = prefs.getBoolean("wake_word", false),
-        // chi aveva già acceso «Jarvis» prima della scelta lo tiene (VoicePacks.migrateWakeWordId)
-        wakePhrase = VoicePacks.migrateWakeWordId(prefs.getString("wake_phrase", null), prefs.getBoolean("wake_word", false)),
+        // un valore salvato non più nel catalogo diventa la predefinita (VoicePacks.migrateWakeWordId)
+        wakePhrase = VoicePacks.migrateWakeWordId(prefs.getString("wake_phrase", null)),
         lang = VoiceLang.fromCode(prefs.getString("lang", null)),
     )
 

@@ -1,7 +1,7 @@
 # Replacing pymupdf, ebooklib and extract-msg: benchmark
 
 Three dependencies would have made the published `mem0-ingest` and
-`jarvis-rag-api` images (A)GPL: `pymupdf` (AGPL-3.0, PDF), `ebooklib`
+`eri-rag-api` images (A)GPL: `pymupdf` (AGPL-3.0, PDF), `ebooklib`
 (AGPL-3.0, EPUB) and `extract-msg` (GPL-3.0, Outlook `.msg`). The rule was **no
 quality loss**. A replacement went in only where it measured equal or better on
 real documents. This page has the numbers. The code is in
@@ -14,7 +14,7 @@ real documents. This page has the numbers. The code is in
 | EPUB | ebooklib, manifest order, `get_text()` without separators | `zipfile` + OPF **spine** order + BeautifulSoup, with block-level separators | Better: same words, no glued words, correct reading order |
 | `.msg` | extract-msg | **olefile** (BSD-2) + `compressed-rtf` (MIT) + striprtf | Equal or better on every sample; adds Cc and Date; no crashes |
 
-`jarvis-rag-api` listed `pymupdf` in its requirements without importing it. It
+`eri-rag-api` listed `pymupdf` in its requirements without importing it. It
 was simply removed.
 
 pymupdf and extract-msg are still available as **opt-in extras**, never in the
@@ -148,7 +148,7 @@ show.
 ### Retrieval: the downstream metric
 
 Each extractor's text of the 40 non-scanned documents was indexed into a
-**scratch copy of the production `jarvis-rag-api`**: same image, same chunker,
+**scratch copy of the production `eri-rag-api`**: same image, same chunker,
 same bge-m3 embeddings, same hybrid FTS + vector + reranker search, but a
 throw-away pgvector, so no production index was touched. A local LLM
 paraphrased 200 random 35-word passages (taken half from each output) into
@@ -188,7 +188,7 @@ the same picture: hit@5 0.933 (new) vs 0.925 (pymupdf).
 | page count | `extract_pdf` | `len(page_texts)` / `len(PdfPages)` |
 | page → PNG at 150 dpi for OCR | `extract_pdf` vision fallback | `PdfPages.render_png` (PDFium + Pillow) |
 | images, thumbnails, metadata | none in the repository | — |
-| `jarvis-rag-api` | requirement only, never imported | removed |
+| `eri-rag-api` | requirement only, never imported | removed |
 
 brain-assist already used `pypdf` (BSD) for chat attachments and is unchanged.
 
@@ -257,7 +257,7 @@ REF=pymupdf_c VOTERS=pymupdf_c,pypdfium2_c,pypdf_c,pdfminer_c \
   python compare.py out <pdfdir> pymupdf,pypdfium2,ship,pypdf,pdfminer
 python gt.py outfx <fixtures> pymupdf,pypdfium2,ship,pypdf,pdfminer
 python render.py                      # needs ocr-proxy; OCR=http://...
-python retrieval.py ingest|queries|search   # scratch jarvis-rag-api, see header
+python retrieval.py ingest|queries|search   # scratch eri-rag-api, see header
 python epubbench.py; python msgbench.py
 python gen_docx.py <dir>; python gen_rl.py <dir>; python gen_msg.py <dir>   # fixtures
 ```

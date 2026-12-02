@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /** The person's app settings. In a PUT, a null field is left out (BrainJson: explicitNulls = false) = unchanged. */
 @Serializable
 data class AppSettingsValues(
-    /** `jarvis` | `ehi-eri` (VoicePacks.WAKE_WORDS ids). */
+    /** `eri` | `ehi-eri` (VoicePacks.WAKE_WORDS ids). */
     @SerialName("wake_phrase") val wakePhrase: String? = null,
     /** 0..1, on top of the stream volume. */
     @SerialName("earcon_volume") val earconVolume: Float? = null,

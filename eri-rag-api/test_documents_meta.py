@@ -69,13 +69,13 @@ ITEM = {"user_id": "alice", "source": "paperless", "doc_id": "p1", "doc_date": "
 def test_patch_meta_is_service_only(client, caller):
     r = client.patch("/v1/documents/meta", json={"items": [ITEM]}, headers=ti.CALLERS[caller])
     assert r.status_code == 403
-    assert not [e for e in ti.CONN.executed if "jarvis_rag" in e[0]]
+    assert not [e for e in ti.CONN.executed if "eri_rag" in e[0]]
 
 
 def test_patch_meta_sql_touches_only_rows_that_differ(client):
     r = client.patch("/v1/documents/meta", json={"items": [ITEM]}, headers=ti.CALLERS["service-all"])
     assert r.status_code == 200, r.text[:200]
-    (sql, params), = [e for e in ti.CONN.executed if "UPDATE jarvis_rag" in e[0]]
+    (sql, params), = [e for e in ti.CONN.executed if "UPDATE eri_rag" in e[0]]
     assert "payload || %s::jsonb" in sql and "NOT (payload @> %s::jsonb)" in sql
     assert "embedding" not in sql
     assert json.loads(params[0]) == {"doc_date": "2026-01-05", "meta": {"correspondent": "Acme"}}
@@ -94,7 +94,7 @@ def test_patch_meta_nothing_to_write_runs_no_update(client):
     r = client.patch("/v1/documents/meta", json={"items": [dict(ITEM, doc_date=None, meta=None)]},
                      headers=ti.CALLERS["service-all"])
     assert r.status_code == 200 and r.json()["updated_documents"] == 0
-    assert not [e for e in ti.CONN.executed if "UPDATE jarvis_rag" in e[0]]
+    assert not [e for e in ti.CONN.executed if "UPDATE eri_rag" in e[0]]
 
 
 def test_query_date_filters_are_parameters_and_basis_is_doc_date(client):
@@ -105,7 +105,7 @@ def test_query_date_filters_are_parameters_and_basis_is_doc_date(client):
     assert r.status_code == 200, r.text[:200]
     d = r.json()
     assert d["date_basis"] == "doc_date" and "undated_excluded" in d
-    sql = " ".join(s for s, _ in ti.CONN.executed if "jarvis_rag" in s)
+    sql = " ".join(s for s, _ in ti.CONN.executed if "eri_rag" in s)
     assert "2026-01-01" not in sql and "Acme" not in sql
     assert "payload->>'doc_date' IS NULL" in sql
 
@@ -148,7 +148,7 @@ def _alice_items():
 @pg
 def test_pg_backfill_writes_every_chunk_once_and_is_idempotent(client, real_db):
     cur = real_db.cursor()
-    cur.execute("SELECT md5(string_agg(payload->>'text', '' ORDER BY id)) FROM jarvis_rag")
+    cur.execute("SELECT md5(string_agg(payload->>'text', '' ORDER BY id)) FROM eri_rag")
     before_text = cur.fetchone()[0]
     first = _patch(client, _alice_items())
     assert first["updated_documents"] == 5
@@ -156,9 +156,9 @@ def test_pg_backfill_writes_every_chunk_once_and_is_idempotent(client, real_db):
     again = _patch(client, _alice_items())
     assert again["updated_documents"] == 0 and again["updated_chunks"] == 0
     real_db.rollback()
-    cur.execute("SELECT md5(string_agg(payload->>'text', '' ORDER BY id)) FROM jarvis_rag")
+    cur.execute("SELECT md5(string_agg(payload->>'text', '' ORDER BY id)) FROM eri_rag")
     assert cur.fetchone()[0] == before_text                   # text untouched
-    cur.execute("SELECT count(*) FROM jarvis_rag WHERE payload->>'doc_id'='p3' "
+    cur.execute("SELECT count(*) FROM eri_rag WHERE payload->>'doc_id'='p3' "
                 "AND payload->>'doc_date'='2026-02-15'")
     assert cur.fetchone()[0] == 5
     real_db.rollback()
@@ -168,7 +168,7 @@ def test_pg_backfill_writes_every_chunk_once_and_is_idempotent(client, real_db):
 def test_pg_backfill_never_crosses_owners(client, real_db):
     _patch(client, [{"user_id": "alice", "source": "paperless", "doc_id": "b1", "doc_date": "2026-01-01"}])
     cur = real_db.cursor()
-    cur.execute("SELECT count(*) FROM jarvis_rag WHERE payload ? 'doc_date'")
+    cur.execute("SELECT count(*) FROM eri_rag WHERE payload ? 'doc_date'")
     assert cur.fetchone()[0] == 0          # b1 is bob's: alice's item matched nothing
     real_db.rollback()
 
@@ -208,8 +208,8 @@ def test_pg_unchanged_ingest_refreshes_the_date_without_embedding(client, real_d
     """The ingest route's «unchanged» branch writes a new doc_date/meta on the
     existing chunks and never calls the embedder."""
     cur = real_db.cursor()
-    cur.execute("ALTER TABLE jarvis_rag ADD COLUMN IF NOT EXISTS embedding TEXT")
-    cur.execute("UPDATE jarvis_rag SET payload = payload || "
+    cur.execute("ALTER TABLE eri_rag ADD COLUMN IF NOT EXISTS embedding TEXT")
+    cur.execute("UPDATE eri_rag SET payload = payload || "
                 "'{\"content_hash\":\"h1\",\"pipeline_version\":\"v1\"}'::jsonb "
                 "WHERE payload->>'doc_id'='p1'")
     real_db.commit()
@@ -220,7 +220,7 @@ def test_pg_unchanged_ingest_refreshes_the_date_without_embedding(client, real_d
         "user_id": "alice", "content_hash": "h1", "doc_date": "2025-12-28",
         "meta": {"correspondent": "Acme"}})
     assert r.status_code == 200 and r.json()["status"] == "unchanged", r.text[:300]
-    cur.execute("SELECT count(*) FROM jarvis_rag WHERE payload->>'doc_id'='p1' "
+    cur.execute("SELECT count(*) FROM eri_rag WHERE payload->>'doc_id'='p1' "
                 "AND payload->>'doc_date'='2025-12-28' AND payload->'meta'->>'correspondent'='Acme'")
     assert cur.fetchone()[0] == 3
     real_db.rollback()

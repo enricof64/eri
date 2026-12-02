@@ -178,16 +178,12 @@ fun OfflineVoiceCard(modifier: Modifier = Modifier) {
                                     if (settings.wakeWord) WakeWordService.start(ctx)
                                 }
                             },
-                            label = { Text(if (w == VoicePacks.WAKE_WORD) "${w.label} (consigliata)" else w.label) },
+                            label = { Text(w.label) },
                         )
                     }
                 }
                 Text(
-                    if (settings.wakePhrase == VoicePacks.WAKE_WORD.id) {
-                        "Il modello del telefono è inglese: «${VoicePacks.WAKE_WORD.label}» è la parola che sente meglio."
-                    } else {
-                        "In prova: il modello è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la sente meno spesso; se non risponde, ripetila o torna a «${VoicePacks.WAKE_WORD.label}»."
-                    },
+                    "Per ora la parola è sentita meno bene: il modello del telefono è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la riconosce circa una volta su tre; se non risponde, ripetila. Il nome dell'assistente sarà configurabile.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

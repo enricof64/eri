@@ -77,11 +77,15 @@ project's backup story is above average: it actually restores.
 - takes the newest dump ([`restore-drill.sh:27`](../../scripts/restore-drill.sh));
 - creates a throwaway database and restores into it
   ([`restore-drill.sh:35-38`](../../scripts/restore-drill.sh));
-- compares row counts of `mem0_memories` and `jarvis_rag` against the live
+- compares row counts of `mem0_memories` and `eri_rag` against the live
   database, failing if a table restored empty or fell more than 50 % below live
   ([`restore-drill.sh:46-57`](../../scripts/restore-drill.sh));
 - does the same for `monica.contacts`
   ([`restore-drill.sh:59-84`](../../scripts/restore-drill.sh));
+- a dump taken **before migration 0026** (2026-12) holds the RAG table under its
+  old name: the drill reports it empty. Take a fresh dump after the migration, or
+  apply `packages/brain_core/db/migrations/0026_rename_rag_table.sql` to the restored
+  copy first (`docs/history/rename.md`);
 - drops the scratch databases on every exit path, including failure
   ([`restore-drill.sh:19-24`](../../scripts/restore-drill.sh)).
 
@@ -125,7 +129,7 @@ Real limits of a real script — none of these is a reason not to run it:
    roles, passwords and other cluster globals are not in the dump. On a new
    cluster you must create the role and the database yourself before restoring —
    §5.1.
-3. **Four tables are checked, out of dozens.** `mem0_memories`, `jarvis_rag`,
+3. **Four tables are checked, out of dozens.** `mem0_memories`, `eri_rag`,
    `monica.contacts`. Nothing checks `brain_users`, `brain_scope_grants`,
    `brain_user_services`, `mcp_tokens` or `brain_service_config`. A dump that
    restored the memories perfectly and the user registry as empty **passes the
@@ -387,7 +391,7 @@ docker exec second-brain-postgres psql -U mem0 -d mem0 -tAc \
 
 # 4. Row counts against what you expect.
 docker exec second-brain-postgres psql -U mem0 -d mem0 -tAc \
-  "SELECT count(*) FROM mem0_memories; SELECT count(*) FROM jarvis_rag;"
+  "SELECT count(*) FROM mem0_memories; SELECT count(*) FROM eri_rag;"
 
 # 5. Search actually returns results — the vectors are restored, not just the rows.
 curl -s -X POST http://192.0.2.10:8769/api/v1/memories/search/ \
@@ -413,7 +417,7 @@ anything new — it is the same shape as the existing loop
 
 ```bash
 # Fail if a table that must not be empty came back empty.
-for TBL in mem0_memories jarvis_rag brain_users brain_scope_grants; do
+for TBL in mem0_memories eri_rag brain_users brain_scope_grants; do
     REST=$(docker exec postgres psql -U mem0 -d "$DRILL_DB" -tAc "SELECT count(*) FROM $TBL")
     [ "${REST:-0}" -eq 0 ] && { echo "restore-drill: $TBL restored empty"; FAIL=1; }
 done

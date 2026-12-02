@@ -78,7 +78,7 @@ def client():
 def _q(client, headers, body):
     ti.CONN.executed.clear()
     r = client.post("/v1/search", headers=headers, json=body)
-    users = [p for sql, p in ti.CONN.executed if "jarvis_rag" in sql]
+    users = [p for sql, p in ti.CONN.executed if "eri_rag" in sql]
     return r, users
 
 
@@ -115,7 +115,7 @@ def test_non_member_project_scoped_and_bound(client):
     assert r.status_code not in (401, 403, 500), r.text[:200]
     assert ran and all("acme" in repr(p) and SC2 in repr(p) for p in ran)
     assert all("payload->>'project' = ANY" in sql for sql, _p in ti.CONN.executed
-               if "jarvis_rag" in sql)
+               if "eri_rag" in sql)
     r = client.get("/v1/sources", headers=sel)
     assert r.status_code == 403 and r.headers["X-Error-Code"] == "space.project_scoped"
     b = {"Authorization": f"Bearer {T_BOUND}"}
@@ -227,7 +227,7 @@ def test_project_bound_token_is_project_scoped_here(client, monkeypatch):
     r, ran = _q(client, h, {"query": "x", "user_id": SC})
     assert r.status_code not in (401, 403, 500), r.text[:200]
     assert all("payload->>'project' = ANY" in sql for sql, _p in ti.CONN.executed
-               if "jarvis_rag" in sql and "embedding" in sql)
+               if "eri_rag" in sql and "embedding" in sql)
 
 
 def test_capability_narrowed_token_is_enforced_here(client, monkeypatch):
@@ -253,7 +253,7 @@ def test_documents_query_project_scoped_member_is_filtered_by_project(client):
     r = client.post("/v1/documents/query", json={"mode": "count", "group_by": "source"},
                     headers=sel)
     assert r.status_code == 200, r.text[:200]
-    ran = [(s, p) for s, p in ti.CONN.executed if "jarvis_rag" in s]
+    ran = [(s, p) for s, p in ti.CONN.executed if "eri_rag" in s]
     assert ran and all("payload->>'project' = ANY" in s for s, _ in ran)
     assert all(p[0] == [SC2] and p[1] == ["acme"] for _s, p in ran)
 
@@ -263,7 +263,7 @@ def test_documents_query_work_scope_unreachable_outside_its_space(client):
         ti.CONN.executed.clear()
         r = client.post("/v1/documents/query", json={"user_id": SC}, headers=ti.CALLERS[who])
         assert r.status_code == 403, who
-        assert not [e for e in ti.CONN.executed if "jarvis_rag" in e[0]], who
+        assert not [e for e in ti.CONN.executed if "eri_rag" in e[0]], who
     h = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS}
     ti.CONN.executed.clear()
     r = client.post("/v1/documents/query", json={"mode": "count"}, headers=h)
