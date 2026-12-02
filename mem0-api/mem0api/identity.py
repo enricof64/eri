@@ -342,7 +342,10 @@ def require_owner():
     They run on ONE set of credentials — the primary user's — so there is no
     per-user filter to apply: a caller either acts for the owner or gets 403.
     Passes: administrators, unrestricted service credentials (scope 'all'),
-    and any credential whose scope contains the owner."""
+    and any credential that may WRITE the owner's scope. A `reader` grant on
+    the owner reads memories and documents (the RAG), not the owner's live
+    integrations (SiYuan, projects, transformations): README «Access to a
+    person's services is not a grant at all»."""
     act = _actor()
     if act.space is not None:
         # The owner's personal integrations: never inside a work space,
@@ -350,7 +353,7 @@ def require_owner():
         raise HTTPException(403, "personal integrations are not available in a work space",
                             headers={"X-Error-Code": "space.personal_only"})
     owner = default_user()
-    if act.is_admin or act.unrestricted or act.is_self(owner) or owner in act.scopes:
+    if act.is_admin or act.unrestricted or act.is_self(owner) or act.can_write(owner):
         return act
     raise HTTPException(403, "this integration belongs to the deployment owner",
                         headers={"X-Error-Code": "auth.owner_only"})
@@ -402,7 +405,13 @@ def _guard_memory(act, mem: Dict[str, Any], write: bool = False):
         # SPEC §422: an agent's scratchpad row is not reachable by id from a general route (get, patch,
         # delete, history, review): the notes service is its only door
         raise HTTPException(404, "memory not found")
-    if owner:
+    if not owner:
+        # Fail closed: a row without an owner cannot be checked against the
+        # caller's scope, so only an administrator or an unrestricted service
+        # credential (who could read every owner anyway) may touch it.
+        if not (act.is_admin or act.unrestricted):
+            raise HTTPException(403, "memory has no owner")
+    else:
         o = str(owner).strip().lower()
         act.ensure_scope(o)
         if act.space is not None and not _spaces_api.sp.project_visible(mem, act.space):
@@ -423,6 +432,28 @@ def _guard_scope(act, user_id: str) -> str:
     uid = norm_user(user_id)
     act.ensure_scope(uid)
     return uid
+
+def _guard_service(act, user_id: str) -> str:
+    """Can the caller use `user_id`'s PERSONAL external services (CRM, calendar,
+    finance, health, GPS location, live wiki)?
+
+    The rule is the one the task store already follows (`_may_see_tasks`): the
+    person, a shared group they belong to, the agents they own, administrators and
+    service credentials, i.e. `Actor.can_write`. A `reader` grant opens
+    memories and documents (the indexed copy); it never opens the live service
+    behind them, because those credentials are the grantor's own and the
+    services keep their own access control (README, «Isolation is the default»)."""
+    uid = norm_user(user_id)
+    if act.can_write(uid):
+        return uid
+    if act.allows(uid):
+        raise HTTPException(403, f"a reader grant on '{uid}' does not include their personal services",
+                            headers={"X-Error-Code": "scope.services_not_shared"})
+    raise HTTPException(403, f"not authorised for user '{uid}'")
+
+def require_service_user(user_id: str = "") -> str:
+    """`_guard_service` for the current request's actor (empty user_id = the caller)."""
+    return _guard_service(_actor(), user_id)
 
 def _actor_dict(act) -> Dict[str, Any]:
     """Shape of the actor on the wire, identical to what the UI read before

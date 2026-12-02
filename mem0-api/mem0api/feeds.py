@@ -4,7 +4,8 @@
 import httpx
 import os
 import time
-from brain_core.auth.deps import require_scope as require_scope_dep
+from urllib.parse import quote
+from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
 from brain_core.scopes import labels as _labels
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,7 +23,8 @@ from .config import (
     _REST_H,
     _WF_PASSWORD_FILE,
 )
-from .identity import known_users, norm_user, service_config
+from . import connector_guard as _cg
+from .identity import _memberships, known_users, require_service_user, service_config
 
 router = APIRouter()
 
@@ -179,7 +181,9 @@ def _iso_day(value: str, end_of_day: bool = False) -> str:
 async def location_points(start: Optional[str] = None, end: Optional[str] = None,
                           max_points: int = 20000, user_id: str = "",
                           meet_window: int = 900, meet_radius: float = 250.0,
-                          act = Depends(require_scope_dep())):
+                          act = Depends(any_actor)):
+    # GPS history is a personal service: a `reader` grant does not open it.
+    user_id = require_service_user(user_id)
     _location_ready()
     from datetime import date as _date, timedelta as _timedelta
     today = _date.today()
@@ -199,7 +203,10 @@ async def location_points(start: Optional[str] = None, end: Optional[str] = None
     # the shared scope = only the places where two profiles were together
     # (spatio-temporal intersection of their tracks)
     if user_id == SHARED_SCOPE:
-        tokens = _dawarich_all_tokens()
+        # Only the members of the shared group: the tokens of every other registered person
+        # are none of this group's business (and their names would be listed below).
+        members = {u for u in known_users() if SHARED_SCOPE in _memberships(u)}
+        tokens = {u: t for u, t in _dawarich_all_tokens().items() if u in members}
         if len(tokens) < 2:
             return {"points": [], "count": 0, "start": start, "end": end,
                     "no_source": True, "user_id": user_id,
@@ -260,7 +267,7 @@ async def location_photodays(user_id: str = "", act = Depends(require_scope_dep(
     return {"days": days}
 
 @router.get("/v1/finance/overview")
-async def finance_overview(user_id: str = "", act = Depends(require_scope_dep())):
+async def finance_overview(user_id: str = "", act = Depends(any_actor)):
     """Net worth and accounts, read from Wealthfolio at call time.
 
     Live passthrough like /v1/location/*, not a RAG read: the indexed
@@ -273,18 +280,18 @@ async def finance_overview(user_id: str = "", act = Depends(require_scope_dep())
     yesterday, and whoever shows the data must be able to say so instead of making people believe it is
     of the instant.
     """
-    user = norm_user(user_id)
+    user = require_service_user(user_id)      # a reader grant does not open somebody's net worth
     if not _wealthfolio_password_for(user):
         raise HTTPException(404, f"no Wealthfolio connection for '{user}'")
     try:
-        async with httpx.AsyncClient(timeout=30) as c:
+        async with _cg.client(user, timeout=30) as c:
             hdr = {"Cookie": await _wealthfolio_cookie(c, user)}
             wf_url = _wealthfolio_url_for(user)
             ra = await c.get(f"{wf_url}/api/v1/accounts", headers=hdr)
             rv = await c.get(f"{wf_url}/api/v1/valuations/latest", headers=hdr)
             ra.raise_for_status(); rv.raise_for_status()
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Wealthfolio unreachable: {type(e).__name__}: {e}")
+        raise HTTPException(502, f"Wealthfolio unreachable: {type(e).__name__}")
     conti = {a["id"]: a for a in ra.json()}
     vals = rv.json() or []
     voci = []
@@ -331,12 +338,14 @@ def _wearables_conf(user: str) -> tuple:
     cfg = service_config(user, "wearables") or {}
     url = (cfg.get("url") or WEARABLES_URL or "").rstrip("/")
     token = cfg.get("token") or (WEARABLES_TOKEN if user == WEARABLES_OWNER else "")
-    uid = cfg.get("user_id") or os.getenv("WEARABLES_USER_ID", "")
+    # The env id is the owner's account: a second person who saved url+token without an id
+    # must not be handed it.
+    uid = cfg.get("user_id") or (os.getenv("WEARABLES_USER_ID", "") if user == WEARABLES_OWNER else "")
     return url, token, uid
 
 @router.get("/v1/health/wearables")
 async def health_wearables(user_id: str = "", limit: int = 30,
-                           act = Depends(require_scope_dep())):
+                           act = Depends(any_actor)):
     """Recovery and sleep scores, read from Open-Wearables on the spot.
 
     Same choice as finance and location: passthrough, not RAG. The indexed daily
@@ -349,13 +358,16 @@ async def health_wearables(user_id: str = "", limit: int = 30,
     passed through as they are instead of being reduced to one number: the score alone
     says «55», the components say why.
     """
-    user = norm_user(user_id)
+    user = require_service_user(user_id)      # sleep and HRV are not part of a reader grant
     url, token, uid = _wearables_conf(user)
     if not (url and token and uid):
         raise HTTPException(404, f"no Open-Wearables connection for '{user}'")
+    # An address typed by a person is vetted (SSRF) unless they are an administrator (the
+    # operator's own instance); the server's own env URL is always trusted.
+    from_env = not (service_config(user, "wearables") or {}).get("url")
     try:
-        async with httpx.AsyncClient(timeout=30) as c:
-            r = await c.get(f"{url}/api/v1/users/{uid}/health-scores",
+        async with _cg.client(user, trusted=True if from_env else None, timeout=30) as c:
+            r = await c.get(f"{url}/api/v1/users/{quote(str(uid), safe='')}/health-scores",
                             params={"limit": max(1, min(limit, 200))},
                             headers={"X-Open-Wearables-API-Key": token,
                                      "Accept": "application/json"})
@@ -365,7 +377,7 @@ async def health_wearables(user_id: str = "", limit: int = 30,
         # The token travels in a header, not in the URL, so it cannot
         # appear in httpx's message — but it is scrubbed anyway, because
         # tomorrow that call might change shape.
-        raise HTTPException(502, f"Open-Wearables unreachable: {type(e).__name__}: {e}".replace(token, "***"))
+        raise HTTPException(502, f"Open-Wearables unreachable: {type(e).__name__}")
     punteggi = corpo.get("data") if isinstance(corpo, dict) else corpo
     serie: Dict[str, list] = {}
     for p in (punteggi or []):
@@ -402,7 +414,7 @@ def _place_name(pt: dict) -> str:
     return ", ".join(pezzi[:3])
 
 @router.get("/v1/location/current")
-async def location_current(user_id: str = "", act = Depends(require_scope_dep())):
+async def location_current(user_id: str = "", act = Depends(any_actor)):
     """The last known position, with how old it is.
 
     WHY the age is in the response and not a detail: the phone does not track
@@ -415,7 +427,7 @@ async def location_current(user_id: str = "", act = Depends(require_scope_dep())
     know.
     """
     _location_ready()
-    user = norm_user(user_id)
+    user = require_service_user(user_id)
     token = _dawarich_token(user)
     if not token:
         raise HTTPException(404, f"no Dawarich token for '{user}'")

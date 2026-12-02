@@ -24,7 +24,9 @@ them:
 
 * the owner always reads **and writes** their agent scopes — no grant needed;
 * anybody else needs a `reader` grant from an administrator; **a reader grant
-  reads and never writes** (mem0-api answers `403 scope.read_only`);
+  reads and never writes** (mem0-api answers `403 scope.read_only`), and it
+  never opens the grantor's live services (CRM, calendar, finance, health,
+  location: `403 scope.services_not_shared`);
 * an agent scope reads and writes only itself: it is not a member of groups
   and does not see its owner's personal memories;
 * a token minted for an agent is bound to **one** agent scope of its owner

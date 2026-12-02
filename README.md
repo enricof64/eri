@@ -666,12 +666,18 @@ explicit grants, one row each:
   the mortgage, the house, joint plans). Membership grants access to the
   container, **not** to the other members. Conversations of a shared account
   are stored once and visible to every member.
-- `reader` — the user may read another account's data. Granted one person at a
-  time.
+- `reader` — the user may read another account's *memories, journal and
+  indexed documents*. Granted one person at a time. It is read-only, and it does
+  not reach the grantor's live services (see below).
 
 Neither is transitive. Access to a person's *services* is not a grant at all:
 it lives in the services themselves, because every tool and agent acts with the
-caller's own account (SPEC §31).
+caller's own account (SPEC §31). The API enforces it: the CRM (Monica), the
+calendar, finance (Wealthfolio), health (Open-Wearables), GPS location
+(Dawarich), the live `ask` layers built on them, and the owner's own
+integrations (wiki, projects, transformations) answer only to the person, the
+groups they belong to, the agents they own, administrators and service
+credentials. A `reader` grant gets `403 scope.services_not_shared` there.
 
 **Administrators** create users and grants, can configure another person's
 connected modules — every such action lands in an audit table (SPEC §32.6) —

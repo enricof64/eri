@@ -12,6 +12,7 @@ from brain_core.auth.deps import require_actor, self_or_admin as self_or_admin_d
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
+from . import connector_guard as _cg
 from .config import conn_catalog
 from .store import get_pg_conn
 from .identity import (
@@ -170,10 +171,14 @@ async def test_user_service(user_id: str, service: str, act = Depends(self_or_ad
         return {"ok": False, "status": None, "reason": "incomplete"}
     if not str(req.get("url", "")).startswith(("http://", "https://")):
         return {"ok": False, "status": None, "reason": "bad_url"}
+    # The URL is whatever the person saved: vetted and pinned (SSRF), unless it is an
+    # administrator's own. A refusal says nothing about WHY (no address, no resolver text).
     try:
-        async with httpx.AsyncClient(timeout=8, follow_redirects=False) as cl:
+        async with _cg.client(uid, timeout=8) as cl:
             r = await cl.request(req.get("method", "GET"), req["url"], headers=req.get("headers"),
                                  params=req.get("params"), json=req.get("json"))
+    except _cg.ConnectorURLBlocked:
+        return {"ok": False, "status": None, "reason": "blocked"}
     except httpx.HTTPError as e:
         return {"ok": False, "status": None, "reason": "unreachable", "error": type(e).__name__}
     try:

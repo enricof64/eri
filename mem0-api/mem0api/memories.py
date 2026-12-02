@@ -455,7 +455,9 @@ def get_memory(memory_id: str, act = Depends(any_actor)):
 @router.patch("/v1/memories/{memory_id}")
 def update_memory(memory_id: str, req: PatchRequest, act = Depends(any_actor)):
     try:
-        old = memory.get(memory_id) or {}
+        old = memory.get(memory_id)
+        if not old:
+            raise HTTPException(404, "memory not found")
         _guard_memory(act, old, write=True)
         memory.update(memory_id, data=req.memory)
         old_text = (old.get("memory") or "").strip()
@@ -480,7 +482,9 @@ def delete_memory(memory_id: str, skip_trail: bool = False, act = Depends(any_ac
     try:
         # It must be fetched even with skip_trail: without the owner it cannot be
         # decided whether the caller has the right to delete it.
-        old = memory.get(memory_id) or {}
+        old = memory.get(memory_id)
+        if not old:
+            raise HTTPException(404, "memory not found")
         _guard_memory(act, old, write=True)
         memory.delete(memory_id)
         old_text = (old.get("memory") or "").strip()

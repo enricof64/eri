@@ -294,7 +294,11 @@ def norm_user(user_id: str, *, project_filtered: bool = False) -> str:
         raise HTTPException(403, "project-scoped members cannot use this route",
                             headers={"X-Error-Code": "space.project_scoped"})
     act.ensure_scope(user)
-    if not rest_auth.allowed_user(user):
+    # Same rule as mem0-api's norm_user: with an MCP token the actor IS the bearer, already
+    # expanded by the verifier (groups, owned agents, `reader` grants, a later membership);
+    # the raw check on the token's user_scope parts alone would deny precisely that
+    # expansion, so a grant that works on mem0-api failed here.
+    if act.via != "mcp-token" and not rest_auth.allowed_user(user):
         raise HTTPException(403, "token is not authorized for this user")
     return user
 
@@ -1672,12 +1676,18 @@ def _iso(v) -> Optional[str]:
     return v.isoformat() if hasattr(v, "isoformat") else str(v)
 
 def _fetch_document_chunks(doc_id: str, user_id: str, source: Optional[str] = None):
-    user_id = norm_user(user_id)
+    # `project_filtered=True` like /v1/search: a member limited to selected projects reads the
+    # documents their own search returns, and only those (the project filter is in the query).
+    user_id = norm_user(user_id, project_filtered=True)
+    act = _actor()
     conn = get_conn()
     try:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         where = "payload->>'doc_id' = %s AND payload->>'user_id' = %s"
-        params = [doc_id, norm_user(user_id)]
+        params = [doc_id, user_id]
+        if act.space is not None and act.space.project_filter is not None:
+            where += " AND payload->>'project' = ANY(%s)"
+            params.append(sorted(act.space.project_slugs or ()))
         if source:
             where += " AND payload->>'source' = %s"; params.append(source)
         cur.execute(f"SELECT payload FROM eri_rag WHERE {where} ORDER BY (payload->>'chunk_index')::int", params)

@@ -17,7 +17,10 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException
 from typing import Any, Dict, List, Optional, Tuple
 from .config import CALDAV_FAMILY_CALENDARS, CALDAV_OWNER, NC_PASS, NC_URL, NC_USER, SHARED_SCOPE
-from .identity import merge_scopes, norm_user, service_config
+# A live agenda is a personal service: in this module `norm_user` authorises a person's SERVICES
+# (the person, their groups, administrators, service credentials), not the broader data scope a
+# `reader` grant opens (README: access to a person's services is not a grant).
+from .identity import _actor, merge_scopes, require_service_user as norm_user, service_config
 from .models import CalendarEventCreate, CalendarEventUpdate
 from .swr import invalidate as swr_invalidate
 
@@ -174,8 +177,17 @@ def _caldav_sources(user_id: str) -> List[Tuple[str, tuple]]:
     ONE agenda only — go to their own if they have one, and to the shared one only if
     they have none. Before this change they always landed on the shared one.
     """
-    return calendar_sources(merge_scopes((user_id or "").strip().lower()),
-                            _caldav_creds_for)
+    # A live agenda is a personal service: the scopes the caller only READS through a
+    # `reader` grant stay out, for reading and for writing (README: access to a person's
+    # services is not a grant). Own, group and owned-agent scopes are kept.
+    scopes = merge_scopes((user_id or "").strip().lower())
+    try:
+        act = _actor()
+    except HTTPException:
+        act = None      # no request (internal caller): `user_id` was authorised by whoever called
+    if act is not None:
+        scopes = [u for u in scopes if act.can_write(u)]
+    return calendar_sources(scopes, _caldav_creds_for)
 
 # ── Nextcloud calendar proxy (CalDAV read/write) ─────────────────────────────
 # Sync endpoints on purpose: python-caldav is sync, FastAPI threadpools them.

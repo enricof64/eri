@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from .config import MONICA_URL, RAG_API, SIYUAN_OWNER, SIYUAN_URL, _REST_H, _siyuan_headers
 from .store import memory
 from . import agent_notes as _agent_notes
@@ -37,10 +37,11 @@ from . import provenance as _prov
 from . import ask_recall as _recall
 from brain_core.facts import beliefs as _beliefs
 from .memory_review import on_access as _conflict_check
-from .identity import _clamp_users, merge_scopes, norm_user, registry
+from .identity import _actor, _clamp_users, merge_scopes, norm_user, registry
 from .llm import llm_conf
 from .calendar import _cal_local_tz, _cal_only, _caldav_creds_for, _calendar_events
 from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
+from . import connector_guard as _cg
 from .crm import _monica_headers, _monica_token_for
 from .feeds import _eur, _wealthfolio_cookie, _wealthfolio_password_for, _wealthfolio_url_for
 from .graph import (
@@ -201,7 +202,15 @@ async def _collect_rag(query: str, layers: Dict[str, List[Dict]], users: List[st
     ordering — 2.4 s of CPU spent and then discarded. With a single ranking
     the ARRIVAL order is the reranker's, and that is what we keep.
     """
-    async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
+    # In a work space eri-rag-api puts every work scope in `deny` unless the request names its
+    # space: without the header the service credential got a 403 and the documents of the
+    # space vanished from the answer without a trace. The header only NARROWS the credential.
+    try:
+        _sp = _actor().space
+    except HTTPException:           # no request actor (a direct call): the personal space
+        _sp = None
+    _h = {**_REST_H, "X-Brain-Space": _sp.id} if _sp is not None else _REST_H
+    async with httpx.AsyncClient(timeout=60, headers=_h) as c:
         r = await c.post(f"{RAG_API}/v1/search",
                          json={"query": query, "user_ids": users,
                                "limit": ASK_RAG_LIMIT})
@@ -379,7 +388,7 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
                   "worth", "portfolio", "spese", "spesa", "speso",
                   "movimenti", "transazioni", "uscite", "entrate", "dividendi"}
     if qwords & _FIN_TERMS:
-        async with httpx.AsyncClient(timeout=15) as c:
+        async with _cg.client(user, timeout=15) as c:
             hdr = {"Cookie": await _wealthfolio_cookie(c, user)}
             wf_url = _wealthfolio_url_for(user)
             ra = await c.get(f"{wf_url}/api/v1/accounts", headers=hdr)
@@ -537,9 +546,14 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     jobs.append(_timed(timings, "knowledge", _collect_knowledge(query, layers, users)))
     if _assist_internal_token() and _may_see_tasks(user):
         jobs.append(_timed(timings, "task", _collect_tasks(query, layers, user)))
-    if _monica_token_for(user):
+    # The live personal services (CRM, finance, agenda) are not part of a `reader`
+    # grant: the grantor's Monica, Wealthfolio and CalDAV answer only to someone who
+    # may WRITE their scope (the same rule as the task store). Memories, journal and
+    # documents of a readable scope stay in the fan-out above.
+    _act = _actor()
+    if _monica_token_for(user) and _act.can_write(user):
         jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
-    if _wealthfolio_password_for(user):
+    if _wealthfolio_password_for(user) and _act.can_write(user):
         jobs.append(_timed(timings, "finance", _collect_finance(query, layers, user)))
     # One calendar pass for each readable scope that has one configured.
     # Credentials are deduplicated: if two scopes resolve to the same agenda
@@ -554,7 +568,7 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     # answered with three future RDVs, only turned backwards.
     _cal_terms = content_terms(query) if (_win is not None and _win.retrospective) else []
     if _win is not None:
-        _cal_sources = calendar_sources(users, _caldav_creds_for)
+        _cal_sources = calendar_sources([u for u in users if _act.can_write(u)], _caldav_creds_for)
         for _owner, _creds in _cal_sources:
             jobs.append(_timed(timings, f"calendar:{_owner}", _collect_calendar(cal_win, cal_raw, _owner, _creds, _win)))
         # The window is declared only if someone is really querying it:

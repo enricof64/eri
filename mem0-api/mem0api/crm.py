@@ -4,14 +4,18 @@
 import asyncio
 import httpx
 import os
-from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
+from brain_core.auth.deps import require_actor as any_actor
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 from brain_core import crm_facts
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
-from .identity import _guard_scope, service_config
+# In THIS module every `_guard_scope(act, user_id)` is the rule for a person's SERVICES (live
+# Monica): the person, their groups, administrators and service credentials, never a mere
+# `reader` grant (README: access to a person's services is not a grant). The data-level
+# `identity._guard_scope` stays for memories, journal and documents.
+from .identity import _guard_service as _guard_scope, service_config
 from .swr import invalidate as _swr_invalidate, swr as _swr
 
 router = APIRouter()
@@ -76,12 +80,14 @@ def _crm_slim(x: dict) -> dict:
 
 @router.get("/v1/crm/contacts")
 async def crm_list_contacts(query: str = "", limit: int = 0, user_id: str = "",
-                            act = Depends(require_scope_dep())):
+                            act = Depends(any_actor)):
+    user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     async with httpx.AsyncClient(timeout=60) as c:
         if query:
             # Server-side search passthrough (Monica searches names + fields).
-            r = await c.get(f"{MONICA_URL}/api/contacts?query={query}&limit={min(limit,100) if limit>0 else 100}",
+            r = await c.get(f"{MONICA_URL}/api/contacts",
+                            params={"query": query, "limit": min(limit, 100) if limit > 0 else 100},
                             headers=_monica_headers(user_id))
             r.raise_for_status()
             j = r.json()
@@ -169,7 +175,8 @@ def shape_notes(notes: list, include_sensitive: bool) -> list:
 
 @router.get("/v1/crm/contacts/{contact_id}")
 async def crm_get_contact(contact_id: int, user_id: str = "", include_sensitive: bool = False,
-                          act = Depends(require_scope_dep())):
+                          act = Depends(any_actor)):
+    user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     include_sensitive = sensitive_ok(act, user_id, include_sensitive)
     notes_failed = []
@@ -272,7 +279,8 @@ async def crm_add_activity(req: CrmActivity, act = Depends(any_actor)):
 # on 2026-10-07): ~7 calls for 629 contacts instead of one per contact.
 
 @router.get("/v1/crm/phone-index")
-async def crm_phone_index(user_id: str = "", act = Depends(require_scope_dep())):
+async def crm_phone_index(user_id: str = "", act = Depends(any_actor)):
+    user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     entries: List[Dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=60) as c:
@@ -415,9 +423,10 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
 
 @router.get("/v1/crm/birthdays-today")
 async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
-                              act = Depends(require_scope_dep())):
+                              act = Depends(any_actor)):
     """Contacts tagged `tag` whose birthday (month+day) is today.
     Used by the Hermes job 'auguri-compleanno' (13:00) and by the morning briefing."""
+    user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     from datetime import date as _date
     today = _date.today()
@@ -460,8 +469,9 @@ async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
 
 @router.get("/v1/crm/reminders")
 async def crm_list_reminders(user_id: str = "", days: int = 30,
-                             act = Depends(require_scope_dep())):
+                             act = Depends(any_actor)):
     """Reminders with next due date within `days` days (for home/CRM tab)."""
+    user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     from datetime import date as _date
     horizon = (_date.today() + timedelta(days=days)).isoformat()

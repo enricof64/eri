@@ -38,7 +38,14 @@ REG["space_members"] = {
 REG["projects"] = {PA: {"space_id": WS2, "slug": "acme"}}
 
 
+T_READER = "sbmcp_rag_reader_bob"     # bob's token, with a `reader` grant on alice added AFTER it was minted
+
+
 def _verify(token):
+    if token == T_READER:
+        return {"valid": True, "name": "bob-app", "user_scope": "bob+family",
+                "allowed_scopes": ["bob", "family", "alice"], "writable_scopes": ["bob", "family"],
+                "primary": "alice"}
     if token == T_BOUND:
         return {"valid": True, "name": "bob-work", "user_scope": f"{SC}+{SC}-agents",
                 "space_id": WS, "created_by": "bob", "allowed_scopes": [SC, SC + "-agents"],
@@ -282,3 +289,41 @@ def test_a_capture_token_is_one_person_and_keeps_its_capabilities_here(monkeypat
     srv._MCP_VERDICTS.clear()
     monkeypatch.setattr(srv, "get_conn", lambda: _Conn(("plain", "bob", "", "bob", "", ["memory.read"])))
     assert ti.REAL_VERIFY("sbmcp_cap2")["capabilities"] == ["memory.read"]
+
+
+# ── audit «Vertical 1», medium (ii) ──────────────────────────────────────────────────────
+
+def test_mcp_token_with_a_later_grant_works_here_as_on_mem0_api(client):
+    """The verifier already expands the token's scopes (groups, agents, `reader` grants); the raw
+    check on the token's `user_scope` parts denied precisely that expansion (mem0-api skips it
+    for an MCP token, this service did not)."""
+    _rest_knows(T_READER, "bob+family")
+    r, ran = _q(client, ti.bearer(T_READER), {"query": "x", "user_id": "alice"})
+    assert r.status_code not in (401, 403, 500), r.text[:200]
+    assert "'alice'" in repr(ran)
+    # a person who is NOT granted stays out, and the dashboard's service token + identity path
+    # still goes through the bearer check
+    r, ran = _q(client, ti.bearer(T_READER), {"query": "x", "user_id": "helper"})
+    assert r.status_code == 403 and not ran
+    r, ran = _q(client, ti.CALLERS["oidc-bob"], {"query": "x", "user_id": "alice"})
+    assert r.status_code == 403 and not ran
+
+
+def test_document_of_a_project_scoped_member_matches_their_search(client):
+    """A selected-projects member got 403 `space.project_scoped` on /v1/document for the very
+    documents their own /v1/search returned. Now the project filter is in the query."""
+    sel = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS2}
+    for path in ("/v1/document?doc_id=d1", "/v1/document/d1"):
+        ti.CONN.executed.clear()
+        r = client.get(path + ("&" if "?" in path else "?") + f"user_id={SC2}", headers=sel)
+        assert r.status_code == 404, (path, r.status_code, r.text[:200])          # the double has no rows
+        ran = [(s, p) for s, p in ti.CONN.executed if "eri_rag" in s]
+        assert ran and all("payload->>'project' = ANY" in s and "acme" in repr(p) for s, p in ran)
+    # another scope is still closed to them
+    r = client.get("/v1/document?doc_id=d1&user_id=bob", headers=sel)
+    assert r.status_code == 403
+    # a full member of the space reads without the project filter
+    ti.CONN.executed.clear()
+    full = {**ti.CALLERS["oidc-bob"], "X-Brain-Space": WS}
+    assert client.get(f"/v1/document?doc_id=d1&user_id={SC}", headers=full).status_code == 404
+    assert not any("payload->>'project'" in s for s, _p in ti.CONN.executed if "eri_rag" in s)
