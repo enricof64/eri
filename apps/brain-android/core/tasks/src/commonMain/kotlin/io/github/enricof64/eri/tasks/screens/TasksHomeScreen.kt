@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.ui.components.HideKeyboardWhenDrawerOpens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -163,6 +164,7 @@ fun TasksHomeScreen(
     var checkinId by rememberSaveable(profileKey) { mutableStateOf<String?>(null) }
     var shopText by rememberSaveable { mutableStateOf("") }
     val drawer = rememberDrawerState(if (dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
+    HideKeyboardWhenDrawerOpens(drawer)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val quickFocus = remember { FocusRequester() }

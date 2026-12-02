@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.ui.components.HideKeyboardWhenDrawerOpens
 import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -219,6 +220,7 @@ fun ChatHome(
     val online = reachability?.onlineFlow?.collectLifecycle()?.value ?: platform.rememberOnline()
     val readAloud = platform.rememberReadAloud()
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    HideKeyboardWhenDrawerOpens(drawer)
     // SPEC §78.5: focus mode, remembered per orientation (portrait and landscape of an open foldable)
     val focus = platform.rememberChatFocus()
     var focusOffered by remember { mutableStateOf(false) }

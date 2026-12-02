@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.notes.ui
 
+import io.github.enricof64.eri.ui.components.HideKeyboardWhenDrawerOpens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
@@ -217,6 +218,7 @@ private fun PanesHome(
     LaunchedEffect(search) { vm.search(search) }
     var newFolder by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(if (env.devDrawer) DrawerValue.Open else DrawerValue.Closed)
+    HideKeyboardWhenDrawerOpens(drawer)
     val scope = rememberCoroutineScope()
     val hostSettings = host.settingsScreen
     val hasSettings = hostSettings != null || env.settings != null
@@ -382,6 +384,7 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
     }
     var newFolder by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(if (env.devDrawer) DrawerValue.Open else DrawerValue.Closed)
+    HideKeyboardWhenDrawerOpens(drawer)
     val scope = rememberCoroutineScope()
     val wikiOn = rememberWikiOn(env.wiki)
     ModalNavigationDrawer(
