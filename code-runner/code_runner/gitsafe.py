@@ -44,6 +44,12 @@ import os
 import subprocess
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
+
+class UnsafeGitLayout(OSError):
+    """The folder's `.git` leaves the layout git itself creates (a worktree
+    admin dir of a real repository): not followed. An OSError, so callers that
+    treat "git did not run" as a failed call keep working."""
+
 # key -> value, applied to every git process the runner starts.
 HARDENING = (
     ("core.fsmonitor", "false"),
@@ -54,6 +60,10 @@ HARDENING = (
     ("tag.gpgSign", "false"),
     ("push.gpgSign", "false"),
     ("log.showSignature", "false"),
+    # transport programs: a repo config that names one runs it on fetch/push
+    ("core.sshCommand", "ssh"),
+    ("core.gitProxy", ""),
+    ("protocol.ext.allow", "never"),
 )
 
 # driver section -> (program keys, disarming entries)
@@ -86,6 +96,9 @@ def harden(env: Mapping[str, str]) -> Dict[str, str]:
     done = n.isdigit() and int(n) and env.get(f"GIT_CONFIG_KEY_{int(n) - 1}") == HARDENING[-1][0]
     out = dict(env) if done else _append(env, HARDENING)
     out.pop("GIT_EXTERNAL_DIFF", None)
+    # never the machine's or the user's config: only what the runner passes
+    out["GIT_CONFIG_NOSYSTEM"] = "1"
+    out["GIT_CONFIG_GLOBAL"] = "/dev/null"
     return out
 
 
@@ -144,23 +157,27 @@ def driver_overrides(argv: Sequence[str], env: Mapping[str, str],
 def for_call(env: Mapping[str, str], argv: Sequence[str], cwd: Optional[str] = None) -> Dict[str, str]:
     """The environment for one `git` process: `harden(env)` plus the
     neutralised drivers of the repository it will run in."""
+    problem = argv_layout_problem(argv, cwd)
+    if problem:
+        raise UnsafeGitLayout(problem)
     return _append(harden(env), driver_overrides(argv, env, cwd))
 
 
 # Repository config keys that could send a push (and its auth header)
 # elsewhere, or run a program during it. Lower-case, as `git config -l` prints.
 _PUSH_DENY_PREFIXES = ("url.", "credential.", "core.sshcommand", "core.gitproxy",
-                       "core.askpass", "http.", "https.")
+                       "core.askpass", "http.", "https.", "protocol.", "ssh.", "gpg.")
 _REMOTE_DENY_SUBKEYS = ("proxy", "receivepack", "uploadpack", "vcs", "proxyauthmethod")
 
 
 def push_config_problems(path: str, env: Mapping[str, str],
-                         scopes: tuple = ("local", "worktree")) -> List[str]:
+                         scopes: tuple = ("local", "worktree"),
+                         location: Optional[Sequence[str]] = None) -> List[str]:
     """Keys of the repository's own config (in `scopes`) that must not steer an
     authenticated push: URL rewrites, proxies, credential helpers, transport
     programs, extra HTTP headers/TLS settings. Ordinary remotes are fine (the
     runner pushes to an explicit URL), unless named after a URL."""
-    r = subprocess.run(["git", "-C", path, "config", "--list", "--show-scope"],
+    r = subprocess.run(["git", *(location or ["-C", path]), "config", "--list", "--show-scope"],
                        env=harden(env), capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=30)
     bad: List[str] = []
@@ -178,14 +195,121 @@ def push_config_problems(path: str, env: Mapping[str, str],
     return bad
 
 
-def worktree_admin_ok(admin_dir: str, repo: str) -> bool:
+def _read_line(path: str) -> Optional[str]:
+    """First line of a small regular file (never through a symlink)."""
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            return None
+        with open(path) as f:
+            return f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _gitfile_target(path: str) -> Optional[str]:
+    """Where the `.git` FILE of `path` points (absolute, unresolved); None when
+    it is not a plain `gitdir: <dir>` file."""
+    line = _read_line(os.path.join(path, ".git"))
+    if not line or not line.startswith("gitdir:"):
+        return None
+    t = line[len("gitdir:"):].strip()
+    return t if os.path.isabs(t) else os.path.join(path, t)
+
+
+def _admin_problem(admin: str, repo_git: Optional[str] = None) -> Optional[str]:
+    """Why `admin` is not a genuine `<repo>/.git/worktrees/<name>` (None = ok).
+    `repo_git`: the .git it must belong to, when the caller knows it."""
+    real = os.path.realpath(admin)
+    if os.path.basename(os.path.dirname(real)) != "worktrees":
+        return "the worktree admin dir is not under .git/worktrees"
+    common_real = os.path.dirname(os.path.dirname(real))
+    if repo_git is not None and common_real != os.path.realpath(repo_git):
+        return "the worktree admin dir belongs to another repository"
+    common = _read_line(os.path.join(admin, "commondir"))
+    if common is None:
+        return "commondir is missing or not a plain file"
+    target = common if os.path.isabs(common) else os.path.join(admin, common)
+    if os.path.realpath(target) != common_real:
+        return "commondir does not point at the repository's own .git"
+    for name in ("HEAD", "config.worktree", "gitdir"):
+        p = os.path.join(admin, name)
+        if os.path.islink(p):
+            return f"{name} of the worktree admin dir is a symlink"
+    return None
+
+
+def _inside(child: str, root: str) -> bool:
+    return child == root or child.startswith(root.rstrip("/") + "/")
+
+
+def layout_problem(path: str) -> Optional[str]:
+    """Why git run in `path` could read a gitdir/config the sandbox chose
+    (None = fine or not a repository). An allowlist: a `.git` symlink is
+    refused; a `.git` FILE is followed only when it names a genuine worktree
+    admin dir (`<repo>/.git/worktrees/<n>`, commondir intact) or a submodule's
+    `.git/modules/<n>`, and ONLY when that location, and the repository it
+    belongs to, lie OUTSIDE the workspace folder itself (everything inside it
+    is writable by the sandbox, so a complete fake `.git/worktrees/x` with its
+    own `config` could live there). Anything else is refused."""
+    g = os.path.join(path, ".git")
+    if os.path.islink(g):
+        return ".git is a symlink"
+    if not os.path.isfile(g):
+        return None
+    t = _gitfile_target(path)
+    if t is None:
+        return ".git file is not a plain gitdir pointer"
+    real = os.path.realpath(t)
+    root = os.path.realpath(path)
+    if _inside(real, root):
+        return ".git file points inside the workspace"
+    if os.path.lexists(os.path.join(t, "commondir")):
+        bad = _admin_problem(t)
+        if bad:
+            return bad
+        if _inside(os.path.dirname(os.path.dirname(real)), root):
+            return "the worktree's repository lies inside the workspace"
+        return None
+    if "/.git/modules/" in real + "/":
+        return None
+    return ".git file does not point at a worktree admin dir or a submodule"
+
+
+def argv_layout_problem(argv: Sequence[str], cwd: Optional[str]) -> Optional[str]:
+    """`layout_problem` for the folder a `git ...` argv runs in: `-C <dir>`
+    (relative to `cwd`) or `cwd`; nothing to check with an explicit --git-dir."""
+    target = cwd
+    i = 1
+    while i < len(argv) and argv[i].startswith("-"):
+        a = argv[i]
+        if a.startswith("--git-dir"):
+            return None
+        if a == "-C" and i + 1 < len(argv):
+            nxt = argv[i + 1]
+            target = nxt if os.path.isabs(nxt) or not target else os.path.join(target, nxt)
+        i += 2 if a in ("-C", "-c") else 1
+    return layout_problem(target) if target else None
+
+
+def worktree_admin_ok(admin_dir: str, repo: str, work: Optional[str] = None) -> bool:
     """The worktree's admin dir is writable from the sandbox; its `commondir`
     must still point at the repository's own .git, or every runner git call
-    would read a config (and hooks) chosen by the sandbox."""
-    try:
-        with open(os.path.join(admin_dir, "commondir")) as f:
-            common = f.read().strip()
-    except OSError:
+    would read a config (and hooks) chosen by the sandbox. With `work` (the
+    worktree folder) its `.git` file must also still point at this admin dir."""
+    if _admin_problem(admin_dir, os.path.join(repo, ".git")):
         return False
-    target = common if os.path.isabs(common) else os.path.join(admin_dir, common)
-    return os.path.realpath(target) == os.path.realpath(os.path.join(repo, ".git"))
+    if work is not None:
+        t = _gitfile_target(work)
+        if os.path.islink(os.path.join(work, ".git")) or t is None \
+                or os.path.realpath(t) != os.path.realpath(admin_dir):
+            return False
+    return True
+
+
+def worktree_location(admin_dir: str, repo: str, work: str) -> Tuple[List[str], Dict[str, str]]:
+    """The git options and env that name a worktree from TRUSTED paths only:
+    the runner's records of the admin dir, the repository and the folder, never
+    the `.git` file / `commondir` the sandbox can rewrite (GIT_COMMON_DIR makes
+    git skip `commondir` altogether)."""
+    return ([f"--git-dir={admin_dir}", f"--work-tree={work}"],
+            {"GIT_COMMON_DIR": os.path.join(repo, ".git")})

@@ -56,3 +56,25 @@ def test_openfda_mocked_and_cached(tmp_path, monkeypatch):
     monkeypatch.setenv("HEALTH_OPENFDA", "off")
     assert asyncio.run(I.label_interactions("aspirin")) is None
     assert json.loads(next((tmp_path / "cache" / "openfda").glob("*.json")).read_text())["name"] == "warfarin"
+
+
+def test_openfda_is_opt_in(tmp_path, monkeypatch):
+    """V3-M2: a person's drug names must not leave the server (from its public IP)
+    unless the operator asked for it with HEALTH_OPENFDA=on."""
+    monkeypatch.setenv("HEALTH_DATA_DIR", str(tmp_path))
+    calls = []
+    I.TRANSPORT = httpx.MockTransport(lambda req: calls.append(str(req.url)) or httpx.Response(200, json={}))
+    try:
+        for value in (None, "", "off", "no", "banana"):
+            if value is None:
+                monkeypatch.delenv("HEALTH_OPENFDA", raising=False)
+            else:
+                monkeypatch.setenv("HEALTH_OPENFDA", value)
+            assert I.openfda_enabled() is False, value
+            assert asyncio.run(I.label_interactions("warfarin")) is None
+        assert calls == []
+        for value in ("on", "1", "true", "YES"):
+            monkeypatch.setenv("HEALTH_OPENFDA", value)
+            assert I.openfda_enabled() is True, value
+    finally:
+        I.TRANSPORT = None

@@ -5,10 +5,12 @@ ERI Chat connects it as an OpenAPI tool server (agent-only): every operation
 becomes a tool `oapi__health__<operationId>` offered only to «ERI Health».
 Same conventions as chef-agent and finance-agent:
 - GET = reading, arithmetic or knowledge: runs at once. POST = a write into
-  the caller's own encrypted health records, always in TWO calls: the first
-  (`conferma=false`) returns a preview and a `codice`; only a second call with
-  `conferma=true` and the same `codice` writes. The model must show the
-  preview and get the person's explicit yes (ask_user) in between.
+  the caller's own encrypted health records, in ONE call. The confirmation is
+  brain-assist's approval card (the owner sees the frozen arguments and says
+  yes on the phone): these operations are plain POSTs, never named or described
+  like a «preview», so they always ask unless the owner trusts them — which for
+  health data they should not. There is no confirmation code: a code returned
+  to the model could be read and replayed by the same model in the same turn.
 - Answers are compact Italian text with markdown tables, never raw JSON.
 
 Who acts: the person talking to ERI (identity.py, broker identity). Their
@@ -24,7 +26,6 @@ base. What leaves this service goes only to the caller's ERI turn.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -194,24 +195,16 @@ async def allenamenti(giorni: int = Query(30, ge=1, le=180), f: Fonti = Depends(
     return _text(metrics.workouts_report(wk, start.isoformat(), today.isoformat()))
 
 
-# ── two-call writes ──────────────────────────────────────────────────────────
+# ── writes ───────────────────────────────────────────────────────────────────
 
-def codice(user: str, payload: Dict[str, Any]) -> str:
-    body = {k: v for k, v in payload.items() if k not in ("conferma", "codice")}
-    raw = user + "|" + json.dumps(body, sort_keys=True, ensure_ascii=False, default=str)
-    return hashlib.sha256(raw.encode()).hexdigest()[:8]
-
-
-def _gate(who: Caller, body: BaseModel) -> Optional[str]:
-    """None when the write may proceed; otherwise the preview footer."""
-    want = codice(who.user, body.model_dump())
-    if getattr(body, "conferma", False):
-        if getattr(body, "codice", "") == want:
-            return None
-        raise HTTPException(409, "codice di conferma mancante o diverso: rifai l'anteprima (conferma=false), "
-                                 "mostrala e chiedi un sì esplicito")
-    return (f"\nANTEPRIMA: NIENTE È STATO SALVATO. Mostrala all'utente e chiedi conferma (ask_user). Solo dopo un sì "
-            f"esplicito richiama con gli STESSI dati, conferma=true e codice=\"{want}\".")
+def _gate(body: BaseModel) -> Optional[str]:
+    """None: write. `conferma=false` is the legacy dry run of the old two-step
+    prompts (a stale agent preset): nothing is saved, and the answer says to call
+    again WITHOUT it. No code is ever issued (V3-H2)."""
+    if getattr(body, "conferma", None) is False:
+        return ("\nANTEPRIMA (conferma=false): NIENTE È STATO SALVATO. Per salvare richiama la stessa operazione "
+                "con gli stessi dati, SENZA conferma: la conferma dell'utente è la richiesta di approvazione di ERI.")
+    return None
 
 
 # ── profile (health card) ────────────────────────────────────────────────────
@@ -228,8 +221,7 @@ class SchedaIn(BaseModel):
     campo: str = Field(..., description="allergie | condizioni | note | sesso | anno_nascita")
     azione: str = Field("aggiungi", description="aggiungi | rimuovi | imposta")
     valori: List[str] = Field(default_factory=list, description="e.g. ['penicillina'], ['M'], ['1990']")
-    conferma: bool = False
-    codice: str = ""
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, saves nothing")
 
 
 P = dict(dependencies=[Depends(persona)], response_class=PlainTextResponse)
@@ -253,7 +245,7 @@ async def scheda_salute(st: store.UserStore = Depends(archivio)):
 
 
 @app.post("/scheda/aggiorna", operation_id="aggiorna_scheda_salute", **P,
-          summary="Update the health card (only things said by the person). Two calls: preview, then conferma=true + code")
+          summary="Update the health card (only things said by the person). Saves at once: the user confirms on the ERI approval card")
 async def aggiorna_scheda_salute(body: SchedaIn, who: Caller = Depends(persona),
                                  st: store.UserStore = Depends(archivio)):
     p = _profilo(st)
@@ -284,7 +276,7 @@ async def aggiorna_scheda_salute(body: SchedaIn, who: Caller = Depends(persona),
         p["anno_nascita"] = y
     else:
         raise HTTPException(422, "campo: allergie | condizioni | note | sesso | anno_nascita")
-    foot = _gate(who, body)
+    foot = _gate(body)
     if foot:
         return _text(_fmt_profilo(p) + "\n" + foot)
     st.put("scheda", PROFILO_ID, p)
@@ -307,8 +299,7 @@ class EsamiIn(BaseModel):
     data: str = Field(..., description="date of the sample YYYY-MM-DD")
     laboratorio: str = ""
     risultati: List[RisultatoIn] = Field(..., description="ALL the rows of the report, values copied exactly")
-    conferma: bool = False
-    codice: str = ""
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, saves nothing")
 
 
 def _esami(st: store.UserStore) -> List[Dict[str, Any]]:
@@ -318,7 +309,7 @@ def _esami(st: store.UserStore) -> List[Dict[str, Any]]:
 
 
 @app.post("/esami/registra", operation_id="registra_esami", **P,
-          summary="Save the results of a lab report (photo or PDF read by you) in the encrypted PERSONAL folder: analyte, value, unit, laboratory range, date, laboratory. Normalises the units and flags out-of-range values. Two calls: preview, then conferma=true + code")
+          summary="Save the results of a lab report (photo or PDF read by you) in the encrypted PERSONAL folder: analyte, value, unit, laboratory range, date, laboratory. Normalises the units and flags out-of-range values. Saves at once: the user confirms on the ERI approval card")
 async def registra_esami(body: EsamiIn, who: Caller = Depends(persona), st: store.UserStore = Depends(archivio)):
     try:
         d = date.fromisoformat(body.data.strip()[:10])
@@ -350,7 +341,7 @@ async def registra_esami(body: EsamiIn, who: Caller = Depends(persona), st: stor
         out.append("«indicativo» = il referto non riportava l'intervallo: uso un intervallo tipico per adulti.")
     if dup:
         out.append(f"Già presenti, non li salvo di nuovo: {len(dup)}.")
-    foot = _gate(who, body)
+    foot = _gate(body)
     if foot:
         return _text("\n".join(out) + "\n" + foot)
     for r in new:
@@ -365,7 +356,7 @@ async def esami(analita: str = Query("", description="name of the test; empty = 
                 solo_fuori_norma: bool = Query(False), st: store.UserStore = Depends(archivio)):
     rows = _esami(st)
     if not rows:
-        return _text("Nessun esame salvato. Mandami la foto o il PDF del referto e li registro (con conferma).")
+        return _text("Nessun esame salvato. Mandami la foto o il PDF del referto e li registro.")
     if analita.strip():
         a = labs.trova(analita)
         key = a.key if a else "x:" + labs.fold(analita)[:40]
@@ -415,12 +406,11 @@ async def esami(analita: str = Query("", description="name of the test; empty = 
 class EliminaIn(BaseModel):
     data: str = Field("", description="delete the whole report of this date YYYY-MM-DD")
     analita: str = Field("", description="with date: only this test")
-    conferma: bool = False
-    codice: str = ""
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, saves nothing")
 
 
 @app.post("/esami/elimina", operation_id="elimina_esami", **P,
-          summary="Delete results saved by mistake (a whole report by date, or one test of that date). Two calls: preview, then conferma=true + code")
+          summary="Delete results saved by mistake (a whole report by date, or one test of that date). Saves at once: the user confirms on the ERI approval card")
 async def elimina_esami(body: EliminaIn, who: Caller = Depends(persona), st: store.UserStore = Depends(archivio)):
     if not body.data.strip():
         raise HTTPException(422, "serve la data del referto")
@@ -432,7 +422,7 @@ async def elimina_esami(body: EliminaIn, who: Caller = Depends(persona), st: sto
     if not rows:
         return _text("Nessun risultato corrisponde: niente da eliminare.")
     desc = "\n".join(labs.riga(r) for r in rows)
-    foot = _gate(who, body)
+    foot = _gate(body)
     if foot:
         return _text(f"Da eliminare ({len(rows)}):\n{desc}\n{foot}")
     n = st.delete("esame", [r["id"] for r in rows])
@@ -455,8 +445,7 @@ class VoceFarmaco(BaseModel):
 class FarmaciIn(BaseModel):
     azione: str = Field("aggiungi", description="aggiungi (add) | rimuovi (remove = stopped today)")
     voci: List[VoceFarmaco]
-    conferma: bool = False
-    codice: str = ""
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, saves nothing")
 
 
 def _farmaci(st: store.UserStore, tutti: bool = False) -> List[Dict[str, Any]]:
@@ -497,7 +486,7 @@ async def farmaci_e_integratori(storico: bool = Query(False), st: store.UserStor
 
 
 @app.post("/farmaci/aggiorna", operation_id="aggiorna_farmaci_e_integratori", **P,
-          summary="Add or remove medicines/supplements on the person's list (never change prescribed doses). Two calls: preview, then conferma=true + code")
+          summary="Add or remove medicines/supplements on the person's list (never change prescribed doses). Saves at once: the user confirms on the ERI approval card")
 async def aggiorna_farmaci_e_integratori(body: FarmaciIn, who: Caller = Depends(persona),
                                          st: store.UserStore = Depends(archivio)):
     azione = body.azione.strip().lower()
@@ -516,6 +505,10 @@ async def aggiorna_farmaci_e_integratori(body: FarmaciIn, who: Caller = Depends(
                    "dose": v.dose.strip()[:60], "frequenza": v.frequenza.strip()[:80], "motivo": v.motivo.strip()[:80],
                    "prescritto": bool(v.prescritto), "dal": (v.dal.strip()[:10] or today), "nota": v.nota.strip()[:200],
                    "attivo": True}
+            if any(labs.fold(r["nome"]) == labs.fold(rec["nome"]) and (r.get("dose") or "") == rec["dose"]
+                   for r in cur):
+                lines.append(f"= «{rec['nome']}» è già nella lista (stessa dose): non lo aggiungo di nuovo")
+                continue
             todo_add.append(rec)
             lines.append("+ " + _fmt_farmaco(rec)[2:])
         else:
@@ -526,7 +519,7 @@ async def aggiorna_farmaci_e_integratori(body: FarmaciIn, who: Caller = Depends(
             for r in hit:
                 todo_stop.append(r)
                 lines.append("− " + _fmt_farmaco(r)[2:] + f" (smesso il {today})")
-    foot = _gate(who, body)
+    foot = _gate(body)
     if foot:
         return _text("Modifiche alla lista:\n" + "\n".join(lines) + "\n" + foot)
     for rec in todo_add:

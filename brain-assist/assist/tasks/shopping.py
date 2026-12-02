@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from .. import http
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from ..mcp_client import userconn
+from ..mcp_client import broker, userconn
 
 log = logging.getLogger("brain-assist.tasks")
 
@@ -61,7 +61,9 @@ async def _target(p: Principal) -> Tuple[str, Dict[str, str]]:
         raise ApiError(501, "shopping.unavailable", "no ERI Chef (Mealie) on this server")
     base, auth = c
     try:
-        mine = await userconn.headers_for({"url": base}, p.user_id)
+        # the broker's headers: the §30.6 token headers AND the signed identity
+        # (`X-Brain-Identity`) chef-agent requires since V3-C1
+        mine = await broker.headers_for({"url": base}, p.user_id)
     except userconn.MissingConnection:
         raise ApiError(409, "shopping.not_linked",
                        "Mealie is not linked for you: Settings → Connected modules → Mealie")

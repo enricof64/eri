@@ -34,6 +34,8 @@ class FakeProcs:
                 return 1, b"", self.fail_info
             return 0, json.dumps(self.info).encode(), b""
         if "--load-info-json" in cmd:
+            with open(cmd[cmd.index("--load-info-json") + 1], encoding="utf-8") as fh:
+                self.loaded = getattr(self, "loaded", []) + [json.load(fh)]       # what yt-dlp is told to download
             if self.fail_dl:
                 return 1, b"", b"ERROR: [Instagram] abc: Requested format is not available"
             tpl = cmd[cmd.index("-o") + 1]
@@ -57,9 +59,13 @@ def env(monkeypatch):
               "CHEF_VISION_KEY", "CHEF_VIDEO_FRAMES"):
         monkeypatch.delenv(k, raising=False)
 
-    async def resolve(host, port):
-        return {"10.0.0.5"} if host.endswith(".lan") else {"157.240.1.174"}
-    monkeypatch.setattr(video, "_resolve", resolve)
+    from brain_core import netguard
+    monkeypatch.setattr(netguard, "RESOLVER",
+                        lambda host, port: ["10.0.0.5"] if host.endswith(".lan") else ["157.240.1.174"])
+    for k in ("CHEF_VIDEO_HOSTS", "CHEF_YTDLP_PROXY", "CHEF_VIDEO_MANIFESTS", "CHEF_VIDEO_PER_USER_CONCURRENCY",
+              "CHEF_VIDEO_PER_USER_HOUR", "CHEF_VIDEO_PER_USER_DAY"):
+        monkeypatch.delenv(k, raising=False)
+    getattr(video, "reset_limits", lambda: None)()
     monkeypatch.setattr(video, "ffmpeg_exe", lambda: "/usr/bin/ffmpeg")
     seen = {"stt": [], "vision": []}
 
@@ -222,3 +228,194 @@ def test_compose_fits_and_keeps_the_hint():
     long = "parola " * 3000
     t = video.compose("https://youtu.be/x", dict(INFO, description=long), long, "en", "testo " * 400, [])
     assert len(t) <= video.MAX_CHARS and t.rstrip().endswith("crea_variante.")
+
+
+# ── V3-C2: what yt-dlp is allowed to touch ───────────────────────────────────
+
+FMTS = [
+    {"format_id": "ok-audio", "protocol": "https", "url": "https://rr1.googlevideo.com/a", "acodec": "aac"},
+    {"format_id": "lan", "protocol": "https", "url": "http://mem0-api:8000/v1/internal", "acodec": "aac"},
+    {"format_id": "meta", "protocol": "https", "url": "http://169.254.169.254/latest/meta-data", "acodec": "aac"},
+    {"format_id": "file", "protocol": "https", "url": "file:///etc/passwd", "acodec": "aac"},
+    {"format_id": "hls", "protocol": "m3u8_native", "url": "https://cdn.example.net/playlist.m3u8", "acodec": "aac"},
+    {"format_id": "frag", "protocol": "https", "url": "https://cdn.example.net/x", "acodec": "aac",
+     "fragment_base_url": "http://10.0.0.5/seg/", "fragments": [{"path": "s1"}]},
+    {"format_id": "frag2", "protocol": "https", "url": "https://cdn.example.net/y", "acodec": "aac",
+     "fragments": [{"url": "http://192.168.1.20/s1"}]},
+]
+
+
+@pytest.fixture
+def lan(monkeypatch):
+    from brain_core import netguard
+    ips = {"mem0-api": "172.30.0.7", "10.0.0.5": "10.0.0.5"}
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: [ips.get(host, "157.240.1.174")])
+
+
+def test_formats_pointing_inside_are_dropped_before_yt_dlp_downloads(client, env, monkeypatch, lan):
+    monkeypatch.setenv("CHEF_STT_URL", "http://whisper.test/v1")
+    procs = FakeProcs(info=dict(INFO, formats=[dict(f) for f in FMTS],
+                                requested_formats=[dict(FMTS[1])], url="http://mem0-api:8000/x"))
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, "https://www.instagram.com/reel/abc/").status_code == 200
+    (loaded, *_) = procs.loaded
+    assert [f["format_id"] for f in loaded["formats"]] == ["ok-audio"]       # inside/file/HLS/fragment formats gone
+    assert "requested_formats" not in loaded or loaded["requested_formats"] == []
+    assert not str(loaded.get("url", "")).startswith("http://mem0-api")
+
+
+def test_manifest_formats_are_allowed_when_egress_is_proxied(client, env, monkeypatch, lan):
+    monkeypatch.setenv("CHEF_STT_URL", "http://whisper.test/v1")
+    monkeypatch.setenv("CHEF_YTDLP_PROXY", "http://egress:3128")
+    procs = FakeProcs(info=dict(INFO, formats=[dict(f) for f in FMTS]))
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, "https://www.instagram.com/reel/abc/").status_code == 200
+    ids = [f["format_id"] for f in procs.loaded[0]["formats"]]
+    assert "hls" in ids and "lan" not in ids and "meta" not in ids and "file" not in ids
+    for c in _ytdlp(procs.cmds):
+        assert c[c.index("--proxy") + 1] == "http://egress:3128"
+
+
+def test_no_proxy_flag_by_default(client, env, monkeypatch):
+    procs = FakeProcs()
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, "https://www.instagram.com/reel/abc/").status_code == 200
+    assert "--proxy" not in procs.cmds[0]
+
+
+@pytest.mark.parametrize("url", ["https://example.com/watch?v=1", "https://evil.example/instagram.com",
+                                 "https://instagram.com.evil.example/reel/x", "https://notyoutube.com/watch"])
+def test_only_known_video_sites_reach_yt_dlp(client, env, monkeypatch, url):
+    procs = FakeProcs()
+    monkeypatch.setattr(video, "_run", procs)
+    r = _post(client, url)
+    assert r.status_code == 422 and "anteprima_ricetta_url" in r.json()["detail"]
+    assert procs.cmds == []
+
+
+@pytest.mark.parametrize("url", ["https://www.instagram.com/reel/abc/", "https://youtu.be/xyz",
+                                 "https://m.youtube.com/watch?v=1", "https://vm.tiktok.com/ZM1/",
+                                 "https://fb.watch/abc/"])
+def test_known_video_sites_work(client, env, monkeypatch, url):
+    procs = FakeProcs()
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, url).status_code == 200
+
+
+def test_the_operator_can_add_a_site(client, env, monkeypatch):
+    monkeypatch.setenv("CHEF_VIDEO_HOSTS", "ricette.example.org")
+    procs = FakeProcs()
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, "https://ricette.example.org/v/1").status_code == 200
+
+
+# ── V3-M3: per person limits ─────────────────────────────────────────────────
+
+def _run_leggi(user, n=1, hold=None, urls=None):
+    async def go():
+        async def fake_pipeline(url, work, left):
+            if hold is not None:
+                await hold.wait()
+            return "testo"
+        video._pipeline = fake_pipeline
+        return await asyncio.gather(*[video.leggi(u, user) for u in (urls or ["https://youtu.be/x"] * n)],
+                                    return_exceptions=True)
+    return asyncio.run(go())
+
+
+@pytest.fixture
+def pipe(monkeypatch, env):
+    monkeypatch.setattr(video, "_pipeline", video._pipeline)       # restored after the test
+    return None
+
+
+def test_one_video_at_a_time_per_person(pipe, monkeypatch):
+    async def go():
+        gate = asyncio.Event()
+
+        async def slow(url, work, left):
+            if url.endswith("/a"):
+                await gate.wait()
+            return "ok"
+        monkeypatch.setattr(video, "_pipeline", slow)
+        first = asyncio.create_task(video.leggi("https://youtu.be/a", "alice"))
+        await asyncio.sleep(0.05)
+        with pytest.raises(video.VideoError) as e:
+            await video.leggi("https://youtu.be/b", "alice")
+        assert e.value.status == 429 and "alice" not in e.value.message and "già" in e.value.message
+        other = await asyncio.wait_for(video.leggi("https://youtu.be/c", "bob"), 2)        # bob is not blocked
+        assert other == "ok"
+        gate.set()
+        assert await first == "ok"
+        assert await video.leggi("https://youtu.be/d", "alice") == "ok"                    # slot freed
+    asyncio.run(go())
+
+
+def test_hourly_and_daily_quota_per_person(pipe, monkeypatch):
+    monkeypatch.setenv("CHEF_VIDEO_PER_USER_HOUR", "3")
+    monkeypatch.setenv("CHEF_VIDEO_PER_USER_DAY", "5")
+
+    async def ok(url, work, left):
+        return "ok"
+    monkeypatch.setattr(video, "_pipeline", ok)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(video, "_now", lambda: clock[0])
+
+    async def go():
+        for _ in range(3):
+            assert await video.leggi("https://youtu.be/a", "alice") == "ok"
+        with pytest.raises(video.VideoError) as e:
+            await video.leggi("https://youtu.be/a", "alice")
+        assert e.value.status == 429 and "all'ora" in e.value.message and "minut" in e.value.message
+        assert await video.leggi("https://youtu.be/a", "bob") == "ok"
+        clock[0] += 3601                                    # next hour: 2 more allowed today, then the day cap
+        for _ in range(2):
+            assert await video.leggi("https://youtu.be/a", "alice") == "ok"
+        clock[0] += 3601
+        with pytest.raises(video.VideoError) as e:
+            await video.leggi("https://youtu.be/a", "alice")
+        assert e.value.status == 429 and "al giorno" in e.value.message and "ore" in e.value.message
+        clock[0] += 86400
+        assert await video.leggi("https://youtu.be/a", "alice") == "ok"
+    asyncio.run(go())
+
+
+def test_a_refused_url_does_not_spend_quota(pipe, monkeypatch):
+    monkeypatch.setenv("CHEF_VIDEO_PER_USER_HOUR", "1")
+
+    async def ok(url, work, left):
+        return "ok"
+    monkeypatch.setattr(video, "_pipeline", ok)
+
+    async def go():
+        for bad in ("file:///etc/passwd", "https://example.com/x", "nonsense"):
+            with pytest.raises(video.VideoError) as e:
+                await video.leggi(bad, "alice")
+            assert e.value.status == 422
+        assert await video.leggi("https://youtu.be/a", "alice") == "ok"
+    asyncio.run(go())
+
+
+def test_http_route_returns_429_for_the_person_over_quota(client, env, monkeypatch):
+    monkeypatch.setenv("CHEF_VIDEO_PER_USER_HOUR", "1")
+    procs = FakeProcs()
+    monkeypatch.setattr(video, "_run", procs)
+    assert _post(client, "https://www.instagram.com/reel/abc/").status_code == 200
+    r = _post(client, "https://www.instagram.com/reel/abc/")
+    assert r.status_code == 429 and "all'ora" in r.json()["detail"]
+    assert len(procs.cmds) == 1                              # the second never started yt-dlp
+    bob = _post(client, "https://www.instagram.com/reel/abc/", headers={"X-Brain-User": "bob"})
+    assert bob.status_code == 200
+
+
+def test_state_is_bounded(pipe, monkeypatch):
+    async def ok(url, work, left):
+        return "ok"
+    monkeypatch.setattr(video, "_pipeline", ok)
+    monkeypatch.setattr(video, "MAX_TRACKED_USERS", 50)
+
+    async def go():
+        for i in range(200):
+            await video.leggi("https://youtu.be/a", f"u{i}")
+    asyncio.run(go())
+    assert len(video._USERS) <= 50

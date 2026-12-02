@@ -70,7 +70,7 @@ def run_args(p, name, *extra):
 
 
 def _name():
-    return "dp-it-" + uuid.uuid4().hex[:8]
+    return "eri-code-it-" + uuid.uuid4().hex[:8]
 
 
 def test_allowed_run_with_stdin_pipe(proxy_sock):

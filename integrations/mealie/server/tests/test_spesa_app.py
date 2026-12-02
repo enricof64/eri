@@ -84,16 +84,19 @@ def test_check_delete_clear_and_unknown_ids(client, fake):
     assert [i["text"] for i in d["items"]] == ["pane"]
 
 
+LA, LB, LC = ("00000000-0000-4000-8000-00000000000%d" % i for i in (1, 2, 3))   # Mealie ids are UUIDs
+
+
 def test_lists_default_and_other_households(client, fake):
-    fake.lists += [{"id": "a", "name": "Brico"}, {"id": "b", "name": "Spesa"},
-                   {"id": "c", "name": "Di Bob", "hh": "bob"}]
+    fake.lists += [{"id": LA, "name": "Brico"}, {"id": LB, "name": "Spesa"},
+                   {"id": LC, "name": "Di Bob", "hh": "bob"}]
     d = client.get("/app/spesa/liste").json()
-    assert [x["name"] for x in d["lists"]] == ["Brico", "Spesa"] and d["default_id"] == "b"
-    assert client.get("/app/spesa").json()["list"]["id"] == "b"
-    assert client.get("/app/spesa", params={"lista": "a"}).json()["list"]["name"] == "Brico"
+    assert [x["name"] for x in d["lists"]] == ["Brico", "Spesa"] and d["default_id"] == LB
+    assert client.get("/app/spesa").json()["list"]["id"] == LB
+    assert client.get("/app/spesa", params={"lista": LA}).json()["list"]["name"] == "Brico"
     # a list of another household is not reachable with this person's token
-    assert client.get("/app/spesa", params={"lista": "c"}).status_code == 404
-    assert client.post("/app/spesa/svuota", json={"lista": "c"}).status_code == 404
+    assert client.get("/app/spesa", params={"lista": LC}).status_code == 404
+    assert client.post("/app/spesa/svuota", json={"lista": LC}).status_code == 404
 
 
 def test_labels_order_and_recipe_links(client, fake):

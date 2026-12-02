@@ -48,7 +48,8 @@ def test_preset_is_a_valid_agent(client, fake):
                   "oapi__chef__crea_ricetta", "location"):
         assert not turn.allows(other), other
     ins = PRESET["instructions"]
-    for must in ("NOT a doctor", "conferma=true", "emergency number", "ask_user", "never guess a dose",
+    assert "conferma=true" not in ins          # SPEC V3-H2: the approval card is the confirmation, not a model-set flag
+    for must in ("NOT a doctor", "approval IS the confirmation", "emergency number", "ask_user", "never guess a dose",
                  "ONLY to the user themselves"):
         assert must in ins, must
 

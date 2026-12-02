@@ -13,6 +13,11 @@ Standard library only. Dry run by default: it prints what it would do.
 - CHEF_URL: the base URL as brain-assist sees it (same Docker network).
 - Idempotent: an existing server with slug `chef` and an existing agent named
   «ERI Chef» are updated, not duplicated.
+- Identity (V3-C1): chef-agent verifies brain-assist's signed `X-Brain-Identity`. Set on
+  chef-agent `CHEF_BROKER_JWKS=http://brain-assist:8000/v1/broker/jwks` and
+  `CHEF_BROKER_AUDIENCE` = CHEF_URL exactly (default http://chef-agent:8000); without
+  them every call answers 503. brain-assist must run a build whose Spesa screen
+  (tasks/shopping.py) sends the identity: deploy brain-assist FIRST.
 - Per-person Mealie (SPEC §30.6): brain-assist must list CHEF_URL in
   MCP_USER_CONNECTORS (`mealie=<CHEF_URL>`, exactly the same base URL), and each
   person links their own Mealie in Impostazioni → Moduli collegati. Register the

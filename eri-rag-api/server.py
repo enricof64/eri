@@ -66,7 +66,7 @@ for _p in ("/app/packages", str(Path(__file__).resolve().parent.parent / "packag
         sys.path.insert(0, _p)
 from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import (ActorResolver, AuthConfig,  # noqa: E402
-                                   VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
+                                   VIA_LAN, VIA_MCP_TOKEN, VIA_SERVICE_TOKEN)
 from brain_core.auth.headers import H_FORWARDED_EMAIL, bearer as _bearer  # noqa: E402
 from brain_core.scopes.resolver import ScopeResolver  # noqa: E402
 from brain_core.scopes import ownership as _own  # noqa: E402
@@ -716,8 +716,16 @@ def like_prefix(prefix: str) -> str:
 @app.get("/health")
 def health(): return {"status": "ok"}
 
+_SOURCES_TTL = 300.0
+_sources_cache: dict = {"at": 0.0, "rows": None}
+
+
 def _distinct_sources():
-    """Sources actually present in the index (not a hardcoded list)."""
+    """Sources actually present in the index (not a hardcoded list). Cached for a few minutes: the scan reads the
+    whole table, and the route that serves it is reachable without a token (V5-M1)."""
+    now = time.monotonic()
+    if _sources_cache["rows"] is not None and now - _sources_cache["at"] < _SOURCES_TTL:
+        return list(_sources_cache["rows"])
     try:
         conn = get_conn()
         try:
@@ -726,12 +734,23 @@ def _distinct_sources():
                 WHERE payload->>'source' IS NOT NULL ORDER BY 1""")
             rows = [r[0] for r in cur.fetchall() if r[0]]
             cur.close()
-            return rows
+            _sources_cache.update(at=now, rows=rows)
+            return list(rows)
         finally:
             conn.close()
     except Exception as e:
         log.warning(f"_distinct_sources failed: {e}")
         return ["paperless", "nextcloud", "affine"]
+
+
+def _caller_proved_identity() -> bool:
+    """True only for a caller that PRESENTED a credential. /v1/about is a public route: the anonymous LAN fallback
+    does not count (same rule as mem0-api's /v1/about, SPEC 788)."""
+    try:
+        return _actor().via != VIA_LAN
+    except Exception:  # noqa: BLE001 - no actor context / refused: anonymous
+        return False
+
 
 @app.get("/v1/about")
 def about():
@@ -747,22 +766,25 @@ def about():
             "with bge-m3 and stored in pgvector. Search is cosine similarity, "
             "filtered per user_id and optionally per source."
         ),
-        "sources": _distinct_sources(),
+        # the table scan and the names of what is indexed are for callers that proved who they are
+        "sources": _distinct_sources() if _caller_proved_identity() else [],
         "endpoints": {
             "POST /v1/search": "{query, user_id, source?, limit} → top chunks with scores",
             "GET /v1/sources": "list indexed documents (user_id, source?)",
             "POST /v1/documents/query": "list or count DOCUMENTS (not chunks) with "
                                         "whitelisted filters and group_by; no semantic search",
             "GET /v1/document?doc_id=": "full document chunks in order",
-            "POST /v1/ingest": "add/refresh a document",
-            "DELETE /v1/source/{doc_id}": "remove a document (optional user_id query param)",
+            "POST /v1/ingest": "add/refresh a document (service only)",
+            "DELETE /v1/source/{doc_id}": "remove a document (service only)",
             "PATCH /v1/documents/meta": "backfill doc_date/meta of indexed documents (service only)",
             "PATCH /v1/documents/pages": "backfill page_start/page_end of indexed PDF chunks (service only)",
         },
     }
 
 @app.post("/v1/ingest")
-def ingest(req: IngestRequest):
+def ingest(req: IngestRequest, act = Depends(require_service)):
+    # service-only (V5-M1): the only caller is the mem0-ingest queue worker. A person's token could otherwise push 2 MB blocks
+    # straight to the embedder and write arbitrary source/meta/ocr_metadata or clear tombstones.
     user = _explicit_user(req.user_id)
     part = f" parte {req.part_index + 1}/{req.part_total}" if req.part_total > 1 else ""
     log.info(f"INGEST: '{req.title}'{part} ({len(req.text)} chars) user={user}")
@@ -1719,8 +1741,9 @@ def get_document(doc_id: str, user_id: str = "", source: Optional[str] = None):
     return _fetch_document_chunks(doc_id, user_id, source)
 
 @app.delete("/v1/source/{doc_id:path}")
-def delete_doc(doc_id: str, source: str, user_id: str, reason: str = "stale"):
-    """Remove one user's source document; cross-user deletes are forbidden."""
+def delete_doc(doc_id: str, source: str, user_id: str, reason: str = "stale", act = Depends(require_service)):
+    """Remove one user's source document; cross-user deletes are forbidden. Service-only (V5-M1): it also writes the
+    tombstone that stops the document coming back."""
     user = _explicit_user(user_id)
     conn = get_conn()
     try:

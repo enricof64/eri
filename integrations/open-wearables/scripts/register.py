@@ -16,9 +16,11 @@ Standard library only. Dry run by default: it prints what it would do.
   it declares (`x-second-brain: {"connectors": ["wearables"]}`): add HEALTH_URL
   to MCP_BROKER_TRUSTED (exactly the same base URL), and set
   HEALTH_BROKER_JWKS on health-agent so the identity is verified.
-- The four writes (labs, list of medicines, health card) keep the phone
-  approval on top of their own two-call confirmation (preview + codice).
-  HEALTH_TRUST_WRITES=1 marks them trusted (chat confirmation only).
+- The four writes (labs, list of medicines, health card) are ONE call each and
+  ALWAYS ask the owner's approval on the phone: that approval card (frozen
+  arguments) is the only confirmation, there is no confirmation code. Marking them
+  `trusted` would remove every human gate on health data, so this script no longer
+  offers it (it also resets a previous `trusted` to false on re-run).
 - The agent is created `private` for the token's owner; every other person
   creates their own copy (their own data anyway: nothing is shared).
 """
@@ -39,8 +41,8 @@ AGENT_FILE = Path(os.environ.get("HEALTH_AGENT_FILE", "").strip()
 SLUG = "health"
 
 WRITES = ["registra_esami", "elimina_esami", "aggiorna_farmaci_e_integratori", "aggiorna_scheda_salute"]
-TRUSTED: list = WRITES if os.environ.get("HEALTH_TRUST_WRITES", "") in ("1", "true", "yes") else []
-APPROVAL = [] if TRUSTED else WRITES
+TRUSTED: list = []
+APPROVAL = WRITES
 
 
 def secret(name: str) -> str:

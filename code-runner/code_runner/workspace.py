@@ -93,7 +93,10 @@ def run(argv: List[str], cwd: Optional[str] = None, uid: Optional[int] = None,
         kw.update(user=uid, group=gid, extra_groups=[], umask=0o002)
     full = _env(env)
     if argv and argv[0] == "git":
-        full = gitsafe.for_call(full, argv, cwd)   # disarm the repo's own drivers (#380)
+        try:
+            full = gitsafe.for_call(full, argv, cwd)   # disarm the repo's own drivers (#380)
+        except gitsafe.UnsafeGitLayout as e:
+            raise GitError(f"git refused: {e}") from None
     # never strict UTF-8: a patch or a log of binary files is not text (the
     # 2026-10-30 push died on a UnicodeDecodeError ~12.8 MB into one, SPEC §136)
     r = subprocess.run(argv, cwd=cwd, env=full, capture_output=True, text=True, encoding="utf-8",
@@ -101,6 +104,22 @@ def run(argv: List[str], cwd: Optional[str] = None, uid: Optional[int] = None,
     if check and r.returncode != 0:
         raise GitError(f"{' '.join(argv[:4])}…: {(r.stderr or r.stdout).strip()[-300:]}")
     return r
+
+
+def locate(ws: "Workspace") -> Tuple[List[str], Dict[str, str]]:
+    """How the runner addresses `ws` in a git command: (argv after `git`, extra
+    env). A worktree is named from the runner's own records (admin dir, repo,
+    folder) after checking that what the sandbox may rewrite (`.git` file,
+    `commondir`) still points where it should; anything else by `-C <path>`
+    (direct mode: the runner-private shadow git dir)."""
+    if ws.shadow:
+        return [f"--git-dir={ws.shadow}", f"--work-tree={ws.path}"], {}
+    if ws.mode == "worktree":
+        if not (ws.admin_dir and ws.repo and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo, ws.path)):
+            raise GitError("git refused: the worktree's git admin dir or .git file no longer points at its "
+                           "repository")
+        return gitsafe.worktree_location(ws.admin_dir, ws.repo, ws.path)
+    return ["-C", ws.path], {}
 
 
 def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly: bool = False,
@@ -114,6 +133,12 @@ def git(ws_or_path: Any, *args: str, as_owner_of: Optional[str] = None, readonly
         argv = ["git", f"--git-dir={ws_or_path.shadow}", f"--work-tree={ws_or_path.path}"]
         cwd = ws_or_path.path
         uid = gid = None                      # shadow is runner-private
+    elif isinstance(ws_or_path, Workspace) and ws_or_path.mode == "worktree":
+        loc, extra = locate(ws_or_path)
+        argv = ["git", *loc]
+        e.update(extra)
+        cwd = ws_or_path.path
+        uid, gid = _owner(as_owner_of) if as_owner_of else (None, None)
     else:
         cwd = ws_or_path.path if isinstance(ws_or_path, Workspace) else ws_or_path
         argv = ["git", "-C", cwd]
@@ -525,7 +550,7 @@ def commit_staged(ws: Workspace, message: str, stage: str = "all", paths: Sequen
     s = s or settings()
     if ws.mode != "worktree" or not ws.branch:
         raise GitError("the runner commits for worktree sessions only")
-    if not (ws.admin_dir and ws.repo and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+    if not (ws.admin_dir and ws.repo and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo, ws.path)):
         raise GitError("commit refused: the worktree's git admin dir no longer points at its repository")
     own = _owner_dir(ws)
     head = git(ws, "symbolic-ref", "-q", "HEAD", as_owner_of=own, readonly=True, check=False).stdout.strip()
@@ -654,10 +679,11 @@ def _push_guard(ws: Workspace) -> None:
     if ws.mode == "direct":
         raise GitError("direct sessions cannot be pushed")
     if ws.mode == "worktree" and not (ws.admin_dir and ws.repo
-                                      and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+                                      and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo, ws.path)):
         raise GitError("push refused: the worktree's git admin dir no longer points at its repository")
     scopes = ("worktree",) if ws.mode == "worktree" else ("local", "worktree")
-    bad = gitsafe.push_config_problems(ws.path, _env(), scopes)
+    loc, extra = locate(ws)
+    bad = gitsafe.push_config_problems(ws.path, _env(extra), scopes, location=loc)
     if bad:
         raise GitError("push refused: the workspace git config sets " + ", ".join(sorted(set(bad))[:5]))
 
@@ -752,8 +778,9 @@ def snapshot(ws: Workspace, why: str = "", tracked_only: bool = False) -> Dict[s
 
 def _read_blob(ws: Workspace, spec: str) -> Optional[str]:
     own = os.path.join(_repo_dir(ws), ".git")
-    r = run(["git", "-C", ws.path, "show", spec], cwd=ws.path, uid=_owner(own)[0], gid=_owner(own)[1],
-            env={"GIT_OPTIONAL_LOCKS": "0"}, check=False, timeout=30)
+    loc, extra = locate(ws)
+    r = run(["git", *loc, "show", spec], cwd=ws.path, uid=_owner(own)[0], gid=_owner(own)[1],
+            env={"GIT_OPTIONAL_LOCKS": "0", **extra}, check=False, timeout=30)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -772,8 +799,9 @@ def privacy_check(ws: Workspace) -> None:
     own = os.path.join(_repo_dir(ws), ".git")
     uid, gid = _owner(own)
     try:
-        r = run(["git", "-C", ws.path, *privacy.push_log_args()], cwd=ws.path, uid=uid, gid=gid,
-                env={"GIT_OPTIONAL_LOCKS": "0"}, timeout=180)
+        loc, extra = locate(ws)
+        r = run(["git", *loc, *privacy.push_log_args()], cwd=ws.path, uid=uid, gid=gid,
+                env={"GIT_OPTIONAL_LOCKS": "0", **extra}, timeout=180)
         privacy.check_patch(r.stdout, privacy_config(ws))
     except privacy.PrivacyBlocked as e:
         raise GitError(str(e)) from None
@@ -1124,9 +1152,9 @@ def uploads_in_history(ws: Workspace, base: str = "") -> List[str]:
     # `run`, not `git`: like privacy_check, a read of the commits before the push
     own = _owner_dir(ws)
     uid, gid = _owner(own) if own and os.path.exists(own) else (None, None)
-    pre = ["git", f"--git-dir={ws.shadow}", f"--work-tree={ws.path}"] if ws.shadow else ["git", "-C", ws.path]
-    r = run(pre + ["log", "--format=", "--name-only", "--no-renames", *rng, "--", UPLOAD_DIR], cwd=ws.path,
-            uid=uid, gid=gid, env={"GIT_OPTIONAL_LOCKS": "0"}, check=False, timeout=60)
+    loc, extra = locate(ws)
+    r = run(["git", *loc, "log", "--format=", "--name-only", "--no-renames", *rng, "--", UPLOAD_DIR], cwd=ws.path,
+            uid=uid, gid=gid, env={"GIT_OPTIONAL_LOCKS": "0", **extra}, check=False, timeout=60)
     if r is None or r.returncode != 0:
         return []
     return sorted({x for x in r.stdout.splitlines() if x.strip()})
@@ -1252,7 +1280,7 @@ def reset_plan(ws: Workspace, forge: Any, to: str = "", clean: bool = False,
     br = ws.branch
     if br in ("main", "master", base_branch) or not br.startswith(BRANCH_PREFIX):
         raise GitError(f"refused: {br} is not a session branch (main, master and the base are never reset)")
-    if not (ws.admin_dir and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo)):
+    if not (ws.admin_dir and gitsafe.worktree_admin_ok(ws.admin_dir, ws.repo, ws.path)):
         raise GitError("reset refused: the worktree's git admin dir no longer points at its repository")
     own = _owner_dir(ws)
     head_ref = git(ws, "symbolic-ref", "-q", "HEAD", as_owner_of=own, readonly=True, check=False).stdout.strip()

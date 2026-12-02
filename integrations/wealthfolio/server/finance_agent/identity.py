@@ -39,6 +39,7 @@ from fastapi import HTTPException, Request
 
 USER_RX = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _KEYS: Dict[str, Any] = {}
+_REPLAY: Any = None
 
 
 def _secret(name: str) -> str:
@@ -116,8 +117,20 @@ def _jwks():
     return _KEYS[src]
 
 
+def _replay():
+    """One guard per process: an identity token (`jti`) is good for ONE request,
+    so a captured `X-Brain-Identity` cannot be replayed within its TTL."""
+    global _REPLAY
+    if _REPLAY is None:
+        from brain_core.broker import ReplayGuard
+        _REPLAY = ReplayGuard()
+    return _REPLAY
+
+
 def reset() -> None:
+    global _REPLAY
     _KEYS.clear()
+    _REPLAY = None
 
 
 def identify(request: Request) -> Caller:
@@ -127,7 +140,8 @@ def identify(request: Request) -> Caller:
         from brain_core.broker import BrokerError, verify
         aud = os.environ.get("FINANCE_BROKER_AUDIENCE", "http://finance-agent:8000")
         try:
-            c = verify(request.headers, audience=[a.strip() for a in aud.split(",") if a.strip()], keys=keys)
+            c = verify(request.headers, audience=[a.strip() for a in aud.split(",") if a.strip()], keys=keys,
+                       replay=_replay())
         except BrokerError as e:
             raise HTTPException(401, f"identità del broker non valida ({e.code})") from None
         return Caller(c.user, dict(c.connectors or {}))

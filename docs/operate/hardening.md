@@ -26,7 +26,9 @@ A stack installed with `./install.sh` and no extra flag:
 | Connector credentials | encrypted at rest with a key file that is not in the database dump |
 | `/docs`, `/redoc`, `/openapi.json` | **off** on every service. `ERI_API_DOCS=1` in `.env` turns them on (they list every route and need no login) |
 | Response headers | `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on every API response; the dashboard adds a strict CSP |
-| `/v1/about` | does not list your users to a caller without a credential |
+| `/v1/about` | does not list your users (mem0-api) or the indexed sources (eri-rag-api) to a caller without a credential |
+| Writing to the document index | `POST /v1/ingest` and `DELETE /v1/source/...` of eri-rag-api take the service credential only (the ingest worker, brain-assist's forget cascade); a personal token cannot push text to the embedder |
+| Markdown mirror (`markdown/`, every ingested document in clear text) | folders `0750`, files `0640` since 2026-12; files written before keep their old mode until their document is rewritten: `chmod -R o-rwx <markdown dir>` closes them at once (only `mem0-ingest` mounts it, as root) |
 | ERI Code, `code-docker-proxy`, `code-hostd` | **not in the default compose file** (see §4) |
 
 What is **not** safe to open as it is:

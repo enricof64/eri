@@ -7,6 +7,7 @@ import os
 from datetime import datetime, timedelta
 
 from ingest_core.config import FULL_RESCAN_DAYS, INCREMENTAL_SYNC_DAYS, MARKDOWN_DIR
+from ingest_core.private import makedirs_private, open_private
 
 log = logging.getLogger("ingest")
 
@@ -42,9 +43,9 @@ def load_state() -> dict:
 
 def save_state(state: dict):
     try:
-        os.makedirs(MARKDOWN_DIR, exist_ok=True)
+        makedirs_private(MARKDOWN_DIR, MARKDOWN_DIR)
         tmp = STATE_FILE + ".tmp"
-        with open(tmp, "w") as f:
+        with open_private(tmp, "w") as f:
             json.dump(state, f)
         os.replace(tmp, STATE_FILE)
     except Exception as e:

@@ -92,7 +92,7 @@ def _status(resp: bytes) -> int:
 def test_privileged_create_is_403_and_never_reaches_docker(tmp_path, cfg, roots):
     body = json.dumps(good_body(roots, hc_Privileged=True)).encode()
     daemon, proxy, resp = asyncio.run(_run(str(tmp_path), cfg, lambda s: _request(
-        s, _req("POST", "/v1.47/containers/create?name=x", body))))
+        s, _req("POST", "/v1.47/containers/create?name=eri-code-x-1", body))))
     assert _status(resp) == 403 and b"privileged" in resp.lower()
     assert daemon.requests == [] and proxy.stats["denied"] == 1
 

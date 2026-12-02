@@ -14,9 +14,14 @@ from email import policy as email_policy
 import httpx
 
 from ingest_core.config import OCR_METADATA, OCR_PROXY_URL, PDF_PAGES
+from ingest_core.limits import MAX_SHEET_CELLS, MAX_SHEET_CHARS, ExtractionLimit, check_zip
+from ingest_core.procs import run_bounded
 from ingest_core.files import PDF_CHARS_PER_PAGE, PDF_VISION_MAX_PAGES, _file_ext
 
 log = logging.getLogger("ingest")
+
+#: Cap on the text taken from a LibreOffice conversion (a hostile .doc can expand a lot).
+LO_MAX_OUTPUT_CHARS = 20_000_000
 
 # ── PDF extraction (PDFium text + vision fallback) ──────────────────────────
 #
@@ -82,6 +87,7 @@ async def extract_pdf(pdf_bytes: bytes, fname: str = "") -> str:
 # ── Sync extractors ────────────────────────────────────────────────────────
 
 def _extract_docx(data: bytes) -> str:
+    check_zip(data, "docx")
     import docx
     doc   = docx.Document(io.BytesIO(data))
     parts = [p.text for p in doc.paragraphs if p.text.strip()]
@@ -93,32 +99,55 @@ def _extract_docx(data: bytes) -> str:
     return '\n'.join(parts)
 
 def _extract_xlsx(data: bytes) -> str:
+    check_zip(data, "xlsx")
     import openpyxl
     wb    = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     parts = []
-    for name in wb.sheetnames:
-        ws = wb[name]
-        parts.append(f"[Sheet: {name}]")
-        for row in ws.iter_rows(values_only=True):
-            row_txt = '\t'.join(str(v) for v in row if v is not None)
-            if row_txt.strip():
-                parts.append(row_txt)
+    cells = chars = 0
+    try:
+        for name in wb.sheetnames:
+            ws = wb[name]
+            # The <dimension> tag is attacker-controlled: a 50 KB file can declare
+            # A1:XFD1048576 and read_only mode then pads 17 billion empty cells.
+            # Forget it: dimensions follow the cells that really exist.
+            ws.reset_dimensions()
+            parts.append(f"[Sheet: {name}]")
+            for row in ws.iter_rows(values_only=True):
+                cells += len(row)
+                if cells > MAX_SHEET_CELLS:
+                    raise ExtractionLimit(f"xlsx: more than {MAX_SHEET_CELLS} cells")
+                row_txt = '\t'.join(str(v) for v in row if v is not None)
+                if row_txt.strip():
+                    chars += len(row_txt)
+                    if chars > MAX_SHEET_CHARS:
+                        raise ExtractionLimit(f"xlsx: more than {MAX_SHEET_CHARS} characters of text")
+                    parts.append(row_txt)
+    finally:
+        wb.close()
     return '\n'.join(parts)
 
 def _extract_xls(data: bytes) -> str:
     import xlrd
     wb    = xlrd.open_workbook(file_contents=data)
     parts = []
+    cells = chars = 0
     for name in wb.sheet_names():
         ws = wb.sheet_by_name(name)
         parts.append(f"[Sheet: {name}]")
+        cells += ws.nrows * ws.ncols
+        if cells > MAX_SHEET_CELLS:
+            raise ExtractionLimit(f"xls: more than {MAX_SHEET_CELLS} cells")
         for i in range(ws.nrows):
             row_txt = '\t'.join(str(ws.cell_value(i, j)) for j in range(ws.ncols))
             if row_txt.strip():
+                chars += len(row_txt)
+                if chars > MAX_SHEET_CHARS:
+                    raise ExtractionLimit(f"xls: more than {MAX_SHEET_CHARS} characters of text")
                 parts.append(row_txt)
     return '\n'.join(parts)
 
 def _extract_pptx(data: bytes) -> str:
+    check_zip(data, "pptx")
     from pptx import Presentation
     prs   = Presentation(io.BytesIO(data))
     parts = []
@@ -197,30 +226,49 @@ def _extract_msg(data: bytes) -> str:
 
 # ── Async extractors ───────────────────────────────────────────────────────
 
+#: Extensions LibreOffice is asked to open. The file name itself is NEVER used on disk.
+_LO_EXTS = frozenset({'.doc', '.pages', '.numbers', '.key'})
+
+
 async def _extract_libreoffice(data: bytes, fname: str) -> str:
-    with tempfile.TemporaryDirectory() as tmpdir:
-        infile = os.path.join(tmpdir, fname)
+    """Convert a legacy/Apple office file to text with a throw-away LibreOffice.
+
+    `fname` comes from a remote system (Nextcloud path, Paperless title) and is untrusted:
+    it is only used to pick an extension from an allowlist, the file on disk is always
+    `<tmpdir>/input<ext>`. (Before, `os.path.join(tmpdir, fname)` let `../x` or an
+    absolute `/etc/x` write the document anywhere, and a name starting with `-` reached
+    soffice as an option.) The profile is private to the call, the command is killed with
+    its whole process group on timeout and the output file name is fixed.
+    """
+    ext = os.path.splitext(os.path.basename(str(fname)).lower())[1]
+    if ext not in _LO_EXTS:
+        log.warning("LibreOffice: extension %r not allowed, skipping %r", ext, os.path.basename(str(fname))[:80])
+        return ""
+    with tempfile.TemporaryDirectory(prefix="lo-") as tmpdir:
+        infile = os.path.join(tmpdir, f"input{ext}")
+        outdir = os.path.join(tmpdir, "out")
+        os.makedirs(outdir)
         with open(infile, 'wb') as f:
             f.write(data)
+        profile = "file://" + os.path.join(tmpdir, "profile")
         try:
-            proc = await asyncio.create_subprocess_exec(
-                'libreoffice', '--headless', '--convert-to', 'txt:Text',
-                '--outdir', tmpdir, infile,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            await asyncio.wait_for(proc.communicate(), timeout=30)
+            # infile is absolute (starts with "/"), so it can never be read as an option
+            returncode, _out, _err = await run_bounded([
+                'libreoffice', f'-env:UserInstallation={profile}',
+                '--headless', '--norestore', '--nolockcheck', '--nodefault',
+                '--convert-to', 'txt:Text', '--outdir', outdir, infile,
+            ], timeout=30)
         except asyncio.TimeoutError:
-            log.warning(f"LibreOffice timeout for '{fname}'")
+            log.warning(f"LibreOffice timeout for '{fname}' (process group killed)")
             return ""
         except FileNotFoundError:
             log.warning(f"LibreOffice not found, skipping '{fname}'")
             return ""
-        outfile = os.path.splitext(infile)[0] + '.txt'
+        outfile = os.path.join(outdir, 'input.txt')
         if os.path.exists(outfile):
             with open(outfile, 'r', errors='ignore') as f:
-                return f.read().strip()
-        log.warning(f"LibreOffice produced no output for '{fname}'")
+                return f.read(LO_MAX_OUTPUT_CHARS).strip()
+        log.warning(f"LibreOffice produced no output for '{fname}' (exit {returncode})")
         return ""
 
 async def _extract_image_ocr(data: bytes, fname: str) -> str:

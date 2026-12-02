@@ -75,7 +75,7 @@ from ingest_core.media import (
     _sample_video_frames, _transcribe_audio_path, extract_media_file,
 )
 from ingest_core.extract import (
-    _download_to_temp, _extract_archive_members, _extract_tar, _extract_text_raw, _extract_zip,
+    _download_to_temp, _extract_members, _extract_tar, _extract_text_raw, _extract_zip,
     extract_text,
 )
 from ingest_core.sources.notes import (

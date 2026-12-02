@@ -56,6 +56,17 @@ class Config:
     max_body: int = 1024 * 1024
     max_connections: int = 64
     log_allowed: bool = False
+    # A container's name is its DNS name on the sandbox network: creates may only
+    # use these prefixes (code_runner: sandbox `eri-code-`, py workers `eri-py-`,
+    # maps jobs `eri-maps-`). Empty = any name (not recommended).
+    name_prefixes: Tuple[str, ...] = ("eri-code-", "eri-py-", "eri-maps-")
+    # Slow-client deadlines (seconds): request head, body, and the whole
+    # request up to the forward (head + body + policy + label check).
+    head_timeout: float = 10.0
+    body_timeout: float = 30.0
+    request_timeout: float = 60.0
+    max_headers: int = 100
+    max_header_line: int = 8 * 1024
 
     @staticmethod
     def from_env(env: Optional[Dict[str, str]] = None) -> "Config":
@@ -76,6 +87,10 @@ class Config:
             max_body=parse_size(e.get("DOCKER_PROXY_MAX_BODY", "1m")),
             max_connections=int(e.get("DOCKER_PROXY_MAX_CONNECTIONS", "64")),
             log_allowed=e.get("DOCKER_PROXY_LOG_ALLOWED", "") in ("1", "true", "yes"),
+            name_prefixes=tuple(_csv(e.get("DOCKER_PROXY_NAME_PREFIXES", ",".join(Config.name_prefixes)))),
+            head_timeout=float(e.get("DOCKER_PROXY_HEAD_TIMEOUT", Config.head_timeout)),
+            body_timeout=float(e.get("DOCKER_PROXY_BODY_TIMEOUT", Config.body_timeout)),
+            request_timeout=float(e.get("DOCKER_PROXY_REQUEST_TIMEOUT", Config.request_timeout)),
         )
 
     def problems(self) -> List[str]:
@@ -105,6 +120,8 @@ class Config:
         for n in self.networks:
             if n in ("host", "bridge", "default") or n.startswith("container:"):
                 out.append(f"network not allowed for sandboxes: {n!r}")
+        if min(self.head_timeout, self.body_timeout, self.request_timeout) <= 0:
+            out.append("timeouts must be positive")
         if self.max_memory <= 0 or self.max_pids <= 0 or self.max_nano_cpus <= 0:
             out.append("limits must be positive")
         return out

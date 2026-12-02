@@ -12,10 +12,11 @@ Contract: SPEC §19 (connectable MCP/OpenAPI servers, §19.3 security, §19.7
 OpenAPI), SPEC §32 (connector credential broker), SPEC §30 (ERI Chef, the
 first one).
 
-> **Which one to copy.** Start from **`finance-agent`** or **`health-agent`**:
-> they verify the signed broker identity (§32). `chef-agent` predates the
-> broker and still uses the older single-token path (`X-Connector-Token`, §30.6).
-> Copy its lean OpenAPI and `connector: optional` tricks, not its auth. The
+> **Which one to copy.** Start from **`finance-agent`**, **`health-agent`** or
+> **`chef-agent`**: all three verify the signed broker identity (§32), fail
+> closed (503) without `<NAME>_BROKER_JWKS`, and pass a `ReplayGuard` so an
+> identity token is good for one request. `chef-agent` also accepts the older
+> `X-Connector-Token` (§30.6) for the Mealie token, never for the person. The
 > smallest complete example is
 > [`integrations/broker-example/server.py`](../../integrations/broker-example/server.py).
 
@@ -173,7 +174,11 @@ If routes are mounted with `include_router`, walk those as well; see
 only when it matches the configured base URL or `PANTRY_ALLOWED_URLS`
 (`allowed_wf()` in finance, `allowed_wearables()` in health); otherwise return
 400. A server that fetches arbitrary web URLs must resolve them and require
-public addresses (`integrations/mealie/server/chef_agent/video.py`, `check_url`). See
+public addresses (`brain_core.netguard`: resolve once, pin the address, check every
+redirect hop; chef-agent's `web.py` and `video.py`). Every id that becomes a path
+segment of an upstream call (a slug, a list id, a connector's user id) must match
+`^[A-Za-z0-9_-]+$` and be `quote`d: httpx removes dot segments, so `../users/self`
+would otherwise leave the intended path with the person's token. See
 [security.md](security.md#4-ssrf).
 
 ## 3. Routes: what the model sees
@@ -239,11 +244,15 @@ So:
 - Use GET for reads. If you must use POST for a large structured body that
   writes nothing (chef's `calcola_cottura`), list it as trusted in
   `register.py`.
-- A write that changes something that matters should **also** have its own
-  gate on the server. Health uses a two-call flow: the first call returns a
-  preview and a `codice`, and the second call needs `conferma=true` and the
-  same code (`_gate()` in `health_agent/app.py`, 409 on mismatch). Finance's
-  `registra_operazione` only previews unless `conferma=true`.
+- **Do not build your own two-step.** A confirmation code or `conferma=true`
+  flag that the server returns to the model is no gate: the model reads it and
+  sends it in the same turn. And a POST that is not named or described like a
+  preview (`proponi_`, `preview_`, `anteprima_`, a summary starting «Step 1»,
+  «Dry run»…) always costs a phone approval, so a preview call is a second tap.
+  Make the write ONE POST, leave it NOT trusted, and let the approval card
+  (which shows the frozen arguments) be the confirmation. Health and finance
+  work this way; chef's writes that only ADD are trusted by choice
+  (`register.py`), everything that overwrites or deletes asks.
 
 ## 5. Register the server and the agent
 

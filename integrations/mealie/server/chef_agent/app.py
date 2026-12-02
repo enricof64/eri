@@ -33,7 +33,7 @@ brain-assist then calls them also for people without the Mealie connector.
 """
 from __future__ import annotations
 
-import hmac
+import json
 import logging
 import os
 import re
@@ -48,7 +48,7 @@ from fastapi.routing import APIRoute
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
-from . import alimenti, cottura, kitchen, sapere, video
+from . import alimenti, cottura, identity, kitchen, sapere, video, web
 from .mealie import Mealie, MealieError
 
 MAX_CHARS = 3800
@@ -78,7 +78,6 @@ def default_list_name() -> str:
 
 log = logging.getLogger("chef-agent")
 
-USER_RX = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
 
 def _norm_url(u: str) -> str:
@@ -105,6 +104,7 @@ def default_factory(base: str, token: str, public: str) -> Mealie:
 async def _lifespan(app: FastAPI):
     if getattr(app.state, "mealie_factory", None) is None:
         app.state.mealie_factory = default_factory
+    identity.startup_check()
     if os.environ.get("MEALIE_TOKEN") or os.environ.get("MEALIE_TOKEN_FILE"):
         # Not read any more: one token for everybody is what made everyone act
         # as its owner. It now lives in the owner's Mealie connector.
@@ -118,40 +118,27 @@ app = FastAPI(title="ERI Chef", version="1.0.0", lifespan=_lifespan,
               docs_url=None, redoc_url=None)
 
 
-def _api_key() -> str:
-    path = os.environ.get("CHEF_API_KEY_FILE", "").strip()
-    if path:
-        try:
-            with open(path, encoding="utf-8") as fh:
-                return fh.read().strip()
-        except OSError:
-            return ""
-    return os.environ.get("CHEF_API_KEY", "").strip()
-
-
 async def auth(request: Request) -> None:
-    """Bearer CHEF_API_KEY when set (ERI stores it encrypted, SPEC §19.3).
-    Without a key the service trusts its network, like media-agent."""
-    key = _api_key()
-    if not key:
-        return
-    got = request.headers.get("authorization", "")
-    if not hmac.compare_digest(got.encode(), f"Bearer {key}".encode()):
-        raise HTTPException(401, "chiave mancante o errata")
+    """Bearer CHEF_API_KEY when set (ERI stores it encrypted, SPEC §19.3). The
+    key alone is not an identity: `persona` verifies the broker's signature."""
+    identity.check_key(request)
+
+
+async def who(request: Request) -> identity.Caller:
+    """The VERIFIED caller (signed `X-Brain-Identity`, once per request)."""
+    return identity.identify(request)
 
 
 async def persona(request: Request) -> str:
-    """Who is talking (`X-Brain-User`): required on EVERY operation, also on
-    those that never touch Mealie (brain-assist always sends it)."""
-    user = request.headers.get("x-brain-user", "").strip().lower()
-    if not USER_RX.match(user):
-        raise HTTPException(401, "manca l'utente: ERI Chef risponde solo a una persona identificata da ERI")
-    return user
+    """Who is talking: required on EVERY operation, also on those that never
+    touch Mealie (brain-assist always sends the signed identity). The user
+    comes only from the verified token, never from `X-Brain-User` alone."""
+    return (await who(request)).user
 
 
 async def caller(request: Request, user: str = Depends(persona)) -> str:
     """The person AND their Mealie token: required by every Mealie operation."""
-    if not request.headers.get("x-connector-token", "").strip():
+    if identity.identify(request).mealie() is None:
         raise HTTPException(401, f"manca il token Mealie di {user}: ERI Chef agisce sempre come la persona "
                                  "che parla (collegare Mealie in Impostazioni → Moduli collegati)")
     return user
@@ -159,13 +146,14 @@ async def caller(request: Request, user: str = Depends(persona)) -> str:
 
 def _open_mealie(request: Request) -> Mealie:
     bases = mealie_bases()
-    want = _norm_url(request.headers.get("x-connector-url", "")) or next(iter(bases))
+    cfg = identity.identify(request).mealie() or {"url": "", "token": ""}
+    want = _norm_url(cfg["url"]) or next(iter(bases))
     if want not in bases:
         raise HTTPException(400, "l'URL Mealie del connettore di questa persona non è fra quelli "
                                  "autorizzati sul server (MEALIE_ALLOWED_URLS)")
     factory: Callable[[str, str, str], Mealie] = (getattr(request.app.state, "mealie_factory", None)
                                                 or default_factory)
-    return factory(want, request.headers.get("x-connector-token", "").strip(), bases[want])
+    return factory(want, cfg["token"], bases[want])
 
 
 async def mealie(request: Request, user: str = Depends(caller)) -> AsyncIterator[Mealie]:
@@ -180,7 +168,7 @@ async def mealie(request: Request, user: str = Depends(caller)) -> AsyncIterator
 async def mealie_facoltativo(request: Request, user: str = Depends(persona)) -> AsyncIterator[Optional[Mealie]]:
     """Like `mealie`, but None for a person without the Mealie connector: for
     the operations that only optionally read the cookbook or the kitchen."""
-    if not request.headers.get("x-connector-token", "").strip():
+    if identity.identify(request).mealie() is None:
         yield None
         return
     m = _open_mealie(request)
@@ -425,13 +413,20 @@ def _find_tool(tools: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any
     return None
 
 
+_SLUG_RX = re.compile(r"^[a-z0-9][a-z0-9_-]{0,199}$")
+
+
 async def _resolve_recipe(m: Mealie, ref: str) -> Dict[str, Any]:
     """A recipe by slug, else by name (exact, then the only search hit)."""
     ref = (ref or "").strip()
     if not ref:
         raise HTTPException(422, "indica la ricetta (slug o nome)")
-    slug = _slugify(ref) if " " in ref or ref != ref.lower() else ref
+    # a ref that is already a slug is used as it is; anything else (a name, a
+    # path like `../users/self`) is slugified: never a raw path segment (V3-H1)
+    slug = ref if _SLUG_RX.match(ref) else _slugify(ref)
     try:
+        if not slug:
+            raise MealieError(404, "non trovato in Mealie")
         return await m.recipe(slug)
     except MealieError as e:
         if e.status != 404:
@@ -573,22 +568,18 @@ async def suggerisci_ricette(limite: int = Query(8, ge=1, le=20), m: Mealie = De
 
 
 @app.get("/ricette/anteprima", operation_id="anteprima_ricetta_url", **R,
-         summary="Read a recipe from a website WITHOUT saving it (Mealie's scraper)")
-async def anteprima_ricetta_url(url: str = Query(..., description="recipe page"),
-                                m: Mealie = Depends(mealie)):
-    await _check_url(url)
-    try:
-        rec = await m.test_scrape(url)
-    except MealieError as e:
-        if e.status >= 500 and e.status != 504:
-            raise
-        rec = None
+         summary="Read a recipe from a website WITHOUT saving it (chef-agent fetches the page itself, public sites only)")
+async def anteprima_ricetta_url(url: str = Query(..., description="recipe page")):
+    # A GET, so brain-assist runs it with no approval: it is exactly as harmful as
+    # read_url (a guarded fetch of a public page) and no more — see web.py.
+    page = await _page(url)
+    rec = web.schema_recipe(page.text)
     if not isinstance(rec, dict) or not rec.get("name"):
         return _text(SCRAPE_FAILED)
-    return _text(format_schema_org(rec, url) + "\n(Anteprima: non salvata. Per salvarla: importa_ricetta_url.)")
+    return _text(format_schema_org(rec, page.url) + "\n(Anteprima: non salvata. Per salvarla: importa_ricetta_url.)")
 
 
-SCRAPE_FAILED = ("Mealie non riesce a leggere la ricetta da questo sito (blocco anti-bot o pagina senza dati "
+SCRAPE_FAILED = ("Non riesco a leggere la ricetta da questa pagina (blocco anti-bot o pagina senza dati "
                  "strutturati schema.org). Alternativa: read_url sulla pagina, poi crea_ricetta con fonte=<url>.")
 
 
@@ -654,33 +645,45 @@ def format_schema_org(d: Dict[str, Any], url: str = "") -> str:
     return "\n".join(head + ing + body)
 
 
-async def _check_url(url: str) -> None:
-    """A public http(s) page only: Mealie fetches it from inside the server
-    network, so a LAN or loopback address must never reach it. Same guard as
-    the video path (every resolved address must be global, ports 80/443)."""
+async def _page(url: str) -> web.Page:
+    """The page at `url`, fetched BY US through the SSRF guard (every redirect hop
+    vetted, address pinned, size and time capped): see web.py. Mealie only ever
+    receives the recipe, never a URL it could resolve and follow itself."""
     if not re.match(r"^https?://[^\s/]+\.[^\s/]+", url or ""):
         raise HTTPException(422, "serve un URL http(s) completo")
     try:
-        await video.check_url(url)
-    except video.VideoError as e:
-        raise HTTPException(422, e.message or "URL non ammesso") from None
+        return await web.fetch(url)
+    except web.WebError as e:
+        raise HTTPException(e.status, e.message) from None
 
 
 @app.post("/ricette/importa", operation_id="importa_ricetta_url", **R,
           summary="Import the recipe of a web page into the recipe book")
 async def importa_ricetta_url(body: ImportIn, m: Mealie = Depends(mealie)):
-    await _check_url(body.url)
+    page = await _page(body.url)
+    rec0 = web.schema_recipe(page.text)
+    if not isinstance(rec0, dict) or not rec0.get("name"):
+        raise HTTPException(422, SCRAPE_FAILED)
     try:
-        slug = (await m.import_url(body.url)).strip('"')
+        # the recipe WITHOUT its image: Mealie's scraper would download it from inside the
+        # server network. We fetch the image ourselves (guarded) and upload it.
+        slug = (await m.import_html(json.dumps(web.without_images(rec0), ensure_ascii=False))).strip('"')
     except MealieError as e:
         if 400 <= e.status < 500 and e.status not in (401, 403, 404):
             raise HTTPException(422, SCRAPE_FAILED)
         raise
     rec = await m.recipe(slug)
-    if body.tag:
-        tags = list(rec.get("tags") or []) + [{"name": t, "slug": _slugify(t)} for t in body.tag
-                                              if _slugify(t) not in {x.get("slug") for x in rec.get("tags") or []}]
-        rec = await m.patch_recipe(slug, {"tags": tags})
+    tags = list(rec.get("tags") or [])
+    have = {x.get("slug") for x in tags}
+    tags += [{"name": t, "slug": _slugify(t)} for t in body.tag if _slugify(t) not in have]
+    rec = await m.patch_recipe(slug, {"orgURL": page.url, "tags": tags})
+    img = web.image_url(rec0, page.url)
+    if img:
+        try:
+            pic = await web.fetch(img, accept=tuple(web.IMAGE_TYPES), limit=web.MAX_IMAGE_BYTES)
+            await m.upload_image(slug, pic.body, web.IMAGE_TYPES[pic.ctype])
+        except (web.WebError, MealieError):
+            log.info("recipe image not imported")
     n_ing = len(rec.get("recipeIngredient") or [])
     n_steps = len(rec.get("recipeInstructions") or [])
     return _text(f"Importata «{rec.get('name')}» (slug: {slug}): {n_ing} ingredienti, {n_steps} passaggi, "

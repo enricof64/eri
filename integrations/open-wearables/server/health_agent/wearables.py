@@ -10,7 +10,9 @@ Header `X-Open-Wearables-API-Key`. Pagination: {data, pagination{next_cursor, ha
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -22,12 +24,16 @@ class WearablesError(Exception):
 
 
 MAX_PAGES = 12
+ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 
 
 class OpenWearables:
     def __init__(self, base: str, token: str, user_id: str,
                  transport: Optional[httpx.AsyncBaseTransport] = None, timeout: float = 20.0):
-        self.user_id = user_id
+        # a path segment of every call: validated here AND quoted at the use (V3-H1)
+        if not ID_RX.match(str(user_id or "")):
+            raise WearablesError("ID utente Open Wearables non valido nel connettore (solo lettere, cifre, - e _)", 400)
+        self.user_id = str(user_id)
         self._client = httpx.AsyncClient(base_url=base.rstrip("/"), timeout=timeout, transport=transport,
                                          headers={"X-Open-Wearables-API-Key": token})
 
@@ -36,7 +42,7 @@ class OpenWearables:
 
     async def _get(self, path: str, params: Dict[str, Any]) -> Dict[str, Any]:
         try:
-            r = await self._client.get(f"/api/v1/users/{self.user_id}/{path}", params=params)
+            r = await self._client.get(f"/api/v1/users/{quote(self.user_id, safe='')}/{path}", params=params)
         except httpx.HTTPError as e:
             raise WearablesError(f"Open Wearables non raggiungibile ({type(e).__name__})") from None
         if r.status_code in (401, 403):

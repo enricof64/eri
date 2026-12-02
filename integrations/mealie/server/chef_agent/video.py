@@ -8,7 +8,8 @@ dopo ask_user.
 
 Come funziona, in un budget di tempo (CHEF_VIDEO_BUDGET_S, default 100 s:
 brain-assist deve avere timeout_s = 120 per il server `chef`):
-1. URL controllato: solo http(s), porta 80/443, host pubblico (ogni indirizzo
+1. URL controllato: solo http(s), porta 80/443, solo siti di video noti (VIDEO_HOSTS,
+   estendibili con CHEF_VIDEO_HOSTS), host pubblico (brain_core.netguard: ogni indirizzo
    risolto deve essere globale: niente loopback, reti private, link-local…);
 2. `yt-dlp -J` (metadati: titolo, didascalia, autore, durata) — sempre senza
    shell, con `--ignore-config`, `--no-playlist` e SENZA l'estrattore generico
@@ -21,6 +22,17 @@ brain-assist deve avere timeout_s = 120 per il server `chef`):
 4. facoltativo (CHEF_VISION_URL + ffmpeg): pochi fotogrammi JPEG piccoli,
    letti da un modello con visione per il testo sovrimpresso (ingredienti e
    dosi nei reel). Best effort: senza, tutto il resto funziona.
+
+Cosa può toccare yt-dlp (V3-C2): prima di `--load-info-json` ogni formato scelto è
+ripulito (`clean_info`): url, manifest e frammenti devono essere http(s) verso host
+pubblici, e i manifest HLS/DASH (il cui contenuto elenca altri URL che yt-dlp
+scaricherebbe senza che nessuno li controlli) sono scartati salvo `CHEF_YTDLP_PROXY`
+(un proxy di uscita che blocca le reti interne: `--proxy`) o `CHEF_VIDEO_MANIFESTS=1`.
+Il rebinding del DNS DENTRO yt-dlp e i redirect che segue per conto suo si fermano
+solo con quel proxy: documentato come rischio residuo.
+
+Limiti per persona (V3-M3): un video alla volta, CHEF_VIDEO_PER_USER_HOUR (12) all'ora e
+CHEF_VIDEO_PER_USER_DAY (40) al giorno, errore 429 chiaro; il tetto globale resta.
 
 Il contenuto scaricato non viene MAI eseguito: yt-dlp e ffmpeg lo leggono come
 dati (ffmpeg con `-protocol_whitelist file`, così un file malevolo non può far
@@ -37,30 +49,38 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import ipaddress
 import json
 import logging
 import os
 import re
 import shutil
 import signal
-import socket
 import sys
 import tempfile
+import time
+from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from brain_core import netguard
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
+
+from . import identity
 
 log = logging.getLogger("chef-agent.video")
 
 MAX_CHARS = 3800
 TRANSPORT: Optional[httpx.AsyncBaseTransport] = None   # i test: STT e visione finti
 _SEM: Dict[int, asyncio.Semaphore] = {}       # per event loop: video letti insieme
+_USERS: Dict[str, Dict[str, Any]] = {}        # persona -> {"active": int, "stamps": deque}
+MAX_TRACKED_USERS = 2000
+VIDEO_HOSTS = ("instagram.com", "instagr.am", "tiktok.com", "youtube.com", "youtu.be", "facebook.com",
+               "fb.watch", "fb.com", "vimeo.com", "twitter.com", "x.com", "dailymotion.com")
+MANIFEST_PROTOCOLS_OK = ("http", "https")
 
 
 # ── configurazione ───────────────────────────────────────────────────────────
@@ -201,26 +221,23 @@ def _cut(s: str, n: int) -> str:
     return s[:max(0, n - 25)].rstrip() + " … (tagliato)"
 
 
-# ── URL: solo host pubblici ──────────────────────────────────────────────────
+# ── URL: solo siti di video noti e host pubblici ─────────────────────────────
 
-def _ip_ok(ip: str) -> bool:
-    try:
-        a = ipaddress.ip_address(ip.split("%")[0])
-    except ValueError:
-        return False
-    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
-        a = a.ipv4_mapped
-    return a.is_global and not a.is_multicast
+def video_hosts() -> List[str]:
+    extra = [h.strip().lower().lstrip(".") for h in _env("CHEF_VIDEO_HOSTS").split(",") if h.strip()]
+    return list(VIDEO_HOSTS) + extra
 
 
-async def _resolve(host: str, port: int) -> set:
-    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    return {i[4][0] for i in infos}
+def _host_allowed(host: str) -> bool:
+    hosts = video_hosts()
+    if "*" in hosts:
+        return True            # any site yt-dlp has an extractor for (the generic one stays off)
+    return any(host == h or host.endswith("." + h) for h in hosts)
 
 
 async def check_url(url: str) -> str:
-    """L'URL normalizzato se è http(s) verso un host pubblico; VideoError
-    altrimenti. Ogni indirizzo risolto deve essere globale."""
+    """L'URL normalizzato se è http(s) verso un sito di video noto e un host pubblico;
+    VideoError altrimenti. Ogni indirizzo risolto deve essere globale (netguard)."""
     url = (url or "").strip()
     try:
         p = urlsplit(url)
@@ -236,18 +253,123 @@ async def check_url(url: str) -> str:
     host = p.hostname.lower().rstrip(".")
     if "." not in host and ":" not in host:
         raise VideoError(422, "host non pubblico")
+    if not _host_allowed(host):
+        raise VideoError(422, NON_SUPPORTATO)
     try:
-        ipaddress.ip_address(host.strip("[]"))
-        literal = True
-    except ValueError:
-        literal = False
-    try:
-        ips = {host.strip("[]")} if literal else await _resolve(host, port or (443 if p.scheme == "https" else 80))
-    except (socket.gaierror, UnicodeError):
-        raise VideoError(422, f"host sconosciuto: {host}")
-    if not ips or not all(_ip_ok(ip) for ip in ips):
+        await netguard.vet(url, allowlist=False)
+    except netguard.BlockedURL as e:
+        log.info("video URL refused: %s", e)
         raise VideoError(422, "host non pubblico: link rifiutato")
     return url
+
+
+def _manifests_ok() -> bool:
+    """HLS/DASH manifests list URLs nobody checks: only when egress is controlled elsewhere."""
+    return bool(_env("CHEF_YTDLP_PROXY")) or _env("CHEF_VIDEO_MANIFESTS").lower() in ("1", "true", "yes", "on")
+
+
+async def _public_url(url: Any, cache: Dict[str, bool]) -> bool:
+    if not isinstance(url, str) or not url:
+        return True                      # nothing to fetch (e.g. a relative fragment `path`)
+    try:
+        p = urlsplit(url)
+        port = p.port
+    except ValueError:
+        return False
+    if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
+        return False
+    if port not in (None, 80, 443):
+        return False
+    key = f"{p.scheme}://{p.hostname.lower()}"
+    if key not in cache:
+        try:
+            await netguard.vet(f"{p.scheme}://{p.hostname}/", allowlist=False)
+            cache[key] = True
+        except netguard.BlockedURL:
+            cache[key] = False
+    return cache[key]
+
+
+async def _format_ok(f: Any, cache: Dict[str, bool]) -> bool:
+    if not isinstance(f, dict):
+        return False
+    proto = str(f.get("protocol") or "https")
+    if proto not in MANIFEST_PROTOCOLS_OK and not _manifests_ok():
+        return False
+    urls = [f.get("url"), f.get("manifest_url"), f.get("fragment_base_url")]
+    for fr in f.get("fragments") or []:
+        if isinstance(fr, dict):
+            urls.append(fr.get("url"))
+    for u in urls:
+        if not await _public_url(u, cache):
+            return False
+    return True
+
+
+async def clean_info(info: Dict[str, Any]) -> Dict[str, Any]:
+    """`info` as yt-dlp may be told to download it (`--load-info-json`): the media
+    and manifest URLs come from the remote site, so each one is checked again here
+    (http(s), standard ports, public addresses) and a format that fails is dropped."""
+    cache: Dict[str, bool] = {}
+    out = dict(info)
+    for key in ("formats", "requested_formats"):
+        if isinstance(info.get(key), list):
+            out[key] = [f for f in info[key] if await _format_ok(f, cache)]
+    if "requested_downloads" in out:
+        out.pop("requested_downloads")
+    if "url" in out and not await _public_url(out.get("url"), cache):
+        out.pop("url")
+    dropped = sum(len(info.get(k) or []) - len(out.get(k) or []) for k in ("formats", "requested_formats"))
+    if dropped:
+        log.info("video: %d format(s) dropped before download (internal address or manifest)", dropped)
+    return out
+
+
+# ── limiti per persona (V3-M3) ───────────────────────────────────────────────
+
+def _now() -> float:
+    return time.time()
+
+
+def reset_limits() -> None:
+    _USERS.clear()
+
+
+def _admit(user: str) -> None:
+    """Counts one video for `user` or raises VideoError(429) with a clear reason.
+    Called BEFORE the global semaphore, so one person cannot hold the queue."""
+    now = _now()
+    per_hour = int(_num("CHEF_VIDEO_PER_USER_HOUR", 12, 1, 1000))
+    per_day = int(_num("CHEF_VIDEO_PER_USER_DAY", 40, 1, 10000))
+    conc = int(_num("CHEF_VIDEO_PER_USER_CONCURRENCY", 1, 1, 8))
+    u = _USERS.get(user)
+    if u is None:
+        if len(_USERS) >= MAX_TRACKED_USERS:
+            for k in [k for k, v in _USERS.items() if not v["active"]][: max(1, MAX_TRACKED_USERS // 10)]:
+                del _USERS[k]
+        u = _USERS[user] = {"active": 0, "stamps": deque()}
+    st = u["stamps"]
+    while st and st[0] <= now - 86400:
+        st.popleft()
+    if u["active"] >= conc:
+        raise VideoError(429, "stai già facendo leggere un video: aspetta che finisca, poi manda il prossimo")
+    last_hour = [t for t in st if t > now - 3600]
+    if len(last_hour) >= per_hour:
+        wait = int((last_hour[0] + 3600 - now) // 60) + 1
+        raise VideoError(429, f"limite di {per_hour} video all'ora raggiunto: riprova fra circa {wait} minuti "
+                              "(o incolla la didascalia del video)")
+    if len(st) >= per_day:
+        wait = int((st[0] + 86400 - now) // 3600) + 1
+        raise VideoError(429, f"limite di {per_day} video al giorno raggiunto: riprova fra circa {wait} ore "
+                              "(o incolla la didascalia del video)")
+    st.append(now)
+    u["active"] += 1
+
+
+def _release(user: str) -> None:
+    u = _USERS.get(user)
+    if u is not None:
+        u["active"] = max(0, u["active"] - 1)
 
 
 # ── processi (mai una shell) ─────────────────────────────────────────────────
@@ -286,6 +408,9 @@ def _ytdlp_base(work: str, cookies: Optional[str]) -> List[str]:
                           "--no-cache-dir", "--socket-timeout", "15", "--retries", "1",
                           "--fragment-retries", "1", "--no-progress", "--no-color", "--no-mtime",
                           "--no-write-comments", "--no-overwrites"]
+    proxy = _env("CHEF_YTDLP_PROXY")
+    if proxy:       # egress proxy that refuses RFC 1918/loopback/Docker names: covers yt-dlp's own hops
+        args += ["--proxy", proxy]
     if cookies:
         args += ["--cookies", cookies]
     return args
@@ -519,8 +644,9 @@ def compose(url: str, info: Dict[str, Any], transcript: str, lang: str, screen: 
         limit = max(200, limit - over - 10)
 
 
-async def leggi(url: str) -> str:
-    """Tutta la pipeline nel budget di tempo; il testo per il modello."""
+async def leggi(url: str, user: str) -> str:
+    """Tutta la pipeline nel budget di tempo; il testo per il modello. `user`: la
+    persona VERIFICATA (identity.py), a cui si applicano i limiti."""
     loop = asyncio.get_running_loop()
     sem = _SEM.setdefault(id(loop), asyncio.Semaphore(int(_num("CHEF_VIDEO_CONCURRENCY", 2, 1, 8))))
     deadline = loop.time() + budget_s()
@@ -528,16 +654,20 @@ async def leggi(url: str) -> str:
     def left(reserve: float = 0) -> float:
         return deadline - loop.time() - reserve
 
-    url = await check_url(url)
+    url = await check_url(url)          # a refused URL costs no quota
+    _admit(user)
     try:
-        await asyncio.wait_for(sem.acquire(), max(1.0, left(30)))
-    except asyncio.TimeoutError:
-        raise VideoError(503, "sto già leggendo altri video: riprova fra un minuto")
-    try:
-        with tempfile.TemporaryDirectory(prefix="chef-video-") as work:
-            return await _pipeline(url, work, left)
+        try:
+            await asyncio.wait_for(sem.acquire(), max(1.0, left(30)))
+        except asyncio.TimeoutError:
+            raise VideoError(503, "sto già leggendo altri video: riprova fra un minuto")
+        try:
+            with tempfile.TemporaryDirectory(prefix="chef-video-") as work:
+                return await _pipeline(url, work, left)
+        finally:
+            sem.release()
     finally:
-        sem.release()
+        _release(user)
 
 
 async def _pipeline(url: str, work: str, left) -> str:
@@ -560,7 +690,7 @@ async def _pipeline(url: str, work: str, left) -> str:
         return compose(url, info, "", "", "", notes)
     info_path = os.path.join(work, "info.json")
     with open(info_path, "w", encoding="utf-8") as fh:
-        json.dump(info, fh)
+        json.dump(await clean_info(info), fh)
 
     async def audio_part() -> Tuple[str, str]:
         # Il formato audio più piccolo via http (niente HLS); senza audio
@@ -620,9 +750,10 @@ class VideoIn(BaseModel):
 
 @router.post("/ricette/video", operation_id="leggi_ricetta_video", response_class=PlainTextResponse,
              summary="Read a cooking video (Instagram reel, TikTok, YouTube/Shorts, Facebook) and return the caption, the audio transcript and the on-screen text to rebuild the recipe. Saves nothing; it can take up to a minute and a half")
-async def leggi_ricetta_video(body: VideoIn):
+async def leggi_ricetta_video(body: VideoIn, request: Request):
+    user = identity.identify(request).user          # verified: never `X-Brain-User` alone
     try:
-        text = await leggi(body.url)
+        text = await leggi(body.url, user)
     except VideoError as e:
         raise HTTPException(e.status, e.message)
     return PlainTextResponse(text.strip())

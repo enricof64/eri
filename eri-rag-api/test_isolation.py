@@ -179,6 +179,9 @@ DATA_ROUTES = [
 ]
 
 
+WRITE_ROUTES = {"delete", "ingest"}
+
+
 def _fill(obj, u):
     if isinstance(obj, str):
         return obj.replace("{u}", u)
@@ -198,6 +201,10 @@ def test_data_route_matrix(client, route, caller, target):
                        headers=CALLERS[caller])
     if expected(caller, target) == "deny":
         assert r.status_code == DENY_STATUS.get(caller, 403), (name, caller, target, r.text[:200])
+        assert not [e for e in CONN.executed if "eri_rag" in e[0]], "query ran on a denied request"
+    elif name in WRITE_ROUTES and caller != "service-all":
+        # V5-M1: writing to the index is the queue worker's job, not a person's
+        assert r.status_code == 403, (name, caller, target, r.status_code, r.text[:200])
         assert not [e for e in CONN.executed if "eri_rag" in e[0]], "query ran on a denied request"
     else:
         # 404 = document not found in the empty fake index: past authorisation
@@ -239,6 +246,8 @@ SERVICE_ROUTES = [
     ("GET", "/v1/distill/candidates/stats", None),
     ("POST", "/v1/ingest-status/nextcloud?status=ok", None),
     ("GET", "/v1/ingest-status", None),
+    ("POST", "/v1/ingest", {"text": "hi", "source": "t", "user_id": "bob"}),
+    ("DELETE", "/v1/source/d1?source=t&user_id=bob", None),
 ]
 
 
@@ -266,6 +275,47 @@ def test_untrusted_identity_header_is_refused(client):
 
 def test_about_does_not_list_people(client):
     assert "users" not in client.get("/v1/about").json()
+
+
+def test_a_person_cannot_reach_the_embedder_through_ingest(client, monkeypatch):
+    """V5-M1: before, any token that could WRITE for its own user pushed 2 MB blocks to bge-m3 here."""
+    calls = []
+    monkeypatch.setattr(srv, "embed_batch", lambda batch: calls.append(len(batch)) or [[0.1] * 4] * len(batch))
+    body = {"text": "paragrafo di prova. " * 200, "source": "nextcloud", "user_id": "bob", "ocr_metadata": {"x": 1}}
+    for caller in ("bob-token", "oidc-bob", "personal-all"):
+        r = client.post("/v1/ingest", json=body, headers=CALLERS[caller])
+        assert r.status_code == 403, caller
+    assert calls == [] and CONN.executed == []
+    r = client.post("/v1/ingest", json=body, headers=CALLERS["service-all"])
+    assert r.status_code == 200 and calls
+
+
+def test_a_person_cannot_plant_a_tombstone(client):
+    r = client.delete("/v1/source/d1?source=nextcloud&user_id=bob", headers=CALLERS["bob-token"])
+    assert r.status_code == 403
+    assert not [e for e in CONN.executed if "ingest_tombstones" in e[0]]
+
+
+class _SourcesCur(Cur):
+    def fetchall(self):
+        return [("paperless",), ("nextcloud",)]
+
+
+class _SourcesConn(Conn):
+    def cursor(self, cursor_factory=None):
+        return _SourcesCur(self)
+
+
+def test_about_scans_only_for_credentialed_callers_and_caches(client, monkeypatch):
+    conn = _SourcesConn()
+    monkeypatch.setattr(srv, "get_conn", lambda: conn)
+    monkeypatch.setattr(rest_auth, "MODE", "log")                    # the anonymous LAN fallback
+    srv._sources_cache.update(at=0.0, rows=None)
+    anon = client.get("/v1/about").json()
+    assert anon["sources"] == [] and conn.executed == [], "an anonymous caller must not trigger the table scan"
+    for _ in range(3):
+        assert client.get("/v1/about", headers=CALLERS["bob-token"]).json()["sources"] == ["paperless", "nextcloud"]
+    assert len([e for e in conn.executed if "DISTINCT" in e[0]]) == 1, "the scan must be cached"
 
 
 def test_norm_user_outside_request_is_denied():
@@ -316,13 +366,14 @@ def test_reader_grant_cannot_write(client, method, path, body):
         lambda: reg, AuthConfig(trust_identity_header=True), _verify))
     r = client.request(method, path, json=body, headers=CALLERS["oidc-bob"])
     assert r.status_code == 403, r.text[:200]
-    assert "readable but not writable" in r.text, r.text[:200]
     assert not [e for e in CONN.executed if "eri_rag" in e[0]]
-    # reading what the grant shares still works, writing his own too
+    # V5-M1: since these two routes became service-only, the person is stopped at the door (no personal identity writes
+    # to the index at all, own documents included); the `reader` rule stays in `_explicit_user` as the second lock.
+    assert "service credential required" in r.text, r.text[:200]
+    r = client.post("/v1/ingest", json={"text": "hi", "source": "t", "user_id": "bob"}, headers=CALLERS["oidc-bob"])
+    assert r.status_code == 403
+    # reading what the grant shares still works
     assert client.get("/v1/sources?user_id=helper", headers=CALLERS["oidc-bob"]).status_code == 200
-    r = client.post("/v1/ingest", json={"text": "hi", "source": "t", "user_id": "bob"},
-                    headers=CALLERS["oidc-bob"])
-    assert r.status_code not in (401, 403, 500), r.text[:200]
 
 
 def test_local_mcp_verifier_returns_writable_scopes(monkeypatch):

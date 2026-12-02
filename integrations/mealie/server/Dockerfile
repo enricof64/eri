@@ -8,6 +8,9 @@ COPY integrations/mealie/server/requirements.lock /app/requirements.lock
 # pip cache in a BuildKit cache mount (kept by the builder, not in the image):
 # when the lock changes only the changed wheels are downloaded again.
 RUN --mount=type=cache,target=/root/.cache/pip pip install --disable-pip-version-check --require-hashes -r /app/requirements.lock
+COPY packages/brain_core/__init__.py /app/brain_core/__init__.py
+COPY packages/brain_core/broker.py /app/brain_core/broker.py
+COPY packages/brain_core/netguard.py /app/brain_core/netguard.py
 COPY integrations/mealie/server/chef_agent /app/chef_agent
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 CHEF_DATA_DIR=/data
 # Manuale di cucina (SQLite) e cache USDA/Open Food Facts: in compose va

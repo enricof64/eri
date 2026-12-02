@@ -116,11 +116,22 @@ def _html_to_text(html: bytes | str, codepage: str) -> str:
     return re.sub(r"\n\s*\n+", "\n\n", text).strip()
 
 
+_MAX_RTF_COMPRESSED = 8 * 1024 * 1024
+_MAX_RTF_RAW = 64 * 1024 * 1024
+
+
 def _rtf_to_text(compressed: bytes) -> str:
     try:
         import compressed_rtf
         from striprtf.striprtf import rtf_to_text
     except ImportError:
+        return ""
+    # compressed-rtf trusts the header and has no output cap: a reference token expands 2
+    # bytes into up to 17, so the output is bounded by ~8.5x the input, but the loop is
+    # pure Python. Bound the input and the size the header claims, and skip (not truncate).
+    if len(compressed) > _MAX_RTF_COMPRESSED or (
+            len(compressed) >= 8 and int.from_bytes(compressed[4:8], "little") > _MAX_RTF_RAW):
+        log.warning("msg: compressed RTF body over %d/%d bytes, skipped", _MAX_RTF_COMPRESSED, _MAX_RTF_RAW)
         return ""
     rtf = compressed_rtf.decompress(compressed).decode("latin-1", errors="replace")
     m = re.search(r"\\fromhtml1", rtf)

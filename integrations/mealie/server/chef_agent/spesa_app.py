@@ -15,6 +15,7 @@ else already removed the item).
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -43,6 +44,17 @@ class AppClear(BaseModel):
     lista: str = Field(..., min_length=1, max_length=100)
 
 
+_UUID_RX = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def valid_list_id(v: str) -> str:
+    """A Mealie list id (a UUID) or 422: it ends up in the upstream URL path
+    (V3-H1). The empty string means «the default list» where it is allowed."""
+    if v and not _UUID_RX.match(v):
+        raise HTTPException(422, "id lista non valido")
+    return v
+
+
 # ── choosing the list ───────────────────────────────────────────────────────
 
 def default_of(lists: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -57,7 +69,7 @@ def default_of(lists: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 async def _list(m: Mealie, lista: str, create: bool) -> Optional[Dict[str, Any]]:
     """The full list `lista` (a Mealie list id), or the default one."""
     if lista:
-        return await m.shopping_list(lista)       # 404 for a list of another household
+        return await m.shopping_list(valid_list_id(lista))       # 404 for a list of another household
     lst = default_of(await m.shopping_lists())
     if lst is None:
         if not create:
@@ -173,7 +185,7 @@ async def app_aggiungi(body: AppAdd, m: Mealie = Depends(mealie)):
 
 
 async def _items(m: Mealie, lista: str, ids: List[str]) -> List[Dict[str, Any]]:
-    full = await m.shopping_list(lista)
+    full = await m.shopping_list(valid_list_id(lista))
     want = set(ids)
     return [i for i in full.get("listItems") or [] if str(i.get("id")) in want]
 
@@ -184,7 +196,7 @@ async def app_spunta(body: AppIds, m: Mealie = Depends(mealie)):
            if bool(i.get("checked")) != body.checked]
     if hit:
         await m.update_items(hit)
-    return await list_json(m, await m.shopping_list(body.lista))
+    return await list_json(m, await m.shopping_list(valid_list_id(body.lista)))
 
 
 @router.post("/elimina")
@@ -192,14 +204,14 @@ async def app_elimina(body: AppIds, m: Mealie = Depends(mealie)):
     hit = await _items(m, body.lista, body.ids)
     if hit:
         await m.delete_items([str(i["id"]) for i in hit])
-    return await list_json(m, await m.shopping_list(body.lista))
+    return await list_json(m, await m.shopping_list(valid_list_id(body.lista)))
 
 
 @router.post("/svuota")
 async def app_svuota(body: AppClear, m: Mealie = Depends(mealie)):
     """Removes the checked items («svuota spuntati»)."""
-    full = await m.shopping_list(body.lista)
+    full = await m.shopping_list(valid_list_id(body.lista))
     gone = [str(i["id"]) for i in full.get("listItems") or [] if i.get("checked")]
     if gone:
         await m.delete_items(gone)
-    return await list_json(m, await m.shopping_list(body.lista))
+    return await list_json(m, await m.shopping_list(valid_list_id(body.lista)))

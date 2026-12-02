@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "packages"))  # brain_core
 
 from chef_agent.mealie import Mealie  # noqa: E402
 
@@ -77,7 +78,7 @@ class FakeMealie:
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api")
         q = parse_qs(request.url.query.decode())
-        body = json.loads(request.content) if request.content else None
+        body = json.loads(request.content) if request.content and "json" in request.headers.get("content-type", "") else None
         m = request.method
         self.calls.append((m, path, body))
         who = ACCOUNTS.get(request.headers.get("authorization", "").removeprefix("Bearer "))
@@ -108,12 +109,30 @@ class FakeMealie:
                 miss = [t for t in r["tools"] if HH not in t.get("householdsWithTool", [])]
                 out.append({"recipe": r, "missingTools": miss, "missingFoods": []})
             return ok({"items": out})
-        if path == "/recipes/create/url" and self.import_fails:
+        if path in ("/recipes/test-scrape-url", "/recipes/create/url"):
+            # chef-agent must never hand Mealie a URL to fetch (V3-C2): it would resolve it
+            # again and follow redirects from inside the Docker network
+            return httpx.Response(500, json={"detail": "fake: Mealie was asked to fetch a URL"})
+        if path == "/recipes/create/html-or-json" and self.import_fails:
             return httpx.Response(400, json={"detail": {"message": "BAD_RECIPE_DATA", "error": True}})
-        if path == "/recipes/create/url":
-            r = self.add_recipe("Ricetta importata", 2, [{"quantity": 1, "note": "cosa"}], ["fai"])
-            r["orgURL"] = body["url"]
+        if path == "/recipes/create/html-or-json":
+            d = json.loads(body["data"]) if str(body["data"]).startswith("{") else {"name": "Ricetta importata"}
+            r = self.add_recipe(d.get("name") or "Ricetta importata", 2,
+                                [{"note": str(x)} for x in d.get("recipeIngredient") or []],
+                                [str(x.get("text") if isinstance(x, dict) else x)
+                                 for x in d.get("recipeInstructions") or []])
             return ok(r["slug"], 201)
+        mo = re.fullmatch(r"/recipes/([^/]+)/image", path)
+        if mo and m == "PUT":
+            raw = request.content
+            sep = ("--" + request.headers["content-type"].split("boundary=")[1]).encode()
+            parts = {}
+            for part in raw.split(sep)[1:-1]:
+                head, _, val = part.partition(b"\r\n\r\n")
+                nm = re.search(rb'name="([^"]+)"', head).group(1).decode()
+                parts[nm] = val[:-2] if val.endswith(b"\r\n") else val
+            self.recipes[mo.group(1)]["_image"] = (parts["extension"].decode(), parts["image"])
+            return ok({})
         if path == "/comments" and m == "POST":
             if self.comments_fail:
                 return httpx.Response(500, json={"detail": "boom"})
@@ -231,21 +250,27 @@ def client(fake, made, monkeypatch):
     monkeypatch.delenv("CHEF_API_KEY", raising=False)
     monkeypatch.delenv("CHEF_API_KEY_FILE", raising=False)
     monkeypatch.delenv("MEALIE_ALLOWED_URLS", raising=False)
+    monkeypatch.delenv("CHEF_BROKER_JWKS", raising=False)
+    # the suite talks as `alice` with plain headers; the signed path has its own tests
+    # (test_signed_identity.py, fixture `signed`)
+    monkeypatch.setenv("CHEF_ALLOW_UNSIGNED_IDENTITY", "1")
     monkeypatch.setenv("MEALIE_URL", "http://mealie.test")
     monkeypatch.setenv("MEALIE_PUBLIC_URL", "https://mealie.example")
 
-    # recipe URLs are checked against DNS (public hosts only): offline here
-    from chef_agent import video
-
-    async def _public(host, port):
-        return {"93.184.216.34"}
-    monkeypatch.setattr(video, "_resolve", _public)
+    # recipe URLs are checked against DNS (public hosts only): offline here, every
+    # name resolves to a public address, and nothing reaches the real network
+    from brain_core import netguard
+    monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["93.184.216.34"])
+    from chef_agent import web
+    monkeypatch.setattr(web, "TRANSPORT", httpx.MockTransport(lambda req: httpx.Response(404)))
 
     def factory(base, token, public):
         m = Mealie(base, token, public, transport=httpx.MockTransport(fake.handler))
         made.append((base, public, m))
         return m
     appmod.app.state.mealie_factory = factory
+    from chef_agent import identity
+    identity.reset()
     with TestClient(appmod.app, headers=CALLER) as c:
         yield c
     appmod.app.state.mealie_factory = None

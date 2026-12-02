@@ -1,0 +1,504 @@
+{
+ "_about": {
+  "how": "argv of code_runner.sandbox/pyexec run through a real docker CLI against a recording socket; paths /p (projects root) and /s (state root) are synthetic",
+  "note": "NetworkingConfig is {EndpointsConfig:{}} for every one: the CLI never sends Aliases/DNSNames for --network",
+  "recorded_with": "Docker version 29.5.3, build d1c06ef"
+ },
+ "check": {
+  "body": {
+   "AttachStderr": true,
+   "AttachStdin": false,
+   "AttachStdout": true,
+   "Cmd": [
+    "sh",
+    "-c",
+    "true"
+   ],
+   "Domainname": "",
+   "Entrypoint": null,
+   "Env": [
+    "HOME=/home/agent",
+    "LANG=C.UTF-8",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "GIT_CONFIG_COUNT=1",
+    "GIT_CONFIG_KEY_0=safe.directory",
+    "GIT_CONFIG_VALUE_0=*"
+   ],
+   "HostConfig": {
+    "AutoRemove": true,
+    "Binds": [
+     "/p/wt-code-demo-1:/work:rw",
+     "/p/demo/.git:/p/demo/.git:ro",
+     "/p/demo/.git/worktrees/wt-code-demo-1:/p/demo/.git/worktrees/wt-code-demo-1:rw"
+    ],
+    "BlkioDeviceReadBps": [],
+    "BlkioDeviceReadIOps": [],
+    "BlkioDeviceWriteBps": [],
+    "BlkioDeviceWriteIOps": [],
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": [],
+    "CapAdd": null,
+    "CapDrop": [
+     "ALL"
+    ],
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "",
+    "ConsoleSize": [
+     0,
+     0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": [],
+    "Dns": null,
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+     "Config": {},
+     "Type": ""
+    },
+    "MaskedPaths": null,
+    "Memory": 6442450944,
+    "MemoryReservation": 0,
+    "MemorySwap": 6442450944,
+    "MemorySwappiness": -1,
+    "NanoCpus": 6000000000,
+    "NetworkMode": "none",
+    "OomKillDisable": false,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": 512,
+    "PortBindings": {},
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": null,
+    "ReadonlyRootfs": true,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "no"
+    },
+    "SecurityOpt": [
+     "no-new-privileges"
+    ],
+    "ShmSize": 0,
+    "Tmpfs": {
+     "/home/agent": "rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=0700",
+     "/tmp": "rw,nosuid,nodev,size=1g"
+    },
+    "UTSMode": "",
+    "Ulimits": [],
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+   },
+   "Hostname": "",
+   "Image": "registry.example/acme/code-sandbox:sha-abc1234",
+   "Labels": {
+    "eri.code.session": "s1s1s1s1s1s1s1s1"
+   },
+   "NetworkingConfig": {
+    "EndpointsConfig": {}
+   },
+   "OpenStdin": false,
+   "StdinOnce": false,
+   "Tty": false,
+   "User": "1000:1000",
+   "Volumes": {},
+   "WorkingDir": "/work"
+  },
+  "line": "POST /v1.47/containers/create?name=eri-code-check-s1s1s1s1s1s1 HTTP/1.1"
+ },
+ "engine": {
+  "body": {
+   "AttachStderr": true,
+   "AttachStdin": true,
+   "AttachStdout": true,
+   "Cmd": [
+    "pi",
+    "--mode",
+    "rpc"
+   ],
+   "Domainname": "",
+   "Entrypoint": null,
+   "Env": [
+    "ERI_HOST_PLATFORM=generic",
+    "PIP_CONFIG_FILE=/home/agent/.pi/agent/pip.conf",
+    "NPM_CONFIG_USERCONFIG=/home/agent/.pi/agent/npmrc",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "GIT_CONFIG_KEY_0=safe.directory",
+    "GIT_CONFIG_GLOBAL=/home/agent/.pi/agent/gitconfig",
+    "HOME=/home/agent",
+    "LANG=C.UTF-8",
+    "GIT_CONFIG_COUNT=1",
+    "GIT_CONFIG_VALUE_0=*",
+    "PI_CODING_AGENT_DIR=/home/agent/.pi/agent"
+   ],
+   "HostConfig": {
+    "AutoRemove": true,
+    "Binds": [
+     "/p/tc:/opt/eri-toolchains:ro",
+     "/s/sessions/s1/agent:/home/agent/.pi/agent:rw",
+     "/p/wt-code-demo-1:/work:rw",
+     "/p/demo/.git:/p/demo/.git:ro",
+     "/p/demo/.git/worktrees/wt-code-demo-1:/p/demo/.git/worktrees/wt-code-demo-1:rw"
+    ],
+    "BlkioDeviceReadBps": [],
+    "BlkioDeviceReadIOps": [],
+    "BlkioDeviceWriteBps": [],
+    "BlkioDeviceWriteIOps": [],
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": [],
+    "CapAdd": null,
+    "CapDrop": [
+     "ALL"
+    ],
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "",
+    "ConsoleSize": [
+     0,
+     0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": [],
+    "Dns": null,
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+     "Config": {},
+     "Type": ""
+    },
+    "MaskedPaths": null,
+    "Memory": 6442450944,
+    "MemoryReservation": 0,
+    "MemorySwap": 6442450944,
+    "MemorySwappiness": -1,
+    "NanoCpus": 6000000000,
+    "NetworkMode": "code-sandbox",
+    "OomKillDisable": false,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": 512,
+    "PortBindings": {},
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": null,
+    "ReadonlyRootfs": true,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "no"
+    },
+    "SecurityOpt": [
+     "no-new-privileges"
+    ],
+    "ShmSize": 0,
+    "Tmpfs": {
+     "/home/agent": "rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=0700",
+     "/tmp": "rw,nosuid,nodev,size=1g"
+    },
+    "UTSMode": "",
+    "Ulimits": [],
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+   },
+   "Hostname": "",
+   "Image": "registry.example/acme/code-sandbox:sha-abc1234",
+   "Labels": {
+    "eri.code.session": "s1s1s1s1s1s1s1s1"
+   },
+   "NetworkingConfig": {
+    "EndpointsConfig": {}
+   },
+   "OpenStdin": true,
+   "StdinOnce": true,
+   "Tty": false,
+   "User": "1000:1000",
+   "Volumes": {},
+   "WorkingDir": "/work"
+  },
+  "line": "POST /v1.47/containers/create?name=eri-code-s1s1s1s1s1s1-1 HTTP/1.1"
+ },
+ "pyworker": {
+  "body": {
+   "AttachStderr": true,
+   "AttachStdin": true,
+   "AttachStdout": true,
+   "Cmd": [
+    "python3",
+    "-u",
+    "-m",
+    "eri_pyworker"
+   ],
+   "Domainname": "",
+   "Entrypoint": null,
+   "Env": [
+    "LANG=C.UTF-8",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "MPLBACKEND=Agg",
+    "HOME=/home/agent",
+    "PYTHONPATH=/opt/eri-py/lib:/opt/eri-py/site",
+    "MPLCONFIGDIR=/tmp/mpl",
+    "OMP_NUM_THREADS=2",
+    "OPENBLAS_NUM_THREADS=2",
+    "ERI_PY_WORK=/work"
+   ],
+   "HostConfig": {
+    "AutoRemove": true,
+    "Binds": [
+     "/s/envs/e1:/opt/eri-py:ro"
+    ],
+    "BlkioDeviceReadBps": [],
+    "BlkioDeviceReadIOps": [],
+    "BlkioDeviceWriteBps": [],
+    "BlkioDeviceWriteIOps": [],
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": [],
+    "CapAdd": null,
+    "CapDrop": [
+     "ALL"
+    ],
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "",
+    "ConsoleSize": [
+     0,
+     0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": [],
+    "Dns": null,
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+     "Config": {},
+     "Type": ""
+    },
+    "MaskedPaths": null,
+    "Memory": 1610612736,
+    "MemoryReservation": 0,
+    "MemorySwap": 1610612736,
+    "MemorySwappiness": -1,
+    "NanoCpus": 2000000000,
+    "NetworkMode": "none",
+    "OomKillDisable": false,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": 128,
+    "PortBindings": {},
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": null,
+    "ReadonlyRootfs": true,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "no"
+    },
+    "SecurityOpt": [
+     "no-new-privileges"
+    ],
+    "ShmSize": 0,
+    "Tmpfs": {
+     "/home/agent": "rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700",
+     "/tmp": "rw,nosuid,nodev,size=256m",
+     "/work": "rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=0700"
+    },
+    "UTSMode": "",
+    "Ulimits": [],
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+   },
+   "Hostname": "",
+   "Image": "registry.example/acme/code-sandbox:sha-abc1234",
+   "Labels": {
+    "eri.code.session": "py-pool"
+   },
+   "NetworkingConfig": {
+    "EndpointsConfig": {}
+   },
+   "OpenStdin": true,
+   "StdinOnce": true,
+   "Tty": false,
+   "User": "1000:1000",
+   "Volumes": {},
+   "WorkingDir": "/work"
+  },
+  "line": "POST /v1.47/containers/create?name=eri-py-0123456789ab HTTP/1.1"
+ },
+ "selftest": {
+  "body": {
+   "AttachStderr": true,
+   "AttachStdin": false,
+   "AttachStdout": true,
+   "Cmd": [
+    "python3",
+    "-c",
+    "import json,os,sys,urllib.request\nout={}\nfor u in json.loads(os.environ['BLOCKED']):\n  try:\n    urllib.request.urlopen(u,timeout=6); out[u]='REACHABLE'\n  except Exception as e: out[u]='blocked: '+type(e).__name__\nr=urllib.request.Request(os.environ['EGRESS']+'/models',headers={'Authorization':'Bearer '+os.environ['TOK']})\ntry:\n  out['egress']=urllib.request.urlopen(r,timeout=15).status\nexcept Exception as e: out['egress']='error: '+type(e).__name__+' '+str(e)[:80]\nprint(json.dumps(out))\n"
+   ],
+   "Domainname": "",
+   "Entrypoint": null,
+   "Env": [
+    "GIT_CONFIG_KEY_0=safe.directory",
+    "BLOCKED=[\"http://example.com\"]",
+    "EGRESS=http://code-egress:8080/v1",
+    "TOK=tok",
+    "LANG=C.UTF-8",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "GIT_CONFIG_COUNT=1",
+    "GIT_CONFIG_VALUE_0=*",
+    "HOME=/home/agent"
+   ],
+   "HostConfig": {
+    "AutoRemove": true,
+    "Binds": null,
+    "BlkioDeviceReadBps": [],
+    "BlkioDeviceReadIOps": [],
+    "BlkioDeviceWriteBps": [],
+    "BlkioDeviceWriteIOps": [],
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": [],
+    "CapAdd": null,
+    "CapDrop": [
+     "ALL"
+    ],
+    "Cgroup": "",
+    "CgroupParent": "",
+    "CgroupnsMode": "",
+    "ConsoleSize": [
+     0,
+     0
+    ],
+    "ContainerIDFile": "",
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "CpuPeriod": 0,
+    "CpuQuota": 0,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpuShares": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "Devices": [],
+    "Dns": null,
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": null,
+    "GroupAdd": null,
+    "IOMaximumBandwidth": 0,
+    "IOMaximumIOps": 0,
+    "IpcMode": "",
+    "Isolation": "",
+    "Links": null,
+    "LogConfig": {
+     "Config": {},
+     "Type": ""
+    },
+    "MaskedPaths": null,
+    "Memory": 6442450944,
+    "MemoryReservation": 0,
+    "MemorySwap": 6442450944,
+    "MemorySwappiness": -1,
+    "NanoCpus": 6000000000,
+    "NetworkMode": "code-sandbox",
+    "OomKillDisable": false,
+    "OomScoreAdj": 0,
+    "PidMode": "",
+    "PidsLimit": 512,
+    "PortBindings": {},
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyPaths": null,
+    "ReadonlyRootfs": true,
+    "RestartPolicy": {
+     "MaximumRetryCount": 0,
+     "Name": "no"
+    },
+    "SecurityOpt": [
+     "no-new-privileges"
+    ],
+    "ShmSize": 0,
+    "Tmpfs": {
+     "/home/agent": "rw,nosuid,nodev,size=512m,uid=1000,gid=1000,mode=0700",
+     "/tmp": "rw,nosuid,nodev,size=1g"
+    },
+    "UTSMode": "",
+    "Ulimits": [],
+    "UsernsMode": "",
+    "VolumeDriver": "",
+    "VolumesFrom": null
+   },
+   "Hostname": "",
+   "Image": "registry.example/acme/code-sandbox:sha-abc1234",
+   "Labels": {
+    "eri.code.session": "selftest"
+   },
+   "NetworkingConfig": {
+    "EndpointsConfig": {}
+   },
+   "OpenStdin": false,
+   "StdinOnce": false,
+   "Tty": false,
+   "User": "1000:1000",
+   "Volumes": {},
+   "WorkingDir": ""
+  },
+  "line": "POST /v1.47/containers/create?name=eri-code-selftest-2512230 HTTP/1.1"
+ }
+}

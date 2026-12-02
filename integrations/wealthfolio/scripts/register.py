@@ -39,8 +39,9 @@ AGENT_FILE = Path(os.environ.get("FINANCE_AGENT_FILE", "").strip()
 SLUG = "finance"
 
 # Everything is read-only except registra_operazione, which writes ONE activity
-# into the caller's Wealthfolio: it keeps the phone approval (SPEC §19.3), on
-# top of its own conferma=true gate.
+# into the caller's Wealthfolio: it keeps the phone approval (SPEC §19.3). That
+# approval card is the ONLY confirmation (a conferma=true flag the model sets
+# itself is no gate): never mark it trusted.
 TRUSTED: list = []
 APPROVAL = ["registra_operazione"]
 

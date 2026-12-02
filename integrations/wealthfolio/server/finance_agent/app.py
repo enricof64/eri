@@ -8,8 +8,11 @@ Same conventions as chef-agent:
 - GET = reading or arithmetic: runs at once. POST = a write: ERI asks the
   person's approval on the phone (scripts/register.py keeps
   `registra_operazione` NOT trusted). The only POST writes ONE activity to the
-  caller's own Wealthfolio, and only with `conferma=true` — otherwise it
-  returns a preview and writes nothing (two independent gates).
+  caller's own Wealthfolio, in ONE call: the owner's approval card (arguments
+  frozen, shown on the phone) is the confirmation. A `conferma=true` flag that the
+  model sets itself, plus a second approval for the preview call, protected
+  nothing and cost the user two taps (V3-H2). `conferma=false` stays as a dry
+  run for agent presets written for the old two-step.
 - Answers are compact Italian text with markdown tables, never raw JSON.
 
 Who acts: the person talking to ERI (identity.py). Their Wealthfolio comes
@@ -575,7 +578,7 @@ class OperazioneIn(BaseModel):
     commissioni: float = Field(0, ge=0)
     valuta: str = Field("", description="empty = the account's currency")
     nota: str = Field("", max_length=300)
-    conferma: bool = Field(False, description="true ONLY after the user's explicit yes to the preview")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
 
 
 def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dict[str, Any]:
@@ -617,7 +620,7 @@ def describe(act: Dict[str, Any], name: str) -> str:
 
 
 @app.post("/operazioni/registra", operation_id="registra_operazione", **W,
-          summary="Record ONE transaction in Wealthfolio (buy, sell, dividend, deposit…). Without conferma=true it only shows the preview and writes nothing")
+          summary="Record ONE transaction in Wealthfolio (buy, sell, dividend, deposit…). Writes at once: the user confirms on the ERI approval card")
 async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_client)):
     accs, _ = await _wf_accounts(w)
     acc = next(a for a in accs if a["id"] == _wf_account(accs, body.conto)) if body.conto.strip() else None
@@ -634,10 +637,11 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         return _text(f"NON registrata: sembra un DOPPIONE di un'operazione già presente ({text}). "
                      "Controlla con cerca_operazioni.")
     warns = [f"{k}: {', '.join(v)}" for k, v in (first.get("warnings") or {}).items() if v]
-    if not body.conferma:
-        return _text(f"ANTEPRIMA — nulla è stato scritto.\n{text}"
+    if body.conferma is False:
+        return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{text}"
                      + (f"\nAvvisi: {'; '.join(warns)}" if warns else "")
-                     + "\nMostrala all'utente; solo dopo un suo sì esplicito richiama con conferma=true.")
+                     + "\nPer registrare richiama la stessa operazione, SENZA conferma: la conferma "
+                       "dell'utente è la richiesta di approvazione di ERI.")
     send = dict(first) if first else act
     send.update({"accountId": act["accountId"], "isDraft": False})
     res = await w.do_import(send)

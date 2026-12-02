@@ -1,6 +1,8 @@
 fastapi>=0.111,<1
 uvicorn[standard]>=0.30,<1
 httpx>=0.27,<1
+# Signed broker identity (SPEC §32), verified with brain_core.broker
+cryptography>=42
 # Ricette dai video (chef_agent/video.py): yt-dlp come processo separato, versione
 # fissata (i siti cambiano spesso: aggiornarla è il primo rimedio quando un sito smette
 # di funzionare). imageio-ffmpeg porta un ffmpeg statico (~77 MB) solo per estrarre

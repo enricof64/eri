@@ -135,29 +135,10 @@ def test_aggiorna_ricetta_only_given_fields(client, fake):
     assert client.post("/ricette/aggiorna", json={"ricetta": "vitello-tonnato"}).status_code == 422
 
 
-def test_importa_and_anteprima(client, fake):
-    r = client.post("/ricette/importa", json={"url": "https://www.seriouseats.com/x", "tag": ["Da provare"]})
-    assert r.status_code == 200 and "Importata" in r.text
-    rec = fake.recipes["ricetta-importata"]
-    assert [t["slug"] for t in rec["tags"]] == ["da-provare"]
+def test_importa_errors(client, fake):
     assert client.post("/ricette/importa", json={"url": "file:///etc/passwd"}).status_code == 422
-    # test-scrape answers with the page's schema.org Recipe (verified on mealie:nightly)
-    fake.scrape = {"@type": "Recipe", "name": "Boeuf bourguignon", "recipeYield": ["6", "6 personnes"],
-                   "totalTime": "PT3H30M", "recipeIngredient": ["1,5 kg de paleron", "75 cl de vin rouge"],
-                   "recipeInstructions": [{"@type": "HowToSection", "name": "Marinade",
-                                           "itemListElement": [{"@type": "HowToStep", "text": "Mariner"}]},
-                                          "Cuire\nServir"]}
-    a = client.get("/ricette/anteprima", params={"url": "https://www.marmiton.org/b"}).text
-    assert "# Boeuf bourguignon" in a and "Resa: 6 personnes" in a and "Totale 3 h 30 min" in a
-    assert "- 1,5 kg de paleron" in a and "[Marinade]" in a and "1. Mariner" in a and "3. Servir" in a
-    assert "non salvata" in a
-    assert not [c for c in fake.calls if c[1] == "/recipes" and c[0] == "POST"]
-    fake.scrape = "recipe_scrapers was unable to scrape this URL"
-    a = client.get("/ricette/anteprima", params={"url": "https://www.giallozafferano.it/x"}).text
-    assert "read_url" in a and "crea_ricetta" in a
-    fake.import_fails = True
-    r = client.post("/ricette/importa", json={"url": "https://www.seriouseats.com/y"})
-    assert r.status_code == 422 and "read_url" in r.text
+    assert client.post("/ricette/importa", json={"url": "not a url"}).status_code == 422
+    # (the page fetch, the schema.org Recipe, the image and the redirects: test_web_ssrf.py)
 
 
 # ── arithmetic ──────────────────────────────────────────────────────────────
@@ -266,15 +247,14 @@ def test_bad_token_is_a_clear_error(client, path):
 
 # Code review 2026-10-23 #8: the recipe URL was checked with a regex only, so
 # http://127.0.0.1/… or a name resolving to a LAN address went to Mealie's
-# scraper, which fetches it from inside the server network.
+# scraper, which fetches it from inside the server network. Now chef-agent fetches
+# the page itself through brain_core.netguard (test_web_ssrf.py: redirects, pinning).
 @pytest.mark.parametrize("url", ["http://127.0.0.1/ricetta", "http://169.254.169.254/latest/meta-data",
                                  "http://192.168.0.20:8080/x", "https://intranet.lan/r"])
 def test_recipe_urls_to_private_hosts_are_refused(client, fake, monkeypatch, url):
-    from chef_agent import video
-
-    async def resolve(host, port):
-        return {"10.0.0.5"} if host.endswith(".lan") else {"93.184.216.34"}
-    monkeypatch.setattr(video, "_resolve", resolve)
+    from brain_core import netguard
+    monkeypatch.setattr(netguard, "RESOLVER",
+                        lambda host, port: ["10.0.0.5"] if host.endswith(".lan") else ["93.184.216.34"])
     n = len(fake.calls)
     assert client.get("/ricette/anteprima", params={"url": url}).status_code == 422
     assert client.post("/ricette/importa", json={"url": url}).status_code == 422

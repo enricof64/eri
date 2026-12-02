@@ -5,6 +5,8 @@ import hashlib
 import io
 import logging
 import os
+import re
+import stat
 import tarfile
 import tempfile
 import zipfile
@@ -29,46 +31,125 @@ from ingest_core.extract_docs import (
     extract_pdf,
 )
 from ingest_core.files import _is_supported
+from ingest_core.limits import ExtractionLimit, check_zip, read_member
 from ingest_core.text import scrub_text
 
 log = logging.getLogger("ingest")
 
-async def _extract_archive_members(tmpdir: str) -> str:
-    """Recursively extract text from all supported files in a directory."""
+# ── Archives ──────────────────────────────────────────────────────────────
+#
+# Nothing is ever extracted to disk: members are read into memory, bounded, and handed to
+# `extract_text` under their BASENAME. So there is no path to escape (`../`, absolute
+# names, backslashes), no symlink/hardlink/device to follow (they are skipped) and the
+# decompressed size is capped by what is actually read, not by what the header claims.
+# (Before: `zf.extractall(tmpdir)` / `tf.extractall(tmpdir)` with no check at all.)
+# `.zip`/`.tar` are not in SUPPORTED_EXTS for the connectors; this stays for any caller
+# that hands `extract_text` an archive anyway.
+
+ARCHIVE_MAX_MEMBERS = 500            # entries looked at (skipped ones included)
+ARCHIVE_MAX_MEMBER_BYTES = 50 * 1024 * 1024
+ARCHIVE_MAX_TOTAL_BYTES = 100 * 1024 * 1024   # bytes read or declared, whole archive
+ARCHIVE_MAX_RATIO = 200              # declared uncompressed / archive size, above ARCHIVE_RATIO_FLOOR
+ARCHIVE_RATIO_FLOOR = 16 * 1024 * 1024
+
+
+def _safe_member_name(name: str) -> str | None:
+    """Basename of a member, or None when the NAME is hostile (absolute, `..`, NUL, backslash path)."""
+    if not name or "\x00" in name or name.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", name):
+        return None
+    parts = name.replace("\\", "/").split("/")
+    if ".." in parts:
+        return None
+    base = parts[-1]
+    return base or None   # a trailing "/" is a directory entry
+
+
+async def _extract_members(members) -> str:
+    """Text of the supported files in `members`, an iterable of (basename, bytes)."""
     parts = []
-    for root, _, files in os.walk(tmpdir):
-        for fn in sorted(files):
-            if not _is_supported(fn):
-                continue
-            fpath = os.path.join(root, fn)
-            with open(fpath, 'rb') as f:
-                fdata = f.read()
-            if len(fdata) < 500:
-                continue
-            text = await extract_text(fdata, fn)
-            if text:
-                parts.append(f"[{fn}]\n{text}")
+    for fn, fdata in members:
+        if not _is_supported(fn) or len(fdata) < 500:
+            continue
+        text = await extract_text(fdata, fn)
+        if text:
+            parts.append(f"[{fn}]\n{text}")
     return '\n\n'.join(parts)
 
+
+def _zip_members(data: bytes, fname: str):
+    infos = check_zip(data, f"zip '{fname}'")
+    if len(infos) > ARCHIVE_MAX_MEMBERS:
+        raise ExtractionLimit(f"zip '{fname}': {len(infos)} entries > {ARCHIVE_MAX_MEMBERS}")
+    if sum(i.file_size for i in infos) > ARCHIVE_MAX_TOTAL_BYTES:
+        raise ExtractionLimit(f"zip '{fname}': declares more than {ARCHIVE_MAX_TOTAL_BYTES} bytes")
+    read_total = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        for info in infos:
+            if info.is_dir() or info.flag_bits & 0x1:        # directory / encrypted
+                continue
+            if stat.S_ISLNK(info.external_attr >> 16):       # symlink stored in the zip
+                log.warning(f"zip '{fname}': symlink member {info.filename!r} skipped")
+                continue
+            base = _safe_member_name(info.filename)
+            if base is None:
+                log.warning(f"zip '{fname}': hostile member name {info.filename!r} skipped")
+                continue
+            if not _is_supported(base) or info.file_size > ARCHIVE_MAX_MEMBER_BYTES:
+                continue
+            buf = read_member(zf, info, ARCHIVE_MAX_MEMBER_BYTES)
+            read_total += len(buf)
+            if read_total > ARCHIVE_MAX_TOTAL_BYTES:
+                raise ExtractionLimit(f"zip '{fname}': more than {ARCHIVE_MAX_TOTAL_BYTES} bytes read")
+            yield base, buf
+
+
+def _tar_members(data: bytes, fname: str):
+    declared = read_total = 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
+        for n, member in enumerate(tf):                      # sequential: nothing is extracted
+            if n >= ARCHIVE_MAX_MEMBERS:
+                raise ExtractionLimit(f"tar '{fname}': more than {ARCHIVE_MAX_MEMBERS} entries")
+            declared += max(member.size, 0)
+            if declared > ARCHIVE_MAX_TOTAL_BYTES or (
+                    declared > ARCHIVE_RATIO_FLOOR and declared > ARCHIVE_MAX_RATIO * max(len(data), 1)):
+                raise ExtractionLimit(f"tar '{fname}': declares {declared} bytes, over the bound")
+            if not member.isreg():                           # dirs, symlinks, hardlinks, devices, fifos
+                if not member.isdir():
+                    log.warning(f"tar '{fname}': non-regular member {member.name!r} skipped")
+                continue
+            base = _safe_member_name(member.name)
+            if base is None:
+                log.warning(f"tar '{fname}': hostile member name {member.name!r} skipped")
+                continue
+            if not _is_supported(base) or member.size > ARCHIVE_MAX_MEMBER_BYTES:
+                continue
+            f = tf.extractfile(member)
+            if f is None:
+                continue
+            buf = f.read(ARCHIVE_MAX_MEMBER_BYTES + 1)
+            if len(buf) > ARCHIVE_MAX_MEMBER_BYTES:
+                raise ExtractionLimit(f"tar '{fname}': member {member.name!r} over the size bound")
+            read_total += len(buf)
+            if read_total > ARCHIVE_MAX_TOTAL_BYTES:
+                raise ExtractionLimit(f"tar '{fname}': more than {ARCHIVE_MAX_TOTAL_BYTES} bytes read")
+            yield base, buf
+
+
 async def _extract_zip(data: bytes, fname: str) -> str:
-    with tempfile.TemporaryDirectory() as tmpdir:
-        try:
-            with zipfile.ZipFile(io.BytesIO(data)) as zf:
-                zf.extractall(tmpdir)
-        except Exception as e:
-            log.warning(f"ZIP extract failed for '{fname}': {e}")
-            return ""
-        return await _extract_archive_members(tmpdir)
+    try:
+        members = list(_zip_members(data, fname))
+    except Exception as e:
+        log.warning(f"ZIP extract failed for '{fname}': {e}")
+        return ""
+    return await _extract_members(members)
 
 async def _extract_tar(data: bytes, fname: str) -> str:
-    with tempfile.TemporaryDirectory() as tmpdir:
-        try:
-            with tarfile.open(fileobj=io.BytesIO(data)) as tf:
-                tf.extractall(tmpdir)
-        except Exception as e:
-            log.warning(f"TAR extract failed for '{fname}': {e}")
-            return ""
-        return await _extract_archive_members(tmpdir)
+    try:
+        members = list(_tar_members(data, fname))
+    except Exception as e:
+        log.warning(f"TAR extract failed for '{fname}': {e}")
+        return ""
+    return await _extract_members(members)
 
 async def _download_to_temp(c: httpx.AsyncClient, file_url: str, suffix: str) -> tuple[str, int, str, int]:
     fd, tmp_path = tempfile.mkstemp(suffix=suffix)

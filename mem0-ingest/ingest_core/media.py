@@ -9,6 +9,7 @@ import tempfile
 
 import httpx
 
+from ingest_core.procs import run_bounded
 from ingest_core.config import ASR_MODEL, LLM_API_KEY, LLM_MODEL, SPEACHES_URL, VISION_URL
 from ingest_core.files import (
     AUDIO_EXTS,
@@ -24,15 +25,17 @@ from ingest_core.files import (
 
 log = logging.getLogger("ingest")
 
+# The input is always a LOCAL file that someone else wrote (Nextcloud, an attachment): a
+# playlist/concat/dref inside it must not be able to make ffmpeg open http://, tcp:// or
+# any other protocol (SSRF into the Docker network) — only plain files. ffmpeg already
+# narrows this to file,crypto,data for a file input (measured on the pinned 7.1.5), this
+# makes it explicit and tighter, and does not depend on the build.
+_PROTOCOLS = ('-protocol_whitelist', 'file')
+
 async def _run_ffmpeg(args: list[str], fname: str, timeout: int = 300) -> bool:
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        if proc.returncode == 0:
+        returncode, stdout, stderr = await run_bounded(args, timeout)
+        if returncode == 0:
             return True
         msg = (stderr or stdout).decode(errors='ignore').strip().splitlines()[-3:]
         log.warning(f"ffmpeg failed for '{fname}': {' | '.join(msg)}")
@@ -50,7 +53,7 @@ async def _run_ffmpeg(args: list[str], fname: str, timeout: int = 300) -> bool:
 async def _media_to_wav(src_path: str, dst_path: str, fname: str) -> bool:
     args = [
         'ffmpeg', '-nostdin', '-y', '-hide_banner', '-loglevel', 'error',
-        '-i', src_path, '-vn', '-map', '0:a:0?', '-ac', '1', '-ar', '16000',
+        *_PROTOCOLS, '-i', src_path, '-vn', '-map', '0:a:0?', '-ac', '1', '-ar', '16000',
         '-t', str(MEDIA_MAX_SECONDS), dst_path,
     ]
     ok = await _run_ffmpeg(args, fname, timeout=MEDIA_TRANSCRIBE_TIMEOUT)
@@ -75,14 +78,10 @@ async def _transcribe_audio_path(path: str, fname: str) -> str:
 
 async def _probe_media_duration(src_path: str, fname: str) -> float:
     try:
-        proc = await asyncio.create_subprocess_exec(
-            'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1', src_path,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
-        if proc.returncode != 0:
+        returncode, stdout, stderr = await run_bounded(
+            ['ffprobe', '-v', 'error', _PROTOCOLS[0], _PROTOCOLS[1], '-show_entries', 'format=duration',
+             '-of', 'default=noprint_wrappers=1:nokey=1', src_path], timeout=30)
+        if returncode != 0:
             msg = (stderr or stdout).decode(errors='ignore').strip()
             log.debug(f"ffprobe failed for '{fname}': {msg}")
             return 0.0
@@ -104,7 +103,7 @@ async def _sample_video_frames(src_path: str, tmpdir: str, fname: str) -> list[s
         out = os.path.join(tmpdir, f'frame_{idx:02d}.jpg')
         args = [
             'ffmpeg', '-nostdin', '-y', '-hide_banner', '-loglevel', 'error',
-            '-ss', f'{timestamp:.3f}', '-i', src_path, '-an', '-frames:v', '1',
+            '-ss', f'{timestamp:.3f}', *_PROTOCOLS, '-i', src_path, '-an', '-frames:v', '1',
             '-vf', 'scale=768:-2', out,
         ]
         ok = await _run_ffmpeg(args, fname, timeout=60)

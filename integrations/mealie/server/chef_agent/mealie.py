@@ -11,7 +11,9 @@ a shopping list scales by `recipeIncrementQuantity`.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -21,6 +23,19 @@ class MealieError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+_SEG_RX = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
+
+
+def seg(value: Any) -> str:
+    """A slug or id as ONE path segment, or MealieError(422). httpx removes dot
+    segments, so `../users/self` would otherwise leave `/recipes/` and be sent,
+    with the person's token, to another Mealie endpoint (V3-H1)."""
+    v = str(value)
+    if not _SEG_RX.match(v):
+        raise MealieError(422, "identificativo non valido (solo lettere, cifre, - e _)")
+    return quote(v, safe="")
 
 
 class Mealie:
@@ -94,13 +109,13 @@ class Mealie:
         return await self._req("GET", "/recipes", params=params)
 
     async def recipe(self, slug: str) -> Dict[str, Any]:
-        return await self._req("GET", f"/recipes/{slug}")
+        return await self._req("GET", f"/recipes/{seg(slug)}")
 
     async def create_recipe(self, name: str) -> str:
         return str(await self._req("POST", "/recipes", json={"name": name}))
 
     async def patch_recipe(self, slug: str, data: Dict[str, Any]) -> Dict[str, Any]:
-        return await self._req("PATCH", f"/recipes/{slug}", json=data)
+        return await self._req("PATCH", f"/recipes/{seg(slug)}", json=data)
 
     async def add_comment(self, recipe_id: str, text: str) -> Dict[str, Any]:
         # A comment lives in its own table: the recipe itself (ingredients,
@@ -109,12 +124,19 @@ class Mealie:
         # ingredients' referenceIds and the steps' ids.
         return await self._req("POST", "/comments", json={"recipeId": recipe_id, "text": text})
 
-    async def import_url(self, url: str, include_tags: bool = True) -> str:
-        return str(await self._req("POST", "/recipes/create/url",
-                                   json={"url": url, "includeTags": include_tags}))
+    async def import_html(self, data: str, include_tags: bool = True) -> str:
+        """Create a recipe from CONTENT (a schema.org Recipe as a JSON string, or
+        HTML): `POST /recipes/create/html-or-json` (verified on mealie v3.31.0).
+        Mealie is never handed a URL to fetch: it would re-resolve the name and
+        follow redirects from inside the Docker network (V3-C2). No `url` either:
+        the page's address is set afterwards with a PATCH of `orgURL`."""
+        return str(await self._req("POST", "/recipes/create/html-or-json",
+                                   json={"data": data, "includeTags": include_tags}))
 
-    async def test_scrape(self, url: str) -> Dict[str, Any]:
-        return await self._req("POST", "/recipes/test-scrape-url", json={"url": url})
+    async def upload_image(self, slug: str, content: bytes, ext: str) -> None:
+        """`PUT /recipes/{slug}/image` (multipart: image, extension)."""
+        await self._req("PUT", f"/recipes/{seg(slug)}/image", files={"image": (f"image.{ext}", content)},
+                        data={"extension": ext})
 
     async def suggestions(self, limit: int = 10) -> Dict[str, Any]:
         return await self._req("GET", "/recipes/suggestions",
@@ -133,7 +155,7 @@ class Mealie:
                                json={"name": name, "householdsWithTool": households})
 
     async def update_tool(self, tool: Dict[str, Any], households: List[str]) -> Dict[str, Any]:
-        return await self._req("PUT", f"/organizers/tools/{tool['id']}",
+        return await self._req("PUT", f"/organizers/tools/{seg(tool['id'])}",
                                json={"name": tool["name"], "householdsWithTool": households})
 
     # ── meal plan ───────────────────────────────────────────────────────────
@@ -148,10 +170,10 @@ class Mealie:
         return await self._req("POST", "/households/mealplans", json=data)
 
     async def mealplan(self, entry_id: int) -> Dict[str, Any]:
-        return await self._req("GET", f"/households/mealplans/{entry_id}")
+        return await self._req("GET", f"/households/mealplans/{seg(entry_id)}")
 
     async def delete_mealplan(self, entry_id: int) -> None:
-        await self._req("DELETE", f"/households/mealplans/{entry_id}")
+        await self._req("DELETE", f"/households/mealplans/{seg(entry_id)}")
 
     # ── shopping lists ──────────────────────────────────────────────────────
 
@@ -160,7 +182,7 @@ class Mealie:
         return list((d or {}).get("items") or [])
 
     async def shopping_list(self, list_id: str) -> Dict[str, Any]:
-        return await self._req("GET", f"/households/shopping/lists/{list_id}")
+        return await self._req("GET", f"/households/shopping/lists/{seg(list_id)}")
 
     async def create_shopping_list(self, name: str) -> Dict[str, Any]:
         return await self._req("POST", "/households/shopping/lists", json={"name": name})
@@ -175,7 +197,7 @@ class Mealie:
         await self._req("DELETE", "/households/shopping/items", params={"ids": ids})
 
     async def add_recipe_to_list(self, list_id: str, recipe_id: str, scale: float) -> Dict[str, Any]:
-        return await self._req("POST", f"/households/shopping/lists/{list_id}/recipe/{recipe_id}",
+        return await self._req("POST", f"/households/shopping/lists/{seg(list_id)}/recipe/{seg(recipe_id)}",
                                json={"recipeIncrementQuantity": scale})
 
     # ── ingredient parser ───────────────────────────────────────────────────

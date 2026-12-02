@@ -27,11 +27,7 @@ def _ops(client):
 def _save(client, body, h=ALICE):
     r = client.post("/esami/registra", json=body, headers=h)
     assert r.status_code == 200, r.text
-    assert "NIENTE È STATO SALVATO" in r.text
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    r2 = client.post("/esami/registra", json=dict(body, conferma=True, codice=code), headers=h)
-    assert r2.status_code == 200, r2.text
-    return r, r2
+    return r, r
 
 
 # ── the OpenAPI document ─────────────────────────────────────────────────────
@@ -113,7 +109,7 @@ def test_connector_url_must_be_allowed(client, fake):
 
 # ── labs ─────────────────────────────────────────────────────────────────────
 
-def test_labs_preview_then_confirm_with_code(client):
+def test_labs_saved_in_one_call_with_normalised_report(client):
     r, r2 = _save(client, LAB)
     t = r.text
     assert "Glicemia" in t and "93,7" in t                      # 5.2 mmol/L → mg/dL
@@ -121,17 +117,7 @@ def test_labs_preview_then_confirm_with_code(client):
     assert "LDL" in t and "145" in t and "↑ alto" in t and "(indicativo)" in t
     assert "Esame strano XYZ" in t and "Non in catalogo" in t
     assert "Salvati 5 risultati" in r2.text
-    # nothing was saved by the preview alone; the confirmation saved once
     assert client.get("/esami").text.count("Ferritina") == 1
-
-
-def test_labs_confirmation_needs_the_same_data(client):
-    r = client.post("/esami/registra", json=LAB)
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    other = dict(LAB, data="2026-09-01", conferma=True, codice=code)
-    assert client.post("/esami/registra", json=other).status_code == 409
-    assert client.post("/esami/registra", json=dict(LAB, conferma=True)).status_code == 409
-    assert "Nessun esame salvato" in client.get("/esami").text
 
 
 def test_lab_history_trend_and_duplicates(client):
@@ -142,7 +128,7 @@ def test_lab_history_trend_and_duplicates(client):
     r = client.get("/esami", params={"analita": "ferritine"})
     assert "2 valori" in r.text and "↗" in r.text and "+94%" in r.text
     r = client.post("/esami/registra", json=LAB)
-    assert "Già presenti, non li salvo di nuovo: 5" in r.text
+    assert "Già presenti, non li salvo di nuovo: 5" in r.text and "Salvati 0" in r.text
     r = client.get("/esami", params={"solo_fuori_norma": True})
     assert "LDL" in r.text and "Glicemia" not in r.text
 
@@ -152,30 +138,23 @@ def test_future_date_refused(client):
     assert r.status_code == 422
 
 
-def test_delete_labs_two_steps(client):
+def test_delete_labs(client):
     _save(client, LAB)
+    assert "TSH" in client.get("/esami").text
     r = client.post("/esami/elimina", json={"data": "2026-10-01", "analita": "TSH"})
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    assert "TSH" in r.text and "TSH" in client.get("/esami").text
-    r = client.post("/esami/elimina", json={"data": "2026-10-01", "analita": "TSH", "conferma": True, "codice": code})
     assert "Eliminati 1" in r.text and "TSH" not in client.get("/esami").text
 
 
 def test_bob_cannot_see_alices_labs_or_medicines(client):
     _save(client, LAB)
-    r = client.post("/farmaci/aggiorna", json={"voci": [{"nome": "Eutirox 75", "dose": "75 mcg"}]})
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    client.post("/farmaci/aggiorna", json={"voci": [{"nome": "Eutirox 75", "dose": "75 mcg"}], "conferma": True,
-                                           "codice": code})
+    client.post("/farmaci/aggiorna", json={"voci": [{"nome": "Eutirox 75", "dose": "75 mcg"}]})
     assert "Eutirox" in client.get("/farmaci").text
     assert "Nessun esame salvato" in client.get("/esami", headers=BOB).text
     assert "Nessun farmaco" in client.get("/farmaci", headers=BOB).text
     assert "ferritina" not in client.get("/esami?analita=ferritina", headers=BOB).text.lower().split("«")[0]
-    # a code computed for Alice is useless for Bob
-    r = client.post("/esami/registra", json=LAB)
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    assert client.post("/esami/registra", json=dict(LAB, conferma=True, codice=code),
-                       headers=BOB).status_code == 409
+    # Bob's own write lands in Bob's folder, not Alice's
+    assert client.post("/esami/registra", json=LAB, headers=BOB).status_code == 200
+    assert client.get("/esami", headers=ALICE).text.count("Ferritina") == 1
 
 
 def test_personal_data_fail_closed_without_master_key(client, monkeypatch):
@@ -193,10 +172,7 @@ def test_personal_data_fail_closed_without_master_key(client, monkeypatch):
 def _confirm(client, path, body, h=ALICE):
     r = client.post(path, json=body, headers=h)
     assert r.status_code == 200, r.text
-    code = re.search(r'codice="([0-9a-f]{8})"', r.text).group(1)
-    r2 = client.post(path, json=dict(body, conferma=True, codice=code), headers=h)
-    assert r2.status_code == 200, r2.text
-    return r2
+    return r
 
 
 def test_medicines_add_stop_and_interactions(client):

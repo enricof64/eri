@@ -18,7 +18,7 @@ ERI Chat ──(agent "ERI Health")──▶ brain-assist ──broker: signed X
                                         ▼
                                    health-agent ──▶ Open Wearables (the person's API key)
                                         │      └──▶ the person's noop_sync (/noop/<user>, read-only)
-                                        │      └──▶ openFDA (generic names only, 30-day cache)
+                                        │      └──▶ openFDA (opt-in; generic names only, 30-day cache)
                                         └── /data/persone/<user>.sqlite (AES-256-GCM) · /data/manuale.sqlite
 ```
 
@@ -31,19 +31,21 @@ Tool names are stable Italian identifiers and are not translated.
 | `stato_salute` | sleep, HRV, resting HR, recovery, strain, SpO₂, breathing, steps, workouts in the period vs the personal norm of the previous 28 days; anomalous days; the "HR up + HRV down" signal | — |
 | `andamento` | weekly averages and slope of one or more metrics (up to 365 days) | — |
 | `allenamenti` | workouts from the wristband | — |
-| `registra_esami` | saves a report read by the model (photo/PDF): recognises the analyte (IT/FR/EN), converts units, compares with the laboratory's range (or an indicative one) | yes, two steps |
+| `registra_esami` | saves a report read by the model (photo/PDF): recognises the analyte (IT/FR/EN), converts units, compares with the laboratory's range (or an indicative one) | yes, one call + approval card |
 | `esami` | overview of the latest values or the series of an analyte, trend | — |
-| `elimina_esami` | corrections | yes, two steps |
-| `farmaci_e_integratori` / `aggiorna_farmaci_e_integratori` | the current list (and history) | yes, two steps |
-| `interazioni` | curated table (NIH ODS, NCCIH, FDA) + US label (openFDA) | — |
-| `scheda_salute` / `aggiorna_scheda_salute` | sex and year of birth (for references), allergies, conditions | yes, two steps |
+| `elimina_esami` | corrections | yes, one call + approval card |
+| `farmaci_e_integratori` / `aggiorna_farmaci_e_integratori` | the current list (and history) | yes, one call + approval card |
+| `interazioni` | curated table (NIH ODS, NCCIH, FDA) + US label (openFDA, only with `HEALTH_OPENFDA=on`) | — |
+| `scheda_salute` / `aggiorna_scheda_salute` | sex and year of birth (for references), allergies, conditions | yes, one call + approval card |
 | `cerca_manuale_salute` | manual with source and licence per passage | — |
 | `sintomi_triage` | deterministic red flags first, hypotheses to discuss with the doctor, questions, what to do | — |
 
-"Two-step" writes: `conferma=false` → preview + `codice` (hash of the data
-and the person); only `conferma=true` with the same code writes. The preset
-asks for the yes with `ask_user` in between; register.py additionally keeps the approval
-from the phone (`HEALTH_TRUST_WRITES=1` to remove it).
+Writes are ONE call: there is no preview and no confirmation code. The
+confirmation is brain-assist's approval card (the owner sees exactly what will
+be saved and says yes on the phone); `register.py` always leaves the four writes
+NOT trusted, and trusting them would remove every human gate on health data.
+`conferma=false` survives only as a dry run for agent presets written for the
+old two-step; re-run `register.py --commit` to update the preset.
 
 ## Privacy
 
@@ -98,6 +100,12 @@ from the phone (`HEALTH_TRUST_WRITES=1` to remove it).
    and `HEALTH_WEARABLES_URL` = the URL the "wearables" connectors already use
    (e.g. `http://192.0.2.10:8010`; also put the internal URL in
    `HEALTH_WEARABLES_ALLOWED_URLS` if different).
+   Optional: `HEALTH_OPENFDA=on` lets `interazioni` also read the US label of a
+   medicine from api.fda.gov. It is **off by default**: turning it on sends the
+   generic names of people's medicines (never who asks) from the server's public
+   IP to a third party. Also set `HEALTH_BROKER_JWKS=http://brain-assist:8000/v1/broker/jwks`
+   and `HEALTH_BROKER_AUDIENCE=http://health-agent:8000`: without them every call
+   answers 503.
 3. **brain-assist**: add `http://health-agent:8000` to `MCP_BROKER_TRUSTED`
    (it receives the "wearables" connector of whoever is speaking); nothing in `MCP_USER_CONNECTORS`.
 4. **Manual**: `docker exec health-agent python -m health_agent.build_manuale`

@@ -72,7 +72,10 @@ levels (ritocco / gourmet / da chef), saved with `crea_variante`, never over the
 | `MEALIE_PUBLIC_URL` | `MEALIE_URL` | for the links the agent gives |
 | `MEALIE_ALLOWED_URLS` | — | other Mealie base URLs a person's connector may name (comma separated); anything else → 400 |
 | ~~`MEALIE_TOKEN`~~ | — | **no longer read** (since §30.6; a warning is logged if set): tokens come per person |
-| `CHEF_API_KEY` / `_FILE` | — | Bearer expected from ERI (stored encrypted in the §19 registry); empty = trust the network |
+| `CHEF_API_KEY` / `_FILE` | — | Bearer expected from ERI (stored encrypted in the §19 registry); the key alone is NOT an identity |
+| `CHEF_BROKER_JWKS` | — | **required**: `http://brain-assist:8000/v1/broker/jwks` (or the JWKS JSON). Without it every operation answers 503 (§32.3 verification, one-time `jti`) |
+| `CHEF_BROKER_AUDIENCE` | `http://chef-agent:8000` | must equal the registered server URL (`CHEF_URL` of `register.py`) |
+| `CHEF_ALLOW_UNSIGNED_IDENTITY` | — | `1` = trust `X-Brain-User` as sent: a loud, temporary migration switch / local development only |
 | `CHEF_SHOPPING_LIST` | `Spesa` | default list |
 | `TZ` | `Europe/Paris` | "today" of the menu |
 
@@ -192,4 +195,8 @@ Measured on a test server (whisper-gpu, `eri-nothink` for vision): 1 min YouTube
 | `CHEF_VIDEO_MAX_MIN` / `CHEF_VIDEO_MAX_MB` | 15 / 80 | longer → caption only; bigger → not downloaded |
 | `CHEF_VIDEO_BUDGET_S` | 100 | keep below the server's `timeout_s` (120 in `register.py`) |
 | `CHEF_YTDLP_COOKIES` | — | cookie file for Instagram/Facebook (an account's session: a secret) |
+| `CHEF_VIDEO_HOSTS` | — | extra video sites (comma list of domains; `*` = any site yt-dlp has an extractor for) on top of Instagram, TikTok, YouTube, Facebook, Vimeo, X, Dailymotion |
+| `CHEF_YTDLP_PROXY` | — | egress proxy for yt-dlp (`--proxy`) that refuses RFC 1918/loopback/Docker names: the only thing that also covers yt-dlp's own redirects and DNS; with it HLS/DASH manifests are allowed |
+| `CHEF_VIDEO_MANIFESTS` | — | `1` = allow HLS/DASH formats without a proxy (their manifests list URLs nobody checks) |
+| `CHEF_VIDEO_PER_USER_CONCURRENCY` / `_HOUR` / `_DAY` | 1 / 12 / 40 | per verified person; 429 with the reason |
 

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+from datetime import datetime, timedelta
 
 import httpx
 
@@ -30,7 +31,7 @@ from ingest_core.config import (
     RAG_API,
     SHARED_SCOPE,
 )
-from ingest_core import admit, classify
+from ingest_core import admit, classify, fence
 from ingest_core.files import md_path
 from ingest_core.text import _doc_date
 
@@ -140,6 +141,7 @@ def render_extract_prompt(user_id: str, source: str, title: str, source_date, te
                           doc_subject: str = "owner") -> str:
     """The v6 extraction prompt (per-fact subject, speech act and verbatim evidence). The key policy block is the one of the weekly
     prompt, unchanged, so supersession keeps working."""
+    text, title = fence.fence_document(text), fence.clean_line(title)       # V5-M4: the document is data
     user = "the household" if user_id == SHARED_SCOPE else user_id.title()
     mode_note = ("a person will review what you extract before it becomes a memory" if decision == "propose"
                  else "its facts will be checked against the text")
@@ -156,6 +158,7 @@ def render_weekly_prompt(user_id: str, source: str, title: str, source_date, tex
                          known_keys_block: str = "(nessuna ancora)") -> str:
     """The extraction prompt exactly as the weekly distiller sends it (the evaluation harness in `eval/` calls this
     too, so it measures the prompt that really runs and cannot drift from it)."""
+    text, title = fence.fence_document(text), fence.clean_line(title)       # V5-M4: the document is data
     return DISTILL_WEEKLY_PROMPT.format(
         user="the household" if user_id == SHARED_SCOPE else user_id.title(),
         source=source, title=title, known_keys=known_keys_block,
@@ -223,6 +226,27 @@ async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_h
     except Exception as e:
         # RAG remains correct; a later content change retries candidate registration.
         log.warning(f"Distill candidate enqueue failed '{title}': {e}")
+
+#: How far ahead a distilled fact may claim to become true. In mem0-api the winner of a fact_key is the LARGEST valid_from, so a
+#: hostile document that writes `valid_from: 2099-01-01` would outrank every real value for ever. A contract that starts next
+#: quarter is fine; more than a year ahead is not something a document can legitimately settle.
+VALID_FROM_MAX_AHEAD_DAYS = 366
+
+
+def _clamp_valid_from(date: str, source_date, today=None) -> str:
+    """`date` unless it is further than VALID_FROM_MAX_AHEAD_DAYS in the future; then the document's own date (or '')."""
+    if not date:
+        return date
+    try:
+        d = datetime.strptime(date, "%Y-%m-%d").date()
+    except ValueError:
+        return date
+    today = today or datetime.now().date()
+    if d > today + timedelta(days=VALID_FROM_MAX_AHEAD_DAYS):
+        log.info("Distill: valid_from %s is more than a year ahead, replaced by the document date", date)
+        return _doc_date(source_date)
+    return date
+
 
 def _distill_fact_key(raw, fact: str, date: str, has_doc: bool) -> str:
     """The `fact_key` to send for a distilled fact. Plain keys are cleaned as ever; a key with a discriminator, or of a class
@@ -389,6 +413,7 @@ async def run_weekly_distill():
                     # stamps today when valid_from is absent, which is how many
                     # contradictory salary memories all ended up dated on the day
                     # of the backfill instead of the months their payslips covered.
+                    date = _clamp_valid_from(date, candidate.get("source_date"))
                     if not date:
                         date = _doc_date(candidate.get("source_date"))
                     # an identifier (IBAN, licence plate, mandate) never stays in the key: canonicalize() replaces it with
@@ -448,7 +473,7 @@ async def distill_to_memory(text: str, title: str, source: str, user: str = ""):
     if len(text) > MAX_CHARS:
         text = text[:MAX_CHARS]
     prompt = DISTILL_PROMPT.format(
-        text=text, user="the household" if user == SHARED_SCOPE else user.title())
+        text=fence.fence_document(text), user="the household" if user == SHARED_SCOPE else user.title())
     try:
         async with httpx.AsyncClient(timeout=300) as c:
             r = await c.post(f"{LLM_BASE_URL}/chat/completions",

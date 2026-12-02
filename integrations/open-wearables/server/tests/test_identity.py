@@ -62,3 +62,36 @@ def test_signed_broker_identity(client, monkeypatch):
                                                                        "user_id": "ow-bob"}})})
     assert client.get("/salute/stato", headers=swapped).status_code == 401
     appmod.reset_caches()
+
+
+def test_identity_token_is_good_for_one_request(client, monkeypatch):
+    """V3-H2: the broker's `jti` is one-time. A captured X-Brain-Identity (it
+    travels in clear on the Docker network) cannot be replayed within its TTL."""
+    crypto = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
+    from cryptography.hazmat.primitives import serialization
+    priv = crypto.Ed25519PrivateKey.generate()
+    pub = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")  # noqa: E731
+    monkeypatch.setenv("HEALTH_BROKER_JWKS", json.dumps(
+        {"keys": [{"kty": "OKP", "crv": "Ed25519", "x": b64(pub), "kid": "k1"}]}))
+    monkeypatch.setenv("HEALTH_BROKER_AUDIENCE", "http://health-agent:8000")
+    appmod.reset_caches()
+    bnd = ALICE["X-Brain-Connectors"]
+
+    def token():
+        now = int(time.time())
+        claims = {"iss": "second-brain", "sub": "alice", "aud": "http://health-agent:8000", "iat": now,
+                  "exp": now + 120, "jti": uuid.uuid4().hex, "conns": ["wearables"],
+                  "cred": b64(hashlib.sha256(bnd.encode()).digest())}
+        head = {"alg": "EdDSA", "typ": "sb-broker+jwt", "kid": "k1"}
+        seg = b64(json.dumps(head).encode()) + "." + b64(json.dumps(claims).encode())
+        return seg + "." + b64(priv.sign(seg.encode()))
+
+    h = dict(ALICE, **{"X-Brain-Identity": token()})
+    assert client.get("/salute/stato", headers=h).status_code == 200
+    r = client.get("/salute/stato", headers=h)                    # the same token again
+    assert r.status_code == 401 and "replay" in r.json()["detail"]
+    # a fresh token (what brain-assist mints per call) is accepted, several in a row
+    for _ in range(3):
+        assert client.get("/salute/stato", headers=dict(ALICE, **{"X-Brain-Identity": token()})).status_code == 200
+    appmod.reset_caches()

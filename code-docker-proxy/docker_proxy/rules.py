@@ -134,6 +134,12 @@ def route(method: str, target: str, cfg: Config) -> Route:
         name = dict(pairs).get("name")
         if name is not None and not _NAME.match(name):
             raise Denied("invalid container name")
+        # A container name is also its DNS name on the shared sandbox network:
+        # `code-egress` / `mem0-api` must never be claimable by a create.
+        if name is not None and cfg.name_prefixes and not any(
+                name.lstrip("/").startswith(pfx) and len(name.lstrip("/")) > len(pfx)
+                for pfx in cfg.name_prefixes):
+            raise Denied("container name must start with " + " or ".join(cfg.name_prefixes))
         return Route("create", raw_path, query)
 
     if path == "/containers/json":
@@ -423,6 +429,9 @@ def check_create(body: Any, cfg: Config) -> None:
     if not image_allowed(body.get("Image"), cfg):
         raise Denied(f"image not allowed: {body.get('Image')!r}")
     check_user(body.get("User"))
+    for k in ("Hostname", "Domainname"):
+        if not _empty(body.get(k)):
+            raise Denied(f"{k} may not be set")
     labels = body.get("Labels") or {}
     if not isinstance(labels, dict) or not isinstance(labels.get(cfg.label), str) or not labels[cfg.label]:
         raise Denied(f"label {cfg.label} is required")
@@ -432,18 +441,61 @@ def check_create(body: Any, cfg: Config) -> None:
             raise Denied(f"{k} must be a list of strings")
     _check_host_config(body.get("HostConfig"), cfg)
     net = body["HostConfig"].get("NetworkMode")
-    nc = body.get("NetworkingConfig") or {}
-    if not isinstance(nc, dict):
-        raise Denied("invalid NetworkingConfig")
+    check_networking(body.get("NetworkingConfig"), net)
+
+
+def check_networking(nc: Any, net: Any) -> None:
+    """NetworkingConfig is network IDENTITY (who this container is on the
+    sandbox network): the docker CLI sends `{"EndpointsConfig": {}}` for
+    `--network <n>` (recorded, tests/fixtures/recorded_create.json), so nothing
+    but that is accepted: no Aliases / DNSNames (a sandbox answering to
+    `code-egress` would receive the other sandboxes' LLM traffic and tokens),
+    no IPAMConfig / Links / MacAddress / DriverOpts. Every endpoint field must be
+    empty, whatever the Docker version adds to the struct."""
+    if nc is None or nc == {}:
+        return
+    if not isinstance(nc, dict) or set(nc) - {"EndpointsConfig"}:
+        raise Denied("NetworkingConfig may only carry EndpointsConfig")
     eps = nc.get("EndpointsConfig") or {}
     if not isinstance(eps, dict) or any(k != net for k in eps):
         raise Denied("NetworkingConfig may only name the container's own network")
     for ep in eps.values():
+        if ep is None:
+            continue
         if not isinstance(ep, dict):
             raise Denied("invalid endpoint config")
         for k, v in ep.items():
-            if k not in ("Aliases", "DNSNames") and not _empty(v):
-                raise Denied(f"endpoint field not allowed: {k}")
+            if not _empty(v):
+                raise Denied(f"endpoint field not allowed: {k} (network aliases and addresses are not "
+                             "settable by a sandbox)")
+
+
+def check_start(info: Any, cfg: Config) -> None:
+    """Re-validate a created container's mounts when it is STARTED.
+
+    `check_bind_source` ran on the create body; between `create` and `start`
+    (seconds: the CLI attaches in between) whoever can write a bind root could
+    swap a directory for a symlink, and the daemon follows it when it mounts.
+    `docker inspect` hands back the Binds as created; checking them again
+    (still canonical, still real directories below the roots) closes that gap
+    down to the inspect-to-start round trip (milliseconds). It cannot close it
+    completely: the daemon resolves the path itself at start. See SPEC (ERI
+    Code, residual risks)."""
+    if not isinstance(info, dict):
+        raise Denied("container inspect without a body")
+    hc = info.get("HostConfig") or {}
+    if not isinstance(hc, dict):
+        raise Denied("container inspect without HostConfig")
+    if hc.get("Privileged"):
+        raise Denied("privileged container")
+    binds = hc.get("Binds") or []
+    if not isinstance(binds, list):
+        raise Denied("Binds must be a list")
+    for b in binds:
+        check_bind(b, cfg)
+    for m in info.get("Mounts") or []:
+        if isinstance(m, dict) and m.get("Type") == "bind":
+            check_bind_source(m.get("Source") or "", cfg)
 
 
 def labelled(inspect: Any, cfg: Config) -> bool:

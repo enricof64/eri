@@ -17,7 +17,7 @@ import re
 from typing import Awaitable, Callable, Optional
 from urllib.parse import unquote
 
-from ingest_core import secrets
+from ingest_core import fence, secrets
 
 log = logging.getLogger("ingest")
 
@@ -228,8 +228,9 @@ async def classify_document(text: str, title: str, path: str, source: str, owner
     stats = {k: sig[k] for k in ("chars", "lines", "q_ratio", "option_lines", "opt_after_q", "placeholders", "distinct_names",
                                  "owner_in_head", "first_person", "ui_ratio", "image")}
     prompt = _PROMPT.format(owner=owner_names[0].title() if owner_names else "the owner", types=" | ".join(DOC_TYPES),
-                            title=title, path=path or "(none)", source=source,
-                            hint=f"{typ} ({reason})" if typ else "none", stats=json.dumps(stats), tail_note=tail_note, text=head)
+                            title=fence.clean_line(title), path=fence.clean_line(path) or "(none)", source=fence.clean_line(source, 40),
+                            hint=f"{typ} ({reason})" if typ else "none", stats=json.dumps(stats), tail_note=tail_note,
+                            text=fence.fence_document(head))      # V5-M4: title, path and text are attacker-written
     def valid(v: dict) -> bool:
         return v.get("doc_type") in DOC_TYPES and v.get("mode") in ("declarative", "interrogative", "exemplary", "fictional") \
             and v.get("subject", "none") in ("owner", "family_member", "third", "mixed", "none")

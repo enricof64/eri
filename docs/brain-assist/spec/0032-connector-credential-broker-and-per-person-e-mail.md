@@ -52,8 +52,8 @@ signature, issuer, audience, lifetime (30 s leeway), `X-Brain-User == sub`, and 
 credentials header is exactly the signed one and only holds signed connectors. Minimal example
 server: `integrations/broker-example/server.py` (declares `email`, `whoami` + `mailboxes`).
 Servers built for ERI (chef-agent, media agent, e-mail manager) SHOULD verify the identity;
-chef-agent keeps the §30.6 token check (the token is itself the authority), verification can be
-added without any brain-assist change.
+chef-agent verifies the identity too since 2026-12 (V3-C1: the person comes only from the signed token; the
+§30.6 token headers still carry the Mealie token, which is itself the authority over Mealie).
 
 ### 32.4 Per-person e-mail
 

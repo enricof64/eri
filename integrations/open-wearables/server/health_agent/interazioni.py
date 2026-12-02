@@ -11,8 +11,9 @@ Two layers:
    its source. Offline, deterministic, tested.
 2. openFDA drug labels (public domain, open.fda.gov/license): the
    "Drug interactions" section of the US label of each medicine, searched for
-   the other item's English names. Optional (`HEALTH_OPENFDA=off` disables it),
-   only the GENERIC name travels (never who asks), cached on disk 30 days.
+   the other item's English names. OPT-IN (`HEALTH_OPENFDA=on`; off by default: the
+   generic names of a person's medicines leave the server for api.fda.gov), only
+   the GENERIC name travels (never who asks), cached on disk 30 days.
    NLM's RxNav interaction API was retired in January 2024: not used.
 
 Names: the person writes brands as they know them (Tachipirina, Doliprane,
@@ -467,7 +468,9 @@ CACHE_DAYS = 30
 
 
 def openfda_enabled() -> bool:
-    return os.environ.get("HEALTH_OPENFDA", "on").strip().lower() not in ("off", "0", "false", "no")
+    # OPT-IN: the generic names of a person's medicines would leave the server, from
+    # its public IP, to api.fda.gov. Off unless the operator writes HEALTH_OPENFDA=on.
+    return os.environ.get("HEALTH_OPENFDA", "off").strip().lower() in ("on", "1", "true", "yes")
 
 
 def _cache_dir() -> Path:

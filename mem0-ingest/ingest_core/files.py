@@ -11,6 +11,7 @@ from datetime import datetime
 from urllib.parse import unquote
 
 from ingest_core.config import INGEST_USER, MARKDOWN_DIR, MIN_DOC_CHARS
+from ingest_core.private import makedirs_private, open_private
 from ingest_core.text import _md5
 
 log = logging.getLogger("ingest")
@@ -240,7 +241,7 @@ def write_markdown(text: str, source: str, title: str, doc_id: str,
     user = user or INGEST_USER
     try:
         path = md_path(source, title, doc_id, user)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        makedirs_private(os.path.dirname(path), MARKDOWN_DIR)
         fm = ("---\n"
               f"title: {json.dumps(title)}\n"
               f"source: {source}\n"
@@ -250,7 +251,7 @@ def write_markdown(text: str, source: str, title: str, doc_id: str,
               f"content_hash: {content_hash}\n"
               f"exported: {datetime.now().isoformat()}\n"
               "---\n\n")
-        with open(path, "w", encoding="utf-8") as f:
+        with open_private(path, "w", encoding="utf-8") as f:
             f.write(fm + text.strip() + "\n")
         # One-way migration from the old title-based filenames.
         for old in _legacy_md_paths(source, doc_id, user):

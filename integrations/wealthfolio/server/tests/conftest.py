@@ -192,6 +192,8 @@ class FakeWF:
             return ok(out)
         if path == "/activities/import":
             self.imported += body["activities"]
+            # like Wealthfolio: what was imported is what /import/check flags as a duplicate next time
+            self.activities += [dict(a, id="imp-%d" % len(self.activities)) for a in body["activities"]]
             return ok({"activities": body["activities"], "importRunId": "run-1",
                        "summary": {"total": 1, "imported": 1, "skipped": 0, "duplicates": 0}})
         return httpx.Response(404, json={"code": 404, "message": f"fake: {m} {path}"})

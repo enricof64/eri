@@ -111,8 +111,8 @@ def _ignored(real_root: str, dir_real: str, names: List[Tuple[str, bool]]) -> se
     argv = ["git", "-c", "safe.directory=*", "-C", dir_real, "check-ignore", "-z", "--stdin"]
     # a directory-only pattern (`build/`) matches only the path with its slash
     data = "".join((n + "/" if d else n) + "\0" for n, d in names)
-    env = gitsafe.for_call({**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, argv)
     try:
+        env = gitsafe.for_call({**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, argv)   # may refuse a redirected .git
         r = subprocess.run(argv, env=env, input=data.encode("utf-8", "surrogateescape"), capture_output=True,
                            timeout=3)
     except (OSError, subprocess.TimeoutExpired):

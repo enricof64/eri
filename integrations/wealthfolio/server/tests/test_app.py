@@ -120,6 +120,38 @@ def test_signed_broker_identity(client, monkeypatch):
     assert client.get("/conti", headers=swapped).status_code == 401
 
 
+def test_identity_token_is_good_for_one_request(client, monkeypatch):
+    """V3-H2: the broker's `jti` is one-time. A captured X-Brain-Identity (it
+    travels in clear on the Docker network) cannot be replayed within its TTL."""
+    crypto = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
+    from cryptography.hazmat.primitives import serialization
+    priv = crypto.Ed25519PrivateKey.generate()
+    pub = priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")  # noqa: E731
+    monkeypatch.setenv("FINANCE_BROKER_JWKS", json.dumps(
+        {"keys": [{"kty": "OKP", "crv": "Ed25519", "x": b64(pub), "kid": "k1"}]}))
+    monkeypatch.setenv("FINANCE_BROKER_AUDIENCE", "http://finance-agent:8000")
+    appmod.reset_caches()
+    bnd = ALICE["X-Brain-Connectors"]
+
+    def token():
+        now = int(time.time())
+        claims = {"iss": "second-brain", "sub": "alice", "aud": "http://finance-agent:8000", "iat": now,
+                  "exp": now + 120, "jti": uuid.uuid4().hex, "conns": ["wealthfolio"],
+                  "cred": b64(hashlib.sha256(bnd.encode()).digest())}
+        head = {"alg": "EdDSA", "typ": "sb-broker+jwt", "kid": "k1"}
+        seg = b64(json.dumps(head).encode()) + "." + b64(json.dumps(claims).encode())
+        return seg + "." + b64(priv.sign(seg.encode()))
+
+    h = dict(ALICE, **{"X-Brain-Identity": token()})
+    assert client.get("/conti", headers=h).status_code == 200
+    r = client.get("/conti", headers=h)                           # the same token again
+    assert r.status_code == 401 and "replay" in r.json()["detail"]
+    for _ in range(3):                                            # fresh tokens, as brain-assist mints per call
+        assert client.get("/conti", headers=dict(ALICE, **{"X-Brain-Identity": token()})).status_code == 200
+    appmod.reset_caches()
+
+
 # ── portfolio tools ──────────────────────────────────────────────────────────
 
 def test_positions_concentration_and_stale_prices(client):
@@ -158,17 +190,17 @@ def test_income_costs_goals_activities(client):
     assert "2026-T1" in h and "Crescita" not in h
 
 
-# ── the one write: preview, confirmation, refusals ───────────────────────────
+# ── the one write: one call, dry run, refusals ───────────────────────────
 
-def test_register_preview_writes_nothing(client, fake):
-    r = client.post("/operazioni/registra", json=OP)
+def test_register_dry_run_writes_nothing(client, fake):
+    r = client.post("/operazioni/registra", json=dict(OP, conferma=False))
     assert r.status_code == 200 and r.text.startswith("ANTEPRIMA")
     assert "Acquisto di 10 WRLD" in r.text and fake.imported == []
     assert not any(c[1] == "/activities/import" for c in fake.calls)
 
 
-def test_register_with_confirmation(client, fake):
-    r = client.post("/operazioni/registra", json=dict(OP, conferma=True))
+def test_register_in_one_call(client, fake):
+    r = client.post("/operazioni/registra", json=OP)
     assert r.status_code == 200 and r.text.startswith("Registrata"), r.text
     (act,) = fake.imported
     assert act["accountId"] == "a-pea" and act["activityType"] == "BUY" and act["quantity"] == 10
@@ -176,9 +208,9 @@ def test_register_with_confirmation(client, fake):
 
 
 def test_register_refusals(client, fake):
-    r = client.post("/operazioni/registra", json=dict(OP, simbolo="NOPE", conferma=True))
+    r = client.post("/operazioni/registra", json=dict(OP, simbolo="NOPE"))
     assert "NON registrata" in r.text and fake.imported == []
-    dup = {"conto": "Broker PEA", "tipo": "DEPOSIT", "data": "2024-01-02", "importo": 15000, "conferma": True}
+    dup = {"conto": "Broker PEA", "tipo": "DEPOSIT", "data": "2024-01-02", "importo": 15000}
     assert "DOPPIONE" in client.post("/operazioni/registra", json=dup).text and fake.imported == []
     assert client.post("/operazioni/registra", json=dict(OP, data="2099-01-01")).status_code == 400
     assert client.post("/operazioni/registra", json=dict(OP, tipo="SHORT")).status_code == 400

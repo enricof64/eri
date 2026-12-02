@@ -47,6 +47,7 @@ def chef(fake, monkeypatch, tmp_path):
             seen.append({"op": op, "user": req.headers.get("x-brain-user"),
                          "token": req.headers.get("x-connector-token"),
                          "url": req.headers.get("x-connector-url"), "auth": req.headers.get("authorization"),
+                         "identity": req.headers.get("x-brain-identity"),
                          "query": dict(req.url.params), "body": json.loads(req.content) if req.content else None})
             if op == "GET /app/spesa" and req.url.params.get("lista") == "nope":
                 return httpx.Response(404, json={"detail": "non trovato in Mealie"})
@@ -83,6 +84,26 @@ def test_each_person_with_their_own_token(client, chef):
     r = client.get("/v1/tasks/shopping", headers=C)
     assert r.status_code == 409 and r.json()["error"]["code"] == "shopping.not_linked"
     assert len(chef) == 2
+
+
+def test_calls_to_chef_carry_the_signed_identity(client, chef):
+    """chef-agent verifies X-Brain-Identity (V3-C1): the Spesa screen must send it,
+    for THIS person, aimed at chef-agent (aud) and good for one request (jti)."""
+    import base64
+    import json
+
+    def claims(tok):
+        return json.loads(base64.urlsafe_b64decode(tok.split(".")[1] + "=="))
+
+    assert client.get("/v1/tasks/shopping", headers=A).status_code == 200
+    assert client.get("/v1/tasks/shopping", headers=B).status_code == 200
+    assert client.get("/v1/tasks/shopping", headers=A).status_code == 200
+    toks = [s["identity"] for s in chef]
+    assert all(toks), toks
+    cs = [claims(t) for t in toks]
+    assert [c["sub"] for c in cs] == ["alice", "bob", "alice"]
+    assert {c["aud"] for c in cs} == {"http://chef:8000"}
+    assert len({c["jti"] for c in cs}) == 3
 
 
 def test_writes_are_forwarded(client, chef):
