@@ -1,7 +1,8 @@
 # Install by platform
 
 The install steps are the same everywhere: [Quickstart](quickstart.md). These
-pages only add what differs per platform.
+pages only add what differs per platform. No model endpoint of your own?
+[Run the models on your machine](models.md) (`--with-models`, optional).
 
 | Platform | Page | `ERI_HOST_PLATFORM` |
 |---|---|---|

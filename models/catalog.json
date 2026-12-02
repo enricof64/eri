@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "_comment": "Curated catalog. Every entry: official repository, exact file, sha256 and size taken from the Hugging Face LFS metadata, SPDX licence. Weights are never baked into an image: models/eri_models.py downloads them at first start into the `models-data` volume and verifies the hash. licence_accept=true means the user must name the id in ERI_MODELS_ACCEPT (the licence is not a plain permissive one). Nothing here is arbitrary-URL: add an entry by pull request. Qwen3.5/3.6/3.8 think by default: eri_models.py serves each chat model twice, a non-thinking alias (local-chat) and a thinking one (local-think), through --chat-template-kwargs. MTP/nextn/draft files exist in some repos and are NOT used.",
+  "models": [
+    {
+      "id": "q35-4b-q4km",
+      "role": "chat",
+      "name": "Qwen3.5-4B",
+      "repo": "ggml-org/Qwen3.5-4B-GGUF",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14",
+      "size": 3032091584,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 6,
+      "ctx": 16384
+    },
+    {
+      "id": "q35-9b-q4km",
+      "role": "chat",
+      "name": "Qwen3.5-9B",
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "file": "Qwen3.5-9B-Q4_K_M.gguf",
+      "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+      "size": 5680522464,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 8,
+      "ctx": 16384
+    },
+    {
+      "id": "q36-35b-a3b-q4km",
+      "role": "chat",
+      "name": "Qwen3.6-35B-A3B (MoE, 3B active)",
+      "repo": "ggml-org/Qwen3.6-35B-A3B-GGUF",
+      "file": "Qwen3.6-35B-A3B-Q4_K_M.gguf",
+      "sha256": "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8",
+      "size": 20542732576,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 26,
+      "ctx": 16384
+    },
+    {
+      "id": "q38-27b-iq3s",
+      "role": "chat",
+      "name": "Qwen3.8-27B IQ3_S",
+      "repo": "unsloth/Qwen3.8-27B-GGUF",
+      "file": "Qwen3.8-27B-UD-IQ3_S.gguf",
+      "sha256": "d847e2c1e4aa276e4b7b8e9ad7628050e61e165d49ab995407bc36677a6f3864",
+      "size": 12040883104,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 15,
+      "ctx": 16384
+    },
+    {
+      "id": "q38-27b-q4xl",
+      "role": "chat",
+      "name": "Qwen3.8-27B UD-Q4_K_XL",
+      "repo": "unsloth/Qwen3.8-27B-GGUF",
+      "file": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+      "sha256": "2a5f3565f39cf885103da591182c1266da64745737b42b452fd3e675369f1211",
+      "size": 17659407264,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 21,
+      "ctx": 32768
+    },
+    {
+      "id": "q38-27b-q6k",
+      "role": "chat",
+      "name": "Qwen3.8-27B UD-Q6_K",
+      "repo": "unsloth/Qwen3.8-27B-GGUF",
+      "file": "Qwen3.8-27B-UD-Q6_K.gguf",
+      "sha256": "6cac55f876015d6d4b94b1656d23f79f424ac9b583652aedf0633dba116576a8",
+      "size": 21980441504,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 29,
+      "ctx": 65536
+    },
+    {
+      "id": "q36-27b-q4km",
+      "role": "chat",
+      "name": "Qwen3.6-27B Q4_K_M",
+      "repo": "ggml-org/Qwen3.6-27B-GGUF",
+      "file": "Qwen3.6-27B-Q4_K_M.gguf",
+      "sha256": "955aaaaf20d2f7577c73a180da37f48cdba3fb1de1419f42d682bd613d137aad",
+      "size": 19403677888,
+      "licence": "Apache-2.0",
+      "licence_accept": false,
+      "min_mem_gb": 22,
+      "ctx": 16384
+    },
+    {
+      "id": "bge-m3-q8",
+      "role": "embed",
+      "repo": "ggml-org/bge-m3-Q8_0-GGUF",
+      "file": "bge-m3-q8_0.gguf",
+      "sha256": "aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173",
+      "size": 634553760,
+      "licence": "MIT",
+      "licence_accept": false,
+      "min_mem_gb": 2,
+      "alias": "bge-m3",
+      "dims": 1024
+    }
+  ],
+  "tiers": [
+    {
+      "id": "tiny",
+      "chat": "q35-4b-q4km",
+      "embed": "bge-m3-q8",
+      "note": "CPU with under 12 GB RAM, or a GPU under 8 GB: weakest tool use"
+    },
+    {
+      "id": "cpu",
+      "chat": "q35-9b-q4km",
+      "embed": "bge-m3-q8",
+      "min_ram_gb": 12,
+      "note": "no GPU, 12-27 GB RAM: slow (a few tokens/s)"
+    },
+    {
+      "id": "cpu-moe",
+      "chat": "q36-35b-a3b-q4km",
+      "embed": "bge-m3-q8",
+      "min_ram_gb": 28,
+      "note": "no GPU, 28 GB RAM or more: MoE with 3B active parameters, usable on CPU"
+    },
+    {
+      "id": "8gb",
+      "chat": "q35-9b-q4km",
+      "embed": "bge-m3-q8",
+      "min_budget_gb": 8,
+      "note": "GPU with 8-15 GB VRAM"
+    },
+    {
+      "id": "16gb",
+      "chat": "q38-27b-iq3s",
+      "embed": "bge-m3-q8",
+      "min_budget_gb": 16,
+      "note": "GPU with 16-21 GB VRAM"
+    },
+    {
+      "id": "24gb",
+      "chat": "q38-27b-q4xl",
+      "embed": "bge-m3-q8",
+      "min_budget_gb": 22,
+      "note": "GPU with 22-29 GB VRAM (24 GB cards)"
+    },
+    {
+      "id": "32gb",
+      "chat": "q38-27b-q6k",
+      "embed": "bge-m3-q8",
+      "min_budget_gb": 30,
+      "note": "GPU with 30 GB VRAM or more"
+    }
+  ]
+}

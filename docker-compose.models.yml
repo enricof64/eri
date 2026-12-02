@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# ─────────────────────────────────────────────────────────────────────────────
+#  Bundled models: compose profile `models` (and `voice`). OFF by default.
+# ─────────────────────────────────────────────────────────────────────────────
+# An overlay, not part of docker-compose.yml: nobody who uses their own model
+# endpoint ever loads it. ./install.sh --with-models adds it to COMPOSE_FILE in
+# .env (docker-compose.yml:docker-compose.models.yml[:docker-compose.models-gpu.yml])
+# and COMPOSE_PROFILES gets `models`. Design: SPEC section "Bundled models".
+#
+#   models-init  one-shot: downloads the tier's weights from the official
+#                repository into the `models-data` volume, checks sha256 and the
+#                disk space, writes /models/config.yaml. Never bakes weights in
+#                an image. Reuses the mem0-api image (python, stdlib only).
+#   models       llama-swap (MIT) + llama.cpp llama-server (MIT) in ONE image,
+#                serving /v1/chat/completions and /v1/embeddings on the internal
+#                network only (no published port, no host exposure).
+#   speaches     (profile `voice`) speech-to-text, faster-whisper, MIT.
+#
+# Image tags are PINNED (llama-swap v278 on llama.cpp b12921); digests of the
+# tags at the time of writing are in the comments: a bump is a reviewed change.
+services:
+  models-init:
+    profiles: ["models"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
+    pull_policy: missing
+    entrypoint: ["python", "/opt/eri-models/eri_models.py", "init"]
+    user: "0:0"
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    mem_limit: 256m
+    environment:
+      MODELS_DIR: /models
+      ERI_MODELS_CATALOG: /opt/eri-models/catalog.json
+      ERI_MODELS_TIER: ${ERI_MODELS_TIER:-tiny}
+      ERI_MODELS_EXTRA: ${ERI_MODELS_EXTRA:-}
+      ERI_MODELS_ACCEPT: ${ERI_MODELS_ACCEPT:-}
+      ERI_MODELS_GPU: ${ERI_MODELS_GPU:-0}
+      ERI_MODELS_MIN_FREE_GB: ${ERI_MODELS_MIN_FREE_GB:-2}
+    volumes:
+      - models-data:/models
+      - ./models:/opt/eri-models:ro
+
+  models:
+    profiles: ["models"]
+    # CPU build (amd64 + arm64). Digest of v278-cpu-b12921:
+    # sha256:629f5cdbe73727f156836909b8f96f372dd92db6a288dab096ac42d9c4d38608
+    # The GPU overlay switches it to v278-cuda-b12921 (amd64).
+    image: ${ERI_MODELS_IMAGE:-ghcr.io/mostlygeek/llama-swap:v278-cpu-b12921@sha256:629f5cdbe73727f156836909b8f96f372dd92db6a288dab096ac42d9c4d38608}
+    pull_policy: missing
+    entrypoint: ["/app/llama-swap", "-config", "/models/config.yaml", "-listen", ":8080"]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      models-init:
+        condition: service_completed_successfully
+    volumes:
+      - models-data:/models:ro
+    healthcheck:
+      # /health only says llama-swap is up; models load on the first request.
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # The services that call the model wait for it. required:false = the overlay
+  # can stay in COMPOSE_FILE with the profile off without breaking anything.
+  mem0-api:
+    depends_on:
+      models: {condition: service_healthy, required: false}
+  eri-rag-api:
+    depends_on:
+      models: {condition: service_healthy, required: false}
+  mem0-ingest:
+    depends_on:
+      models: {condition: service_healthy, required: false}
+  brain-assist:
+    depends_on:
+      models: {condition: service_healthy, required: false}
+
+  speaches:
+    profiles: ["voice"]
+    # faster-whisper behind an OpenAI-compatible /v1/audio/transcriptions (MIT).
+    # CPU image (amd64 + arm64); digest of 0.9.0-rc.3-cpu:
+    # sha256:2163775b6df5e451a71200e8f675fed68dbd8ab184fc604453d549e486f22fd2
+    image: ${ERI_VOICE_IMAGE:-ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu@sha256:2163775b6df5e451a71200e8f675fed68dbd8ab184fc604453d549e486f22fd2}
+    pull_policy: missing
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${ERI_VOICE_MEM_LIMIT:-3g}
+    environment:
+      # Whisper weights come from the Systran/faster-whisper repositories (MIT)
+      # on first use, into this volume. No TTS is bundled (SPEC: licences).
+      HF_HOME: /home/ubuntu/.cache/huggingface
+    volumes:
+      - voice-cache:/home/ubuntu/.cache/huggingface
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  models-data:   # GGUF weights + generated llama-swap config (rebuildable: re-run models-init)
+  voice-cache:   # faster-whisper weights (rebuildable)

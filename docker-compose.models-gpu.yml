@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# NVIDIA GPU for the bundled models (profile `models`). Needs the NVIDIA
+# Container Toolkit on the host (docker info shows an `nvidia` runtime).
+# install.sh --with-models adds this file only when it detects one.
+# The CUDA image is amd64 only here: arm64 (Jetson, Grace) is not covered, so
+# on arm64 install.sh stays on the CPU image. Digest of v278-cuda-b12921:
+# sha256:de7c94d925c5d0d9feabf6a2203f2b56805657214a8a33dadc26cc1e555e77c2
+services:
+  models:
+    image: ${ERI_MODELS_IMAGE:-ghcr.io/mostlygeek/llama-swap:v278-cuda-b12921@sha256:de7c94d925c5d0d9feabf6a2203f2b56805657214a8a33dadc26cc1e555e77c2}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

@@ -42,6 +42,7 @@ BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 HARDEN=auto; HARDEN_ONLY=0
+MODELS=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
 
 usage() {
   cat <<'EOF'
@@ -58,6 +59,17 @@ Usage: ./install.sh [options]
       --with-convert      also start file conversion (PDF and Office, ~1 GB)
       --with-search       also start SearXNG, so ERI can search the web
       --with-calendar     also start a CalDAV server (calendar + tasks, no Nextcloud needed)
+      --with-models       also run the language and embedding models on this machine
+                          (llama.cpp + llama-swap, no external endpoint needed; the
+                          hardware is detected and a tier of open-weight models is
+                          downloaded at first start: docs/install/models.md)
+      --models-tier T     force the tier: tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb (default: detected)
+      --models-no-gpu     run the bundled models on the CPU even if a GPU is found
+      --models-add ID     add a model of the curated catalog (models/catalog.json) to an
+                          install made with --with-models, download it and reload
+      --accept-licence ID the licence of catalog model ID is accepted (only needed for
+                          entries that are not plain Apache-2.0/MIT; repeatable)
+      --with-voice        also run speech-to-text (faster-whisper, CPU); no TTS is bundled
       --lan               publish the ports on all interfaces (default: 127.0.0.1)
       --skip-smoke        start the services, skip the smoke checks
       --no-harden         leave REST auth in `log` (a missing token only logs a warning)
@@ -87,6 +99,12 @@ while [ $# -gt 0 ]; do
     --with-convert) CONVERT=1 ;;
     --with-search) SEARCH=1 ;;
     --with-calendar) CALENDAR=1 ;;
+    --with-models) MODELS=1 ;;
+    --with-voice) VOICE=1 ;;
+    --models-tier) shift; MODELS_TIER_ARG="${1:?--models-tier needs tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb}" ;;
+    --models-no-gpu) MODELS_NO_GPU=1 ;;
+    --models-add) shift; MODELS_ADD="${1:?--models-add needs a catalog id}"; MODELS=1 ;;
+    --accept-licence|--accept-license) shift; MODELS_ACCEPT_ARG="${MODELS_ACCEPT_ARG:+$MODELS_ACCEPT_ARG,}${1:?--accept-licence needs a catalog id}" ;;
     --lan) LAN=1 ;;
     --skip-smoke) SMOKE_ON=0 ;;
     --no-harden) HARDEN=0 ;;
@@ -101,6 +119,7 @@ if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2
   exit 2
 fi
+case "$MODELS_TIER_ARG" in ""|tiny|cpu|cpu-moe|8gb|16gb|24gb|32gb) ;; *) echo "Unknown --models-tier '$MODELS_TIER_ARG' (tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb)" >&2; exit 2 ;; esac
 case "$CHOICE" in ""|core|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (core, full or custom)" >&2; exit 2 ;; esac
 NO_TTY=0
 if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
@@ -117,6 +136,7 @@ die()  { echo; echo "${R}STOP:${N} $*" >&2; exit 1; }
 
 # .env helpers (get_kv, set_kv, has_key, gen_secret): install/lib.sh
 . "$ROOT/install/lib.sh"
+. "$ROOT/install/models.sh"
 
 # ask VAR "question" DEFAULT [secret]
 # Precedence: environment > .env > answer > DEFAULT. Writes the result to .env.
@@ -223,7 +243,71 @@ else
   warn "this database already exists and has no connector key: connector credentials stay stored in clear. Adopt encryption with ./install.sh --harden (docs/operate/upgrade.md)."
 fi
 
-say "The language model: any OpenAI-compatible endpoint (OpenAI, OpenRouter, LiteLLM, vLLM, llama.cpp, Ollama…)."
+# ── bundled models (profile `models`, off unless asked) ──────────────────────
+# A re-run keeps what .env says (ERI_MODELS=1). With the profile on, the
+# endpoint is the one this stack runs; an own endpoint already set is NEVER
+# overwritten: the two cannot be mixed by accident.
+[ "$(get_kv "$ENV_FILE" ERI_MODELS)" = 1 ] && MODELS=1
+if [ "$MODELS" = 1 ]; then
+  BUNDLED_URL="http://models:8080/v1"
+  for _v in LLM_BASE_URL EMBED_BASE_URL; do
+    eval "_shell=\${$_v:-}"; _file="$(get_kv "$ENV_FILE" "$_v")"
+    for _x in "$_shell" "$_file"; do
+      case "${_x%/}" in ""|"$BUNDLED_URL") ;;
+        *) die "--with-models: $_v already points to your own endpoint. Remove it from .env (and unset it in the shell) to use the bundled models, or drop --with-models." ;;
+      esac
+    done
+  done
+  _emb="$(get_kv "$ENV_FILE" EMBED_MODEL)"
+  case "$_emb" in ""|bge-m3) ;; *) die "--with-models: EMBED_MODEL=$_emb in .env. The bundled embedder is bge-m3 (1024 dimensions); a different model would not match your indexed data (docs/install/models.md)." ;; esac
+  [ "$FIRST_DB" = 0 ] && warn "this database already exists: the bundled bge-m3 (Q8_0 build) is NOT bit-identical to an FP16 bge-m3 you used before. Same model family, vectors differ slightly (cosine ~0.999); if your old embedder was another model, re-embed first."
+  VRAM_MB="$(models_detect_vram_mb)"; RAM_MB="$(models_detect_ram_mb)"
+  GPU=0
+  if [ "${VRAM_MB:-0}" -gt 0 ] && [ "$MODELS_NO_GPU" = 0 ]; then
+    case "$ARCH" in
+      x86_64|amd64) if models_have_nvidia_runtime; then GPU=1; else warn "NVIDIA GPU found but Docker has no nvidia runtime: install the NVIDIA Container Toolkit, then re-run. Using the CPU for now."; fi ;;
+      *) warn "NVIDIA GPU on $ARCH: the bundled CUDA image is amd64 only, using the CPU image." ;;
+    esac
+  fi
+  if [ "$OS" = Darwin ]; then
+    warn "macOS: Docker has no access to the Apple GPU, the bundled models would run on the CPU. Better: run llama.cpp or Ollama natively on the Mac and point LLM_BASE_URL at it (drop --with-models)."
+  fi
+  TIER="${MODELS_TIER_ARG:-$(get_kv "$ENV_FILE" ERI_MODELS_TIER)}"
+  [ -n "$TIER" ] || TIER="$(models_pick_tier "$GPU" "${VRAM_MB:-0}" "${RAM_MB:-0}")"
+  ok "bundled models: tier $TIER ($( [ "$GPU" = 1 ] && echo "GPU ${VRAM_MB} MB VRAM" || echo "CPU, ${RAM_MB} MB RAM" ))"
+  case "$TIER" in 32gb|24gb|16gb|8gb) [ "$GPU" = 1 ] || warn "tier $TIER on the CPU will be very slow." ;; esac
+  # Disk: the weights go to the Docker volume; check where Docker keeps its data.
+  _root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+  _need="$(models_need_gb "$TIER")"; _free=""
+  [ -n "$_root" ] && [ -d "$_root" ] && _free="$(models_free_gb "$_root")"
+  if [ -n "$_free" ]; then
+    if [ "$_free" -lt $(( _need + 2 )) ]; then die "not enough disk space for the models: ${_free} GB free in $_root, about $(( _need + 2 )) GB needed. Free some space or pick a smaller tier (--models-tier)."; fi
+    ok "disk: ${_free} GB free, about ${_need} GB of models"
+  else say "disk space of Docker's data directory not readable from here (remote Docker, Docker Desktop VM): models-init checks it again before downloading."; fi
+  set_kv "$ENV_FILE" ERI_MODELS 1
+  set_kv "$ENV_FILE" ERI_MODELS_TIER "$TIER"
+  set_kv "$ENV_FILE" ERI_MODELS_GPU "$GPU"
+  [ -z "$MODELS_ADD" ] || { _x="$(get_kv "$ENV_FILE" ERI_MODELS_EXTRA)"; case ",$_x," in *",$MODELS_ADD,"*) ;; *) set_kv "$ENV_FILE" ERI_MODELS_EXTRA "${_x:+$_x,}$MODELS_ADD" ;; esac; }
+  if [ -n "$MODELS_ACCEPT_ARG" ]; then
+    _x="$(get_kv "$ENV_FILE" ERI_MODELS_ACCEPT)"; set_kv "$ENV_FILE" ERI_MODELS_ACCEPT "${_x:+$_x,}$MODELS_ACCEPT_ARG"
+  fi
+  # COMPOSE_FILE: add the overlays to what is there (default: the main file only)
+  _cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-docker-compose.yml}"
+  case ":$_cf:" in *":docker-compose.models.yml:"*) ;; *) _cf="$_cf:docker-compose.models.yml" ;; esac
+  case ":$_cf:" in *":docker-compose.models-gpu.yml:"*) _cf="$(echo ":$_cf:" | sed 's#:docker-compose.models-gpu.yml:#:#; s#^:##; s#:$##')" ;; esac
+  [ "$GPU" = 1 ] && _cf="$_cf:docker-compose.models-gpu.yml"
+  set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
+  export COMPOSE_FILE="$_cf"
+  [ -n "$(get_kv "$ENV_FILE" LLM_BASE_URL)" ] || set_kv "$ENV_FILE" LLM_BASE_URL "$BUNDLED_URL"
+  [ -n "$(get_kv "$ENV_FILE" LLM_MODEL)" ] || set_kv "$ENV_FILE" LLM_MODEL "local-chat"
+  # thinking alias for the "deep" mode and long jobs (same weights, thinking on)
+  [ -n "$(get_kv "$ENV_FILE" LLM_MODEL_DEEP)" ] || set_kv "$ENV_FILE" LLM_MODEL_DEEP "local-think"
+  [ -n "$(get_kv "$ENV_FILE" LLM_MODEL_FAST)" ] || set_kv "$ENV_FILE" LLM_MODEL_FAST "local-chat"
+  set_kv "$ENV_FILE" EMBED_MODEL "bge-m3"
+  say "The language model: the bundled one (llama.cpp), no question to answer."
+fi
+
+[ "$MODELS" = 1 ] || say "The language model: any OpenAI-compatible endpoint (OpenAI, OpenRouter, LiteLLM, vLLM, llama.cpp, Ollama…)."
 ask LLM_BASE_URL "Base URL of the endpoint (ends with /v1)" ""
 LLM_BASE_URL="${LLM_BASE_URL%/}"
 case "$LLM_BASE_URL" in
@@ -308,6 +392,8 @@ case "$CHOICE" in
   core|"") : ;;
 esac
 [ "$CONVERT" = 1 ] && add_profile convert
+[ "$MODELS" = 1 ] && add_profile models
+[ "$VOICE" = 1 ] && add_profile voice
 [ "$RERANK" = 1 ] && add_profile rerank
 [ "$SEARCH" = 1 ] && add_profile search
 [ "$CALENDAR" = 1 ] && add_profile calendar
@@ -316,6 +402,8 @@ RERANK=0; has_profile rerank && RERANK=1
 SEARCH=0; has_profile search && SEARCH=1
 CALENDAR=0; has_profile calendar && CALENDAR=1
 CONVERT=0; has_profile convert && CONVERT=1
+VOICE=0; has_profile voice && VOICE=1
+MODELS=0; has_profile models && MODELS=1
 if [ "$CONVERT" = 1 ] && [ -z "$(get_kv "$ENV_FILE" CONVERT_URL)" ]; then
   set_kv "$ENV_FILE" CONVERT_URL "http://gotenberg:3000"
 fi
@@ -385,6 +473,8 @@ SERVICES="$CORE"
 [ "$SEARCH" = 1 ] && SERVICES="$SERVICES searxng"
 [ "$CALENDAR" = 1 ] && SERVICES="$SERVICES radicale caldav"
 [ "$CONVERT" = 1 ] && SERVICES="$SERVICES gotenberg"
+[ "$MODELS" = 1 ] && SERVICES="$SERVICES models-init models"
+[ "$VOICE" = 1 ] && SERVICES="$SERVICES speaches"
 compose config -q || die "docker compose rejects the configuration (see the message above)."
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -406,6 +496,8 @@ build_images() {
   [ "$SEARCH" = 1 ] && THIRD="$THIRD searxng"
   [ "$CALENDAR" = 1 ] && THIRD="$THIRD radicale caldav"
   [ "$CONVERT" = 1 ] && THIRD="$THIRD gotenberg"
+  [ "$MODELS" = 1 ] && THIRD="$THIRD models"
+  [ "$VOICE" = 1 ] && THIRD="$THIRD speaches"
   compose pull $THIRD || die "cannot pull $THIRD from Docker Hub (network?)."
 }
 case "$MODE" in
@@ -422,6 +514,20 @@ case "$MODE" in
       build_images
     fi ;;
 esac
+
+# ── bundled models: fetch the weights first, with visible progress ────────────
+# One-shot, resumable (partial files are kept), hash-checked, disk-guarded.
+# The `models` service depends on its success, so `up` below also waits for it.
+if [ "$MODELS" = 1 ]; then
+  step "Models: downloading the weights of tier $(get_kv "$ENV_FILE" ERI_MODELS_TIER) (first time only; resumable)"
+  say "from the official repositories on Hugging Face, into the models-data volume; sha256 checked."
+  compose run --rm models-init || die "the model download failed (see above). Re-run ./install.sh: it resumes where it stopped. Licence prompts: --accept-licence ID."
+  if [ -n "$MODELS_ADD" ]; then
+    compose up -d --force-recreate models || die "could not restart the models service."
+    ok "model $MODELS_ADD added; it is served under that id (the chat alias stays local-chat)."
+    exit 0
+  fi
+fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 step "4/6 Starting: $SERVICES"
@@ -442,6 +548,7 @@ while :; do
   pending=""; broken=""
   for s in $SERVICES; do
     [ "$s" = reranker ] && continue   # no health check: it downloads ~2 GB first
+    [ "$s" = models-init ] && continue   # one-shot: it exits 0 when the weights are in
     cid="$(compose ps -q "$s" 2>/dev/null | head -1)"
     if [ -z "$cid" ]; then broken="$broken $s"; continue; fi
     st="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || echo "gone none")"

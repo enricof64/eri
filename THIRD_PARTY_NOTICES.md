@@ -364,6 +364,8 @@ licences bind whoever deploys them; read them before you do.
 | [NOOP](https://github.com/ryanbr/noop) (Android app) | Pushes WHOOP data to noop_sync | **PolyForm Noncommercial 1.0.0** |
 | Coqui XTTS (if you point the voice at it) | Optional TTS backend | **CPML** (non-commercial) for the models; MPL-2.0 for the code |
 | [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (Kyutai) | Optional TTS backend (a common default) | MIT (code); check the model card for the weights and voices you use |
+| [llama-swap](https://github.com/mostlygeek/llama-swap) and [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`), in the pinned image `ghcr.io/mostlygeek/llama-swap` | The optional `models` compose profile (`docker-compose.models.yml`): serves chat and embeddings from your own machine. Pulled from upstream at `up`, never rebuilt or redistributed here; off by default | MIT / MIT |
+| [speaches](https://github.com/speaches-ai/speaches) with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | The optional `voice` compose profile: speech-to-text only | MIT / MIT (the `Systran/faster-whisper-*` weights: MIT) |
 | Kokoro-82M, Whisper, Parakeet | STT/TTS endpoints in the evaluation scripts | Apache-2.0 / MIT / CC-BY-4.0 |
 | [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Side dependency**: the agent memory of coding agents, behind `agentmemory-gateway`. You build and run it yourself from upstream: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
@@ -382,6 +384,12 @@ licences bind whoever deploys them; read them before you do.
   sherpa-onnx releases, each with its licence recorded in
   `VoicePacks.kt` (Parakeet TDT 0.6B v3: CC-BY-4.0, NVIDIA; Piper voices: MIT
   code, voice data under the licence stated per voice).
+- **Bundled-model weights** (`models/catalog.json`, `models-init`): downloaded on first
+  start from the official Hugging Face repositories into a Docker volume, hash-checked,
+  never part of an image or of this repository: `BAAI/bge-m3` as the GGUF build
+  `ggml-org/bge-m3-Q8_0-GGUF` (MIT) and the Qwen3.5 / Qwen3.6 / Qwen3.8 GGUF quantisations from `ggml-org` and `unsloth` (Apache-2.0, each repository tags it and names the official `Qwen/` base model).
+  A catalog entry under any other licence needs the user's explicit acceptance
+  (`licence_accept`, `--accept-licence`).
 - **Search models** (served by your own endpoint, never bundled): the
   suggested embedding model `bge-m3` (BAAI, MIT) and the reranker default
   `BAAI/bge-reranker-v2-m3` (Apache-2.0), downloaded by the `rerank` profile.
