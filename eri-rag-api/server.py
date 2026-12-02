@@ -872,6 +872,9 @@ class DistillCandidateClaimRequest(BaseModel):
 class DistillCandidateCompleteRequest(BaseModel):
     success: bool
     error: str = Field(default="", max_length=1000)
+    # verdict of the document classifier (ingest_core/classify.py, migration 0020): None when the classifier is off.
+    # `complete_distill_candidate` reads it; without the field a successful completion raised AttributeError (HTTP 500).
+    classification: Optional[dict] = None
 
 def _logical_job_key(req: IngestRequest) -> str:
     # La parte entra nella chiave logica: senza, accodare la parte 2 marcherebbe
