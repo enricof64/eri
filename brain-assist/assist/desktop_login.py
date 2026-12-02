@@ -45,7 +45,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import auth
+from . import auth, clientip
 from .errors import ApiError
 
 log = logging.getLogger("brain-assist.desktop_login")
@@ -134,6 +134,7 @@ def _purge(now: float) -> None:
 
 
 def _limited(ip: str, now: float) -> bool:
+    clientip.prune(_by_ip, now, WINDOW_S)
     for q in (_all, _by_ip.setdefault(ip, deque())):
         while q and now - q[0] > WINDOW_S:
             q.popleft()
@@ -141,9 +142,6 @@ def _limited(ip: str, now: float) -> bool:
         return True
     _all.append(now)
     _by_ip[ip].append(now)
-    if len(_by_ip) > 1000:
-        for k in [k for k, q in _by_ip.items() if not q]:
-            _by_ip.pop(k, None)
     return False
 
 
@@ -188,7 +186,7 @@ def _refused() -> JSONResponse:
 
 @router.post("/claim")
 async def claim(request: Request):
-    ip = request.client.host if request.client else "?"
+    ip = clientip.client_ip(request)
     now = time.time()
     if _limited(ip, time.monotonic()):
         return _no_store({"error": {"code": "desktop.rate_limited", "message": "too many attempts: wait a minute"}}, 429)

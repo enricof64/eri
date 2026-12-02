@@ -202,9 +202,14 @@ def test_guard_modes(monkeypatch, caplog):
     monkeypatch.delenv("MCP_ALLOWED_NETWORKS", raising=False)
     monkeypatch.setattr(netguard, "RESOLVER", lambda h, p: ["192.168.1.20"])
     netguard._OK.clear()
-    # legacy kind: warn (logged, goes through); new kind: enforce
+    # `auto` enforces every kind, legacy ones included; warn is an explicit opt-in
+    with pytest.raises(netguard.BlockedURL):
+        netguard.guard_sync("http://nas.example/dav", "caldav")
+    monkeypatch.setenv("OUTBOUND_GUARD_LEGACY_WARN", "1")
     with caplog.at_level("WARNING", logger="brain_core.netguard"):
         assert netguard.guard_sync("http://nas.example/dav", "caldav") is None
+    monkeypatch.delenv("OUTBOUND_GUARD_LEGACY_WARN")
+    netguard._OK.clear(); netguard._WARNED.clear()
     assert "nas.example" in caplog.text and "/dav" not in caplog.text and "192.168" in caplog.text
     with pytest.raises(netguard.BlockedURL):
         netguard.guard_sync("http://nas.example/dav", "carddav")

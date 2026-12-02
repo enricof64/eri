@@ -369,11 +369,19 @@ def allowed_origins() -> Tuple[str, ...]:
     return tuple(o.strip().lower().rstrip("/") for o in raw.split(",") if o.strip())
 
 
-def _host(value: str) -> str:
+_DEFAULT_PORT = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+
+def _authority(value: str):
+    """(scheme, hostname, port) of an Origin or a Host value; port None when absent/invalid."""
+    scheme = value.split("://", 1)[0].lower() if "://" in value else ""
     try:
-        return (urlsplit(value if "//" in value else "//" + value).hostname or "").lower()
+        u = urlsplit(value if "//" in value else "//" + value)
+        host = (u.hostname or "").lower()
+        port = u.port
     except ValueError:
-        return ""
+        return scheme, "", None
+    return scheme, host, port
 
 
 def cross_site(headers) -> bool:
@@ -382,14 +390,36 @@ def cross_site(headers) -> bool:
     writes; native apps send none (and authenticate with a bearer token, which
     no other site can attach). nginx refuses these already; this is the same
     check inside brain-assist (SPEC §39.6), for the WebSocket in particular.
-    Hostnames are compared (nginx forwards `Host` without the port)."""
+
+    The host AND the port must match (cookies are shared across the ports of a
+    host, so another web app on the same name must not pass for the dashboard).
+    nginx forwards `Host` without the port, so it also sends the browser's own
+    `Host` as `X-Eri-Host` and, when the TLS terminator in front told it, the
+    scheme as `X-Eri-Proto`; when those are present the port and the scheme are
+    compared too. Without them (a deployment that never sets them) only the
+    host name is compared, as before."""
     origin = (headers.get("origin") or "").strip().lower().rstrip("/")
     if not origin:
         return False
     if origin in allowed_origins():
         return False
-    oh, hh = _host(origin), _host(headers.get("host") or "")
-    return not (oh and hh and oh == hh)
+    o_scheme, o_host, o_port = _authority(origin)
+    orig_host = (headers.get("x-eri-host") or "").strip()
+    h_scheme, h_host, h_port = _authority(orig_host or headers.get("host") or "")
+    if not (o_host and h_host and o_host == h_host):
+        return True
+    if orig_host:
+        o_eff = o_port if o_port is not None else _DEFAULT_PORT.get(o_scheme)
+        if h_port is None:                       # Host without a port = the scheme's default
+            h_eff = _DEFAULT_PORT.get((headers.get("x-eri-proto") or "").strip().lower() or o_scheme)
+        else:
+            h_eff = h_port
+        if o_eff != h_eff:
+            return True
+    proto = (headers.get("x-eri-proto") or "").strip().lower()
+    if proto in ("http", "https") and o_scheme in ("http", "https") and o_scheme != proto:
+        return True
+    return False
 
 
 async def principal_from_headers(headers) -> Optional[Principal]:

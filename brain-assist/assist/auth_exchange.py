@@ -29,7 +29,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import auth, auth_providers, brain
+from . import auth, auth_providers, brain, clientip
 from .errors import ApiError
 
 log = logging.getLogger("brain-assist.auth_exchange")
@@ -51,6 +51,7 @@ def reset() -> None:
 
 
 def _limited(ip: str, now: float) -> bool:
+    clientip.prune(_by_ip, now, WINDOW_S)
     for q in (_all, _by_ip.setdefault(ip, deque())):
         while q and now - q[0] > WINDOW_S:
             q.popleft()
@@ -58,9 +59,6 @@ def _limited(ip: str, now: float) -> bool:
         return True
     _all.append(now)
     _by_ip[ip].append(now)
-    if len(_by_ip) > 1000:
-        for k in [k for k, q in _by_ip.items() if not q]:
-            _by_ip.pop(k, None)
     return False
 
 
@@ -106,7 +104,7 @@ async def list_providers():
 
 @router.post("/v1/auth/exchange")
 async def exchange(body: ExchangeIn, request: Request):
-    ip = request.client.host if request.client else "?"
+    ip = clientip.client_ip(request)
     if _limited(ip, time.monotonic()):
         raise ApiError(429, "auth.rate_limited", "too many attempts: wait a minute")
     p = auth_providers.get(body.provider)

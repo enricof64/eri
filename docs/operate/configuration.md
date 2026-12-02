@@ -372,7 +372,7 @@ The same SSRF guard as for MCP servers now covers the CalDAV and CardDAV address
 |---|---|---|---|
 | `OUTBOUND_ALLOWED_NETWORKS` | no | (empty) | CIDR ranges a typed DAV address may point into (your LAN, the Docker network); falls back to `MCP_ALLOWED_NETWORKS` |
 | `OUTBOUND_ALLOWED_HOSTS` | no | (empty) | Host names a typed DAV address may use (e.g. `caldav` for the bundled Radicale); falls back to `MCP_ALLOWED_HOSTS` |
-| `OUTBOUND_GUARD_MODE` | no | `auto` | `auto`: **warn** (log the host, connect anyway) for CalDAV/Nextcloud, which existed before the guard, and **enforce** for CardDAV and every new kind of connection; `warn` / `enforce` force one mode for all. `off` is for tests |
+| `OUTBOUND_GUARD_MODE` | no | `auto` | `auto`: **enforce** for every kind of connection (CalDAV/Nextcloud included: private addresses need `OUTBOUND_ALLOWED_NETWORKS` / `OUTBOUND_ALLOWED_HOSTS`); `warn` (log the host, connect anyway) only as an explicit legacy opt-in, `OUTBOUND_GUARD_MODE=warn` or `OUTBOUND_GUARD_LEGACY_WARN=1` (CalDAV/Nextcloud only). `off` is for tests |
 | `DAV_DISCOVERY` | no | `on` | `off` = never run RFC 6764 discovery: only the legacy URL rules (`/dav/` is a CalDAV home, anything else is Nextcloud) |
 
 ## brain-assist: notes as Markdown (SPEC §784.2b)

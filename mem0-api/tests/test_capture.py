@@ -47,7 +47,7 @@ def _world(events=None):
             sess = st["sessions"][(params[2], params[3])]
             sess[0] += params[0]; sess[1] += params[1]
             return []
-        if s.startswith("SELECT status, event_count FROM capture_sessions"):
+        if s.startswith("SELECT status, event_count"):
             if "end_row" in st:
                 return st["end_row"]
             return [("open", 1)]
@@ -790,3 +790,57 @@ def test_scripts_skip_capture_rows():
         assert "coding_lesson" in src, name
     assert open(os.path.join(root, "memory-hygiene.py")).read().count('"untrusted"') >= 2
     assert '"untrusted"' in open(os.path.join(root, "insights.py")).read()
+
+
+# ── audit hardening: /end is atomic, lessons share one connection ─────────────
+
+def test_end_locks_the_session_row_and_claims_it_in_the_same_transaction(client):
+    _world()
+    FAKE_DB.executed.clear()
+    client.post("/v1/capture/end", headers=H, json={"client": "pi", "session_id": "a1", "project": "demo"})
+    sql = [" ".join(q[0].split()) if isinstance(q, tuple) else " ".join(str(q).split()) for q in FAKE_DB.executed]
+    sel = next(q for q in sql if q.startswith("SELECT status, event_count"))
+    assert sel.endswith("FOR UPDATE")
+    assert any("INSERT INTO capture_sessions" in q and "'summarizing'" in q for q in sql)
+
+
+def test_a_second_end_while_the_first_is_summarising_is_refused(client):
+    st = _world()
+    st["end_row"] = [("summarizing", 5, True)]
+    r = client.post("/v1/capture/end", headers=H, json={"client": "pi", "session_id": "a2", "project": "demo"})
+    assert r.status_code == 409 and r.headers.get("X-Error-Code") == "capture.in_progress"
+    r = client.post("/v1/capture/end", headers=SVC, json={"client": "queri", "session_id": "a2", "project": "demo",
+                                                          "user_id": "alice", "summary": "x"})
+    assert r.status_code == 409 and r.headers.get("X-Error-Code") == "capture.in_progress"
+    assert not srv.memory.store
+
+
+def test_a_stale_claim_can_be_taken_again(client):
+    st = _world()
+    st["end_row"] = [("summarizing", 5, False)]            # older than CLAIM_STALE_MINUTES: a crashed worker
+    r = client.post("/v1/capture/end", headers=H, json={"client": "pi", "session_id": "a3", "project": "demo"})
+    assert r.status_code == 202
+
+
+def test_a_failed_summary_releases_the_claim(client, monkeypatch):
+    _world()
+    FAKE_DB.executed.clear()
+    monkeypatch.setattr(C, "summarise", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("model down")))
+    C._summarise_in_background("alice", "a4", "demo", "pi")
+    sql = [" ".join((q[0] if isinstance(q, tuple) else str(q)).split()) for q in FAKE_DB.executed]
+    assert any(q.startswith("UPDATE capture_sessions SET status='ended'") and "status='summarizing'" in q for q in sql)
+
+
+def test_lessons_share_one_connection(client, monkeypatch):
+    _world()
+    n = {"conns": 0}
+    real = C.get_pg_conn
+
+    def counting():
+        n["conns"] += 1
+        return real()
+    monkeypatch.setattr(C, "get_pg_conn", counting)
+    texts = [f"lesson number {i}" for i in range(20)] + ["lesson number 3"]
+    stored = C.store_lessons("alice", "demo", "pi", "s1", texts, limit=50)
+    assert stored == 20                                    # the repeated one is stored once
+    assert n["conns"] == 1

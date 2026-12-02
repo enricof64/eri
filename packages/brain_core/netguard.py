@@ -34,7 +34,9 @@ import ipaddress
 import os
 import logging
 import socket
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit, urlunsplit
@@ -207,7 +209,10 @@ def same_origin(base: Target, url: str) -> bool:
 #            the guard (Nextcloud, CalDAV), so an upgrade breaks nothing;
 #   enforce  refuse, exactly as for MCP servers: every NEW kind of connection.
 # OUTBOUND_GUARD_MODE = warn | enforce | auto (default) | off (tests, never a deployment).
-# `auto` = warn for the legacy kinds, enforce for the new ones.
+# `auto` = enforce for EVERY kind. The pre-guard connections (caldav, nextcloud) used to be warn-only under `auto`,
+# which for a public release meant any user-typed URL still reached the Docker network and the LAN. Keeping the
+# old behaviour is an explicit legacy opt-in: OUTBOUND_GUARD_LEGACY_WARN=1 (or OUTBOUND_GUARD_MODE=warn). The LAN
+# and the Docker network are then allowed by OUTBOUND_ALLOWED_NETWORKS / OUTBOUND_ALLOWED_HOSTS, not by silence.
 
 log = logging.getLogger("brain_core.netguard")
 
@@ -218,7 +223,9 @@ def mode_for(kind: str) -> str:
     m = os.getenv("OUTBOUND_GUARD_MODE", "auto").strip().lower()
     if m in ("warn", "enforce", "off"):
         return m
-    return "warn" if kind in LEGACY_KINDS else "enforce"
+    if kind in LEGACY_KINDS and os.getenv("OUTBOUND_GUARD_LEGACY_WARN", "").strip().lower() in ("1", "true", "yes", "on"):
+        return "warn"
+    return "enforce"
 
 
 def _vet_ips(url: str, ips_for) -> Target:
@@ -241,8 +248,22 @@ def vet_sync(url: str) -> Target:
     return _vet_ips(url, ips_for)
 
 
-_OK: Dict[tuple, float] = {}
+# Verdicts for typed URLs. The VETTED Target (the resolved addresses) is what is remembered, so a cache hit
+# returns the same pinnable Target as a miss (it used to return None: a caller that wanted to connect to the
+# vetted IP had a 60 s window in which it could only re-resolve the name, i.e. DNS rebinding). Both tables are
+# bounded: an expired or least-recently-used entry goes first, the table never grows past its cap.
+_OK: "OrderedDict[tuple, Tuple[float, Target]]" = OrderedDict()
+_WARNED: "OrderedDict[tuple, float]" = OrderedDict()
 OK_TTL_S = 60.0
+OK_MAX = 1024
+_lock = threading.Lock()
+
+
+def _put(table: "OrderedDict", key, value, limit: int) -> None:
+    table[key] = value
+    table.move_to_end(key)
+    while len(table) > limit:
+        table.popitem(last=False)
 
 
 def _host_of(url: str) -> str:
@@ -253,23 +274,34 @@ def _host_of(url: str) -> str:
 
 
 def guard_sync(url: str, kind: str) -> Optional[Target]:
-    """Check a typed URL for `kind`. `enforce` raises BlockedURL; `warn` logs the host
-    and the reason (never the URL, which may carry a path or token) and returns None."""
+    """Check a typed URL for `kind` and return the vetted, pinnable Target (`Target.pinned()`), also on a cache
+    hit. `enforce` raises BlockedURL; `warn` logs the host and the reason (never the URL, which may carry a
+    path or token) and returns None; `off` returns None."""
     if mode_for(kind) == "off":
         return None
     key = (kind, (url or "").strip())
-    if _OK.get(key, 0.0) > time.monotonic():
-        return None
+    now = time.monotonic()
+    with _lock:
+        hit = _OK.get(key)
+        if hit and hit[0] > now:
+            _OK.move_to_end(key)
+            return hit[1]
+        if hit:
+            _OK.pop(key, None)
     try:
         t = vet_sync(url)
     except BlockedURL as e:
         if mode_for(kind) == "enforce":
             raise
-        if _OK.get(key + ("warned",), 0.0) <= time.monotonic():     # once an hour per URL
-            _OK[key + ("warned",)] = time.monotonic() + 3600
+        with _lock:
+            due = _WARNED.get(key, 0.0) <= now
+            if due:                                           # once an hour per URL
+                _put(_WARNED, key, now + 3600, OK_MAX)
+        if due:
             log.warning("outbound guard (warn, %s): host %s would be refused: %s", kind, _host_of(url), e)
         return None
-    _OK[key] = time.monotonic() + OK_TTL_S
+    with _lock:
+        _put(_OK, key, (now + OK_TTL_S, t), OK_MAX)
     return t
 
 

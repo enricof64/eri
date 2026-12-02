@@ -239,6 +239,15 @@ def test_good_bodies_pass(cfg, roots):
     ({"hc_Annotations": {"x": "y"}}, "Annotations"),
     ({"hc_SomeFutureOption": True}, "SomeFutureOption"),
     ({"hc_Tmpfs": {"relative": "rw"}}, "tmpfs"),
+    ({"hc_Tmpfs": {"/tmp": "rw,exec,size=64m"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,suid"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,dev"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,exec,suid,dev"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,size=64g"}}, "tmpfs size"),
+    ({"hc_Tmpfs": {"/tmp": "size=1099511627776"}}, "tmpfs size"),
+    ({"hc_Tmpfs": {"/tmp": "rw,mpol=bind:0"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,size=64m;exec"}}, "tmpfs option"),
+    ({"hc_Tmpfs": {"/tmp": "rw,size=6g", "/home/agent": "rw,size=6g"}}, "tmpfs sizes together"),
     ({"HostConfig": DELETE}, "HostConfig"),
     ({"Image": "alpine:latest"}, "image"),
     ({"Image": DELETE}, "image"),
@@ -419,3 +428,9 @@ def test_user_share_forbidden_per_profile(name, expect, use_platform):
     use_platform(name)
     assert forbidden("/mnt/user") is expect and forbidden("/mnt/user/projects") is expect
     assert not forbidden("/mnt/cache/projects") and not forbidden("/mnt/userdata")
+
+
+def test_tmpfs_options_that_real_callers_send_are_accepted(cfg, roots):
+    for opts in ("", "rw", "rw,size=8m", "rw,nosuid,nodev,size=1g", "rw,noexec,nosuid,nodev,size=512m",
+                 "rw,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700", "RW,NOSUID,SIZE=8M"):
+        check_create(good_body(roots, hc_Tmpfs={"/tmp": opts}), cfg)

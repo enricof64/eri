@@ -239,6 +239,42 @@ def _clean_abs(p: str, what: str) -> str:
     return p
 
 
+# tmpfs mount options: Docker's default for a tmpfs is rw,noexec,nosuid,nodev, and the options string is passed to
+# the kernel, so anything that LOOSENS it (`exec`, `suid`, `dev`) or that the proxy does not know is refused.
+# `size` is bounded by the memory ceiling (all the tmpfs of one container together).
+_TMPFS_FLAGS = frozenset({"rw", "ro", "noexec", "nosuid", "nodev", "noatime", "relatime"})
+_TMPFS_NUM = re.compile(r"^(uid|gid|nr_inodes)=\d{1,10}$")
+_TMPFS_MODE = re.compile(r"^mode=[0-7]{3,4}$")
+_TMPFS_SIZE = re.compile(r"^size=(\d+)([kmg]?)$", re.IGNORECASE)
+_TMPFS_UNITS = {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}
+
+
+def check_tmpfs_options(opts: str, cfg: Config) -> int:
+    """Validate one tmpfs option string; returns its `size` in bytes (0 when absent)."""
+    size = 0
+    for tok in [t.strip() for t in opts.split(",")] if opts.strip() else []:
+        m = _TMPFS_SIZE.match(tok)
+        if m:
+            size = int(m.group(1)) * _TMPFS_UNITS[m.group(2).lower()]
+            if size > cfg.max_memory:
+                raise Denied("tmpfs size over the memory limit")
+        elif tok.lower() in _TMPFS_FLAGS or _TMPFS_NUM.match(tok) or _TMPFS_MODE.match(tok):
+            continue
+        else:
+            raise Denied(f"tmpfs option not allowed: {tok[:40]}")
+    return size
+
+
+def check_tmpfs(v: Any, cfg: Config) -> None:
+    if not (isinstance(v, dict) and all(
+            isinstance(k, str) and isinstance(o, str) and _clean_abs(k, "tmpfs path") and k != "/"
+            for k, o in v.items())):
+        raise Denied("invalid Tmpfs")
+    total = sum(check_tmpfs_options(o, cfg) for o in v.values())
+    if total > cfg.max_memory:
+        raise Denied("tmpfs sizes together over the memory limit")
+
+
 def check_bind_source(src: str, cfg: Config) -> None:
     """A host directory strictly below a bind root, canonical (realpath equal:
     no symlink anywhere on the path), existing, not forbidden."""
@@ -310,9 +346,7 @@ def _check_host_config(hc: Any, cfg: Config) -> None:
     validators = {
         "Binds": lambda v: [check_bind(b, cfg) for b in (v or [])] if isinstance(v, list)
         else need(False, "Binds must be a list"),
-        "Tmpfs": lambda v: need(isinstance(v, dict) and all(
-            isinstance(k, str) and isinstance(o, str) and _clean_abs(k, "tmpfs path") and k != "/"
-            for k, o in v.items()), "invalid Tmpfs"),
+        "Tmpfs": lambda v: check_tmpfs(v, cfg),
         "NetworkMode": lambda v: need(v in cfg.networks or v == "none", f"network not allowed: {v}"),
         "CapDrop": lambda v: None,          # checked below (must contain ALL)
         "SecurityOpt": lambda v: None,      # checked below

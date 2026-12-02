@@ -33,13 +33,14 @@ pass a `ReplayGuard`. Standard library + `cryptography`. Never log the headers.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
+import heapq
 import json
 import threading
 import time
 import urllib.request
-from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, Mapping, Optional, Union
 
@@ -98,6 +99,9 @@ class Caller:
         return {k: dict(v) for k, v in (inst or {}).items() if isinstance(v, dict)}
 
 
+MAX_JWKS_BYTES = 256 * 1024
+
+
 class Jwks:
     """Public keys of the broker: a static JWKS dict, or a URL fetched lazily
     (cached `ttl_s`; an unknown `kid` forces one refetch at most every 30 s)."""
@@ -108,7 +112,10 @@ class Jwks:
         self._at = 0.0 if self._url else float("inf")
         self._ttl = ttl_s
         self._last_miss = 0.0
+        self._failed_at = 0.0
+        self._neg: Dict[str, float] = {}
         self._lock = threading.Lock()
+        self._fetch_lock = threading.Lock()
 
     @staticmethod
     def _parse(doc: Mapping[str, Any]) -> Dict[str, bytes]:
@@ -120,44 +127,96 @@ class Jwks:
 
     def _fetch(self) -> None:
         with urllib.request.urlopen(self._url, timeout=5) as r:      # noqa: S310 - operator URL
-            self._keys = self._parse(json.loads(r.read().decode()))
-        self._at = time.time()
+            raw = r.read(MAX_JWKS_BYTES + 1)                          # a key set is a few hundred bytes
+        if len(raw) > MAX_JWKS_BYTES:
+            raise OSError("JWKS answer too large")
+        keys = self._parse(json.loads(raw.decode()))
+        with self._lock:
+            self._keys = keys
+            self._at = time.time()
+
+    # The network fetch never runs under `_lock` (which only guards the in-memory tables), and at most ONE
+    # fetch is in flight (`_fetch_lock`): concurrent callers wait for it and re-read, they do not each fetch.
+    # An unknown `kid` is remembered for NEG_TTL_S, so a caller sending fresh kids cannot make this process
+    # fetch more than about once per NEG_TTL_S; a failed fetch is not retried for RETRY_S.
+    NEG_TTL_S = 30.0
+    RETRY_S = 10.0
+
+    def _lookup(self, kid: str) -> tuple:
+        """(key or None, must_fetch) from memory only."""
+        now = time.time()
+        with self._lock:
+            k = self._keys.get(kid)
+            if not self._url:
+                return k, False
+            if now - self._at > self._ttl and now - self._failed_at > self.RETRY_S:
+                return k, True                                    # the key set is stale: refresh
+            if k is None and self._neg.get(kid, 0.0) <= now and now - self._last_miss > self.NEG_TTL_S:
+                return None, True                                 # unknown kid: one refetch per window
+            return k, False
+
+    def _refresh(self) -> None:
+        with self._fetch_lock:
+            now = time.time()
+            with self._lock:
+                if now - self._at <= 1.0 and self._at != 0.0:
+                    return                                        # another caller just fetched: use it
+                self._last_miss = now
+            try:
+                self._fetch()
+            except (OSError, ValueError):
+                with self._lock:
+                    self._failed_at = time.time()
 
     def get(self, kid: str) -> Optional[bytes]:
-        with self._lock:
-            if self._url and time.time() - self._at > self._ttl:
-                try:
-                    self._fetch()
-                except OSError:
-                    pass
+        k, must_fetch = self._lookup(kid)
+        if must_fetch:
+            self._refresh()
             k = self._keys.get(kid)
-            if k is None and self._url and time.time() - self._last_miss > 30:
-                self._last_miss = time.time()
-                try:
-                    self._fetch()
-                except OSError:
-                    pass
-                k = self._keys.get(kid)
+        if k is None and self._url:
+            with self._lock:
+                self._neg[kid] = time.time() + self.NEG_TTL_S
+                while len(self._neg) > 256:
+                    self._neg.pop(next(iter(self._neg)), None)
+        return k
+
+    async def aget(self, kid: str) -> Optional[bytes]:
+        """`get` for `async def` code: answered from memory when it can be, otherwise the fetch runs in a thread."""
+        k, must_fetch = self._lookup(kid)
+        if not must_fetch:
             return k
+        return await asyncio.to_thread(self.get, kid)
 
 
 class ReplayGuard:
-    """Remembers seen `jti` until they expire (bounded)."""
+    """Remembers seen `jti` until they expire (bounded, and never forgets a token that is still valid).
 
-    def __init__(self, size: int = 10000):
-        self._seen: "OrderedDict[str, float]" = OrderedDict()
+    Entries leave only by EXPIRY, soonest `exp` first (a heap: tokens do not expire in the order they were
+    seen). If the table is full of tokens that are all still valid, the new one is REFUSED (fail closed):
+    evicting a live `jti` to make room would let that still-valid token be replayed."""
+
+    def __init__(self, size: int = 50000):
+        self._seen: dict = {}
+        self._heap: list = []                 # (exp, jti)
         self._size = size
         self._lock = threading.Lock()
+
+    def __len__(self) -> int:
+        return len(self._seen)
 
     def check(self, jti: str, exp: float) -> None:
         now = time.time()
         with self._lock:
-            while self._seen and (len(self._seen) >= self._size
-                                  or next(iter(self._seen.values())) < now):
-                self._seen.popitem(last=False)
+            while self._heap and self._heap[0][0] < now:
+                e, j = heapq.heappop(self._heap)
+                if self._seen.get(j) == e:
+                    del self._seen[j]
             if jti in self._seen:
                 raise BrokerError("broker.replay", "identity token already used")
+            if len(self._seen) >= self._size:
+                raise BrokerError("broker.replay_capacity", "too many identity tokens in flight: try again shortly")
             self._seen[jti] = exp
+            heapq.heappush(self._heap, (exp, jti))
 
 
 def _header(headers: Mapping[str, str], name: str) -> str:
@@ -235,3 +294,9 @@ def verify(headers: Mapping[str, str], *, audience: Union[str, Iterable[str]],
     if replay is not None:
         replay.check(str(claims.get("jti") or ""), exp)
     return Caller(user=user, connectors=conns, claims=claims)
+
+
+async def averify(headers: Mapping[str, str], **kw) -> Caller:
+    """`verify` for `async def` handlers: same arguments, same result, but a JWKS fetch (or any other
+    blocking step) never runs on the event loop. `await averify(request.headers, audience=..., keys=..., replay=...)`."""
+    return await asyncio.to_thread(verify, headers, **kw)

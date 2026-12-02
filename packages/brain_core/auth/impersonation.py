@@ -151,6 +151,7 @@ CREATE INDEX IF NOT EXISTS brain_impersonation_admin ON brain_impersonation(admi
 
 _TOUCH_EVERY_S = 30.0
 _touched: dict = {}
+_TOUCHED_MAX = 2048          # bounded: one entry per session id ever seen, oldest first out
 
 
 def hash_token(token: str) -> str:
@@ -192,6 +193,8 @@ def verify_session(conn, token: str, admin: str, now: float = None) -> Optional[
             return None
         if now - _touched.get(sid, 0) >= _TOUCH_EVERY_S:
             _touched[sid] = now
+            while len(_touched) > _TOUCHED_MAX:
+                _touched.pop(next(iter(_touched)), None)
             cur.execute("UPDATE brain_impersonation SET last_seen=%s WHERE id=%s", (now, sid))
             conn.commit()
     return {"session_id": sid, "target": target, "admin": adm,

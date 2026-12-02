@@ -158,6 +158,9 @@ services:
       # vale più. Ciò che segue in `environment:` VINCE su questo blocco.
       - .env
     environment:
+      # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
+      # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
       # Where the corresponding source is offered (AGPL-3.0 section 13); empty = upstream.
       ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
       # ── Database ──────────────────────────────────────────────────────────
@@ -535,6 +538,9 @@ services:
       - path: ${BRAIN_ASSIST_ENV:-./brain-assist.env}
         required: false
     environment:
+      # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
+      # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
       MEM0_API: http://mem0-api:8050
       RAG_API_URL: http://eri-rag-api:8771
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
@@ -579,6 +585,8 @@ services:
       # the e-mail is set; extra browser origins allowed for the web chat.
       ASSIST_LAN_IDENTITY: ${ASSIST_LAN_IDENTITY:-0}
       ASSIST_ALLOWED_ORIGINS: ${ASSIST_ALLOWED_ORIGINS:-}
+      # Proxies whose X-Forwarded-For brain-assist may believe for rate limiting (assist/clientip.py). Empty = none.
+      ASSIST_TRUSTED_PROXIES: ${ASSIST_TRUSTED_PROXIES:-}
       # SPEC §39.3: central cap on a tool result fed back to the model
       # (characters; per tool: `read_url=5000,mcp_*=3000`).
       TOOL_OUTPUT_MAX_CHARS: ${TOOL_OUTPUT_MAX_CHARS:-6000}
@@ -777,11 +785,6 @@ services:
       timeout: 10s
       retries: 5
       start_period: 15s
-    # Nota sulla rotta /api/codegraph/ di nginx: punta a un
-    # container che questo compose non avvia (vedi in fondo). Non impediscono
-    # l'avvio — l'upstream è in una variabile, quindi nginx lo risolve solo
-    # quando qualcuno chiama quella rotta, e chi non usa quelle schede non se ne
-    # accorge. Con `--profile code` codegraph esiste e la rotta risponde.
 
   # ───────────────────────────────────────────────────────────────────────────
   #  mem0-ingest — tira i connettori a ciclo, scrive chunk e specchio Markdown
@@ -805,6 +808,9 @@ services:
       # così aggiungere un connettore resta "un file e basta".
       - .env
     environment:
+      # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
+      # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
       LLM_BASE_URL: ${LLM_BASE_URL:?imposta LLM_BASE_URL nel .env}
       LLM_MODEL: ${LLM_MODEL:?imposta LLM_MODEL nel .env}
       LLM_API_KEY: ${LLM_API_KEY:-dummy}
@@ -1061,8 +1067,8 @@ services:
   #  Non espone HTTP: codegraph parla MCP su stdio, e ci si arriva con
   #    docker compose exec codegraph codegraph serve --mcp
   #  (per questo l'ENTRYPOINT è un `tail -f /dev/null`: il container serve a
-  #  restare acceso). La rotta /api/codegraph/ della dashboard si aspetta invece
-  #  un HTTP sulla 3112 e resta senza risposta: è un residuo, non una rottura.
+  #  restare acceso). La dashboard non ha alcuna rotta verso di lui (la vecchia
+  #  /api/codegraph/ verso la 3112 è stata tolta: nessuno ascoltava e non aveva auth).
   # ───────────────────────────────────────────────────────────────────────────
   codegraph:
     profiles: ["code"]

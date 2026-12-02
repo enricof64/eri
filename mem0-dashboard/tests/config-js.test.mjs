@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// /config.js used to be built by envsubst inside an nginx `return 200 '...'`: a quote, backslash or newline in
+// MAP_TILE_ATTRIBUTION broke nginx at start or injected script. It is now written by gen-config.sh with every
+// byte percent-encoded. These tests run the real script (busybox/dash `sh`) with hostile values and evaluate the
+// result as a browser would.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, readFileSync as rf } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import vm from 'node:vm';
+
+const script = new URL('../gen-config.sh', import.meta.url).pathname;
+const conf = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+
+function render(env) {
+  const out = join(mkdtempSync(join(tmpdir(), 'cfg-')), 'config.js');
+  const printed = execFileSync('sh', ['-c', `SB_CONFIG_FILE="${out}"; . "${script}"; printf '%s' "$MAP_TILE_ORIGIN"`], {
+    env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+  const js = rf(out, 'utf8');
+  const window = {};
+  vm.runInNewContext(js, { window, decodeURIComponent });
+  return { js, cfg: JSON.parse(JSON.stringify(window.SB_CONFIG)), origin: printed };
+}
+
+const HOSTILE = [
+  'plain value',
+  '© <a href="https://osm.example/copyright">OSM</a> contributors',
+  "it's \"quoted\" and back\\slash",
+  'line1\nline2\r\nline3\ttab',
+  '</script><script>alert(1)</script>',
+  '";alert(1);//',
+  "';}window.pwned=1;{'",
+  '${MAP_TILE_URL} $host `id` $(id)',
+  'unicode \u2028 \u2029 é 日本 😀',
+  '%41%zz%',
+  '',
+];
+
+test('every hostile value round-trips exactly and nothing executes', () => {
+  for (const v of HOSTILE) {
+    const { js, cfg } = render({ MAP_TILE_URL: v, MAP_TILE_ATTRIBUTION: v, ASSIST_REASONING_MODEL: v, VOICE_CHAT_VOICE: v, VOICE_CHAT_MODEL: v });
+    assert.deepEqual(cfg, { mapTileUrl: v, mapTileAttribution: v, assistReasoningModel: v, voiceChatVoice: v, voiceChatModel: v }, JSON.stringify(v));
+    assert.match(js, /^[\x20-\x7e]+\n$/, 'output is plain printable ASCII on one line');
+    assert.ok(!/["'\\<>;]/.test(js.replace(/\(function\(\)\{function d\(s\)\{try\{return decodeURIComponent\(s\)\}catch\(e\)\{return ""\}\}window\.SB_CONFIG=\{|\};\}\)\(\);\n$/g, '').replace(/[a-zA-Z]+:d\("[%0-9a-f]*"\),?/g, '')), 'no value byte can reach the JS');
+  }
+});
+
+test('unset variables give empty strings', () => {
+  const { cfg } = render({});
+  assert.deepEqual(cfg, { mapTileUrl: '', mapTileAttribution: '', assistReasoningModel: '', voiceChatVoice: '', voiceChatModel: '' });
+});
+
+test('MAP_TILE_ORIGIN keeps only source-expression characters (it lands in the CSP header)', () => {
+  assert.equal(render({ MAP_TILE_ORIGIN: 'https://tile.example.org https://*.tiles.example.org:8443' }).origin,
+    'https://tile.example.org https://*.tiles.example.org:8443');
+  const hostile = render({ MAP_TILE_ORIGIN: "https://a.example; script-src *; img-src 'unsafe-inline'\n\"" }).origin;
+  assert.equal(hostile, 'https://a.example');
+  assert.equal(render({ MAP_TILE_ORIGIN: 'javascript:alert(1) https://ok.example *' }).origin, 'https://ok.example');
+  assert.equal(render({ MAP_TILE_ORIGIN: '' }).origin, '');
+});
+
+test('nginx.conf no longer interpolates env text into config.js', () => {
+  const m = conf.match(/location = \/config\.js \{([\s\S]*?)\n    \}/);
+  assert.ok(m);
+  assert.ok(!/\$\{/.test(m[1]) && !/return 200/.test(m[1]), m[1]);
+  assert.match(m[1], /try_files \/config\.js =404/);
+  for (const v of ['MAP_TILE_URL', 'MAP_TILE_ATTRIBUTION', 'ASSIST_REASONING_MODEL', 'VOICE_CHAT_VOICE', 'VOICE_CHAT_MODEL'])
+    assert.ok(!conf.includes('${' + v + '}'), v);
+});

@@ -24,7 +24,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import brain
+from . import brain, clientip
 from .errors import ApiError
 
 router = APIRouter()
@@ -44,6 +44,7 @@ def reset() -> None:
 
 
 def _limited(ip: str, now: float) -> bool:
+    clientip.prune(_by_ip, now, WINDOW_S)
     for q in (_all, _by_ip.setdefault(ip, deque())):
         while q and now - q[0] > WINDOW_S:
             q.popleft()
@@ -51,9 +52,6 @@ def _limited(ip: str, now: float) -> bool:
         return True
     _all.append(now)
     _by_ip[ip].append(now)
-    if len(_by_ip) > 1000:   # forget idle addresses
-        for k in [k for k, q in _by_ip.items() if not q]:
-            _by_ip.pop(k, None)
     return False
 
 
@@ -66,7 +64,7 @@ _INVALID = ("pairing.invalid", "pairing code unknown, already used or expired: c
 
 @router.post("/v1/app/pair")
 async def app_pair(body: PairIn, request: Request):
-    ip = request.client.host if request.client else "?"
+    ip = clientip.client_ip(request)
     if _limited(ip, time.monotonic()):
         raise ApiError(429, "pairing.rate_limited", "too many attempts: wait a minute")
     code = (body.code or "").strip()

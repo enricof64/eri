@@ -511,19 +511,29 @@ def _lesson_key(project: str, text: str) -> str:
 
 def store_lessons(user: str, project: str, client: str, session_id: str, lessons: list,
                   limit: int = MAX_LESSONS) -> int:
-    n = 0
-    for text in [t.strip() for t in lessons if isinstance(t, str) and t.strip()][:limit]:
-        key = _lesson_key(project, text)
-        conn = get_pg_conn()
-        try:
-            with conn.cursor() as cur:
+    """Store the new lessons. ONE connection serves every duplicate check (it used to open and close a
+    connection per lesson, up to 50 per call); the model call in `memory.add` happens with it released."""
+    texts = [t.strip() for t in lessons if isinstance(t, str) and t.strip()][:limit]
+    if not texts:
+        return 0
+    keys = [_lesson_key(project, t) for t in texts]
+    known: set = set()
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            for key in dict.fromkeys(keys):
                 cur.execute("""SELECT 1 FROM mem0_memories WHERE payload->>'type' = 'coding_lesson'
                                AND payload->>'user_id' = %s AND payload->>'lesson_key' = %s LIMIT 1""",
                             (user, key))
                 if cur.fetchone():
-                    continue
-        finally:
-            conn.close()
+                    known.add(key)
+    finally:
+        conn.close()
+    n = 0
+    for text, key in zip(texts, keys):
+        if key in known:
+            continue
+        known.add(key)                    # the same lesson twice in one call is stored once
         memory.add([{"role": "user", "content": f"[Coding lesson — {project}] {text}"}], user_id=user,
                    metadata={"type": "coding_lesson", "project": project, "source_ui": client,
                              "session_id": session_id, "lesson_key": key, "tags": ["coding", "lesson"], "trust": "untrusted"},
@@ -555,12 +565,30 @@ def finish_session(user: str, session_id: str, project: str, client: str, data: 
     return {"session": res, "lessons": lessons}
 
 
+CLAIM_STALE_MINUTES = 10     # a `summarizing` claim older than this is a crashed worker: the session may be ended again
+
+
+def _release_claim(user: str, session_id: str) -> None:
+    """The summariser failed: let a retry of /end claim the session again (it would otherwise wait for the stale timeout)."""
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("""UPDATE capture_sessions SET status='ended'
+                               WHERE user_id=%s AND session_id=%s AND status='summarizing'""", (user, session_id))
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - best effort, the stale timeout is the backstop
+        print(traceback.format_exc())
+
+
 def _summarise_in_background(user: str, session_id: str, project: str, client: str) -> None:
     try:
         events = _load_events(user, session_id)
         finish_session(user, session_id, project, client, summarise(events, project))
     except Exception:
         print(traceback.format_exc())
+        _release_claim(user, session_id)
 
 
 @router.post("/v1/capture/end", status_code=202)
@@ -581,9 +609,18 @@ def end_session(req: EndRequest, background: BackgroundTasks, request: Request):
     conn = get_pg_conn()
     try:
         with conn, conn.cursor() as cur:
-            cur.execute("SELECT status, event_count FROM capture_sessions WHERE user_id=%s AND session_id=%s",
-                        (user, req.session_id))
+            # The row is LOCKED (FOR UPDATE) from the check to the claim below, in this one transaction: two
+            # concurrent /end calls are serialised, the second sees `summarizing` and is refused, so only one
+            # of them starts the summariser (it used to be SELECT, then UPDATE, then a background task: both passed).
+            cur.execute("""SELECT status, event_count,
+                                  (ended_at IS NOT NULL AND ended_at > now() - (%s || ' minutes')::interval)
+                           FROM capture_sessions WHERE user_id=%s AND session_id=%s FOR UPDATE""",
+                        (str(CLAIM_STALE_MINUTES), user, req.session_id))
             row = cur.fetchone()
+            in_progress = bool(row and row[0] == "summarizing" and (row[2] if len(row) > 2 else False))
+            if in_progress:
+                raise HTTPException(409, "this session is being summarised",
+                                    headers={"X-Error-Code": "capture.in_progress"})
             if not service:
                 if not row or not int(row[1] or 0):
                     raise HTTPException(409, "nothing was captured for this session",
@@ -594,10 +631,10 @@ def end_session(req: EndRequest, background: BackgroundTasks, request: Request):
             elif not row:
                 _new_session_cap(cur, user, req.session_id)
             cur.execute("""INSERT INTO capture_sessions (user_id, session_id, project, client, ended_at, status)
-                           VALUES (%s,%s,%s,%s, now(), 'ended')
+                           VALUES (%s,%s,%s,%s, now(), 'summarizing')
                            ON CONFLICT (user_id, session_id) DO UPDATE
                            SET ended_at = now(), status = CASE WHEN capture_sessions.status='summarized'
-                                                               THEN 'summarized' ELSE 'ended' END""",
+                                                               THEN 'summarized' ELSE 'summarizing' END""",
                         (user, req.session_id, project, client))
     except HTTPException:
         raise
@@ -610,15 +647,24 @@ def end_session(req: EndRequest, background: BackgroundTasks, request: Request):
         conn.close()
     if own_summary:
         # a client with its own summary (QuERI, ERI Code): stored as is, no model
-        out = finish_session(user, req.session_id, project, client, {
-            "summary": redact(sanitize_text(req.summary))[:4000],
-            "decisions": [redact(sanitize_text(d, False))[:400] for d in (req.decisions or [])][:5],
-            "next_steps": [redact(sanitize_text(d, False))[:400] for d in (req.next_steps or [])][:5],
-            "files_changed": [f[:300] for f in (req.files_changed or [])][:30],
-            "lessons": [redact(sanitize_text(x, False))[:400] for x in (req.lessons or [])][:50]}, lesson_limit=50)
+        try:
+            out = _finish_own(user, req.session_id, project, client, req)
+        except Exception:
+            _release_claim(user, req.session_id)
+            raise
         return {"status": "stored", **out}
     background.add_task(_summarise_in_background, user, req.session_id, project, client)
     return {"status": "summarizing"}
+
+
+def _finish_own(user, session_id, project, client, req):
+    """A client with its own summary (QuERI, ERI Code): stored as is, no model."""
+    return finish_session(user, session_id, project, client, {
+        "summary": redact(sanitize_text(req.summary))[:4000],
+        "decisions": [redact(sanitize_text(d, False))[:400] for d in (req.decisions or [])][:5],
+        "next_steps": [redact(sanitize_text(d, False))[:400] for d in (req.next_steps or [])][:5],
+        "files_changed": [f[:300] for f in (req.files_changed or [])][:30],
+        "lessons": [redact(sanitize_text(x, False))[:400] for x in (req.lessons or [])][:50]}, lesson_limit=50)
 
 
 # ── context and lessons ──────────────────────────────────────────────────────
