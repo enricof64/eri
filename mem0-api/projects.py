@@ -148,6 +148,7 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
             out["links"] = links
             # What the UI and the tools derive from the attachments (§2.4).
             out["has_repo"] = any(lk["kind"] in ("repo", "code_path") for lk in links)
+            out["capabilities"] = sp.project_capabilities(links)
         return out
 
     def legacy_fields(s: Mapping[str, Any], p: Mapping[str, Any], links: List[Dict[str, Any]],

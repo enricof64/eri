@@ -365,6 +365,26 @@ async def space_audit(space_id: str, user_id: str, action: str, target: str,
                       json={"action": action, "target": target, "detail": detail or {}}, timeout=8)
 
 
+def _pm(space_id: str, project_id: str) -> str:
+    return _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/{quote(project_id, safe='')}/members")
+
+
+async def project_members(space_id: str, project_id: str, user_id: str) -> dict:
+    """Who is in one project of a space, and whether `user_id` may manage it (mem0-api, as the person)."""
+    return await _req("GET", _pm(space_id, project_id), params={"as_user": user_id}, timeout=15)
+
+
+async def set_project_member(space_id: str, project_id: str, user_id: str, who: str, role: str) -> dict:
+    """Share ONE project with `who` (joins the space as a project-scoped member if needed)."""
+    return await _req("PUT", f"{_pm(space_id, project_id)}/{quote(who, safe='')}",
+                      params={"as_user": user_id}, json={"role": role, "join": True}, timeout=15)
+
+
+async def remove_project_member(space_id: str, project_id: str, user_id: str, who: str) -> dict:
+    return await _req("DELETE", f"{_pm(space_id, project_id)}/{quote(who, safe='')}",
+                      params={"as_user": user_id}, timeout=15)
+
+
 async def person_spaces(user_id: str) -> List[dict]:
     """The spaces of `user_id` (personal + work spaces they're a member of)."""
     d = await _req("GET", _m("/v1/internal/spaces"), params={"as_user": user_id}, timeout=15)

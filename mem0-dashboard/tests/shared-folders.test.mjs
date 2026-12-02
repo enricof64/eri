@@ -12,6 +12,11 @@ test('only the owner of a plain own folder can share it, and only with the flag'
   assert.equal(canShare({ ...p, sharing: { role: 'writer' } }, true), false);
   assert.equal(canShare({ ...p, sharing: { role: 'owner', members: ['bob'] } }, true), true);
   assert.equal(canShare({ ...p, managed: true }, true), false);
+  // a work project is shared through its project members, even though it is managed and linked
+  const work = { id: 'w1', space_id: 'ws_1', brain_project_id: 'pr_1', managed: true, knowledge_folders: [{ path: '/x' }] };
+  assert.equal(canShare(work, true), true);
+  assert.equal(canShare(work, false), false);
+  assert.equal(canShare({ ...work, system: true }, true), false);
   assert.equal(canShare({ ...p, space_id: 'ws_1' }, true), false);
   assert.equal(canShare({ ...p, knowledge_folders: [{ path: '/x' }] }, true), false);
   assert.equal(canShare({ ...p, default_agent_id: 'a' }, true), false);

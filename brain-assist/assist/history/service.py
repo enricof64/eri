@@ -1340,6 +1340,10 @@ def public_project(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str,
             # SPEC §98: the chat folder of an ERI Work project; its name,
             # colour, archive and folders are changed there, not here
             out["managed"] = True
+            from .. import work_folders
+            caps = work_folders.CAPS.get(r["brain_project_id"])
+            if caps:
+                out["capabilities"] = caps
     if shared_folders.enabled() and kind == "user" and not r.get("space_id"):
         # SPEC §805: only when the folder is shared (absent otherwise, shape unchanged)
         mine = r["owner"] == (acc.user_id if acc else None)

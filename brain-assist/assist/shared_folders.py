@@ -459,9 +459,102 @@ def _person(p: Principal) -> str:
     return p.user_id
 
 
+# ── work projects: ONE source of truth, mem0-api's project members ──────────
+# A project of a work space (a folder with `space_id` + `brain_project_id`) is
+# shared through `brain_project_members` (the ERI Work «Membri» model): the
+# person joins the space as a PROJECT-SCOPED member (`project_scope=selected`)
+# of this project only, so they see its folder and chats and nothing else of the
+# space (`history.service.folder_visible`/`sees`). Roles: viewer = `guest_readonly`,
+# writer = `member`. There is no second table and no invitation step: ERI Work
+# adds people directly; the person is notified.
+
+WORK_ROLE = {"viewer": "guest_readonly", "writer": "member"}
+FROM_WORK_ROLE = {"guest_readonly": "viewer", "guest": "viewer", "member": "writer", "admin": "writer"}
+
+
+def work_folder(pid: str) -> Optional[Dict[str, Any]]:
+    """The chat folder of a work project, by folder id OR by Brain project id (`pr_…`: ERI Work knows
+    projects, not chat folders). None when `pid` is neither."""
+    pr = _st().get_project(pid)
+    if pr is None and pid.startswith("pr_"):
+        rows = _st().execute("SELECT id FROM projects WHERE brain_project_id=? AND space_id IS NOT NULL "
+                             "ORDER BY created_at LIMIT 1", (pid,))
+        pr = _st().get_project(rows[0]["id"]) if rows else None
+    return pr if is_work_folder(pr) else None
+
+
+def is_work_folder(pr: Optional[Dict[str, Any]]) -> bool:
+    return bool(pr and pr.get("space_id") and pr.get("brain_project_id"))
+
+
+def _upstream(e: ApiError) -> ApiError:
+    """The folder is not the person's to see (or the person cannot be shared with)."""
+    if e.status_code == 404:
+        return ApiError(404, "history.project_not_found", "project not found")
+    return e
+
+
+async def _work_view(pr: Dict[str, Any], me: str, reg: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        d = await brain.project_members(pr["space_id"], pr["brain_project_id"], me)
+    except ApiError as e:
+        raise _upstream(e)
+    manage = bool(d.get("can_manage"))
+    rows = d.get("members") or []
+    mine = next((r for r in rows if r["user_id"] == me), None)
+    whole = [r for r in rows if r.get("via") == "space"]
+    owner_row = next((r for r in whole if r["user_id"] == me), None) or (whole[0] if whole else None)
+    owner_id = (owner_row or {"user_id": me})["user_id"]
+    proj = [r for r in rows if r.get("via") == "project"]
+    if manage:
+        role = "owner"
+    elif mine and mine.get("via") == "space":
+        role = "writer"                       # a whole-space member who is not a manager
+    else:
+        role = FROM_WORK_ROLE.get((mine or {}).get("project_role") or "", "viewer")
+    return {"owner": {"user_id": owner_id, "name": display(owner_id, reg)},
+            "role": role,
+            "members": [{"user_id": r["user_id"], "name": display(r["user_id"], reg),
+                         "role": FROM_WORK_ROLE.get(r.get("project_role") or "", "viewer"),
+                         "status": "active", "invited_by": "", "invited_at": 0.0, "answered_at": None}
+                        for r in proj],
+            "limits": {"max_members": max(max_members(), len(proj) + 2)}}
+
+
+def _forget_reach() -> None:
+    """Membership changed: drop the 60 s cache of `spaces.apply` so a revoke is immediate."""
+    from . import spaces
+    spaces.reset_cache()
+
+
+async def work_invite(pr: Dict[str, Any], me: str, user_id: str, role: str, *, notify: bool = True) -> Dict[str, Any]:
+    reg = await brain.registry()
+    user_id = (user_id or "").strip().lower()
+    if role not in ROLES:
+        raise ApiError(422, "shared.invalid_role", "role must be viewer or writer")
+    if user_id == me or not human(user_id, reg):
+        raise ApiError(422, "shared.invalid_user", "choose another active user of this server")
+    try:
+        await brain.set_project_member(pr["space_id"], pr["brain_project_id"], me, user_id, WORK_ROLE[role])
+    except ApiError as e:
+        if e.status_code == 422:
+            raise ApiError(409, "shared.already", "this person already has access to the whole space")
+        raise _upstream(e)
+    _forget_reach()
+    if notify:
+        await _notify(user_id, "shared_folder:invite", pr["id"], pr["name"],
+                      f"{display(me, reg)} shared the project with you",
+                      key=f"wp-inv:{pr['id']}:{user_id}:{int(time.time())}")
+    return {"user_id": user_id, "name": display(user_id, reg), "role": role, "status": "active",
+            "invited_by": me, "invited_at": time.time(), "answered_at": None}
+
+
 @router.post("/projects/{pid}/shares", status_code=201)
 async def post_share(pid: str, req: InviteIn, p: Principal = Depends(require_principal)):
     require_enabled()
+    pr = work_folder(pid)
+    if pr is not None:
+        return await work_invite(pr, _person(p), req.user_id, req.role)
     return await invite(pid, _person(p), req.user_id, req.role)
 
 
@@ -470,6 +563,9 @@ async def get_shares(pid: str, p: Principal = Depends(require_principal)):
     require_enabled()
     me = _person(p)
     reg = await brain.registry()
+    pr = work_folder(pid)
+    if pr is not None:
+        return await _work_view(pr, me, reg)
     pr = _folder(pid)
     owner = pr["owner"] == me
     if not owner and me not in {r["user_id"] for r in members(pid, ("active",))}:
@@ -483,11 +579,23 @@ async def get_shares(pid: str, p: Principal = Depends(require_principal)):
 
 @router.patch("/projects/{pid}/shares/{uid}")
 async def patch_share(pid: str, uid: str, req: RoleIn, p: Principal = Depends(require_principal)):
+    pr = work_folder(pid)
+    if pr is not None:
+        return await work_invite(pr, _person(p), uid, req.role, notify=False)
     return await set_role(pid, _person(p), uid.strip().lower(), req.role)
 
 
 @router.delete("/projects/{pid}/shares/{uid}")
 async def delete_share(pid: str, uid: str, p: Principal = Depends(require_principal)):
+    pr = work_folder(pid)
+    if pr is not None:
+        me, uid = _person(p), uid.strip().lower()
+        try:
+            await brain.remove_project_member(pr["space_id"], pr["brain_project_id"], me, uid)
+        except ApiError as e:
+            raise _upstream(e)
+        _forget_reach()
+        return {"user_id": uid, "role": "viewer", "status": "removed", "copied_chats": 0}
     return await close(pid, _person(p), uid)
 
 

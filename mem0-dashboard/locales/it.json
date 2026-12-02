@@ -6300,6 +6300,7 @@
       "members_none": "Nessuno",
       "members_hint": "I membri di tutto lo spazio leggono ogni progetto; gli altri solo quelli a cui sono invitati.",
       "members_manage": "Gestisci i membri",
+      "members_add": "Aggiungi membro…",
       "kicker_one": "{count} progetto",
       "kicker_other": "{count} progetti",
       "open_tickets_one": "{count} ticket aperto",

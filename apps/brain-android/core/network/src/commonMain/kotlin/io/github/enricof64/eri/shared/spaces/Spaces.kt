@@ -103,6 +103,8 @@ data class SpaceProject(
     val status: String = "active",
     @SerialName("has_repo") val hasRepo: Boolean = false,
     val links: List<JsonElement> = emptyList(),
+    /** Derived by the server from [links] (see [io.github.enricof64.eri.shared.history.ProjectCapabilities]); null = old server. */
+    val capabilities: io.github.enricof64.eri.shared.history.ProjectCapabilities? = null,
 )
 
 @Serializable

@@ -2,6 +2,8 @@
 package io.github.enricof64.eri.chat.projects
 
 import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.ProjectCapabilities
+import io.github.enricof64.eri.shared.history.allows
 import io.github.enricof64.eri.shared.spaces.Space
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -194,5 +196,18 @@ class WorkProjectModelTest {
         val adminSpaces = listOf(Space(id = "s1", kind = "work", name = "Work", role = "admin"))
         val targets = WorkProjectModel.mergeTargets(folders, adminSpaces)
         assertEquals(emptyList(), targets)
+    }
+
+    @Test
+    fun theWorkEntryFollowsTheLinks() {
+        val base = HistoryProject(id = "p", name = "Micro", spaceId = "s1", brainProjectId = "bp1", managed = true)
+        val none = ProjectCapabilities()
+        // no linked code base or tracker: a base project, no Work entry
+        assertEquals(false, WorkProjectModel.hasWork(base.copy(capabilities = none)))
+        // a code base or a tracker adds it; an old server (null) keeps showing it
+        assertEquals(true, WorkProjectModel.hasWork(base.copy(capabilities = ProjectCapabilities(code = true, tickets = true))))
+        assertEquals(true, WorkProjectModel.hasWork(base.copy(capabilities = ProjectCapabilities(tickets = true, board = true))))
+        assertEquals(true, WorkProjectModel.hasWork(base))
+        assertEquals(true, none.allows { true } && !none.allows { it.code } && (null as ProjectCapabilities?).allows { it.code })
     }
 }

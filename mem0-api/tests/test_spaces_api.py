@@ -541,3 +541,55 @@ def test_internal_context_code(client, monkeypatch, role, scope, limits, want):
     monkeypatch.setenv("SPACES_ENABLED", "1")
     d = client.get(f"/v1/internal/spaces/{ws}/context?as_user=bob", headers=CALLERS["service-all"]).json()
     assert (d["code"], d["code_project_ids"]) == want
+
+
+# ── share ONE project with a person outside the space (project_scope=selected) ──
+
+def test_share_one_project_join_and_isolation(world):
+    reg, store = world
+    c = _client(world)
+    ws = c.post("/v1/spaces", headers=hx.H("alice"), json={"name": "Lavoro"}).json()
+    sid = ws["id"]
+    for pid, slug in (("pr_01JAAAAAAAAAAAAAAAAAAAAAAA", "micro"), ("pr_01JBBBBBBBBBBBBBBBBBBBBBBB", "eri")):
+        store.add_project(sid, pid, slug)
+    micro, eri = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA", "pr_01JBBBBBBBBBBBBBBBBBBBBBBB"
+    # without `join` a stranger is refused (the old contract)
+    r = c.put(f"/v1/spaces/{sid}/projects/{micro}/members/carol", headers=hx.H("alice"), json={"role": "member"})
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "space.not_member"
+    # with `join`: carol enters through THIS project only
+    r = c.put(f"/v1/spaces/{sid}/projects/{micro}/members/carol", headers=hx.H("alice"),
+              json={"role": "guest_readonly", "join": True})
+    assert r.status_code == 200 and r.json()["joined"] is True, r.text
+    m = store.member(sid, "carol")
+    assert m["role"] == "member" and m["project_scope"] == "selected" and m["projects"] == {micro: "guest_readonly"}
+    assert c.get(f"/v1/spaces/{sid}/projects/{micro}/members", headers=hx.H("carol")).status_code == 200
+    other = c.get(f"/v1/spaces/{sid}/projects/{eri}/members", headers=hx.H("carol"))
+    assert other.status_code == 404                       # nothing else of the space
+    assert c.get(f"/v1/spaces/{sid}/projects/{micro}/members", headers=hx.H("alice")).json()["can_manage"] is True
+    assert c.get(f"/v1/spaces/{sid}/projects/{micro}/members", headers=hx.H("carol")).json()["can_manage"] is False
+    # carol cannot share onwards
+    assert c.put(f"/v1/spaces/{sid}/projects/{micro}/members/bob", headers=hx.H("carol"),
+                 json={"role": "member", "join": True}).status_code == 403
+    # `join` never widens a whole-space member
+    r = c.put(f"/v1/spaces/{sid}/projects/{micro}/members/alice", headers=hx.H("alice"),
+              json={"role": "member", "join": True})
+    assert r.status_code == 422
+    # changing the role keeps the single project
+    assert c.put(f"/v1/spaces/{sid}/projects/{micro}/members/carol", headers=hx.H("alice"),
+                 json={"role": "member", "join": True}).json()["joined"] is False
+    # removing the last project drops her from the space (prune); without prune she stays, empty
+    r = c.delete(f"/v1/spaces/{sid}/projects/{micro}/members/carol?prune=true", headers=hx.H("alice"))
+    assert r.status_code == 200 and r.json()["left_space"] is True
+    assert store.member(sid, "carol") is None
+    assert c.get(f"/v1/spaces/{sid}", headers=hx.H("carol")).status_code == 404
+
+
+def test_project_capabilities_follow_the_links():
+    caps = sp.project_capabilities
+    base = {"code": False, "architecture": False, "maps": False, "tickets": False, "board": False}
+    assert caps([]) == base and caps(None) == base
+    assert caps([{"kind": "note_folder", "ref": "x"}, {"kind": "nextcloud_folder", "ref": "/a"}]) == base
+    code = caps([{"kind": "repo", "ref": "https://github.com/a/b"}])
+    assert code == {"code": True, "architecture": True, "maps": True, "tickets": True, "board": True}
+    assert caps([{"kind": "tracker", "ref": "x"}]) == {**base, "tickets": True, "board": True}
+    assert caps([{"kind": "code_path", "ref": "/p"}])["code"] and caps([{"kind": "graph_repo", "ref": "r"}])["maps"]

@@ -5361,6 +5361,7 @@
   "tab.progetti.members_none": "Nessuno",
   "tab.progetti.members_hint": "I membri di tutto lo spazio leggono ogni progetto; gli altri solo quelli a cui sono invitati.",
   "tab.progetti.members_manage": "Gestisci i membri",
+  "tab.progetti.members_add": "Aggiungi membro…",
   "tab.progetti.kicker_one": "{count} progetto",
   "tab.progetti.kicker_other": "{count} progetti",
   "tab.progetti.open_tickets_one": "{count} ticket aperto",

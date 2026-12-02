@@ -325,6 +325,7 @@
     <string name="work_ptab_code">Codice</string>
     <string name="work_ptab_docs">Documenti</string>
     <string name="work_ptab_files">File</string>
+    <string name="work_member_add">Aggiungi membro…</string>
     <string name="work_ptab_members">Membri</string>
     <string name="work_ptab_notes">Note</string>
     <string name="work_ptab_overview">Panoramica</string>

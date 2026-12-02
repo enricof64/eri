@@ -93,7 +93,30 @@ data class HistoryProject(
     val managed: Boolean = false,
     /** The caller's own pin (per user); absent on servers that predate it. */
     val pinned: Boolean = false,
+    /** What the project's links add to the base (null = the server did not say: show everything). */
+    val capabilities: ProjectCapabilities? = null,
 )
+
+/**
+ * What a project can do beyond the BASE (chats, instructions, memory, files and wiki pages, sharing and members:
+ * always present). The server derives these ONLY from the project's links (`project_capabilities`, one definition for
+ * every client): a linked code base adds code, architecture and maps; a code base or a tracker adds tickets and the board.
+ * Clients read the flags and never re-derive them. Null in a model = unknown (old server): offer everything.
+ */
+@Serializable
+data class ProjectCapabilities(
+    val code: Boolean = false,
+    val architecture: Boolean = false,
+    val maps: Boolean = false,
+    val tickets: Boolean = false,
+    val board: Boolean = false,
+) {
+    /** The ERI Work entry of a chat project page: only when there is something Work adds (a code base or a tracker). */
+    val anyWork: Boolean get() = code || tickets
+}
+
+/** True when a capability is on, or unknown (null = an old server: nothing is hidden). */
+fun ProjectCapabilities?.allows(pick: (ProjectCapabilities) -> Boolean): Boolean = this == null || pick(this)
 
 /** The space (null = Personal) and project a moved chat came from. */
 @Serializable

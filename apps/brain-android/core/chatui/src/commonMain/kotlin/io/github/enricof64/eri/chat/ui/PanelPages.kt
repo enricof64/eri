@@ -66,6 +66,7 @@ import io.github.enricof64.eri.shared.history.ArtifactSummary
 import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.allows
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
@@ -231,7 +232,8 @@ private fun ProjectDetail(p: HistoryProject, state: HistoryState, agents: List<C
         onOpenArtifact = actions.onOpenArtifact,
         menuExtras = actions.menuExtras,
         onPin = actions.onPin?.let { f -> { on: Boolean -> f(p, on) } },
-        onOpenInWork = if (WorkProjectModel.workRef(p) != null) actions.onOpenInWork?.let { f -> { f(p) } } else null,
+        // the Work entry only when the project's links add something to it (a code base or a tracker); unknown = shown
+        onOpenInWork = if (WorkProjectModel.workRef(p) != null && p.capabilities.allows { it.anyWork }) actions.onOpenInWork?.let { f -> { f(p) } } else null,
         sharing = actions.sharing, myUserId = actions.myUserId,
     )
     ProjectPageLayout(

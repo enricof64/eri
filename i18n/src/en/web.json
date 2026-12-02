@@ -5270,6 +5270,7 @@
   "tab.progetti.members_none": "Nobody",
   "tab.progetti.members_hint": "Whole-space members read every project; the others only the projects they are invited to.",
   "tab.progetti.members_manage": "Manage members",
+  "tab.progetti.members_add": "Add member…",
   "tab.progetti.kicker_one": "{count} project",
   "tab.progetti.kicker_other": "{count} projects",
   "tab.progetti.open_tickets_one": "{count} open ticket",

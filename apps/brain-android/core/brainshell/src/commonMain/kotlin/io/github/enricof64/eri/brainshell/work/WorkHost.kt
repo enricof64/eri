@@ -60,6 +60,13 @@ interface WorkHost {
 
     /** The «Mappe» tab of a project (the pane of ERI Chat, its map in the locked web view); null = no tab. */
     val maps: (@Composable (spaceId: String, projectId: String) -> Unit)? get() = null
+
+    /**
+     * Sharing of ONE project with a person (the «Membri» tab's «Add member…»): the same host as the chat's shared folders
+     * ([io.github.enricof64.eri.chat.ui.ProjectSharing], routes `/v1/history/projects/{id}/shares`, which take the Brain project
+     * id and write the project's members). null = the platform offers no sharing.
+     */
+    val projectSharing: io.github.enricof64.eri.chat.ui.ProjectSharing? get() = null
 }
 
 /** The platform gives nothing (the default of [LocalWorkHost]). */

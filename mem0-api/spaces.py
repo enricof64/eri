@@ -726,6 +726,10 @@ class MemberPatch(BaseModel):
 
 class ProjectMemberBody(BaseModel):
     role: str = "member"
+    #: Share the project with a person who is not in the space yet: they join as a
+    #: project-scoped member (project_scope=selected) of THIS project only and see
+    #: nothing else of the space. Never widens an existing membership.
+    join: bool = False
 
 
 class SpacesSettingsPatch(BaseModel):
@@ -1135,11 +1139,13 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
         audit(s["id"], act, "member.leave" if uid == act.user_id else "member.remove", uid)
         return {"status": "removed", "user_id": uid}
     ns.member_view = member_view
+    ns.target_person = target_person
 
 
 def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
     """Routes of make_router(): per-project roles of the members. Names come from `ns` (see make_router)."""
     any_actor, audit, ensure, get_store, load, member_view, refresh = ns.any_actor, ns.audit, ns.ensure, ns.get_store, ns.load, ns.member_view, ns.refresh
+    target_person = ns.target_person
 
     # -- project membership ----------------------------------------------------------
     def load_project(s: Mapping[str, Any], ms: sp.Membership, pid: str) -> str:
@@ -1161,7 +1167,8 @@ def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
             elif m["user_id"] in roles:
                 rows.append({**member_view(m, False), "project_role": roles[m["user_id"]],
                              "via": "project"})
-        return {"project_id": pid, "members": rows}
+        return {"project_id": pid, "members": rows,
+                "can_manage": sp.can(ms, sp.C_MEMBERS_WRITE)}
 
     @router.put("/v1/spaces/{space_id}/projects/{project_id}/members/{user_id}")
     def set_project_member(space_id: str, project_id: str, user_id: str, req: ProjectMemberBody,
@@ -1175,28 +1182,74 @@ def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
                        f"project role must be one of {', '.join(_PROJECT_MEMBER_ROLES)}")
         uid = _n(user_id)
         cur = get_store().member(s["id"], uid)
-        if not cur:
+        joined = False
+        if not cur and req.join:
+            # share one project with a person outside the space: selected scope, this project only
+            uid = target_person(uid)
+            get_store().upsert_member(s["id"], uid, sp.ROLE_MEMBER, sp.PROJECT_SCOPE_SELECTED,
+                                      act.user_id, {pid: role})
+            joined = True
+        elif not cur:
             raise _err(422, "space.not_member", "add the person to the space first")
-        if (cur.get("project_scope") or "all") != sp.PROJECT_SCOPE_SELECTED:
+        elif (cur.get("project_scope") or "all") != sp.PROJECT_SCOPE_SELECTED:
             raise _err(422, "space.member_has_all_projects",
                        "this member already has every project (project_scope=all)")
-        get_store().set_project_member(pid, uid, role)
+        else:
+            get_store().set_project_member(pid, uid, role)
         refresh()
-        audit(s["id"], act, "project_member.set", uid, project=pid, role=role)
-        return {"status": "set", "project_id": pid, "user_id": uid, "role": role}
+        audit(s["id"], act, "project_member.set", uid, project=pid, role=role,
+              **({"joined": True} if joined else {}))
+        return {"status": "set", "project_id": pid, "user_id": uid, "role": role, "joined": joined}
 
     @router.delete("/v1/spaces/{space_id}/projects/{project_id}/members/{user_id}")
     def remove_project_member(space_id: str, project_id: str, user_id: str,
-                              act=Depends(any_actor)):
+                              prune: bool = False, act=Depends(any_actor)):
         s, ms = load(space_id, act)
         pid = load_project(s, ms, project_id)
-        ensure(ms, sp.C_MEMBERS_WRITE)
         uid = _n(user_id)
+        if uid != act.user_id:          # leaving a project is always allowed
+            ensure(ms, sp.C_MEMBERS_WRITE)
         if not get_store().remove_project_member(pid, uid):
             raise _err(404, "space.member_not_found", "not a member of this project")
+        pruned = False
+        if prune:
+            # a person who joined only through shared projects leaves the space with the last one
+            cur = get_store().member(s["id"], uid)
+            if (cur and cur["role"] == sp.ROLE_MEMBER
+                    and (cur.get("project_scope") or "all") == sp.PROJECT_SCOPE_SELECTED
+                    and not (cur.get("projects") or {})):
+                get_store().remove_member(s["id"], uid)
+                pruned = True
         refresh()
-        audit(s["id"], act, "project_member.remove", uid, project=pid)
-        return {"status": "removed", "project_id": pid, "user_id": uid}
+        audit(s["id"], act, "project_member.remove", uid, project=pid,
+              **({"left_space": True} if pruned else {}))
+        return {"status": "removed", "project_id": pid, "user_id": uid, "left_space": pruned}
+
+    # ── for brain-assist: the same routes AS a person (the service vouches for `as_user`) ──
+    if ns.require_service is not None:
+        def as_person(as_user: str) -> Actor:
+            uid = _n(as_user)
+            d = ns.users().get(uid) or {}
+            if not d.get("active") or _n(d.get("kind") or "human") != own.KIND_HUMAN:
+                raise _err(422, "space.bad_person", "as_user must be an active person")
+            return Actor(user_id=uid, is_admin=False, via="service-as-user", scopes=[uid])
+
+        @router.get("/v1/internal/spaces/{space_id}/projects/{project_id}/members")
+        def internal_list_project_members(space_id: str, project_id: str, as_user: str = Query(...),
+                                          _svc=Depends(ns.require_service)):
+            return list_project_members(space_id, project_id, act=as_person(as_user))
+
+        @router.put("/v1/internal/spaces/{space_id}/projects/{project_id}/members/{user_id}")
+        def internal_set_project_member(space_id: str, project_id: str, user_id: str,
+                                        req: ProjectMemberBody, as_user: str = Query(...),
+                                        _svc=Depends(ns.require_service)):
+            return set_project_member(space_id, project_id, user_id, req, act=as_person(as_user))
+
+        @router.delete("/v1/internal/spaces/{space_id}/projects/{project_id}/members/{user_id}")
+        def internal_remove_project_member(space_id: str, project_id: str, user_id: str,
+                                           as_user: str = Query(...), _svc=Depends(ns.require_service)):
+            return remove_project_member(space_id, project_id, user_id, prune=True,
+                                         act=as_person(as_user))
 
 
 def _register_audit(router: APIRouter, ns: SimpleNamespace) -> None:

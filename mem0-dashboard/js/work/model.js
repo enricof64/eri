@@ -857,3 +857,9 @@ export function diagramBody(question, type, choice) {
   if (ch.language && MAPS_LANGUAGES.includes(ch.language)) body.language = ch.language;
   return body;
 }
+
+// The project page's tabs follow the project's links. The server derives `capabilities` ONCE
+// (brain_core.scopes.spaces.project_capabilities) and sends it on every project; clients only read it.
+// Base tabs (overview, files, notes, documents, chat, members, wiki) are always offered; unknown = all.
+const CODE_TABS = { ticket: 'tickets', codice: 'code', mappe: 'maps', architettura: 'architecture' };
+export const tabOffered = (key, caps) => !caps || !CODE_TABS[key] || !!caps[CODE_TABS[key]];

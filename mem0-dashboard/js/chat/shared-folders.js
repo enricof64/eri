@@ -12,8 +12,16 @@ export const ROLES = ['writer', 'viewer'];
 export const isShared = project => !!(project && project.sharing && project.sharing.role);
 export const isOwner = project => !project || !project.sharing || project.sharing.role === 'owner';
 
-/** «Share…» is for the owner of an own, plain folder (the server refuses work and system folders). */
+/** The chat folder of a work project (ERI Work project behind it): shared through the project's members. */
+export const isWorkProject = project => !!(project && project.space_id && project.brain_project_id);
+
+/**
+ * «Share…»: a WORK project is shared with a person through the project's members (the server says who may manage
+ * it: a non-manager gets the member list only); an own plain folder only when it is the owner's own and links no
+ * document folder or default agent (the server refuses work-less system folders).
+ */
 export function canShare(project, enabled) {
+  if (enabled && isWorkProject(project)) return !project.system;
   return !!enabled && !!project && !project.system && !project.managed && !project.space_id
     && (!project.sharing || project.sharing.role === 'owner')
     && !((project.knowledge_folders || []).length) && !project.default_agent_id;

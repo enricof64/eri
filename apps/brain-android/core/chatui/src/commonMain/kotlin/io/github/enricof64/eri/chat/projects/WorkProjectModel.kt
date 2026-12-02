@@ -2,12 +2,14 @@
 package io.github.enricof64.eri.chat.projects
 
 import io.github.enricof64.eri.shared.history.HistoryProject
+import io.github.enricof64.eri.shared.history.allows
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 
 object WorkProjectModel {
-    /** A project that already has a Work space (board, tickets, code): its page shows the extra Work rows and its list row a «Work» tag. */
-    fun hasWork(p: HistoryProject): Boolean = p.managed || workRef(p) != null
+    /** A project whose links add Work (a code base or a tracker; unknown = yes): board, tickets, code: its page shows the extra Work rows and its list row a «Work» tag. */
+    fun hasWork(p: HistoryProject): Boolean =
+        (p.managed || workRef(p) != null) && p.capabilities.allows { it.anyWork }
 
     /**
      * Extract space and project reference from a HistoryProject.

@@ -57,6 +57,11 @@ log = logging.getLogger("brain-assist.work_folders")
 
 router = APIRouter()
 
+#: brain project id -> `capabilities` (code, architecture, maps, tickets, board) as mem0-api derived them
+#: from the project's links (`brain_core.scopes.spaces.project_capabilities`), refreshed by every sync.
+#: Unknown (just restarted, old mem0-api) = absent from the folder row: the apps then show everything.
+CAPS: Dict[str, Dict[str, bool]] = {}
+
 #: the fields of a managed folder that belong to its project
 MANAGED_FIELDS = ("name", "color", "archived", "knowledge_folders")
 
@@ -217,6 +222,9 @@ async def sync_space(space_id: str, scope: str, person: str, whole_space: bool, 
         except ApiError as e:
             log.debug("work folders: projects of %s unreadable (%s)", space_id, e.code)
             return None
+        for pr_ in projects:
+            if isinstance(pr_, dict) and pr_.get("id") and isinstance(pr_.get("capabilities"), dict):
+                CAPS[pr_["id"]] = pr_["capabilities"]
         st = hsvc.store()
         actions = plan(_folders(st, scope, space_id), projects, whole_space)
         c = await asyncio.to_thread(apply, st, scope, space_id, actions, dry_run)

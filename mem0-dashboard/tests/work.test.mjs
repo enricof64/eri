@@ -525,3 +525,16 @@ test('parseDraft: a known shape with safe defaults, never throws on garbage', ()
   const bad = JSON.stringify({ title: 'x', body: '', type: 'nope', priority: 'nope', project: 1, assignee: 2, due: 3, labels: 4 });
   assert.deepEqual(M.parseDraft(bad), { project: '', title: 'x', body: '', type: 'task', priority: 'none', assignee: '', due: '', labels: '' });
 });
+
+test('project tabs follow the links: no code base, no code tabs; unknown shows all', async () => {
+  const { tabOffered } = await import('../js/work/model.js');
+  const none = { code: false, architecture: false, maps: false, tickets: false, board: false };
+  for (const k of ['ticket', 'codice', 'mappe', 'architettura']) {
+    assert.equal(tabOffered(k, none), false, k);
+    assert.equal(tabOffered(k, undefined), true, k);
+    assert.equal(tabOffered(k, { ...none, code: true, architecture: true, maps: true, tickets: true }), true, k);
+  }
+  for (const k of ['panoramica', 'file', 'note', 'documenti', 'chat', 'membri', 'wiki']) assert.equal(tabOffered(k, none), true, k);
+  assert.equal(tabOffered('ticket', { ...none, tickets: true }), true);   // a tracker alone brings tickets
+  assert.equal(tabOffered('codice', { ...none, tickets: true }), false);
+});

@@ -99,6 +99,12 @@ import java.io.InputStream
  * and the camera, the files on the phone, the locked web view of the architecture diagram and the maps.
  */
 class AndroidWorkHost(private val ctx: Context, private val app: BrainServices) : WorkHost {
+    override val projectSharing: io.github.enricof64.eri.chat.ui.ProjectSharing by lazy {
+        io.github.enricof64.eri.chat.ui.ProjectSharing(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
+            { app.repository.sharedFolders() }, { app.repository.history().info().sharedFolders })
+    }
+
     override fun openWeb(url: String?, httpsOnly: Boolean) {
         val u = url?.takeIf { it.startsWith("https://") || (!httpsOnly && it.startsWith("http://")) } ?: return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

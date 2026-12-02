@@ -1364,6 +1364,15 @@ fun ProjectChats(ui: WorkUi, space: Space, pid: String) {
 @Composable
 fun ProjectMembers(ui: WorkUi, pid: String) {
     val c = BrainTheme.colors
+    // «Add member…»: the SAME sheet and routes as sharing from ERI Chat (the project's members, one source of truth)
+    val sharing = LocalWorkHost.current.projectSharing
+    val stub = remember(pid) { io.github.enricof64.eri.shared.history.HistoryProject(id = pid) }
+    var sheet by remember(pid) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(pid, sharing, sharing?.enabled) {
+        sharing?.start()
+        if (sharing?.enabled == true) sharing.load(stub)
+    }
+    val shares = sharing?.shares?.get(pid)
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 4.dp, bottom = Gap.xxl),
@@ -1371,6 +1380,16 @@ fun ProjectMembers(ui: WorkUi, pid: String) {
         item {
             LabeledCard(stringResource(Res.string.work_ptab_members)) {
                 val ms = ui.members.filter { it.projectScope == "all" || pid in it.projects.keys }
+                // people shared in just now (or by the chat) who the space list has not reloaded yet
+                shares?.members?.filter { m -> ms.none { it.userId == m.userId } }?.forEach { m ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(m.label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        Text(stringResource(Res.string.work_member_selected), style = BrainType.meta, color = c.t3)
+                    }
+                }
+                if (sharing != null && sharing.enabled && shares?.isOwner == true) {
+                    TextButton(onClick = { sheet = true }) { Text(stringResource(Res.string.work_member_add)) }
+                }
                 if (ms.isEmpty()) Text(stringResource(Res.string.work_members_unknown), style = BrainType.bodySmall, color = c.t2)
                 ms.forEach { m ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1383,6 +1402,15 @@ fun ProjectMembers(ui: WorkUi, pid: String) {
                 }
             }
         }
+    }
+    if (sheet && sharing != null && shares != null) {
+        io.github.enricof64.eri.chatui.shared.ShareFolderSheet(
+            shares = shares, myUserId = "", error = sharing.errorKey?.let { io.github.enricof64.eri.chat.ui.sharedErrorText(it) },
+            onInvite = { who, role -> sharing.invite(stub, who, role) },
+            onRole = { m, role -> sharing.setRole(stub, m, role) },
+            onRemove = { m -> sharing.remove(stub, m) },
+            onDismiss = { sheet = false; sharing.clearError() },
+        )
     }
 }
 

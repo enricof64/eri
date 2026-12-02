@@ -6209,6 +6209,7 @@
       "members_none": "Nobody",
       "members_hint": "Whole-space members read every project; the others only the projects they are invited to.",
       "members_manage": "Manage members",
+      "members_add": "Add member…",
       "kicker_one": "{count} project",
       "kicker_other": "{count} projects",
       "open_tickets_one": "{count} open ticket",

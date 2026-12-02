@@ -41,7 +41,9 @@ const TABS = ['panoramica', 'ticket', 'codice', 'mappe', 'file', 'architettura',
 
 // SPEC §806.4a: the project's Wiki tab, only where WIKI_ENABLED is on (probed once in init()).
 let WIKI_ON = false;
-const tabKeys = () => (WIKI_ON ? [...TABS, 'wiki'] : TABS);
+// The tabs follow the project's links (the server derives `capabilities` once, brain_core project_capabilities):
+// no linked code base, no Tickets / Code / Maps / Architecture. Unknown (old server) = every tab.
+const tabKeys = p => (WIKI_ON ? [...TABS, 'wiki'] : TABS).filter(k => M.tabOffered(k, p && p.capabilities));
 let wikiView = null;
 
 let root = null;
@@ -177,6 +179,7 @@ async function renderProject() {
   if (!p) { S.pid = ''; save(); renderList(); return; }
   setPageSpace(S.sid);             // the dock and the voice follow this project
   import('../dock.js').then(m => m.followSpace()).catch(() => {});
+  if (!M.tabOffered(S.tab, p.capabilities)) S.tab = 'panoramica';
   const manage = manages(openSpace());
   const col = M.projectColor(p);
   const colStyleHtml = col ? ` style="--wk-pcolor: ${escHtml(col)}"` : '';
@@ -191,7 +194,7 @@ async function renderProject() {
       ${p.status !== 'active' ? badge(t(`tab.progetti.pstatus.${p.status}`), 'amber') : ''}
     </header>
     <div data-hub-rows></div>
-    ${tabs('ptab', tabKeys().map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
+    ${tabs('ptab', tabKeys(p).map(k => [k, t(`tab.progetti.tab.${k}`)]), S.tab, t('tab.progetti.tabs'))}
     <div class="wk-tabpanel" role="tabpanel" aria-labelledby="wk-ptab-${escHtml(S.tab)}" data-panel>${loading()}</div>
   </div>`;
   import('../wiki/hub-rows.js').then(m => m.mountRows(root && root.querySelector('[data-hub-rows]'), S.pid)).catch(() => {});
@@ -1246,7 +1249,16 @@ async function tabMembers() {
       <span class="wk-row-meta">${escHtml([t(`tab.sistema.spazi.role.${m.role}`, null, m.role),
         m.via === 'project' ? t(`tab.progetti.member.only_${m.project_role || 'member'}`, null, m.project_role || '') : t('tab.progetti.member.whole_space')].filter(Boolean).join(' · '))}</span></span></div>`).join('');
   return card('group', t('tab.progetti.members'), String(people.length), (membersHtml ? `<div class="wk-list">${membersHtml}</div>` : empty(t('tab.progetti.members_none')))
-    + note(t('tab.progetti.members_hint')) + `<div class="wk-actions"><button type="button" class="wk-btn wk-btn--ghost" data-go-altro="members">${escHtml(t('tab.progetti.members_manage'))}</button></div>`);
+    + note(t('tab.progetti.members_hint')) + `<div class="wk-actions"><button type="button" class="wk-btn" data-share-project>${escHtml(t('tab.progetti.members_add'))}</button><button type="button" class="wk-btn wk-btn--ghost" data-go-altro="members">${escHtml(t('tab.progetti.members_manage'))}</button></div>`);
+}
+
+// «Add member…»: the same dialog and routes as sharing from the chat (a project's members, one source of truth;
+// `GET/POST /v1/history/projects/{brain project id}/shares`). Personal calls: no space header.
+async function shareProject() {
+  const [sf, { assist }, ui] = await Promise.all([import('../chat/shared-folders-ui.js'), import('../chat/client.js'), import('../ui.js')]);
+  sf.configure({ assist: (path, o = {}) => assist(path, { ...o, space: false }), t, escHtml, toast: ui.toast, modal: ui.modal,
+    errorText: errText, me: '' });
+  await sf.openShareDialog({ id: S.pid }, () => { if (S.tab === 'membri') renderTab(); });
 }
 
 // ── actions ─────────────────────────────────────────────────────────────────
@@ -1262,6 +1274,7 @@ async function onClick(e) {
     }
     S.pid = pid; S.tab = 'panoramica'; save(); return renderProject();
   }
+  if (e.target.closest('[data-share-project]')) return shareProject();
   const f = e.target.closest('[data-pfilter]');
   if (f) { S.filter = f.dataset.pfilter; return renderList(); }
   const tb = e.target.closest('[data-ptab]');

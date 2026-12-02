@@ -793,6 +793,24 @@ LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo", "chat_folder",
                                # SPEC §62: a folder of ERI Note (a Nextcloud Notes category of
                                # the SPACE's account), next to `nextcloud_folder` (WebDAV)
                                "note_folder")
+#: Link kinds that make a project a CODE project (a code base is linked).
+CODE_LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo")
+
+
+def project_capabilities(links: Optional[Iterable[Mapping[str, Any]]]) -> Dict[str, bool]:
+    """What a project can do beyond the BASE (chats, instructions, memory, files and wiki pages,
+    sharing and members: always present), derived ONLY from what is linked to it. The single
+    definition: mem0-api sends it on every project, brain-assist on every work chat folder, and
+    the apps (Android, iOS, web) read these flags — none re-derives them.
+
+    A linked code base adds code, architecture and maps; a code base or a tracker link adds
+    tickets and the board."""
+    kinds = {str((lk or {}).get("kind") or "") for lk in (links or [])}
+    code = bool(kinds & set(CODE_LINK_KINDS))
+    tickets = code or "tracker" in kinds
+    return {"code": code, "architecture": code, "maps": code, "tickets": tickets, "board": tickets}
+
+
 #: Kinds whose ref is a folder of the space's Nextcloud account, normalised
 #: by `folder_ref` (`/A/B` for WebDAV, `A/B` for a Notes category).
 FOLDER_KINDS: Tuple[str, ...] = ("nextcloud_folder", "note_folder")

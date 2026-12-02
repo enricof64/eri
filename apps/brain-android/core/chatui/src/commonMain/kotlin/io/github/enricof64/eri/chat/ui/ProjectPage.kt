@@ -194,15 +194,18 @@ fun ProjectPageLayout(
     var pickAgent by remember(p.id) { mutableStateOf(false) }
     val memory = rememberProjectMemory(p, actions.memory)
     val sharing = actions.sharing
+    val workProject = p.spaceId != null && !p.brainProjectId.isNullOrBlank()
     LaunchedEffect(p.id, sharing, sharing?.enabled) {
         sharing?.start()
-        if (sharing?.enabled == true && p.spaceId == null && !p.system) sharing.load(p)
+        if (sharing?.enabled == true && !p.system && (p.spaceId == null || workProject)) sharing.load(p)
     }
     val folderShares = sharing?.shares?.get(p.id)
     var shareSheet by remember(p.id) { mutableStateOf(false) }
     val shareLabel = stringResource(Res.string.shared_menu_share)
-    val shareEntries = if (sharing != null && folderShares?.isOwner == true && p.spaceId == null &&
-        !p.system && !p.managed && p.knowledgeFolders.isEmpty() && p.defaultAgentId == null) {
+    // A work project is shared through its project members (the server decides who may: `isOwner`), whatever it links;
+    // a personal folder only when it links no document folder / default agent (those read the owner's own connectors).
+    val shareEntries = if (sharing != null && folderShares?.isOwner == true && !p.system &&
+        (workProject || (p.spaceId == null && !p.managed && p.knowledgeFolders.isEmpty() && p.defaultAgentId == null))) {
         listOf(ProjectMenuEntry(shareLabel) { shareSheet = true })
     } else emptyList()
 

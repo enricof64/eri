@@ -34,6 +34,8 @@ import io.github.enricof64.eri.shared.history.NewProjectKind
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.work.ProjectLink
+import io.github.enricof64.eri.shared.history.ProjectCapabilities
+import io.github.enricof64.eri.shared.history.allows
 import io.github.enricof64.eri.chatui.relativeTimeSpan
 import io.github.enricof64.eri.shared.work.WorkRules
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -163,6 +165,9 @@ fun relative(iso: String): String = runCatching {
 fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: ProjectTab, onTab: (ProjectTab) -> Unit, onTicket: (String) -> Unit) {
     LaunchedEffect(pid) { vm.openProject(pid) }
     val host = LocalWorkHost.current
+    // the tabs follow the project's links: no linked code base, no Tickets / Code / Architecture / Maps (null = unknown: all)
+    val caps = ui.projects.data?.firstOrNull { it.id == pid }?.capabilities
+    val shownTab = if (tab.offered(caps)) tab else ProjectTab.PANORAMICA
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Gap.margin, vertical = 6.dp),
@@ -170,12 +175,12 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
         ) {
             // Architettura and Mappe need the platform's locked web view: a platform without one does not offer them
             val wikiOn = host.wiki != null && host.wikiAvailable()
-            ProjectTab.entries.filter { (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) && (it != ProjectTab.WIKI || wikiOn) }.forEach { t ->
-                BrainChip(projectTabLabel(t), selected = t == tab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
+            ProjectTab.entries.filter { it.offered(caps) && (it != ProjectTab.FILE || host.files != null) && (it != ProjectTab.ARCHITETTURA || host.architecture != null) && (it != ProjectTab.MAPPE || host.maps != null) && (it != ProjectTab.WIKI || wikiOn) }.forEach { t ->
+                BrainChip(projectTabLabel(t), selected = t == shownTab, onClick = { onTab(t) }, modifier = Modifier.height(44.dp).padding(vertical = 6.dp))
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth()) {
-            when (tab) {
+            when (shownTab) {
                 ProjectTab.PANORAMICA -> ProjectOverview(vm, ui, space, pid, onTicket)
                 ProjectTab.TICKET -> ProjectBoard(vm, ui, space, pid, onTicket)
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
@@ -190,6 +195,15 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
             }
         }
     }
+}
+
+/** Base tabs are always offered; the code tabs only when the project's links add them ([ProjectCapabilities]). */
+internal fun ProjectTab.offered(caps: ProjectCapabilities?): Boolean = when (this) {
+    ProjectTab.TICKET -> caps.allows { it.tickets }
+    ProjectTab.CODICE -> caps.allows { it.code }
+    ProjectTab.ARCHITETTURA -> caps.allows { it.architecture }
+    ProjectTab.MAPPE -> caps.allows { it.maps }
+    else -> true
 }
 
 @Composable
