@@ -130,3 +130,29 @@ export function adminMailboxRows(instances) {
     return { id, name: c.label || id, provider: c.provider || '', status: statusOf(c), actions: ['remove'] };
   });
 }
+
+/** «Connect with Google» (SPEC §824) over the calendar's connection: what the person sees for each linked
+ * Google account. `st` is GET /v1/users/<me>/google. Pure: the card only draws it.
+ *   mail: 'on' (ERI may read, read only) | 'stopped' (the person stopped it; Google still holds the grant) | 'off'
+ *   action: the ONE button the account needs for mail: 'reconnect' | 'allow' | 'allow_again' | '' */
+export function googleMailView(st) {
+  if (!st) return { show: false, note: '', accounts: [] };
+  if (!st.available) return { show: true, note: 'google_not_set_up', accounts: [] };
+  if (st.key_ready === false) return { show: true, note: 'google_no_key', accounts: [] };
+  const accounts = (Array.isArray(st.accounts) ? st.accounts : []).map(a => {
+    const m = a.mail || {};
+    const mail = m.allowed ? 'on' : (m.granted && !m.enabled) ? 'stopped' : 'off';
+    const action = a.needs_reauth ? 'reconnect' : mail === 'on' ? '' : mail === 'stopped' ? 'allow_again' : 'allow';
+    return { id: a.id, email: a.email || '', needsReauth: !!a.needs_reauth, calendar: !!a.calendar_on, mail, action };
+  });
+  return { show: true, note: '', accounts };
+}
+
+/** Body of POST …/google/connect: «Connect with Google» (no account) asks for mail only, a NEW account never
+ * sees the calendar scope; on a linked account it is incremental (account_id), asking for the mail scope only. */
+/** One consent screen for every Gmail capability (read + the write ones the server releases later, SPEC §824). */
+const GMAIL_FEATURES = ['gmail_readonly', 'gmail_modify', 'gmail_compose', 'gmail_send', 'gmail_settings'];
+export function googleConnectBody(accountId, action) {
+  if (action === 'reconnect') return accountId ? { account_id: accountId } : {};
+  return accountId ? { account_id: accountId, features: GMAIL_FEATURES } : { features: GMAIL_FEATURES };
+}

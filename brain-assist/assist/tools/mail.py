@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Dict, List, Tuple
 
-from .. import brain, dates, himalaya, idempotency, llm, mail_rules, mailboxes
+from .. import brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mailboxes
 from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
@@ -131,6 +131,14 @@ def _env_line(acc: str, e: himalaya.Envelope) -> str:
     return " ".join(bits)
 
 
+async def _list(a: himalaya.Account, folder: str, since: date, text: str, limit: int) -> List[himalaya.Envelope]:
+    """Envelopes of one mailbox: Gmail through its read-only API, everything else through himalaya."""
+    if a.source == "google":
+        return await gmail_api.backend_for(a).envelopes(folder=folder, q=gmail_api.search_query(since, text),
+                                                        limit=limit)
+    return await himalaya.list_envelopes(a, folder=folder, query=_query(since, text), page_size=limit)
+
+
 def _err(e: BaseException) -> str:
     return str(e) if isinstance(e, himalaya.MailError) else type(e).__name__
 
@@ -147,7 +155,10 @@ async def _mail_accounts(ctx: ToolContext, args: Dict[str, Any]) -> str:
         note = ["default"] if a.default else []
         if a.label and a.label.lower() != a.name.lower():
             note.insert(0, a.label)
-        if himalaya.is_autoreply(a):
+        if a.source == "google":
+            note.append("Gmail through «Connect Google»: READ ONLY (search and read; it cannot send, "
+                        "move or mark anything)")
+        elif himalaya.is_autoreply(a):
             note.append("assistant's mailbox: sends on explicit order without confirmation, "
                         "auto-reply")
         else:
@@ -166,9 +177,7 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     limit = _limit(args, 10, 25)
     folder = _folder(args)
     query = (args.get("query") or "").strip()
-    q = _query(since, query)
-    res = await asyncio.gather(*(himalaya.list_envelopes(a, folder=folder, query=q,
-                                                         page_size=limit) for a in accs),
+    res = await asyncio.gather(*(_list(a, folder, since, query, limit) for a in accs),
                                return_exceptions=True)
     rows: List[Tuple[str, himalaya.Envelope]] = []
     errs = []
@@ -199,7 +208,10 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return err or "Give the message's mailbox (account)."
     mid = str(args.get("id") or "").strip().lstrip("#")
     try:
-        m = await himalaya.read_message(accs[0], mid, folder=_folder(args))
+        if accs[0].source == "google":
+            m = await gmail_api.backend_for(accs[0]).read(mid)       # format=full: only on an explicit read
+        else:
+            m = await himalaya.read_message(accs[0], mid, folder=_folder(args))
     except himalaya.MailError as e:
         report(source="himalaya", err="mail.read")
         return f"Read failed: {e}"
@@ -281,9 +293,7 @@ async def triage(user_id: str, accs: List[himalaya.Account], since: date, limit:
                  folder: str = "INBOX") -> Tuple[List[Dict[str, Any]], List[str]]:
     """Triage: heuristics on the headers, then ONE LLM call for the
     remaining messages. Never marks as read (peek)."""
-    q = _query(since, "")
-    res = await asyncio.gather(*(himalaya.list_envelopes(a, folder=folder, query=q,
-                                                         page_size=limit) for a in accs),
+    res = await asyncio.gather(*(_list(a, folder, since, "", limit) for a in accs),
                                return_exceptions=True)
     envs: List[Tuple[himalaya.Account, himalaya.Envelope]] = []
     errs = []
@@ -299,6 +309,8 @@ async def triage(user_id: str, accs: List[himalaya.Account], since: date, limit:
     async def _peek(acc: himalaya.Account, e: himalaya.Envelope):
         async with sem:
             try:
+                if acc.source == "google":                  # metadata + snippet, never the whole message
+                    return await gmail_api.backend_for(acc).peek(e.id)
                 return await himalaya.read_message(acc, e.id, folder=folder)
             except himalaya.MailError:
                 return None
@@ -484,6 +496,9 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if err or len(accs) != 1:
         return err or "Give the mailbox to send from (account)."
     acc = accs[0]
+    if acc.source == "google":
+        return ("Not sent: this Gmail mailbox is connected read-only (Connect Google). To send from Gmail the "
+                "user adds an app password for it in Settings > Connected modules > Email.")
     to = _recipients(args.get("to"))
     subject = re.sub(r"[\r\n]+", " ", str(args.get("subject") or "")).strip()[:200]
     body = str(args.get("body") or "").strip()

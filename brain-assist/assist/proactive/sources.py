@@ -45,7 +45,8 @@ async def poll_mail(uid: str, p: Dict[str, Any], now: Optional[float] = None) ->
     from .. import himalaya, mailboxes
     now = time.time() if now is None else now
     try:
-        accs = [a for a in await mailboxes.for_user(uid) if not himalaya.is_autoreply(a)]
+        # a Gmail connected through Google (SPEC §824) is read by the triage job, not polled through himalaya
+        accs = [a for a in await mailboxes.for_user(uid) if not himalaya.is_autoreply(a) and a.source != "google"]
     except Exception as e:  # noqa: BLE001 - a broken mail config must not stop the tick
         log.warning("proactive: mailboxes of %s unavailable (%s)", uid, type(e).__name__)
         return 0

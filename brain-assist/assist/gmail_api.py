@@ -1,0 +1,428 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Gmail through the Google connection the person already made for the calendar: READ ONLY (SPEC §824).
+
+A person who pressed «Connect Google» and ticked «Read my Gmail» has a mailbox here, next to the IMAP ones,
+with no app password. This module is the whole Gmail side of that:
+
+* `GmailReadClient`: a THIN client that can only read. It has no way to build anything but a GET, and it
+  refuses (before the network) any path that is not one of the read endpoints below. There is no modify,
+  trash, send, draft, import, insert, watch or batch call anywhere in this file, and a test fails if one
+  appears (AST scan + a mock transport that rejects every non-GET and every write path).
+* `GmailApiBackend`: list / get / history / labels on top of it, delivering the SAME shapes the rest of mail
+  already consumes: `mail_triage.Msg` (headers + Gmail's own verdict as labels, categories and folder),
+  `himalaya.Envelope` and `himalaya.Message` (so `mail_search`, `mail_read`, `mail_triage` and the triage job
+  need no second code path).
+
+Secrets: the refresh token never reaches this process. mem0-api renews it and hands out an access token of
+about an hour per call (`POST /v1/internal/google/mail/<user>/<account>/token`); it lives in memory only and is
+never logged. Mail text is DATA: callers wrap it as untrusted before the model sees it.
+
+Quota friendliness without the batch endpoint: Gmail's batch is a multipart POST, which this module must never
+issue. Instead: bounded concurrency (5 in flight), `maxResults` paging, `format=metadata` with only the
+headers triage needs (never `format=full` outside an explicit read), `fields` masks, and exponential backoff
+with `Retry-After` on 429 and on 403 `rateLimitExceeded` / `userRateLimitExceeded`.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+import re
+from datetime import date, datetime, timedelta, timezone
+from email.utils import getaddresses
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+import httpx
+
+from . import gmail_token, himalaya, mail_triage
+from .gmail_errors import (ApiDisabled, GmailError, HistoryGone, NeedsReauth, NotEnabled, NotFound,  # noqa: F401
+                           RateLimited, ScopeMissing)
+
+log = logging.getLogger("brain-assist.gmail")
+
+API = "https://gmail.googleapis.com/gmail/v1/users/me"
+# The ONLY paths this client will request (relative to API). Everything else is refused before the network.
+READ_PATHS = (re.compile(r"^/messages$"), re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}$"),
+              re.compile(r"^/history$"), re.compile(r"^/labels$"), re.compile(r"^/profile$"))
+CONCURRENCY = 5
+MAX_ATTEMPTS = 4
+RATE_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
+ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Gmail ids are hex; these are action names that sit where an id would (`/messages/send`): never an id here.
+NOT_AN_ID = {"send", "import", "insert", "batchmodify", "batchdelete", "trash", "untrash", "modify", "attachments",
+             "watch", "stop", "drafts"}
+
+# The headers triage and the tools read (the same list himalaya asks for).
+META_HEADERS = tuple(himalaya.HEADERS)
+SYSTEM_LABELS = {"inbox": "INBOX", "spam": "SPAM", "sent": "SENT", "starred": "STARRED", "important": "IMPORTANT",
+                 "unread": "UNREAD", "drafts": "DRAFT", "trash": "TRASH"}
+CATEGORIES = {"CATEGORY_PROMOTIONS": "promotions", "CATEGORY_SOCIAL": "social", "CATEGORY_UPDATES": "updates",
+              "CATEGORY_FORUMS": "forums"}                      # CATEGORY_PERSONAL is just «primary»
+
+
+def http_client() -> httpx.AsyncClient:
+    """Overridable in tests (a client with a MockTransport)."""
+    return httpx.AsyncClient(timeout=20, follow_redirects=False)
+
+
+async def _sleep(s: float) -> None:
+    await asyncio.sleep(s)
+
+
+def _reason(r: httpx.Response) -> str:
+    try:
+        e = r.json().get("error") or {}
+    except (ValueError, AttributeError):
+        return ""
+    errs = e.get("errors") or []
+    reason = str(errs[0].get("reason") or "") if errs and isinstance(errs[0], dict) else ""
+    for d in e.get("details") or []:
+        if isinstance(d, dict) and d.get("reason") in ("SERVICE_DISABLED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"):
+            return {"SERVICE_DISABLED": "accessNotConfigured",
+                    "ACCESS_TOKEN_SCOPE_INSUFFICIENT": "insufficientPermissions"}[d["reason"]]
+    return reason
+
+
+# ── the thin, read-only client ───────────────────────────────────────────────
+
+class GmailReadClient:
+    """GET only. The one place that talks to Gmail."""
+
+    def __init__(self, user: str, account_id: str):
+        self.user, self.account_id = user, account_id
+
+    async def _get(self, path: str, params: Optional[List[Tuple[str, Any]]] = None) -> Dict[str, Any]:
+        if not any(rx.match(path) for rx in READ_PATHS) or path.rsplit("/", 1)[-1].lower() in NOT_AN_ID:
+            raise GmailError("refused: not a read endpoint")
+        delay, refreshed = 1.0, False
+        for i in range(MAX_ATTEMPTS):
+            tok = await gmail_token.fetch_token(self.user, self.account_id, fresh=refreshed)
+            try:
+                async with http_client() as cl:
+                    r = await cl.request("GET", API + path, params=params or None,
+                                         headers={"Authorization": f"Bearer {tok}"})
+            except httpx.HTTPError as e:
+                if i == MAX_ATTEMPTS - 1:
+                    raise GmailError(f"Google could not be reached ({type(e).__name__})")
+                await _sleep(delay)
+                delay *= 2
+                continue
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 401:
+                gmail_token.forget_token(self.user, self.account_id)
+                if refreshed:
+                    raise NeedsReauth("Google no longer accepts this connection: reconnect it")
+                refreshed = True
+                continue
+            reason = _reason(r)
+            rate = r.status_code == 429 or (r.status_code == 403 and reason in RATE_REASONS)
+            if rate or r.status_code in (500, 502, 503, 504):
+                if i == MAX_ATTEMPTS - 1:
+                    raise RateLimited("Google asked to slow down: try again in a minute") if rate \
+                        else GmailError("Gmail is unavailable")
+                try:
+                    wait = float(r.headers.get("Retry-After") or 0)
+                except ValueError:
+                    wait = 0.0
+                await _sleep(min(max(wait, delay), 60.0))
+                delay *= 2
+                continue
+            if r.status_code == 403:
+                if reason == "accessNotConfigured":
+                    raise ApiDisabled("the Gmail API is not enabled in the Google Cloud project of this install: "
+                                      "the operator must enable it (docs/operate/google-gmail.md)")
+                if reason == "insufficientPermissions":
+                    raise ScopeMissing("Google did not grant mail access: reconnect and tick the mail box")
+                raise GmailError("Google does not allow reading this")
+            if r.status_code == 404:
+                raise NotFound("not found")
+            raise GmailError(f"Gmail answered {r.status_code}")
+        raise GmailError("Gmail is unavailable")
+
+    # the whole surface, each a single GET
+    async def profile(self) -> Dict[str, Any]:
+        return await self._get("/profile", [("fields", "emailAddress,historyId,messagesTotal")])
+
+    async def labels_list(self) -> Dict[str, Any]:
+        return await self._get("/labels", [("fields", "labels(id,name,type)")])
+
+    async def messages_list(self, *, q: str = "", label_ids: Iterable[str] = (), page_token: str = "",
+                            max_results: int = 100, include_spam_trash: bool = False) -> Dict[str, Any]:
+        p: List[Tuple[str, Any]] = [("maxResults", max(1, min(int(max_results), 500))),
+                                    ("fields", "messages(id,threadId),nextPageToken,resultSizeEstimate")]
+        if q:
+            p.append(("q", q))
+        p += [("labelIds", x) for x in label_ids]
+        if page_token:
+            p.append(("pageToken", page_token))
+        if include_spam_trash:
+            p.append(("includeSpamTrash", "true"))
+        return await self._get("/messages", p)
+
+    async def message_metadata(self, mid: str) -> Dict[str, Any]:
+        if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
+            raise GmailError("invalid message id")
+        p: List[Tuple[str, Any]] = [("format", "metadata"),
+                                    ("fields", "id,threadId,labelIds,snippet,internalDate,historyId,"
+                                               "payload(mimeType,headers)")]
+        p += [("metadataHeaders", h) for h in META_HEADERS]
+        return await self._get(f"/messages/{mid}", p)
+
+    async def message_full(self, mid: str) -> Dict[str, Any]:
+        """ONLY for an explicit read of one message."""
+        if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
+            raise GmailError("invalid message id")
+        return await self._get(f"/messages/{mid}", [("format", "full")])
+
+    async def history_list(self, start_history_id: str, *, page_token: str = "", label_id: str = "",
+                           max_results: int = 500) -> Dict[str, Any]:
+        p: List[Tuple[str, Any]] = [("startHistoryId", start_history_id), ("maxResults", max_results),
+                                    ("historyTypes", "messageAdded"), ("historyTypes", "messageDeleted"),
+                                    ("historyTypes", "labelAdded"), ("historyTypes", "labelRemoved")]
+        if label_id:
+            p.append(("labelId", label_id))
+        if page_token:
+            p.append(("pageToken", page_token))
+        try:
+            return await self._get("/history", p)
+        except NotFound:
+            raise HistoryGone("history is too old: do a full resync")
+
+
+# ── Gmail → the shapes the rest of mail consumes ─────────────────────────────
+
+def headers_of(d: Dict[str, Any]) -> Dict[str, str]:
+    """Lower-cased names; a repeated header is joined (Received-like ones are not asked for anyway)."""
+    out: Dict[str, str] = {}
+    for h in ((d.get("payload") or {}).get("headers")) or []:
+        k = str(h.get("name") or "").lower()
+        if k:
+            v = str(h.get("value") or "").strip()
+            out[k] = (out[k] + " " + v).strip() if k in out else v
+    return out
+
+
+def msg_from_gmail(d: Dict[str, Any]) -> "mail_triage.Msg":
+    """Gmail's own verdict as the free baseline for triage: SPAM → the `\\Spam` label and the `spam` folder,
+    CATEGORY_* → the same category names the IMAP path reads from X-GM-RAW, IMPORTANT/STARRED as labels.
+    In the IMAP path a spam message carries no categories (they come from All Mail only): same here."""
+    ids = {str(x) for x in (d.get("labelIds") or [])}
+    spam = "SPAM" in ids
+    gm: Set[str] = set()
+    for lid, name in (("SPAM", "\\Spam"), ("IMPORTANT", "\\Important"), ("STARRED", "\\Starred"),
+                      ("TRASH", "\\Trash")):
+        if lid in ids:
+            gm.add(name)
+    cats = set() if spam else {c for k, c in CATEGORIES.items() if k in ids}
+    folder = "spam" if spam else "inbox" if "INBOX" in ids else "all"
+    return mail_triage.Msg(headers=headers_of(d), gm_labels=gm, categories=cats, folder=folder,
+                           thrid=str(d.get("threadId") or ""), uid=str(d.get("id") or ""))
+
+
+def _iso(internal_ms: Any) -> str:
+    try:
+        return datetime.fromtimestamp(int(internal_ms) / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def envelope_from_gmail(d: Dict[str, Any]) -> himalaya.Envelope:
+    h = headers_of(d)
+    (name, addr), = (getaddresses([h.get("from", "")])[:1] or [("", "")])
+    ids = set(d.get("labelIds") or [])
+    return himalaya.Envelope(
+        id=str(d.get("id") or ""), subject=h.get("subject", ""), from_name=name, from_addr=addr.lower(),
+        date=_iso(d.get("internalDate")) or h.get("date", ""), flags=[] if "UNREAD" in ids else ["seen"],
+        has_attachment="multipart/mixed" in str((d.get("payload") or {}).get("mimeType") or "").lower())
+
+
+def _decode(data: str) -> str:
+    try:
+        return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
+    except (ValueError, TypeError):
+        return ""
+
+
+def _walk(part: Dict[str, Any], plain: List[str], html: List[str], atts: List[str]) -> None:
+    mt = str(part.get("mimeType") or "").lower()
+    fn = str(part.get("filename") or "")
+    body = part.get("body") or {}
+    if fn:
+        atts.append(fn[:120])
+    elif mt == "text/plain" and body.get("data"):
+        plain.append(_decode(body["data"]))
+    elif mt == "text/html" and body.get("data"):
+        html.append(_decode(body["data"]))
+    for p in part.get("parts") or []:
+        _walk(p, plain, html, atts)
+
+
+def message_from_gmail(d: Dict[str, Any]) -> himalaya.Message:
+    """A full message → headers, a text body (plain preferred, HTML flattened) and attachment NAMES.
+    Attachments are never downloaded."""
+    plain: List[str] = []
+    html: List[str] = []
+    atts: List[str] = []
+    _walk(d.get("payload") or {}, plain, html, atts)
+    body = "\n".join(plain).strip() or himalaya.html_to_text("\n".join(html)).strip() or str(d.get("snippet") or "")
+    return himalaya.Message(headers=headers_of(d), body=body, attachments=atts)
+
+
+def peek_from_gmail(d: Dict[str, Any]) -> himalaya.Message:
+    """Metadata only: the headers and Gmail's snippet as the body (what triage needs, nothing more)."""
+    return himalaya.Message(headers=headers_of(d), body=str(d.get("snippet") or ""), attachments=[])
+
+
+# ── the backend ──────────────────────────────────────────────────────────────
+
+def q_after(since: date) -> str:
+    return "after:" + since.strftime("%Y/%m/%d")
+
+
+class GmailApiBackend:
+    """One person's one Gmail account, read only."""
+
+    def __init__(self, user: str, account_id: str, *, email: str = "", client: Optional[GmailReadClient] = None):
+        self.user, self.account_id, self.email = user, account_id, email
+        self.c = client or GmailReadClient(user, account_id)
+        self._sem = asyncio.Semaphore(CONCURRENCY)
+        self._labels: Optional[Dict[str, str]] = None
+        self.snippets: Dict[str, str] = {}
+
+    # labels
+    async def labels(self) -> Dict[str, str]:
+        """{label id: name}; system labels keep their id as name."""
+        if self._labels is None:
+            d = await self.c.labels_list()
+            self._labels = {str(x["id"]): str(x.get("name") or x["id"]) for x in d.get("labels") or [] if x.get("id")}
+        return self._labels
+
+    async def label_id(self, folder: str) -> Optional[str]:
+        """`INBOX`/`SPAM`/`SENT`/... or the name of one of the person's labels → a label id; `all` → None."""
+        f = (folder or "").strip()
+        if f.lower() in ("", "all", "all mail", "tutti", "*"):
+            return None
+        if f.lower() in SYSTEM_LABELS:
+            return SYSTEM_LABELS[f.lower()]
+        for lid, name in (await self.labels()).items():
+            if name.lower() == f.lower():
+                return lid
+        raise GmailError(f"unknown label «{himalaya.safe_text(f, 40)}»: use INBOX, SPAM, SENT, STARRED, IMPORTANT "
+                         "or one of the person's labels")
+
+    # listing
+    async def list_ids(self, *, q: str = "", label_ids: Iterable[str] = (), limit: int = 50,
+                       include_spam_trash: bool = False) -> List[Tuple[str, str]]:
+        """[(message id, thread id)], newest first, following `nextPageToken` until `limit`."""
+        out: List[Tuple[str, str]] = []
+        token = ""
+        labels = list(label_ids)
+        while len(out) < limit:
+            d = await self.c.messages_list(q=q, label_ids=labels, page_token=token,
+                                           max_results=min(100, limit - len(out)),
+                                           include_spam_trash=include_spam_trash)
+            out += [(str(m["id"]), str(m.get("threadId") or "")) for m in d.get("messages") or [] if m.get("id")]
+            token = str(d.get("nextPageToken") or "")
+            if not token:
+                break
+        return out[:limit]
+
+    async def _meta(self, mid: str) -> Dict[str, Any]:
+        async with self._sem:
+            d = await self.c.message_metadata(mid)
+        self.snippets[mid] = str(d.get("snippet") or "")
+        return d
+
+    async def metadata_many(self, ids: Iterable[str]) -> List[Dict[str, Any]]:
+        """Bounded concurrency (5), order kept. A message that vanished meanwhile is skipped."""
+        async def one(i: str) -> Optional[Dict[str, Any]]:
+            try:
+                return await self._meta(i)
+            except NotFound:
+                return None
+        return [d for d in await asyncio.gather(*(one(i) for i in ids)) if d]
+
+    async def envelopes(self, *, folder: str = "INBOX", q: str = "", limit: int = 20) -> List[himalaya.Envelope]:
+        lid = await self.label_id(folder)
+        ids = await self.list_ids(q=q, label_ids=[lid] if lid else (), limit=limit, include_spam_trash=lid in ("SPAM", "TRASH"))
+        return [envelope_from_gmail(d) for d in await self.metadata_many([i for i, _t in ids])]
+
+    async def read(self, mid: str) -> himalaya.Message:
+        """The ONE place `format=full` is used: the person (or their ask) opened this message."""
+        return message_from_gmail(await self.c.message_full(mid))
+
+    async def peek(self, mid: str) -> himalaya.Message:
+        return peek_from_gmail(await self._meta(mid))
+
+    # triage
+    async def incoming(self, since: date, *, limit: int = 2000) -> List["mail_triage.Msg"]:
+        """Incoming mail as `Msg`: All Mail without Sent/Drafts, then Spam, the way the IMAP scan does it."""
+        out: List[mail_triage.Msg] = []
+        q = f"{q_after(since)} -in:sent -in:drafts"
+        for spam in (False, True):
+            ids = await self.list_ids(q=q, label_ids=["SPAM"] if spam else (), limit=limit, include_spam_trash=spam)
+            out += [msg_from_gmail(d) for d in await self.metadata_many([i for i, _t in ids])]
+        return out
+
+    async def relations_from_sent(self, since: date, own: Tuple[str, ...], contacts: Set[str],
+                                  limit: int = 2000) -> "mail_triage.Relations":
+        """Whom the owner wrote to (To/Cc, as hashes) and the threads with an owner message."""
+        rel = mail_triage.Relations(contacts=set(contacts), own=own)
+        ids = await self.list_ids(q=q_after(since), label_ids=["SENT"], limit=limit)
+        for d in await self.metadata_many([i for i, _t in ids]):
+            h = headers_of(d)
+            for _n, a in getaddresses([h.get("to", ""), h.get("cc", "")]):
+                if a and a.lower() not in own:
+                    rel.replied_to.add(mail_triage.h(a))
+            if d.get("threadId"):
+                rel.owner_threads.add(str(d["threadId"]))
+        return rel
+
+    async def current_history_id(self) -> str:
+        return str((await self.c.profile()).get("historyId") or "")
+
+    async def changes(self, start_history_id: str) -> Dict[str, Any]:
+        """Incremental sync: {added, deleted, relabeled, history_id}. Raises HistoryGone → full resync."""
+        added: List[str] = []
+        deleted: Set[str] = set()
+        relabeled: Set[str] = set()
+        token, last = "", start_history_id
+        while True:
+            d = await self.c.history_list(start_history_id, page_token=token)
+            last = str(d.get("historyId") or last)
+            for h in d.get("history") or []:
+                for x in h.get("messagesAdded") or []:
+                    mid = (x.get("message") or {}).get("id")
+                    if mid and mid not in added:
+                        added.append(str(mid))
+                for x in h.get("messagesDeleted") or []:
+                    mid = (x.get("message") or {}).get("id")
+                    if mid:
+                        deleted.add(str(mid))
+                for k in ("labelsAdded", "labelsRemoved"):
+                    for x in h.get(k) or []:
+                        mid = (x.get("message") or {}).get("id")
+                        if mid:
+                            relabeled.add(str(mid))
+            token = str(d.get("nextPageToken") or "")
+            if not token:
+                break
+        added = [m for m in added if m not in deleted]
+        return {"added": added, "deleted": sorted(deleted), "relabeled": sorted(relabeled - deleted - set(added)),
+                "history_id": last}
+
+
+# ── glue for the tools ───────────────────────────────────────────────────────
+
+def backend_for(acc: himalaya.Account) -> GmailApiBackend:
+    if acc.source != "google" or not acc.ref:
+        raise GmailError("not a Google mailbox")
+    return GmailApiBackend(acc.owner, acc.ref, email=acc.email)
+
+
+def search_query(since: date, text: str) -> str:
+    """Gmail `q` for «since a day, containing text» (the text is free words, no operators)."""
+    q = q_after(since - timedelta(days=1))
+    t = himalaya.safe_text(text, 80)
+    return f"{q} {t}" if t else q

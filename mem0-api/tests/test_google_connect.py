@@ -173,6 +173,15 @@ class MemStore:
     def features_of(self, account_id):
         return sorted(self.feats.get(account_id, ()))
 
+    def disable_feature(self, user_id, account_id, feature):
+        if self.accs.get(account_id, {}).get("user_id") != user_id or feature not in self.feats.get(account_id, ()):
+            return False
+        self.feats[account_id].discard(feature)
+        return True
+
+    def mail_accounts(self):
+        return [dict(a) for i, a in self.accs.items() if "gmail_readonly" in self.feats.get(i, ())]
+
     def set_reauth(self, user_id, account_id, reason):
         self.accs[account_id].update(needs_reauth=True, reauth_reason=reason)
         return True
@@ -238,7 +247,8 @@ def world(monkeypatch, tmp_path):
     for name in ("put_state", "take_state", "accounts_of", "account", "account_by_sub", "upsert_account",
                  "features_of", "set_reauth", "calendars_of", "merge_calendars", "select_calendar",
                  "request_sync", "delete_account", "sub_in_use", "feature_scopes", "set_feature_scopes",
-                 "disable_twoway", "conflict_counts", "conflicts_of", "pair_mode", "apply_pair"):
+                 "disable_twoway", "conflict_counts", "conflicts_of", "pair_mode", "apply_pair", "disable_feature",
+                 "mail_accounts"):
         monkeypatch.setattr(gst, name, getattr(m, name))
     g.store = m
     return g

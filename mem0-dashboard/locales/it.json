@@ -2133,7 +2133,8 @@
         "admin_ready": "Google è configurato: client, segreto, notifiche e sincronizzazione sono attivi.",
         "admin_incomplete": "Manca qualcosa: controlla client id e file del segreto di Google, WEB_PUBLIC_URL, la chiave dei connettori e ASSIST_INTERNAL_TOKEN.",
         "admin_redirect": "URI di reindirizzamento da registrare in Google Cloud (esattamente):",
-        "admin_docs": "Passo per passo: docs/operate/google-calendar-mirror.md nel repository."
+        "admin_docs": "Passo per passo: docs/operate/google-calendar-mirror.md nel repository.",
+        "mail_only": "Questo account è collegato solo per la posta (Impostazioni → Collegamenti → Posta). Nessun calendario viene replicato da qui."
       },
       "mail": {
         "title": "Posta",
@@ -2186,7 +2187,31 @@
         "adv_default_note": "La casella da cui ERI propone di scrivere quando non dici quale.",
         "adv_display_name": "Nome del mittente",
         "adv_sent_folder": "Cartella «Inviati»",
-        "adv_sent_note": "Vuoto = quella usuale del provider. Gmail in italiano usa [Gmail]/Posta inviata."
+        "adv_sent_note": "Vuoto = quella usuale del provider. Gmail in italiano usa [Gmail]/Posta inviata.",
+        "google_title": "Collega con Google",
+        "google_intro": "Il modo più rapido per Gmail: niente password per app. Usa l'account Google che hai già collegato per il calendario, oppure collegane uno. ERI legge la posta (sola lettura): non può inviare, eliminare, spostare, etichettare né segnare nulla.",
+        "google_not_set_up": "«Collega con Google» non è configurato su questa installazione. Usa una password per app qui sotto.",
+        "google_no_key": "Questa installazione non ha una chiave dei connettori, quindi Google non si può collegare. Usa una password per app qui sotto.",
+        "google_connect": "Collega con Google",
+        "google_allow": "Consenti a ERI di leggere questo Gmail",
+        "google_allow_again": "Consenti di nuovo a ERI di leggere questo Gmail",
+        "google_reconnect": "Ricollega",
+        "google_stop": "Interrompi l'accesso alla posta",
+        "google_disconnect": "Scollega l'account Google",
+        "google_disconnect_note": "Scollegare termina tutto l'accesso di ERI a questo account Google, calendario compreso. Per fermare solo la posta usa «Interrompi l'accesso alla posta».",
+        "google_disconnect_yes": "Scollega",
+        "google_feat_calendar": "Calendario",
+        "google_feat_mail_on": "Posta: ERI può leggerla (sola lettura)",
+        "google_feat_mail_off": "Posta: non consentita",
+        "google_feat_mail_stopped": "Posta: interrotta",
+        "google_feat_calendar_off": "Calendario: non collegato",
+        "google_tick_note": "Nella schermata di Google lascia spuntata «Visualizza i tuoi messaggi e le impostazioni email», altrimenti ERI non può leggere la posta.",
+        "google_stopped_note": "ERI non legge più questa casella. Google continua a elencare ERI tra gli accessi di terze parti finché non lo rimuovi dal tuo account Google.",
+        "google_state_reauth": "Google non accetta più questo collegamento: ricollegalo.",
+        "google_toast_stopped": "Accesso alla posta interrotto.",
+        "google_toast_disconnected": "Account Google scollegato.",
+        "google_error": "Google: {message}",
+        "google_or": "Oppure usa una password per app"
       }
     },
     "journal": {

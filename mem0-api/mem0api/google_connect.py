@@ -74,6 +74,16 @@ def _twoway(acc: Dict[str, Any]) -> Dict[str, Any]:
             "global": gtw.write_globally_enabled()}
 
 
+def mail_state(acc: Dict[str, Any]) -> Dict[str, Any]:
+    """«Read my Gmail» for one account. `enabled`: the feature is on (and the person has not stopped it);
+    `granted`: Google's grant holds the read-only Gmail scope at all (it stays after «Stop mail access»,
+    until the person removes ERI in their Google account); `allowed`: both, i.e. ERI may read."""
+    scopes = gst.feature_scopes(acc["id"]).get("gmail_readonly")
+    enabled = scopes is not None
+    granted = gapi.GMAIL_READ in (acc["scopes"] or "").split()
+    return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.GMAIL_READ in (scopes or "").split()}
+
+
 def pair_state(c: Dict[str, Any], allowed: bool) -> str:
     """What the person sees for a calendar: readonly | preview (dry run) | needs_review | paused | twoway."""
     if c.get("sync_mode") != "twoway":
@@ -97,7 +107,8 @@ def _view(uid: str, acc: Dict[str, Any], ring) -> Dict[str, Any]:
         c["can_apply"] = c["pair"] in ("preview", "needs_review") and bool(c.get("last_plan"))
     return {"id": acc["id"], "email": sec.get("email_secret", ""), "features": gst.features_of(acc["id"]),
             "scopes": acc["scopes"].split(), "needs_reauth": acc["needs_reauth"],
-            "reauth_reason": acc["reauth_reason"], "twoway": tw, "calendars": cals}
+            "reauth_reason": acc["reauth_reason"], "twoway": tw, "mail": mail_state(acc), "calendars": cals,
+            "calendar_on": "calendar_mirror" in gst.features_of(acc["id"])}
 
 
 @router.get("/v1/google/setup")
@@ -136,10 +147,16 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
     _ring()
     if not gapi.available():
         raise _err(409, "google.unavailable", "this install does not offer «Connect Google»")
-    features = [str(f) for f in (body.get("features") or ["calendar_mirror"])]
+    account_id, hint = str(body.get("account_id") or ""), ""
+    asked = body.get("features")
+    if not asked and account_id:
+        # «Reconnect» asks again for what the account already had (a Gmail-only account must not be
+        # sent to a calendar consent screen); calendar changes are a separate, explicit opt-in.
+        have = gst.features_of(account_id) if gst.account(uid, account_id) else []
+        asked = [f for f in have if f in gapi.FEATURES and f != "calendar_twoway"] or ["calendar_mirror"]
+    features = [str(f) for f in (asked or ["calendar_mirror"])]
     if not features or any(f not in gapi.FEATURES for f in features):
         raise _err(422, "google.bad_feature", "unknown feature")
-    account_id, hint = str(body.get("account_id") or ""), ""
     if "calendar_twoway" in features:
         # «Allow changes from ERI»: only as MORE access on an account already linked (the account keeps
         # working read-only until the person gives it), and never while the install's write switch is off
@@ -179,7 +196,8 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     code = str(body.get("code") or "")
     if not code or len(code) > 512 or not re.fullmatch(r"[A-Za-z0-9._~/\-]+", code):
         raise _err(422, "google.bad_code", "missing or malformed code")
-    features = [f for f in st["features"].split(",") if f in gapi.FEATURES]
+    asked = [f for f in st["features"].split(",") if f in gapi.FEATURES]
+    features = [f for f in asked if f not in gapi.OPTIONAL_FEATURES]     # must be granted
     try:
         tok = await gapi.exchange_code(code, st["verifier"])
     except gapi.GoogleError as e:
@@ -188,7 +206,15 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     missing = gapi.missing_scopes(tok["scope"], features)
     if missing:
         await _drop_unused_grant(tok)
+        if gapi.GMAIL_READ in missing:
+            # granular consent: the person unticked «Read your email». Say exactly that; an existing
+            # account keeps working as it was (the grant is not revoked while somebody holds it).
+            raise _err(409, "google.gmail_not_granted",
+                       "Google did not give ERI permission to read your Gmail: tick «View your email messages "
+                       "and settings» on Google's screen and try again")
         raise _err(409, "google.scope_missing", "the access we need was not granted: tick every box and try again")
+    # granular consent: an optional (write) feature the person left unticked is simply not enabled
+    features += [f for f in asked if f in gapi.OPTIONAL_FEATURES and not gapi.missing_scopes(tok["scope"], [f])]
     existing = gst.account_by_sub(uid, tok["sub"])
     if st["account_id"] and (not existing or existing["id"] != st["account_id"]):
         # asked for more access on account A but signed in as B
@@ -209,11 +235,12 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
                        scopes, features, {f: tok["scope"] for f in features})
     gst.set_feature_scopes(acc_id, tok["scope"])           # every enabled feature: what Google grants NOW
     gapi.forget_access(acc_id)
-    try:
-        cals = await gapi.list_calendars(acc_id, refresh)
-        gst.merge_calendars(uid, acc_id, cals)
-    except gapi.GoogleError as e:
-        log.warning("google: calendar list failed for a new account (%s)", e.code)
+    if "calendar_mirror" in gst.features_of(acc_id):       # a Gmail-only account has no calendar scope: do not ask
+        try:
+            cals = await gapi.list_calendars(acc_id, refresh)
+            gst.merge_calendars(uid, acc_id, cals)
+        except gapi.GoogleError as e:
+            log.warning("google: calendar list failed for a new account (%s)", e.code)
     log.info("google: %s linked an account (%s)", uid, acc_id)
     return _view(uid, gst.account(uid, acc_id), ring)
 
@@ -284,6 +311,20 @@ def google_stop_changes(user_id: str, account_id: str, act=Depends(require_actor
     acc = _own_account(uid, account_id)
     gst.disable_twoway(uid, acc["id"])
     log.info("google: %s stopped allowing changes (%s)", uid, acc["id"])
+    return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
+
+
+@router.delete("/v1/users/{user_id}/google/accounts/{account_id}/mail")
+def google_stop_mail(user_id: str, account_id: str, act=Depends(require_actor)):
+    """«Stop mail access»: ERI stops reading this Gmail at once (the feature goes off, the mail tools drop the
+    mailbox) and the calendar is untouched. Google keeps the permission until the person removes ERI in their
+    Google account or disconnects the account here (which ends the WHOLE grant, calendar included): the reply
+    says so, it is not hidden."""
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    gst.disable_feature(uid, acc["id"], "gmail_readonly")
+    log.info("google: %s stopped mail access (%s)", uid, acc["id"])
     return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
 
 

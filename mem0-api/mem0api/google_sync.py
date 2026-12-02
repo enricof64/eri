@@ -111,7 +111,7 @@ class Engine:
     async def _tell_reauth(self, user_id: str, account_id: str) -> None:
         try:
             await self.notify(user_id, "Google needs to be reconnected",
-                              "A Google account can no longer be read, so its calendars stopped updating. "
+                              "A Google account can no longer be read, so what ERI uses it for (calendars, mail) stopped. "
                               "Open Settings > Connected modules > Google and tap Reconnect.")
             await self._db("mark_notified", account_id)
         except Exception as e:                                   # a failed push must not hide the state

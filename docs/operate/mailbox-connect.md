@@ -8,6 +8,10 @@ on its own: it prepares the e-mail card and the person presses Send.
 
 ## For the person: Gmail, step by step
 
+> **Quicker, if your install has «Connect with Google»:** *Settings → Connections → Mail → Connect with Google* lets ERI read your
+> Gmail (read only) with no app password, on the Google account you already linked for the calendar. See
+> [google-gmail.md](google-gmail.md). The app password below is the alternative, and the only way to *send* from Gmail.
+
 1. Turn on **2-Step Verification** on your Google account (without it Google does
    not offer app passwords).
 2. Open <https://myaccount.google.com/apppasswords>, name the password ("ERI"),

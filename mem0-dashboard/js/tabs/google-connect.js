@@ -127,7 +127,9 @@ function accountBlock(acc) {
     + '<div class="settings-strong">' + E(acc.email || t('tab.sistema.google.account'))
     + (s.attention ? ' <span class="badge">' + E(t('tab.sistema.google.needs_attention')) + '</span>' : '') + '</div>'
     + '<div class="settings-note" role="status">' + E(t(s.key)) + '</div>'
-    + (acc.needs_reauth ? '' : '<div data-cals>' + cals + '</div>' + changesBlock(acc))
+    + (acc.needs_reauth ? '' : acc.calendar_on === false
+      ? '<div class="settings-note">' + E(t('tab.sistema.google.mail_only')) + '</div>'     // linked for Gmail only (SPEC §824)
+      : '<div data-cals>' + cals + '</div>' + changesBlock(acc))
     + '<div class="set-form-row" style="flex-wrap:wrap">' + actions
     + '<button class="btn btn-sm" data-act="disconnect-open" aria-expanded="false">' + E(t('tab.sistema.google.disconnect')) + '</button></div>'
     + '<div class="settings-note" data-disc hidden>'

@@ -234,4 +234,12 @@ must(gst.account("bob", aid) is None, "account gone")
 with psycopg2.connect(DSN) as c2, c2.cursor() as cur:
     cur.execute("SELECT count(*) FROM brain_google_calendars WHERE account_id=%s AND removing", (aid,))
     must(cur.fetchone()[0] >= 1, "mirrors flagged for removal survive the account")
+# «Read my Gmail» (SPEC §824): a feature row like any other; the mail list and the per-person kill switch
+must(gst.mail_accounts() == [], "no mailbox before the feature")
+aid = gst.new_account_id()
+gst.upsert_account("bob", aid, "sub-mail", gst.sealed_for("bob", aid, {"refresh_token": "1//m"}, ring), "openid", ["calendar_mirror", "gmail_readonly"])
+must([x["id"] for x in gst.mail_accounts()] == [aid], "mail list holds the account with the feature on")
+must(not gst.disable_feature("alice", aid, "gmail_readonly"), "stop-mail is scoped by person")
+must(gst.disable_feature("bob", aid, "gmail_readonly") and gst.mail_accounts() == [], "stop-mail drops the mailbox")
+must(gst.features_of(aid) == ["calendar_mirror"], "calendar feature untouched by stop-mail")
 print("ALL OK")

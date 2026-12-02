@@ -9,6 +9,9 @@ nothing is written to Google. The scope requested is
 accounts apart). Since the second version each person can additionally **allow changes
 from ERI** and set a calendar to **Two-way**: see «Two-way sync» below (SPEC §317).
 
+> The same connection can also let ERI read the person's Gmail, read only: see [google-gmail.md](google-gmail.md) (one more
+> API to enable and one more scope on the consent screen).
+
 > Everything described here is in: linking, the sync worker and the dashboard card (Settings → Connected
 > modules → Google, for every person, about their own accounts). `GOOGLE_SYNC=0` switches the worker off;
 > it also stays off until Google and the connector key are configured. The «needs reconnect» push uses
@@ -67,7 +70,8 @@ secret) — if Google ignored it nothing breaks, but this was not verified again
   (people click Advanced → continue). Verification is needed only for a public product.
   We could **not confirm** from Google's documentation (a) how long refresh tokens of an
   unverified production app live, nor (b) the 100-user cap that is commonly quoted for
-  unverified apps. Plan for both: the system never fails silently.
+  unverified apps. Plan for both: the system never fails silently. The Gmail read-only feature (a *restricted* scope)
+  adds the verification and security-assessment requirement for public distribution: see [google-gmail.md](google-gmail.md).
 - Other documented causes of «token no longer valid»: the person revokes access in their
   Google account, six months without use, an admin restriction, or more than 100 refresh
   tokens for one account and client (the oldest dies).

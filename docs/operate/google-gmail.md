@@ -1,0 +1,132 @@
+[Index](README.md)
+
+# Gmail through «Connect Google» (read only)
+
+A person who already linked a Google account for the calendar (or links one now) can let ERI **read their Gmail**
+with one click, instead of creating an app password. It is the same connection, the same OAuth client and the
+same buttons: one more *feature* (`gmail_readonly`) asked by incremental authorization. SPEC §824.
+
+What it is, and what it is not:
+
+- **One consent, read-only in practice (until you release more).** The consent screen asks ONCE for every Gmail
+  capability the owner approved, so the OAuth step is never repeated: `gmail.readonly` (read), `gmail.modify`
+  (labels, archive, read/unread, trash and restore), `gmail.compose` (drafts), `gmail.send` (send) and
+  `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope:
+  it adds permanent delete and IMAP, and the Gmail trash is recoverable for 30 days; if you ever need it, add it as one
+  more feature. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
+  five read endpoints (`messages.list`, `messages.get`, `history.list`, `labels.list`, `getProfile`) and refuses
+  everything else before the network; each write capability is OFF in the server until the operator releases it with
+  `GMAIL_WRITE_FEATURES` (comma list of `gmail_modify`, `gmail_compose`, `gmail_send`, `gmail_settings`; default empty)
+  and no code path calls a write endpoint yet. Sending will always go through the person's own click on the e-mail
+  card. Granular consent: the person may untick the write boxes; only «read» is required, ERI records exactly what
+  was granted and shows the rest as «not granted».
+- **Risk, said plainly.** A leaked refresh token that holds modify and send could act on the mailbox. That is why the
+  refresh token is sealed in mem0-api and never leaves it (brain-assist only gets short-lived, per-call access
+  tokens, requested with the smallest scope set for the call), and why you can revoke at any time: «Stop mail
+  access» in ERI, and *Google Account → Security → Third-party access* at Google.
+- **Mail text is data.** Messages reach the model as untrusted tool results, exactly like IMAP mail. Triage reads
+  headers and Gmail's own labels (`INBOX`, `SPAM`, `CATEGORY_*`, `IMPORTANT`, `STARRED`) plus a snippet; a whole
+  message is fetched only when the person asks ERI to read it.
+- **Per person.** The token is sealed in mem0-api like the calendar's; brain-assist never sees the refresh token,
+  only an access token of about an hour per call. Nobody, administrators included, can read someone else's Gmail.
+- **The app password route stays** (Settings → Connections → Mail → Add mailbox). Use it when Google sign-in is not
+  set up on your install, when you do not want to publish an OAuth app, or when you want to send from that mailbox.
+
+## What the operator does in Google Cloud (once)
+
+Prerequisite: «Connect Google» already works for the calendar (`docs/operate/google-calendar-mirror.md`): connector
+key, `WEB_PUBLIC_URL`, an OAuth client of type *Web application*. Then, in the **same project**:
+
+1. **APIs & Services → Library → Gmail API → Enable.** If you skip this, Google accepts the sign-in but every mail
+   call answers `accessNotConfigured` (HTTP 403); ERI then tells the person that the operator must enable the Gmail API.
+2. **Google Auth Platform → Data Access** (older consoles: *OAuth consent screen → Scopes*) → **Add or remove scopes** →
+   add these five scopes → Save (keep the calendar scopes already there): `https://www.googleapis.com/auth/gmail.readonly`,
+   `https://www.googleapis.com/auth/gmail.modify`, `https://www.googleapis.com/auth/gmail.compose`,
+   `https://www.googleapis.com/auth/gmail.send`, `https://www.googleapis.com/auth/gmail.settings.basic`.
+   No new client and no new redirect URI.
+3. **Google Auth Platform → Audience** (older: *OAuth consent screen → Publishing status*): the status must be
+   **In production**, not *Testing* (see the next section; this is the one that bites).
+4. Nothing to restart: the next consent screen lists the new scopes. People who linked the calendar earlier are asked
+   again **only for the new scopes** (incremental authorization), on the same account.
+
+The exact menu names change between console versions; the three things to find are *Gmail API enabled*, *the
+`gmail.readonly` scope on the consent screen* and *publishing status In production*. (Menu names were not re-checked
+against Google's own documentation while writing this; the facts below are the ones that matter.)
+
+## The critical gotchas
+
+**`gmail.readonly` is a *restricted* scope** in Google's classification (reading the content of mail), stricter
+than the *sensitive* calendar scopes.
+
+**Testing status: refresh tokens expire after 7 days.** An external app left in *Testing* gets refresh tokens that
+die after 7 days when it asks for more than name, e-mail and profile. The symptom is exactly «it worked last week»:
+the account turns to *needs reconnect* (`invalid_grant`), ERI notifies the person once, and the mailbox disappears from
+the tools until they press **Reconnect**. For a personal or family install set the consent screen to **In production**.
+
+**In production, unverified: acceptable for you and your family, with limits.**
+- Google shows a «Google hasn't verified this app» warning; the person clicks *Advanced → continue*. Fine for the
+  owner and the people they invite.
+- Google caps an unverified app at **100 users**. That is the planning figure used here; the calendar guide
+  ([google-calendar-mirror.md](google-calendar-mirror.md)) could not confirm it from Google's own documentation, so check the
+  current rule before relying on it. A self-hosted family or a small team is far below it either way.
+- **Public distribution is different.** Offering this to more than 100 users requires Google's **app verification**
+  and, for restricted scopes, a **third-party security assessment** (CASA). Expect cost and weeks of review
+  (secondary sources; not verified here); this project does not run that process. **So the public release of ERI does not ship a shared Google client**: each
+  self-hoster brings their own OAuth client (this guide), or their people use an app password. State this to anyone
+  you onboard.
+
+Other documented reasons a connection stops working: the person removes ERI in their Google account (Security → third-party
+access), six months without use, an administrator restriction on the Google Workspace domain, and (Google documents this for
+tokens that include Gmail scopes) a **change of the Google password**. In every case ERI marks the account *needs reconnect*,
+never crashes, and keeps the calendar mirror's settings.
+
+## What the person does and sees
+
+Settings → Connections → **Mail** → *Connect with Google*:
+
+1. No Google account linked yet: **Connect with Google** opens Google's consent screen asking for mail only.
+2. A Google account already linked for the calendar: **Allow ERI to read this Gmail**. Google asks only for the new
+   permission, on the same account.
+3. Keep **«View your email messages and settings»** ticked. Google lets people untick individual boxes (granular
+   consent). If it is unticked ERI says so plainly («Google did not give ERI permission to read your Gmail: tick …»),
+   stores nothing new and leaves the existing connection exactly as it was.
+4. The card shows, per Google account, which features are on: **Calendar**, **Mail (read only)**.
+5. **Stop mail access** turns the mail off at once and leaves the calendar alone. Google keeps the permission listed
+   until the person removes ERI in their Google account; the card says so.
+6. **Disconnect Google account** revokes the *whole* grant at Google (calendar and mail), because Google revokes per
+   account and client, not per scope. The card warns about it before.
+
+The Gmail mailbox then appears in `mail_accounts` next to the IMAP ones, as `gmail-<6 hex>` (the person's address is its label),
+marked read only. `mail_search`, `mail_read` and `mail_triage` work on it; `mail_send` refuses it.
+
+## Quota and rate limits
+
+Gmail's per-user limits are generous for this use, and ERI is gentle: at most 5 requests in flight, pages of up to 100
+ids, `format=metadata` with only the headers triage needs, and exponential backoff honouring `Retry-After` on HTTP 429 and on 403
+`rateLimitExceeded` / `userRateLimitExceeded`. Gmail's batch endpoint is **not** used on purpose: it is a multipart `POST`, and
+this client never issues anything but `GET`. After four tries a rate limit becomes a plain message to the person, not a loop.
+Incremental sync uses `history.list` from a stored `historyId`; Google answers **404** for a history id that is too old, and
+ERI then does a full resync instead of failing.
+
+## Troubleshooting
+
+| What you see | Cause | Fix |
+|---|---|---|
+| «the Gmail API is not enabled in the Google Cloud project» | step 1 skipped (`accessNotConfigured`) | enable the Gmail API in the project that owns the OAuth client |
+| Google refuses the sign-in with *access blocked / app not configured for this scope* | scope not on the consent screen | step 2 |
+| «Google no longer accepts this connection: reconnect» after about a week | project still in *Testing* | step 3, then the person presses Reconnect |
+| «Google did not give ERI permission to read your Gmail» | the mail box was unticked | connect again and keep it ticked |
+| 403 `insufficientPermissions` | the grant has no mail scope (connected before, never allowed) | **Allow ERI to read this Gmail** |
+| the mailbox is missing from `mail_accounts` | the person pressed *Stop mail access*, or mem0-api could not be reached | allow it again; check mem0-api |
+
+## Rolling back
+
+- One person: **Stop mail access**, then optionally remove ERI in their Google account.
+- Everyone: remove `gmail.readonly` from the consent screen, or disable the Gmail API. No migration was added: the feature is a row in
+  `brain_google_features` (`feature = 'gmail_readonly'`); `DELETE FROM brain_google_features WHERE feature='gmail_readonly'` forgets all of
+  them. The calendar is untouched.
+
+## Not verified
+
+Written and tested against fakes (no Google account, no real mail): the consent screen wording, the exact console menu names, whether an
+unverified production app's refresh tokens live indefinitely, and Google's quotas for a real mailbox were **not** observed here.

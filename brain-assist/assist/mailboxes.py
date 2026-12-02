@@ -45,11 +45,15 @@ CONNECTOR = "email"
 HAS_TTL_S = 60.0
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
-_HAS: Dict[str, Any] = {"at": 0.0, "users": set(), "task": None}
+_HAS: Dict[str, Any] = {"at": 0.0, "users": set(), "gusers": set(), "task": None}
+GOOGLE_NAME_PREFIX = "gmail-"
+G_TTL_S = 30.0
+_G: Dict[str, Any] = {"at": 0.0, "users": {}}
 
 
 def reset() -> None:
-    _HAS.update({"at": 0.0, "users": set(), "task": None})
+    _HAS.update({"at": 0.0, "users": set(), "gusers": set(), "task": None})
+    _G.update(at=0.0, users={})
 
 
 # ── who owns the deployment's (legacy) mailboxes ────────────────────────────
@@ -86,6 +90,32 @@ async def _connector_rows(user: str) -> Dict[str, Dict[str, Any]]:
     mine = users.get(user) or {}
     inst = mine.get("instances") if isinstance(mine, dict) else None
     return {k: v for k, v in (inst or {}).items() if _NAME.match(str(k)) and isinstance(v, dict)}
+
+
+# ── the caller's Gmail (SPEC §824): the Google connection, READ ONLY ────────
+
+async def _google_rows(user: str) -> List[Dict[str, Any]]:
+    """[{id, email, needs_reauth}] of `user`'s Google accounts with «Read my Gmail» on (no token: mem0-api
+    keeps it and hands out an access token per call). [] if none or mem0-api does not answer."""
+    from . import brain
+    from .errors import ApiError
+    if time.time() - float(_G["at"]) > G_TTL_S:
+        try:
+            d = await brain._req("GET", brain._m("/v1/internal/google/mail/accounts"), timeout=10)
+        except ApiError as e:
+            log.warning("mail: google mail registry unavailable (%s)", e.code)
+            _G.update(at=time.time(), users={})          # one failed try per TTL, not one per tool call
+            return []
+        _G.update(at=time.time(), users={u: r for u, r in ((d or {}).get("users") or {}).items()
+                                         if isinstance(r, list)})
+        _HAS["gusers"] = {u for u, r in _G["users"].items() if r}
+    users = _G["users"]
+    return [r for r in users.get(user, []) if isinstance(r, dict) and r.get("id")]
+
+
+def google_name(account_id: str) -> str:
+    """Stable, short and valid (`_NAME`): the same account is always the same mailbox name."""
+    return GOOGLE_NAME_PREFIX + hashlib.sha256(account_id.encode()).hexdigest()[:6]
 
 
 # The auth strategy (mirror of packages/brain_core/mail_auth.py: the brain-assist
@@ -193,6 +223,14 @@ async def for_user(user: str) -> List[himalaya.Account]:
         path = _write_config(user, render(triples))
         for b in boxes:
             b.config = path
+    taken = {b.name.lower() for b in boxes}
+    for g in await _google_rows(user):
+        name = google_name(str(g["id"]))
+        if name in taken:                    # an IMAP instance with that very id wins
+            continue
+        boxes.append(himalaya.Account(name=name, email=str(g.get("email") or ""), default=False,
+                                      source="google", label=str(g.get("email") or "Gmail"), owner=user,
+                                      ref=str(g["id"])))
     if user == legacy_owner() and himalaya.configured():
         taken = {b.name.lower() for b in boxes}
         for a in himalaya.accounts():
@@ -223,6 +261,7 @@ def _refresh_soon() -> None:
     async def _go():
         try:
             await _connector_rows("")
+            await _google_rows("")
         except Exception as e:  # noqa: BLE001
             log.warning("mail: refresh of linked mailboxes failed (%s)", type(e).__name__)
     _HAS["task"] = loop.create_task(_go())
@@ -231,7 +270,7 @@ def _refresh_soon() -> None:
 def known_users() -> Set[str]:
     if time.time() - float(_HAS["at"] or 0) > HAS_TTL_S:
         _refresh_soon()
-    return set(_HAS["users"])
+    return set(_HAS["users"]) | set(_HAS["gusers"])
 
 
 def offered_to(principal: Any) -> bool:

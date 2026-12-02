@@ -202,7 +202,10 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 2. In the **Chat** tab, ask something. Then tell ERI a fact about yourself
    ("remember that I prefer tea") and ask it back in a new chat.
 3. Connect your services (calendar, files, notes) from the dashboard's
-   settings, under the connected modules. Each person connects their own.
+   settings, under the connected modules. Each person connects their own. For Gmail
+   there are two routes: an app password (works everywhere, also sends), or
+   **Connect with Google** (read only, no password; the operator sets up a Google Cloud
+   OAuth client once: [`../operate/google-gmail.md`](../operate/google-gmail.md)).
 4. Create a task ("remind me tomorrow at 9 to call the dentist"). This needs
    a linked task store (Nextcloud or another CalDAV server, or your own Vikunja): the
    minimal profile has none.

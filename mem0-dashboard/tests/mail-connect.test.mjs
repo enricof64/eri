@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedPatch, providerFor, buildConfig, choosable, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify, statusOf, testOutcome }
+import { advancedPatch, googleConnectBody, googleMailView, providerFor, buildConfig, choosable, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify, statusOf, testOutcome }
   from '../js/tabs/mail-connect-model.js';
 
 const gmail = { id: 'gmail', name: 'Gmail', available: true, link: 'https://myaccount.google.com/apppasswords',
@@ -95,4 +95,27 @@ test('admin view of a member: read-only rows, the only action is remove, no addr
   assert.ok(!JSON.stringify(rows).includes('…'));
   assert.equal(rows[0].name, 'a');
   assert.deepEqual(adminMailboxRows(null), []);
+});
+
+test('«Connect with Google»: what each linked account offers for mail (SPEC §824)', () => {
+  assert.equal(googleMailView(null).show, false);
+  assert.deepEqual(googleMailView({ available: false }), { show: true, note: 'google_not_set_up', accounts: [] });
+  assert.equal(googleMailView({ available: true, key_ready: false }).note, 'google_no_key');
+  const v = googleMailView({ available: true, key_ready: true, accounts: [
+    { id: 'a', email: 'x@example.test', calendar_on: true, mail: { enabled: false, granted: false, allowed: false } },
+    { id: 'b', email: 'y@example.test', calendar_on: false, mail: { enabled: true, granted: true, allowed: true } },
+    { id: 'c', email: 'z@example.test', calendar_on: true, mail: { enabled: false, granted: true, allowed: false } },
+    { id: 'd', email: 'w@example.test', calendar_on: true, needs_reauth: true, mail: { enabled: true, granted: true, allowed: true } },
+  ] });
+  assert.deepEqual(v.accounts.map(a => [a.mail, a.action]), [['off', 'allow'], ['on', ''], ['stopped', 'allow_again'], ['on', 'reconnect']]);
+  assert.deepEqual(v.accounts.map(a => a.calendar), [true, false, true, true]);
+});
+
+test('the connect body asks for every Gmail capability at once, never the calendar, incrementally on a linked account', () => {
+  const MAIL = ['gmail_readonly', 'gmail_modify', 'gmail_compose', 'gmail_send', 'gmail_settings'];
+  assert.deepEqual(googleConnectBody('', 'connect'), { features: MAIL });
+  assert.deepEqual(googleConnectBody('acc1', 'allow'), { account_id: 'acc1', features: MAIL });
+  assert.deepEqual(googleConnectBody('acc1', 'reconnect'), { account_id: 'acc1' });      // the server re-asks for what it had
+  for (const b of [googleConnectBody('', 'connect'), googleConnectBody('a', 'allow'), googleConnectBody('a', 'allow_again')])
+    assert.ok(!JSON.stringify(b).includes('calendar'));
 });

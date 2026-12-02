@@ -34,13 +34,41 @@ BASE_SCOPES = ("openid", "email")
 # for its scopes by incremental authorization; accounts are keyed by Google `sub`.
 CAL_READ = "https://www.googleapis.com/auth/calendar.readonly"
 CAL_FULL = "https://www.googleapis.com/auth/calendar"
+# Gmail (SPEC §824). One consent screen asks for every Gmail capability the owner approved (2026-12-02), so the
+# OAuth step is done ONCE; each write capability stays OFF in the server until it is released (GMAIL_WRITE_FEATURES,
+# default empty: no code path uses a write scope today) and the Gmail client keeps only read methods. Never the
+# full-mailbox scope (`https://mail.google.com/`: it adds permanent delete + IMAP; trash is recoverable 30 days).
+GMAIL_READ = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"        # labels, archive, read/unread, trash/untrash
+GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"      # drafts
+GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"            # send (always behind the confirmation card)
+GMAIL_SETTINGS = "https://www.googleapis.com/auth/gmail.settings.basic"   # filters, labels settings
 FEATURES: Dict[str, Tuple[str, ...]] = {
     # read-only is enough for a one-way mirror (Google is the source of truth)
     "calendar_mirror": (CAL_READ,),
     # «Allow changes from ERI»: the full calendar scope, asked on top of the read-only one by
     # incremental authorization. Until it is granted the account keeps working read-only.
     "calendar_twoway": (CAL_FULL,),
+    # «Read my Gmail» (read only): users.messages/history/labels GETs, through the person's own grant.
+    "gmail_readonly": (GMAIL_READ,),
+    # Write capabilities: consented now, released later (see GMAIL_WRITE_FEATURES).
+    "gmail_modify": (GMAIL_MODIFY,),
+    "gmail_compose": (GMAIL_COMPOSE,),
+    "gmail_send": (GMAIL_SEND,),
+    "gmail_settings": (GMAIL_SETTINGS,),
 }
+# Features the person may leave unticked (granular consent) without failing the connection.
+OPTIONAL_FEATURES = frozenset({"gmail_modify", "gmail_compose", "gmail_send", "gmail_settings"})
+GMAIL_MAIL_FEATURES = ("gmail_readonly", "gmail_modify", "gmail_compose", "gmail_send", "gmail_settings")
+
+
+def write_enabled(feature: str) -> bool:
+    """True only when the operator released this write feature (env GMAIL_WRITE_FEATURES, comma list).
+    Nothing in the code calls a Gmail write endpoint yet; this is the gate the future tools must pass."""
+    if feature not in OPTIONAL_FEATURES:
+        return False
+    on = {x.strip() for x in os.getenv("GMAIL_WRITE_FEATURES", "").split(",") if x.strip()}
+    return feature in on
 STATE_PREFIX = "gg1."
 
 
@@ -237,17 +265,30 @@ _ACCESS: Dict[str, Tuple[str, float]] = {}
 
 
 def forget_access(account_id: str) -> None:
-    _ACCESS.pop(account_id, None)
+    for k in [k for k in _ACCESS if k == account_id or k.startswith(account_id + "|")]:
+        _ACCESS.pop(k, None)
 
 
-async def access_token(account_id: str, refresh_token: str) -> str:
-    cached = _ACCESS.get(account_id)
+def access_expiry(account_id: str, scope: str = "") -> float:
+    return _ACCESS.get(account_id + ("|" + scope if scope else ""), ("", time.time() + 600))[1]
+
+
+async def access_token(account_id: str, refresh_token: str, scope: str = "") -> str:
+    """An access token (memory only). With `scope` the refresh asks for THAT subset of the grant (RFC 6749 §6),
+    cached under its own key: the Gmail reader gets a token that, where Google honours it, holds only
+    `gmail.readonly`, never the calendar write scope. If Google refuses the subset (`invalid_scope`) the
+    normal token is used instead (not verified against a real Google whether it honours the subset)."""
+    key = account_id + ("|" + scope if scope else "")
+    cached = _ACCESS.get(key)
     if cached and cached[1] > time.time() + 60:
         return cached[0]
+    form = {"grant_type": "refresh_token", "refresh_token": refresh_token,
+            "client_id": client_id(), "client_secret": client_secret()}
+    if scope:
+        form["scope"] = scope
     async with http_client() as cl:
         try:
-            r = await cl.post(TOKEN_URL, data={"grant_type": "refresh_token", "refresh_token": refresh_token,
-                                               "client_id": client_id(), "client_secret": client_secret()})
+            r = await cl.post(TOKEN_URL, data=form)
         except httpx.HTTPError as e:
             raise GoogleError("google.unreachable", f"Google could not be reached ({type(e).__name__})")
     if r.status_code == 200:
@@ -255,12 +296,14 @@ async def access_token(account_id: str, refresh_token: str) -> str:
         tok = str(d.get("access_token") or "")
         if not tok:
             raise GoogleError("google.oauth", "Google sent no access token")
-        _ACCESS[account_id] = (tok, time.time() + int(d.get("expires_in") or 3000))
+        _ACCESS[key] = (tok, time.time() + int(d.get("expires_in") or 3000))
         return tok
     try:
         err = str(r.json().get("error") or "")
     except ValueError:
         err = ""
+    if scope and r.status_code == 400 and err == "invalid_scope":
+        return await access_token(account_id, refresh_token)
     if r.status_code in (400, 401) and err in ("invalid_grant", "invalid_client", "unauthorized_client"):
         forget_access(account_id)
         raise NeedsReauth("invalid_grant" if err == "invalid_grant" else err)

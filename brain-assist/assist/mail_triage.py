@@ -720,13 +720,15 @@ async def job_mail_triage(params: Dict[str, Any]) -> Dict[str, Any]:
         return {"status": "ok", "delivered": 0, "detail": "off (MAIL_TRIAGE_MODE)"}
     from . import mailboxes, owner
     user = str(params.get("user") or owner.user_id()).strip().lower()
-    boxes = [b for b in await mailboxes.for_user(user) if b.source == "connector"]
+    boxes = [b for b in await mailboxes.for_user(user) if b.source in ("connector", "google")]
     want = str(params.get("mailbox") or "").strip().lower()
     if want:
         boxes = [b for b in boxes if b.name.lower() == want]
     if not boxes:
         return {"status": "ok", "delivered": 0, "detail": "no connector mailbox for this user"}
     box = boxes[0]
+    if box.source == "google":
+        return await _job_gmail(box, params)
     rows_cfg = await mailboxes._connector_rows(user)
     # The registry rows already carry the resolved config (host, port, login):
     # the image has no brain_core.connectors, so no Email().resolve() here.
@@ -772,6 +774,29 @@ async def job_mail_triage(params: Dict[str, Any]) -> Dict[str, Any]:
     write_review(os.path.join(d, "review.jsonl"), rows)
     agg = aggregate(rows, calls)
     return {"status": "ok", "delivered": 0, "detail": "dry_run", "mailbox_written": False, **agg}
+
+
+async def _job_gmail(box: Any, params: Dict[str, Any]) -> Dict[str, Any]:
+    """The same dry run over a Gmail connected through «Connect Google» (SPEC §824): Gmail's own labels are the
+    free baseline, read with the read-only API (metadata + snippet, never a full message), same layers,
+    same review file, same aggregates. Nothing is written to the mailbox: the client cannot."""
+    from . import gmail_api
+    days = int(params.get("days") or os.getenv("MAIL_TRIAGE_DAYS", "60"))
+    d = triage_dir()
+    fb = Feedback(os.path.join(d, "feedback.json"))
+    cache = _load_cache(os.path.join(d, "l3_cache.json"))
+    contacts = _load_hashes(os.path.join(d, "contacts.hashes"))
+    be = gmail_api.backend_for(box)
+    own = (box.email.lower(),) if box.email else ()
+    rel = await be.relations_from_sent(date.today() - timedelta(days=365), own, contacts)
+    msgs = await be.incoming(date.today() - timedelta(days=max(1, min(days, 365))))
+    rows = [(m, classify(m, rel, fb)) for m in msgs]
+    calls = await settle_unknowns(rows, lambda uids: {u: be.snippets.get(u, "") for u in uids}, cache,
+                                  cap=int(os.getenv("MAIL_TRIAGE_L3_CAP", "200")))
+    _write_json(os.path.join(d, "l3_cache.json"), cache)
+    write_review(os.path.join(d, "review.jsonl"), rows)
+    return {"status": "ok", "delivered": 0, "detail": "dry_run", "mailbox_written": False,
+            **aggregate(rows, calls)}
 
 
 def _load_cache(path: str) -> Dict[str, Dict[str, Any]]:

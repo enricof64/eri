@@ -11,22 +11,82 @@
  * Markup is built from escaped parts only. The provider guidance (it/en, deep links) comes from
  * GET /v1/mail/providers, so adding a provider needs no change here.
  */
-import { api } from '../api.js';
+import { api, errMessage } from '../api.js';
 import { escHtml, toast, agoText } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
-import { advancedPatch, buildConfig, choosable, providerFor, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify,
-  statusOf, testOutcome } from './mail-connect-model.js';
+import { advancedPatch, buildConfig, choosable, googleConnectBody, googleMailView, providerFor, guide, hintText, httpFailure, ID_RX, later, missing,
+  pickLang, slugify, statusOf, testOutcome } from './mail-connect-model.js';
+import { PENDING_KEY } from './google-connect-model.js';
 
 const E = escHtml;
 const OPTS = { space: false };
 const enc = encodeURIComponent;
 const K = k => 'tab.sistema.mail.' + k;
 
-let host = null, who = null, providers = [], instances = {}, ui = { step: 'list' }, gen = 0;
+let host = null, who = null, providers = [], instances = {}, ui = { step: 'list' }, gen = 0, google = null;
 
 const base = () => `/v1/users/${enc(who.user_id)}/services/email`;
 const L = () => pickLang(uiLang);
 const prov = id => providers.find(p => p.id === id);
+const gbase = () => `/v1/users/${enc(who.user_id)}/google`;
+
+/** «Connect with Google» (SPEC §824): shares the calendar's connection and routes; Google sends the browser
+ * back to the dashboard, where the Google card finishes the sign-in (one return handler, not two). */
+function googleHtml() {
+  const v = googleMailView(google);
+  if (!v.show) return '';
+  const btn = (act, key, cls, extra = '') => '<button class="btn btn-sm' + (cls ? ' ' + cls : '') + '" data-gact="' + act + '"' + extra + '>' + E(t(K(key))) + '</button>';
+  const rows = v.accounts.map(a => {
+    const feats = [a.calendar ? t(K('google_feat_calendar')) : t(K('google_feat_calendar_off')),
+      t(K('google_feat_mail_' + a.mail))].join(' · ');
+    const acts = (a.action ? btn(a.action, 'google_' + a.action, 'btn-primary', ' data-acc="' + E(a.id) + '"') : '')
+      + (a.mail === 'on' ? btn('stop', 'google_stop', '', ' data-acc="' + E(a.id) + '"') : '')
+      + btn('disconnect-open', 'google_disconnect', '', ' data-acc="' + E(a.id) + '" aria-expanded="false"');
+    return '<div class="settings-row" style="display:block" data-gacc="' + E(a.id) + '">'
+      + '<div class="settings-strong">' + E(a.email || 'Google') + '</div>'
+      + '<div class="settings-note" role="status">' + E(a.needsReauth ? t(K('google_state_reauth')) : feats) + '</div>'
+      + (a.mail === 'stopped' ? '<div class="settings-note">' + E(t(K('google_stopped_note'))) + '</div>' : '')
+      + '<div class="set-form-row" style="flex-wrap:wrap">' + acts + '</div>'
+      + '<div class="settings-note settings-warn" data-gdisc hidden role="alert">' + E(t(K('google_disconnect_note')))
+      + '<div class="set-form-row">' + btn('disconnect', 'google_disconnect_yes', 'btn-danger', ' data-acc="' + E(a.id) + '"')
+      + btn('disconnect-cancel', 'cancel', '', ' data-acc="' + E(a.id) + '"') + '</div></div></div>';
+  }).join('');
+  const connect = v.note ? '' : '<div class="set-form-row">' + btn('connect', 'google_connect', v.accounts.length ? '' : 'btn-primary') + '</div>'
+    + '<p class="settings-note">' + E(t(K('google_tick_note'))) + '</p>';
+  return '<div class="settings-section" data-google><div class="settings-strong">' + E(t(K('google_title'))) + '</div>'
+    + '<p class="settings-note">' + E(t(K(v.note || 'google_intro'))) + '</p>' + rows + connect
+    + (v.note ? '' : '<p class="settings-note">' + E(t(K('google_or'))) + '</p>') + '</div>';
+}
+
+async function googleClick(b) {
+  const act = b.dataset.gact, id = b.dataset.acc || '';
+  const box = b.closest('[data-gacc]');
+  if (act === 'disconnect-open' || act === 'disconnect-cancel') {
+    const d = box.querySelector('[data-gdisc]');
+    d.hidden = act === 'disconnect-cancel';
+    box.querySelector('[data-gact="disconnect-open"]').setAttribute('aria-expanded', String(!d.hidden));
+    return;
+  }
+  b.disabled = true;
+  try {
+    if (act === 'connect' || act === 'allow' || act === 'allow_again' || act === 'reconnect') {
+      const d = await api(gbase() + '/connect', { ...OPTS, body: googleConnectBody(act === 'connect' ? '' : id, act) });
+      try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state: d.state })); } catch { /* private window */ }
+      location.href = d.url;                                  // Google's consent screen, then back to the dashboard
+      return;
+    }
+    if (act === 'stop') {
+      await api(`${gbase()}/accounts/${enc(id)}/mail`, { ...OPTS, method: 'DELETE' });
+      toast(t(K('google_toast_stopped')));
+    } else if (act === 'disconnect') {
+      await api(`${gbase()}/accounts/${enc(id)}?mirrors=keep`, { ...OPTS, method: 'DELETE' });
+      toast(t(K('google_toast_disconnected')));
+    }
+    await load();
+  } catch (err) {
+    toast(t(K('google_error'), { message: errMessage(err) }));
+  } finally { if (b.isConnected) b.disabled = false; }
+}
 
 function field(id, labelKey, attrs = {}) {
   const a = Object.entries(attrs).map(([k, v]) => ` ${k}="${E(String(v))}"`).join('');
@@ -108,7 +168,7 @@ function paint() {
   if (!host) return;
   const body = ui.step === 'choose' ? chooseHtml() : ui.step === 'cred' ? credHtml() : ui.step === 'name' ? nameHtml() : listHtml();
   host.innerHTML = '<div class="settings-section"><div class="settings-title">' + E(t(K('title'))) + '</div>'
-    + '<p class="settings-note">' + E(t(K('intro'))) + '</p>' + body + '</div>';
+    + '<p class="settings-note">' + E(t(K('intro'))) + '</p>' + (ui.step === 'list' ? googleHtml() : '') + body + '</div>';
 }
 
 function readForm() {
@@ -164,6 +224,8 @@ async function load() {
     api(`/v1/users/${enc(who.user_id)}/services`, OPTS)]);
   providers = cat.providers || [];
   instances = svcs.services?.email?.instances || {};
+  // Google is optional here: on the LAN port `google.web_only` must never break the app-password form
+  try { google = await api(gbase(), OPTS); } catch { google = null; }
   paint();
 }
 
@@ -174,6 +236,8 @@ function panel(btn, html) {
 }
 
 async function onClick(e) {
+  const g = e.target.closest('[data-gact]');
+  if (g) return googleClick(g);
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act;

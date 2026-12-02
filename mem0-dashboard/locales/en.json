@@ -2118,7 +2118,8 @@
         "admin_ready": "Google is configured: client, secret, notifications and sync are all on.",
         "admin_incomplete": "Something is missing: check the Google client id and secret file, WEB_PUBLIC_URL, the connector key and ASSIST_INTERNAL_TOKEN.",
         "admin_redirect": "Redirect URI to register in Google Cloud (exactly):",
-        "admin_docs": "Step by step: docs/operate/google-calendar-mirror.md in the repository."
+        "admin_docs": "Step by step: docs/operate/google-calendar-mirror.md in the repository.",
+        "mail_only": "This account is linked for mail only (Settings → Connections → Mail). No calendar is mirrored from it."
       },
       "mail": {
         "title": "Mail",
@@ -2171,7 +2172,31 @@
         "adv_default_note": "The mailbox ERI proposes to write from when you do not say which one.",
         "adv_display_name": "Sender name",
         "adv_sent_folder": "«Sent» folder",
-        "adv_sent_note": "Leave empty for the provider's usual one. Gmail in Italian uses [Gmail]/Posta inviata."
+        "adv_sent_note": "Leave empty for the provider's usual one. Gmail in Italian uses [Gmail]/Posta inviata.",
+        "google_title": "Connect with Google",
+        "google_intro": "The quickest way for Gmail: no app password. Use the Google account you already linked for the calendar, or link one. ERI reads your mail (read only): it cannot send, delete, move, label or mark anything.",
+        "google_not_set_up": "“Connect with Google” is not set up on this install. Use an app password below.",
+        "google_no_key": "This install has no connector key, so Google cannot be linked. Use an app password below.",
+        "google_connect": "Connect with Google",
+        "google_allow": "Allow ERI to read this Gmail",
+        "google_allow_again": "Allow ERI to read this Gmail again",
+        "google_reconnect": "Reconnect",
+        "google_stop": "Stop mail access",
+        "google_disconnect": "Disconnect Google account",
+        "google_disconnect_note": "Disconnecting ends ERI's whole access to this Google account, the calendar included. To stop only the mail, use «Stop mail access».",
+        "google_disconnect_yes": "Disconnect",
+        "google_feat_calendar": "Calendar",
+        "google_feat_mail_on": "Mail: ERI can read it (read only)",
+        "google_feat_mail_off": "Mail: not allowed",
+        "google_feat_mail_stopped": "Mail: stopped",
+        "google_feat_calendar_off": "Calendar: not linked",
+        "google_tick_note": "On Google's screen keep «View your email messages and settings» ticked, or ERI cannot read your mail.",
+        "google_stopped_note": "ERI no longer reads this mailbox. Google still lists ERI under third-party access until you remove it in your Google account.",
+        "google_state_reauth": "Google no longer accepts this connection: reconnect it.",
+        "google_toast_stopped": "Mail access stopped.",
+        "google_toast_disconnected": "Google account disconnected.",
+        "google_error": "Google: {message}",
+        "google_or": "Or use an app password"
       }
     },
     "journal": {

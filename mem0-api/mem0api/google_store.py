@@ -192,6 +192,17 @@ def disable_feature(user_id: str, account_id: str, feature: str) -> bool:
     return _run(go)
 
 
+def mail_accounts() -> List[Dict[str, Any]]:
+    """Every account with «Read my Gmail» ON, any person (the internal route filters to known people).
+    Rows carry the sealed secrets: the caller opens only what it must (the address) and never a token."""
+    def go(cur):
+        cur.execute(f"SELECT {', '.join('a.' + c.strip() for c in _ACC_COLS.split(','))} FROM brain_google_accounts a "
+                    "JOIN brain_google_features f ON f.account_id=a.id WHERE f.feature='gmail_readonly' AND f.enabled "
+                    "ORDER BY a.user_id, a.created, a.id")
+        return [_acc(r) for r in cur.fetchall()]
+    return _run(go)
+
+
 def drop_feature(account_id: str, feature: str) -> None:
     _run(lambda cur: cur.execute("DELETE FROM brain_google_features WHERE account_id=%s AND feature=%s",
                                  (account_id, feature)))
