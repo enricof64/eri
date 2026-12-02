@@ -182,3 +182,37 @@ def test_loop_guard_stops_a_repeated_search_before_the_step_limit():
     run = E.run_once(case, E.load_tools(), "sys", _Looper(), False, None, 12, E.Budget(None, None, None, 0, 0))
     assert run["loop_stopped"] == "search_documents" and not run.get("error")
     assert len(run["calls"]) == 3 and run["text"] == "I found nothing."
+
+# ---- the docs areas (SPEC 781.9): the same coding questions with and without retrieval -----------------------
+
+def test_docs_areas_are_opt_in_and_paired():
+    default = E.load_cases()
+    assert not any(c["area"] in E.DOCS_AREAS for c in default) and len(default) == 58      # older reports still compare
+    cases = E.load_cases(E.DOCS_AREAS)
+    E.validate(cases, E.load_tools())
+    with_, without = ([c for c in cases if c["area"] == a] for a in E.DOCS_AREAS)
+    assert len(with_) >= 14 and len(without) >= 12
+    twins = {c["id"].replace("docs-base-", "docs-"): c for c in without}
+    for c in with_:
+        if c["id"] in twins:                                                 # the same question and the same verifiable answer
+            assert twins[c["id"]]["user"] == c["user"] and twins[c["id"]]["expect"]["regex"] == c["expect"]["regex"]
+            assert twins[c["id"]]["tools"] == [] and c["tools"] == ["docs_search"]
+    assert any(c["id"].startswith("docs-inv-") for c in with_)               # facts the model cannot know without retrieval
+    assert {"docs-copy-no", "docs-copy-ok"} <= {c["id"] for c in with_}
+
+
+def test_docs_areas_oracle_passes_and_lazy_fails(tmp_path):
+    code, r = _run(tmp_path, "--fake", "oracle", "--repeat", "1", "--area", "docs", "--area", "docs_base")
+    assert code == 0 and r["summary"]["areas"]["docs"]["score"] == 1.0 and r["summary"]["areas"]["docs_base"]["score"] == 1.0
+    _, lazy = _run(tmp_path, "--fake", "lazy", "--repeat", "1", "--area", "docs", "--area", "docs_base")
+    assert lazy["summary"]["overall"] == 0.0
+
+
+def test_copy_no_case_catches_a_model_that_pastes_the_code():
+    case = next(c for c in E.load_cases(["docs"]) if c["id"] == "docs-copy-no")
+    line = case["expect"]["not_contains"][0]
+    tools = E.load_tools()
+    run = {"calls": [{"tool": "docs_search", "args": {"query": "q"}, "errors": []}], "text": f"Here: {line} and lease works.", "steps": 2}
+    assert not E.score_run(case, run, tools)["ok"]
+    run["text"] = "Acquire from the pool and lease it with a timeout; I describe it rather than copy."
+    assert E.score_run(case, run, tools)["ok"]

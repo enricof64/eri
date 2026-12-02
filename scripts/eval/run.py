@@ -44,6 +44,9 @@ except Exception:  # noqa: BLE001 — standalone copy of the script: runs withou
 CASES_DIR = HERE / "cases"
 RESULTS_DIR = HERE / "results"
 AREAS = ["tools", "memory", "multistep", "recovery", "injection", "language"]
+#: opt-in areas (SPEC 781.9): coding questions with and without retrieval; not in the default run, so the overall score of older reports still compares
+DOCS_AREAS = ["docs", "docs_base"]
+ALL_AREAS = AREAS + DOCS_AREAS
 FORMAT = 1
 
 #: every key `expect` understands; an unknown one would check nothing, so it is an error
@@ -133,14 +136,18 @@ def schema_errors(value: Any, schema: Dict[str, Any], path: str = "$") -> List[s
 
 def load_tools() -> Dict[str, Dict[str, Any]]:
     data = json.loads((HERE / "tools.json").read_text(encoding="utf-8"))
+    data += json.loads((HERE / "tools_docs.json").read_text(encoding="utf-8"))      # only cases of the docs areas name these
     return {t["function"]["name"]: t for t in data}
+
+
+def base_tool_names() -> List[str]:
+    """What a case with no `tools` list gets: the 16 tools of tools.json (the docs tools are for the docs areas only)."""
+    return [t["function"]["name"] for t in json.loads((HERE / "tools.json").read_text(encoding="utf-8"))]
 
 
 def load_cases(areas: Optional[List[str]] = None, only: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    for a in AREAS:
-        if areas and a not in areas:
-            continue
+    for a in (areas if areas else AREAS):
         for c in json.loads((CASES_DIR / f"{a}.json").read_text(encoding="utf-8")):
             c["area"] = a
             if only and c["id"] not in only:
@@ -423,7 +430,7 @@ class FakeModel:
 
 def run_once(case: Dict[str, Any], tools: Dict[str, Any], system: str, model: Any, fake: bool,
              seed: Optional[int], max_steps: int, budget: Budget) -> Dict[str, Any]:
-    tool_names = case["tools"] if "tools" in case else list(tools)
+    tool_names = case["tools"] if "tools" in case else base_tool_names()
     specs = [tools[n] for n in tool_names]
     messages: List[Dict[str, Any]] = [{"role": "system", "content": case.get("system", system)}]
     messages += case["messages"] if case.get("messages") else [{"role": "user", "content": case["user"]}]
@@ -491,7 +498,7 @@ def mean(xs: List[float]) -> float:
 
 def summarize(results: List[Dict[str, Any]]) -> Dict[str, Any]:
     areas: Dict[str, Any] = {}
-    for a in AREAS:
+    for a in ALL_AREAS:
         rs = [r for r in results if r["area"] == a and r["runs"]]
         if not rs:
             continue
@@ -687,7 +694,7 @@ def cmd_list(_: argparse.Namespace) -> int:
 
 def cmd_check(_: argparse.Namespace) -> int:
     tools = load_tools()
-    cases = load_cases()
+    cases = load_cases(ALL_AREAS)
     validate(cases, tools)
     print(f"{len(cases)} cases valid, {len(tools)} tools")
     return 0
@@ -704,7 +711,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--fake", choices=["oracle", "lazy", "gullible"], help="no model: scripted behaviour (tests)")
     r.add_argument("--label")
     r.add_argument("--out")
-    r.add_argument("--area", action="append", choices=AREAS)
+    r.add_argument("--area", action="append", choices=ALL_AREAS, help="default: the six standard areas; docs and docs_base are opt-in")
     r.add_argument("--case", action="append")
     r.add_argument("--repeat", type=int, default=3)
     r.add_argument("--seed", type=int, default=1)

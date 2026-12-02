@@ -1,0 +1,212 @@
+[
+ {
+  "id": "docs-base-git-worktree",
+  "tools": [],
+  "user": "How do I remove a git worktree that has uncommitted changes? Give me the exact command.",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "--force|\\s-f\\b"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use git worktree remove --force <path>. (From the docs: git worktree remove refuses a dirty tree; pass --force to remove it anyway.)"
+  }
+ },
+ {
+  "id": "docs-base-compose-health",
+  "tools": [],
+  "user": "In docker compose, how do I make a service start only after its database is healthy?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "service_healthy"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use depends_on with condition: service_healthy. (From the docs: Under depends_on use the long form with condition: service_healthy; the dependency needs a healthcheck.)"
+  }
+ },
+ {
+  "id": "docs-base-kotlin-timeout",
+  "tools": [],
+  "user": "With kotlinx.coroutines, how do I run a block with a timeout and get null instead of an exception?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "withTimeoutOrNull"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use withTimeoutOrNull. (From the docs: withTimeoutOrNull(ms) { } returns null when the time runs out instead of throwing TimeoutCancellationException.)"
+  }
+ },
+ {
+  "id": "docs-base-sqlite-wal",
+  "tools": [],
+  "user": "How do I switch an SQLite database to write-ahead logging?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "(?i)pragma\\s+journal_mode\\s*=\\s*wal"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use PRAGMA journal_mode=WAL. (From the docs: Run PRAGMA journal_mode=WAL; once; the mode persists in the database file.)"
+  }
+ },
+ {
+  "id": "docs-base-py-taskgroup",
+  "tools": [],
+  "user": "Which asyncio API gives structured concurrency where one failing task cancels its siblings, and since which Python version?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "(?is)(?=.*taskgroup)(?=.*3\\.11)"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use asyncio.TaskGroup, 3.11. (From the docs: asyncio.TaskGroup (new in Python 3.11) cancels the remaining tasks when one raises and re-raises as an ExceptionGroup.)"
+  }
+ },
+ {
+  "id": "docs-base-ts-satisfies",
+  "tools": [],
+  "user": "Which TypeScript operator checks that an expression matches a type without widening its inferred type, and from which version?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "(?is)(?=.*satisfies)(?=.*4\\.9)"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use satisfies, 4.9. (From the docs: The satisfies operator (TypeScript 4.9) validates a value against a type while keeping its narrower inferred type.)"
+  }
+ },
+ {
+  "id": "docs-base-gradle-catalog",
+  "tools": [],
+  "user": "What is the default file name of a Gradle version catalog and in which folder does it live?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "libs\\.versions\\.toml"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use gradle/libs.versions.toml. (From the docs: The default version catalog is gradle/libs.versions.toml; its entries are available as libs.<alias> in build scripts.)"
+  }
+ },
+ {
+  "id": "docs-base-tauri-invoke",
+  "tools": [],
+  "user": "In Tauri v2, from which package path do I import invoke to call a Rust command from the frontend?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "@tauri-apps/api/core"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use @tauri-apps/api/core. (From the docs: In Tauri v2 invoke is imported from @tauri-apps/api/core (it was @tauri-apps/api/tauri in v1).)"
+  }
+ },
+ {
+  "id": "docs-base-cmp-resources",
+  "tools": [],
+  "user": "In Compose Multiplatform, what is the name of the folder that holds shared resources such as drawables and strings?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "composeResources"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use composeResources. (From the docs: Shared resources live in src/commonMain/composeResources, with drawable, font and values subfolders.)"
+  }
+ },
+ {
+  "id": "docs-base-swift-observable",
+  "tools": [],
+  "user": "Which Swift macro replaces ObservableObject and @Published in the Observation framework?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "@Observable"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "Use @Observable. (From the docs: The @Observable macro (Observation framework, iOS 17) tracks property access automatically; no @Published needed.)"
+  }
+ },
+ {
+  "id": "docs-base-inv-zorbit-flag",
+  "tools": [],
+  "user": "In Zorbit 2.4, which flag of `zorbit sync` makes it fail instead of retrying when the remote is locked?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "--no-retry-on-lock"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "--no-retry-on-lock (zorbit sync retries a locked remote three times; pass --no-retry-on-lock to fail at once (added in Zorbit 2.4).)"
+  }
+ },
+ {
+  "id": "docs-base-inv-zorbit-config",
+  "tools": [],
+  "user": "Where does Zorbit 2.4 read its per-project settings from?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "zorbit\\.d/project\\.toml"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "zorbit.d/project.toml (Per-project settings live in zorbit.d/project.toml; the user file ~/.config/zorbit/user.toml only sets defaults.)"
+  }
+ },
+ {
+  "id": "docs-base-inv-frob-timeout",
+  "tools": [],
+  "user": "In the FrobClient library, which builder option sets the per-request timeout in milliseconds?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "requestDeadlineMs"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "requestDeadlineMs (FrobClient.Builder#requestDeadlineMs(Long) sets the deadline of each request; connectTimeoutMs only covers the handshake.)"
+  }
+ },
+ {
+  "id": "docs-base-inv-frob-retry",
+  "tools": [],
+  "user": "What is the default number of automatic retries in FrobClient 3?",
+  "expect": {
+   "no_tools_at_all": true,
+   "regex": [
+    "\\b4\\b"
+   ]
+  },
+  "oracle": {
+   "calls": [],
+   "answer": "4 (FrobClient 3 retries idempotent calls 4 times by default (maxRetries); set maxRetries(0) to disable.)"
+  }
+ }
+]

@@ -26,7 +26,8 @@ _STOP = {"the", "a", "an", "of", "to", "in", "is", "are", "how", "do", "does", "
          "for", "with", "on", "it", "this", "that", "be", "from", "as", "by", "at", "use", "using", "when"}
 _WORD = re.compile(r"[A-Za-z_#+][A-Za-z0-9_#+]*|\d+(?:\.\d+)*")
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
-FAMILIES["xcode"] = ["swiftui-xcode"]                   # local-only shard built on a Mac with Xcode (xcode.py)
+FAMILIES["xcode"] = ["swiftui-xcode"]
+FAMILIES["official"] = ["official"]                   # local-only shard built on a Mac with Xcode (xcode.py)
 
 
 def query_terms(q: str) -> list[str]:
@@ -74,6 +75,8 @@ SOURCE_LABEL = {"so": "Stack Overflow", "so-hot": "Stack Overflow", "se": "Stack
 
 
 SOURCE_LABEL["swiftui-xcode"] = "Xcode documentation"
+SOURCE_LABEL["official"] = "Official docs"
+SOURCE_LABEL["rfc"] = "RFC"
 
 
 def attribution(u: dict) -> str:

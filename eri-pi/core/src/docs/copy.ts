@@ -8,7 +8,7 @@ export function copyFlag(licence: string | null | undefined): CopyFlag {
   const lic = (licence ?? "").trim().toLowerCase();
   if (!lic || lic.includes("proprietary") || lic.includes("unknown") || lic.includes("local_only")) return "no";
   if (/cc[ -]by-sa (2\.\d|3\.0|1\.0)/.test(lic)) return "no";
-  if (lic.includes("cc by-sa 4.0") || lic.includes("cc by 4.0") || lic.includes("cc by 3.0")) return "ask";
+  if (lic.includes("cc by-sa 4.0") || lic.includes("cc by 4.0") || lic.includes("cc by 3.0") || lic.includes("ietf trust")) return "ask";
   if (lic.includes("cc by-sa") || lic.includes("gpl") || lic.includes("gfdl") || lic.includes("cc-by-sa")) return "no";
   return OK.some((k) => lic.includes(k)) ? "ok" : "no";
 }

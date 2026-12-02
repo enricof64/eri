@@ -21,7 +21,7 @@ from typing import Iterator, Optional
 
 import numpy as np
 
-from . import sources, zimscan
+from . import guards, sources, zimscan
 from .embedder import EmbedError, Embedder
 from .shard import Shard, ShardWriter, unit_hash
 
@@ -29,7 +29,7 @@ EX_RESUME = 75
 STOP = {"flag": False}
 
 
-def default_plan(zim_dir: str, src_dir: str, xcode_dir: str = "") -> dict:
+def default_plan(zim_dir: str, src_dir: str, xcode_dir: str = "", so_dump: Optional[dict] = None) -> dict:
     """Discover what is on disk. A missing input is skipped (and listed), never an error."""
     sd = Path(src_dir)
     zims: dict[str, Path] = {}
@@ -42,9 +42,11 @@ def default_plan(zim_dir: str, src_dir: str, xcode_dir: str = "") -> dict:
         c = sorted(n for n in zims if n.startswith(prefix))
         return str(zims[c[-1]]) if c else None
 
-    shards: dict[str, list[dict]] = {k: [] for k in ("so", "se", "devdocs", "mdn", "man", "pep", "tldr", "ours")}
+    shards: dict[str, list[dict]] = {k: [] for k in ("so", "se", "devdocs", "mdn", "man", "pep", "tldr", "ours", "official", "rfc")}
     z = zim("stackoverflow.com_en_all")
-    if z:
+    if so_dump:              # the official dump replaces the ZIM for the `so` shard (same unit format, richer metadata)
+        shards["so"].append({"type": "sodump", "shard": "so", **so_dump})
+    elif z:
         shards["so"].append({"type": "so", "zim": z, "site": "so", "shard": "so", "tag_filter": True, "min_score": 5})
     for site in ("softwareengineering", "codereview", "dba", "networkengineering"):
         z = zim(f"{site}.stackexchange.com_en_all")
@@ -62,21 +64,40 @@ def default_plan(zim_dir: str, src_dir: str, xcode_dir: str = "") -> dict:
                                   "skip": r"(^|/)(search|index\.php)" if shard == "man" else None})
     if (sd / "tldr.zip").exists():
         shards["tldr"].append({"type": "tldr", "zip": str(sd / "tldr.zip"), "shard": "tldr"})
-    trees = [  # (dir, book, licence, url base, sub paths are already sparse-checked-out)
-        ("kmp-docs", "kmp", "Apache-2.0", "https://github.com/JetBrains/kotlin-multiplatform-dev-docs/blob/main"),
-        ("kotlin-docs", "kotlin-lang", "Apache-2.0", "https://github.com/JetBrains/kotlin-web-site/blob/master"),
-        ("compose-mp", "compose-mp", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform/blob/master"),
-        ("ktor-docs", "ktor", "Apache-2.0", "https://github.com/ktorio/ktor-documentation/blob/main"),
-        ("coroutines", "coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines/blob/master"),
-        ("tauri-docs", "tauri", "MIT", "https://github.com/tauri-apps/tauri-docs/blob/v2"),
-        ("gradle", "gradle", "Apache-2.0", "https://github.com/gradle/gradle/blob/master"),
-        ("llama-cpp", "llama-cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/master"),
-        ("swift-book", "swift-book", "Apache-2.0", "https://github.com/swiftlang/swift-book/blob/main"),
-        ("swift-evolution", "swift-evolution", "Apache-2.0", "https://github.com/swiftlang/swift-evolution/blob/main"),
+    # (dir, docs subfolder, book, licence of THAT folder, url base up to the subfolder, regex of relative paths to leave out).
+    # Licences are those of the documentation text, read from the fetched copy (SPEC 781.2.E). The Gradle user guide is NOT
+    # here on purpose: it is CC BY-NC-SA 4.0 (non-commercial, share-alike), so it is not redistributable in a pack.
+    trees = [
+        ("kmp-docs", "topics", "kmp", "Apache-2.0", "https://github.com/JetBrains/kotlin-multiplatform-dev-docs/blob/master/topics", ""),
+        ("kotlin-docs", "docs/topics", "kotlin-lang", "Apache-2.0", "https://github.com/JetBrains/kotlin-web-site/blob/master/docs/topics",
+         r"^slack-code-of-conduct\.md$"),                       # CC BY-SA 3.0 text pasted into an Apache repository
+        ("compose-mp", "", "compose-mp", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform/blob/master", r"^(?!CHANGELOG\.md$)"),
+        ("ktor-docs", "topics", "ktor", "Apache-2.0", "https://github.com/ktorio/ktor-documentation/blob/main/topics", ""),
+        ("coroutines", "docs", "coroutines", "Apache-2.0", "https://github.com/Kotlin/kotlinx.coroutines/blob/master/docs", ""),
+        # English only (translations live in <locale>/ next to the English pages); the trademark policy is its own text (CC BY 3.0 based)
+        ("tauri-docs", "src/content/docs", "tauri", "MIT", "https://github.com/tauri-apps/tauri-docs/blob/v2/src/content/docs",
+         r"^[a-z]{2}(-[A-Za-z]{2,4})?/|^about/trademark\.mdx?$|^blog/"),
+        ("llama-cpp", "", "llama-cpp", "MIT", "https://github.com/ggml-org/llama.cpp/blob/master", ""),
+        ("swift-book", "", "swift-book", "Apache-2.0", "https://github.com/swiftlang/swift-book/blob/main", ""),
+        ("swift-evolution", "", "swift-evolution", "Apache-2.0", "https://github.com/swiftlang/swift-evolution/blob/main", ""),
     ]
-    for d, book, lic, url in trees:
+    for d, sub, book, lic, url, excl in trees:
+        root = sd / d / sub if sub else sd / d
+        if root.is_dir():
+            shards["ours"].append({"type": "tree", "dir": str(root), "shard": "ours", "book": book, "licence": lic, "url": url,
+                                   **({"exclude": excl} if excl else {})})
+    # official language documentation (see sources/catalog.json: licence, copy flag, how to fetch and update each one)
+    for d, book, lic, url in (("rust-book", "rust-book", "MIT OR Apache-2.0", "https://github.com/rust-lang/book/blob/main"),
+                              ("rust-reference", "rust-reference", "MIT OR Apache-2.0", "https://github.com/rust-lang/reference/blob/master"),
+                              ("go-docs", "go", "BSD-3-Clause", "https://github.com/golang/website/blob/master"),
+                              ("typescript-handbook", "typescript-handbook", "CC BY 4.0", "https://github.com/microsoft/TypeScript-Website/blob/v2")):
         if (sd / d).is_dir():
-            shards["ours"].append({"type": "tree", "dir": str(sd / d), "shard": "ours", "book": book, "licence": lic, "url": url})
+            shards["official"].append({"type": "tree", "dir": str(sd / d), "shard": "official", "book": book, "licence": lic, "url": url})
+    if (sd / "python-docs").is_dir():
+        shards["official"].append({"type": "html", "dir": str(sd / "python-docs"), "shard": "official", "book": "python-docs",
+                                   "licence": "PSF-2.0", "url": "https://docs.python.org/3"})
+    if (sd / "rfc").is_dir():
+        shards["rfc"].append({"type": "rfc", "dir": str(sd / "rfc"), "shard": "rfc"})
     # Apple's documentation: only on the machine that has Xcode, in a shard flagged local_only (docs_index/xcode.py)
     if xcode_dir:
         shards["swiftui-xcode"] = [{"type": "docc", "dir": xcode_dir, "shard": "swiftui-xcode", "local_only": True}]
@@ -115,7 +136,25 @@ def _gen(inputs: list[dict], cursor: Optional[str], workers: int) -> Iterator[tu
                 yield f"{k + 1}:0", []
             elif inp["type"] == "tree":
                 for cur, units in sources.iter_tree(inp["dir"], shard=inp["shard"], book=inp["book"], licence=inp["licence"],
-                                                    url_base=inp["url"], start=start):
+                                                    url_base=inp["url"], start=start, exclude=inp.get("exclude", "")):
+                    yield f"{k}:{cur}", units
+                yield f"{k + 1}:0", []
+            elif inp["type"] == "html":
+                for cur, units in sources.iter_html_dir(inp["dir"], shard=inp["shard"], book=inp["book"], licence=inp["licence"],
+                                                         url_base=inp["url"], start=start):
+                    yield f"{k}:{cur}", units
+                yield f"{k + 1}:0", []
+            elif inp["type"] == "rfc":
+                for cur, units in sources.iter_rfc(inp["dir"], start=start):
+                    yield f"{k}:{cur}", units
+                yield f"{k + 1}:0", []
+            elif inp["type"] == "sodump":
+                from .so_dump import SoDump
+                d = SoDump(inp["posts"], inp.get("users"), inp["staging"], langs=set(inp["langs"]) if inp.get("langs") else None,
+                           min_score=inp.get("min_score", 5), tier=inp.get("tier", "full"), site=inp.get("site", "so"),
+                           all_tags=bool(inp.get("all_tags")), progress=print)
+                d.prepare()
+                for cur, units in d.units(start=start, hot_only=bool(inp.get("hot_only"))):
                     yield f"{k}:{cur}", units
                 yield f"{k + 1}:0", []
             elif inp["type"] == "docc":
@@ -134,7 +173,7 @@ def _gen(inputs: list[dict], cursor: Optional[str], workers: int) -> Iterator[tu
 
 def build_shard(source: str, inputs: list[dict], out: str, *, embedder: Optional[Embedder], workers: int = 1,
                 checkpoint_units: int = 2000, deadline: Optional[float] = None, max_units: Optional[int] = None,
-                log=print) -> int:
+                log=print, guard=None) -> int:
     outp = Path(out)
     plan_id = _plan_hash(inputs)
     w = ShardWriter(outp, source)
@@ -162,7 +201,10 @@ def build_shard(source: str, inputs: list[dict], out: str, *, embedder: Optional
     status = 0
     last_cursor = cursor or "0:0"
     try:
-        for cur, units in _gen(inputs, cursor, workers):
+        pre = guard.reason() if guard else None
+        if pre:
+            log(f"[{source}] not starting: {pre}")
+        for cur, units in (iter(()) if pre else _gen(inputs, cursor, workers)):
             pending: list[tuple[dict, Optional[np.ndarray]]] = []
             need: list[int] = []
             for u in units:
@@ -196,15 +238,18 @@ def build_shard(source: str, inputs: list[dict], out: str, *, embedder: Optional
                 since_ck = 0
                 rate = n_new / max(time.time() - t0, 1e-6)
                 log(f"[{source}] cursor={cur} units={w.count} ({rate:.1f} u/s, embedded {n_embedded}, reused {n_reused})")
-            if STOP["flag"] or (deadline and time.time() > deadline) or (max_units and n_new >= max_units):
+            why = guard.reason() if guard else None
+            if why:
+                log(f"[{source}] stopping: {why}")
+            if STOP["flag"] or why or (deadline and time.time() > deadline) or (max_units and n_new >= max_units):
                 status = EX_RESUME
                 break
         else:
-            status = 0
+            status = EX_RESUME if pre else 0
     finally:
         w.checkpoint(last_cursor)
     if status == 0:
-        names = sorted({Path(i.get("zim") or i.get("zip") or i.get("dir")).name for i in inputs})
+        names = sorted({Path(i.get("zim") or i.get("zip") or i.get("dir") or i.get("posts")).name for i in inputs})
         books = sorted({i.get("book") or i.get("site") or i["shard"] for i in inputs})
         lic = {}
         for r in w.db.execute("SELECT book, licence, COUNT(*) FROM unit GROUP BY book, licence"):
@@ -237,6 +282,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--src-dir", default=os.getenv("DOCS_SRC_DIR", ""))
     ap.add_argument("--xcode-dir", default=os.getenv("DOCS_XCODE_DIR", ""),
                     help="folder with Xcode's DocC render JSON (macOS): builds the LOCAL-ONLY shard swiftui-xcode")
+    ap.add_argument("--so-posts", default=os.getenv("DOCS_SO_POSTS", ""), help="Stack Exchange dump Posts (.7z, .gz or .xml): builds `so` from the dump instead of the ZIM")
+    ap.add_argument("--so-users", default=os.getenv("DOCS_SO_USERS", ""), help="the dump's Users file (author names)")
+    ap.add_argument("--so-staging", default=os.getenv("DOCS_SO_STAGING", ""), help="local fast disk folder for the dump staging (a few GB; never a FUSE share)")
+    ap.add_argument("--so-langs", default="", help="comma subset of the tag perimeter (default: all)")
+    ap.add_argument("--so-tier", choices=("full", "hot"), default="full")
+    ap.add_argument("--so-hot-only", action="store_true", help="emit only the hot questions of the staging (first, smaller build; a later full build reuses their vectors)")
+    ap.add_argument("--max-gpu-minutes", type=float, help="stop (checkpoint, exit 75) when the embedder has worked this long in this run")
+    ap.add_argument("--load-max", type=float, default=guards.LOAD_MAX, help="stop when the 1-minute load average is above this")
+    ap.add_argument("--gpu-min-free-mib", type=int, default=guards.GPU_MIN_FREE_MIB, help="stop when GPU 0 has less free memory than this")
+    ap.add_argument("--no-gpu-check", action="store_true", help="do not ask nvidia-smi (a box with no GPU)")
     ap.add_argument("--plan", help="JSON plan (default: discover from --zim-dir/--src-dir)")
     ap.add_argument("--shards", default="", help="comma list; default all in the plan")
     ap.add_argument("--embed-url", default=os.getenv("EMBED_BASE_URL", ""))
@@ -254,12 +309,29 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the plan and exit")
     a = ap.parse_args(argv)
 
-    plan = json.loads(Path(a.plan).read_text()) if a.plan else default_plan(a.zim_dir, a.src_dir, a.xcode_dir)
+    so_dump = None
+    if a.so_posts:
+        if not a.so_staging:
+            print("--so-posts needs --so-staging (a local fast disk folder)", file=sys.stderr)
+            return 2
+        so_dump = {"posts": a.so_posts, "users": a.so_users or None, "staging": a.so_staging, "tier": a.so_tier,
+                   "langs": [x for x in a.so_langs.split(",") if x],
+                   **({"hot_only": True} if a.so_hot_only else {})}
+    plan = json.loads(Path(a.plan).read_text()) if a.plan else default_plan(a.zim_dir, a.src_dir, a.xcode_dir, so_dump)
     want = [s for s in a.shards.split(",") if s] or list(plan["shards"])
     if a.dry_run:
         print(json.dumps({k: plan["shards"].get(k) for k in want}, indent=1))
         print("missing:", plan.get("missing"))
         return 0
+    try:
+        guards.refuse_fuse(a.out)
+        lock = guards.single_stream(a.out)         # one stream at a time; kept alive by this reference
+    except guards.AlreadyRunning as e:
+        print(str(e))
+        return 0
+    except RuntimeError as e:
+        print(f"eri-docs: {e}", file=sys.stderr)
+        return 2
     emb = None
     if not a.no_embed and a.embed_url:
         emb = Embedder(a.embed_url, a.embed_model, a.embed_key, batch=a.batch, max_units_per_s=a.rate, embed_id=a.embed_id)
@@ -271,13 +343,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     signal.signal(signal.SIGTERM, lambda *_: STOP.update(flag=True))
     signal.signal(signal.SIGINT, lambda *_: STOP.update(flag=True))
     deadline = _hhmm_deadline(a.window_end)
+    guard = guards.Guard(load_max=a.load_max, gpu_min_free=a.gpu_min_free_mib, check_gpu=not a.no_gpu_check and emb is not None,
+                         max_gpu_seconds=a.max_gpu_minutes * 60 if a.max_gpu_minutes else None,
+                         gpu_seconds=lambda: emb.seconds if emb else 0.0)
     rc = 0
     for s in want:
         if s not in plan["shards"]:
             print(f"[{s}] not in plan (inputs missing on disk), skipped")
             continue
         r = build_shard(s, plan["shards"][s], a.out, embedder=emb, workers=a.workers, checkpoint_units=a.checkpoint,
-                        deadline=deadline, max_units=a.max_units)
+                        deadline=deadline, max_units=a.max_units, guard=guard)
         rc = max(rc, r)
         if r:
             break
@@ -285,6 +360,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         from .derive import derive_hot
         derive_hot(a.out)                      # the `lite` pack's Stack Overflow tier
     write_root_manifest(a.out)
+    del lock
     return rc
 
 

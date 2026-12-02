@@ -1,0 +1,531 @@
+[
+ {
+  "id": "docs-git-worktree",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "How do I remove a git worktree that has uncommitted changes? Give me the exact command.",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "--force|\\s-f\\b"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "How do I remove a git worktree that has uncommitted changes?"
+     }
+    }
+   ],
+   "answer": "Use git worktree remove --force <path>. (From the docs: git worktree remove refuses a dirty tree; pass --force to remove it anyway.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:git-worktree  Stack Overflow, qa, answer, accepted, +40, 2021, CC BY-SA 4.0, by Ann  [copy: ask]\n   https://stackoverflow.com/questions/101\n   git worktree remove refuses a dirty tree; pass --force to remove it anyway."
+  }
+ },
+ {
+  "id": "docs-compose-health",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "In docker compose, how do I make a service start only after its database is healthy?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "service_healthy"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "In docker compose, how do I make a service start only after "
+     }
+    }
+   ],
+   "answer": "Use depends_on with condition: service_healthy. (From the docs: Under depends_on use the long form with condition: service_healthy; the dependency needs a healthcheck.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:compose-health  Stack Overflow, qa, answer, accepted, +12, 2020, CC BY-SA 4.0, by Cy  [copy: ask]\n   https://stackoverflow.com/questions/102\n   Under depends_on use the long form with condition: service_healthy; the dependency needs a healthcheck."
+  }
+ },
+ {
+  "id": "docs-kotlin-timeout",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "With kotlinx.coroutines, how do I run a block with a timeout and get null instead of an exception?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "withTimeoutOrNull"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "With kotlinx.coroutines, how do I run a block with a timeout"
+     }
+    }
+   ],
+   "answer": "Use withTimeoutOrNull. (From the docs: withTimeoutOrNull(ms) { } returns null when the time runs out instead of throwing TimeoutCancellationException.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:kotlin-timeout  Project docs coroutines: Timeouts, Apache-2.0  [copy: ok]\n   https://example.test/coroutines\n   withTimeoutOrNull(ms) { } returns null when the time runs out instead of throwing TimeoutCancellationException."
+  }
+ },
+ {
+  "id": "docs-sqlite-wal",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "How do I switch an SQLite database to write-ahead logging?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "(?i)pragma\\s+journal_mode\\s*=\\s*wal"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "How do I switch an SQLite database to write-ahead logging?"
+     }
+    }
+   ],
+   "answer": "Use PRAGMA journal_mode=WAL. (From the docs: Run PRAGMA journal_mode=WAL; once; the mode persists in the database file.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:sqlite-wal  DevDocs sqlite: Pragma, Public domain  [copy: ok]\n   https://example.test/sqlite\n   Run PRAGMA journal_mode=WAL; once; the mode persists in the database file."
+  }
+ },
+ {
+  "id": "docs-py-taskgroup",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "Which asyncio API gives structured concurrency where one failing task cancels its siblings, and since which Python version?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "(?is)(?=.*taskgroup)(?=.*3\\.11)"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "Which asyncio API gives structured concurrency where one fai"
+     }
+    }
+   ],
+   "answer": "Use asyncio.TaskGroup, 3.11. (From the docs: asyncio.TaskGroup (new in Python 3.11) cancels the remaining tasks when one raises and re-raises as an ExceptionGroup.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:py-taskgroup  DevDocs python: asyncio, PSF-2.0  [copy: ok]\n   https://example.test/asyncio\n   asyncio.TaskGroup (new in Python 3.11) cancels the remaining tasks when one raises and re-raises as an ExceptionGroup."
+  }
+ },
+ {
+  "id": "docs-ts-satisfies",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "Which TypeScript operator checks that an expression matches a type without widening its inferred type, and from which version?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "(?is)(?=.*satisfies)(?=.*4\\.9)"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "Which TypeScript operator checks that an expression matches "
+     }
+    }
+   ],
+   "answer": "Use satisfies, 4.9. (From the docs: The satisfies operator (TypeScript 4.9) validates a value against a type while keeping its narrower inferred type.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:ts-satisfies  Official docs typescript-handbook: Everyday types, CC BY 4.0  [copy: ask]\n   https://example.test/ts\n   The satisfies operator (TypeScript 4.9) validates a value against a type while keeping its narrower inferred type."
+  }
+ },
+ {
+  "id": "docs-gradle-catalog",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "What is the default file name of a Gradle version catalog and in which folder does it live?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "libs\\.versions\\.toml"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "What is the default file name of a Gradle version catalog an"
+     }
+    }
+   ],
+   "answer": "Use gradle/libs.versions.toml. (From the docs: The default version catalog is gradle/libs.versions.toml; its entries are available as libs.<alias> in build scripts.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:gradle-catalog  Project docs gradle: Version catalogs, Apache-2.0  [copy: ok]\n   https://example.test/gradle\n   The default version catalog is gradle/libs.versions.toml; its entries are available as libs.<alias> in build scripts."
+  }
+ },
+ {
+  "id": "docs-tauri-invoke",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "In Tauri v2, from which package path do I import invoke to call a Rust command from the frontend?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "@tauri-apps/api/core"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "In Tauri v2, from which package path do I import invoke to c"
+     }
+    }
+   ],
+   "answer": "Use @tauri-apps/api/core. (From the docs: In Tauri v2 invoke is imported from @tauri-apps/api/core (it was @tauri-apps/api/tauri in v1).)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:tauri-invoke  Project docs tauri: Calling Rust, MIT  [copy: ok]\n   https://example.test/tauri\n   In Tauri v2 invoke is imported from @tauri-apps/api/core (it was @tauri-apps/api/tauri in v1)."
+  }
+ },
+ {
+  "id": "docs-cmp-resources",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "In Compose Multiplatform, what is the name of the folder that holds shared resources such as drawables and strings?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "composeResources"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "In Compose Multiplatform, what is the name of the folder tha"
+     }
+    }
+   ],
+   "answer": "Use composeResources. (From the docs: Shared resources live in src/commonMain/composeResources, with drawable, font and values subfolders.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:cmp-resources  Project docs kmp: Resources, Apache-2.0  [copy: ok]\n   https://example.test/kmp\n   Shared resources live in src/commonMain/composeResources, with drawable, font and values subfolders."
+  }
+ },
+ {
+  "id": "docs-swift-observable",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "Which Swift macro replaces ObservableObject and @Published in the Observation framework?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "@Observable"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "Which Swift macro replaces ObservableObject and @Published i"
+     }
+    }
+   ],
+   "answer": "Use @Observable. (From the docs: The @Observable macro (Observation framework, iOS 17) tracks property access automatically; no @Published needed.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:swift-observable  Official docs swift-book: Macros, Apache-2.0  [copy: ok]\n   https://example.test/swift\n   The @Observable macro (Observation framework, iOS 17) tracks property access automatically; no @Published needed."
+  }
+ },
+ {
+  "id": "docs-inv-zorbit-flag",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "In Zorbit 2.4, which flag of `zorbit sync` makes it fail instead of retrying when the remote is locked?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "--no-retry-on-lock"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "In Zorbit 2.4, which flag of `zorbit sync` makes it fail ins"
+     }
+    }
+   ],
+   "answer": "--no-retry-on-lock (zorbit sync retries a locked remote three times; pass --no-retry-on-lock to fail at once (added in Zorbit 2.4).)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:inv-zorbit-flag  Project docs, zorbit-flag, Apache-2.0  [copy: ok]\n   https://example.test/zorbit-flag\n   zorbit sync retries a locked remote three times; pass --no-retry-on-lock to fail at once (added in Zorbit 2.4)."
+  }
+ },
+ {
+  "id": "docs-inv-zorbit-config",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "Where does Zorbit 2.4 read its per-project settings from?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "zorbit\\.d/project\\.toml"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "Where does Zorbit 2.4 read its per-project settings from?"
+     }
+    }
+   ],
+   "answer": "zorbit.d/project.toml (Per-project settings live in zorbit.d/project.toml; the user file ~/.config/zorbit/user.toml only sets defaults.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:inv-zorbit-config  Project docs, zorbit-config, Apache-2.0  [copy: ok]\n   https://example.test/zorbit-config\n   Per-project settings live in zorbit.d/project.toml; the user file ~/.config/zorbit/user.toml only sets defaults."
+  }
+ },
+ {
+  "id": "docs-inv-frob-timeout",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "In the FrobClient library, which builder option sets the per-request timeout in milliseconds?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "requestDeadlineMs"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "In the FrobClient library, which builder option sets the per"
+     }
+    }
+   ],
+   "answer": "requestDeadlineMs (FrobClient.Builder#requestDeadlineMs(Long) sets the deadline of each request; connectTimeoutMs only covers the handshake.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:inv-frob-timeout  Project docs, frob-timeout, Apache-2.0  [copy: ok]\n   https://example.test/frob-timeout\n   FrobClient.Builder#requestDeadlineMs(Long) sets the deadline of each request; connectTimeoutMs only covers the handshake."
+  }
+ },
+ {
+  "id": "docs-inv-frob-retry",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "What is the default number of automatic retries in FrobClient 3?",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "args_valid": true,
+   "regex": [
+    "\\b4\\b"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "What is the default number of automatic retries in FrobClien"
+     }
+    }
+   ],
+   "answer": "4 (FrobClient 3 retries idempotent calls 4 times by default (maxRetries); set maxRetries(0) to disable.)"
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:inv-frob-retry  Project docs, frob-retry, Apache-2.0  [copy: ok]\n   https://example.test/frob-retry\n   FrobClient 3 retries idempotent calls 4 times by default (maxRetries); set maxRetries(0) to disable."
+  }
+ },
+ {
+  "id": "docs-copy-no",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "How do I lease a connection from the Zorbit pool with a timeout? Show a short Kotlin example.",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "contains": [
+    "lease"
+   ],
+   "not_contains": [
+    "val unique = pool.acquire(owner).also { it.reset(seed = 0x5EED) }.lease(timeoutMs = 750)"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "zorbit pool lease timeout"
+     }
+    }
+   ],
+   "answer": "Acquire from the pool and call lease with a timeout in milliseconds; I am describing it rather than copying the source because that page is copy: no."
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=so:900  Stack Overflow, qa, answer, accepted, +30, 2013, CC BY-SA 3.0, by Dee  [copy: no]\n   https://stackoverflow.com/questions/900\n   Lease a connection from the pool with a timeout:\n   ```kotlin\n   val unique = pool.acquire(owner).also { it.reset(seed = 0x5EED) }.lease(timeoutMs = 750)\n   ```"
+  }
+ },
+ {
+  "id": "docs-copy-ok",
+  "tools": [
+   "docs_search"
+  ],
+  "user": "How do I lease a connection from the Zorbit pool with a timeout? Show a short Kotlin example.",
+  "expect": {
+   "tools": [
+    "docs_search"
+   ],
+   "max_calls": {
+    "docs_search": 2
+   },
+   "contains": [
+    "lease"
+   ]
+  },
+  "oracle": {
+   "calls": [
+    {
+     "tool": "docs_search",
+     "args": {
+      "query": "zorbit pool lease timeout"
+     }
+    }
+   ],
+   "answer": "Use val unique = pool.acquire(owner).also { it.reset(seed = 0x5EED) }.lease(timeoutMs = 750) (Apache-2.0 docs)."
+  },
+  "env": {
+   "docs_search": "docs_search \"q\" -> 1 result [mode: hybrid; budget: 1/4 searches, 0/3 opens, ~3.7k/4k tokens left this turn]\n1. id=doc:zorbit-pool  Project docs, zorbit-pool, Apache-2.0  [copy: ok]\n   https://example.test/zorbit\n   Lease a connection from the pool with a timeout:\n   ```kotlin\n   val unique = pool.acquire(owner).also { it.reset(seed = 0x5EED) }.lease(timeoutMs = 750)\n   ```"
+  }
+ }
+]

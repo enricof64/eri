@@ -61,6 +61,26 @@ python3 scripts/eval/run.py compare scripts/eval/results/qwen38.json scripts/eva
 - **GPU:** the server GPU is shared. Do not run against the server model while it serves people; the
   nightly window below exists for that. Latency is only comparable if nothing else was using the backend.
 
+## Does offline docs retrieval help the coding model? (areas `docs` and `docs_base`, SPEC 781.9)
+
+Two opt-in areas (not in the default run, so older reports still compare): 16 coding questions with a `docs_search` tool whose canned
+result carries the answer, and 14 of the same questions with no tools at all. The verdicts are mechanical (a regex on the exact flag,
+name or path), never another model. 10 questions are about real, stable facts (a git flag, a Compose condition, the Tauri v2 import
+path, the Gradle catalog file...), where a strong model may already know the answer; 4 are about an invented library (`Zorbit`,
+`FrobClient`), which nobody can know without retrieval; 2 test the licence rule: with `copy: no` the answer must not paste the code line
+of the result, with `copy: ok` it may.
+
+```
+python3 scripts/eval/run.py run --area docs --area docs_base --repeat 3 --base-url ... --model ... --label qwen38-docs
+python3 scripts/eval/run.py compare ...
+```
+
+How to read it: `docs_base` is what the model does alone, `docs` is the same questions once it uses the tool correctly. The difference on
+the real facts is the benefit of retrieval for knowledge the model half-has; the invented ones measure that it USES the result (a ceiling,
+not a benefit); the two copy cases measure the licence rule. It does not measure retrieval quality (the canned result is always the right
+page): that is a separate check against the real index, with ten hand-written questions, once the index exists. Run it in the nightly
+window, with nothing else on the backend.
+
 ## What is stored and logged
 
 stdout and the saved JSON hold ids, pass/fail, check names, tokens, times and the endpoint **host** only.

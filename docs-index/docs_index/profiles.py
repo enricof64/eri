@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 PROFILES: dict[str, list[str]] = {
-    "lite": ["devdocs", "mdn", "man", "pep", "tldr", "ours", "so-hot"],
-    "full": ["devdocs", "mdn", "man", "pep", "tldr", "ours", "so", "se"],
+    "lite": ["devdocs", "mdn", "man", "pep", "tldr", "ours", "official", "rfc", "so-hot"],
+    "full": ["devdocs", "mdn", "man", "pep", "tldr", "ours", "official", "rfc", "so", "se"],
 }
 FILE_RX = re.compile(r"^[a-z0-9][a-z0-9-]*\.(sqlite|vec|scale|manifest\.json)$")
 EXTS = ("sqlite", "vec", "scale")

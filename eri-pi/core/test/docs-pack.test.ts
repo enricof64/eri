@@ -28,7 +28,7 @@ const NAME = "fake-trigram@1";
 describe("copy flag", () => {
   it("is conservative and the same as the server's", () => {
     for (const l of ["Apache-2.0", "MIT", "CC0 / Public domain", "PSF-2.0"]) assert.equal(copyFlag(l), "ok", l);
-    for (const l of ["CC BY-SA 4.0", "CC BY 4.0"]) assert.equal(copyFlag(l), "ask", l);
+    for (const l of ["CC BY-SA 4.0", "CC BY 4.0", "IETF Trust (copy with notice)"]) assert.equal(copyFlag(l), "ask", l);
     for (const l of ["CC BY-SA 3.0", "CC BY-SA 2.5", "proprietary", "unknown", "", null, "GPL-2.0 (docs)", "something odd"]) assert.equal(copyFlag(l), "no", String(l));
   });
 });

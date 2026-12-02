@@ -136,7 +136,7 @@ folder must be read from the repo's README/LICENSE at download time and written 
 | Ktor | `ktorio/ktor-documentation` | Apache-2.0 | 113 MB | high |
 | kotlinx.coroutines guide | `Kotlin/kotlinx.coroutines` (`docs/`) | Apache-2.0 | small | high |
 | Tauri v2 | `tauri-apps/tauri-docs` (`src/content/docs`) | MIT | 118 MB | high (desktop shell) |
-| Gradle user guide | `gradle/gradle` (`platforms/documentation/docs/src/docs/userguide` or `subprojects/docs/...`, path to confirm) | Apache-2.0 | 908 MB (sparse: tens of MB) | high |
+| Gradle user guide | `gradle/gradle` (`platforms/documentation/docs/src/docs/userguide`) | repo Apache-2.0, **the manual is CC BY-NC-SA 4.0** (see 781.15) | 908 MB (sparse: 78 MB) | high, but **not indexed**: non-commercial and share-alike |
 | llama.cpp docs + server README | `ggml-org/llama.cpp` (`docs/`, `tools/server/README.md`) | MIT | 523 MB (docs few MB) | medium: ERI runs it |
 | The Swift Programming Language + evolution proposals | `swiftlang/swift-book`, `swiftlang/swift-evolution` | Apache-2.0 | 64 + 18 MB | medium (iOS/macOS code) |
 | Android developer docs (CC BY 4.0 text, Apache-2.0 samples) | developer.android.com | no source repo; site crawl only | unknown | optional, see decision 3 |
@@ -436,3 +436,84 @@ Implemented: `eri docs sync|status` and the `docs_search` / `docs_open` tools ov
   replaced or removed by `sync` (also when a server lists it) and never part of a release.
 - Not done: building the Xcode documentation shard (`swiftui-xcode`) on the Mac from Xcode's own cache (the format and the exclusion are in place, the extractor is not);
   the pack is not in any release or in the public repository; vector search on a laptop needs a second `llama-server --embedding` process (about 0.6 GB for the Q8 file).
+
+### 781.14 Corpus builders: Stack Overflow from the dump, more shards, guards, evaluation (2026-12-01)
+
+Built, not run (nothing here downloads or embeds):
+- **Stack Overflow from the official dump** (`docs_index/so_dump.py`): streams `Posts.xml` and `Users.xml` (`.7z` through the 7-zip CLI to stdout,
+  `.gz` or plain; nothing is extracted to disk). Three resumable passes into a local staging database (selection by tag perimeter and by accepted answer
+  or score; HTML to text with code kept byte for byte; author names), then units in question-id order, deduplicated on the normalised title (the best
+  answer wins). The perimeter is python, javascript, typescript, kotlin, swift, rust, go, bash, sql, docker, git, android, ios, linux, gradle, ktor. Closed
+  questions are out. Each unit keeps author, link, date, tags, versions and the licence of the post by its date (4.0 from 2018-05-02, 3.0 before: so `copy: ask` or
+  `copy: no`, and the `Sources:` footer prints author, link and licence). Tiers: `--so-tier hot` (accepted, score >= 10) or `full`.
+- **Other shards**: RFC text, HTML documentation trees (Python docs), official-language docs (Rust book and reference, Go, TypeScript handbook) in the `official`
+  shard; `docs-index/sources/catalog.json` records for each corpus the licence, the `copy` flag, how to fetch and how to update; `deploy/acquire.sh` prints the
+  commands (dry run) and runs them only with `--run`. Android developer docs are deferred (a crawl, no source repository).
+- **Guards**: the build stops cleanly (exit 75, resume later) when the 1-minute load is above 40, when GPU 0 has less than 2 GiB free or `nvidia-smi` does not answer, or after
+  `--max-gpu-minutes` of embedding; one stream at a time (a lock); it refuses to write on a FUSE share.
+- **Evaluation**: areas `docs` and `docs_base` of `scripts/eval` (docs/dev/eval-ab.md): the same questions with and without retrieval, mechanical checks.
+
+Estimates for the Stack Overflow dump run (NOT measured: no dump here): raw 22 GB of `.7z` on a data disk (about 100 GB of XML are streamed twice); pass 1 and
+pass 2 are limited by the 7-zip decompression and by the HTML parser, about 20-30 minutes and 1-1.5 hours; about 1-1.5 GB of RAM in pass 1; staging 4-8 GB on the local fast
+disk, deleted when the build is done; then the embedding, at the rates measured in 781.12 (about 85 units/s for Stack Overflow-sized units), 2.6 M units are about 8-9 hours of
+GPU 0, in nights of 4-5 hours. The index is about 8.4 GB for Stack Overflow, as in 781.12.
+
+#### 781.14.1 The night run, and how to resume it
+
+`docs-index/deploy/night-run.sh` is the one script of the first big build. It reads a settings file (`DOCS_NIGHT_ENV`, kept outside the repository because it holds
+the machine's paths: python, the raw-dump disk, the fast disk for sources, shards and staging, the logs, the ZIM folders, the embedder URL, the folder of `7zz`) and runs three steps in
+order, each one resumable:
+
+1. **acquire**: `acquire.sh <id> --run` for the Stack Overflow dump, python-docs, rfc, rust-book and go-docs. `curl -C -` resumes a partial file; a finished id leaves a marker in the log folder.
+2. **passes**: passes 1-3 of `so_dump.py` (CPU only, at most `PASS_MAX_HOURS` per run). Needs `7zz` (`deploy/install-7zip.sh`, which installs nothing until it is given the SHA-256
+   of the official file). A finished phase is not redone; a phase cut in the middle starts again from its beginning (pass 1 is the longest: give it a full night).
+3. **embed**: shards `official,rfc,so` through bge-m3 on llama-swap, at most `EMBED_RATE` units/s, `--window-end`, `--max-gpu-minutes`, stopping on host load, on less than 2 GiB free on GPU 0
+   or when `nvidia-smi` hangs. Shards checkpoint every 2000 units.
+
+Every night: run the same command again. It prints `ALL DONE` and exits 0 when the last marker is set; exit 75 means "not finished, run again"; 3 means a disk check refused
+(raw dump disk below 150 GB, fast disk below 30 GB), 4 that another run holds the lock. `--dry-run` prints the plan, the disk estimates and the current free space and writes nothing.
+Logs: `night-YYYYMMDD.log` in the log folder. After the first complete run the same script is the update job: new dump, same command, only changed units are embedded again.
+
+### 781.15 Docs of our tools and Linux man pages: sources, licences, build (2026-12-02, keyword only)
+
+Two shards built with the existing pipeline, **keyword-only** (`--no-embed`, `has_vec=0`, `embedder: null`, no GPU): search is FTS5 + the cross-encoder rerank
+of 781.4, no dense leg. Same schema as `so`; every unit carries `source`, `book`, `licence`, `author`, `url_path` (printed in the `Sources:` footer). A later run with an
+embedder only adds the vectors (unit hashes unchanged). Sources are fetched into one fresh folder per download (`<raw>/ours/<name>/`, depth 1, sparse), treated as untrusted:
+the tree reader never follows symbolic links and never leaves its root.
+
+**`ours`** (docs of the tools the apps are written with). The licence was read in the fetched copy: the LICENSE of the repository **and** a search of the docs folder itself
+for any other licence statement (the repository licence is not the licence of the text).
+
+| Book | Repo, folder | Licence of the text | Units |
+|---|---|---|---|
+| `kotlin-lang` | `JetBrains/kotlin-web-site`, `docs/topics` | Apache-2.0 (LICENSE; left out: `slack-code-of-conduct.md`, CC BY-SA 3.0) | 7768 |
+| `kmp` (Kotlin Multiplatform and Compose Multiplatform) | `JetBrains/kotlin-multiplatform-dev-docs`, `topics` | Apache-2.0 | 2627 |
+| `compose-mp` (changelog) | `JetBrains/compose-multiplatform`, `CHANGELOG.md` only | Apache-2.0 | 812 |
+| `ktor` | `ktorio/ktor-documentation`, `topics` | Apache-2.0 | 1914 |
+| `coroutines` | `Kotlin/kotlinx.coroutines`, `docs` | Apache-2.0 | 768 |
+| `tauri` (v2, English) | `tauri-apps/tauri-docs`, `src/content/docs` | MIT (left out: translations, `about/trademark.md`, blog) | 1507 |
+
+15,396 units, 39 MB. `copy: ok` for all. **Not in the shard, on purpose:**
+- **Gradle user guide and DSL reference**: CC BY-NC-SA 4.0 (stated in `userguide/overview/licenses.adoc` and in the header of every `.adoc`); the Gradle source code is Apache-2.0, the manual is not.
+  Non-commercial plus share-alike is not redistributable in a pack, so it is skipped (catalogue id `gradle-docs`, status `skipped-licence`).
+- **Jetpack Compose** (developer.android.com): CC BY 4.0 text but no source repository, only a site crawl: still deferred (781.10). Compose **Multiplatform** is covered by `kmp` and `compose-mp`.
+- llama.cpp, swift-book, swift-evolution are in the plan from earlier but their docs licence has not been read: not part of this build.
+
+**`man`** (Linux man pages). Source: the Kiwix ZIM `www.mankier.com_en_all_2026-10.zim` (183 MB, crawl of 2026-10-24/27; the ZIM carries no licence metadata). It is
+a crawl of the Fedora-packaged man pages: licences are therefore free-software licences but **different per page** (Linux man-pages project, GNU, Git, util-linux, libraries...).
+Each unit records the upstream in `author` (from the page's own `Info` footer, e.g. `Linux man-pages 6.13`, `GNU coreutils 9.12`) and one of two licence strings:
+`Linux man-pages project (GPL/BSD-compatible, per page)` or `per page (Fedora-packaged free software, see upstream)`; both are `copy: no` (never copy verbatim), the
+`Sources:` footer links the page (`https://www.mankier.com/<section>/<name>`). Left out of the units: package index pages, the POSIX Programmer's Manual (sections `0p/1p/3p`, redistributable
+only verbatim), autogenerated `*_selinux` pages, and the embedded tldr "Examples" block (CC BY 4.0, has its own shard). Title is `name(section)`, tags `name manN man`.
+
+Built 2026-12-02 from the 2026-10 ZIM: **585,520 units from 63,262 pages**, 1.33 GB (sqlite 730 MB + the vector placeholder 600 MB), 5 min 40 s on one worker; 10,162 units are
+Linux man-pages project pages, 89,935 name no upstream (a date-only footer).
+
+Checked with 6 questions on `ours` and 6 on `man` (keyword, then keyword + rerank): the right page ranks in the first three for all 12 (coroutines cancellation, Ktor `HttpTimeout`, `expect/actual`,
+Tauri `#[tauri::command]`, `chmod(1)`, `epoll_wait(2)`, `ssh-keygen(1)`, `tar`...). Latency, warm cache, idle host: keyword 8-14 ms on `ours`, 15-200 ms on `man`; the first query on `man` after a cold
+start reads the 730 MB file (0.7-15 s depending on host load); the CPU reranker adds **4-9 s** for 20 candidates (a host under load times out at the 20 s limit and the result silently stays keyword-only).
+The reranker cost is the thing to look at before the tool is exposed to the model.
+
+To rebuild (the night script does the same through `default_plan`): `python -m docs_index.build --out <shards> --src-dir <raw>/ours --zim-dir <zim folder> --shards ours,man --no-embed --workers 1 --no-gpu-check`
+at low priority (`nice -n 19 ionice -c3`), when the host load is below 20 and at least 12 GB are available. The `.vec` file of a keyword-only shard is a zero-filled placeholder of the same size as the
+embedded one (about 1 KB per unit): it can be skipped when a pack is made.

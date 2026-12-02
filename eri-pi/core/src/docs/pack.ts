@@ -24,11 +24,11 @@ const RRF_K = 60;
 export const EXCERPT_CHARS = 550;
 const FAMILIES: Record<string, string[]> = {
   stackoverflow: ["so", "so-hot"], so: ["so", "so-hot"], stackexchange: ["se"], se: ["se"], devdocs: ["devdocs"], man: ["man"],
-  mdn: ["mdn"], pep: ["pep"], tldr: ["tldr"], ours: ["ours"], rfc: ["rfc"], xcode: ["swiftui-xcode"],
+  mdn: ["mdn"], pep: ["pep"], tldr: ["tldr"], ours: ["ours"], rfc: ["rfc"], xcode: ["swiftui-xcode"], official: ["official"],
 };
 const SOURCE_LABEL: Record<string, string> = {
   so: "Stack Overflow", "so-hot": "Stack Overflow", se: "Stack Exchange", devdocs: "DevDocs", mdn: "MDN Web Docs", man: "mankier man pages",
-  pep: "Python PEP", tldr: "tldr-pages", ours: "Project docs", "swiftui-xcode": "Xcode documentation",
+  pep: "Python PEP", tldr: "tldr-pages", ours: "Project docs", "swiftui-xcode": "Xcode documentation", official: "Official docs", rfc: "RFC",
 };
 
 export interface Manifest {

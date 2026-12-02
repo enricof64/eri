@@ -1,0 +1,32 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "docs_search",
+   "description": "Search the local offline technical docs (Stack Overflow good answers, DevDocs, MDN, man pages, the docs of our tools). Use it before guessing API usage, flags or error messages. Each result carries a copy flag: ok / ask / no.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "key terms in English"
+     },
+     "source": {
+      "type": "string"
+     },
+     "lang": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ }
+]

@@ -59,5 +59,6 @@ def test_so_licence_cutoff_is_the_stack_exchange_rule():
 def test_copy_flags_are_conservative():
     assert copy_flag("Apache-2.0") == "ok" and copy_flag("MIT") == "ok" and copy_flag("CC0 / Public domain") == "ok"
     assert copy_flag("CC BY-SA 4.0") == "ask" and copy_flag("CC BY 4.0") == "ask"
+    assert copy_flag("IETF Trust (copy with notice)") == "ask"
     for lic in ("CC BY-SA 3.0", "CC BY-SA 2.5", "proprietary", "unknown", "", None, "GPL-2.0 (docs)", "something odd"):
         assert copy_flag(lic) == "no", lic

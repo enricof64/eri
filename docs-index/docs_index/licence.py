@@ -10,7 +10,7 @@ SE_V4_FROM = date(2018, 5, 2)
 
 _OK = ("apache", "mit", "bsd", "isc", "cc0", "public domain", "psf", "python software foundation", "mpl-2", "0bsd",
        "unlicense", "postgresql licence", "postgresql license", "cc by 4.0 + apache", "ofl")
-_ASK = ("cc by-sa 4.0", "cc by 4.0", "cc by 3.0")
+_ASK = ("cc by-sa 4.0", "cc by 4.0", "cc by 3.0", "ietf trust")
 
 
 def so_licence(posted: date | None) -> str:
