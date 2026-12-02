@@ -286,4 +286,34 @@
     <string name="checkin_close">Chiudi</string>
     <string name="checkin_done">Hai già risposto.</string>
     <string name="checkin_failed">Check-in non raggiungibile. Riprova dall\'app.</string>
+    <!-- «Tutto»: compiti e ticket in una sola lista, con filtri; il progetto di un compito -->
+    <string name="items_title">Tutto</string>
+    <string name="items_subtitle">I tuoi compiti e i ticket dei tuoi progetti di lavoro</string>
+    <string name="items_drawer">Tutto</string>
+    <string name="item_type_task">Compito</string>
+    <string name="item_type_ticket">Ticket</string>
+    <string name="items_filter_all_types">Tutti i tipi</string>
+    <string name="items_filter_all_projects">Tutti i progetti</string>
+    <string name="items_filter_any_due">Qualsiasi data</string>
+    <string name="items_filter_due_overdue">In ritardo</string>
+    <string name="items_filter_due_today">Oggi</string>
+    <string name="items_filter_due_week">Prossimi 7 giorni</string>
+    <string name="items_filter_due_none">Senza data</string>
+    <string name="items_filter_anyone">Chiunque</string>
+    <string name="items_filter_me">Io</string>
+    <string name="items_filter_unassigned">Non assegnati</string>
+    <string name="items_filter_clear">Azzera i filtri</string>
+    <string name="items_empty">Niente qui.</string>
+    <string name="items_empty_filtered">Niente corrisponde a questi filtri.</string>
+    <string name="items_loading_tickets">Leggo i ticket…</string>
+    <string name="items_tickets_cached">Ticket non aggiornati da %1$s (manca la rete o il server non risponde). I compiti sono aggiornati.</string>
+    <string name="items_tickets_none">I ticket richiedono la rete: vedi solo i compiti.</string>
+    <string name="items_partial">Alcuni spazi di lavoro non hanno risposto: i loro ticket potrebbero mancare.</string>
+    <string name="items_open_task_cd">Compito %1$s</string>
+    <string name="items_open_ticket_cd">Ticket %1$s: %2$s. Si apre in ERI Brain.</string>
+    <string name="project_field">Progetto</string>
+    <string name="project_none">Nessun progetto</string>
+    <string name="project_shared_hint">Un compito di una lista condivisa non può appartenere a un progetto: smetterebbe di essere personale.</string>
+    <string name="project_only_you">Solo tu vedi questo compito, anche in un progetto condiviso.</string>
+    <string name="project_unknown">Progetto non più disponibile</string>
 </resources>

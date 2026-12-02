@@ -45,3 +45,26 @@ test('groups: overdue, today, next (later too), none; counts per list', () => {
   assert.equal(TM.groupOf('', '2026-10-15'), 'none');
   assert.deepEqual(TM.countByList([{ list_id: 'l1' }, { list_id: 'l1' }, { list_id: 'l2' }]), { l1: 2, l2: 1 });
 });
+
+test('items: the query keeps only the filters that are set and valid', () => {
+  assert.equal(TM.itemsQuery({}, 'enrico'), 'user_id=enrico');
+  assert.equal(TM.itemsQuery({ type: 'ticket', project: 'pr_1', due: 'overdue', who: 'me' }, 'enrico'),
+    'user_id=enrico&type=ticket&project=pr_1&due=overdue&assignee=me');
+  assert.equal(TM.itemsQuery({ type: 'bug', due: 'soon', who: 'x' }), '');
+});
+
+test('items: a base project has no tickets; an unknown one is not judged', () => {
+  const ps = [{ id: 'a', capabilities: { tasks: true, tickets: true } }, { id: 'b', capabilities: { tasks: true, tickets: false } }];
+  assert.equal(TM.ticketsPossible(ps, 'a'), true);
+  assert.equal(TM.ticketsPossible(ps, 'b'), false);
+  assert.equal(TM.ticketsPossible(ps, 'zzz'), true);
+  assert.equal(TM.ticketsPossible(ps, ''), true);
+});
+
+test('items: where a row opens', () => {
+  assert.deepEqual(TM.itemTarget({ id: 'task:abc123', type: 'task' }), { kind: 'task', ref: 'abc123' });
+  assert.deepEqual(TM.itemTarget({ id: 'ticket:tk_1', type: 'ticket', space_id: 'ws_1' }), { kind: 'ticket', ref: 'tk_1', sid: 'ws_1' });
+  assert.equal(TM.itemTarget({ id: 'ticket:tk_1', type: 'ticket' }), null);
+  assert.equal(TM.itemTarget({ id: 'task:../x', type: 'task' }), null);
+  assert.equal(TM.itemTarget(null), null);
+});

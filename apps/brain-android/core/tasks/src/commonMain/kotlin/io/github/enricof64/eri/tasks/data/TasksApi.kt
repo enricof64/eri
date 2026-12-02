@@ -151,6 +151,22 @@ class TasksApi(serverUrl: String, private val token: String, private val http: H
         }
     }, SharedListCreated.serializer())
 
+    /**
+     * `GET /v1/items`: the person's tasks and tickets in one list (SPEC items view). The app asks for the TICKETS only
+     * ([type] `ticket`): its tasks are the local copy, which also works offline.
+     */
+    suspend fun items(type: String? = null, project: String? = null, status: String = "open"): ItemsResponse = decode(call {
+        http.get("$serverBase/v1/items") {
+            auth()
+            type?.let { parameter("type", it) }
+            project?.let { parameter("project", it) }
+            parameter("status", status)
+        }
+    }, ItemsResponse.serializer())
+
+    /** The projects a task can be assigned to, and which of them hold tickets. */
+    suspend fun itemProjects(): ProjectChoices = decode(call { http.get("$serverBase/v1/items/projects") { auth() } }, ProjectChoices.serializer())
+
     /** MY notifications for a shared list. */
     /** «Lavoro: assegnati a me» (SPEC §71.2): read-only, asked when shown. */
     suspend fun work(): WorkTasks = decode(call { http.get("$baseUrl/work") { auth() } }, WorkTasks.serializer())
@@ -307,7 +323,7 @@ class TasksApi(serverUrl: String, private val token: String, private val http: H
 
     companion object {
         val ALL = setOf("title", "notes", "done", "due", "start", "priority", "labels", "parent_uid", "rrule", "reminders", "position",
-            "assigned_to")
+            "assigned_to", "project_id")
 
         /** The JSON of [f] restricted to [keys], with explicit nulls (a cleared due date must reach the server). */
         fun fieldsJson(f: TaskFields, keys: Set<String>): JsonObject {
@@ -324,6 +340,7 @@ class TasksApi(serverUrl: String, private val token: String, private val http: H
                 "reminders" to JsonArray(f.reminders.map { BrainJson.encodeToJsonElement(Reminder.serializer(), it).jsonObject }),
                 "position" to (f.position?.let { JsonPrimitive(it) } ?: JsonNull),
                 "assigned_to" to (f.assignedTo?.let { JsonPrimitive(it) } ?: JsonNull),
+                "project_id" to (f.projectId?.let { JsonPrimitive(it) } ?: JsonNull),
             )
             return JsonObject(all.filterKeys { it in keys })
         }
@@ -344,6 +361,7 @@ class TasksApi(serverUrl: String, private val token: String, private val http: H
             if (a.reminders != b.reminders) out += "reminders"
             if (a.position != b.position) out += "position"
             if (a.assignedTo != b.assignedTo) out += "assigned_to"
+            if (a.projectId != b.projectId) out += "project_id"
             return out
         }
     }

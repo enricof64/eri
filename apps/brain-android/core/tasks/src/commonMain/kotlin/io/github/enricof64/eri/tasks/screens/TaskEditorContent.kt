@@ -57,6 +57,7 @@ import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.*
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
+import io.github.enricof64.eri.tasks.data.ProjectChoice
 import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.domain.DueValue
@@ -88,6 +89,8 @@ fun TaskEditorContent(
     onToggle: (LocalTask) -> Unit,
     onDelete: (LocalTask) -> Unit,
     onAddSub: (String) -> Unit,
+    /** The projects this task can be assigned to (cached, so also offline); empty = no project field unless the task has one. */
+    projects: List<ProjectChoice> = emptyList(),
     onReminderAdded: () -> Unit = {},
     reminderHints: @Composable () -> Unit = {},
     askEri: @Composable () -> Unit = {},
@@ -110,6 +113,7 @@ fun TaskEditorContent(
     var pickTime by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf(false) }
+    var projectMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
     var reminderMenu by remember { mutableStateOf(false) }
     var newLabel by remember { mutableStateOf("") }
@@ -148,9 +152,30 @@ fun TaskEditorContent(
                 DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
                     lists.filter { !it.readonly }.forEach { l ->
                         DropdownMenuItem(text = { Text(l.name + if (l.shared && l.owner != null) " · ${l.owner}" else "") },
-                            onClick = { listMenu = false; edit(listId = l.id) { if (l.isShared) it else it.copy(assignedTo = null) } })
+                            onClick = { listMenu = false; edit(listId = l.id) { if (l.isShared) it.copy(projectId = null) else it.copy(assignedTo = null) } })
                     }
                 }
+            }
+
+            // project: an attribute of THIS task (the task stays in its list and personal); not for a task of a shared list
+            if (projects.isNotEmpty() || f.projectId != null) {
+                val sharedList = list?.isShared == true
+                val current = projects.firstOrNull { it.id == f.projectId }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.project_field) + ": ", style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { projectMenu = true }, enabled = !readonly && !sharedList) {
+                        Text(current?.label ?: if (f.projectId != null) stringResource(Res.string.project_unknown) else stringResource(Res.string.project_none))
+                    }
+                    DropdownMenu(expanded = projectMenu, onDismissRequest = { projectMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.project_none)) },
+                            onClick = { projectMenu = false; edit { it.copy(projectId = null) } })
+                        projects.forEach { p ->
+                            DropdownMenuItem(text = { Text(p.label) }, onClick = { projectMenu = false; edit { it.copy(projectId = p.id) } })
+                        }
+                    }
+                }
+                Text(stringResource(if (sharedList) Res.string.project_shared_hint else Res.string.project_only_you),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             // shared list (§36.9): who it is for, who added / completed it

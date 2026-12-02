@@ -29,6 +29,8 @@ class FakeTasksServer : TasksRemote {
     var completedBy: String? = null
     /** The profile's user id the server reports. */
     var me: String? = null
+    /** Set = the server refuses a project on a task with this error code (it is gone / the list is shared). */
+    var refuseProject: String? = null
     private fun check() { calls++; if (offline) throw BrainApiException(0, "network", "down") }
 
     /** What another client (Apple, Tasks.org, an ERI agent) writes. */
@@ -36,7 +38,7 @@ class FakeTasksServer : TasksRemote {
         val t = RemoteTask(id = id, listId = listId, uid = uid, ref = "r$id", title = f.title, notes = f.notes, done = f.done,
             completedAt = f.completedAt, due = f.due, start = f.start, priority = f.priority, labels = f.labels,
             parentUid = f.parentUid, rrule = f.rrule, reminders = f.reminders, position = f.position, etag = "\"e${++etags}\"",
-            assignedTo = f.assignedTo, createdBy = f.createdBy, completedBy = f.completedBy)
+            assignedTo = f.assignedTo, projectId = f.projectId, createdBy = f.createdBy, completedBy = f.completedBy)
         tasks[key(listId, id)] = t
         bump(listId)
         return t
@@ -58,6 +60,7 @@ class FakeTasksServer : TasksRemote {
         val l = listId ?: "L1"
         listOrThrow(l)
         tasks.values.firstOrNull { it.listId == l && it.uid == uid }?.let { return it }
+        if (f.projectId != null) refuseProject?.let { throw BrainApiException(422, it, "project refused") }
         return put(l, "$uid.ics", f, uid)
     }
 
@@ -78,6 +81,10 @@ class FakeTasksServer : TasksRemote {
         if ("reminders" in body) n = n.copy(reminders = f.reminders)
         if ("position" in body) n = n.copy(position = f.position)
         if ("assigned_to" in body) n = n.copy(assignedTo = f.assignedTo)
+        if ("project_id" in body) {
+            if (f.projectId != null) refuseProject?.let { throw BrainApiException(422, it, "project refused") }
+            n = n.copy(projectId = f.projectId)
+        }
         if ("done" in body) n = n.copy(completedBy = if (f.done) completedBy else null)
         return put(listId, id, n, cur.uid)
     }

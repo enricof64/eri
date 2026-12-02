@@ -116,3 +116,38 @@ def test_overdue_rule_matches_brain_assist():
     assert srv._task_overdue({"due": "2020-01-01T10:00:00+02:00"}, now)
     assert not srv._task_overdue({"due": "2999-01-01T10:00:00Z"}, now)
     assert not srv._task_overdue({"due": None}, now)
+
+
+def test_items_proxy_forwards_the_filters_as_the_person(client, assist):
+    r = client.get("/v1/items?type=ticket&project=pr_1&due=overdue&assignee=me&q=login",
+                   headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200
+    req = assist.seen[-1]
+    assert req.url.path == "/v1/internal/items" and req.headers["authorization"] == "Bearer int-tok"
+    p = req.url.params
+    assert p["user_id"] == "bob" and (p["type"], p["project"], p["due"], p["assignee"], p["q"]) == \
+        ("ticket", "pr_1", "overdue", "me", "login")
+    assert p["status"] == "open" and p["limit"] == "200"
+
+
+def test_items_proxy_passes_errors_and_scopes_the_person(client, assist):
+    assist.status, assist.code = 422, "items.bad_due"
+    r = client.get("/v1/items?due=soon", headers=CALLERS["oidc-bob"])
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "items.bad_due"
+    assist.status = 200
+    # somebody else's list is not readable with a mere reader grant (same rule as /v1/tasks)
+    assert client.get("/v1/items?user_id=alice", headers=CALLERS["oidc-bob"]).status_code in (403, 404)
+
+
+def test_task_project_id_travels_through_the_proxy(client, assist):
+    client.post("/v1/tasks/", headers=CALLERS["oidc-bob"], json={"title": "x", "project_id": "pr_1"})
+    assert json.loads(assist.seen[-1].content)["project_id"] == "pr_1"
+    client.patch("/v1/tasks/aaa111", headers=CALLERS["oidc-bob"], json={"project_id": None})
+    assert json.loads(assist.seen[-1].content) == {"project_id": None}
+
+
+def test_items_projects_proxy(client, assist):
+    r = client.get("/v1/items/projects", headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200
+    req = assist.seen[-1]
+    assert req.url.path == "/v1/internal/items/projects" and req.url.params["user_id"] == "bob"

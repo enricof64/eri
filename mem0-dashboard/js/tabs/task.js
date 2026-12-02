@@ -16,6 +16,11 @@
  * row. Grouping by project hid an overdue task at the bottom of the third
  * list.
  *
+ * «Tasks + tickets» (the first entry of the lists column) is the same union as ERI Task's
+ * «All» (brain-assist `GET /v1/items`, read only): a type chip on each row and filters by
+ * type, project, date and assignee. A task opens the edit modal (where its project is set),
+ * a ticket opens in the work area. The tasks themselves are never copied into the project.
+ *
  * The section title is not here: the topbar already renders it from
  * `topbar.task.title`/`.subtitle` (app.js:269). The «TASK APERTI —
  * VIKUNJA» label that sat at the top of the tab was a duplicate.
@@ -37,6 +42,9 @@ let listFilter = 'all';   // 'all' or a list id (the lists column)
 let allTasks = [];
 let workProjects = [];   // SPEC §778.5: the work projects the person can open as a board [{sid, pid, name, space}]
 let openProject = null;  // {sid, pid} while a project board is in the main pane
+let itemsOn = false;     // «Tasks + tickets»: the union list (GET /api/v1/items) is in the main pane
+let itemFilter = { type: '', project: '', due: '', who: '' };
+let projectChoices = []; // GET /api/v1/items/projects: [{id, name, space_name, space_kind, capabilities}] — where a task can be filed
 
 const who = () => encodeURIComponent(state.user || '');
 
@@ -81,6 +89,14 @@ export async function init(el) {
       </div>
     </section>`;
   el.addEventListener('click', handleClick);
+  el.addEventListener('change', e => {
+    const f = e.target.closest('[data-if]');
+    if (!f) return;
+    itemFilter = { ...itemFilter, [f.dataset.if]: f.value };
+    // a project that cannot hold tickets next to «Ticket» would be an empty list: the type gives way
+    if (itemFilter.type === 'ticket' && !TM.ticketsPossible(projectChoices, itemFilter.project)) itemFilter.type = '';
+    loadItems();
+  });
   el.querySelector('#tk-add').addEventListener('submit', e => { e.preventDefault(); doCreate(); });
   el.querySelector('#task-new-title').addEventListener('input', renderParse);
   await load();
@@ -139,6 +155,7 @@ async function load() {
     } catch {}
 
     await loadProjects();
+    loadProjectChoices();                      // best effort, not awaited: the project field of the modal
     const res = await api(`/v1/tasks/?done=false&user_id=${who()}`);
     if (res && res.configured === false) {
       list.innerHTML = empty(t('tab.task.not_linked'));
@@ -148,6 +165,7 @@ async function load() {
     allTasks = Array.isArray(res?.tasks) ? res.tasks : [];
     renderLists(allTasks);
     renderTasks();
+    if (itemsOn) await loadItems();
   } catch (e) {
     list.innerHTML = empty(e.code === 'tasks.not_configured'
       ? t('tab.task.not_linked') : t('tab.task.error', { message: errMessage(e) }));
@@ -161,9 +179,20 @@ async function loadProjects() {
   workProjects = per.flat();
 }
 
+/** Where a task can be filed (best effort: the field is simply not offered when this fails). */
+async function loadProjectChoices() {
+  try {
+    const r = await api(`/v1/items/projects?user_id=${who()}`);
+    projectChoices = Array.isArray(r?.projects) ? r.projects : [];
+  } catch { projectChoices = []; }
+}
+
+const projLabel = p => (p.space_kind === 'work' && p.space_name ? `${p.name} · ${p.space_name}` : p.name || '');
+
 /** Show a project's board (editable by the person's rights) in the main pane, or the tasks again. */
 async function showProject(sid, pid) {
   openProject = sid ? { sid, pid } : null;
+  if (openProject) itemsOn = false;
   root.querySelector('#tk-add')?.toggleAttribute('hidden', !!openProject);
   root.querySelector('#tk-parse')?.toggleAttribute('hidden', !!openProject);
   renderLists(allTasks);
@@ -195,13 +224,17 @@ function renderLists(tasks) {
       return `<button type="button" class="tk-list${on ? ' active' : ''}" data-proj="${escHtml(p.sid)}|${escHtml(p.pid)}" aria-pressed="${on ? 'true' : 'false'}"
         title="${escHtml(p.space)}">${icon('view_kanban', { size: 18 })}<span class="tk-list-name">${escHtml(p.name || '')}</span></button>`;
     }).join('') : '';
-  el.innerHTML = row('all', 'inbox', t('tab.task.all_lists'), tasks.length)
-    + Object.entries(taskLists).map(([id, name]) => row(id, 'label', name, counts[id] || 0)).join('') + proj;
+  const unionRow = `<button type="button" class="tk-list${itemsOn ? ' active' : ''}" data-items="1" aria-pressed="${itemsOn ? 'true' : 'false'}">
+      ${icon('view_kanban', { size: 18 })}<span class="tk-list-name">${escHtml(t('tab.task.items_all'))}</span></button>`;
+  const rowOn = (id, ic, name, count) => row(id, ic, name, count).replace(' active"', itemsOn ? '"' : ' active"');
+  el.innerHTML = unionRow + rowOn('all', 'inbox', t('tab.task.all_lists'), tasks.length)
+    + Object.entries(taskLists).map(([id, name]) => rowOn(id, 'label', name, counts[id] || 0)).join('') + proj;
 }
 
 function renderTasks() {
   const list = root.querySelector('#tasks-list');
   if (!list) return;
+  if (itemsOn) return;                         // the union has its own render
   const arr = allTasks.filter(tk => listFilter === 'all' || String(tk.list_id) === listFilter);
   if (!arr.length) { list.innerHTML = empty(t('tab.task.empty')); return; }
   const todayIso = isoDate(new Date());
@@ -221,6 +254,93 @@ function renderTasks() {
     html += columnHtml(g, items, todayIso);
   }
   list.innerHTML = '<div class="tk-groups">' + html + '</div>';
+}
+
+/* ── «Tasks + tickets» ───────────────────────────────────────────────────────── */
+const PRIO = { none: 0, low: 1, medium: 2, high: 3, urgent: 3 };
+
+async function showItems(on = true) {
+  itemsOn = on;
+  if (on) openProject = null;
+  root.querySelector('#tk-add')?.toggleAttribute('hidden', on);
+  root.querySelector('#tk-parse')?.toggleAttribute('hidden', on);
+  renderLists(allTasks);
+  if (!on) return renderTasks();
+  if (!projectChoices.length) await loadProjectChoices();
+  await loadItems();
+}
+
+async function loadItems() {
+  const host = root.querySelector('#tasks-list');
+  if (!host) return;
+  host.innerHTML = spinner();
+  try {
+    const r = await api(`/v1/items?${TM.itemsQuery(itemFilter, state.user)}`);
+    host.innerHTML = itemsFilterHtml() + itemsHtml(r);
+  } catch (e) {
+    host.innerHTML = itemsFilterHtml() + empty(e.code === 'tasks.not_configured'
+      ? t('tab.task.not_linked') : t('tab.task.items.error', { message: errMessage(e) }));
+  }
+}
+
+function itemsFilterHtml() {
+  const opt = (v, label, cur) => `<option value="${escHtml(v)}"${v === cur ? ' selected' : ''}>${escHtml(label)}</option>`;
+  const sel = (key, label, optionsHtml) => `<label class="tk-if"><span class="visually-hidden">${escHtml(label)}</span>
+      <select data-if="${escHtml(key)}" aria-label="${escHtml(label)}">${optionsHtml}</select></label>`;
+  const any = t('tab.task.items.any');
+  const noTickets = !TM.ticketsPossible(projectChoices, itemFilter.project);
+  return `<div class="tk-items-filters" role="group" aria-label="${escHtml(t('tab.task.items.label'))}">`
+    + sel('type', t('tab.task.items.f_type'), opt('', any, itemFilter.type) + opt('task', t('tab.task.items.type_task'), itemFilter.type)
+      + (noTickets ? '' : opt('ticket', t('tab.task.items.type_ticket'), itemFilter.type)))
+    + sel('project', t('tab.task.items.f_project'), opt('', any, itemFilter.project)
+      + projectChoices.map(p => opt(p.id, projLabel(p), itemFilter.project)).join(''))
+    + sel('due', t('tab.task.items.f_due'), opt('', any, itemFilter.due)
+      + TM.ITEM_DUES.map(k => opt(k, t(`tab.task.items.due_${k}`), itemFilter.due)).join(''))
+    + sel('who', t('tab.task.items.f_who'), opt('', any, itemFilter.who)
+      + opt('me', t('tab.task.items.who_me'), itemFilter.who) + opt('none', t('tab.task.items.who_none'), itemFilter.who))
+    + '</div>';
+}
+
+function itemsHtml(r) {
+  const items = Array.isArray(r?.items) ? r.items : [];
+  const todayIso = isoDate(new Date());
+  const notes = [];
+  if ((r?.partial || []).length) notes.push(t('tab.task.items.partial'));
+  if (r?.truncated) notes.push(t('tab.task.items.truncated', { n: items.length }));
+  const note = notes.map(x => `<p class="tk-items-note" role="status">${escHtml(x)}</p>`).join('');
+  if (!items.length) return note + empty(t('tab.task.items.empty'));
+  return note + '<div class="tk-card">' + items.map(it => itemRowHtml(it, todayIso)).join('') + '</div>';
+}
+
+function itemRowHtml(it, todayIso) {
+  const target = TM.itemTarget(it);
+  const ticket = it.type === 'ticket';
+  const due = dueDateOf(it);
+  const late = !!due && isoDate(due) < todayIso && it.status?.category !== 'done';
+  const dueLabel = due ? d(due, isoDate(due).slice(0, 4) === todayIso.slice(0, 4) ? { day: 'numeric', month: 'short' }
+    : { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const meta = [it.key, it.project?.name].filter(Boolean).join(' · ');
+  const chipHtml = `<span class="tk-pchip tk-type" data-tone="${ticket ? 'lilac' : 'aqua'}">${escHtml(t(ticket ? 'tab.task.items.type_ticket' : 'tab.task.items.type_task'))}</span>`;
+  const attrsHtml = target ? ` data-item="${escHtml(JSON.stringify({ target, it: ticket ? null : {
+    id: target.ref, title: it.title || '', notes: it.description || '', list_id: it.list_id, due: it.due || '',
+    due_day: due ? isoDate(due) : '', priority: PRIO[it.priority] || 0, project_id: it.project?.id || '' } }))}"` : ' disabled';
+  return `<div class="tk-row"><button type="button" class="tk-row-body" data-action="item-open"${attrsHtml}
+      ${ticket ? `aria-label="${escHtml(t('tab.task.items.open_ticket', { title: it.title || '' }))}"` : ''}>
+      ${chipHtml}<span class="tk-row-title">${escHtml(it.title || '')}</span>
+      ${meta ? `<span class="tk-row-list">${escHtml(meta)}</span>` : ''}
+      ${due ? `<span class="tk-row-due${late ? ' is-late' : ''}">${escHtml(dueLabel)}</span>` : ''}
+    </button></div>`;
+}
+
+async function openItem(raw) {
+  let p;
+  try { p = JSON.parse(raw); } catch { return; }
+  if (p.target?.kind === 'task' && p.it) return openEditModal(p.it);
+  if (p.target?.kind === 'ticket') {
+    const { sid, ref } = p.target;
+    const members = await W.members(sid).catch(() => []);
+    openTicket({ sid, ref, members, projects: [], onChange: () => loadItems() });
+  }
 }
 
 function columnHtml(col, items, todayIso) {
@@ -248,6 +368,7 @@ function cardHtml({ task, due }, todayIso) {
   const payload = JSON.stringify({
     id: task.id, title: task.title || '', notes: task.notes || '',
     list_id: task.list_id, due: task.due || '', due_day: dueIso, priority: task.priority || 0,
+    project_id: task.project_id || '',
   });
   return `<div class="tk-row">
       <input type="checkbox" class="tk-check" data-action="complete" data-id="${escHtml(String(task.id))}"
@@ -311,6 +432,9 @@ function openEditModal(task) {
         <input id="te-due" type="date" value="${escHtml(task.due_day)}" aria-label="${escHtml(t('tab.task.field.due'))}">
         <select id="te-prio" aria-label="${escHtml(t('tab.task.field.priority'))}"></select>
       </div>
+      ${projectChoices.length || task.project_id ? `<div class="task-form-row">
+        <select id="te-pj" class="task-bar-grow" aria-label="${escHtml(t('tab.task.field_project'))}"></select>
+      </div>` : ''}
       <div class="task-form-actions">
         <button class="btn btn--danger task-del" data-action="te-delete">${escHtml(t('tab.task.delete'))}</button>
         <button class="btn" data-action="te-cancel">${escHtml(t('common.cancel'))}</button>
@@ -320,6 +444,14 @@ function openEditModal(task) {
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'task-edit-title');
   bk.querySelector('#te-proj').innerHTML = listOptions(task.list_id);
   bk.querySelector('#te-prio').innerHTML = prioOptions(task.priority);
+  const pj = bk.querySelector('#te-pj');
+  if (pj) {
+    // a project the person no longer sees stays selectable as-is: saving without touching it changes nothing
+    const known = projectChoices.some(p => p.id === task.project_id);
+    pj.innerHTML = `<option value="">${escHtml(t('tab.task.no_project'))}</option>`
+      + (task.project_id && !known ? `<option value="${escHtml(task.project_id)}" selected>${escHtml(task.project_id)}</option>` : '')
+      + projectChoices.map(p => `<option value="${escHtml(p.id)}"${p.id === task.project_id ? ' selected' : ''}>${escHtml(projLabel(p))}</option>`).join('');
+  }
   // Focus enters the modal, otherwise it stays on the card behind the backdrop and
   // whoever navigates by keyboard tabs inside a window they can't see.
   setTimeout(() => bk.querySelector('#te-title')?.focus(), 50);
@@ -346,19 +478,25 @@ function openEditModal(task) {
     if (due !== task.due_day) body.due = due || null;
     const listId = bk.querySelector('#te-proj').value;
     if (listId && listId !== task.list_id) body.list_id = listId;
+    // the project is sent only when changed; an emptied choice CLEARS it (null)
+    const pjVal = bk.querySelector('#te-pj')?.value;
+    if (pjVal !== undefined && pjVal !== (task.project_id || '')) body.project_id = pjVal || null;
     try {
       await api(`/v1/tasks/${encodeURIComponent(task.id)}`, { method: 'PATCH', body });
-      bk.remove(); toast(t('tab.task.toast.updated')); await load();
+      bk.remove(); toast(t('tab.task.toast.updated')); await (itemsOn ? Promise.all([load(), loadItems()]) : load());
     } catch (err) { toast(t('tab.task.error', { message: errMessage(err) })); }
   });
 }
 
 // ── Event delegation ──────────────────────────────────────────────────────────
 function handleClick(e) {
+  if (e.target.closest('[data-items]')) { showItems(true); return; }
+  const io = e.target.closest('[data-action="item-open"]');
+  if (io) { openItem(io.dataset.item); return; }
   const pj = e.target.closest('[data-proj]');
   if (pj) { const [sid, pid] = pj.dataset.proj.split('|'); showProject(sid, pid); return; }
   const l = e.target.closest('[data-list]');
-  if (l) { listFilter = l.dataset.list; if (openProject) { showProject('', ''); return; } renderLists(allTasks); renderTasks(); return; }
+  if (l) { listFilter = l.dataset.list; if (itemsOn) itemsOn = false; if (openProject) { showProject('', ''); return; } root.querySelector('#tk-add')?.removeAttribute('hidden'); root.querySelector('#tk-parse')?.removeAttribute('hidden'); renderLists(allTasks); renderTasks(); return; }
   const cb = e.target.closest('[data-action="complete"]');
   if (cb) { doComplete(cb.dataset.id); return; }
   const edit = e.target.closest('[data-action="edit"]');

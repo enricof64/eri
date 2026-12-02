@@ -39,7 +39,8 @@ _TASK_PASS_STATUS = {403, 404, 409, 412, 422, 501, 503, 504}
 
 
 async def _assist_tasks(method: str, path: str, user: str, *, params: Optional[dict] = None,
-                        json_body: Optional[dict] = None, timeout: float = 15.0) -> Any:
+                        json_body: Optional[dict] = None, timeout: float = 15.0,
+                        base: str = "/v1/internal/tasks") -> Any:
     """One call to brain-assist's `/v1/internal/tasks{path}` for `user` (already
     authorised by the caller). Its `{error: {code, message}}` becomes an
     HTTPException with the same `X-Error-Code` (e.g. 503 `tasks.not_configured`)."""
@@ -49,7 +50,7 @@ async def _assist_tasks(method: str, path: str, user: str, *, params: Optional[d
                             headers={"X-Error-Code": "tasks.unavailable"})
     try:
         async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.request(method, f"{ASSIST_URL}/v1/internal/tasks{path}",
+            r = await c.request(method, f"{ASSIST_URL}{base}{path}",
                                 params={**(params or {}), "user_id": user}, json=json_body,
                                 headers={"Authorization": f"Bearer {tok}"})
     except httpx.HTTPError as e:
@@ -155,3 +156,26 @@ async def tasks_delete(task_id: str, user_id: str = ""):
     ref = _task_ref(task_id)
     await _assist_tasks("DELETE", f"/{ref}", require_writable_user(user_id))
     return {"deleted": ref}
+
+
+# ── Items: tasks and tickets in ONE read-only list (brain-assist /v1/internal/items) ──
+# A thin proxy, like the task routes: brain-assist reads the person's own store and
+# their work spaces AS them; this only authorises `user_id` and forwards. Ids are
+# `task:<ref>` / `ticket:<id>`; writes keep going to /v1/tasks and the ticket routes.
+@router.get("/v1/items")
+async def items_list(user_id: str = "", type: Optional[str] = None, project: str = "", due: str = "",
+                     assignee: str = "", status: str = "open", q: str = "", limit: int = 200):
+    """`{items, total, truncated, partial, tasks_available}`; see brain-assist `GET /v1/items`."""
+    params: Dict[str, Any] = {"status": status, "limit": max(1, min(int(limit), 500))}
+    for k, v in (("type", type), ("project", project), ("due", due), ("assignee", assignee), ("q", q)):
+        if v:
+            params[k] = v
+    return await _assist_tasks("GET", "", require_writable_user(user_id), params=params,
+                               timeout=25.0, base="/v1/internal/items")
+
+
+@router.get("/v1/items/projects")
+async def items_projects(user_id: str = ""):
+    """`{projects: [{id, key, name, space_id, space_name, space_kind, capabilities}], partial}`:
+    where a task can be filed, and which projects hold tickets."""
+    return await _assist_tasks("GET", "/projects", require_writable_user(user_id), base="/v1/internal/items")

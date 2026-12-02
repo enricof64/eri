@@ -61,6 +61,7 @@ from .wiki import router as wiki_router
 from .project_hub import router as project_hub_router
 from .tasks.routes import router as tasks_router
 from .tasks.internal_api import router as tasks_internal_router
+from .items.routes import router as items_router, internal as items_internal_router
 from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .agents.notes_routes import router as agent_notes_router
@@ -326,6 +327,8 @@ app.include_router(apns_router)            # SPEC §460: APNs for the iOS apps
 app.include_router(notes_push.router)     # ERI Note reminders (SPEC §188.2)
 app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
 app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
+app.include_router(items_router)          # tasks + tickets in one read-only list (/v1/items)
+app.include_router(items_internal_router)  # the same for mem0-api (dashboard, MCP)
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
 app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
 app.include_router(work_merge_router)    # «Unisci a un progetto»: merge personal folder into work project (SPEC §98.9)

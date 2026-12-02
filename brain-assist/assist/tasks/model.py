@@ -92,6 +92,10 @@ class Task:
     created_by: Optional[str] = None
     completed_by: Optional[str] = None
     assigned_to: Optional[str] = None
+    # the shared project this task belongs to (`brain_projects.id`), `X-ERI-PROJECT`
+    # on the VTODO. Only an attribute: the task stays in its owner's store and
+    # personal, whoever else is a member of that project.
+    project_id: Optional[str] = None
     # changes made OUTSIDE ERI on a shared list (§36.9.1: Nextcloud web,
     # Tasks.org, Apple Reminders), from the watcher's sidecar store, never
     # written back to the VTODO. `*_ext` = by another app, person unknown.
@@ -157,7 +161,8 @@ def format_when(value, tz: ZoneInfo) -> Optional[str]:
 # ── validation of what clients send ─────────────────────────────────────────
 
 EDITABLE = ("title", "notes", "done", "due", "start", "priority", "labels", "parent_uid",
-            "rrule", "reminders", "position", "assigned_to")
+            "rrule", "reminders", "position", "assigned_to", "project_id")
+_PROJECT_RE = re.compile(r"^[A-Za-z0-9_:.-]{1,64}$")
 _USER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
 
@@ -246,6 +251,13 @@ def clean_changes(raw: Dict[str, Any], tz: ZoneInfo, *, create: bool) -> Dict[st
                 raise ApiError(422, "tasks.invalid", "assigned_to must be a user id")
             a = a.strip().lower()
         out["assigned_to"] = a or None
+    if "project_id" in raw:
+        pj = raw.get("project_id")
+        if pj is not None and pj != "":
+            if not isinstance(pj, str) or not _PROJECT_RE.match(pj.strip()):
+                raise ApiError(422, "tasks.invalid", "project_id must be a project id")
+            pj = pj.strip()
+        out["project_id"] = pj or None
     return out
 
 

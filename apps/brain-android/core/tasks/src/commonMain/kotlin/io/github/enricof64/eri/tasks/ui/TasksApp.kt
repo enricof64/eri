@@ -157,10 +157,16 @@ fun TasksApp(env: TasksEnv) {
                 )
             }
             initializer { ShoppingViewModel(env.store, remote = { env.api?.invoke() }, newId = env.newId) }
+            initializer {
+                ItemsViewModel(env.store, env.zone, env.clock,
+                    tickets = { (env.api?.invoke() ?: throw BrainApiException(0, "network", "offline")).items(type = "ticket") },
+                    projects = { (env.api?.invoke() ?: throw BrainApiException(0, "network", "offline")).itemProjects() })
+            }
         })
     }
     val vm = remember(provider) { provider[TasksViewModel::class] }
     val shop = remember(provider) { provider[ShoppingViewModel::class] }
+    val itemsVm = remember(provider) { provider[ItemsViewModel::class] }
 
     val syncStatus = remember(env) { env.sync?.status ?: MutableStateFlow(SyncStatus()) }
     val online = remember(env) {
@@ -211,7 +217,7 @@ fun TasksApp(env: TasksEnv) {
             openTask = openTask, onOpenTaskHandled = { openTask.value = null },
             openLink = openLink, onOpenLinkHandled = { openLink.value = null },
             quickRequests = quick, onQuickHandled = { quick.value = null },
-            slots = slots, dev = env.dev,
+            slots = slots, dev = env.dev, items = itemsVm,
         )
         val c = BrainTheme.colors
         SnackbarHost(voiceSnack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 96.dp)) { data ->
@@ -268,7 +274,7 @@ private fun TaskEditorHost(vm: TasksViewModel, localId: String, onClose: () -> U
         return
     }
     TaskEditorContent(
-        task = t, subs = subs, lists = ui.lists, me = ui.me, onClose = onClose,
+        task = t, subs = subs, lists = ui.lists, me = ui.me, onClose = onClose, projects = ui.projects,
         onEdit = { listId, change -> vm.edit(localId, listId, change) },
         onToggle = vm::toggleDone, onDelete = { vm.delete(it) }, onAddSub = { vm.addSubtask(t, it) },
     )

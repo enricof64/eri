@@ -119,3 +119,34 @@ export function countByList(tasks) {
   }
   return out;
 }
+
+/* ── «Tasks + tickets» (GET /api/v1/items): the same union as ERI Task's «All» ─────────────── */
+
+export const ITEM_DUES = ['overdue', 'today', 'week', 'none'];
+export const ITEM_WHO = ['me', 'none'];
+
+/** The query string of the items list; empty filters are left out (the server defaults apply). */
+export function itemsQuery(f, user) {
+  const q = new URLSearchParams();
+  if (user) q.set('user_id', user);
+  if (f?.type === 'task' || f?.type === 'ticket') q.set('type', f.type);
+  if (f?.project) q.set('project', f.project);
+  if (ITEM_DUES.includes(f?.due)) q.set('due', f.due);
+  if (ITEM_WHO.includes(f?.who)) q.set('assignee', f.who);
+  return q.toString();
+}
+
+/** Whether a project can hold tickets (a base project has only tasks); unknown = yes (never hide on a guess). */
+export function ticketsPossible(projects, projectId) {
+  if (!projectId) return true;
+  const p = (projects || []).find(x => x.id === projectId);
+  return p ? p.capabilities?.tickets !== false : true;
+}
+
+/** A ticket opens in the work area; a task opens in the edit modal. Anything else is not clickable. */
+export function itemTarget(it) {
+  if (it?.type === 'task' && /^task:[0-9a-f]{6}$/.test(it.id || '')) return { kind: 'task', ref: it.id.slice(5) };
+  const m = /^ticket:([A-Za-z0-9_-]{1,64})$/.exec(it?.id || '');
+  if (it?.type === 'ticket' && m && it.space_id) return { kind: 'ticket', ref: m[1], sid: it.space_id };
+  return null;
+}

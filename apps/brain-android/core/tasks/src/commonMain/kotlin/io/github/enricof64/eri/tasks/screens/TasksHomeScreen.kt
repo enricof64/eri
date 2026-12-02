@@ -65,6 +65,7 @@ import io.github.enricof64.eri.tasks.resources.split_failed_offline
 import io.github.enricof64.eri.tasks.resources.split_none
 import io.github.enricof64.eri.tasks.resources.undo
 import io.github.enricof64.eri.tasks.sync.SyncStatus
+import io.github.enricof64.eri.tasks.ui.ItemsViewModel
 import io.github.enricof64.eri.tasks.ui.ShoppingViewModel
 import io.github.enricof64.eri.tasks.ui.TasksDev
 import io.github.enricof64.eri.tasks.ui.TasksEvent
@@ -132,6 +133,8 @@ fun TasksHomeScreen(
     slots: TasksHomeSlots,
     /** DEBUG SEAM (the iOS dev build): a state to open in; null in a normal run. The view and the draft are the caller's (`vm`). */
     dev: TasksDev? = null,
+    /** «All»: the tasks and the tickets in one list. Null = the entry is not offered. */
+    items: ItemsViewModel? = null,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val status by syncStatus.collectAsStateWithLifecycle()
@@ -141,6 +144,8 @@ fun TasksHomeScreen(
     var shopping by rememberSaveable(profileKey) { mutableStateOf(false) }
     // SPEC §79: «Lavoro: assegnati a me», read when the app comes forward (never stored)
     var workOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
+    // «All»: tasks (the phone's copy) and tickets (the server, last answer kept) in one filtered list
+    var itemsOpen by rememberSaveable(profileKey) { mutableStateOf(false) }
     var work by remember(profileKey) { mutableStateOf<WorkTasks?>(null) }
     // SPEC §778.5: «Progetti» — work projects that open as an editable board (a project's id; null = the lists)
     var projects by remember(profileKey) { mutableStateOf<io.github.enricof64.eri.tasks.data.WorkProjects?>(null) }
@@ -170,6 +175,7 @@ fun TasksHomeScreen(
     // Sync when the app comes forward, then every 30 s while it stays there:
     // what ERI's agents (or another phone) add shows up without pulling.
     LifecycleResumeEffect(profileKey, online) {
+        if (online) items?.refreshProjects()          // the project field of a task and the filter know the names offline too
         if (online) scope.launch {
             runCatching { api()?.work() }
                 .onSuccess { w -> work = w; workError = null; if (!WorkTaskRules.inDrawer(w)) workOpen = false }
@@ -200,8 +206,10 @@ fun TasksHomeScreen(
         val id = store.all().firstOrNull { !it.deleted && it.fields.title == title }?.localId
         if (dev.editor) selected = id else sheet = id
     }
+    // opening «All» reads the tickets; offline it shows the last ones, marked
+    LaunchedEffect(itemsOpen, online) { if (itemsOpen) items?.refresh() }
     LaunchedEffect(Unit) {
-        openTask.collect { id -> if (id != null) { shopping = false; settings = false; workOpen = false; sheet = id; onOpenTaskHandled() } }
+        openTask.collect { id -> if (id != null) { shopping = false; settings = false; workOpen = false; itemsOpen = false; sheet = id; onOpenTaskHandled() } }
     }
     // a shared-list notification: its list (by key, the same for every member), and the task if one
     LaunchedEffect(Unit) {
@@ -273,18 +281,20 @@ fun TasksHomeScreen(
                 windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
                 TasksDrawer(ui, appName, shopUi.available == true, shopUi.toBuy, shopping, online,
                     syncLine, syncDot,
-                    onPick = { v -> vm.show(v); searching = false; shopping = false; workOpen = false; projectOpen = null; scope.launch { drawer.close() } },
-                    onShopping = { shopping = true; workOpen = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
+                    onPick = { v -> vm.show(v); searching = false; shopping = false; workOpen = false; itemsOpen = false; projectOpen = null; scope.launch { drawer.close() } },
+                    onShopping = { shopping = true; workOpen = false; itemsOpen = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
                     onNewList = { newList = true },
                     onEdit = { editing = it },
                     onDelete = { deleting = it },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
                     workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size,
                     work = workOpen,
-                    onWork = { workOpen = true; shopping = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
+                    onWork = { workOpen = true; shopping = false; itemsOpen = false; projectOpen = null; searching = false; scope.launch { drawer.close() } },
                     projects = projects?.takeIf(WorkTaskRules::projectsInDrawer)?.projects.orEmpty(),
                     openProject = projectOpen,
-                    onProject = { p -> projectOpen = p.id; workOpen = false; shopping = false; searching = false; scope.launch { drawer.close() } })
+                    onProject = { p -> projectOpen = p.id; workOpen = false; itemsOpen = false; shopping = false; searching = false; scope.launch { drawer.close() } },
+                    itemsOpen = itemsOpen,
+                    onItems = items?.let { { itemsOpen = true; workOpen = false; shopping = false; projectOpen = null; searching = false; scope.launch { drawer.close() } } })
             }
         },
     ) {
@@ -295,6 +305,20 @@ fun TasksHomeScreen(
             slots.withBanner {
                 CompositionLocalProvider(LocalUriHandler provides slots.uriHandler()) {
                     ProjectBoardScreen(bApi, openedProject, onMenu = { scope.launch { drawer.open() } })
+                }
+            }
+            return@ModalNavigationDrawer
+        }
+        if (itemsOpen && items != null) {
+            val itemsUi by items.ui.collectAsStateWithLifecycle()
+            slots.backHandler { itemsOpen = false }
+            slots.withBanner {
+                CompositionLocalProvider(LocalUriHandler provides slots.uriHandler()) {
+                    ItemsScreen(
+                        itemsUi, online, relativeAgo, onMenu = { scope.launch { drawer.open() } },
+                        actions = ItemsActions(items::setKind, items::setProject, items::setDue, items::setWho, items::clearFilters,
+                            onOpenTask = { id -> sheet = id }),
+                    )
                 }
             }
             return@ModalNavigationDrawer
@@ -381,7 +405,7 @@ fun TasksHomeScreen(
 
     checkinId?.let { id -> CheckinCard(id, api) { checkinId = null } }
     sheet?.let { id ->
-        TaskSheetHost(vm, ui, id, onDismiss = { sheet = null }, onEdit = { sheet = null; selected = id })
+        TaskSheetHost(vm, ui, id, onDismiss = { sheet = null }, onEdit = { sheet = null; selected = id; itemsOpen = false })
     }
 
     if (newList) NewListDialog(listApi) { made, id ->

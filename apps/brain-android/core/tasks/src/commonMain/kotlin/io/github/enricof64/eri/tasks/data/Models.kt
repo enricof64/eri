@@ -33,6 +33,11 @@ data class TaskFields(
     val position: Long? = null,
     /** Shared lists (§36.9): who it is assigned to (a Second Brain user id); editable. */
     @SerialName("assigned_to") val assignedTo: String? = null,
+    /**
+     * The shared project this task belongs to (a `brain_projects.id`, `X-ERI-PROJECT` on the server). Only an attribute:
+     * the task stays in its list and personal; the server checks the person may see the project.
+     */
+    @SerialName("project_id") val projectId: String? = null,
     /** Who created / completed it: set by the server, never sent. */
     @SerialName("created_by") val createdBy: String? = null,
     @SerialName("completed_by") val completedBy: String? = null,
@@ -66,6 +71,7 @@ data class RemoteTask(
     val etag: String? = null,
     val modified: String? = null,
     @SerialName("assigned_to") val assignedTo: String? = null,
+    @SerialName("project_id") val projectId: String? = null,
     @SerialName("created_by") val createdBy: String? = null,
     @SerialName("completed_by") val completedBy: String? = null,
     @SerialName("created_ext") val createdExt: Boolean = false,
@@ -73,7 +79,7 @@ data class RemoteTask(
 ) {
     val fields: TaskFields
         get() = TaskFields(title, notes, done, completedAt, due, start, priority, labels, parentUid, rrule, reminders, position,
-            assignedTo, createdBy, completedBy, createdExt, completedExt)
+            assignedTo, projectId, createdBy, completedBy, createdExt, completedExt)
 }
 
 /** A person of a shared list (§36.9); [userId] null = an account of the task server that is nobody here. */

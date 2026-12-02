@@ -16,7 +16,7 @@ import io.github.enricof64.eri.tasks.data.TaskFields
  *   - `labels`: merged as sets (additions of both, removals of both);
  *   - `notes`: never lose text — the phone's text, then the other version
  *     after a separator (unless one contains the other);
- *   - everything else (assignee too): the phone wins (the person just did it);
+ *   - everything else (assignee and project too): the phone wins (the person just did it);
  * - who created / completed it is the server's: its value, kept while done;
  * - no [base] (a task the phone never saw on the server): the phone wins,
  *   except `done` as above.
@@ -59,6 +59,7 @@ object TaskMerge {
             reminders = pick(base?.reminders, local.reminders, remote.reminders),
             position = pick(base?.position, local.position, remote.position),
             assignedTo = pick(base?.assignedTo, local.assignedTo, remote.assignedTo),
+            projectId = pick(base?.projectId, local.projectId, remote.projectId),
             createdBy = remote.createdBy ?: local.createdBy,
             completedBy = if (done) remote.completedBy ?: local.completedBy else null,
             // what the server learnt about changes made in other apps (§36.9.1)

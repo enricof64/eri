@@ -284,4 +284,34 @@
     <string name="checkin_close">Close</string>
     <string name="checkin_done">Already answered.</string>
     <string name="checkin_failed">Could not reach the check-in. Try again from the app.</string>
+    <!-- «All»: tasks and tickets in one list, with filters; the project of a task -->
+    <string name="items_title">All</string>
+    <string name="items_subtitle">Your tasks and the tickets of your work projects</string>
+    <string name="items_drawer">All</string>
+    <string name="item_type_task">Task</string>
+    <string name="item_type_ticket">Ticket</string>
+    <string name="items_filter_all_types">All types</string>
+    <string name="items_filter_all_projects">All projects</string>
+    <string name="items_filter_any_due">Any date</string>
+    <string name="items_filter_due_overdue">Overdue</string>
+    <string name="items_filter_due_today">Today</string>
+    <string name="items_filter_due_week">Next 7 days</string>
+    <string name="items_filter_due_none">No date</string>
+    <string name="items_filter_anyone">Anyone</string>
+    <string name="items_filter_me">Me</string>
+    <string name="items_filter_unassigned">Unassigned</string>
+    <string name="items_filter_clear">Clear filters</string>
+    <string name="items_empty">Nothing here.</string>
+    <string name="items_empty_filtered">Nothing matches these filters.</string>
+    <string name="items_loading_tickets">Reading the tickets…</string>
+    <string name="items_tickets_cached">Tickets not updated since %1$s (no connection or the server is away). Tasks are up to date.</string>
+    <string name="items_tickets_none">Tickets need the network: showing tasks only.</string>
+    <string name="items_partial">Some work spaces did not answer: their tickets may be missing.</string>
+    <string name="items_open_task_cd">Task %1$s</string>
+    <string name="items_open_ticket_cd">Ticket %1$s: %2$s. Opens in ERI Brain.</string>
+    <string name="project_field">Project</string>
+    <string name="project_none">No project</string>
+    <string name="project_shared_hint">A task of a shared list cannot belong to a project: it would stop being personal.</string>
+    <string name="project_only_you">Only you see this task, also in a shared project.</string>
+    <string name="project_unknown">Project no longer available</string>
 </resources>

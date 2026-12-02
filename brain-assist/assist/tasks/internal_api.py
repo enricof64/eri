@@ -51,7 +51,8 @@ def slim(t: Task, lists: Optional[Dict[str, TaskList]] = None) -> Dict[str, Any]
     return {"id": t.ref, "title": t.title, "notes": t.notes, "done": t.done,
             "due": t.due, "priority": t.priority, "list_id": t.list_id,
             "list": tl.name if tl else "", "labels": list(t.labels),
-            "completed_at": t.completed_at, "assigned_to": t.assigned_to}
+            "completed_at": t.completed_at, "assigned_to": t.assigned_to,
+            "project_id": t.project_id}
 
 
 def _list_json(tl: TaskList) -> Dict[str, Any]:
@@ -76,7 +77,7 @@ async def _body(request: Request) -> Dict[str, Any]:
 
 
 def _changes(d: Dict[str, Any]) -> Dict[str, Any]:
-    keep = ("title", "notes", "done", "due", "priority", "labels")
+    keep = ("title", "notes", "done", "due", "priority", "labels", "project_id")
     return {k: d[k] for k in keep if k in d}
 
 

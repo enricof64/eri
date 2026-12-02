@@ -142,6 +142,7 @@ class TaskCreateRequest(BaseModel):
     due: Optional[str] = None           # YYYY-MM-DD, or ISO datetime with offset
     priority: int = Field(0, ge=0, le=3)  # 0 none, 1 low, 2 medium, 3 high
     labels: Optional[List[str]] = None
+    project_id: Optional[str] = None    # a shared project (brain_projects.id); the task stays personal
     user_id: str = ""
 
 class TaskUpdateRequest(BaseModel):
@@ -153,6 +154,7 @@ class TaskUpdateRequest(BaseModel):
     priority: Optional[int] = Field(None, ge=0, le=3)
     labels: Optional[List[str]] = None
     list_id: Optional[str] = None
+    project_id: Optional[str] = None    # `null` clears it
     user_id: str = ""
 
 class KnowledgeDocUpdateRequest(BaseModel):

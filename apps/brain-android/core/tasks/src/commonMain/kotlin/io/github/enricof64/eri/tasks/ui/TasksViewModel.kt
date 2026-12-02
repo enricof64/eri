@@ -7,7 +7,9 @@ import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.DayPlan
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
+import io.github.enricof64.eri.tasks.data.ItemsCache
 import io.github.enricof64.eri.tasks.data.ParsedRemote
+import io.github.enricof64.eri.tasks.data.ProjectChoice
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.domain.BoardRow
@@ -62,6 +64,8 @@ data class TasksUi(
     val plan: PlanState = PlanState(),
     /** The task ERI is splitting into steps right now («Spezza in passi»). */
     val splitting: String? = null,
+    /** The projects a task can be assigned to (the last list the server gave; works offline). */
+    val projects: List<ProjectChoice> = emptyList(),
 )
 
 /** Things the screen says once (snackbar). */
@@ -136,7 +140,8 @@ class TasksViewModel(
                 // the phone's list: flat dated views, a header for every one of the next 14 days (drop targets)
                 rows = TaskBoard.rows(v, all, def, now, tz, me, showDone = d, doneToday = true, hiddenLists = hidden, emptyDays = true, nestDated = false),
                 labels = TaskBoard.labels(all, includeDone = true), counts = TaskBoard.counts(all, def, now, tz, me, hidden), loaded = true, me = me,
-                progress = TaskBoard.todayProgress(all, hidden, now, tz, me), backend = store.meta(SyncEngine.META_BACKEND))
+                progress = TaskBoard.todayProgress(all, hidden, now, tz, me), backend = store.meta(SyncEngine.META_BACKEND),
+                projects = ItemsCache.decodeProjects(store.meta(ItemsCache.META_PROJECTS)))
         }
     }
 

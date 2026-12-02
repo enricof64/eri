@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.shared.assist.voice.DictationError
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
+import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.tasks.BuildConfig
 import io.github.enricof64.eri.tasks.R
@@ -53,6 +54,11 @@ fun TasksHome(
     val shop = viewModel(key = "shop-${profile.id}") {
         ShoppingViewModel(tasks.store, remote = { app.apiFor(profile.id) }, newId = { UUID.randomUUID().toString() })
     }
+    val items = viewModel(key = "items-${profile.id}") {
+        ItemsViewModel(tasks.store,
+            tickets = { app.api()?.takeIf { app.reachability.online() }?.items(type = "ticket") ?: throw BrainApiException(0, "network", "offline") },
+            projects = { app.api()?.takeIf { app.reachability.online() }?.itemProjects() ?: throw BrainApiException(0, "network", "offline") })
+    }
     val slots =
         TasksHomeSlots(
             backHandler = { onBack -> BackHandler(onBack = onBack) },
@@ -78,7 +84,7 @@ fun TasksHome(
             DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
         },
         openTask = openTask, onOpenTaskHandled = onOpenTaskHandled, openLink = openLink, onOpenLinkHandled = onOpenLinkHandled,
-        quickRequests = quickRequests, onQuickHandled = onQuickHandled, slots = slots,
+        quickRequests = quickRequests, onQuickHandled = onQuickHandled, slots = slots, items = items,
     )
 }
 

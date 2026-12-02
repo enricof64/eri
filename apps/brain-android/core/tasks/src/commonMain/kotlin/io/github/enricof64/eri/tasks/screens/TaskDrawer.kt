@@ -23,12 +23,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.ShoppingBasket
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.AssignmentInd
@@ -97,11 +99,14 @@ fun TasksDrawer(
     projects: List<WorkProjectRef> = emptyList(),
     openProject: String? = null,
     onProject: (WorkProjectRef) -> Unit = {},
+    /** «All» (tasks and tickets in one list): shown when [onItems] is given. */
+    itemsOpen: Boolean = false,
+    onItems: (() -> Unit)? = null,
 ) = TasksDrawerBody(
     ui.view, ui.lists, ui.hidden, ui.labels, ui.counts, ui.me, appName, online, syncLine, syncDot, onPick, onNewList, onEdit, onDelete, onSettings,
     shopAvailable = shopAvailable, shopToBuy = shopToBuy, shopping = shopping, onShopping = onShopping,
     workCount = workCount, work = work, onWork = onWork,
-    projects = projects, openProject = openProject, onProject = onProject,
+    projects = projects, openProject = openProject, onProject = onProject, itemsOpen = itemsOpen, onItems = onItems,
 )
 
 /**
@@ -142,6 +147,9 @@ fun TasksDrawerBody(
     projects: List<WorkProjectRef> = emptyList(),
     openProject: String? = null,
     onProject: (WorkProjectRef) -> Unit = {},
+    /** «All»: tasks and tickets in one list. Offered when [onItems] is given; [itemsOpen] = that screen is the open one. */
+    itemsOpen: Boolean = false,
+    onItems: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxHeight().widthIn(max = 296.dp).background(c.bg).statusBarsPadding()) {
@@ -153,11 +161,14 @@ fun TasksDrawerBody(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
             @Composable
             fun main(v: BoardView, label: String, icon: ImageVector, filled: ImageVector, count: Int?) {
-                val active = !shopping && !work && view == v
+                val active = !shopping && !work && !itemsOpen && view == v
                 DrawerItem(label, active, count, leading = {
                     Icon(if (active) filled else icon, null, tint = if (active) c.t1 else c.t2, modifier = Modifier.size(21.dp))
                 }, onClick = { onPick(v) })
             }
+            if (onItems != null) DrawerItem(stringResource(Res.string.items_drawer), itemsOpen, null, leading = {
+                Icon(if (itemsOpen) Icons.Rounded.Apps else Icons.Outlined.Apps, null, tint = if (itemsOpen) c.t1 else c.t2, modifier = Modifier.size(21.dp))
+            }, onClick = onItems)
             main(BoardView.Inbox, stringResource(Res.string.view_inbox), Icons.Outlined.Inbox, Icons.Rounded.Inbox, counts["inbox"])
             main(BoardView.Today, stringResource(Res.string.view_today), Icons.Outlined.Today, Icons.Rounded.Today, counts["today"])
             main(BoardView.Upcoming, stringResource(Res.string.view_upcoming), Icons.Outlined.DateRange, Icons.Rounded.DateRange, counts["upcoming"])
@@ -176,7 +187,7 @@ fun TasksDrawerBody(
                 Box(Modifier.size(21.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).clip(CircleShape).background(c.lilac)) }
             }, onClick = onWork)
             lists.filter { it.id !in hidden }.forEach { l ->
-                ListItem(l, active = !shopping && !work && view == BoardView.InList(l.id), count = counts["list:" + l.id], me = me,
+                ListItem(l, active = !shopping && !work && !itemsOpen && view == BoardView.InList(l.id), count = counts["list:" + l.id], me = me,
                     online = online, onClick = { onPick(BoardView.InList(l.id)) }, onEdit = { onEdit(l) }, onDelete = { onDelete(l) },
                     onShare = onShare?.let { share -> { share(l) } })
             }

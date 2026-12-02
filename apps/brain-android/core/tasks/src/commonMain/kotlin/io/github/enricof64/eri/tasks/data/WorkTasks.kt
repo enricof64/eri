@@ -101,7 +101,10 @@ object WorkTaskRules {
         "brain://work/$spaceId/tickets/$cardId".takeIf { LINK.matches(it) }
 
     /** Only a well-formed work-ticket link leaves the app (to Second Brain, never anything else). */
-    fun safeLink(t: WorkTask): String? = t.deepLink?.takeIf { LINK.matches(it) }
+    fun safeLink(t: WorkTask): String? = safeLink(t.deepLink)
+
+    /** The same rule for any ticket row (the «All» list): only the exact `brain://work/…/tickets/…` shape. */
+    fun safeLink(link: String?): String? = link?.takeIf { LINK.matches(it) }
 
     /** The chip of a row: only when the record names an agent. */
     fun chip(t: WorkTask): WorkHandoff? = t.handoff?.takeIf { it.agent.isNotBlank() }

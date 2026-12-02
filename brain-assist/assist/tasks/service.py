@@ -125,6 +125,8 @@ async def create(ctx: Ctx, list_id: Optional[str], raw: Dict[str, Any]) -> Task:
     ch = clean_changes(raw, tz, create=True)
     if not list_id:
         list_id = (await default_list(ctx)).id
+    if ch.get("project_id"):
+        await _check_project(ctx, list_id, ch["project_id"])
     # a client-made uid (the phone creates tasks offline, subtasks point at it)
     # also makes a retried create idempotent: the same uid is the same task
     if ch.get("assigned_to"):
@@ -145,6 +147,17 @@ async def create(ctx: Ctx, list_id: Optional[str], raw: Dict[str, Any]) -> Task:
     return made
 
 
+async def _check_project(ctx: Ctx, list_id: str, project_id: str) -> None:
+    """A task may point only at a project its owner can see. The task stays
+    personal: this is an attribute, not a share, so a task of a list shared
+    with somebody (which that person would read) cannot carry one."""
+    from ..items import projects
+    if shared.is_shared(await shared.list_info(ctx, list_id)):
+        raise ApiError(422, "tasks.project_shared_list",
+                       "a task of a shared list cannot belong to a project: it would stop being personal")
+    await projects.require_visible(ctx.user_id, project_id)
+
+
 def _attributes(ctx: Ctx) -> bool:
     """Who did what is recorded where lists can be shared (CalDAV)."""
     return bool(getattr(ctx.backend.capabilities, "sharing", False))
@@ -161,6 +174,8 @@ async def update(ctx: Ctx, list_id: str, task_id: str, raw: Dict[str, Any],
     attrib = _attributes(ctx)
     if ch.get("assigned_to"):
         await shared.check_assignee(ctx, list_id, ch["assigned_to"])
+    if ch.get("project_id"):
+        await _check_project(ctx, list_id, ch["project_id"])
     cur: Optional[Task] = None
     # the task before: for recurring completion, and for what the other
     # members of a shared list hear about (completed / assigned)

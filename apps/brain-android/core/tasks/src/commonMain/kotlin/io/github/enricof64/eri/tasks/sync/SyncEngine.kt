@@ -143,7 +143,11 @@ class SyncEngine(
             return false
         }
         if (t.remoteId == null || t.remoteListId == null) {
-            val r = remote.create(t.listId, t.uid, t.fields)
+            val r = try {
+                remote.create(t.listId, t.uid, t.fields)
+            } catch (e: BrainApiException) {
+                if (projectRefused(t, e)) return false else throw e
+            }
             saved(t.localId, r, rev)
             return false
         }
@@ -190,8 +194,24 @@ class SyncEngine(
             }
             true
         } catch (e: BrainApiException) {
-            if (e.status == 404) { recreate(cur); true } else throw e
+            when {
+                e.status == 404 -> { recreate(cur); true }
+                projectRefused(cur, e) -> false
+                else -> throw e
+            }
         }
+    }
+
+    /**
+     * The server refused the project of a task (it is gone, no longer visible, or the task sits in a list that was shared
+     * meanwhile): the project goes back to what the server last had and the task keeps its other edits, which the retry
+     * then sends. Without this the one refused key would block every later edit of that task.
+     */
+    private suspend fun projectRefused(t: LocalTask, e: BrainApiException): Boolean {
+        if (e.status != 422 || e.code !in PROJECT_REFUSED) return false
+        store.setMeta(META_LAST_ERROR, e.code)
+        store.update(t.localId) { it.copy(fields = it.fields.copy(projectId = it.base?.projectId), dirty = true, rev = it.rev + 1) }
+        return true
     }
 
     /** Edited here, deleted there: created again (same UID). */
@@ -284,6 +304,8 @@ class SyncEngine(
     }
 
     companion object {
+        /** Server answers meaning «this project cannot be set on this task» (`tasks.project_*`). */
+        val PROJECT_REFUSED = setOf("tasks.project_not_found", "tasks.project_shared_list")
         const val META_LAST_SYNC = "last_sync"
         const val META_LAST_ERROR = "last_error"
         const val META_DEFAULT_LIST = "default_list"

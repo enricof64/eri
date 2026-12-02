@@ -16,6 +16,7 @@ and Apple Reminders write it.
 | created_by     | X-ERI-CREATED-BY (Second Brain user id; §36.9 shared lists)    |
 | completed_by   | X-ERI-COMPLETED-BY (read only while the task is done)          |
 | assigned_to    | X-ERI-ASSIGNEE (not ATTENDEE: that would make Nextcloud send iMIP invitations) |
+| project_id     | X-ERI-PROJECT (a `brain_projects.id`; an attribute, the task stays in its list) |
 
 Updating starts from the stored VTODO and touches only these properties:
 everything else (X-* of other clients, attachments, geo…) survives.
@@ -36,6 +37,7 @@ PRODID = "-//ERI//ERI Task//IT"
 X_CREATED_BY = "X-ERI-CREATED-BY"
 X_COMPLETED_BY = "X-ERI-COMPLETED-BY"
 X_ASSIGNEE = "X-ERI-ASSIGNEE"
+X_PROJECT = "X-ERI-PROJECT"
 _PEOPLE = (("created_by", X_CREATED_BY), ("completed_by", X_COMPLETED_BY), ("assigned_to", X_ASSIGNEE))
 
 
@@ -262,6 +264,7 @@ def to_task(cal: Component, *, list_id: str, task_id: str, etag: Optional[str],
         # another client may have reopened it without knowing our property
         completed_by=_who(todo, X_COMPLETED_BY) if done else None,
         assigned_to=_who(todo, X_ASSIGNEE),
+        project_id=todo.text(X_PROJECT).strip()[:64] or None,
     )
 
 
@@ -362,6 +365,11 @@ def apply(cal: Component, task: Task, tz: ZoneInfo, *, fields: Optional[set] = N
                 todo.set_text(prop, v)
             elif attr != "created_by":           # who created it is never erased
                 todo.remove(prop)
+    if want("project_id"):
+        if task.project_id:
+            todo.set_text(X_PROJECT, task.project_id)
+        else:
+            todo.remove(X_PROJECT)
     now = _utc_stamp(utc_now())
     todo.set("LAST-MODIFIED", now)
     todo.set("DTSTAMP", now)

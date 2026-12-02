@@ -90,7 +90,7 @@ fun TaskEditor(
         }
     }
     TaskEditorContent(
-        task = t, subs = subs, lists = ui.lists, me = ui.me, onClose = onClose,
+        task = t, subs = subs, lists = ui.lists, me = ui.me, onClose = onClose, projects = ui.projects,
         onEdit = { listId, change -> vm.edit(localId, listId, change) },
         onToggle = vm::toggleDone, onDelete = { vm.delete(it) },
         onAddSub = { s -> scope.launch { vm.actions.add(TaskFields(title = s, parentUid = t.uid), t.listId) } },
