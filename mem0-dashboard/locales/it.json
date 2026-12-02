@@ -6874,6 +6874,9 @@
     "karakeep": {
       "unlocks": "Link salvati, note ed evidenziazioni nella ricerca e in chat."
     },
+    "local_folder": {
+      "unlocks": "Le note e i documenti di una tua cartella nella ricerca e in chat."
+    },
     "mealie": {
       "unlocks": "ERI Chef: ricette, menu e lista della spesa in chat."
     },

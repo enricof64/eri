@@ -116,7 +116,10 @@ The `list()`/`fetch()` interface is the target design, but **the scheduler in
 runs one hand-written function per source (`ingest_paperless`,
 `ingest_nextcloud`, `ingest_dawarich`…). Linkding, Miniflux and Karakeep
 implement `list()`/`fetch()` and are tested, but no scheduled job calls them
-yet.
+yet. `local_folder` is the exception: it is wired to `run_all()` through
+`mem0-ingest/ingest_core/sources/local_folder.py`, which is a worked example of a
+connector whose `list()`/`fetch()` are called by a source function (the connector
+stays a library; the source owns state, deletion and RAG queueing).
 
 So for a new data source you either:
 

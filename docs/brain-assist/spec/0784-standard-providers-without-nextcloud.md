@@ -1,6 +1,6 @@
 ## 784. Standard providers: ERI without Nextcloud (2026-11-30, branch `docs/standard-providers-20261130`)
 
-Design and plan. **Blocks C and D are implemented** (§784.8, branch `track/providers`); A and B are not. The repository will be public (AGPL-3.0-only). Someone who clones it should not need
+Design and plan. **Blocks C and D are implemented** (§784.8, branch `track/providers`), and the **local folder connector is available** (§784.9); A and the generic WebDAV part of B are not. The repository will be public (AGPL-3.0-only). Someone who clones it should not need
 Nextcloud, and we should not build our own file manager, address book or note editor to make that true (ERI Task and ERI Note
 were internalised on purpose; files are not). The rule of this section: **speak a standard (WebDAV, CardDAV, CalDAV,
 IMAP/SMTP, S3), say what it was tried with, and prove it in CI against a light server.** Nothing here is implemented; every
@@ -154,9 +154,10 @@ What would be needed:
 
 - **Connector** = one file in `packages/brain_core/connectors/` (`CONTRIBUTING.md` there: one file, appears in Settings
   after a restart, no migration). New: `webdav` (category `documenti`, fields `url`, `user`, `password` secret, `path`,
-  `flavor`, `name`), `carddav` (category `contatti`), `s3` (phase 4). `local` is **not** a per-person connector (a typed
-  server path is a hazard): it is admin config (`FILES_LOCAL_ROOTS`, `FILES_LOCAL_USERS`), shown read-only in
-  Settings → Connected modules as «server folders available to you».
+  `flavor`, `name`), `carddav` (category `contatti`), `s3` (phase 4). `local` was first planned as admin-only config (a typed
+  server path is a hazard). **Superseded by §784.9**: the person types a path *relative to one operator-declared root*
+  (`ERI_LOCAL_FOLDERS_ROOT`, mounted read-only from `ERI_FOLDERS_DIR`), which removes the hazard of a free server path (it does not make one person's folder private from another: see the user allowlist in §784.9);
+  the roots-per-person map (`FILES_LOCAL_ROOTS`) stays planned for block B.
 - **Where it appears:** Settings → Connected modules (the `collegamenti` section) lists the connectors; each row has the
   «Provato con» line from §784.3 and a **Test** button that runs the provider check (the same code as CI, §784.3).
 - **Choosing**: capabilities whose data lives in the provider (notes, tasks) record the choice **once and never re-derive
@@ -216,7 +217,8 @@ Today:
 | Vikunja (tasks) | its REST API | **Mock** (mocked API); migration tool exists |
 | Paperless-ngx, Immich, Home Assistant, Stalwart (IMAP/SMTP) | their APIs / IMAP | **Used**; Mock for the mail client (`fake_himalaya.py`) |
 | Google Calendar mirror | Google API | **Used** |
-| Generic WebDAV, ownCloud/oCIS, SFTPGo, NAS | WebDAV | **Untested** (no adapter yet) |
+| Generic WebDAV, ownCloud/oCIS, SFTPGo, NAS over WebDAV | WebDAV | **Untested** (no adapter yet; planned) |
+| Folder of notes on the server: Obsidian vault, Logseq graph, mounted NAS share, Markdown/text/PDF/docx (§784.9) | the file system | **Mock** (offline tests on a temporary directory: containment, symlinks, incremental, deletion, caps); no real vault or SMB/NFS mount exercised |
 | Markdown export/import of notes (Obsidian vault) | Markdown + YAML front matter | **Mock** (unit tests over the real notes router); round trip proven, not opened in Obsidian itself |
 | Radicale CardDAV (address book, vCard 3.0/4.0, discovery, vdirsyncer sync) | CardDAV | **CI** (`providers.yml`, `install/carddav_check.py`); probed by hand first, §784.8 |
 | S3 | S3 | **Untested** (phase 4) |
@@ -390,3 +392,42 @@ sink next to `LocalDirSink`.
 **Not done here, still open:** the `files_index`/`files_save` split of Features and the README/quickstart rows (another agent), the
 Nextcloud-through-vdirsyncer path against a real Nextcloud, a `webdav` connector (block B), and the Features row for the contacts sync
 state (the sync status is only in the vdirsyncer log for now).
+
+### 784.9 Local folder connector (available, `local_folder`)
+
+One file, `packages/brain_core/connectors/local_folder.py`, plus the ingest source `mem0-ingest/ingest_core/sources/local_folder.py`
+(registered in `run_all` as `local_folder`). It is the zero-dependency way to use ERI on your own notes: no Nextcloud, no
+account, no token, no network. It implements the «local» part of §784.2(a) for the **read-only indexing** side only; it is not
+the `FileStore` (no write, no project folders) and does not replace block B.
+
+- **Configuration.** Operator: `ERI_FOLDERS_DIR` (absolute host path, `.env`) is bind-mounted **read-only** at `/data/folders`
+  in `mem0-ingest` (`ERI_LOCAL_FOLDERS_ROOT`); unset, a named empty volume is mounted and the core is unchanged. `ERI_LOCAL_FOLDERS_USERS` limits who may use it: compose defaults it to the primary user (`INGEST_USER`), `*` opens it to every
+  person with an account (then mount only what all of them may read; a person may point at any sub-folder of the mount). Person: connector `local_folder` (category `note`, per-person, `multi` not used): `path` (relative to the root,
+  required), `pdf`, `docx`, `ignore`, `max_mb` (default 25, hard 200), `max_files` (default 20 000, hard 200 000).
+- **Containment.** The typed path and the root both go through `realpath` before comparing; `..`, NUL bytes, absolute paths
+  outside the root and a configured folder that is a symlink out of it are refused. Inside the tree directory symlinks are never
+  followed and a file symlink is listed only if its target is still under the root. `read_bytes()` re-checks at read time, so a
+  forged or stale ref cannot read outside.
+- **What is indexed.** `.md .markdown .txt .org .rst` (read by the connector), `.pdf` and `.docx` (read by the ingest through
+  the existing `extract_text`: PDF text layer, then OCR through `ocr-proxy` when `OCR_PROXY_URL` is set, else the text layer
+  only). No `.odt`: there is no dependency-free path in the repo.
+- **Markdown.** Front matter (a small reader, not PyYAML: `title`, `tags`/`tag`, `date`/`created`, `nobrain`), `[[wikilinks]]`
+  (`[[a|b]]` → `b`, `[[a#h]]` → `a > h`; targets kept in `metadata.links`), `![[embeds]]` and `%%comments%%` dropped, inline
+  `#tags` (not in code, not `#123`), Logseq `tags::`. The title is the front matter, else the first `# H1`, else the file name.
+- **Exclusions.** Names starting with `.` (`.obsidian`, `.git`, `.trash`, `.stfolder`), `node_modules`, Synology/Windows
+  recycle bins, Logseq `bak`, Office lock files `~$*`, secret-looking file names (list copied from `brain-assist/assist/project_local.py`, which a library cannot import, plus `*password*`), the operator's `INGEST_EXCLUDED_PATHS` (applied in the ingest source), extra names from `ignore`. A **`.nobrain`** file excludes the folder and
+  its subtree (same name as §246.5 and the Nextcloud tag); `nobrain: true` or the tag `#nobrain` in a note excludes that note
+  and removes it from the index if it was there.
+- **Incremental.** `version = mtime_ns-size`; the ingest keeps it per person in `.ingest-state.json` (`_local_folder`) and does
+  not even open an unchanged file (so an unchanged scanned PDF is not OCR'd again); a changed version is re-read and compared
+  by content hash, so a `touch` re-embeds nothing. `doc_id = local_folder:<path relative to the root>`, so narrowing or moving
+  the configured folder removes what falls outside it. A file or note that disappears, or becomes `nobrain`, has its chunks and
+  Markdown mirror removed.
+- **Failure rule.** An unusable folder, an unmounted root or more files than `max_files` skips the cycle with an error and
+  **deletes nothing**: an empty list must never be read as «everything was deleted».
+- **Distillation.** Indexed documents are queued for the weekly distiller exactly like Nextcloud files.
+- **Still planned (block B, unchanged):** generic WebDAV (ownCloud, oCIS, SFTPGo, NAS over WebDAV), S3, the `FileStore`
+  interface, `FILES_LOCAL_ROOTS` per person, local folders as chat-project folders.
+- **Not verified:** a real Obsidian vault or Logseq graph, a real SMB/NFS mount, OCR of a scanned PDF through this source, the
+  dashboard form rendering (it is generated from the field declarations), and a first sync of a very large folder on slow
+  storage. CI covers the connector (`test_local_folder.py`) and the pipeline around it (`test_ingest_local_folder.py`) offline.

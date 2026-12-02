@@ -847,6 +847,13 @@ services:
       HINOTES_OWNER: ${HINOTES_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       INGEST_SIYUAN: ${INGEST_SIYUAN:-on}
+      # Radice delle cartelle montate (il volume ERI_FOLDERS_DIR, qui sopra) e,
+      # le sole persone che possono puntarvi un connettore: di serie l'utente
+      # primario (una cartella montata è leggibile da chiunque la usi, quindi
+      # non si apre a tutti per caso); più id separati da virgole, oppure `*`
+      # per tutte le persone con un account.
+      ERI_LOCAL_FOLDERS_ROOT: /data/folders
+      ERI_LOCAL_FOLDERS_USERS: ${ERI_LOCAL_FOLDERS_USERS:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
 
       # ── Servizi ausiliari non inclusi nello stack ─────────────────────────
       # OCR delle immagini scansionate, trascrizione audio e modello di visione
@@ -868,6 +875,12 @@ services:
       # quindi riscrive solo i documenti che rilegge. Cancellarlo NON produce un
       # errore — produce uno specchio incompleto, per sempre.
       - markdown:/data/markdown
+      # Cartella di note da indicizzare (connettore «Folder of notes», SPEC §784):
+      # un vault Obsidian, un grafo Logseq, una share NAS. SOLA LETTURA. Senza
+      # ERI_FOLDERS_DIR è un volume vuoto e inutilizzato: il nucleo non cambia.
+      # Un percorso (/srv/notes) diventa un bind; un nome senza barre resta il
+      # volume vuoto dichiarato in fondo.
+      - ${ERI_FOLDERS_DIR:-eri-folders-empty}:/data/folders:ro
     # Healthcheck: quello dell'immagine (HEALTHCHECK in mem0-ingest/Dockerfile),
     # cioè «il processo, lo scheduler e il worker della coda sono vivi». NON
     # «il ciclo notturno è girato»: quello lo dice il ping di Healthchecks
@@ -1551,6 +1564,7 @@ volumes:
   # (kuzu, markdown) non è coperto da nessun dump e va archiviato a parte, a
   # container fermi. Vedi docs/deploy/backup-restore.md.
   postgres-data:   # il database: memorie, chunk, registro utenti, token
+  eri-folders-empty:   # segnaposto vuoto di ERI_FOLDERS_DIR: nessuna cartella montata
   wiki:            # the wiki vault: Markdown files (NOT rebuildable; the Postgres index is)
   kuzu:            # grafo semantico di mem0-api (rigenerabile, ma non gratis)
   markdown:        # specchio Markdown dei documenti (NON rigenerabile per intero)

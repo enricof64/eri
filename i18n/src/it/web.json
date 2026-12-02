@@ -5810,6 +5810,7 @@
   "connector.linkding.unlocks": "I tuoi segnalibri nella ricerca e in chat.",
   "connector.miniflux.unlocks": "Gli articoli dei tuoi feed nella ricerca e in chat.",
   "connector.karakeep.unlocks": "Link salvati, note ed evidenziazioni nella ricerca e in chat.",
+  "connector.local_folder.unlocks": "Le note e i documenti di una tua cartella nella ricerca e in chat.",
   "connector.mealie.unlocks": "ERI Chef: ricette, menu e lista della spesa in chat.",
   "connector.email.unlocks": "ERI legge e smista la tua posta e risponde alle domande su di essa.",
   "connector.home_assistant.unlocks": "Luci, clima, sensori e telecamere dalla chat e a voce.",

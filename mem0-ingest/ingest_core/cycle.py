@@ -14,6 +14,7 @@ from ingest_core.sources.affine import ingest_affine
 from ingest_core.sources.calendar import ingest_calendar
 from ingest_core.sources.digest import ingest_daily_digest
 from ingest_core.sources.feeds import ingest_dawarich, ingest_hinotes, ingest_wearables
+from ingest_core.sources.local_folder import ingest_local_folder
 from ingest_core.sources.immich import ingest_immich, link_photos_to_monica
 from ingest_core.sources.monica import ingest_monica
 from ingest_core.sources.nextcloud import ingest_nextcloud
@@ -114,7 +115,8 @@ async def run_all():
         ("siyuan", ingest_siyuan), ("notes", ingest_notes), ("monica", ingest_monica),
         ("dawarich", ingest_dawarich), ("immich", ingest_immich),
         ("monica-photo-link", link_photos_to_monica), ("wearables", ingest_wearables),
-        ("calendar", ingest_calendar), ("digest", ingest_daily_digest),
+        ("calendar", ingest_calendar), ("local_folder", ingest_local_folder),
+        ("digest", ingest_daily_digest),
     ]
     _degraded_sources.clear()
     failed = [name for name, func in jobs if not await _run_source(name, func)]

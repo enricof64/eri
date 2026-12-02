@@ -37,7 +37,7 @@ LEGACY_SOURCE_KEYS = {
 # non esisteranno mai: `shared/connectors.py` è congelato, quindi la parità le
 # esclude per costruzione (vedi `TestParity`). Sono anche le uniche con
 # `list()`/`fetch()` davvero implementati — vedi `TestNewConnectors`.
-NEW_SOURCE_KEYS = {"linkding", "miniflux", "karakeep"}
+NEW_SOURCE_KEYS = {"linkding", "miniflux", "karakeep", "local_folder"}
 
 SOURCE_KEYS = LEGACY_SOURCE_KEYS | NEW_SOURCE_KEYS
 
@@ -415,10 +415,13 @@ class TestNewConnectors(unittest.TestCase):
     def test_only_url_and_token_are_required(self):
         """`required` è ciò che rende un connettore «incompleto» nella UI: un
         filtro facoltativo marcato obbligatorio blocca chi non lo vuole usare."""
-        for key in NEW_SOURCE_KEYS:
+        for key in NEW_SOURCE_KEYS - {"local_folder"}:
             self.assertEqual(registry.missing_required(key, {}),
                              ["Instance URL", "API token" if key == "linkding" else "API key"],
                              key)
+
+    def test_local_folder_asks_only_for_a_folder(self):
+        self.assertEqual(registry.missing_required("local_folder", {}), ["Folder"])
 
     def test_list_and_fetch_are_really_implemented(self):
         for key in NEW_SOURCE_KEYS:

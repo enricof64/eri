@@ -274,6 +274,53 @@ work on it with nothing else installed.
   invitations by e-mail; those need a fuller server (Nextcloud, or Radicale's
   rights file, which you can edit in the volume).
 
+## Index a folder of notes (Obsidian, Logseq, NAS)
+
+ERI can read a plain folder on the machine it runs on: an Obsidian vault, a Logseq
+graph, a NAS share you have mounted, or any directory of Markdown, text, PDF and
+Word (`.docx`) files. No other service is needed, nothing is written to the folder,
+and nothing leaves your machine except what the model you configured already sees.
+
+1. Set the folder in `.env`, as an **absolute path on the host** that already exists:
+   `ERI_FOLDERS_DIR=/srv/notes`. A NAS share works once the host has mounted it
+   (NFS or SMB) at that path. Then run `docker compose up -d` (or `./install.sh`).
+   Docker mounts it read-only inside `mem0-ingest` as `/data/folders`.
+2. Open *Settings → Connected modules → Folder of notes* and type the **sub-folder
+   inside it** (for example `my-vault`; `.` means the whole folder). Save.
+3. The next ingest cycle (every 6 hours) indexes it. To run it now:
+   `docker compose restart mem0-ingest`. Then ask a question about a note.
+
+What it does:
+
+- **Markdown.** The front matter is read (`title`, `tags`, `date`), `[[wikilinks]]`
+  keep their words, `#tags` are kept as tags, `![[embeds]]` and `%%comments%%` are
+  dropped. Logseq `tags::` properties work too. Files with `.md`, `.markdown`,
+  `.txt`, `.org` and `.rst` are indexed.
+- **PDF and Word.** PDFs go through the same path as files from Nextcloud: the text
+  layer, and OCR for scans when an OCR service is configured (`OCR_PROXY_URL`); with
+  none, scans give no text. `.docx` is read as text.
+- **Incremental.** A file is read again only when its modification time or size
+  changes. A file you delete or move leaves the index at the next cycle.
+- **What it skips.** Folders starting with a dot (`.obsidian`, `.git`, `.trash`),
+  `node_modules`, NAS recycle bins, files over 25 MB (adjustable), and anything it
+  cannot read. To keep a note out: put `nobrain: true` (or the tag `#nobrain`) in
+  it. To keep a whole folder out: put an empty file called `.nobrain` inside it.
+- **Safety.** The path is checked against the mounted folder: `..`, absolute paths
+  outside it and symlinks that leave it are refused. The mount is read-only. Files
+  named like secrets (`.env`, `*.pem`, `credentials*`, `*password*`...) are never
+  indexed. The container runs as root, so it reads whatever the mount shows (files it
+  cannot read, for example under NFS root-squash, are skipped with a warning in
+  `docker compose logs mem0-ingest`). **Who may use it:** by default only the primary
+  user (`INGEST_USER`); set `ERI_LOCAL_FOLDERS_USERS=alice,bob`, or `*` for everybody
+  with an account. Those people can point at *any* sub-folder of what you mounted, so
+  mount only what they may all read.
+- **Limits.** If the folder holds more than 20,000 files the cycle stops with an error
+  rather than index part of it: raise *Maximum files* or pick a smaller folder.
+
+Not verified: a real Obsidian vault, a real SMB/NFS mount and OCR of a scanned PDF
+through this connector have not been exercised end to end; the behaviour above is
+covered by offline tests on a temporary directory.
+
 ## Day 2
 
 | I want to… | Do this |

@@ -558,6 +558,7 @@ where ownership is decided by a routing rule instead of by credentials.
 | 🔗 | [Linkding](https://linkding.link/) | Bookmarks with their tags, descriptions and personal notes | Per-user |
 | 📰 | [Miniflux](https://miniflux.app/) | Articles from the RSS feeds you follow, as readable text | Per-user |
 | 📌 | [Karakeep](https://docs.karakeep.app/) | Saved links, text notes and the passages you highlighted | Per-user |
+| 📁 | Folder of notes | An Obsidian vault, a Logseq graph, a NAS share or any folder of Markdown, text, PDF and Word files, read-only, with no other service | Per-user |
 | 🎙 | HiNotes | Recordings and transcripts from the HiDock voice recorder | Per-user |
 | € | Wealthfolio | Accounts, holdings, net worth | Per-user |
 | ▦ | Calendar (CalDAV) | Past and upcoming appointments, anchored in time | Per-user |
@@ -598,6 +599,16 @@ settings form is generated from the field declarations.
 
 A fully commented template, the house rules, and the traps worth knowing are in
 [`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md).
+
+> [!TIP]
+> Point Claude Code, Cursor or Gemini CLI at `CONTRIBUTING.md` and an example such as
+> [`miniflux.py`](packages/brain_core/connectors/miniflux.py), and ask: *«write a single-file ERI connector
+> for `YOUR-SERVICE`»*. The template, the traps and the offline-test style are all in those two files.
+
+Want to try ERI on your own notes with nothing else to install? The
+[`local_folder`](packages/brain_core/connectors/local_folder.py) connector reads a plain
+folder (an Obsidian vault, a Logseq graph, a NAS share) read-only:
+[how to set it up](docs/install/quickstart.md#index-a-folder-of-notes-obsidian-logseq-nas).
 
 ---
 

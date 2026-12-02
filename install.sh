@@ -439,6 +439,18 @@ case "$ARCH" in
 esac
 set_kv "$ENV_FILE" SB_TAG "$SB_TAG"
 
+# Optional: a folder of notes to index (Settings -> Connected modules -> Folder of
+# notes; docs/install/quickstart.md). Unset = nothing mounted, the core is unchanged.
+# A path that does not exist would be created by Docker as a root-owned empty
+# directory, and the folder you meant would silently never be read: say so now.
+FOLDERS_DIR="${ERI_FOLDERS_DIR:-$(get_kv "$ENV_FILE" ERI_FOLDERS_DIR)}"
+case "$FOLDERS_DIR" in
+  "") ;;
+  /*) if [ -d "$FOLDERS_DIR" ]; then ok "folder of notes: $FOLDERS_DIR (mounted read-only)"
+      else warn "ERI_FOLDERS_DIR=$FOLDERS_DIR is not an existing directory: fix the path in .env (the notes folder will not be read)"; fi ;;
+  *) warn "ERI_FOLDERS_DIR must be an absolute path (e.g. /srv/notes); got '$FOLDERS_DIR'" ;;
+esac
+
 # brain-assist reads its own env file. The keys below are DERIVED from .env and
 # rewritten on every run; any other line you add to brain-assist.env is kept.
 [ -f "$BA_FILE" ] || { printf '# brain-assist settings. Keys marked in install.sh are rewritten from .env on every run.\n' > "$BA_FILE"; chmod 600 "$BA_FILE"; }
