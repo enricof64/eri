@@ -15,6 +15,7 @@ import pytest
 from conftest import bearer
 
 from assist import approvals, architect as A, tools
+from assist.builder import changeset
 from assist.agents import service as agents
 from assist.auth import Principal
 from assist.mcp_client import netguard, openapi, protocol, store as mcp_store
@@ -23,7 +24,9 @@ from assist.tools import architect as T
 
 KEY = "k" * 40
 SECRET = "sk-" + "test-" + "x1y2z3" * 5     # built at run time: a fake value, kept out of the source
-ALICE = Principal(user_id="alice", scopes=("alice",), token_name="app-alice", declared_scope="alice")
+ALICE = Principal(user_id="alice", scopes=("alice",), token_name="web:alice", declared_scope="alice",
+                  identity_source="oidc")             # the owner in the web dashboard / desktop app (SPEC §814.2)
+ALICE_APP = Principal(user_id="alice", scopes=("alice",), token_name="app-alice", declared_scope="alice")
 BOB = Principal(user_id="bob", scopes=("bob",), token_name="app-bob", declared_scope="bob")
 SVC = Principal(user_id="all", scopes=("all",), token_name="internal-services", declared_scope="all",
                 unrestricted=True)
@@ -50,6 +53,7 @@ def world(fake, monkeypatch, tmp_path):
     agents.store()._rows("DELETE FROM agents")
     A._WRITES.clear()
     A._TESTS.clear()
+    changeset._HOUR.clear()
     cards = []
 
     async def create_custom(p, channel, sid, kind, verb, arg, label, payload, title, body, source, **kw):
@@ -468,17 +472,32 @@ def test_server_card_is_not_batched_and_never_automatic():
 
 # ── the preset is hidden from everybody else ────────────────────────────────
 
-def test_preset_visible_only_to_the_owner_with_the_flag(world, client, monkeypatch):
-    def ids(who):
-        r = client.get("/v1/agents/templates", headers=bearer(f"sbmcp_{who}"))
+PROXY = "p" * 40
+
+
+def web(who):
+    """A real dashboard login (the OIDC door): the web and the desktop app arrive like this."""
+    return {"X-Brain-Proxy-Secret": PROXY, "X-Forwarded-Email": f"{who}@example.org", "X-Brain-Identity-Source": "oidc"}
+
+
+def test_preset_visible_only_to_the_owner_on_the_web_with_the_flag(world, client, monkeypatch):
+    import httpx
+    monkeypatch.setenv("ASSIST_PROXY_SECRET", PROXY)
+    for who in ("alice", "bob"):
+        world.routes[f"GET mem0/v1/users/by-email/{who}@example.org"] = lambda req, who=who: httpx.Response(
+            200, json={"user_id": who, "scopes": [who]})
+
+    def ids(headers):
+        r = client.get("/v1/agents/templates", headers=headers)
         assert r.status_code == 200, r.text
         return {p["id"] for p in r.json()["presets"]}
-    assert "eri-architect" in ids("alice")
-    assert "eri-architect" not in ids("bob")
-    r = client.post("/v1/agents/presets/eri-architect/install", json={}, headers=bearer("sbmcp_bob"))
-    assert r.status_code == 404
+    assert "eri-architect" in ids(web("alice"))
+    assert "eri-architect" not in ids(web("bob"))
+    assert "eri-architect" not in ids(bearer("sbmcp_alice"))           # the phone apps: bearer token, no web login
+    assert client.post("/v1/agents/presets/eri-architect/install", json={}, headers=bearer("sbmcp_alice")).status_code == 404
+    assert client.post("/v1/agents/presets/eri-architect/install", json={}, headers=web("bob")).status_code == 404
     monkeypatch.setenv("ARCHITECT_ENABLED", "0")
-    assert "eri-architect" not in ids("alice")
+    assert "eri-architect" not in ids(web("alice"))
 
 
 def test_preset_tools_match_the_registered_tools():

@@ -26,7 +26,7 @@ EXCEPTIONS = {
     "load_skill": BACKLOG,
     "agent_notes_rewrite": BACKLOG,
     **{t: "owner-only, off by default (ARCHITECT_ENABLED): covered by tests/test_architect.py, not by an eval case"
-       for t in ("agent_blueprint", "agent_draft", "agent_create", "agent_update", "mcp_register",
+       for t in ("agent_blueprint", "agent_draft", "agent_create", "agent_update", "agent_copy", "mcp_register",
                  "mcp_from_openapi", "agent_test")},
     "leave_message": BACKLOG,
     "check_availability": BACKLOG,

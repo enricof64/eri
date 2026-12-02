@@ -107,6 +107,11 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bo
             raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")
         if not _ap.can_approve(_ap._as_person(p)):
             raise ApiError(403, "approvals.forbidden", "this token cannot approve server actions")
+    if (r.get("kind") or "") == "architect" and decision == "approve":
+        # SPEC §814.2: a builder change is approved where it is built (web or desktop login), not from a phone app
+        from ..builder import gate as _bgate
+        if not _bgate.surface_ok(p):
+            raise ApiError(403, "builder.surface", _bgate.SURFACE_MESSAGE)
     if r.get("space_id") and decision == "approve":
         # SPEC §54.5: still a member NOW (space.member_gone otherwise)
         from .. import spaces

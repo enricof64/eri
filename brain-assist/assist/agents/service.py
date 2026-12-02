@@ -819,6 +819,10 @@ def feeds_memory(agent: Optional[AgentTurn], p: Any) -> bool:
     yes (as before). A person's own agent outside a space: only when its allowlist gives it `remember`
     (a null list = every tool of the role). `AGENT_MEMORY_FEED_LEGACY=1` restores the old behaviour
     (every agent feeds the person's memory)."""
+    if agent is not None:
+        from ..builder import profiles       # SPEC §814: a builder conversation (secrets, configuration) is never memory
+        if profiles.profile_of_tools(agent.tools):
+            return False
     if agent is None or os.getenv("AGENT_MEMORY_FEED_LEGACY", "").strip().lower() in ("1", "true", "yes", "on"):
         return True
     if getattr(p, "space", None) is not None:

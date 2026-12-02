@@ -162,3 +162,42 @@ async def apply(a: Dict[str, Any], p: Any, mode: str, sha: str, commit: str = ""
     return {"agent": st.get(a["id"]), "mode": mode, "conflicts": m["conflicts"],
             "enabled_tools": [t for t in accepted if t in (fields.get("tools") or [])],
             "removed_tools": m["removed_tools"]}
+
+
+async def restore_original(a: Dict[str, Any], p: Any) -> Dict[str, Any]:
+    """Back to the item as it was installed, whatever was edited since (SPEC §814.6): the hub's or the packaged
+    preset's current version, in the same language, with the tools the person consented to at install (never a tool
+    they did not accept). The edited state stays in the versions. Without a source the first version is used."""
+    st = svc.store()
+    meta = dict(a.get("meta") or {})
+    if a.get("hub_ref"):
+        res = await _latest(a, p)
+        new, chosen, variants = _snapshot(res, a, p)
+        consented = (meta.get("consent") or {}).get("tools")
+        if isinstance(consented, list) and isinstance(new.get("tools"), list):
+            new = {**new, "tools": [t for t in new["tools"] if t in consented]}
+        note = "restore original"
+    else:
+        versions = st.versions(a["id"])
+        if not versions:
+            raise ApiError(409, "agents.no_original", "this agent has no earlier version to go back to")
+        new, chosen, variants, note = versions[-1]["snapshot"], None, {}, "restore first version"
+        res = None
+    f = {k: v for k, v in new.items()}
+    fields, dropped = studio.portable({**f, "visibility": a.get("visibility") or "private"}, p, keep_visibility=True)
+    meta = svc.with_summary(meta, f.get("summary"))
+    meta = svc.with_keywords(meta, f.get("keywords"))
+    if chosen:
+        meta["lang"], meta["i18n"] = chosen, variants
+    if dropped:
+        meta["unmapped_tools"] = dropped
+    else:
+        meta.pop("unmapped_tools", None)
+    fields["meta"] = meta
+    studio.ensure_baseline(a)
+    st.update(a["id"], fields)
+    b = st.get(a["id"])
+    studio.record_version(b, p.user_id, note)  # type: ignore[arg-type]
+    if res is not None:
+        st.set_hub(a["id"], a.get("hub_ref"), res["version"], res["sha256"] or None, a.get("hub_base"))
+    return st.get(a["id"])  # type: ignore[return-value]

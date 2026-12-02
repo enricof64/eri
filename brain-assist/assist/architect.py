@@ -24,9 +24,11 @@ import logging
 import os
 import re
 import time
+import uuid
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import approvals, authz
+from .builder import capture, changeset, gate, profiles, vault
 from .errors import ApiError
 
 log = logging.getLogger("brain-assist.architect")
@@ -34,8 +36,9 @@ audit = logging.getLogger("brain-assist.architect.audit")
 
 KIND = "architect"
 AGENT_NAME = "ERI Architect"
-TOOL_NAMES = ("agent_blueprint", "agent_draft", "agent_create", "agent_update", "mcp_register",
-              "mcp_from_openapi", "agent_test")
+TOOL_NAMES = profiles.ARCHITECT.tool_names
+PROFILE = profiles.ARCHITECT.name
+PRESET_KEY = "preset:eri-architect"
 
 # Fields a draft may carry. Everything else (autonomy, caps, budget, callable, can_consult, visibility,
 # owner, knowledge, notes, share_*) is NOT settable from here: a generated agent is private, passive and
@@ -54,12 +57,12 @@ DENY_PATTERNS = ("browser_*", "terapia_*", "pay*", "payment*", "shell*", "exec*"
 # Never allowed, whatever the owner says: no recursion and no self-widening.
 NEVER = frozenset(TOOL_NAMES) | {"consult_agent"}
 MAX_WRITES_DEFAULT = 3
-REG_KEYS = ("name", "url", "type", "spec_url", "auth_header", "enabled", "tool_allow", "tool_risk",
+REG_KEYS = ("name", "url", "type", "spec_url", "auth_header", "secret_ref", "enabled", "tool_allow", "tool_risk",
             "timeout_s", "slug")
 
 
 def enabled() -> bool:
-    return os.getenv("ARCHITECT_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+    return gate.flag("ARCHITECT_ENABLED")
 
 
 def max_writes() -> int:
@@ -71,15 +74,14 @@ def max_writes() -> int:
 
 def is_owner(p: Any) -> bool:
     """Server-side owner check: the same people who may manage MCP servers, never a service token and never
-    a work-space principal."""
-    if p is None or getattr(p, "space", None) is not None:
-        return False
-    return authz.is_owner(p, "MCP_OWNERS", "MAIL_OWNERS")
+    a work-space principal. Says nothing about the surface (the executor runs with a server-built principal)."""
+    return gate.is_owner(p)
 
 
 def visible_to(p: Any) -> bool:
-    """`ServerTool.allow`: the tools are not even offered to anybody else, or while the flag is off."""
-    return enabled() and is_owner(p)
+    """`ServerTool.allow`: the tools are not even offered to anybody else, to an app client, or while the flag is
+    off (SPEC §814.2)."""
+    return enabled() and is_owner(p) and gate.surface_ok(p)
 
 
 def refusal(ctx: Any) -> Optional[str]:
@@ -88,6 +90,8 @@ def refusal(ctx: Any) -> Optional[str]:
         return "ERI Architect is switched off on this server (ARCHITECT_ENABLED)."
     if not is_owner(ctx.principal):
         return "ERI Architect is only for the owner of this installation."
+    if not gate.surface_ok(ctx.principal):
+        return gate.SURFACE_MESSAGE
     if getattr(ctx.session, "ephemeral", False):
         return "Not available in a temporary chat: nothing here may be created or changed."
     if (ctx.channel or {}).get("eval"):
@@ -95,11 +99,26 @@ def refusal(ctx: Any) -> Optional[str]:
     return None
 
 
+def is_builder_agent(a: Optional[Dict[str, Any]]) -> bool:
+    """The Architect itself (installed from its preset) or any agent that holds builder tools: such an agent can
+    never be edited, copied or restored by the Architect (no self-widening, SPEC §814.5)."""
+    if not a:
+        return False
+    return a.get("source_key") == PRESET_KEY or bool(profiles.profile_of_tools(a.get("tools")))
+
+
 # ── secrets ─────────────────────────────────────────────────────────────────
 
 def redact(text: Any) -> Tuple[str, int]:
+    """Credential-looking strings replaced; a vault reference `{{secret:name}}` is not one (it is the safe form)."""
     from .agents import notes
-    return notes.redact(str(text or ""))
+    refs: List[str] = []
+
+    def keep(m: "re.Match[str]") -> str:
+        refs.append(m.group(0))
+        return f"\x00{len(refs) - 1}\x00"
+    out, n = notes.redact(vault.REF_RX.sub(keep, str(text or "")))
+    return re.sub(r"\x00(\d+)\x00", lambda m: refs[int(m.group(1))], out), n
 
 
 def scrub(obj: Any) -> Any:
@@ -245,6 +264,9 @@ def check_draft(p: Any, raw: Dict[str, Any], *, existing: Optional[Dict[str, Any
     if has_secret({k: merged.get(k) for k in DRAFT_FIELDS}):
         errors.append("the draft contains a credential-looking string: remove it. Secrets are never written "
                       "in an agent; the owner types a server's secret in Settings → MCP servers.")
+    if any(vault.REF_RX.search(json.dumps(merged.get(k), ensure_ascii=False)) for k in DRAFT_FIELDS):
+        errors.append("a secret reference ({{secret:…}}) is not allowed inside an agent: it belongs only in the "
+                      "`secret_ref` argument of mcp_register / mcp_from_openapi.")
     clean = {k: scrub(v) for k, v in merged.items()}
     # the real schema (names, lengths, colour, model, literal tool names the owner has)
     fields: Dict[str, Any] = {}
@@ -391,15 +413,21 @@ def card_body(lines: Sequence[str], footer: str = "") -> str:
 
 async def open_card(ctx: Any, op: str, label: str, title: str, body: str, payload: Dict[str, Any],
                     params: Dict[str, Any]) -> Dict[str, Any]:
-    """Freeze `payload` and ask the owner. Returns the approvals result (`status`, ...)."""
-    pl = {"op": op, "owner": ctx.principal.user_id, **payload}
+    """Freeze `payload` and ask the owner. Returns the approvals result (`status`, ...). One change set per card:
+    `op` names its (single) typed operation; the hourly cap of the owner applies across conversations."""
+    if not changeset.hourly_slot(ctx.principal.user_id):
+        return {"status": "too_many", "limit": "hour"}
+    pl = {"op": op, "owner": ctx.principal.user_id, "profile": PROFILE, **payload}
     pl["hash"] = sha_of(pl)
     audit.info("ARCHITECT proposed op=%s by=%s target=%s hash=%s conv=%s", op, ctx.principal.user_id,
                scrub(label)[:80], pl["hash"], _conv_key(ctx).split(":", 1)[-1][:24])
     channel = {**(ctx.channel or {}), **approvals.origin(ctx)}
-    return await approvals.create_custom(
+    res = await approvals.create_custom(
         ctx.principal, channel, getattr(ctx.session, "id", None), KIND, op[:40], label[:120], label, pl,
         title, body, "architect", params=params)
+    if res.get("status") not in ("created", "duplicate"):
+        changeset.give_back_hourly(ctx.principal.user_id)
+    return res
 
 
 def card_result(res: Dict[str, Any], what: str) -> str:
@@ -407,6 +435,9 @@ def card_result(res: Dict[str, Any], what: str) -> str:
     mins = max(1, round(approvals.ttl_s() / 60))
     if st == "duplicate":
         return f"A card for «{what}» is already waiting. Nothing was done: wait for the owner; do not repeat it."
+    if st == "too_many" and res.get("limit") == "hour":
+        return (f"Nothing was done: the hourly limit of {changeset.max_per_hour()} proposed changes was reached. "
+                "Tell the owner to try again later.")
     if st == "too_many":
         return "Too many approvals are already waiting. Nothing was done."
     if st == "recently_refused":
@@ -452,17 +483,19 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
         return _no(label, "the requester is no longer an owner")
     op = pl.get("op")
     audit.info("ARCHITECT approved op=%s by=%s target=%s hash=%s", op, p.user_id, scrub(label)[:80], given)
+    set_id = uuid.uuid4().hex[:12]
     try:
-        if op in ("agent_create", "agent_update"):
-            text = await _run_agent(p, op, pl)
+        if op in ("agent_create", "agent_update", "agent_copy", "agent_restore_original"):
+            text, undo, target = await _run_agent(p, op, pl)
         elif op == "mcp_register":
-            text = await _run_mcp(p, pl)
+            text, undo, target = await _run_mcp(p, pl)
         else:
             return _no(label, "unknown operation")
     except ApiError as e:
         audit.info("ARCHITECT failed op=%s by=%s code=%s", op, p.user_id, e.code)
         return _no(label, f"{e.code}: {scrub(e.message)}")
-    audit.info("ARCHITECT done op=%s by=%s target=%s", op, p.user_id, scrub(label)[:80])
+    changeset.record(p.user_id, PROFILE, set_id, str(op), target, label, given, {**undo, "profile": PROFILE})
+    audit.info("ARCHITECT done op=%s by=%s target=%s set=%s", op, p.user_id, scrub(label)[:80], set_id)
     return _ok(label, text)
 
 
@@ -476,47 +509,122 @@ def agent_in(fields: Dict[str, Any], disabled: Optional[bool]) -> Any:
     return AgentIn(**data)
 
 
-async def _run_agent(p: Any, op: str, pl: Dict[str, Any]) -> str:
+def _current(p: Any, pl: Dict[str, Any]) -> Dict[str, Any]:
+    cur = find_agent(p, pl.get("agent_id") or "")
+    if cur is None or cur.get("id") != pl.get("agent_id"):
+        raise ApiError(404, "architect.not_found", "the agent to change is gone or was replaced")
+    if is_builder_agent(cur):
+        raise ApiError(403, "architect.self", "the Architect cannot change itself or any agent that holds builder tools")
+    if sha_of(preset_of(cur)) != pl.get("before_sha"):
+        raise ApiError(409, "architect.changed", "the agent changed since the card was shown: look again")
+    return cur
+
+
+async def _run_agent(p: Any, op: str, pl: Dict[str, Any]) -> Tuple[str, Dict[str, Any], str]:
     from .agents import routes
     from .agents import service as svc
-    fields = pl["fields"]
-    cur = find_agent(p, pl.get("agent_id") or fields.get("name") or "")
+    from .agents import studio
+    fields = pl.get("fields") or {}
     if op == "agent_create":
+        cur = find_agent(p, fields.get("name") or "")
         if cur is not None:
             if {k: v for k, v in preset_of(cur).items() if k != "disabled"} == fields:
-                return f"«{cur['name']}» already exists with this definition: nothing to do."
+                return f"«{cur['name']}» already exists with this definition: nothing to do.", {}, cur["id"]
             raise ApiError(409, "architect.exists", f"an agent named «{cur['name']}» already exists: update it")
         out = await routes.create_agent(agent_in(fields, True), p)
         a = svc.store().get(out["id"])
         if a is not None:
             svc.store().update(a["id"], {"meta": {**(a.get("meta") or {}), "architect": {"sha": pl.get("sha")}}})
+            a = svc.store().get(out["id"])
         return (f"Created «{out['name']}» DISABLED (private, no autonomy). Test it with agent_test, then "
-                "enable it with agent_update(enable=true).")
-    if cur is None or cur.get("id") != pl.get("agent_id"):
-        raise ApiError(404, "architect.not_found", "the agent to update is gone or was replaced")
-    if sha_of(preset_of(cur)) != pl.get("before_sha"):
-        raise ApiError(409, "architect.changed", "the agent changed since the card was shown: look again")
+                "enable it with agent_update(enable=true)."), \
+            {"kind": "agent_create", "agent_id": out["id"], "after_sha": sha_of(preset_of(a or {}))}, out["id"]
+    if op == "agent_copy":
+        from .history import service as history
+        acc = await history.access(p)
+        src = svc.usable(str(pl.get("source_id") or ""), acc)
+        if is_builder_agent(src):
+            raise ApiError(403, "architect.self", "an agent that holds builder tools cannot be copied")
+        a = svc.duplicate(src, p, p.user_id, str(pl.get("name") or "").strip() or None)
+        svc.store().update(a["id"], {"archived": True, "meta": {**(a.get("meta") or {}),
+                                                                "architect": {"copy_of": src["id"]}}})
+        studio.record_version(svc.store().get(a["id"]), p.user_id, "architect copy")   # type: ignore[arg-type]
+        a = svc.store().get(a["id"])
+        return (f"Copied «{src['name']}» as «{a['name']}» (private, DISABLED). Change the copy, test it, then enable "
+                "it. The original is untouched."), \
+            {"kind": "agent_create", "agent_id": a["id"], "after_sha": sha_of(preset_of(a))}, a["id"]
+    cur = _current(p, pl)
+    before = preset_of(cur)
+    if op == "agent_restore_original":
+        from .hub import update as hub_update
+        a2 = await hub_update.restore_original(cur, p)
+        return (f"Restored «{cur['name']}» to its original definition (your edited version stays in the versions)."), \
+            {"kind": "agent_update", "agent_id": cur["id"], "before": before, "after_sha": sha_of(preset_of(a2))}, cur["id"]
     disabled = pl.get("disabled")
-    req = agent_in(fields, disabled)
-    await routes.patch_agent(cur["id"], req, p)
-    return f"Updated «{cur['name']}»" + (" and enabled it." if disabled is False else ".")
+    await routes.patch_agent(cur["id"], agent_in(fields, disabled), p)
+    a2 = svc.store().get(cur["id"])
+    return (f"Updated «{cur['name']}»" + (" and enabled it." if disabled is False else ".")), \
+        {"kind": "agent_update", "agent_id": cur["id"], "before": before, "after_sha": sha_of(preset_of(a2 or {}))}, cur["id"]
 
 
-async def _run_mcp(p: Any, pl: Dict[str, Any]) -> str:
+async def _run_mcp(p: Any, pl: Dict[str, Any]) -> Tuple[str, Dict[str, Any], str]:
     from .mcp_client import routes as mr
     reg = pl["server"]
     if mr.store.by_slug(reg.get("slug") or "") is not None:
         raise ApiError(409, "architect.exists", "a server with this address name already exists")
-    auth = mr.AuthIn(header=reg["auth_header"]) if reg.get("auth_header") else None
+    value = None
+    if reg.get("secret_ref"):
+        value = vault.resolve(p.user_id, str(reg["secret_ref"]), used_by=f"mcp:{reg.get('slug')}")
+    auth = mr.AuthIn(header=reg["auth_header"], value=value) if reg.get("auth_header") else None
     tools = {n: mr.ToolSetting(risk=r) for n, r in (reg.get("tool_risk") or {}).items() if r in ("read", "write")}
     req = mr.ServerIn(name=reg["name"], slug=reg.get("slug"), type=reg["type"], url=reg["url"],
                       spec_url=reg.get("spec_url"), auth=auth, enabled=bool(reg.get("enabled")),
                       offer_to_eri=False, tool_allow=reg.get("tool_allow") or [], tools=tools,
                       timeout_s=float(reg.get("timeout_s") or 15.0))
     out = await mr._create(req, p)
-    tail = (" It is DISABLED until you type its secret in Settings → MCP servers (header «%s») and enable it."
-            % reg["auth_header"]) if reg.get("auth_header") else ""
-    return f"Registered «{out['name']}» ({out['type']}), not offered to plain ERI; agents list its tools.{tail}"
+    if reg.get("secret_ref"):
+        tail = " Its secret came from your vault (%s)." % vault.ref(str(reg["secret_ref"]))
+    elif reg.get("auth_header"):
+        tail = (" It is DISABLED until you type its secret in Settings → MCP servers (header «%s») and enable it."
+                % reg["auth_header"])
+    else:
+        tail = ""
+    return (f"Registered «{out['name']}» ({out['type']}), not offered to plain ERI; agents list its tools.{tail}",
+            {"kind": "mcp_register", "server_id": out["id"]}, out["id"])
+
+
+# ── undo of the last applied change set ─────────────────────────────────────
+
+async def reverse(owner: str, p: Any, undo: Dict[str, Any]) -> None:
+    """Take ONE applied operation back. Refuses when the thing was changed after we applied it."""
+    from .agents import routes
+    from .agents import service as svc
+    kind = undo.get("kind")
+    if kind == "mcp_register":
+        from .mcp_client import store as mcp_store
+        mcp_store.delete(str(undo.get("server_id") or ""))
+        return
+    a = svc.store().get(str(undo.get("agent_id") or ""))
+    if kind == "agent_create":
+        if a is None:
+            return
+        if sha_of(preset_of(a)) != undo.get("after_sha"):
+            raise ApiError(409, "builder.changed", "the agent was edited after it was created: delete it by hand if you want it gone")
+        svc.store().trash(a["id"], owner)
+        return
+    if kind == "agent_update":
+        if a is None:
+            raise ApiError(404, "builder.changed", "the agent is gone")
+        if sha_of(preset_of(a)) != undo.get("after_sha"):
+            raise ApiError(409, "builder.changed", "the agent was edited after this change: restore a version by hand")
+        before = dict(undo.get("before") or {})
+        disabled = before.pop("disabled", None)
+        await routes.patch_agent(a["id"], agent_in(before, disabled), p)
+        return
+    raise ApiError(409, "builder.not_undoable", "this change cannot be undone automatically")
+
+
+changeset.register_reverser(PROFILE, reverse)
 
 
 approvals.register_executor(KIND, execute_approved)

@@ -292,6 +292,8 @@ app.include_router(image_gen_router)    # SPEC §712: the composer's image mode:
 app.include_router(features.router)      # «From core to full»: what is available now (SPEC §245)
 app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
 from . import undo_log_routes  # noqa: E402
+from .builder import routes as builder_routes  # noqa: E402
+app.include_router(builder_routes.router)  # the Studio's Architect zone: secrets vault, undo, status (SPEC §814)
 app.include_router(undo_log_routes.router)  # owner/person counts of the undo log (SPEC §235)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)

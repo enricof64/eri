@@ -141,6 +141,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     # ERI Architect (SPEC §811): each only opens an approval card; the executor's own audit line records the effect
     "agent_create": Rev(IRREVERSIBLE),
     "agent_update": Rev(IRREVERSIBLE),
+    "agent_copy": Rev(IRREVERSIBLE),
     "mcp_register": Rev(IRREVERSIBLE),
     "mcp_from_openapi": Rev(IRREVERSIBLE),
     "generate_image": Rev(IRREVERSIBLE),     # GPU time or money spent (the artifact itself can be deleted)

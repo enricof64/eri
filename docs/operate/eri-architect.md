@@ -28,7 +28,19 @@ Nothing is written until **you press Approve** on the card (in the chat or on th
 nothing. A new agent stays disabled until `agent_test` passed for exactly its current definition; enabling is its
 own card.
 
-## Secrets
+## Where it lives (SPEC §814)
+
+Only in the **Studio of the web dashboard and the desktop app**, signed in as the owner (a real login). The phone
+apps and the LAN door never get it: the server refuses them. Turn it on: `ARCHITECT_ENABLED=1`, a vault key
+(`MCP_SECRET_KEY` or `MCP_SECRET_KEY_FILE`, already needed for MCP secrets), restart, then Studio > Architect.
+
+## Secrets (current)
+
+Press **Secret** in the Architect zone (or paste a key: the server moves it to the vault and the chat keeps only
+`{{secret:name}}`). The model never sees the value; rotate or delete it in the Architect zone. Undo of the last
+applied change: `POST /v1/builder/undo` (button in the zone).
+
+## Secrets (before §814, historical; the text below is superseded)
 
 You never type a secret in the chat, and the model never sees one. For a server that needs a key, the card shows
 the auth header **name** only; the server is registered **disabled**. After approving, open Settings → MCP servers,

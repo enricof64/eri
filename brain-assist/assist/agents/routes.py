@@ -84,6 +84,9 @@ async def list_agents(archived: Optional[bool] = False,
     if catalog.enabled():       # SPEC §444: a published agent of someone else is here only once added (or used)
         rows = [a for a in rows if acc.can_read(a["owner"]) or (prefs.get(a["id"]) or {}).get("added")
                 or (prefs.get(a["id"]) or {}).get("last_used_at")]
+    from .. import architect
+    if not architect.visible_to(p):       # SPEC §814.2: the Architect agent does not exist for an app or a non-owner
+        rows = [a for a in rows if not architect.is_builder_agent(a)]
     return {"results": [svc.public(a, acc, prefs) for a in rows]}
 
 
@@ -567,6 +570,9 @@ async def get_agent(aid: str, p: Principal = Depends(require_principal)):
     a = svc.store().get(aid)
     if a is None or not svc.can_use(a, acc):
         raise ApiError(404, "agents.not_found", "agent not found")
+    from .. import architect
+    if architect.is_builder_agent(a) and not architect.visible_to(p):
+        raise ApiError(404, "agents.not_found", "agent not found")     # SPEC §814.2: not for an app or a non-owner
     return svc.public(a, acc)
 
 

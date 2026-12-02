@@ -19,6 +19,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from .. import architect as A
+from ..builder import vault
 from ..errors import ApiError
 from . import ServerTool, ToolContext, register, report
 
@@ -53,6 +54,19 @@ SECRET_REFUSAL = ("Refused: the arguments contain a secret or credential-looking
                   "in Settings → MCP servers after approving.")
 
 
+def _secret_ref(ctx: ToolContext, args: Dict[str, Any]) -> Optional[str]:
+    """The vault name from a `secret_ref` argument («{{secret:name}}» or the bare name); ValueError text when it
+    does not exist for THIS owner. None when absent."""
+    raw = str(args.get("secret_ref") or "").strip()
+    if not raw:
+        return None
+    m = vault.REF_RX.fullmatch(raw)
+    name = m.group(1) if m else raw.lower()
+    if not vault.NAME_RX.match(name) or not vault.exists(ctx.principal.user_id, name):
+        raise ValueError("secret_ref does not name a secret in your vault. Ask the owner to use the Secret button.")
+    return name
+
+
 # ── agent_blueprint ─────────────────────────────────────────────────────────
 
 def _mcp_world(p: Any) -> List[Dict[str, Any]]:
@@ -78,7 +92,9 @@ def blueprint(p: Any) -> Dict[str, Any]:
     agents = [{"name": a["name"], "id": a["id"], "disabled": bool(a.get("archived")),
                "summary": consult.summary_of(a), "keywords": consult.keywords_of(a),
                "tools": len(a.get("tools") or []) if a.get("tools") is not None else "all",
-               "made_by_architect": bool((a.get("meta") or {}).get("architect"))}
+               "made_by_architect": bool((a.get("meta") or {}).get("architect")),
+               "from_catalog": bool(a.get("hub_ref")),
+               "editable_by_architect": not A.is_builder_agent(a)}
               for a in A.owner_agents(p)]
     return {
         "schema": {"fields": {"name": f"required, <= {svc.NAME_CHARS} chars, unique among your agents",
@@ -97,6 +113,9 @@ def blueprint(p: Any) -> Dict[str, Any]:
                       "never_allowed": sorted(A.NEVER) + ["agent_*", "*", "mcp__*", "oapi__*", "device:*"]},
         "builtin_tools": builtin,
         "agents": agents,
+        "secrets": [{"ref": x["ref"], "label": x["label"], "used_by": x["used_by"]} for x in vault.listing(p.user_id)],
+        "secrets_note": ("Values are never shown. To give a server a key, the owner uses the Secret button or pastes "
+                         "it (it is moved to the vault); you pass only the reference as `secret_ref`."),
         "mcp_servers_untrusted": A.fence("mcp servers", _json(_mcp_world(p))),
     }
 
@@ -181,6 +200,11 @@ async def _agent_update(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "Not updated: no agent of yours has that name. Call agent_blueprint for the list."
     if cur.get("space_id"):
         return "Not updated: agents of a work space are edited in that space."
+    if A.is_builder_agent(cur):
+        report(err="architect.self")
+        return "Not updated: the Architect cannot change itself or any agent that holds builder tools."
+    if args.get("restore_original") is True:
+        return await _restore_original(ctx, cur, args)
     changes = _fields_of(args)
     enable = args.get("enable")
     if enable is True and changes:
@@ -221,6 +245,75 @@ async def _agent_update(ctx: ToolContext, args: Dict[str, Any]) -> str:
             "\n".join(A.diff_lines(before, after, 1500)))
 
 
+async def _restore_original(ctx: ToolContext, cur: Dict[str, Any], args: Dict[str, Any]) -> str:
+    """`agent_update(restore_original=true)`: an agent installed from the catalogue or a preset goes back to the
+    item as installed (the upstream template itself is never written: the agent is the owner's copy)."""
+    if any(k in args for k in A.DRAFT_FIELDS) or args.get("enable") is not None:
+        return "Not restored: restore_original is used on its own."
+    if not cur.get("hub_ref") and not cur.get("source_key"):
+        return ("Not restored: this agent did not come from the catalogue or a preset, so there is no original "
+                "(its earlier versions are in the agent editor).")
+    if not A.take_write_slot(ctx):
+        report(err="architect.quota")
+        return f"Not restored: this conversation already opened {A.max_writes()} approval cards."
+    before = A.preset_of(cur)
+    res = await A.open_card(ctx, "agent_restore_original", f"restore original of {cur['name']}",
+                            f"ERI Architect wants to restore «{cur['name']}» to its original definition",
+                            A.card_body([f"~ {cur['name']}: instructions, tools, starters and routing go back to "
+                                         f"the installed item ({cur.get('hub_ref') or cur.get('source_key')})."],
+                                        "Your edited version stays in the agent's versions; undo is available."),
+                            {"fields": {}, "agent_id": cur["id"], "before_sha": A.sha_of(before)},
+                            {"agent": cur["name"], "restore": "original"})
+    if res.get("status") not in ("created", "duplicate"):
+        A.give_back_write_slot(ctx)
+    report(source="architect:restore", results=0, no_undo=True)
+    return A.card_result(res, f"restore original of {cur['name']}")
+
+
+async def _usable_other(p: Any, name: str) -> Optional[Dict[str, Any]]:
+    """An agent the owner can USE (own, shared or published by someone else) by name or id."""
+    from ..history import service as history
+    from ..agents import service as svc
+    acc = await history.access(p)
+    want = A._norm(name)
+    for a in svc.store().list(acc.scoped("all"), include_public=True, archived=False, space_id=acc.space_id,
+                              viewer=acc.user_id if acc.space_id is None else None):
+        if want and (A._norm(a.get("name")) == want or a.get("id") == str(name).strip()):
+            return a
+    return None
+
+
+async def _agent_copy(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    if (why := _deny(ctx)):
+        return why
+    if _secret_arg(args):
+        report(err="architect.secret")
+        return SECRET_REFUSAL
+    p = ctx.principal
+    src = await _usable_other(p, str(args.get("agent") or ""))
+    if src is None:
+        return "Not copied: no agent you can use has that name or id."
+    if A.is_builder_agent(src):
+        report(err="architect.self")
+        return "Not copied: the Architect and agents that hold builder tools cannot be copied."
+    new_name = A.clean_external(args.get("name") or f"{src['name']} (mine)", 80)
+    if A.find_agent(p, new_name) is not None:
+        return f"Not copied: you already have an agent named «{new_name}»: choose another name."
+    if not A.take_write_slot(ctx):
+        report(err="architect.quota")
+        return f"Not copied: this conversation already opened {A.max_writes()} approval cards."
+    lines = [f"+ copy of: {src['name']} (not changed)", f"+ name: {new_name}", "+ disabled: yes, private"]
+    res = await A.open_card(ctx, "agent_copy", f"copy agent {src['name']}",
+                            f"ERI Architect wants to copy the agent «{src['name']}» to customise it",
+                            A.card_body(lines, "The copy is yours and DISABLED; the original is never modified."),
+                            {"fields": {"name": new_name}, "source_id": src["id"], "name": new_name},
+                            {"agent": src["name"], "copy": new_name})
+    if res.get("status") not in ("created", "duplicate"):
+        A.give_back_write_slot(ctx)
+    report(source="architect:copy", results=0, no_undo=True)
+    return A.card_result(res, f"copy agent {src['name']}") + "\n\nExact change:\n" + "\n".join(lines)
+
+
 # ── MCP servers ─────────────────────────────────────────────────────────────
 
 def _risk_of(tool: Dict[str, Any]) -> str:
@@ -246,9 +339,12 @@ def _server_card(reg: Dict[str, Any], tools: List[Dict[str, Any]], probe_err: st
     lines = [f"+ server: {reg['name']} ({reg['type']})", f"+ url: {reg['url']}"]
     if reg.get("spec_url"):
         lines.append(f"+ spec: {reg['spec_url']}")
-    if reg.get("auth_header"):
+    if reg.get("secret_ref"):
+        lines.append(f"+ auth: header {reg['auth_header']} = {vault.ref(reg['secret_ref'])} (from your vault, "
+                     "value never shown)")
+    elif reg.get("auth_header"):
         lines.append(f"+ auth header NAME: {reg['auth_header']} (no value stored; the owner types it in "
-                     "Settings → MCP servers)")
+                     "Settings → MCP servers, or gives it with the Secret button)")
     else:
         lines.append("+ auth: none")
     lines.append(f"+ enabled: {'yes' if reg['enabled'] else 'no, until the secret is set'}; offered to plain ERI: no")
@@ -304,8 +400,13 @@ async def _mcp_register(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "Not registered: " + bad
     try:
         header = _header(args)
+        sref = _secret_ref(ctx, args)
     except ApiError as e:
         return f"Not registered: {e.message}"
+    except ValueError as e:
+        return f"Not registered: {e}"
+    if sref and not header:
+        return "Not registered: secret_ref needs auth_header (the header NAME the key travels in)."
     spec_url = str(args.get("spec_url") or "").strip() or None
     if spec_url and (bad := await _vet_url(spec_url)):
         return "Not registered: " + bad
@@ -331,7 +432,8 @@ async def _mcp_register(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if t["name"] in risks and risks[t["name"]] in ("read", "write"):
             t["risk"] = risks[t["name"]]
     reg = {"name": name, "url": url, "type": kind, "spec_url": spec_url, "auth_header": header,
-           "enabled": bool(args.get("enabled", True)) and not header, "tool_allow": allow,
+           **({"secret_ref": sref} if sref else {}),
+           "enabled": bool(args.get("enabled", True)) and (not header or bool(sref)), "tool_allow": allow,
            "tool_risk": {t["name"]: t["risk"] for t in tools if t["risk"] == "write"}, "timeout_s": timeout}
     out = await _propose_server(ctx, reg, tools, probe_err)
     return out + ("\n" + A.fence("mcp tools", "\n".join(f"{t['name']} [{t['risk']}]" for t in tools)) if tools else "")
@@ -374,9 +476,14 @@ async def _mcp_from_openapi(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return "Not registered: " + bad
     try:
         header = _header(args)
+        sref = _secret_ref(ctx, args)
         ops = await _operations(args, base, spec_url)
     except ApiError as e:
         return f"Not registered: {e.message}"
+    except ValueError as e:
+        return f"Not registered: {e}"
+    if sref and not header:
+        return "Not registered: secret_ref needs auth_header (the header NAME the key travels in)."
     byname = {o["name"]: o for o in ops}
     allow = [str(x) for x in (args.get("allow_operations") or [])][:100]
     flagged = {str(x) for x in (args.get("write_operations") or [])}
@@ -403,7 +510,8 @@ async def _mcp_from_openapi(ctx: ToolContext, args: Dict[str, Any]) -> str:
                 "it at <base_url>/openapi.json); the pasted JSON was only used to list the operations.")
     tools = [{"name": x, "risk": "write" if x in writes else "read"} for x in allow]
     reg = {"name": name, "url": base, "type": "openapi", "spec_url": spec_url, "auth_header": header,
-           "enabled": not header, "tool_allow": allow, "tool_risk": {x: "write" for x in writes},
+           **({"secret_ref": sref} if sref else {}),
+           "enabled": not header or bool(sref), "tool_allow": allow, "tool_risk": {x: "write" for x in writes},
            "timeout_s": min(120.0, max(2.0, float(args.get("timeout_s") or 15.0)))}
     out = await _propose_server(ctx, reg, tools)
     return out + "\nNo code was written and no container was started: the built-in OpenAPI connector serves it."
@@ -505,8 +613,18 @@ TOOLS = [
                "ERI Architect: change one of the owner's agents (approval card with the diff), or enable it "
                "(`enable: true`, only on its own, only after agent_test passed) or disable it.",
                {"type": "object", "properties": {**_FIELD_PROPS, "agent": {"type": "string"},
-                                                 "enable": {"type": "boolean"}}, "required": ["agent"]},
-               _agent_update, idempotency="key", idem_fields=("agent", "enable"), **_COMMON),
+                                                 "enable": {"type": "boolean"},
+                                                 "restore_original": {"type": "boolean", "description":
+                                                                      "an installed catalogue/preset agent goes back to the original; use alone"}},
+                "required": ["agent"]},
+               _agent_update, idempotency="key", idem_fields=("agent", "enable", "restore_original"), **_COMMON),
+    ServerTool("agent_copy",
+               "ERI Architect: make a private DISABLED copy (approval card) of an agent the owner can use but not "
+               "edit (published by someone else, or any catalogue agent), so the copy can be customised. The "
+               "original is never changed. Then use agent_update on the copy.",
+               {"type": "object", "properties": {"agent": {"type": "string"}, "name": {"type": "string"}},
+                "required": ["agent"]},
+               _agent_copy, idempotency="key", idem_fields=("agent", "name"), **_COMMON),
     ServerTool("mcp_register",
                "ERI Architect: register an EXISTING MCP or OpenAPI server (approval card with URL, auth header "
                "NAME, tools and risks). Never pass a secret: the owner types it in Settings → MCP servers.",
@@ -514,6 +632,7 @@ TOOLS = [
                    "name": {"type": "string"}, "url": {"type": "string"},
                    "type": {"type": "string", "enum": ["mcp", "openapi"]}, "spec_url": {"type": "string"},
                    "auth_header": {"type": "string", "description": "header NAME only, e.g. Authorization"},
+                   "secret_ref": {"type": "string", "description": "vault reference {{secret:name}} of the key to send in that header"},
                    "tool_allow": {"type": "array", "items": {"type": "string"}},
                    "tool_risk": {"type": "object", "description": "tool name -> read|write"},
                    "enabled": {"type": "boolean"}, "timeout_s": {"type": "number"}},
@@ -528,6 +647,7 @@ TOOLS = [
                    "name": {"type": "string"}, "base_url": {"type": "string"}, "spec_url": {"type": "string"},
                    "spec_json": {"type": "string", "description": "pasted document: only to list operations"},
                    "auth_header": {"type": "string", "description": "header NAME only"},
+                   "secret_ref": {"type": "string", "description": "vault reference {{secret:name}} of the key"},
                    "allow_operations": {"type": "array", "items": {"type": "string"}},
                    "write_operations": {"type": "array", "items": {"type": "string"}},
                    "timeout_s": {"type": "number"}}, "required": ["name", "base_url"]},

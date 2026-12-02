@@ -35,6 +35,7 @@ from .. import desktops
 from .. import share as share_mod
 from ..eval import policy as eval_policy
 from .. import ephemeral
+from ..builder import turnguard
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
@@ -899,6 +900,11 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
         text, busy_model, busy_wait = _busy_override(p, sess, text, answer)
         agent, text = _resolve_agent(p, sess, text, channel, acc, binding, agent_draft, agent_id,
                                      allowed_tools, consult)
+        # SPEC §814: a builder agent (ERI Architect) only for the owner on the web or desktop login, and a secret
+        # pasted in its chat becomes a vault reference here, before the history, the title, the memory or the model
+        text, shown = turnguard.check(p, agent, text)
+        if shown is not None and on_event is not None:
+            await on_event({"type": "user_text_redacted", "turn_id": turn_id, "text": shown})
         proj, speaker, p, reach = await _bind_scope(p, acc, binding)
         if on_event is not None and binding is not None:
             # The conversation is known from here on (SPEC §16.8): a client that

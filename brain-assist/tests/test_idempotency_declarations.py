@@ -37,6 +37,7 @@ KEY = {
     "azione_server": "asks the owner's approval of a server action",
     "agent_create": "opens an approval card to create an agent (ERI Architect, SPEC §811)",
     "agent_update": "opens an approval card to change or enable an agent (ERI Architect)",
+    "agent_copy": "opens an approval card to copy an agent so it can be customised (ERI Architect, SPEC §814)",
     "mcp_register": "opens an approval card to register a tool server (ERI Architect)",
     "mcp_from_openapi": "opens an approval card to register an OpenAPI allowlist (ERI Architect)",
     "save_skill": "saves a procedure as a skill",
