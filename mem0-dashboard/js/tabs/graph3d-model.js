@@ -14,8 +14,14 @@ export const LAYER_ORDER = ['document', 'page', 'memory', 'entity', 'person', 'p
 export const SPREAD = { compact: 0.65, normal: 1, airy: 1.7 };
 export const SIZE_BY = ['degree', 'mentions', 'uniform'];
 export const LABEL_MODES = ['never', 'hover', 'importance', 'always'];
-/** Interactive up to this many visible nodes; above it the panel forces a density filter (SPEC 808.5, to be measured). */
-export const NODE_BUDGET = { desktop: 5000, phone: 600 };
+/** Interactive up to this many visible nodes; above it a density filter is forced (SPEC 808.5). The frame-rate guard lowers it further on a slow GPU. */
+export const NODE_BUDGET = { desktop: 3000, phone: 600 };
+export const MIN_BUDGET = 300;
+/** Below this average frame rate (over a sampling window) the guard lowers the node cap. */
+export const FPS_FLOOR = 20;
+/** Labels drawn by «Most connected» when the camera is far; zooming in widens it up to IMPORTANCE_MAX. */
+export const IMPORTANCE_BASE = 30;
+export const IMPORTANCE_MAX = 80;
 export const SETTINGS_KEY = 'graph3d:settings:v1';
 
 export const DEFAULTS = Object.freeze({
@@ -25,6 +31,8 @@ export const DEFAULTS = Object.freeze({
   sizeBy: 'degree',
   sizeScale: 1,
   labels: 'importance',
+  maxNodes: 0,              // 0 = automatic; the frame-rate guard writes a lower cap here, per device
+  perfGuard: true,
   minMentions: 1,
   topN: 0,                  // 0 = no limit
   hideLeaves: false,
@@ -49,6 +57,8 @@ export function normalizeSettings(raw) {
     sizeBy: pick(r.sizeBy, SIZE_BY, DEFAULTS.sizeBy),
     sizeScale: clamp(num(r.sizeScale, 1), 0.3, 3),
     labels: pick(r.labels, LABEL_MODES, DEFAULTS.labels),
+    maxNodes: r.maxNodes ? Math.round(clamp(num(r.maxNodes, 0), MIN_BUDGET, 5000)) : 0,
+    perfGuard: r.perfGuard !== false,
     minMentions: Math.round(clamp(num(r.minMentions, 1), 1, 15)),
     topN: Math.round(clamp(num(r.topN, 0), 0, 5000)),
     hideLeaves: r.hideLeaves === true,
@@ -79,7 +89,21 @@ export function chooseRenderer(env) {
   return { renderer: '3d', reason: '' };
 }
 
-export const budgetFor = env => (env && env.phone ? NODE_BUDGET.phone : NODE_BUDGET.desktop);
+export const budgetFor = (env, settings) => {
+  const base = env && env.phone ? NODE_BUDGET.phone : NODE_BUDGET.desktop;
+  const cap = settings && settings.maxNodes ? settings.maxNodes : 0;
+  return cap ? Math.max(MIN_BUDGET, Math.min(base, cap)) : base;
+};
+
+/**
+ * Frame-rate guard. `avgMs`: mean frame time over a sampling window while the scene is being drawn; `shown`: nodes on screen.
+ * Slower than FPS_FLOOR with more than MIN_BUDGET nodes → a cap 40% lower (never below MIN_BUDGET); otherwise null (leave it).
+ */
+export function guardedBudget(avgMs, shown, floorFps = FPS_FLOOR) {
+  if (!(avgMs > 0) || !(shown > MIN_BUDGET)) return null;
+  if (1000 / avgMs >= floorFps) return null;
+  return Math.max(MIN_BUDGET, Math.floor(shown * 0.6));
+}
 
 const lid = x => (x && typeof x === 'object' ? x.id : x);
 
@@ -184,16 +208,50 @@ export function nodeVal(node, degree, sizeBy, scale) {
 }
 
 /**
- * Ids whose label is drawn, by mode. `importance`: the top share by degree (ties: mentions, then label), and more as the
- * camera comes close (`zoom` 0..1 widens the share). `always` is capped: a thousand overlapping words are not labels.
+ * Ids whose label is drawn, by mode. `importance`: the IMPORTANCE_BASE most connected nodes (ties: mentions, then label), widening
+ * to IMPORTANCE_MAX as the camera comes close (`zoom` 0..1). A label for every node is a wall of text, not information, so
+ * `always` is capped too. Returned in priority order (a Set keeps insertion order) so the caller can place the first ones first.
  */
-export function labelIds(nodes, degree, mode, { zoom = 0, cap = 300 } = {}) {
+export function labelIds(nodes, degree, mode, { zoom = 0, cap = 150 } = {}) {
   if (mode === 'never' || mode === 'hover') return new Set();
   const list = [...(nodes || [])].sort((a, b) => ((degree.get(b.id) || 0) - (degree.get(a.id) || 0))
     || ((b.count || 0) - (a.count || 0)) || String(a.label ?? a.id).localeCompare(String(b.label ?? b.id)));
   if (mode === 'always') return new Set(list.slice(0, cap).map(n => n.id));
-  const share = clamp(0.08 + 0.5 * clamp(zoom, 0, 1), 0.08, 0.6);
-  return new Set(list.slice(0, Math.min(cap, Math.max(12, Math.ceil(list.length * share)))).map(n => n.id));
+  const n = Math.round(IMPORTANCE_BASE + (IMPORTANCE_MAX - IMPORTANCE_BASE) * clamp(zoom, 0, 1));
+  return new Set(list.slice(0, Math.min(cap, n)).map(x => x.id));
+}
+
+/**
+ * Greedy label placement: `cands` in priority order, each {id, x, y, w, h} (screen px, x/y = anchor, the box extends right and
+ * is centred vertically). A candidate that overlaps one already accepted, or leaves the `W`x`H` stage, is dropped.
+ * Returns the accepted ids in order. O(n*m) with n <= ~150: trivial per frame.
+ */
+export function placeLabels(cands, W, H, pad = 2) {
+  const out = [];
+  const boxes = [];
+  for (const c of cands || []) {
+    if (![c.x, c.y, c.w, c.h].every(Number.isFinite)) continue;
+    const x0 = c.x, x1 = c.x + c.w, y0 = c.y - c.h / 2, y1 = c.y + c.h / 2;
+    if (x0 < 0 || y0 < 0 || x1 > W || y1 > H) continue;
+    if (boxes.some(b => x0 < b[2] + pad && x1 + pad > b[0] && y0 < b[3] + pad && y1 + pad > b[1])) continue;
+    boxes.push([x0, y0, x1, y1]);
+    out.push(c.id);
+  }
+  return out;
+}
+
+/**
+ * Which nodes the «fit the view» camera frames. A few far outliers (isolated leaves pushed out by the repulsion) would make the
+ * whole graph a speck in the middle of the screen, so the camera frames the nodes within `q` of the distance distribution from
+ * the median centre and lets the stragglers sit off-screen until the person zooms out. Returns a Set of ids; empty input → empty.
+ */
+export function fitIds(points, q = 0.92) {
+  const ok = (points || []).filter(p => [p.x, p.y, p.z].every(Number.isFinite));
+  if (!ok.length) return new Set();
+  const med = k => { const v = ok.map(p => p[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const c = { x: med('x'), y: med('y'), z: med('z') };
+  const d = ok.map(p => ({ id: p.id, d: Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) })).sort((a, b) => a.d - b.d);
+  return new Set(d.slice(0, Math.max(1, Math.ceil(d.length * clamp(q, 0.5, 1)))).map(x => x.id));
 }
 
 /** Kinds present in a snapshot with their counts, for the tick boxes (a kind with 0 nodes is disabled). */

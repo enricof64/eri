@@ -100,7 +100,51 @@ test('labels: none, hover, importance by degree, always capped', () => {
   assert.equal(M.labelIds(nodes, deg, 'hover').size, 0);
   const many = Array.from({ length: 1000 }, (_, i) => ({ id: 'n' + i, label: 'N' + i, count: 1 }));
   const d2 = M.degreeMap(many, []);
-  assert.equal(M.labelIds(many, d2, 'always').size, 300);
+  assert.equal(M.labelIds(many, d2, 'always').size, 150);
   const far = M.labelIds(many, d2, 'importance', { zoom: 0 }).size;
-  assert.ok(far >= 12 && far < M.labelIds(many, d2, 'importance', { zoom: 1 }).size);
+  assert.equal(far, M.IMPORTANCE_BASE);          // at 5,000 nodes: ~30 labels, not a wall
+  assert.equal(M.labelIds(many, d2, 'importance', { zoom: 1 }).size, M.IMPORTANCE_MAX);
+  assert.equal(M.labelIds(nodes, deg, 'importance').size, nodes.length);   // fewer nodes than the base: all of them
+});
+
+test('labels: the top ones by degree, in priority order', () => {
+  const ns = [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }, { id: 'z', label: 'Z' }];
+  const deg = new Map([['x', 1], ['y', 5], ['z', 3]]);
+  assert.deepEqual([...M.labelIds(ns, deg, 'importance')], ['y', 'z', 'x']);
+});
+
+test('placeLabels: overlapping, out-of-stage and non-finite labels are dropped, priority wins', () => {
+  const c = (id, x, y, w = 60, h = 14) => ({ id, x, y, w, h });
+  const ok = M.placeLabels([c('a', 100, 100), c('b', 120, 104), c('c', 100, 130), c('d', -5, 50), c('e', 780, 50), c('f', NaN, 5)], 800, 600);
+  assert.deepEqual(ok, ['a', 'c']);            // b overlaps a, d starts left of the stage, e ends past it, f is garbage
+  assert.deepEqual(M.placeLabels(null, 10, 10), []);
+});
+
+test('perf guard: slow frames lower the cap, never below the floor, never when fast or small', () => {
+  assert.equal(M.guardedBudget(16, 3000), null);               // 62 fps
+  assert.equal(M.guardedBudget(100, 3000), 1800);              // 10 fps -> 60%
+  assert.equal(M.guardedBudget(100, 400), M.MIN_BUDGET);       // floored
+  assert.equal(M.guardedBudget(100, M.MIN_BUDGET), null);      // nothing left to cut
+  assert.equal(M.guardedBudget(0, 3000), null);
+  assert.equal(M.guardedBudget(NaN, 3000), null);
+});
+
+test('budget: the desktop and phone defaults, lowered by the saved device cap', () => {
+  assert.equal(M.budgetFor({ phone: false }), M.NODE_BUDGET.desktop);
+  assert.equal(M.budgetFor({ phone: true }), M.NODE_BUDGET.phone);
+  assert.equal(M.budgetFor({ phone: false }, { maxNodes: 1000 }), 1000);
+  assert.equal(M.budgetFor({ phone: false }, { maxNodes: 99999 }), M.NODE_BUDGET.desktop);
+  assert.equal(M.normalizeSettings({ maxNodes: 5 }).maxNodes, M.MIN_BUDGET);
+  assert.equal(M.normalizeSettings({}).maxNodes, 0);
+  assert.equal(M.normalizeSettings({ perfGuard: false }).perfGuard, false);
+});
+
+test('fitIds: the camera frames the bulk, not the far stragglers', () => {
+  const pts = Array.from({ length: 100 }, (_, i) => ({ id: 'n' + i, x: i % 10, y: Math.floor(i / 10), z: 0 }));
+  pts.push({ id: 'far', x: 9000, y: 9000, z: 9000 }, { id: 'nan', x: NaN, y: 0, z: 0 });
+  const ids = M.fitIds(pts, 0.9);
+  assert.equal(ids.has('far'), false); assert.equal(ids.has('nan'), false);
+  assert.ok(ids.size >= 90 && ids.size <= 95);
+  assert.equal(M.fitIds([], 0.9).size, 0); assert.equal(M.fitIds(null).size, 0);
+  assert.equal(M.fitIds([{ id: 'a', x: 1, y: 1, z: 1 }]).size, 1);
 });

@@ -123,6 +123,7 @@ let graphZoomBehavior = null;
 let d3 = null;             // libreria D3 caricata pigramente
 let lastNodes = null;      // nodes from last drawGraph call, for fitView
 let radiusOf = null;       // radius function from drawGraph, for fitView
+let sim2d = null;          // the running 2D simulation: stopped while the 3D view is on (a stale 'end' used to fit a hidden SVG)
 let live = null;           // Live Brain View layer over the full graph (null elsewhere)
 
 // ── D3 loader ─────────────────────────────────────────────────────────────────
@@ -356,6 +357,7 @@ async function initDesktop(el) {
                     title="${escHtml(t('tab.grafo.rebuild_title'))}">${icon('sync', { size: 16 })}${escHtml(t('tab.grafo.rebuild'))}</button>
           </div>
         </header>
+        <p id="graph-3d-note" class="graph-3d-note" role="status" hidden></p>
         <div id="graph-container" class="graph-canvas">
           <svg id="graph-svg" class="graph-svg" role="img"
                aria-label="${escHtml(t('tab.grafo.canvas_label'))}"></svg>
@@ -557,6 +559,8 @@ async function sync3d(redraw) {
     btn.title = can ? t('tab.grafo.g3.toggle_title') : t(`tab.grafo.g3.why_${sup.reason.replace('-', '_')}`);
   }
   const on = can && G3.getSettings().enabled;
+  // 3D wanted (it is saved on) but this device cannot: say why, the flat view is what is on screen
+  note(!can && G3.getSettings().enabled ? `${t(`tab.grafo.g3.why_${sup.reason.replace('-', '_')}`)}. ${t('tab.grafo.g3.fallback_flat')}` : '');
   const section = root.querySelector('.graph');
   const setOn = v => {
     container.classList.toggle('g3-on', v);
@@ -567,14 +571,16 @@ async function sync3d(redraw) {
     const was = G3.isMounted();
     G3.unmount();
     setOn(false);
-    if (was && redraw) redrawWithFilter();
+    if (was && redraw) { redrawWithFilter(); fitView(false); }   // the redrawn SVG starts at the identity transform
     return false;
   }
   try {
+    sim2d?.stop(); sim2d = null;                  // no 2D simulation behind the 3D view
     await G3.mount(container, {
       getSnapshot: () => snapshotData,
       getFocus: () => focusEntity,
       onSelect: name => { openEntityPanel(name, false); },
+      onFail: reason => fallBackTo2D(`${t(`tab.grafo.g3.why_${reason.replace('-', '_')}`)}. ${t('tab.grafo.g3.fallback_flat')}`),
       loadReference: async () => (await api(`/v1/graph/reference?user_id=${encodeURIComponent(state.user)}`)).items || [],
     });
     setOn(true);
@@ -583,10 +589,32 @@ async function sync3d(redraw) {
     G3.unmount();
     G3.setSettings({ enabled: false });          // the 2D view stays: a library that fails to load must not blank the tab
     setOn(false);
-    if (btn) { btn.disabled = true; btn.title = t('tab.grafo.g3.load_error'); }   // said on the button, not over the canvas
-    if (redraw) redrawWithFilter();
+    if (btn) { btn.disabled = true; btn.title = t('tab.grafo.g3.load_error'); }
+    note(`${t('tab.grafo.g3.load_error')}`);
+    if (redraw) { redrawWithFilter(); fitView(false); }
     return false;
   }
+}
+
+function note(text) {
+  const el = root?.querySelector('#graph-3d-note');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+// The 3D view died while on screen (lost WebGL context): drop it, keep the flat view, say so.
+function fallBackTo2D(msg) {
+  if (!G3.isMounted()) return;
+  G3.unmount();
+  G3.setSettings({ enabled: false });
+  const container = root?.querySelector('#graph-container');
+  container?.classList.remove('g3-on');
+  root?.querySelector('.graph')?.classList.remove('graph--3d');
+  root?.querySelector('#btn-3d')?.setAttribute('aria-pressed', 'false');
+  note(msg);
+  redrawWithFilter();
+  fitView(false);
 }
 
 function showBlank(on, msg) {
@@ -679,6 +707,7 @@ function drawGraph(svg, nodes, links, saved) {
     .force('x', d3.forceX(W / 2).strength(0.05))
     .force('y', d3.forceY(H / 2).strength(0.05))
     .alphaDecay(0.035);
+  sim2d = sim;
 
   // Link opacity encodes freshness: weight (decayed) / weight_raw.
   const linkFresh = dd => {
@@ -823,7 +852,7 @@ function drawGraph(svg, nodes, links, saved) {
   }
 
   sim.on('tick', ticked);
-  sim.on('end', () => { savePositions(nodes); if (fresh) fitView(true); });
+  sim.on('end', () => { if (sim2d !== sim) return; savePositions(nodes); if (fresh) fitView(true); });
 }
 
 // ── legend: pills with a dot, and at the same time the type filter ─────────────
@@ -882,11 +911,15 @@ function graphZoom(factor) {
 function fitView(animate) {
   if (!d3 || !graphZoomBehavior || !lastNodes || !radiusOf) return;
   const container = root.querySelector('#graph-container');
-  if (!container) return;
+  const svgEl = root.querySelector('#graph-svg');
+  if (!container || !svgEl) return;
+  // A hidden SVG (3D on) has no extent: d3's zoom transition interpolates against it and writes translate(NaN,NaN).
+  if (!svgEl.clientWidth || !svgEl.clientHeight) return;
   const W = container.clientWidth, H = container.clientHeight;
   const b = GL.bounds(lastNodes.map(nd => ({ x: nd.x, y: nd.y, r: radiusOf(nd) })), 24);
   const f = GL.fitTransform(b, W, H);
-  const svg = d3.select(root.querySelector('#graph-svg'));
+  if (![f.x, f.y, f.k].every(Number.isFinite)) return;
+  const svg = d3.select(svgEl);
   const duration = animate && !reducedMotion() ? 500 : 0;
   svg.transition().duration(duration)
     .call(graphZoomBehavior.transform, d3.zoomIdentity.translate(f.x, f.y).scale(f.k));

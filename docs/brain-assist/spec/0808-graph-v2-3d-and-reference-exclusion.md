@@ -103,3 +103,34 @@ independent and can go first because it corrects a defect that exists today.)
 
 Verified by reading: `graph.py`, `grafo.js`, `graph-layout.js`, the 3d-force-graph README. Not verified: WebGL performance on the
 phones in use (G1/G2 measure it), Obsidian/Logseq graph controls beyond their public descriptions.
+
+### 808.8 G2 fix: the 3D view drew nothing (2026-12-02, verified in headless Chromium with software WebGL)
+
+**Root cause (instrumented, not guessed).** `applyData()` called `d3ReheatSimulation()` right after `graphData()`. In 3d-force-graph the force
+layout (`state.layout`) is built by the library's own first digest, one frame later; `d3ReheatSimulation` sets `engineRunning = true` immediately, so
+the first animation frame ran `layout.tick()` on `undefined` and threw «Cannot read properties of undefined (reading 'tick')» inside
+`_animationCycle`. An exception there stops the `requestAnimationFrame` chain: no render, no controls, a permanently empty canvas. Fix: the first
+data set is not reheated (`graphData` starts the engine itself) and later reheats wait for the first engine tick. A second `mount()` while the first
+still awaited the library is now cancelled (`mountSeq`), and a failing `FG()(stage)` (no WebGL context) is surfaced to the caller instead of leaving a half-built view.
+
+**Other defects found while looking at it, all fixed:**
+
+- Node colours were all grey: `.g3 [data-type]` re-declared `--tone` inside the element that holds the colour probe and beat the `.graph [data-type=…]` tokens. The rule is gone.
+- `translate(NaN,NaN)` on 3D→2D: the 2D simulation kept running behind the hidden SVG and its `end` event ran `fitView` against an SVG with no extent, and
+  d3's zoom transition interpolates against that extent. Now the 2D simulation is stopped while 3D is on, a stale `end` is ignored, `fitView` returns on a
+  hidden SVG or a non-finite transform, and the redrawn 2D view is fitted after a toggle (it used to start at the identity transform, off-screen).
+- The camera framed far stragglers, so the graph was a speck: `fitIds()` frames the central 92% (by distance from the median); a weak gravity force keeps
+  isolated nodes from being thrown out of the box; node size and hairline links (`linkWidth(0)`, thousands of cylinders are not affordable) are legible.
+
+**Presentation rules (now normative).**
+
+| Topic | Rule |
+|---|---|
+| Labels | default «Most connected»: **30** labels (up to 80 when zoomed in), no box, a text halo; a greedy collision pass (`placeLabels`) drops any label that overlaps a more important one; every other node shows its name on hover (tooltip). «Always» is capped at 150. |
+| Panel | an overlay on the **right edge, collapsed to one line** («3D view · N of M nodes») by default; it never covers the stage until opened. |
+| Node cap | desktop **3,000** (was 5,000), phone 600. A **frame-rate guard** samples 90 frames after 3.5 s on screen; below **20 fps** with more than 300 nodes it lowers the cap to 60% of what is shown (floor 300, at most 4 times), saves it per device (`maxNodes`) and says so in the panel, with a «Try drawing more nodes» button. `perfGuard: false` in the saved settings turns it off (used for the screenshots below). |
+| Fallback | no WebGL, reduced motion, a phone above budget, a library that fails to load, or a lost WebGL context (`webglcontextlost`) → the flat view stays/returns and a visible line under the toolbar says why (`#graph-3d-note`). |
+
+**Measured here (software WebGL, SwiftShader, so a lower bound, not a GPU figure):** 3,000 nodes / ~4,900 links draw, rotate and zoom; the guard, on
+this CPU renderer, steps 3,000 → 1,800 → 1,080. **Not measured:** real GPU and phone frame rates (the 3,000 default is a conservative guess until then).
+Tests: `mem0-dashboard/tests/graph3d-model.test.mjs` (settings, budget, guard, label priority, collision placement, fit selection).

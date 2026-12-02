@@ -2600,41 +2600,36 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .g3-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .g3-label {
   position: absolute; left: 0; top: 0;
-  padding: 0 4px;
-  border-radius: 3px;
   font-family: var(--font);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 15px;
   white-space: nowrap;
   color: var(--text);
-  background: color-mix(in srgb, var(--bg-2) 78%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tone, var(--text-dim)) 55%, transparent);
+  /* no box: a halo keeps the text readable over lines and nodes without a rectangle per label */
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 1px 2px var(--bg);
   transform-origin: 0 0;
 }
-.g3 [data-type] { --tone: var(--text-dim); }
-.g3-label[data-type="Person"] { --tone: var(--violet); }
-.g3-label[data-type="Place"] { --tone: var(--cyan); }
-.g3-label[data-type="Project"] { --tone: var(--accent); }
-.g3-label[data-type="Organization"] { --tone: var(--amber); }
-.g3-label[data-type="Event"] { --tone: var(--green); }
-.g3-label[data-type="Document"] { --tone: var(--accent-2); }
+/* NB: no `--tone` rule under `.g3`: the colour probe in graph3d.js sits inside it and must see the `.graph [data-type]` tokens above. */
 .g3-table { position: absolute; inset: 0; overflow: auto; padding: 12px; background: var(--bg-2); }
 .g3-table table { border-collapse: collapse; font-size: 12px; min-width: min(100%, 520px); }
 .g3-table th, .g3-table td { padding: 4px 10px; text-align: left; border-bottom: 1px solid var(--border); color: var(--text-2); }
 .g3-table caption { text-align: left; color: var(--text-dim); padding-bottom: 6px; }
 .g3-panel {
-  position: absolute; top: 10px; left: 10px;
-  max-width: min(340px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto;
-  padding: 8px 10px;
+  /* an overlay on the right edge, collapsed to one line by default: it never covers the stage until it is opened */
+  position: absolute; top: 10px; right: 10px;
+  width: min(330px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto;
+  padding: 6px 10px;
   border: 1px solid var(--border-2);
   border-radius: var(--r-btn);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: var(--text-2);
   font-size: 11.5px;
 }
+.g3-panel:not([open]) { width: auto; }
 .g3-panel summary { cursor: pointer; color: var(--text); font-weight: 600; }
 .g3-shown { margin-left: 6px; font-family: var(--font-mono); font-weight: 400; color: var(--text-dim); }
-.g3-warn { margin: 6px 0 0; color: var(--amber); }
+.g3-warn, .g3-note { margin: 6px 0 0; color: var(--amber); }
+.g3-warn[hidden], .g3-note[hidden] { display: none; }
 .g3-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
 .g3-lab { min-width: 4.6em; color: var(--text-dim); }
 .g3-seg { display: inline-flex; gap: 3px; }
@@ -2645,3 +2640,5 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .g3 input[type="range"] { width: 90px; accent-color: var(--accent); }
 .g3-actions { margin-top: 10px; }
 @media (max-width: 899.98px) { .g3-panel { top: auto; bottom: 10px; max-height: 55%; } }
+.graph-3d-note { margin: 0 12px 6px; color: var(--amber); font-size: 12px; }
+.graph-3d-note[hidden] { display: none; }

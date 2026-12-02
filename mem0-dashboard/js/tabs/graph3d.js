@@ -8,8 +8,8 @@
  * budget never reach this file's renderer (`chooseRenderer`). Labels are real DOM text over the canvas and a table view of the
  * same nodes exists for screen readers. The camera never auto-rotates. Nothing is loaded from the network.
  *
- * NOT verified on screen when this was written (no browser was available): the layout of the panel, the feel of the
- * physics and the frame rate on a phone are to be checked by looking at it.
+ * Verified in headless Chromium (software WebGL, SPEC 808.8): nodes and links are drawn, drag/zoom work, a toggle off/on leaves no
+ * error. NOT verified: the frame rate on a real GPU or a phone (the guard below lowers the node cap when frames are slow).
  */
 import { t, n as num } from '../i18n.js';
 import { escHtml } from '../ui.js';
@@ -81,6 +81,7 @@ function toneFor(host, type) {
 
 // ── the view ──────────────────────────────────────────────────────────────────────
 let st = null;   // the mounted instance
+let mountSeq = 0;  // a second mount() while the first awaits the library must win, and the first must not build anything
 
 export function isMounted() { return !!st; }
 
@@ -90,7 +91,9 @@ export function isMounted() { return !!st; }
  */
 export async function mount(container, ctx) {
   unmount();
+  const seq = ++mountSeq;
   const FG = await loadLib();
+  if (seq !== mountSeq) return;               // superseded (double sync) or unmounted while loading: build nothing
   const settings = getSettings();
   const wrap = document.createElement('div');
   wrap.className = 'g3';
@@ -101,24 +104,33 @@ export async function mount(container, ctx) {
   container.appendChild(wrap);
 
   st = { container, wrap, ctx, settings, fg: null, overlay, table, raf: 0, frozen: false, tones: new Map(),
-    reference: null, labelEls: new Map(), lastCam: '', degree: new Map(), shown: [], tableView: false };
-  const fg = FG()(stage)
+    reference: null, labelEls: new Map(), lastCam: '', degree: new Map(), shown: [], tableView: false,
+    ready: false, fitOnStop: false, frames: 0, frameMs: 0, lastT: 0, guardAt: 0, cuts: 0, notice: '' };
+  let fg;
+  try { fg = FG()(stage); } catch (e) { wrap.remove(); st = null; throw e; }   // no WebGL context: the caller falls back to 2D
+  fg
     .showNavInfo(false)
     .nodeId('id')
     .nodeLabel(n => `${escHtml(n.label)} · ${escHtml(n.type || n.kind)}`)
     .nodeColor(n => colorOf(n))
-    .nodeOpacity(0.92)
-    .linkOpacity(0.35)
-    .linkWidth(l => Math.min(2, 0.3 + 0.25 * (l.weight || 1)))
+    .nodeOpacity(1)
+    .linkColor(() => st.linkColor)
+    .linkOpacity(0.32)
+    .linkWidth(0)                              // hairlines: thousands of cylinders would cost the frame rate
     .onNodeClick(n => selectNode(n))
+    .onEngineTick(() => { st.ready = true; })
+    .onEngineStop(() => { if (st.fitOnStop) { st.fitOnStop = false; fitNow(); } })
     .cooldownTime(reducedMotion() ? 1500 : 12000)
     .warmupTicks(40)
     .width(stage.clientWidth || 600).height(stage.clientHeight || 400);
   st.fg = fg;
+  st.linkColor = resolveColor(getComputedStyle(wrap).getPropertyValue('--text-2'), 'gray');
   fg.renderer().setClearColor(0, 0);          // transparent: the page token behind it is the background
   fg.scene().background = null;
   fg.controls().autoRotate = false;          // the camera never auto-rotates (reduced motion or not)
 
+  // a lost WebGL context (driver reset, too many contexts) leaves a dead canvas: tell the caller, which goes back to 2D
+  fg.renderer().domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); ctx.onFail?.('context-lost'); });
   wrap.addEventListener('input', onInput);
   wrap.addEventListener('change', onInput);
   wrap.addEventListener('click', onClick);
@@ -130,6 +142,7 @@ export async function mount(container, ctx) {
 }
 
 export function unmount() {
+  mountSeq++;                                 // cancels a mount() still waiting for the library
   if (!st) return;
   cancelAnimationFrame(st.raf);
   try { st.ro.disconnect(); st.fg.pauseAnimation(); if (st.fg._destructor) st.fg._destructor(); } catch { /* best effort */ }
@@ -163,7 +176,7 @@ function currentGraph() {
   const nodes = [...(snap.nodes || []), ...(st.reference || [])];
   const links = snap.links || [];
   const env = { phone: isPhone() };
-  return { snap, ...M.filterGraph(nodes, links, st.settings, st.ctx.getFocus?.() || null, M.budgetFor(env)) };
+  return { snap, ...M.filterGraph(nodes, links, st.settings, st.ctx.getFocus?.() || null, M.budgetFor(env, st.settings)) };
 }
 
 function applyData(fit) {
@@ -178,16 +191,61 @@ function applyData(fit) {
     links: links.map(l => ({ source: l.source?.id ?? l.source, target: l.target?.id ?? l.target, weight: l.weight, label: l.label })),
   };
   st.fg.nodeResolution(n > 1500 ? 4 : n > 400 ? 6 : 10)
-    .nodeVal('val').nodeRelSize(4)
+    .nodeVal('val').nodeRelSize(6)
     .graphData(gd);
   st.fg.d3Force('link')?.distance(() => sp.distance);
   st.fg.d3Force('charge')?.strength(sp.charge);
   st.fg.d3Force('layer', layerForce(st.settings.height));
-  st.fg.d3ReheatSimulation();
+  st.fg.d3Force('gravity', gravityForce(0.035));
+  // First data: graphData() starts the engine itself. Reheating before the library's first digest has built its layout flips
+  // engineRunning on with `layout` still undefined and the animation loop dies on `layout.tick()` (the blank-canvas bug).
+  if (!fit && st.ready) st.fg.d3ReheatSimulation();
   st.labelIds = M.labelIds(nodes, st.degree, st.settings.labels, { zoom: 0 });
-  syncPanel(counts, { shown, total, overBudget });
+  st.guardAt = performance.now() + 3500; st.frames = 0; st.frameMs = 0;      // let shaders compile before judging the frame rate
+  syncPanel(counts, { shown, total, overBudget: overBudget || st.settings.maxNodes > 0 });
   renderTable(nodes);
-  if (fit) setTimeout(() => { try { st && st.fg.zoomToFit(reducedMotion() ? 0 : 600, 40); } catch { /* ignore */ } }, 1400);
+  // frame the whole graph once the layout has settled (the nodes fly out for the first seconds), and once early
+  if (fit) { st.fitOnStop = true; setTimeout(fitNow, 1200); }
+}
+
+function fitNow(ms = reducedMotion() ? 0 : 600) {
+  try {
+    if (!st) return;
+    const keep = M.fitIds(st.fg.graphData().nodes.map(n => ({ id: n.id, x: n.x, y: n.y, z: n.z })));
+    st.fg.zoomToFit(ms, 30, n => keep.has(n.id));
+  } catch { /* ignore */ }
+}
+
+// Frame-rate guard: the cap is per device. Sampled over 90 frames while the scene is on screen; slow → a lower cap, said in the panel.
+function guardFrame(now) {
+  const dt = now - st.lastT;
+  st.lastT = now;
+  if (!st.settings.perfGuard || dt <= 0 || dt > 500 || now < st.guardAt || document.hidden) return;
+  st.frames++; st.frameMs += dt;
+  if (st.frames < 90) return;
+  const cut = M.guardedBudget(st.frameMs / st.frames, st.shown.length);
+  st.frames = 0; st.frameMs = 0;
+  if (cut === null || st.cuts >= 4) return;
+  st.cuts++;
+  st.settings = M.normalizeSettings({ ...st.settings, maxNodes: cut });
+  M.saveSettings(window.localStorage, st.settings);
+  st.notice = t('tab.grafo.g3.perf_reduced', { n: num(cut) });
+  applyData(false);
+}
+
+// A weak pull of every node towards the origin: d3's repulsion alone throws isolated nodes far away and the graph becomes a
+// small knot in a big empty box. Plain d3 force (function + initialize), run by the library's own engine.
+function gravityForce(strength) {
+  let nodes = [];
+  const f = alpha => {
+    for (const nd of nodes) {
+      nd.vx = (nd.vx || 0) - (nd.x || 0) * strength * alpha;
+      nd.vy = (nd.vy || 0) - (nd.y || 0) * strength * alpha;
+      nd.vz = (nd.vz || 0) - (nd.z || 0) * strength * alpha;
+    }
+  };
+  f.initialize = ns => { nodes = ns; };
+  return f;
 }
 
 // «Height»: one pull per kind towards its layer. It is a plain d3 force (function + initialize), so the library's own
@@ -212,6 +270,7 @@ function loop() {
   // the tab was left (its markup replaced): stop the loops and free the WebGL context, an idle tab must not burn the battery
   if (!st.wrap.isConnected) { unmount(); return; }
   st.raf = requestAnimationFrame(loop);
+  guardFrame(performance.now());
   if (st.settings.labels === 'never' || st.settings.labels === 'hover' || st.tableView) { clearLabels(); return; }
   const cam = st.fg.cameraPosition();
   const key = `${cam.x | 0},${cam.y | 0},${cam.z | 0},${st.shown.length},${st.settings.labels}`;
@@ -223,22 +282,31 @@ function loop() {
   const zoom = Math.max(0, Math.min(1, 1 - len / (st.baseLen || 1)));
   const ids = M.labelIds(st.shown, st.degree, st.settings.labels, { zoom });
   const W = st.overlay.clientWidth, H = st.overlay.clientHeight;
-  const used = new Set();
-  for (const nd of st.fg.graphData().nodes) {
-    if (!ids.has(nd.id) || nd.x === undefined) continue;
+  const byId = new Map();
+  for (const nd of st.fg.graphData().nodes) byId.set(nd.id, nd);
+  const cands = [];
+  for (const id of ids) {                       // priority order: the most connected claim their place first
+    const nd = byId.get(id);
+    if (!nd || nd.x === undefined) continue;
     const p = st.fg.graph2ScreenCoords(nd.x, nd.y, nd.z);
-    if (!p || p.x < 0 || p.y < 0 || p.x > W || p.y > H) continue;
-    let el = st.labelEls.get(nd.id);
+    if (!p) continue;
+    cands.push({ id, x: p.x + 7, y: p.y, w: String(nd.label || '').length * 6.4 + 6, h: 15, nd });
+  }
+  const placed = new Set(M.placeLabels(cands, W, H));
+  const used = new Set();
+  for (const c of cands) {
+    if (!placed.has(c.id)) continue;
+    let el = st.labelEls.get(c.id);
     if (!el) {
       el = document.createElement('span');
       el.className = 'g3-label';
-      el.textContent = nd.label;
-      el.dataset.type = nd.type || 'Entity';
+      el.textContent = c.nd.label;
+      el.dataset.type = c.nd.type || 'Entity';
       st.overlay.appendChild(el);
-      st.labelEls.set(nd.id, el);
+      st.labelEls.set(c.id, el);
     }
-    el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
-    used.add(nd.id);
+    el.style.transform = `translate(${Math.round(c.x)}px, ${Math.round(c.y - 8)}px)`;
+    used.add(c.id);
   }
   for (const [id, el] of st.labelEls) if (!used.has(id)) { el.remove(); st.labelEls.delete(id); }
 }
@@ -269,9 +337,11 @@ function panelHtml() {
     <div class="g3-stage"></div>
     <div class="g3-labels" aria-hidden="true"></div>
     <div class="g3-table" hidden></div>
-    <details class="g3-panel" open>
+    <details class="g3-panel">
       <summary>{{title}} <span class="g3-shown" aria-live="polite"></span></summary>
       <p class="g3-warn" hidden>{{over_budget}}</p>
+      <p class="g3-note" hidden></p>
+      <div class="g3-row" data-uncap hidden><button type="button" class="graph-btn" data-g3="uncap">{{uncap}}</button></div>
       ${r1Html}
       ${r2Html}
       ${r3Html}
@@ -313,6 +383,10 @@ function syncPanel(counts, info) {
     w.querySelector('.g3-shown').textContent = t('tab.grafo.g3.shown', { shown: num(info.shown), total: num(info.total) });
     w.querySelector('.g3-warn').hidden = !info.overBudget;
   }
+  const note = w.querySelector('.g3-note');
+  note.textContent = st.notice || '';
+  note.hidden = !st.notice;
+  w.querySelector('[data-uncap]').hidden = !s.maxNodes;
 }
 
 function onInput(e) {
@@ -361,8 +435,13 @@ function onClick(e) {
     st.frozen = !st.frozen;
     st.frozen ? st.fg.pauseAnimation() : st.fg.resumeAnimation();
     e.target.closest('[data-g3]').setAttribute('aria-pressed', String(st.frozen));
+  } else if (a === 'uncap') {
+    st.settings = M.normalizeSettings({ ...st.settings, maxNodes: 0 });
+    M.saveSettings(window.localStorage, st.settings);
+    st.cuts = 0; st.notice = '';
+    applyData(false);
   } else if (a === 'reset') {
-    try { st.fg.zoomToFit(reducedMotion() ? 0 : 500, 40); } catch { /* ignore */ }
+    fitNow(reducedMotion() ? 0 : 500);
   } else if (a === 'table') {
     st.tableView = !st.tableView;
     st.wrap.querySelector('.g3-table').hidden = !st.tableView;
