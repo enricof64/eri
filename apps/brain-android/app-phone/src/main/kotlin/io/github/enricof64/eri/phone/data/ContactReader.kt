@@ -65,10 +65,11 @@ class ContactReader(context: Context) {
         }.getOrNull()
     }
 
+    /** False = not written (no WRITE_CONTACTS, the provider refused, no such contact): the caller says so, never silently. */
     fun setStarred(contactId: Long, on: Boolean): Boolean = can(Manifest.permission.WRITE_CONTACTS) && runCatching {
         resolver.update(ContentUris.withAppendedId(Contacts.CONTENT_URI, contactId),
             ContentValues().apply { put(Contacts.STARRED, if (on) 1 else 0) }, null, null) > 0
-    }.getOrDefault(false)
+    }.onFailure { android.util.Log.w("EriPhone", "setStarred refused", it) }.getOrDefault(false)
 
     /** «Condividi contatto»: the system's own vCard of the contact (every account's data). */
     fun shareIntent(v: ContactView): Intent? = v.lookupKey?.let { key ->

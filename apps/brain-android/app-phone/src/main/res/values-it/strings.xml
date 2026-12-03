@@ -109,4 +109,8 @@
     <string name="unstar">Togli dai preferiti</string>
     <string name="video_failed">Impossibile avviare la videochiamata</string>
     <!-- p2.10: «Scheda contatto» restyling (DESIGN.md §3/§4) -->
+    <string name="contact_read_only">Questo contatto esiste solo in account di sola lettura (WhatsApp, una rubrica in sola lettura): qui non si può modificare.</string>
+    <string name="favourite_failed">Non sono riuscito ad aggiornare i preferiti: consenti la modifica dei contatti e riprova.</string>
+    <string name="favourite_number_is">Numero preferito</string>
+    <string name="favourite_number_set">Usa questo numero per i preferiti</string>
 </resources>

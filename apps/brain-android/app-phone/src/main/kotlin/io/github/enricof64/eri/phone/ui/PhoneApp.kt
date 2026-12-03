@@ -142,6 +142,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var pendingSave by remember { mutableStateOf<ContactDraft?>(null) }
     var confirmDeleteContact by remember { mutableStateOf<PhoneContact?>(null) }
     var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    // a favourites/contact write waiting for WRITE_CONTACTS (asked the first time, like the editor's save)
+    var pendingWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmClearAll by remember { mutableStateOf(false) }
     // swipe-to-delete with undo: rows hidden now, deleted when the snackbar goes away
     var hidden by remember { mutableStateOf(emptySet<Long>()) }
@@ -176,6 +178,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val saveFailed = stringResource(Res.string.contact_save_failed)
     val writeDenied = stringResource(Res.string.contact_write_denied)
     val callDeleted = stringResource(Res.string.call_deleted)
+    val readOnlyContact = stringResource(R.string.contact_read_only)
+    val favouriteFailed = stringResource(R.string.favourite_failed)
     val undoLabel = stringResource(Res.string.undo)
     fun saveContact(d: ContactDraft) {
         val before = editing?.first?.takeIf { it.rawId != null }
@@ -185,6 +189,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val d = pendingSave; pendingSave = null
         val del = pendingDeleteId; pendingDeleteId = null
+        val w = pendingWrite; pendingWrite = null
+        if (ok) w?.invoke()
         if (ok && del != null && writer.delete(del)) vm.reload()
         if (ok && d != null) saveContact(d) else if (!ok) Toast.makeText(ctx, writeDenied, Toast.LENGTH_LONG).show()
     }
@@ -208,15 +214,21 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     // marks the missed calls seen: the badge goes, and as default dialer the call log + Telecom notification too
     val newestMissed = ui.recents.firstOrNull { it.kind == RecentKind.MISSED }?.atMillis ?: 0L
     LaunchedEffect(tab, isDefault, newestMissed) { if (tab == Tab.RECENTS) vm.markMissedSeen() }
-    fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n)) {
+    fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n), simOv: String? = simOverride) {
         // §189.30: the call screen grows out of the avatar the call was started from
         io.github.enricof64.eri.phone.domain.CallOrigin.arm(name ?: n, System.currentTimeMillis())
-        val out = vm.call(n, name, ch, numbers, simOverride)
+        val out = vm.call(n, name, ch, numbers, simOv)
         if (out is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, failed, Toast.LENGTH_SHORT).show()
     }
     fun pill(n: String? = null) {
         val i = EriPill.intent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE, n)
         if (i == null) Toast.makeText(ctx, noPill, Toast.LENGTH_SHORT).show() else runCatching { ctx.startActivity(i) }
+    }
+    fun withWrite(run: () -> Unit) {
+        if (writer.canWrite()) run() else { pendingWrite = run; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
+    }
+    fun setStarred(id: Long, on: Boolean, then: () -> Unit = {}) = withWrite {
+        if (app.contactReader.setStarred(id, on)) { vm.reload(); then() } else Toast.makeText(ctx, favouriteFailed, Toast.LENGTH_LONG).show()
     }
     fun editToAdd(contactId: Long, number: String) {
         val d = writer.load(contactId)
@@ -317,6 +329,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         value = detailTarget?.id?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(id) } }
     }
     LaunchedEffect(detailTarget?.id) { detailTarget?.numbers?.firstOrNull()?.let { vm.brainFor(it) } }
+    // opening a card (from the search results, say) must not leave the search field's keyboard up over it
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(ct) { if (ct != null) { focusManager.clearFocus(); keyboard?.hide() } }
     // The two-pane layout exists for the whole tab (even with nothing selected — the "Seleziona
     // una persona" empty state), not only once a contact is open: gating this on `ct != null`
     // would make the Fold fall back to the full-width list until the first tap, and the empty
@@ -325,7 +341,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val overlayContact = ct?.takeIf { !wideDetailTab }
 
     @Composable
-    fun scheda(ctP: PhoneContact, wideP: Boolean, onBackP: (() -> Unit)?) {
+    fun scheda(opened: PhoneContact, wideP: Boolean, onBackP: (() -> Unit)?) {
+        // the freshly loaded contact when there is one: its numbers are re-ordered after the person picks another favourite
+        val ctP = if (opened.id >= 0) ui.contacts.firstOrNull { it.id == opened.id } ?: opened else opened
         ContactSchedaScreen(
             contact = ctP, view = schedaView, channel = ChannelChoices.channelFor(choices, ctP.numbers),
             installed = installed, hasClone = hasClone, brain = vm.brainOf(ctP.numbers.first()), connected = ui.connected,
@@ -334,22 +352,25 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onEdit = if (ctP.id >= 0) ({
                 val d = writer.load(ctP.id)
                 if (d != null) { open = null; accounts = writer.accounts(); editing = d to ctP.id }
+                else Toast.makeText(ctx, readOnlyContact, Toast.LENGTH_LONG).show()
             }) else null,
             onChannel = { vm.setChannel(ctP, it) },
             sims = sims, sim = simChoices.let { vm.simFor(ctP.numbers) }, onSim = { vm.setSim(ctP.numbers, it) },
-            onCall = { n, ch -> if (!wideP) open = null; call(n, ctP.name, ch, ctP.numbers) },
+            // the SIM is the one chosen on this card («SIM per questo contatto»): the keypad's per-call override must not leak in
+            onCall = { n, ch -> if (!wideP) open = null; call(n, ctP.name, ch, ctP.numbers, simOv = null) },
             onVideo = { n -> if (!app.calls.video(n, vm.simFor(ctP.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
             onAddContact = if (ctP.id < 0) ({ open = null; addContact(ctP.numbers.first()) }) else null,
             onAddToExisting = if (ctP.id < 0) ({ open = null; pickingFor = ctP.numbers.first() }) else null,
             onAddNumber = if (ctP.id >= 0) ({ open = null; editToAdd(ctP.id, "") }) else null,
             onPill = { pill(ctP.numbers.first()) },
             onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
-            onCloneChat = { if (!wideP) open = null; call(ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers) },
+            onCloneChat = { n -> if (!wideP) open = null; call(n ?: ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers, simOv = null) },
+            onPreferred = if (ctP.id >= 0) ({ n -> app.provider.favouriteNumbers.set(ctP.id, n); schedaViewTick++; vm.reload() }) else null,
             onEriMessaggi = { number ->
                 EriMessaggiLink.intent(ctx, BuildConfig.MESSAGGI_PACKAGE, PhoneNumbers.toE164(number) ?: number)
                     ?.let { runCatching { ctx.startActivity(it) } }
             },
-            onStar = if (ctP.id >= 0) ({ on -> if (app.contactReader.setStarred(ctP.id, on)) { schedaViewTick++; vm.reload() } }) else null,
+            onStar = if (ctP.id >= 0) ({ on -> setStarred(ctP.id, on) { schedaViewTick++ } }) else null,
             onShare = schedaView?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
             blocked = if (vm.canBlock()) blockTick.let { vm.isBlocked(ctP.numbers.first()) } else null,
             onBlock = { b -> setBlocked(ctP.numbers.first(), b) },
@@ -482,7 +503,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                 } else FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                                     { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
                                     onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it },
-                                    onAdd = { switchTab(Tab.CONTACTS) })
+                                    onAdd = { switchTab(Tab.CONTACTS) }, onRemove = { ct -> setStarred(ct.id, false) })
                             }
                         }
                     }

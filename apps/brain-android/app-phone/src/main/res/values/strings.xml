@@ -110,4 +110,8 @@
     <string name="unstar">Remove from favourites</string>
     <string name="video_failed">The video call could not start</string>
     <!-- p2.10: restyled «Scheda contatto» (DESIGN.md §3/§4) -->
+    <string name="contact_read_only">This contact only exists in read-only accounts (WhatsApp, a read-only book): it cannot be edited here.</string>
+    <string name="favourite_failed">The favourites could not be updated: allow editing contacts and try again.</string>
+    <string name="favourite_number_is">Favourite number</string>
+    <string name="favourite_number_set">Use this number for favourites</string>
 </resources>

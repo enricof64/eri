@@ -118,7 +118,9 @@ fun ContactSchedaScreen(
     onAddNumber: (() -> Unit)? = null,
     onPill: () -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
-    onCloneChat: () -> Unit,
+    onCloneChat: (String?) -> Unit,
+    /** Starred contacts with several numbers: which one favourites call, and how to change it. */
+    onPreferred: ((String) -> Unit)? = null,
     onEriMessaggi: ((String) -> Unit)?,
     onStar: ((Boolean) -> Unit)?,
     onShare: (() -> Unit)?,
@@ -213,7 +215,9 @@ fun ContactSchedaScreen(
 
         // 6. «Info»: one merged list (ContactSections.kt), or the bare numbers while [view]
         // is still loading / this is a recents-only non-contact.
-        if (view != null) ContactInfoCard(view, onVideo, onLinked, onCloneChat, onEriMessaggi)
+        // [main] = the contact's preferred number (NumberOrder: the chosen one, else a mobile, else the first)
+        if (view != null) ContactInfoCard(view, onCall = { n -> onCall(n, CallChannel.CELLULAR) }, onVideo, onLinked, onCloneChat, onEriMessaggi,
+            preferred = main.takeIf { it.isNotBlank() }, onPreferred = onPreferred)
         else FallbackNumbersCard(contact.numbers, onCall = { n -> onCall(n, null) })
 
         if (wide) {
@@ -443,7 +447,7 @@ private fun FallbackNumbersCard(numbers: List<String>, onCall: (String) -> Unit)
     BrainCard {
         numbers.forEachIndexed { i, n ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(n, style = BrainType.mono.copy(fontSize = 14.5.sp), color = c.t1, modifier = Modifier.weight(1f))
+                Text(n, style = BrainType.mono.copy(fontSize = 14.5.sp), color = c.t1, modifier = Modifier.weight(1f).clickable { onCall(n) })
                 BrainButton(stringResource(Res.string.call), { onCall(n) }, filled = false, height = 34.dp)
             }
             if (i < numbers.lastIndex) HorizontalDivider(thickness = 1.dp, color = c.line)

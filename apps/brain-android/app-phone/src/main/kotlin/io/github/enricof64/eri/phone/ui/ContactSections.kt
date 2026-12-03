@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Apps
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,6 +44,8 @@ import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.ContactView
 import io.github.enricof64.eri.phone.domain.LabelledValue
 import io.github.enricof64.eri.phone.domain.LinkedApp
+import io.github.enricof64.eri.phone.domain.PhoneKinds
+import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -61,11 +66,16 @@ import io.github.enricof64.eri.phone.resources.*
 @Composable
 fun ContactInfoCard(
     v: ContactView,
+    /** A plain cellular call of [number] on the SIM chosen in «Come chiamare» (never the contact's WhatsApp preference). */
+    onCall: (String) -> Unit,
     onVideo: (String) -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
-    onCloneChat: () -> Unit,
+    onCloneChat: (String?) -> Unit,
     /** Obj 4: the "ERI Message" row — [number] is the contact's first phone number. */
     onEriMessaggi: ((String) -> Unit)?,
+    /** The number favourites call, and the way to change it (shown on starred contacts with 2+ numbers). */
+    preferred: String? = null,
+    onPreferred: ((String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -81,13 +91,19 @@ fun ContactInfoCard(
     val secNotes = stringResource(Res.string.sec_notes)
     val cloneHint = stringResource(Res.string.whatsapp_clone_hint)
     val cloneRow = stringResource(Res.string.whatsapp_clone_row)
+    val favIs = stringResource(R.string.favourite_number_is)
+    val favSet = stringResource(R.string.favourite_number_set)
 
     val rows = buildList {
         v.phones.forEach { p ->
-            add(InfoRow(InfoType.PHONE, p.value, label(p), true, listOf(
-                Act(Icons.AutoMirrored.Rounded.Chat, sms) { open(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", p.value, null))) },
-                Act(Icons.Rounded.Videocam, video) { onVideo(p.value) },
-            )))
+            val isPreferred = preferred != null && (p.value == preferred || PhoneNumbers.same(p.value, preferred))
+            add(InfoRow(InfoType.PHONE, p.value, label(p), true, buildList {
+                if (PhoneKinds.canCall(p.typeCode)) add(Act(Icons.Rounded.Call, call) { onCall(p.value) })
+                if (PhoneKinds.canSms(p.typeCode)) add(Act(Icons.AutoMirrored.Rounded.Chat, sms) { open(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", p.value, null))) })
+                if (PhoneKinds.canVideo(p.typeCode)) add(Act(Icons.Rounded.Videocam, video) { onVideo(p.value) })
+                if (v.starred && onPreferred != null && v.phones.size > 1)
+                    add(Act(if (isPreferred) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (isPreferred) favIs else favSet) { onPreferred(p.value) })
+            }))
         }
         v.linked.forEach { a ->
             val title = when (a.packageName) {
@@ -95,13 +111,15 @@ fun ContactInfoCard(
                 LinkedApp.CLONE -> cloneRow
                 else -> "WhatsApp"
             }
-            val acts = if (a.packageName == LinkedApp.CLONE) listOf(Act(Icons.AutoMirrored.Rounded.Chat, message, onCloneChat))
+            val acts = if (a.packageName == LinkedApp.CLONE) listOf(Act(Icons.AutoMirrored.Rounded.Chat, message) { onCloneChat(a.number) })
             else listOfNotNull(
                 a.messageRow?.let { r -> Act(Icons.AutoMirrored.Rounded.Chat, message) { onLinked(a, r) } },
                 a.voiceRow?.let { r -> Act(Icons.Rounded.Call, call) { onLinked(a, r) } },
                 a.videoRow?.let { r -> Act(Icons.Rounded.Videocam, video) { onLinked(a, r) } },
             )
-            add(InfoRow(InfoType.APPS, title, if (a.packageName == LinkedApp.CLONE) cloneHint else null, false, acts))
+            // the row says WHICH number it opens: a person with two mobiles has one WhatsApp row per number
+            val sub = listOfNotNull(a.number, cloneHint.takeIf { a.packageName == LinkedApp.CLONE }).joinToString(" · ").ifEmpty { null }
+            add(InfoRow(InfoType.APPS, title, sub, false, acts))
         }
         if (onEriMessaggi != null && v.phones.isNotEmpty()) {
             val number = v.phones.first().value
@@ -157,7 +175,8 @@ private fun InfoValueRow(value: String, label: String?, mono: Boolean, icon: Ima
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             if (icon != null) Icon(icon, null, tint = c.t2, modifier = Modifier.size(18.dp))
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+        // the text itself does the row's first action (call for a number, chat for WhatsApp, mail, map…): nothing dead
+        Column(Modifier.weight(1f).padding(start = 8.dp).then(acts.firstOrNull()?.let { Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = it.run) } ?: Modifier)) {
             Text(value, style = (if (mono) BrainType.mono else BrainType.body).copy(fontSize = 14.5.sp), color = c.t1,
                 maxLines = 6, overflow = TextOverflow.Ellipsis)
             label?.let { Text(it, style = BrainType.meta.copy(fontSize = 12.sp), color = c.t3) }

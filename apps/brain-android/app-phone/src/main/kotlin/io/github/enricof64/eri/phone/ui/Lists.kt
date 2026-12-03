@@ -494,6 +494,8 @@ fun FavouritesScreen(
     onCall: (PhoneContact) -> Unit,
     onOpen: (PhoneContact) -> Unit,
     onAdd: () -> Unit,
+    /** Long-press menu «Togli dai preferiti»; null = long-press just opens the Scheda, as before. */
+    onRemove: ((PhoneContact) -> Unit)? = null,
 ) {
     if (!granted) return PermissionEmpty(stringResource(Res.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
@@ -506,7 +508,7 @@ fun FavouritesScreen(
             Text(stringResource(Res.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp))
         }
-        items(favs, key = { it.id }) { ct -> FavouriteCard(ct, channelOf(ct), onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }) }
+        items(favs, key = { it.id }) { ct -> FavouriteCard(ct, channelOf(ct), onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }, onRemove = onRemove?.let { r -> { r(ct) } }) }
         item(key = "add") { FavouriteAddTile(onAdd) }
     }
 }
@@ -514,12 +516,14 @@ fun FavouritesScreen(
 /** One Preferiti card (DESIGN.md §3): avatar 64dp, first name, channel in mono 11sp + icon. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () -> Unit, onLongClick: () -> Unit, onRemove: (() -> Unit)? = null) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
+    var menu by remember { mutableStateOf(false) }
+    Box {
     Column(
         Modifier.padding(6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 14.dp, horizontal = 8.dp),
+            .combinedClickable(onClick = onClick, onLongClick = { if (onRemove != null) menu = true else onLongClick() }).padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ContactAvatar(ct.name, 64.dp, photoUri = ct.photoUri, originKey = ct.name, flat = true)
@@ -532,6 +536,13 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
                 tint = c.t3, modifier = Modifier.size(12.dp))
             Text(stringResource(channelShort(channel)), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
         }
+        // WHICH number the card calls (the favourite number of the contact, mobile unless the person chose another)
+        ct.numbers.firstOrNull()?.let { Text(it, style = BrainType.mono.copy(fontSize = 10.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+    if (onRemove != null) androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.open)) }, onClick = { menu = false; onLongClick() })
+        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(R.string.unstar)) }, onClick = { menu = false; onRemove() })
+    }
     }
 }
 

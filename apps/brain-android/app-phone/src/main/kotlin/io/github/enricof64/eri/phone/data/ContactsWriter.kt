@@ -74,9 +74,10 @@ class ContactsWriter(context: Context) {
         // prefer a raw contact that WhatsApp & co. did not write (theirs are read-only)
         // and one that is not read-only (a read-only DAVx⁵ book, say): the first WRITABLE raw contact of a multi-account contact
         val writable = accounts().toSet()
+        // never a read-only raw contact (WhatsApp's, a read-only book): applyBatch "succeeds" on it with 0 rows touched,
+        // which is exactly an edit that silently does nothing. No editable raw contact = no editor (the caller says so).
         val pick = raws.firstOrNull { !it.readOnly && ContactAccount(it.type, it.name) in writable && it.type?.startsWith("com.whatsapp") != true }
-            ?: raws.firstOrNull { !it.readOnly && it.type?.startsWith("com.whatsapp") != true }
-            ?: raws.firstOrNull { it.type?.startsWith("com.whatsapp") != true } ?: raws.firstOrNull() ?: return null
+            ?: raws.firstOrNull { !it.readOnly && it.type?.startsWith("com.whatsapp") != true } ?: return null
         val rows = ArrayList<DataRow>()
         var hasPhoto = false
         var preview: ByteArray? = null
@@ -93,7 +94,7 @@ class ContactsWriter(context: Context) {
         if (rows.none { it.mime == Mime.NAME }) rows.add(0, DataRow(Mime.NAME))
         ContactDraft(rows, rawId = pick.id, contactId = contactId, account = ContactAccount(pick.type, pick.name),
             hasPhoto = hasPhoto, photoPreview = preview, ringtone = ringtone)
-    }.getOrNull()
+    }.onFailure { android.util.Log.w("EriPhone", "contact load failed", it) }.getOrNull()
 
     /** Saves [after] (a new contact when [before] is null). True on success. */
     fun save(before: ContactDraft?, after: ContactDraft): Boolean = runCatching {
@@ -109,7 +110,11 @@ class ContactsWriter(context: Context) {
             val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
             return if (raw == null) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, raw)
         }
+        // updates/deletes of existing rows MUST touch one row: the provider reports 0 (no exception) for a row that is
+        // gone or read-only, which used to read as a successful save
+        val mustHit = HashSet<Int>()
         for (ch in ContactDiff.plan(before ?: ContactDraft(rows = emptyList()), after)) {
+            if (ch !is Change.Insert) mustHit += ops.size
             ops += when (ch) {
                 is Change.Delete -> ContentProviderOperation.newDelete(ContentUris.withAppendedId(Data.CONTENT_URI, ch.rowId)).build()
                 is Change.Update -> ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI, ch.rowId))
@@ -124,6 +129,7 @@ class ContactsWriter(context: Context) {
             after.photo?.let { ops += insert().withValue(Data.MIMETYPE, Photo.CONTENT_ITEM_TYPE).withValue(Photo.PHOTO, it).build() }
         }
         val res = if (ops.isNotEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, ops) else emptyArray()
+        mustHit.forEach { i -> if (res.getOrNull(i)?.count == 0) error("row not written (op $i): gone or read-only") }
         val rawId = raw ?: res.firstOrNull()?.uri?.let { ContentUris.parseId(it) }
         // the contact's ringtone (null = the phone's default)
         if (after.ringtone != before?.ringtone) rawId?.let { id ->
@@ -132,7 +138,7 @@ class ContactsWriter(context: Context) {
         }
         if (raw == null) remember(after.account)
         true
-    }.getOrDefault(false)
+    }.onFailure { android.util.Log.w("EriPhone", "contact save failed", it) }.getOrDefault(false)
 
     /** Deletes the whole contact (all its raw contacts; synced accounts delete it upstream too). */
     fun delete(contactId: Long): Boolean = runCatching {

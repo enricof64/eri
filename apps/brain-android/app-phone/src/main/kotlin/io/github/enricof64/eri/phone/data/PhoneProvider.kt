@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import io.github.enricof64.eri.phone.domain.NumberEntry
+import io.github.enricof64.eri.phone.domain.NumberOrder
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecentCall
 import io.github.enricof64.eri.phone.domain.RecentKind
@@ -29,27 +31,29 @@ class PhoneProvider(context: Context) {
     fun contacts(): List<PhoneContact> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
         { android.util.Log.w("EriPhone", "contacts refused", it) }) { contactsUnsafe() }
 
+    /** The number the person chose per contact; the first of [PhoneContact.numbers] is always the one to call. */
+    val favouriteNumbers = FavouriteNumberStore(app)
+
     private fun contactsUnsafe(): List<PhoneContact> {
         if (!has(Manifest.permission.READ_CONTACTS)) return emptyList()
-        val byId = LinkedHashMap<Long, PhoneContact>()
+        class Acc(val name: String, val starred: Boolean, val photo: String?, val entries: ArrayList<NumberEntry> = ArrayList())
+        val byId = LinkedHashMap<Long, Acc>()
         resolver.query(
             Phone.CONTENT_URI,
-            arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME_PRIMARY, Phone.NUMBER, Phone.STARRED, Phone.PHOTO_THUMBNAIL_URI),
+            arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME_PRIMARY, Phone.NUMBER, Phone.STARRED, Phone.PHOTO_THUMBNAIL_URI, Phone.TYPE, Phone.IS_SUPER_PRIMARY),
             null, null, "${Phone.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED ASC",
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val number = c.getString(2)?.trim().orEmpty()
                 if (number.isEmpty()) continue
-                val prev = byId[id]
-                if (prev == null) {
-                    byId[id] = PhoneContact(id, c.getString(1).orEmpty(), listOf(number), c.getInt(3) == 1, c.getString(4))
-                } else if (prev.numbers.none { PhoneNumbers.same(it, number) || it == number }) {
-                    byId[id] = prev.copy(numbers = prev.numbers + number)
-                }
+                val acc = byId.getOrPut(id) { Acc(c.getString(1).orEmpty(), c.getInt(3) == 1, c.getString(4)) }
+                acc.entries += NumberEntry(number, c.getInt(5), c.getInt(6) != 0)
             }
         }
-        return byId.values.toList()
+        return byId.map { (id, a) ->
+            PhoneContact(id, a.name, NumberOrder.order(a.entries, favouriteNumbers.get(id)), a.starred, a.photo)
+        }
     }
 
     fun recents(limit: Int = 300): List<RecentCall> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
