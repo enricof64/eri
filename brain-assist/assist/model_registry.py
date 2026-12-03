@@ -634,6 +634,12 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
         # (`person` is the speaker; a member of the space is somebody else and never gets it)
         if m.all_projects and scope and scope != person and (person or "").lower() == m.owner and byok_allowed(person):
             return True
+        # SPEC §53.11 (fence-removal plan): in a project nobody else reads, the person's own key serves the
+        # owner's own turns without the administrator's switch (same egress as §73.9, same spend rules)
+        if scope and scope != person and (person or "").lower() == m.owner and byok_allowed(person):
+            from . import spaces
+            if spaces.scope_is_solo(scope):
+                return True
         # SPEC §200: a key its administrator shared. Personal scope only (a work space never runs on a
         # personal key), and only while BYOK is not switched off; the grant itself replaces `byok_allowed`
         # (`MODEL_BYOK=owners` must not silently kill sharing).

@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
-from .. import brain, caller, crm_privacy, dates, sources
+from .. import brain, caller, crm_privacy, dates, sources, spaces
 from ..config import settings
 from ..errors import ApiError
 from ..tasks import service as task_service
@@ -188,6 +188,17 @@ def tool_budget_s() -> float:
     return max(s.ask_budget_s, min(s.ask_tool_budget_s, s.tool_timeout_s - 1.0))
 
 
+async def _solo_section(p: Any, query: str) -> str:
+    """SPEC §53.12: the person's memories of their solo projects, labelled with the project, after the main hits."""
+    try:
+        hits = await asyncio.wait_for(spaces.solo_project_hits(p, query), timeout=3)
+    except (asyncio.TimeoutError, ApiError):
+        return ""
+    lines = [f"- [project «{h['source_project']['name'][:60]}»] {str(h.get('memory') or h.get('text') or '')[:300]}"
+             for h in hits[:8] if (h.get("memory") or h.get("text"))]
+    return ("\n\nFrom the person's own projects (private to them; say which project):\n" + "\n".join(lines)) if lines else ""
+
+
 async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
     query = (args.get("query") or ctx.user_text or "").strip()
     if not query:
@@ -201,15 +212,17 @@ async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
     fast = asyncio.create_task(fast_lane(ctx, query))
     try:
         full = await asyncio.wait_for(asyncio.shield(task), timeout=tool_budget_s())
-        res = full.get("results") or []
+        res = spaces.drop_before_cutoff(p, full.get("results") or [])      # SPEC §53.12: invited after-only
         fast.cancel()
         report(source="mem0+rag", results=len(res))
         # SPEC §121: a count/total/«all» question — the hits are a sample (ours, outside the data)
         notice = ((full.get("notice") or {}).get("text") or "").strip()
         head = f"Note ({notice})\n" if notice else ""
-        return head + (_as_data(clip(_fmt_ask(res, ts=ctx.sources))) if res else "No results in the Brain.")
+        solo = await _solo_section(p, query)
+        return head + (_as_data(clip(_fmt_ask(res, ts=ctx.sources) + solo)) if res
+                       else (_as_data(clip(solo.strip())) if solo else "No results in the Brain."))
     except (asyncio.TimeoutError, ApiError) as e:
-        mems = await fast
+        mems = spaces.drop_before_cutoff(p, await fast, key="created_at")
         report(source="mem0(fast)", results=len(mems),
                err=None if isinstance(e, asyncio.TimeoutError) else f"ask:{e.code}")
         note = ("(fast search: documents not included due to time)"

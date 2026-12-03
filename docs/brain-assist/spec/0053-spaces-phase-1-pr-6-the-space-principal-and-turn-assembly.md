@@ -179,3 +179,31 @@ project-scoped, `is_shared` false) gets `WORK_SOLO` instead of `WORK` (§53.3): 
 mail, home state and position with the read-only tools, that what it reads stays in the chat (nothing can be saved to the project afterwards,
 §53.8), and that sends and changes belong to the Personal space. The person's persona is added last, as in a personal turn. Shared projects,
 unknown sharing, project-scoped members and the flag off keep §53.3 byte for byte. Tests: `brain-assist/tests/test_prompt_solo_project.py`.
+
+### 53.11 Cloud keys and forge connections follow the sharing (2026-12-03, branch `fence-keys-forges`)
+
+Step 7 of the fence-removal plan.
+
+- **Cloud keys** (§73.2, §73.9): with `SPACE_PERSONAL_TOOLS=read`, `model_registry.may_use` also lets the key OWNER's own turn use their personal
+  key in a work scope that `spaces.scope_is_solo` says is unshared, without the administrator's «all projects» switch. `scope_is_solo` is learnt
+  from each principal built for the scope (unshared, not project-scoped, not a stored principal) and never persisted: unknown, shared or flag off
+  = false. A member of the space never gets the key; a key owned by the space (a project key) is unchanged; spend, budget, the paid-model
+  confirmation and `byok_allowed` apply as before. Staleness is bounded by the context cache (60 s) and by the next request rebuilding the principal.
+- **Forge connections** (§54.7): no code change, on purpose. A person already links a saved connection to a project (`linked_from`, the token is read from
+  their own row at use time), and that is what a solo project uses; reading a personal token directly in a work turn would add a path with no benefit.
+  A shared project still uses only the project's linked connection, never a member's.
+- Tests: `brain-assist/tests/test_keys_all_projects.py`.
+
+### 53.12 The personal memory view of solo projects, and the invitation cutoff on project memories (2026-12-03, branch `fence-memory-view`)
+
+Step 9 of the fence-removal plan (owner decision 03/12: the memories of a project nobody else reads count as the person's own, labelled with the project).
+
+- **View.** With `SPACE_PERSONAL_TOOLS=read`, `ask_brain` in a PERSONAL turn adds a section «From the person's own projects», filled by
+  `spaces.solo_project_hits`: for each work space the person is in whose context says `shared: false` (and is not project-scoped), a memory search of that space's
+  scope, each hit labelled `source_project` (space id, project name). Nothing is copied or merged: the rows stay in the project's `w-` scope, the gate is evaluated
+  on every call, so a project that gets a second reader drops out at once; unknown sharing (an older mem0-api) is not in the view. Never in a work-space turn or
+  a shared account's turn. Memories only for now (documents and journal of the project are not part of the view).
+- **Cutoff.** A whole-space member invited without the full history (§53.7, key `*`) no longer gets what the project holds from before the invitation in `ask_brain`
+  (full and fast lanes): `spaces.drop_before_cutoff` keeps rows dated AFTER the cutoff day, and drops rows with no date (fail-closed). A project-scoped member never
+  reads the space-wide memory at all (§54.4). Documents and tickets are still not cut by date: the invite dialog says «chats» only.
+- Tests: `brain-assist/tests/test_spaces_memory_view.py`.

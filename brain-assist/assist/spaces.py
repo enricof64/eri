@@ -169,9 +169,22 @@ _cache: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
 _scope_space: Dict[str, str] = {}
 
 
+#: work scope -> «the last principal built for it was in an UNSHARED space» (fence-removal plan, step 7: lets a
+#: person's own cloud key be used there without the administrator's «all projects» switch). Learnt per request,
+#: never persisted; unknown = not solo.
+_scope_solo: Dict[str, bool] = {}
+
+
+def scope_is_solo(scope: Any) -> bool:
+    """May the person's own cloud key serve this work scope? `SPACE_PERSONAL_TOOLS=read`, and the space was last seen
+    as unshared, attended, not project-scoped. Fail-closed: anything unknown is False."""
+    return personal_tools_mode() == "read" and _scope_solo.get(str(scope or "").strip().lower(), False)
+
+
 def reset_cache() -> None:
     _cache.clear()
     _scope_space.clear()
+    _scope_solo.clear()
 
 
 #: A work scope id is `w-` + 8 base32 characters (`brain_core.scopes.spaces`);
@@ -193,6 +206,8 @@ def _learn(ctx: "SpaceContext") -> None:
     for scope in (ctx.scope_id, ctx.agent_scope):
         if scope and is_work_scope(scope):
             _scope_space[scope.strip().lower()] = ctx.id
+    if ctx.scope_id and is_work_scope(ctx.scope_id):
+        _scope_solo[ctx.scope_id.strip().lower()] = ctx.shared is False and not ctx.selected and not ctx.stored
 
 
 def header_for(user_ids: Any) -> Dict[str, str]:
@@ -358,6 +373,55 @@ def person_view(p: Any) -> Any:
     who = person(p)
     return replace(p, user_id=who, scopes=(who,), declared_scope=who, writable=None, speaker="", space=None,
                    unrestricted=False, display_name=who)
+
+
+def _cutoff_day(p: Any) -> Optional[str]:
+    """«YYYY-MM-DD» (UTC) of the space-wide invitation cutoff of a member invited without the full history, else None."""
+    sp = getattr(p, "space", None)
+    ts = (getattr(sp, "history_from", None) or {}).get("*") if sp is not None else None
+    if ts is None:
+        return None
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(float(ts), timezone.utc).date().isoformat()
+
+
+def drop_before_cutoff(p: Any, rows: list, key: str = "date") -> list:
+    """SPEC §53.12: what the project holds from BEFORE the member was invited (without the full history) is not
+    theirs to read. Day granularity, and the cutoff day itself is dropped (an item of that morning may predate the
+    invitation); a row with no date is dropped too (fail-closed). No cutoff: the rows as they are."""
+    day = _cutoff_day(p)
+    if day is None:
+        return rows
+    return [r for r in rows if str(r.get(key) or "")[:10] > day]
+
+
+#: personal memory view (SPEC §53.12): hits taken from the person's solo projects, per project
+SOLO_HITS_PER_PROJECT = 4
+
+
+async def solo_project_hits(p: Any, query: str) -> list:
+    """The person's memories that live in projects nobody else reads, each labelled with its project (provenance).
+    Only for a PERSONAL principal and `SPACE_PERSONAL_TOOLS=read`; a project that becomes shared drops out at once
+    (it is asked per call, never copied). Nothing is moved or merged: the rows stay in the project's own scope."""
+    if personal_tools_mode() != "read" or getattr(p, "space", None) is not None or getattr(p, "unrestricted", False) \
+            or getattr(p, "speaker", "") or not enabled():
+        return []
+    from . import brain
+    try:
+        reach = await reach_principals(p)
+    except ApiError:
+        return []
+    out: list = []
+    for space, wp in reach[1:]:
+        if space is None or wp.space is None or wp.space.selected or is_shared(wp):
+            continue
+        try:
+            hits = await brain.search_memories(query, wp.user_id, SOLO_HITS_PER_PROJECT)
+        except ApiError:
+            continue
+        for h in hits:
+            out.append({**h, "source_project": {"space_id": space["id"], "name": space.get("name") or ""}})
+    return out
 
 
 async def fresh_unshared(p: Any) -> bool:

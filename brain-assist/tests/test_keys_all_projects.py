@@ -99,3 +99,43 @@ def test_budget_and_confirmation_stay_on_the_owner(client, team, work):  # noqa:
     assert row["paid"] is True and row["cost_note"]                   # the paid confirmation still has what it needs
     # the budget check is the key's, whoever's project the turn runs in
     paid_models.ensure_budget(mid, "erin")
+
+
+# ── SPEC §53.11: a project nobody else reads needs no switch ─────────────────
+
+def test_solo_project_serves_the_owners_own_key_without_the_switch(client, team, work, monkeypatch):  # noqa: F811
+    from assist import spaces
+    pid, mid = _key(client)
+    m = model_registry.load().models[mid]
+    sc = "w-7k2m9q4z"
+    assert model_registry.may_use(m, "erin", sc) is False                  # off, nothing learnt
+    spaces._scope_solo[sc] = True
+    assert model_registry.may_use(m, "erin", sc) is False                  # learnt, but the flag is off
+    monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
+    assert model_registry.may_use(m, "erin", sc) is True                   # the owner's own turn
+    assert model_registry.may_use(m, "bob", sc) is False                   # a member is never given the key
+    spaces._scope_solo[sc] = False                                          # somebody was invited
+    assert model_registry.may_use(m, "erin", sc) is False
+    spaces.reset_cache()
+    assert spaces.scope_is_solo(sc) is False                                # unknown = not solo
+
+
+def test_scope_solo_is_learnt_from_the_principal_and_fails_closed(monkeypatch):
+    from assist import spaces
+    from assist.auth import Principal
+    monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
+    sc = "w-7k2m9q4z"
+
+    def build(**extra):
+        spaces.reset_cache()
+        base = Principal(user_id="erin", scopes=("erin",), token_name="t", declared_scope="erin")
+        spaces.space_principal(base, {
+            "personal": False, "role": "owner", "project_scope": extra.pop("scope", "all"), "projects": [],
+            "project_ids": ["pr_1"], "space": {"id": "ws_01JABCDEFGHJKMNPQRSTVWXYZ0", "kind": "work", "scope_id": sc,
+                                               "agent_scope": sc + "-agents", "name": "Orto", "instructions": "",
+                                               "status": "active"}, "readable": [sc], "writable": [sc], **extra})
+        return spaces.scope_is_solo(sc)
+    assert build(shared=False) is True
+    assert build(shared=True) is False
+    assert build() is False                                    # an older mem0-api: unknown = shared
+    assert build(shared=False, scope="selected") is False      # a project-scoped member
