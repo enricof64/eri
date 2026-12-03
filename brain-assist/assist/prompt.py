@@ -367,6 +367,24 @@ WORK = ("\n\nYou are in the work space «{space}» (user_id {scope}); {who} is w
         "asking in the Personal space. The space's instructions, if any, come in the user message.")
 
 
+# SPEC §53.10: the same line for a project nobody else reads, when SPACE_PERSONAL_TOOLS=read. It must say what the
+# gate does, otherwise the model tells the person it cannot read their calendar while the tool is offered.
+WORK_SOLO = ("\n\nYou are in the project «{space}» (user_id {scope}); {who} is writing, and nobody else can read this "
+             "project. Use and save this project's data: memories, documents and conversations of the project. You MAY "
+             "read {who}'s own calendar, contacts, mail, home state and position with the read-only tools you are given, "
+             "when asked. What you read there stays in this chat: after you use one of them you can no longer save "
+             "anything to the project (memories, notes, files, tickets), and the chat becomes private; say so if {who} "
+             "asks you to save it. You cannot send, change or control anything of {who}'s: for that, suggest asking "
+             "in the Personal space. The project's instructions, if any, come in the user message.")
+
+
+def solo_project(p: Principal) -> bool:
+    """Is this work-space turn in a project nobody else reads, with the personal read-only tools on?"""
+    from . import spaces
+    sp = getattr(p, "space", None)
+    return sp is not None and not sp.selected and spaces.personal_tools_mode() == "read" and not spaces.is_shared(p)
+
+
 async def _work_prompt(p: Principal, clarify: bool = False, style: str = "voice",
                        offered: Optional[Sequence[str]] = None, device: Sequence[str] = (),
                        mcp: Optional[Sequence[Any]] = None, client: str = "",
@@ -377,11 +395,17 @@ async def _work_prompt(p: Principal, clarify: bool = False, style: str = "voice"
     who = ((reg.get("users", {}).get(p.speaker) or {}).get("display_name")
            or (p.speaker or "").capitalize())
     out = _identity(who, style, clarify, device)
-    out += WORK.format(space=p.space.name or p.space.id, scope=p.user_id, who=who)
+    solo = solo_project(p)
+    out += (WORK_SOLO if solo else WORK).format(space=p.space.name or p.space.id, scope=p.user_id, who=who)
     abilities = await abilities_text(p, offered, mcp, client)
     if abilities:
         out += "\n" + abilities
     block = skills.prompt_block(p.speaker, space=skills.SCOPE_WORK) if p.speaker else ""
+    if solo:
+        # the person's persona: they are the only reader (SPEC §53.10); same place as in a personal turn, LAST
+        from . import spaces
+        persona = await persona_text(spaces.person_view(p))
+        return _tail(out, clarify, block, cite, irony, persona, "What you already know about the person writing:")
     return _tail(out, clarify, block, cite, irony, "", "")
 
 

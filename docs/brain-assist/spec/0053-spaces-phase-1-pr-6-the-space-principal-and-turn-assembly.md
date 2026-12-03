@@ -171,3 +171,11 @@ Closed on purpose: sends, home control, camera, calendar and task writes, phone 
 decides per space, not per project). Adding a member closes the gate on the next context read (cached 60 s; the backstop asks again at
 execution with an uncached `fresh_unshared` check). Tests:
 `brain-assist/tests/test_spaces_personal_gate.py`.
+
+### 53.10 The work prompt follows the gate (2026-12-03, branch `fence-prompt`)
+
+Step 8 of the fence-removal plan. With `SPACE_PERSONAL_TOOLS=read`, a turn in a project nobody else reads (`prompt.solo_project`: not
+project-scoped, `is_shared` false) gets `WORK_SOLO` instead of `WORK` (§53.3): it says the model MAY read the person's calendar, contacts,
+mail, home state and position with the read-only tools, that what it reads stays in the chat (nothing can be saved to the project afterwards,
+§53.8), and that sends and changes belong to the Personal space. The person's persona is added last, as in a personal turn. Shared projects,
+unknown sharing, project-scoped members and the flag off keep §53.3 byte for byte. Tests: `brain-assist/tests/test_prompt_solo_project.py`.
