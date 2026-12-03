@@ -150,8 +150,20 @@ def scenario_docs(c: TestClient, w: Mapping[str, Any]) -> None:
     assert r.status_code == 404 and code(r) == "project.not_found"
     r = c.get(base, headers=H("bob", bound=w["ws2"]))
     assert r.status_code == 403 and code(r) == "space.token_bound"
+    # the personal space has project documents too (fence-removal plan): its owner only
+    pp = c.post("/v1/spaces/personal:bob/projects", headers=H("bob"), json={"name": "Orto Docs"}).json()
+    r = c.post(f"/v1/spaces/personal:bob/projects/{pp['id']}/docs", headers=H("bob"),
+               json={"kind": "doc", "title": "Beds"})
+    assert r.status_code == 201, r.text
+    pd = r.json()
+    r = c.get(f"/v1/spaces/personal:bob/projects/{pp['id']}/docs", headers=H("bob"))
+    assert r.status_code == 200 and pd["id"] in repr(r.json())
+    assert c.get(f"/v1/spaces/{sid}/projects/{pp['id']}/docs", headers=H("bob")).status_code == 404
+    for who in ("carol", "alice"):
+        r = c.get(f"/v1/spaces/personal:bob/projects/{pp['id']}/docs", headers=H(who))
+        assert r.status_code == 404 and code(r) == "space.not_found", who
     r = c.get("/v1/spaces/personal:bob/projects/x/docs", headers=H("bob"))
-    assert r.status_code == 422 and code(r) == "docs.work_only"
+    assert r.status_code == 404 and code(r) == "project.not_found"
 
     # a project with documents is not deleted
     p = c.post(f"/v1/spaces/{sid}/projects", headers=H("bob"), json={"name": "Delta Docs"}).json()

@@ -77,3 +77,9 @@ reaching an app lost its code (`http.403` instead of e.g. `space.forbidden`).
   does not blank the page; chats from the folder; upload / download / delete, type sniffed, refused upload leaves
   no file, download only with mem0-api's yes, path traversal, size limit.
 
+### 61.6 Project documents in the personal space (2026-12-03, branch `fence-docs-personal`)
+
+Part of removing the work/personal fence, same shape as SPEC §58.7: the project documents routes no longer answer `422 docs.work_only`
+for a personal space. Its owner uses them; everybody else (the server administrator included) gets `404 space.not_found`, and a
+document is found only through the space of its project. No migration. `sync.work_only` (tracker sync) is left as it is for now.
+

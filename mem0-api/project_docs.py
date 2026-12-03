@@ -265,8 +265,8 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         if not enabled():
             raise _err(404, "spaces.disabled", "spaces are not enabled on this server")
         s, ms = load_space(space_id, act)          # bound tokens, membership (404)
-        if s["kind"] != sp.SPACE_WORK:
-            raise _err(422, "docs.work_only", "project documents exist in work spaces only")
+        # fence-removal plan: project documents exist in the personal space too (its owner only;
+        # `load_space` 404s everybody else)
         p = get_space_store().get_project(s["id"], str(pid or ""))
         if not p or not sp.can(ms, sp.C_PROJECTS_READ, p["id"]):
             raise _err(404, "project.not_found", "project not found")
