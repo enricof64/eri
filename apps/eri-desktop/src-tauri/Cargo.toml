@@ -1,6 +1,6 @@
 [package]
 name = "eri-desktop"
-version = "0.3.1"
+version = "0.3.2"
 description = "ERI desktop shell: the chat client and the dashboard in native windows"
 edition = "2021"
 rust-version = "1.85"
