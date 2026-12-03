@@ -430,3 +430,34 @@ def test_legacy_links_and_back():
 def test_legacy_status():
     assert [sp.legacy_status(s) for s in ("active", "Paused", "archived", "done", "weird", None)] \
         == ["active", "paused", "archived", "archived", "active", "active"]
+
+
+# ── other_readers: the sharing gate (fence-removal plan) ─────────────────────
+
+P1, P2 = "pr_01JAAAAAAAAAAAAAAAAAAAAAA1", "pr_01JAAAAAAAAAAAAAAAAAAAAAA2"
+
+
+def test_other_readers_alone_is_nobody():
+    assert sp.other_readers([M("owner", user="alice")], "alice") == []
+    assert sp.other_readers([M("owner", user="alice")], "alice", P1) == []
+
+
+def test_other_readers_whole_space_member_reads_every_project():
+    ms = [M("owner", user="alice"), M("member", user="bob")]
+    assert sp.other_readers(ms, "alice") == ["bob"]
+    assert sp.other_readers(ms, "alice", P2) == ["bob"]
+
+
+def test_other_readers_project_scoped_member_reads_only_theirs():
+    ms = [M("owner", user="alice"), M("member", scope="selected", projects={P1: "member"}, user="bob")]
+    assert sp.other_readers(ms, "alice") == ["bob"]            # somewhere in the space
+    assert sp.other_readers(ms, "alice", P1) == ["bob"]
+    assert sp.other_readers(ms, "alice", P2) == []
+
+
+def test_other_readers_guest_counts_and_expired_does_not():
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    ms = [M("owner", user="alice"), M("guest", projects={P1: "guest"}, user="gus"),
+          M("member", user="old", expires_at=past)]
+    assert sp.other_readers(ms, "alice", P1) == ["gus"]
+    assert sp.other_readers(ms, "alice", P2) == []

@@ -593,3 +593,42 @@ def test_project_capabilities_follow_the_links():
     assert code == {"code": True, "architecture": True, "maps": True, "tickets": True, "board": True}
     assert caps([{"kind": "tracker", "ref": "x"}]) == {**base, "tickets": True, "board": True}
     assert caps([{"kind": "code_path", "ref": "/p"}])["code"] and caps([{"kind": "graph_repo", "ref": "r"}])["maps"]
+
+
+# ── Fence-removal plan: «does anybody else read this?» in the turn context ───
+
+def test_internal_context_says_whether_the_space_is_shared(client, monkeypatch):
+    patch_server(monkeypatch, "registry", lambda force=False: srv._REG_CACHE)
+    reg = srv._REG_CACHE
+    ws, sc = "ws_01JABCDEFGHJKMNPQRSTVWXYZ0", "w-7k2m9q4z"
+    p1, p2 = "pr_01JAAAAAAAAAAAAAAAAAAAAAA1", "pr_01JAAAAAAAAAAAAAAAAAAAAAA2"
+    reg["users"][sc] = {"user_id": sc, "display_name": "Lavoro", "kind": "work", "emails": [],
+                        "is_primary": False, "persona_prompt": None, "active": True,
+                        "is_admin": False, "owner_id": None}
+    reg["spaces"] = {ws: {"id": ws, "kind": "work", "scope_id": sc, "status": "active"}}
+    reg["space_members"] = {ws: {"bob": {"role": "owner", "project_scope": "all", "projects": {}}}}
+    reg["projects"] = {p1: {"id": p1, "space_id": ws, "slug": "a"}, p2: {"id": p2, "space_id": ws, "slug": "b"}}
+    store = hx.MemorySpaceStore(reg)
+    store.spaces[ws] = {"id": ws, "kind": "work", "scope_id": sc, "name": "Lavoro",
+                        "instructions": "", "status": "active", "settings": {}}
+    store.members_[ws] = {"bob": {"user_id": "bob", "role": "owner", "project_scope": "all"}}
+    store.projects[p1] = {"id": p1, "space_id": ws, "slug": "a"}
+    store.projects[p2] = {"id": p2, "space_id": ws, "slug": "b"}
+    patch_server(monkeypatch, "_space_store", store)
+    monkeypatch.setenv("SPACES_ENABLED", "1")
+    svc = CALLERS["service-all"]
+
+    def ctx():
+        return client.get(f"/v1/internal/spaces/{ws}/context?as_user=bob", headers=svc).json()
+
+    d = ctx()                                   # alone: nobody else reads anything
+    assert d["shared"] is False and d["private_project_ids"] == [p1, p2]
+    # carol is invited to project 1 only: that project is shared, project 2 is not
+    store.members_[ws]["carol"] = {"user_id": "carol", "role": "member", "project_scope": "selected"}
+    store.set_project_member(p1, "carol", "member")
+    d = ctx()
+    assert d["shared"] is True and d["private_project_ids"] == [p2]
+    # a whole-space member reads every project
+    store.members_[ws]["dave"] = {"user_id": "dave", "role": "member", "project_scope": "all"}
+    d = ctx()
+    assert d["shared"] is True and d["private_project_ids"] == []

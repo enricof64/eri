@@ -1419,7 +1419,19 @@ def _register_internal(router: APIRouter, ns: SimpleNamespace) -> None:
                     code = bool(code_pids)
                 else:
                     code = sp.can(ms, sp.C_CODE, code_permission=flag)
+            # Fence-removal plan: does anybody else read this space? Fail-closed
+            # (a failure to tell = shared), so a personal tool never runs on a guess.
+            try:
+                everyone = [_membership({"id": ctx.id}, r) for r in get_store().members(ctx.id)]
+                shared = bool(sp.other_readers(everyone, uid))
+                # only the projects KNOWN to have no other reader: an id missing from
+                # this list is treated as shared by the caller (fail-closed)
+                private_pids = sorted(pid for pid in get_store().project_ids(ctx.id)
+                                      if not sp.other_readers(everyone, uid, pid))
+            except Exception:
+                shared, private_pids = True, []
             return {"personal": False,
+                    "shared": shared, "private_project_ids": private_pids,
                     "space": {"id": ctx.id, "kind": ctx.kind, "scope_id": ctx.scope_id,
                               "agent_scope": ctx.agent_scope, "name": s.get("name") or "",
                               "instructions": s.get("instructions") or "",

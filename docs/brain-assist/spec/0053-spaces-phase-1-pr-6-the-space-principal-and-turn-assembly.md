@@ -110,3 +110,17 @@ API:
 - `PUT /v1/skills/settings` `{default_scope}`;
 - in Studio → Skill: a «Dove» select per skill and «Le mie nuove skill valgono in».
 
+### 53.6 The sharing predicate (2026-12-03, branch `fence-sharing-predicate`)
+
+First step of removing the work/personal fence (plan: «projects are the only boundary»). Additive, no behaviour change.
+
+- `brain_core.scopes.spaces.other_readers(members, person, project_id=None)`: the people other than `person` who can read the
+  project (or anything of the space) through a live membership. Being invited to the project is enough; a guest and a `service`
+  member count; an expired membership does not.
+- mem0-api `GET /v1/internal/spaces/{id}/context` adds `shared` (anybody else reads the space) and `private_project_ids` (the
+  projects KNOWN to have no other reader). If mem0-api cannot tell: `shared: true`, no private project.
+- brain-assist `SpaceContext.shared` / `.private_project_ids` and `spaces.is_shared(p, project_id=None)`. Fail-closed: an older
+  mem0-api without the field, a stored principal, a shared account and a shared folder all answer «shared».
+- Nothing consults `is_shared` yet: the closed list `SPACE_TOOLS` still applies to every work-space turn. The privacy tests that
+  the later steps must keep green are `brain-assist/tests/test_spaces_sharing_gate.py`.
+

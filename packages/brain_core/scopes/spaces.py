@@ -524,6 +524,37 @@ def _can_somewhere(m: Membership, capability: str, now: Optional[datetime]) -> b
     return any(can(m, capability, pid, now=now) for pid in m.projects)
 
 
+# ── Who else can read a project (the sharing gate, fence-removal plan) ───────
+
+def other_readers(members: Iterable[Membership], person: str,
+                  project_id: Optional[str] = None, *,
+                  now: Optional[datetime] = None) -> List[str]:
+    """User ids, other than ``person``, who can read ``project_id`` (or, with no
+    project, anything of the space) through a live membership.
+
+    This is the question behind «may a personal tool run here?»: a tool that
+    reads the person's mail, home, calendar, contacts or position must never
+    feed a conversation, memory or artifact that somebody else can open. Every
+    live membership of another person counts, whatever the role: a ``service``
+    member is a token that reads on somebody's behalf, so it counts as an
+    audience too. Fail-closed by construction: an unknown project id has no
+    reader of its own, but a whole-space member reads every project."""
+    me = _n(person)
+    out: List[str] = []
+    for m in members:
+        if _n(m.user_id) == me or m.expired(now):
+            continue
+        if m.project_scoped:
+            # being INVITED to the project is enough: do not let a project role
+            # this version does not know turn a reader into «nobody»
+            ok = bool(m.projects) if project_id is None else str(project_id) in m.projects
+        else:
+            ok = True
+        if ok and _n(m.user_id) not in out:
+            out.append(_n(m.user_id))
+    return sorted(out)
+
+
 # ── The feature flag hides work spaces ───────────────────────────────────────
 
 def visible_spaces(spaces: Iterable[Space], enabled: bool) -> List[Space]:

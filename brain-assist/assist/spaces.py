@@ -131,6 +131,11 @@ class SpaceContext:
     # projects of a project-scoped member where it is allowed
     code: bool = False
     code_project_ids: Tuple[str, ...] = ()
+    # Fence-removal plan: does anybody else read this space? Fail-closed: a
+    # missing answer (older mem0-api, a stub rebuilt from a store) = shared.
+    # `private_project_ids` = the projects KNOWN to have no other reader.
+    shared: bool = True
+    private_project_ids: Tuple[str, ...] = ()
 
     def as_dict(self) -> Dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": self.name, "role": self.role}
@@ -243,7 +248,10 @@ def space_principal(p: Any, d: Dict[str, Any]) -> Any:
                        project_ids=tuple(d.get("project_ids") or ()) if selected else None,
                        # an older mem0-api without `code`: no ERI Code (fail-closed)
                        code=d.get("code") is True,
-                       code_project_ids=tuple(d.get("code_project_ids") or ()))
+                       code_project_ids=tuple(d.get("code_project_ids") or ()),
+                       # an older mem0-api without `shared`: shared (fail-closed)
+                       shared=d.get("shared") is not False,
+                       private_project_ids=tuple(d.get("private_project_ids") or ()))
     _learn(ctx)
     readable = tuple(x for x in d.get("readable") or () if x)
     writable = tuple(x for x in d.get("writable") or () if x in readable)
@@ -291,6 +299,28 @@ def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False
     if extra:
         return True
     return name in (SPACE_DEVICE_TOOLS if device else SPACE_TOOLS)
+
+
+def is_shared(p: Any, project_id: Optional[str] = None) -> bool:
+    """May somebody other than the person read what this turn produces?
+
+    The gate that «work space» used to stand for (fence-removal plan): a
+    personal tool (mail, home, calendar, contacts, location) may only ever run
+    where nobody else reads the conversation, the memory or the artifacts.
+    Fail-closed: a shared account or folder, a stored principal, an older
+    mem0-api, or a project not known to be private all answer True. The
+    personal space answers False. Nothing consults this yet: the closed list
+    `SPACE_TOOLS` still applies to every work-space turn."""
+    if getattr(p, "shared_folder", None):
+        return True
+    sp = getattr(p, "space", None)
+    if sp is None:
+        return bool(getattr(p, "speaker", ""))        # a shared account's turn
+    if sp.stored:
+        return True
+    if sp.shared is False:
+        return False                    # nobody else is in the space at all
+    return not (project_id and project_id in sp.private_project_ids)
 
 
 # ── the person behind a principal, and the space of what they cause ─────────
