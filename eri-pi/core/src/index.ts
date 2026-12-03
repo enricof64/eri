@@ -56,6 +56,7 @@ import "./modules.ts";
 import { installModules } from "./registry.ts";
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
+import { installSecrets } from "./secrets.ts";
 import { installCapture } from "./capture.ts";
 import { installSubagents, subagentsAvailable } from "./subagents.ts";
 import { installRoles, type Roles } from "./roles.ts";
@@ -328,6 +329,8 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     installPlan(pi, { lang, mode: approvals.mode, setMode: approvals.setMode });
     if (o.brain && o.server && o.endpoint && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installCapture(pi, { server: o.server, token: o.endpoint.token, env });   // SPEC §810, only if the server offers it
     if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
+    // `/secret` and `request_secret` (SPEC §838.6): the tool is offered only when the server says it is on
+    if (o.brain && o.server && o.endpoint && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installSecrets(pi, { server: o.server, token: o.endpoint.token, lang });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installWorkTools(pi, { lang, remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven) });
     if (o.workTools && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBoard(pi, { lang, env, isPrivate: () => approvals.isPrivate() || brainState.recalled || env.ERI_STARTS_PRIVATE === "1" });   // SPEC §779, off unless ERI_BOARD=1
     if (o.background && !(Number(env.ERI_SUBAGENT_DEPTH) >= 1)) installBackground(pi, { lang });

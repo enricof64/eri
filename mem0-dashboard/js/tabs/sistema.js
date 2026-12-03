@@ -21,6 +21,7 @@ import { renderInterview } from './interview.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
+import { mountSetupChat } from '../chat/setup-chat.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
@@ -103,6 +104,8 @@ const SECTIONS = [
   { id: 'collegamenti', admin: false, group: 'personale' },
   // SPEC §245: «From core to full»: what works now, what each feature lacks (js/tabs/features.js)
   { id: 'funzioni',     admin: false, group: 'personale' },
+  // SPEC §838: the Settings chat: configure ERI by talking, nothing saved, keys only through a secure card
+  { id: 'setup',        admin: false, group: 'personale' },
   // The person's chat preferences (SPEC §37.3), the same ones ERI Chat shows
   // in Impostazioni → Chat.
   { id: 'chat',         admin: false, group: 'personale' },
@@ -215,6 +218,7 @@ export async function refresh() {
 async function renderLegacyInto(id, body) {
     if (id === 'collegamenti') await renderCollegamenti(body);
     else if (id === 'funzioni')   await renderFeatures(body, { copyable });
+    else if (id === 'setup')      mountSetupChat(body, { t });
     else if (id === 'chat')       await renderChatPrefs(body);
     else if (id === 'proattivo')  await renderProattivo(body);
     else if (id === 'telefono')   await renderAppSettings(body);

@@ -215,6 +215,17 @@ class PumpMixin:
                     await eng.answer(ev["id"], verdict)
                     if sess.approval_stop and outcome is None:
                         outcome = sess.approval_stop
+                elif k == "secret_request":
+                    # request_project_secret / run_with_secret (design §13.2): the PERSON types the value in the
+                    # card; the engine only ever gets an outcome
+                    t_wait = time.monotonic()
+                    verdict = await self._secret(sess, ev)
+                    paused += time.monotonic() - t_wait
+                    sess.prompt_paused = paused
+                    last = time.monotonic()
+                    await eng.answer(ev["id"], verdict)
+                    if sess.approval_stop and outcome is None:
+                        outcome = sess.approval_stop
                 elif k == "host_request":
                     t_wait = time.monotonic()
                     verdict = await self._host(sess, ev)

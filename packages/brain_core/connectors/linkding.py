@@ -76,6 +76,8 @@ def _bookmark_document(ref: DocRef, b: dict) -> Document:
 
 class Linkding(Connector):
     key = "linkding"
+    images = ('linkding',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 9090
     label = "Linkding"
     icon = "🔗"
     category = "note"

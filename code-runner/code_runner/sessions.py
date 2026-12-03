@@ -154,6 +154,7 @@ from .session_decide import DecideMixin
 from .session_commit import CommitMixin
 from .session_approvals import ApprovalsMixin
 from .session_host import HostMixin
+from .session_secrets import SecretsMixin
 from .session_finish import FinishMixin
 from .session_maintenance import MaintenanceMixin
 
@@ -174,6 +175,7 @@ class Manager(
     CommitMixin,
     ApprovalsMixin,
     HostMixin,
+    SecretsMixin,
     FinishMixin,
     MaintenanceMixin,
 ):

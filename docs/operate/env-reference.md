@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1469 names: A=571, B=212, C=646, D=1, E=39 (class E is not listed below).
+1479 names: A=577, B=213, C=649, D=1, E=39 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -135,6 +135,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_AGENTMEMORY_URL` | brain-assist |  | - |  |
 | `CODE_ASSIST_URL` | code-runner |  | - |  |
 | `CODE_AUTO_REGISTRY_EGRESS` | code-runner |  | - |  |
+| `CODE_CLI_SECRET` | brain-assist |  | - |  |
 | `CODE_CLI_STORE` | brain-assist |  | - |  |
 | `CODE_EGRESS_KEY` | code-runner |  | - |  |
 | `CODE_EGRESS_MAX_IMAGES` | code-runner |  | - |  |
@@ -161,6 +162,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_PATH` | code-runner | `second-brain` | - |  |
 | `CODE_PRIORITY_TOKEN` | brain-assist, code-runner |  | - |  |
 | `CODE_PRIORITY_URL` | code-runner |  | - |  |
+| `CODE_PROJECT_SECRETS` | code-runner |  | - |  |
 | `CODE_PROMPTS_DIR` | code-runner |  | - |  |
 | `CODE_REGISTRY_EGRESS` | code-runner |  | - |  |
 | `CODE_RUNNER_PORT` | code-runner | `8000` | - |  |
@@ -171,13 +173,14 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_SANDBOX_MEM` | code-runner | `6g` | - |  |
 | `CODE_SANDBOX_NETWORK` | code-runner |  | - |  |
 | `CODE_SCHEDULES_STORE` | brain-assist | `/data/code_schedules.sqlite` | - |  |
+| `CODE_SECRETS_KEY_FILE` | code-runner |  | - |  |
 | `CODE_STATE_DIR` | code-runner |  | - |  |
 | `CODE_TOKEN_NAMES` | brain-assist |  | configuration |  |
 | `CODE_TOOLCHAINS_DIR` | code-runner |  | configuration |  |
 | `CODE_TOOLCHAINS_RUNNER_DIR` | code-runner |  | configuration |  |
 | `CODING_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
 | `CODING_OWNERS` | eri-coding-mcp |  | - |  |
-| `COMPOSE_PROFILES` | install/scripts | `rerank` | example (commented), configuration |  |
+| `COMPOSE_PROFILES` | brain-assist, install/scripts | `rerank` | example (commented), configuration |  |
 | `CONNECTOR_KEY` | brain_core |  | - |  |
 | `CONNECTOR_KEY_FILE` | brain_core |  | configuration |  |
 | `CONNECTOR_SECRETS_DIR` | (compose only) | `./secrets/connectors` | - |  |
@@ -237,6 +240,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_FOLDERS_DIR` | (compose only) | `eri-folders-empty` | example (commented) |  |
 | `ERI_MODELS_IMAGE` | (compose only) | `ghcr.io/mostlygeek/llama-swap:v278-cuda-b12921@sha256:de7c94` | - |  |
 | `ERI_PLATFORMS_FILE` | code-docker-proxy, code-runner |  | - |  |
+| `ERI_PROJECT_SECRETS` | eri-pi |  | - |  |
 | `ERI_PUSH_SECRET` | brain_core, install/scripts | `HERMES_PUSH_SECRET` | example (commented), configuration |  |
 | `ERI_PUSH_URL` | brain_core, install/scripts, mem0-api | `HERMES_PUSH_URL` | example (commented), configuration |  |
 | `ERI_RAW_DIR` | brain_core |  | - |  |
@@ -539,6 +543,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECRETARY_STORE` | brain-assist | `/data/secretary-messages.jsonl` | - |  |
 | `SECRETARY_STORE_GENERATIONS` | brain-assist | `3` | - |  |
 | `SECRETARY_STORE_MAX_BYTES` | brain-assist |  | - |  |
+| `SECRET_CARD` | brain-assist |  | - |  |
+| `SECRET_CARD_STORE` | brain-assist | `/data/secret_cards.sqlite` | - |  |
 | `SELF_REVIEW_STORE` | brain-assist | `/data/self_review.sqlite` | - |  |
 | `SHARED_FOLDERS_MAX_PER_USER` | brain-assist |  | - |  |
 | `SIYUAN_TOKEN` | brain_core, install/scripts, mem0-api, mem0-ingest |  | example (commented), configuration |  |
@@ -778,6 +784,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECOND_BRAIN_LLM_MODEL` | integrations/hermes |  | - | Settings > Models (model registry) / Instance settings |
 | `SELF_REVIEW_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `SELF_REVIEW_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
+| `SETUP_CHAT_MODEL_LOCAL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `SHARED_FOLDERS` | brain-assist, install/scripts |  | - | Settings > Features > Files (admin toggle) |
 | `SIM_THRESHOLD` | install/scripts | `0.85` | - | Settings > Features / Instance settings |
 | `SKILLS_ALWAYS_BUDGET` | brain-assist | `12000` | example (commented), configuration | Settings > Models > Budgets |
@@ -1079,9 +1086,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_CAPTURE_HOME` | integrations/eri-capture |  | - |  |
 | `ERI_CAPTURE_MIN_TURNS` | integrations/eri-capture | `6` | - |  |
 | `ERI_CAPTURE_PYTHON` | integrations/eri-capture |  | - |  |
+| `ERI_DISCOVERY_ROOTS` | install/scripts |  | - |  |
 | `ERI_HOST_PLATFORM` | code-docker-proxy, code-runner, eri-pi | `generic` | - |  |
+| `ERI_KNOWN_NETWORKS` | install/scripts |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
-| `ERI_LOCAL_FOLDERS_USERS` | brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented) |  |
+| `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented) |  |
 | `ERI_OWNER` | integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_PROJECT_PERMISSIONS` | eri-pi |  | - |  |
 | `ERI_PUBLISHED` | brain-assist |  | - |  |
@@ -1167,7 +1176,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `INGEST_NODISTILL_TAGS` | mem0-ingest | `nodistill` | - |  |
 | `INGEST_ONLY` | docs |  | - |  |
 | `INGEST_PROMPT_FENCE` | mem0-ingest | `1` | - |  |
-| `INGEST_SIYUAN` | mem0-ingest | `on` | configuration |  |
+| `INGEST_SIYUAN` | brain-assist, mem0-ingest | `on` | configuration |  |
 | `INGEST_TLS_VERIFY` | mem0-ingest |  | configuration |  |
 | `INSIGHTS_MAX_MEMORIES` | install/scripts | `160` | - |  |
 | `INSIGHTS_MIN_MEMORIES` | install/scripts | `20` | - |  |
@@ -1364,6 +1373,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECOND_BRAIN_TRACE` | integrations/hermes |  | - |  |
 | `SELF_REVIEW_EVAL_SET` | brain-assist |  | - |  |
 | `SELF_REVIEW_TIME` | brain-assist |  | - |  |
+| `SETUP_HOST_CHANGES` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_MAX_MEMBERS` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_SCOPE` | brain-assist |  | - |  |
 | `SHUTDOWN_GRACEFUL_S` | brain-assist | `15.0` | - |  |

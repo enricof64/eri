@@ -675,6 +675,26 @@ async def approval(sid: str, rid: str, req: ApprovalIn):
     return {"ok": True}
 
 
+@app.post("/sessions/{sid}/secrets/{rid}", dependencies=[Depends(_auth)])
+async def secret_value(sid: str, rid: str, request: Request):
+    """The person's card, forwarded by brain-assist: the value goes to the sealed store and the scrubber, never to the engine.
+    The body is read by hand: a validation error would send the input back, value included."""
+    raw = await request.body()
+    try:
+        d = json.loads(raw) if 0 < len(raw) <= 16384 else None
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        raise HTTPException(422, {"code": "secret.body", "message": "expected a JSON object"})
+    value = d.get("value") if isinstance(d, dict) and isinstance(d.get("value"), str) else ""
+    cancel = bool(isinstance(d, dict) and d.get("cancel") is True)
+    ok, code = await manager().resolve_secret(sid, rid, value, cancel)
+    value = ""
+    if not ok:
+        raise HTTPException(404 if code == "secret.not_pending" else 422, {"code": code, "message": "cannot save this secret"})
+    return {"ok": True}
+
+
 @app.get("/sessions/{sid}/pr", dependencies=[Depends(_auth)])
 async def pr_status(sid: str):
     return await manager().pr_status(sid)

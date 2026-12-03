@@ -200,8 +200,9 @@ class RunMixin:
                                   skills_always=has_always,
                                   toolchains_note=toolchains.note(tc_view) if tc_view else "",
                                   advisor=bool(adv),
-                                  board=engines.board_tools(self.s.board_enabled,
-                                                            self.s.board_model_plan))
+                                  # the extension tools of the session: the board's and, when on, the project-secret pair
+                                  board=engines.board_tools(self.s.board_enabled, self.s.board_model_plan)
+                                  + engines.secret_tools(self.s.project_secrets))
         argv = sandbox.engine_argv(self.s, sess.ws, sess.id, run_no, agent_dir, command,
                                    registries=registries, full_access=full_access,
                                    toolchains=tc_args)

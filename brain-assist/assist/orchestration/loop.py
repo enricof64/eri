@@ -512,8 +512,9 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.tools = st.tools + packs_mod.schemas_for(
                     st.ctx.packs.take_native(), st.ctx.packs.avail,
                     [(t.get("function") or {}).get("name") for t in st.tools])
-            if st.ctx.ask is not None:
-                # SPEC §22: the card ends the turn; the answer is the next turn.
+            if st.ctx.ask is not None or st.ctx.secret_card is not None:
+                # SPEC §22: the card ends the turn; the answer is the next turn. The secure setup card
+                # (`request_connector_setup`) ends it the same way: the outcome is the next message.
                 text = content
                 break
             if st.ctx.needs_input is not None:
@@ -577,7 +578,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
         st.timings["loop_wrapup"] = "ok" if text else "empty"
         if not text:
             text = st.guard.end_text(st.loop_wrapup)
-    if not text and st.ctx.ask is None:
+    if not text and st.ctx.ask is None and st.ctx.secret_card is None:
         text = (_truncated_text(st) if st.timings.get("truncated")
                 else "Scusa, non sono riuscito a formulare una risposta.")
     # SPEC §37.1: [n] markers renumbered, only sources a tool returned
@@ -596,7 +597,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                               input_kind=st.input_kind, artifacts=st.ctx.artifacts,
                               citations=citations, ask=st.ctx.ask, ask_answer=st.ask_answer,
                               steps=st.steps.stored(), mode=st.mode, timers=st.ctx.timers,
-                              sources=cited, turn_id=st.turn_id, mail_card=st.ctx.mail_card,
+                              sources=cited, turn_id=st.turn_id, mail_card=st.ctx.mail_card, secret_card=st.ctx.secret_card,
                               reply_to=reply_quote.snapshot(st.reply_quote) or reply_quote.snapshot(st.reply_ext))
     st.recorded = rec is not None
     if rec and turn:
@@ -630,7 +631,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                       message_id=rec.assistant_message_id if rec else eph_id,
                       artifacts=list(st.ctx.artifacts), citations=citations, ask=st.ctx.ask,
                       steps=st.steps.stored(), timers=turn_timers, context=use,
-                      sources=cited, mail_card=st.ctx.mail_card)
+                      sources=cited, mail_card=st.ctx.mail_card, secret_card=st.ctx.secret_card)
 
 
 async def _verify(st: TurnState, text: str, on_delta: DeltaCb) -> str:

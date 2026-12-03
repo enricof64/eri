@@ -15,6 +15,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class FreshRSS(Connector):
     key = "freshrss"
+    images = ('freshrss',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 80
     label = "FreshRSS"
     icon = "📰"
     category = "note"

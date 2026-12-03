@@ -78,6 +78,8 @@ from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
 from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
+from .secret_card_routes import disco as discovery_router
+from .secret_card_routes import router as secret_card_router
 from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
 from . import datadir
@@ -293,6 +295,8 @@ app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola le
 app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
 app.include_router(notify.router)       # P9: notification channel preferences
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
+app.include_router(discovery_router)      # Level 2 of the setup chat: the discovery file (SPEC §838.8)
+app.include_router(secret_card_router)   # the secure setup card (flag SECRET_CARD)
 app.include_router(mail_router)         # SPEC §263: the composer card (the person's Send click)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
@@ -371,6 +375,7 @@ app.include_router(code_mod.forks.router)  # ERI Code: local forks of a project 
 app.include_router(code_mod.local_llm.router)  # the eri CLI's models, relayed to code-egress (SPEC §93.5)
 app.include_router(code_mod.cli_work.router)  # tickets and work context of one work space for the eri CLI (SPEC §497)
 app.include_router(code_mod.cli_capture.router)  # the CLI's session capture (SPEC §810)
+app.include_router(code_mod.cli_secret.router)  # the CLI's secure setup card (SPEC §838.6), off by default
 app.include_router(code_mod.cli_brain.router)  # a narrow window on the Second Brain for the eri CLI (SPEC §482)
 app.include_router(code_mod.cli_sync.router)  # the eri CLI's sessions mirrored read-only (SPEC §253)
 app.include_router(code_mod.scheduled.router)  # scheduled ERI Code sessions (SPEC §803), off by default

@@ -41,7 +41,7 @@ CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-in
 BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
-HARDEN=auto; HARDEN_ONLY=0
+HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
 DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
 MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
 
@@ -79,6 +79,11 @@ Usage: ./install.sh [options]
       --no-harden         leave REST auth in `log` (a missing token only logs a warning)
       --harden            only harden a running stack: connector key + REST auth `enforce`
                           (what a fresh install does by itself; see docs/operate/upgrade.md)
+      --discover [--root P]  write a sanitised description of this host (container names, known
+                          services, folder names under ONE root) for the Settings setup chat, then stop
+      --apply-changes F   apply the host changes you approved in the setup chat (a change-set file): shows the
+                          exact diff, asks a second yes, writes only docker-compose.override.yml and the
+                          COMPOSE_PROFILES line, then stops
       --demo              also load a small SYNTHETIC household (Alice, Bob, a shared family
                           scope, 10 invented documents) to try ERI in a minute; refuses an
                           install that already holds data (docs/install/quickstart.md#demo-mode)
@@ -120,6 +125,9 @@ while [ $# -gt 0 ]; do
     --skip-smoke) SMOKE_ON=0 ;;
     --no-harden) HARDEN=0 ;;
     --harden) HARDEN_ONLY=1 ;;
+    --discover) DISCOVER=1 ;;
+    --apply-changes) shift; APPLY_CHANGES="${1:?--apply-changes needs the change-set file}" ;;
+    --root) shift; DISCOVER_ROOT="${1:?--root needs a folder}" ;;
     --demo) DEMO=1 ;;
     --force-demo) DEMO_FORCE=1 ;;
     --demo-reset) DEMO_RESET=1 ;;
@@ -131,6 +139,17 @@ while [ $# -gt 0 ]; do
   shift
 done
 # --wait feeds shell arithmetic: a word there used to abort in step 5, after everything was started.
+if [ -n "$APPLY_CHANGES" ]; then
+  command -v python3 >/dev/null 2>&1 || { echo "--apply-changes needs python3." >&2; exit 1; }
+  [ -f "$ROOT/install/apply_changes.py" ] || { echo "run ./install.sh --apply-changes from a clone of the repository." >&2; exit 1; }
+  exec python3 "$ROOT/install/apply_changes.py" "$APPLY_CHANGES"
+fi
+if [ "$DISCOVER" = 1 ]; then
+  [ -f "$ROOT/install/discover.py" ] || { echo "run ./install.sh --discover from a clone of the repository." >&2; exit 1; }
+  # A one-shot, read-only look at this host (docs/design/2026-11-17-conversational-setup.md §19.1): nothing is installed.
+  command -v python3 >/dev/null 2>&1 || { echo "--discover needs python3." >&2; exit 1; }
+  exec python3 "$ROOT/install/discover.py" ${DISCOVER_ROOT:+--root "$DISCOVER_ROOT"}
+fi
 case "$WAIT_S" in ''|*[!0-9]*) echo "--wait needs a whole number of seconds (got '$WAIT_S')" >&2; exit 2 ;; esac
 if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   echo "--lan and --no-harden do not go together: opening the ports to the network with REST auth in \`log\` lets anyone read and write your memories without a token." >&2

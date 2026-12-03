@@ -41,6 +41,8 @@ READ_ONLY = frozenset(eval_policy.READ_ONLY - {
     "python", "artifact", "generate_image", "create_office_file", "convert_file",
     # SPEC §713.14: Deep Search runs INSIDE the turn (`tools/web.py::_research_inline`), no background job
     "deep_research",
+    # the secure setup card (SPEC §838): its row lives in memory for a temporary chat, and the Settings chat's read of the catalogue
+    "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",
 }
 
 DENIED = ("{name}: not executed - this is a TEMPORARY chat: nothing in it is saved and it cannot change anything "

@@ -99,6 +99,7 @@ def reset_cache() -> None:
     _REG.update({"exp": 0.0, "users": {}, "primary": ""})
     _PERSONA.clear()
     _INTEG.clear()
+    _CONNECTORS.update(exp=0.0, data={})
 
 
 # ── Connector states for the system prompt (SPEC §114) ──────────────────────
@@ -121,6 +122,47 @@ async def integrations_status(user_id: str) -> Dict[str, Any]:
         data = hit[1] if hit else {}
         _INTEG[user_id] = (time.time() + 60, data)      # keep the old one, retry soon
     return data
+
+
+# ── Connector catalogue and the secret card's save route (docs/design/2026-11-17-conversational-setup.md) ──
+# The brain-assist image does not carry the connector registry (SPEC §85): the field schema of a card comes from
+# mem0-api, which is the one place that knows it. Cached like the persona.
+_CONNECTORS: Dict[str, Any] = {"exp": 0.0, "data": {}}
+
+
+async def connectors_catalog() -> Dict[str, Any]:
+    if _CONNECTORS["exp"] > time.time():
+        return _CONNECTORS["data"]
+    try:
+        d = await _req("GET", _m("/v1/connectors"), timeout=5)
+        data = d.get("connectors") if isinstance(d, dict) else None
+        if isinstance(data, dict):
+            _CONNECTORS.update(exp=time.time() + 600, data=data)
+    except ApiError:
+        _CONNECTORS["exp"] = time.time() + 30          # keep the last good one, retry soon
+    return _CONNECTORS["data"]
+
+
+async def connector_is_set(user_id: str, service: str, shared: bool) -> Dict[str, bool]:
+    """{field: True} for the secret fields already stored (a masked listing: never a value)."""
+    try:
+        path = f"/v1/services/{quote(service)}" if shared else f"/v1/users/{quote(user_id)}/services"
+        d = await _req("GET", _m(path), timeout=5)
+    except ApiError:
+        return {}
+    cfg = d.get("config") if shared else ((d.get("services") or {}).get(service) or {}).get("config")
+    return {k: True for k, v in (cfg or {}).items() if v}
+
+
+async def connect_service(user_id: str, service: str, shared: bool, config: Dict[str, str],
+                          instance: str = "") -> Dict[str, Any]:
+    """Save-and-verify (mem0-api `…/connect`). The answer is the closed outcome and nothing else."""
+    body: Dict[str, Any] = {"config": config}
+    if instance:
+        body["instance"] = instance
+    path = f"/v1/services/{quote(service)}/connect" if shared \
+        else f"/v1/users/{quote(user_id)}/services/{quote(service)}/connect"
+    return await _req("POST", _m(path), timeout=40, json=body)
 
 
 # ── Persona (L3 'l3-persona' memory of each user) ───────────────────────────

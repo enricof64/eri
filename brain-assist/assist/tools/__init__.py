@@ -71,6 +71,10 @@ class ToolContext:
     # `done.mail_card` and the message metadata, for the CLIENT only: the model never
     # sees the nonce and nothing here sends.
     mail_card: Optional[Dict[str, Any]] = None
+    # The secure setup card prepared in this turn (`request_connector_setup`, docs/design/2026-11-17-conversational-setup.md):
+    # `{id, nonce, kind, connector}`. For the CLIENT only (`done.secret_card`, message meta): the model never sees the
+    # nonce, and the person's values never come near this process's agent loop.
+    secret_card: Optional[Dict[str, Any]] = None
     # Artifacts (SPEC §18): the conversation the turn is recorded in
     # (`{id, owner}`, None = not recorded), the artifact versions written in
     # this turn (refs for `done` and the message metadata) and an optional
@@ -463,3 +467,4 @@ if "artifact" in REGISTRY and not REGISTRY["artifact"].ability:
     REGISTRY["artifact"].ability = "documents in the side panel"
 from . import architect as _architect_tools  # noqa: E402,F401  (ERI Architect, SPEC §811; owner only, outside CANONICAL)
 from . import agent_notes  # noqa: E402,F401  (agent_notes_rewrite, SPEC §422: offered only by `offer()`)
+from . import secret_card_tool as _secret_card_tool  # noqa: E402,F401  (flag SECRET_CARD)

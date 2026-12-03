@@ -17,6 +17,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class Jellyfin(Connector):
     key = "jellyfin"
+    images = ('jellyfin',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 8096
     label = "Jellyfin"
     icon = "▶"
     category = "media"

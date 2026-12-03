@@ -35,6 +35,9 @@ class DecideMixin:
         perm = modes.perm_of(sess)
         if phase == "plan" and not planned and tool in ("write", "edit"):
             return {"allow": False, "reason": "Planning phase: do not modify files yet."}
+        if tool in engines.SECRET_TOOLS:
+            # their own request/answer (`eri.secret`) does the asking (the person's card, the phone approval of the command)
+            return {"allow": True} if self.s.project_secrets else {"allow": False, "reason": "project secrets are off."}
         d = self.policy.decide(tool, args, private_read=self._guard_on(sess, tool, args))
         # `git add` / `git commit` of a worktree session: performed by the runner
         # (the sandbox cannot write the main repository's git dir). The command

@@ -6,6 +6,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class Immich(Connector):
     key = "immich"
+    images = ('immich-server', 'immich-app')      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 2283
     label = "Immich"
     icon = "📷"
     category = "foto"

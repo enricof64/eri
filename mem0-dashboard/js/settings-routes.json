@@ -196,6 +196,17 @@
         "card": "status"
       }
     },
+    "setup": {
+      "legacy": "setup",
+      "admin": {
+        "page": "me-connections",
+        "card": "setup"
+      },
+      "member": {
+        "page": "me-connections",
+        "card": "setup"
+      }
+    },
     "chat": {
       "legacy": "chat",
       "admin": {

@@ -158,6 +158,10 @@ class Connector:
     docs: str = ""                   # URL alla documentazione del servizio
     unlocks: str = ""                # one line, English: what linking it enables in ERI
     scope: str = SCOPE_PER_USER
+    # Discovery (install/discover.py, design §19.1): the image names (last path part, no tag) that mean this service and the
+    # port it listens on inside its container. NOT serialised in the catalog: only the helper reads them.
+    images: tuple = ()
+    default_port: int = 0
 
     # ── configurazione ──────────────────────────────────────────────────────
     fields: list = []                # [field(...), ...]
@@ -247,6 +251,13 @@ class Connector:
     def probe_ok(self, status: int, body) -> bool:
         """Did the probe succeed? `body` is the decoded JSON or the text."""
         return 200 <= status < 300
+
+    def probe_summary(self, status: int, body):
+        """OPTIONAL: what the probe response says about the account, as a single
+        non-negative integer: `{"count": N}` (how many documents, items...), or
+        None. Closed on purpose: it feeds the outcome a model reads («412
+        documents found»), so it can never carry text from the remote server."""
+        return None
 
     # ── configurazione efficace e verifica (facoltativi) ────────────────────
     def resolve(self, cfg: dict) -> dict:

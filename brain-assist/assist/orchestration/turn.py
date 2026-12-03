@@ -27,7 +27,7 @@ from ..egress import PUBLIC_TOOLS
 from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
 from .. import livebus
-from .. import ask_user, busy_offer, followups, openui, quality, sources, suspended, timers, untrusted
+from .. import ask_user, busy_offer, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
 from ..tools.brain_tools import fast_lane, fmt_memories, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
@@ -252,6 +252,7 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools = artifact_tool.offer(r.server_tools, history.channel_of(sess, channel))
         # Question cards (SPEC §22): after `artifact`, same clients.
         r.server_tools = ask_user.offer(r.server_tools, history.channel_of(sess, channel))
+        r.server_tools = secret_card.offer(r.server_tools, sess)       # secure setup card (flag SECRET_CARD)
         # In-chat timers (SPEC §33): after `ask_user`; the card sets the phone timer.
         r.server_tools = timers.offer(r.server_tools, history.channel_of(sess, channel))
         # Follow-ups (SPEC §48): after `timer`, same rule (by client, never by agent).
@@ -600,7 +601,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
     elif ctx.image_mode:
         blocks.append(await _image_block(ctx, step_log, timings, text, agent))
     if ephemeral.active(channel):
-        blocks.append(ephemeral.BLOCK)          # SPEC §713
+        blocks.append(secret_card.SETUP_BLOCK if getattr(sess, "setup", False) else ephemeral.BLOCK)   # SPEC §713 / §838
     brain_block = "\n".join(blocks)
     system = await sys_task
     timings["prefetch"] = round((time.perf_counter() - tp) * 1000, 1)
@@ -937,7 +938,11 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
         tr, r, held, resumed, deep = await _route_turn(
             s, p, sess, text, files, channel, allowed_tools, device_allowed, agent, agent_servers,
             mode, answer, deep, client, on_event, consult)
-        if eph:
+        if eph and getattr(sess, "setup", False):
+            # The Settings chat: a CLOSED toolset (SPEC §838), nothing else of ERI is reachable from it
+            r.server_tools = secret_card.setup_tools(sess)
+            r.prefetch = []
+        elif eph:
             # SPEC §713: only the read-only tools are even declared (the refusal in `_exec_tool` is the guarantee)
             r.server_tools = [n for n in r.server_tools if ephemeral.allowed(n) and n != ephemeral.CONFIRM]
             if any(n in ephemeral.DRAFTED for n in r.server_tools):

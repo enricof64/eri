@@ -72,6 +72,15 @@ KID_READ_TOOLS = ("read", "grep", "find", "ls")        # SPEC §779 (F3): what a
 def board_tools(on: bool, model_plan: bool = False) -> Tuple[str, ...]:
     return (BOARD_TOOLS + (BOARD_PLAN_TOOLS if model_plan else ())) if on else ()
 
+# Project secrets (design 2026-11-17 §13.2-§13.3): the model asks the PERSON for a variable and runs one approved command with
+# it; the value never enters the engine. Offered only when `CODE_PROJECT_SECRETS=1`; answered by the runner (`eri.secret`).
+SECRET_TOOLS = ("request_project_secret", "run_with_secret")
+
+
+def secret_tools(on: bool) -> Tuple[str, ...]:
+    return SECRET_TOOLS if on else ()
+
+
 # SPEC §27.9: the model of a session without host tools may ASK for them (a
 # phone approval); it never sees the host tools themselves until approved.
 HOST_ENABLE_TOOL = "enable_host_tools"
@@ -139,6 +148,7 @@ def gitconfig_content(g: Dict[str, str]) -> str:
 
 POLICY_TITLE = "eri.policy"
 HOST_TITLE = "eri.host"
+SECRET_TITLE = "eri.secret"
 GRAPH_TITLE = "eri.graph"
 FORGE_TITLE = "eri.forge"
 # SPEC §203: the pi-advisor crash offer ("the local model keeps failing: ask an API advisor?")
@@ -546,6 +556,12 @@ class PiEngine(Engine):
                 except ValueError:
                     q = {}
                 return [{"kind": "forge_request", "id": ev.get("id"), "req": q if isinstance(q, dict) else {}}]
+            if ev.get("method") == "input" and ev.get("title") == SECRET_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "secret_request", "id": ev.get("id"), "req": q if isinstance(q, dict) else {}}]
             if ev.get("method") == "input" and ev.get("title") == HOST_TITLE:
                 try:
                     q = json.loads(ev.get("placeholder") or "{}")

@@ -15,7 +15,7 @@ from ..errors import ApiError
 from ..router import Route
 from ..tools import enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
-from .. import ask_user, followups, openui, prompt_blocks, skills, sources, timers, untrusted
+from .. import ask_user, followups, openui, prompt_blocks, secret_card, skills, sources, timers, untrusted
 from .. import context as budget
 from ..agents import consult as consult_mod
 
@@ -433,6 +433,7 @@ async def prewarm(p: Principal, sess: Session, car: bool = False) -> Optional[in
     names = consult_mod.offer(names, p)
     names = artifact_tool.offer(names, sess.client or "assist")
     names = ask_user.offer(names, sess.client or "assist")
+    names = secret_card.offer(names, sess)
     names = timers.offer(names, sess.client or "assist")
     names = followups.offer(names, sess.client or "assist")
     names = openui.offer(names, sess.client or "assist")

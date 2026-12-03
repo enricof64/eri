@@ -129,7 +129,7 @@ class TurnState:
     user_pinned_at: str = "head"
 
 
-CARD_KINDS = ("mail",)      # SPEC §263: the cards a client may declare in its `hello`
+CARD_KINDS = ("mail", "secret")      # SPEC §263: the cards a client may declare in its `hello`
 
 
 @dataclass
@@ -143,6 +143,8 @@ class Session:
     device_tools: Dict[str, dict] = field(default_factory=dict)
     # Cards this client can DRAW (the `hello`'s `cards`, SPEC §263): `mail` = the email composer card.
     cards: Tuple[str, ...] = ()
+    # The Settings chat (a temporary chat opened with `setup: true`): a closed toolset, see secret_card.setup_tools().
+    setup: bool = False
     pending: Optional[TurnState] = None
     last_timings: Dict[str, Any] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -214,6 +216,8 @@ class TurnResult:
     needs_input: Optional[Dict[str, Any]] = None
     # Email composer card prepared in the turn (SPEC §263), for the client only.
     mail_card: Optional[Dict[str, Any]] = None
+    # Secure setup card prepared in the turn (`request_connector_setup`), for the client only.
+    secret_card: Optional[Dict[str, Any]] = None
     # Step timeline of the turn (SPEC §23).
     steps: List[Dict[str, Any]] = field(default_factory=list)
     # Sources the answer cites as [n] (SPEC §37.1): `{n, kind, title, url|doc_id, …}`.
@@ -243,6 +247,8 @@ class TurnResult:
             d["ask"] = self.ask
         if self.mail_card:
             d["mail_card"] = self.mail_card
+        if self.secret_card:
+            d["secret_card"] = self.secret_card
         if self.steps:
             d["steps"] = self.steps
         if self.sources:

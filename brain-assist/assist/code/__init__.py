@@ -10,6 +10,7 @@ from . import forks  # noqa: F401
 from . import local_llm  # noqa: F401
 from . import cli_remote, cli_sync  # noqa: F401
 from . import cli_brain  # noqa: F401
+from . import cli_secret  # noqa: F401
 from . import cli_capture  # noqa: F401
 from . import cli_work  # noqa: F401
 from . import project_catalog  # noqa: F401

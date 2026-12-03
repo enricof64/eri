@@ -389,6 +389,66 @@ export default function (pi: any) {
       cards: { type: "array", items: { type: "object", properties: { title: { type: "string" }, prompt: { type: "string" } }, required: ["title"] }, description: "3 to 30 cards in order" } },
     ["cards"], "board");
 
+  // ── Project secrets (design 2026-11-17 §13.2-§13.3) ─────────────────────
+  // The model asks the PERSON for a variable and runs ONE approved command with it. The value never enters this process:
+  // the runner holds it (sealed store) and executes the command, and what comes back is scrubbed. Offered only when the
+  // runner put the two tools in `--tools` (`CODE_PROJECT_SECRETS=1`), and every tool result is scrubbed here too.
+  async function secretCall(ctx: any, req: Record<string, unknown>): Promise<string> {
+    let raw: string | undefined;
+    try {
+      raw = await ctx.ui.input("eri.secret", JSON.stringify(req));
+    } catch {
+      return "secret error: no runner response";
+    }
+    try {
+      const d = JSON.parse(raw ?? "");
+      return d && d.ok ? (d.output ?? "") : `secret error: ${(d && d.error) || "unknown"}`;
+    } catch {
+      return "secret error: unreadable runner response";
+    }
+  }
+  pi.registerTool({
+    name: "request_project_secret",
+    description: "Ask the PERSON for a project secret (an API key, a token) as an environment variable NAME (upper-case letters, digits, underscore). They type the value into a card in the app; you NEVER see it, it is stored sealed and local to the server, and you get only «saved» or «not saved». Say in one line what it is for. Never ask for a secret in the chat, never write one in a file yourself.",
+    parameters: { type: "object", properties: {
+      name: { type: "string", description: "the variable name, e.g. STRIPE_API_KEY" },
+      purpose: { type: "string", description: "one line: what it is for" } }, required: ["name"] },
+    async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+      const text = await secretCall(ctx, { op: "request", name: params?.name, purpose: params?.purpose });
+      return { content: [{ type: "text", text }] };
+    },
+  });
+  pi.registerTool({
+    name: "run_with_secret",
+    description: "Run ONE shell command in /work with the named project secrets in its environment (set with request_project_secret). The owner approves the exact command and the NAMES on the phone every time. Output comes back with the values hidden ([REDACTED]). The secrets exist only inside this command; do not print, copy or write them anywhere.",
+    parameters: { type: "object", properties: {
+      command: { type: "string", description: "the command, as for bash" },
+      names: { type: "array", items: { type: "string" }, description: "the secret names to put in its environment (1 to 8)" } }, required: ["command", "names"] },
+    async execute(_id: string, params: any, _signal: any, _onUpdate: any, ctx: any) {
+      const text = await secretCall(ctx, { op: "run", command: params?.command, names: params?.names });
+      return { content: [{ type: "text", text }] };
+    },
+  });
+  if (process.env.ERI_PROJECT_SECRETS === "1") {
+    // The values live in the runner, not here: every text a tool returns goes through its scrubber before the model reads it
+    // (a file the approved command wrote, a log it left). A runner that cannot answer returns the text unchanged.
+    pi.on("tool_result", async (event: any, ctx: any) => {
+      if (event.toolName === "request_project_secret" || event.toolName === "run_with_secret") return undefined;
+      const parts = Array.isArray(event.content) ? event.content : [];
+      if (!parts.some((c: any) => c && c.type === "text" && typeof c.text === "string" && c.text.length > 0)) return undefined;
+      const out: any[] = [];
+      for (const c of parts) {
+        if (!c || c.type !== "text" || typeof c.text !== "string" || !c.text) { out.push(c); continue; }
+        let raw: string | undefined;
+        try { raw = await ctx.ui.input("eri.secret", JSON.stringify({ op: "scrub", text: c.text.slice(0, 200000) })); } catch { raw = undefined; }
+        let t = c.text;
+        try { const d = JSON.parse(raw ?? ""); if (d && d.ok && typeof d.output === "string") t = d.output; } catch { /* unchanged */ }
+        out.push({ ...c, text: t });
+      }
+      return { content: out };
+    });
+  }
+
   // ── The project's artifacts (SPEC §145) ───────────────────────────────
   // Plans, specs and documents the user wrote with ERI Chat in the project's
   // chats. The runner asks brain-assist as the session's person (the chat's

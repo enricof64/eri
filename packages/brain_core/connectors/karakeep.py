@@ -96,6 +96,8 @@ def _bookmark_document(ref: DocRef, b: dict, highlights: list) -> Document:
 
 class Karakeep(Connector):
     key = "karakeep"
+    images = ('karakeep',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 3000
     label = "Karakeep"
     icon = "📌"
     category = "note"

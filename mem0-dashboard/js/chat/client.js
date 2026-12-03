@@ -73,7 +73,8 @@ export async function assist(path, { method, body, signal, raw, space = true, sp
  * 'connecting' | 'ready' | 'closed' | 'auth' (authentication refused).
  */
 export class ChatSocket {
-  constructor({ onMessage, onState, lang, space }) {
+  constructor({ onMessage, onState, lang, space, hello }) {
+    this.helloExtra = hello && typeof hello === 'object' ? hello : null;   // e.g. the Settings chat: {ephemeral, setup, cards}
     this.onMessage = onMessage;
     // The space of the conversation on screen (SPEC §131): a function, read at
     // each connect; '' or absent = personal.
@@ -99,9 +100,10 @@ export class ChatSocket {
       ws.onopen = () => {
         const hello = {
           type: 'hello', client: 'chat', mode: 'app', tts: false, lang: this.lang,
-          cards: ['mail'],             // SPEC §263: this client draws the email composer card
+          cards: ['mail', 'secret'],   // SPEC §263 / §838: this client draws the email composer card and the secure setup card
           app_version: 'web', audio_format: 'pcm16_16k', device_tools: [],
         };
+        if (this.helloExtra) Object.assign(hello, this.helloExtra);
         // A browser cannot set headers on a WebSocket: the space goes in the
         // hello, as the apps send it (SPEC §53.1). Absent in Personal.
         const space = this.wantSpace();

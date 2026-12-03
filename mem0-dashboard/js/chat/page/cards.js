@@ -5,6 +5,7 @@
 import { t } from '../../i18n.js';
 import { escHtml, toast, icon, orb } from '../../ui.js';
 import { cleanMailCard } from '../mail-card.js';
+import { cleanSecretCard } from '../secret-card.js';
 import * as studioUi from '../studio-ui.js';
 import { agentGlyph, findAgent, cssColor } from '../agents.js';
 import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } from '../gallery.js';
@@ -188,6 +189,12 @@ export function openStudio(a) {
 export function mailCardSlotHtml(m) {
   const ref = cleanMailCard(m.mail_card);
   return ref ? `<div class="mail-card-slot" data-mail-card="${escHtml(ref.id)}" data-nonce="${escHtml(ref.nonce)}"></div>` : '';
+}
+
+/** The empty slot of a message's secure setup card (SPEC §838); js/chat/secret-card-ui.js fills it. */
+export function secretCardSlotHtml(m) {
+  const ref = cleanSecretCard(m.secret_card);
+  return ref ? `<div class="secret-card-slot" data-secret-card="${escHtml(ref.id)}" data-nonce="${escHtml(ref.nonce)}"></div>` : '';
 }
 
 // ── question cards (SPEC §22) ───────────────────────────────────────────────

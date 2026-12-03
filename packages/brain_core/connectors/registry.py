@@ -108,6 +108,15 @@ def instance(key: str):
     return cls() if cls else None
 
 
+def known_images() -> dict:
+    """{image name: (connector key, container port)} for discovery: built from the connector files, never typed twice."""
+    out: dict = {}
+    for key, cls in _classes.items():
+        for img in getattr(cls, "images", ()) or ():
+            out[str(img).lower()] = (key, int(getattr(cls, "default_port", 0) or 0))
+    return out
+
+
 def all_connectors() -> dict:
     """{key: Connector subclass} in catalog order."""
     return dict(_classes)

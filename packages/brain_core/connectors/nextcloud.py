@@ -6,6 +6,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class Nextcloud(Connector):
     key = "nextcloud"
+    images = ('nextcloud',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 80
     label = "Nextcloud"
     icon = "☁"
     category = "documenti"

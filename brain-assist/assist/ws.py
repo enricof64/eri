@@ -33,6 +33,7 @@ from . import pill_profiles
 from .history import service as history
 from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
                    verify_token)
+from . import secret_card
 from .errors import ApiError
 from .lang import default_lang
 
@@ -625,6 +626,9 @@ class Conn:
             done["expect_followup"] = True
         if res.mail_card:           # SPEC §263: the editable email card (with its nonce, for the client)
             done["mail_card"] = res.mail_card
+        if res.secret_card:         # the secure setup card (id + nonce, for the client only)
+            done["secret_card"] = res.secret_card
+            done["expect_followup"] = True
         if res.timers:
             done["timers"] = res.timers
         if res.context:             # SPEC §34: context usage for the ring
@@ -906,8 +910,11 @@ async def assist_ws(websocket: WebSocket):
         conn.sess.client = client if history.CHANNEL_RE.match(client) else "assist"
         conn.client = conn.sess.client
         # SPEC §263: the cards this client can draw (an unknown name is dropped)
-        conn.sess.cards = tuple(c for c in (hello.get("cards") or []) if c in orchestrator.CARD_KINDS)[:4] \
-            if isinstance(hello.get("cards"), list) and not eph else ()
+        # A temporary chat draws no email card, but may draw the secure setup card (its row lives in memory only).
+        conn.sess.cards = tuple(c for c in (hello.get("cards") or []) if c in orchestrator.CARD_KINDS
+                                and (not eph or c == "secret"))[:4] \
+            if isinstance(hello.get("cards"), list) else ()
+        conn.sess.setup = bool(eph and hello.get("setup") is True)
         if hello.get("conversation_id"):
             cid = str(hello["conversation_id"])
             if not turns.owned_by(cid, conn.p.user_id, spaces.person(conn.p)):   # first turn of a new chat
@@ -935,7 +942,7 @@ async def assist_ws(websocket: WebSocket):
                          **({"space": conn.p.space.as_dict()} if conn.p.space is not None else {}),
                          "server_version": __version__,
                          # SPEC §161: client messages this server understands beyond §1.3
-                         "features": list(FEATURES)})
+                         "features": list(FEATURES) + (["secret_card"] if secret_card.enabled() else [])})
         if not eph:
             # SPEC §713: a temporary chat is not «showing» any conversation: no pushes suppressed for the
             # person's other chats, no `turn_state`/`conversation_updated`, no approval cards of another chat
@@ -1029,6 +1036,13 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             return
         t0 = time.perf_counter()
         text = str(msg.get("text") or "")
+        if isinstance(msg.get("secret_card_id"), str) and conn.p is not None:
+            # The outcome of a secure setup card: the text is BUILT HERE from the card row; the client only names
+            # the card (it cannot assert «connected»), and the person must own it.
+            try:
+                text = secret_card.note_text(secret_card.require_person(conn.p), msg["secret_card_id"]) or text
+            except ApiError:
+                pass
         img = conn.take_image(turn_id)
         files = conn.take_files(turn_id)
         _switch_conversation(conn, msg)

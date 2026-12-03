@@ -17,6 +17,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class HomeAssistant(Connector):
     key = "home_assistant"
+    images = ('home-assistant', 'homeassistant')      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 8123
     label = "Home Assistant"
     icon = "⌂"
     category = "casa"

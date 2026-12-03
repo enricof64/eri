@@ -74,6 +74,7 @@ const IDS = {
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
   timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
   cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
+  'secret-cards': ['sc_0123456789abcdef0123456789abcdef'],   // SPEC §838: the secure setup card
   contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
@@ -317,6 +318,43 @@ test('SPEC §263: the email card routes pass nginx, nothing next to them does', 
     `mail/cards/${id.toUpperCase()}`, 'mail/send', 'mail/send-policy/x', 'mail/accounts']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
+});
+
+test('the secure setup card routes pass nginx, nothing next to them does', () => {
+  const re = allowRegex();
+  const id = 'sc_' + '0123456789abcdef'.repeat(2);
+  for (const ok of [`secret-cards/${id}`, `secret-cards/${id}/save`, `secret-cards/${id}/cancel`]) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['secret-cards', 'secret-cards/x', `secret-cards/${id}/delete`, `secret-cards/${id}/save/x`,
+    `secret-cards/${id.toUpperCase()}`, 'secret-cards/list']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
+test('the discovery file route passes nginx, nothing next to it does (SPEC §838.8)', () => {
+  const re = allowRegex();
+  assert.ok(re.test('/assist/v1/setup/discovery'));
+  for (const ok of ['setup/host-changes', 'setup/host-changes/changeset', 'setup/host-changes/0123456789abcdef/approve', 'setup/host-changes/0123456789abcdef/reject']) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['setup', 'setup/', 'setup/discovery/x', 'setup/discover', 'setup/discovery.json', 'setup/host-changes/x', 'setup/host-changes/0123456789abcdef', 'setup/host-changes/0123456789abcdef/apply', 'setup/host-changes/changeset/x']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
+test('the secure setup card route never logs or spills its body (SPEC §838)', () => {
+  const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
+  assert.doesNotMatch(conf, /\$request_body/, 'no log format or header may use the request body');
+  const i = conf.indexOf('location ~ "^/assist/v1/(secret-cards/');
+  assert.ok(i > 0, 'the card location is missing');
+  const block = conf.slice(i, conf.indexOf('\n    }\n', i));
+  assert.match(block, /access_log off;/);
+  assert.match(block, /client_body_buffer_size 64k;/);
+  assert.match(block, /client_body_in_file_only off;/);
+  assert.match(block, /client_max_body_size 64k;/);
+  // the default nginx access log carries the request LINE only; none of the card routes has a value in its URL
+  assert.match(block, /rewrite \^\/assist/);
 });
 
 // SPEC §247: the OAuth return for tool sources. There is NO unauthenticated callback route: the

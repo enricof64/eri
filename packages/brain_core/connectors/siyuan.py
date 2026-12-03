@@ -6,6 +6,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_SHARED, field
 
 class SiYuan(Connector):
     key = "siyuan"
+    images = ('siyuan',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 6806
     label = "SiYuan"
     icon = "📚"
     category = "wiki"

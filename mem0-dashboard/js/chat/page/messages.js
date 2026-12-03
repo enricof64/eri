@@ -27,7 +27,7 @@ useTranslator(t);
 import { pickOption, paidCost, costPerMtok, fmtMoney } from '../models.js';
 import * as RP from '../reply.js';
 import { chatFolders } from './actions.js';
-import { agentAvatar, askCardHtml, mailCardSlotHtml, startersHtml, timerCardsHtml } from './cards.js';
+import { agentAvatar, askCardHtml, mailCardSlotHtml, secretCardSlotHtml, startersHtml, timerCardsHtml } from './cards.js';
 import {
   alive, art, assist, currentAgent, errorText, projectById, root, S, speakerName,
   viewSpaceId,
@@ -206,6 +206,7 @@ export function messageHtml(m, { isLastAssistant, busy, readOnly, category, foot
     + (m.role === 'assistant' ? pf.citationsHtml(m, S.current?.conv) : '')
     + (m.role === 'assistant' && m.ask ? askCardHtml(m) : '')
     + (m.role === 'assistant' && m.mail_card ? mailCardSlotHtml(m) : '')
+    + (m.role === 'assistant' && m.secret_card ? secretCardSlotHtml(m) : '')
     + (m.role === 'assistant' && m.timers?.length ? timerCardsHtml(m, readOnly) : '')
     + footHtml
     + '<div class="chat-msg-foot">'

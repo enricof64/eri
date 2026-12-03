@@ -897,6 +897,34 @@ async def decide(sid: str, request_id: str, req: DecisionIn, p: Principal = Depe
     return await approvals.decide(p, aid, req.decision, req.nonce)
 
 
+@router.post("/v1/code/sessions/{sid}/secrets/{request_id}")
+async def project_secret(sid: str, request_id: str, request: Request, p: Principal = Depends(require_principal)):
+    """The person's card for a project secret (design 2026-11-17 §13.2): the value goes to code-runner's sealed store and its
+    scrubber, NOT to the engine and not to the model. The body is read by hand (a validation error would send it back); the
+    value is never logged, stored here or returned. Only the person's own interactive session, the session's own owner, no work
+    space. Off unless `SECRET_CARD=1`."""
+    from .. import secret_card
+    if not secret_card.enabled() or not re.fullmatch(r"[0-9a-f]{32}", request_id or ""):
+        raise ApiError(404, "not_found", "not found")
+    svc.require_code(p)
+    uid = secret_card.require_person(p)
+    r = svc.owned(sid, p)
+    if getattr(p, "space", None) is not None or r.get("space_id") or str(r.get("owner") or "") != uid:
+        raise ApiError(403, "code.secret_owner_only", "only the session's owner can answer this card")
+    raw = await request.body()
+    try:
+        d = json.loads(raw) if 0 < len(raw) <= 16384 else None
+    except ValueError:
+        d = None
+    if not isinstance(d, dict):
+        raise ApiError(422, "code.secret_body", "expected a JSON object")
+    body = {"value": d["value"] if isinstance(d.get("value"), str) else "", "cancel": d.get("cancel") is True}
+    try:
+        return await svc.runner("POST", f"/sessions/{sid}/secrets/{request_id}", body)
+    finally:
+        body["value"] = ""
+
+
 class HostAccessIn(BaseModel):
     enable: bool
     reason: str = Field("", max_length=300)

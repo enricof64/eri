@@ -19,6 +19,7 @@ export const PAGES = [
   { id: 'me-connections', area: 'me', cards: [
     { id: 'status', legacy: 'funzioni' },
     { id: 'connections', legacy: 'collegamenti' },
+    { id: 'setup', legacy: 'setup' },     // SPEC §838: the Settings chat
   ] },
   { id: 'me-chat', area: 'me', cards: [
     { id: 'prefs', legacy: 'chat' },

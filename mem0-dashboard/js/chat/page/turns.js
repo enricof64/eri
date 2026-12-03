@@ -349,12 +349,12 @@ export async function gotoQuoted(id) {
   toast(t('tab.chat.reply.gone'));
 }
 
-export async function send(text, { edit = null, kind = 'send', askAnswer = null } = {}) {
+export async function send(text, { edit = null, kind = 'send', askAnswer = null, secretCardId = '' } = {}) {
   if (S.turn && !S.turn.done) return;
   const files = kind === 'send' ? S.files.slice() : [];
   const why = checkFiles(files);
   if (why) { toast(t(`tab.chat.files.${why}`)); return; }
-  if (!text.trim() && !files.length) return;
+  if (!text.trim() && !files.length && !secretCardId) return;
   const paid = await paidOk(S.current?.conv?.id || '');
   if (!paid.ok) return;
   let conv;
@@ -378,7 +378,7 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null 
   S.editing = null;
   // optimistic user message
   const optimistic = {
-    id: 'local-' + turnId, role: 'user', content: text, local: true,
+    id: 'local-' + turnId, role: 'user', content: secretCardId ? t('tab.chat.secret.sent') : text, local: true,
     ask_answer: askAnswer || undefined,
     attachments: files.map(f => localAtt(f)),
     ...(imageFields.mode ? { mode: 'image' } : {}),
@@ -406,6 +406,8 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null 
     if (kind === 'edit') turn.parent_id = edit.parent;
     // SPEC §22: the answer to a question card; the server rewrites the text from it
     if (askAnswer) turn.ask_answer = askAnswer;
+    // SPEC §838: the outcome of a secure setup card; the server writes the text from the card's own row
+    if (secretCardId) turn.secret_card_id = secretCardId;
     if (deepResearch) turn.mode = 'deep_research';
     Object.assign(turn, imageFields);
     if (replyId) turn.reply_to = replyId;

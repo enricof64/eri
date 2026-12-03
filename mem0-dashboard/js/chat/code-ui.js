@@ -15,6 +15,7 @@
  * its end is notified on the phone (`brain://code/<id>`).
  */
 import * as C from './code.js';
+import { mountCodeSecrets } from './code-secret-ui.js';
 import * as CLI from './code-cli.js';
 import * as F from './forks.js';
 import * as Ring from './context-ring.js';
@@ -1656,6 +1657,7 @@ function renderActivity() {
   });
   html += tailHtml(o);
   log.innerHTML = html;
+  mountCodeSecrets(log, { assist: cfg.assist, t });     // design §13.2: the project-secret card, kept alive across repaints
   if (stick) log.scrollTop = log.scrollHeight;
   renderTerminal();
 }
@@ -1683,6 +1685,8 @@ function tailHtml(o) {
   const active = C.isActive(o.session, o.live);
   let html = '';
   for (const k of C.pendingKeys(o.session, o.live, o.prPending && o.finishKey)) html += approvalHtml(k);
+  for (const sc of o.live.secrets || []) html += `<div class="code-secret-slot" data-sid="${escHtml(o.session.id)}" data-rid="${escHtml(sc.request_id)}"`
+    + ` data-name="${escHtml(sc.name)}" data-purpose="${escHtml(sc.purpose)}" data-project="${escHtml(sc.project)}"></div>`;
   const q = C.queueView(o.session, o.live);
   if (q && !o.live.activity) html += `<p class="code-muted">${escHtml(queueText(q))}</p>`;
   const last = o.live.turns[o.live.turns.length - 1];

@@ -127,6 +127,8 @@ def _entry_document(ref: DocRef, e: dict) -> Document:
 
 class Miniflux(Connector):
     key = "miniflux"
+    images = ('miniflux',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 8080
     label = "Miniflux"
     icon = "📰"
     category = "note"

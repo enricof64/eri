@@ -92,6 +92,8 @@ def engine_argv(s: Settings, ws: Workspace, sid: str, run: int, agent_dir: str,
     argv += ["-e", f"PI_CODING_AGENT_DIR={AGENT_DIR}"]
     # the host tools' wording follows the host platform profile (eri-pi gate.ts)
     argv += ["-e", f"ERI_HOST_PLATFORM={hostplatform.PROFILE.name}"]
+    if s.project_secrets:
+        argv += ["-e", "ERI_PROJECT_SECRETS=1"]      # the gate scrubs every tool result through the runner (design §13.2)
     if full_access:
         argv += ["-e", f"GIT_CONFIG_GLOBAL={AGENT_DIR}/gitconfig"]
     if registries:

@@ -167,7 +167,7 @@ NO_EFFECT = (
     "agent_notes_rewrite", "agent_blueprint", "agent_draft", "agent_test", "location", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
     "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "python", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
-    "web_search",
+    "web_search", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",
 )
 for _n in NO_EFFECT:
     REVERSIBILITY[_n] = Rev(NONE)

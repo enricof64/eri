@@ -1016,3 +1016,36 @@ def test_shared_file_card_is_stored_with_the_steps():
     # kept past the 40-step cap, without the workspace path; a malformed one is dropped
     assert shared == [{k: v for k, v in card.items() if k != "path"}]
     assert len([s for s in steps if s["kind"] == "tool"]) == 40
+
+
+# ── project secrets: the person's card for a Code session (design 2026-11-17 §13.2) ─────────────────────────────────
+
+SECRET_CANARY = "canary-value-for-the-code-card-test"
+
+
+def test_project_secret_card_reaches_the_runner_only_for_the_owner_and_never_echoes(client, code_env, monkeypatch, fake):
+    monkeypatch.setenv("SECRET_CARD", "1")
+    fake.add_token("sbmcp_phone", "erin+family", ["erin", "family"], name="app-erin-phone")      # a device the person signed in on
+    PHONE = bearer("sbmcp_phone")
+    sid = _create(client).json()["id"]
+    rid = "ab" * 16
+    seen = []
+
+    def secret_route(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"ok": True})
+    fake_routes = code_env["runner"].fake.routes
+    fake_routes[f"POST runner/sessions/{sid}/secrets/{rid}"] = secret_route
+    path = f"/v1/code/sessions/{sid}/secrets/{rid}"
+    ok = client.post(path, json={"value": SECRET_CANARY}, headers=PHONE)
+    assert ok.status_code == 200 and SECRET_CANARY not in ok.text
+    assert seen == [{"value": SECRET_CANARY, "cancel": False}]                      # to the runner, nowhere else
+    assert client.post(path, json={"cancel": True}, headers=PHONE).status_code == 200
+    assert client.post(path, content=SECRET_CANARY, headers=PHONE).status_code == 422
+    assert client.post(f"/v1/code/sessions/{sid}/secrets/zz", json={"value": SECRET_CANARY}, headers=PHONE).status_code == 404
+    # not a token an agent holds, not another person, nothing without the flag
+    assert client.post(path, json={"value": SECRET_CANARY}, headers=bearer("sbmcp_hermes")).status_code == 403
+    assert client.post(path, json={"value": SECRET_CANARY}, headers=bearer("sbmcp_cleo")).status_code in (403, 404)
+    monkeypatch.setenv("SECRET_CARD", "")
+    assert client.post(path, json={"value": SECRET_CANARY}, headers=PHONE).status_code == 404
+    assert len(seen) == 2 and SECRET_CANARY not in json.dumps([s for s in seen if s.get("cancel")])

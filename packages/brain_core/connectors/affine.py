@@ -6,6 +6,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_SHARED, field
 
 class AFFiNE(Connector):
     key = "affine"
+    images = ('affine',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 3010
     label = "AFFiNE"
     icon = "▦"
     category = "note"

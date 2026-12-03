@@ -42,6 +42,7 @@ export const ROUTES = {
   gestisci:      { legacy: 'gestisci',     admin: m('admin-people', 'actas'),      member: m('me-profile', 'audit') },
   collegamenti:  { legacy: 'collegamenti', admin: m('me-connections', 'connections'), member: m('me-connections', 'connections') },
   funzioni:      { legacy: 'funzioni',     admin: m('me-connections', 'status'),   member: m('me-connections', 'status') },
+  setup:         { legacy: 'setup',        admin: m('me-connections', 'setup'),    member: m('me-connections', 'setup') },
   chat:          { legacy: 'chat',         admin: m('me-chat', 'prefs'),           member: m('me-chat', 'prefs') },
   mymodels:      { legacy: 'mymodels',     admin: m('me-chat', 'keys'),            member: m('me-chat', 'keys') },
   proattivo:     { legacy: 'proattivo',    admin: m('me-notifications', 'proactive'), member: m('me-notifications', 'proactive') },

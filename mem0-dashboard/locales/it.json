@@ -303,7 +303,8 @@
         "importai": "Importa da un altro assistente",
         "interview": "Conosciamoci",
         "importchats": "Importa le chat",
-        "funzioni": "Funzioni"
+        "funzioni": "Funzioni",
+        "setup": "Chat di configurazione"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -5007,6 +5008,15 @@
           "confirm": "Attivare {model} come advisor di questa sessione? Ogni consulto è a pagamento presso il provider e invia il contesto della conversazione (messaggi, output degli strumenti, estratti di file) fuori dal server.",
           "on_next": "Advisor attivo: vale dal tuo prossimo messaggio.",
           "off_next": "Advisor spento: vale dal tuo prossimo messaggio."
+        },
+        "secret": {
+          "title": "ERI Code chiede {name}",
+          "where": "Salvato cifrato su questo server per {project}. Il modello non può leggerlo.",
+          "value": "Valore",
+          "save": "Salva",
+          "cancel": "Annulla",
+          "empty": "Scrivi prima il valore.",
+          "error": "Impossibile salvare. Riprova."
         }
       },
       "ask": {
@@ -6454,6 +6464,57 @@
           "writer": "Può leggere e scrivere nelle chat",
           "viewer": "Può solo leggere le chat"
         }
+      },
+      "secret": {
+        "title": "Collega {name}",
+        "private": "Scritto qui, mai mostrato all'assistente",
+        "where": "Dove trovo la chiave?",
+        "save": "Salva",
+        "cancel": "Annulla",
+        "keep": "Già impostata: lascia vuoto per tenerla",
+        "missing": "Compila i campi obbligatori.",
+        "error": "Impossibile salvare. Riprova.",
+        "unavailable": "Questa scheda non è più disponibile.",
+        "sent": "Scheda di configurazione risolta",
+        "outcome": {
+          "connected": "Collegato. Trovati {count} elementi.",
+          "auth_failed": "Il servizio ha rifiutato la chiave. Controllala e riprova.",
+          "unreachable": "Servizio non raggiungibile. Controlla l'indirizzo.",
+          "wrong_url": "L'indirizzo sembra sbagliato.",
+          "blocked": "Quell'indirizzo non è consentito.",
+          "timeout": "Il servizio non ha risposto in tempo.",
+          "failed": "Verifica non riuscita. Riprova.",
+          "saved_unverified": "Salvato. Questo collegamento non si può provare.",
+          "cancelled": "Annullato.",
+          "expired": "La scheda è scaduta. Chiedi di nuovo.",
+          "readonly": "Solo l'amministratore può configurarlo. Chiediglielo."
+        }
+      },
+      "setup": {
+        "title": "Chat di configurazione",
+        "intro": "Di' a ERI cosa collegare. Niente di questa chat viene salvato.",
+        "not_saved": "Questa chat non viene salvata. Chiudendola si cancella.",
+        "placeholder": "es. collega Paperless a https://…",
+        "send": "Invia",
+        "end": "Termina e cancella",
+        "no_keys": "Non scrivere mai una chiave qui: ERI mostrerà una scheda sicura.",
+        "error": "Qualcosa è andato storto. Riprova.",
+        "unavailable": "La chat di configurazione non è disponibile su questo server.",
+        "cards_off": "Le schede sicure non sono attive su questo server: chiedi all'amministratore.",
+        "discovery": "Carica file di discovery",
+        "discovery_bad": "Impossibile caricare il file.",
+        "discovery_ok": "Discovery caricata: {containers} container, {folders} cartelle, {found} servizi riconosciuti.",
+        "discovery_cloud": "Il modello della chat non è sulla tua rete. Caricando questo file gli invii i nomi che contiene (container, cartelle). Continuare?",
+        "host_title": "Modifiche proposte al server",
+        "host_banner": "Sono proposte modifiche al server. Leggi le righe esatte prima di approvare; non cambia nulla finché non lanci il comando di applicazione sul server.",
+        "host_kind": "Modifica: {kind}",
+        "host_rollback": "annullamento:",
+        "host_approve": "Approva",
+        "host_reject": "Rifiuta",
+        "host_approved": "Approvata",
+        "host_exported": "Esportata: applicala sul server",
+        "host_download": "Scarica le modifiche approvate",
+        "host_apply_hint": "Ora sul server lancia: ./install.sh --apply-changes eri-changes.json (mostra di nuovo le differenze e chiede ancora; il file scade in 30 minuti)."
       }
     },
     "accessi": {
@@ -7960,6 +8021,10 @@
         "title": "Introduzione",
         "sub": "Mostrala di nuovo a una persona",
         "help": "Fa solo ricomparire l'introduzione al prossimo accesso della persona. Non la compila mai al posto suo."
+      },
+      "setup": {
+        "title": "Chat di configurazione",
+        "sub": "Configura ERI parlando; niente viene salvato"
       }
     }
   },

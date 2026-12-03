@@ -301,7 +301,8 @@
         "importai": "Import from another assistant",
         "interview": "Get to know each other",
         "importchats": "Import chats",
-        "funzioni": "Features"
+        "funzioni": "Features",
+        "setup": "Setup chat"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -4932,6 +4933,15 @@
           "confirm": "Turn on {model} as the advisor of this session? Each consultation is billed by the provider and sends the conversation context (messages, tool output, file excerpts) out of the server.",
           "on_next": "Advisor on: it applies from your next message.",
           "off_next": "Advisor off: it applies from your next message."
+        },
+        "secret": {
+          "title": "ERI Code asks for {name}",
+          "where": "Stored sealed on this server for {project}. The model cannot read it.",
+          "value": "Value",
+          "save": "Save",
+          "cancel": "Cancel",
+          "empty": "Type the value first.",
+          "error": "Could not save. Try again."
         }
       },
       "ask": {
@@ -6369,6 +6379,57 @@
           "writer": "Can read and write in the chats",
           "viewer": "Can only read the chats"
         }
+      },
+      "secret": {
+        "title": "Connect {name}",
+        "private": "Typed here, never shown to the assistant",
+        "where": "Where do I find the key?",
+        "save": "Save",
+        "cancel": "Cancel",
+        "keep": "Already set — leave blank to keep",
+        "missing": "Fill in the required fields.",
+        "error": "Could not save. Try again.",
+        "unavailable": "This card is no longer available.",
+        "sent": "Setup card answered",
+        "outcome": {
+          "connected": "Connected. {count} items found.",
+          "auth_failed": "The service refused the key. Check it and try again.",
+          "unreachable": "Could not reach the service. Check the address.",
+          "wrong_url": "The address looks wrong.",
+          "blocked": "That address is not allowed.",
+          "timeout": "The service did not answer in time.",
+          "failed": "The check failed. Try again.",
+          "saved_unverified": "Saved. This connector cannot be tested.",
+          "cancelled": "Cancelled.",
+          "expired": "This card expired. Ask again.",
+          "readonly": "Only the administrator can set this up. Ask them."
+        }
+      },
+      "setup": {
+        "title": "Setup chat",
+        "intro": "Tell ERI what to connect. Nothing in this chat is saved.",
+        "not_saved": "This chat is not saved. Closing it clears it.",
+        "placeholder": "e.g. connect Paperless at https://…",
+        "send": "Send",
+        "end": "End and clear",
+        "no_keys": "Never type a key here: ERI will show a secure card for it.",
+        "error": "Something went wrong. Try again.",
+        "unavailable": "The setup chat is not available on this server.",
+        "cards_off": "Secure cards are not enabled on this server: ask the administrator.",
+        "discovery": "Load discovery file",
+        "discovery_bad": "That file could not be loaded.",
+        "discovery_ok": "Discovery loaded: {containers} containers, {folders} folders, {found} services recognised.",
+        "discovery_cloud": "The chat model is not on your network. Loading this file sends the names it contains (containers, folders) to it. Continue?",
+        "host_title": "Proposed server changes",
+        "host_banner": "Host changes are proposed. Read the exact lines before approving; nothing changes until you run the apply command on the server.",
+        "host_kind": "Change: {kind}",
+        "host_rollback": "rollback:",
+        "host_approve": "Approve",
+        "host_reject": "Reject",
+        "host_approved": "Approved",
+        "host_exported": "Exported: apply it on the server",
+        "host_download": "Download the approved changes",
+        "host_apply_hint": "Now run on the server: ./install.sh --apply-changes eri-changes.json (it shows the diff again and asks again; the file expires in 30 minutes)."
       }
     },
     "accessi": {
@@ -7847,6 +7908,10 @@
         "title": "Introduction",
         "sub": "Show it again to a person",
         "help": "Only makes the introduction appear again at the person's next sign-in. It never fills it in for them."
+      },
+      "setup": {
+        "title": "Setup chat",
+        "sub": "Configure ERI by talking; nothing is saved"
       }
     }
   },

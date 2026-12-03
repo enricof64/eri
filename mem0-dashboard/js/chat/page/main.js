@@ -8,6 +8,7 @@ import * as SC from '../space-chat.js';
 import { checkFiles } from '../stream.js';
 import { patchLive, renderKeeping } from '../inline-cards.js';
 import { mountMailCards } from '../mail-card-ui.js';
+import { mountSecretCards } from '../secret-card-ui.js';
 import * as pf from '../project-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import { sessionOfConversation } from '../code.js';
@@ -36,7 +37,7 @@ import { menuHtml, tagHtml } from '../model-menu.js';
 import * as CM from '../composer-menus.js';
 import { pickOption, priceLine } from '../models.js';
 import { renderHead, renderPage } from './render.js';
-import { approvalsHtml, replyNames } from './turns.js';
+import { approvalsHtml, replyNames, send } from './turns.js';
 
 // ── ERI Code in this view (SPEC §91) ────────────────────────────────────────
 // ONE conversation view: a Code conversation opens here, from any entry point
@@ -171,6 +172,11 @@ export function renderMain(scrollToEnd) {
     renderKeeping(log, html);
     art?.mountInline(log);
     mountMailCards(log, { assist, t, toast, readOnly: () => !!S.current?.conv?.read_only });
+    // SPEC §838: a finished secure card asks for ONE follow-up turn that carries only the card id
+    mountSecretCards(log, { assist, t, report: id => {
+      const go = n => (S.turn && !S.turn.done && n < 20 ? setTimeout(() => go(n + 1), 500) : send('', { secretCardId: id }));
+      go(0);
+    } });
   }
   syncTimers();
   syncNowTicker();

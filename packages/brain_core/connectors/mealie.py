@@ -13,6 +13,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class Mealie(Connector):
     key = "mealie"
+    images = ('mealie',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 9000
     label = "Mealie"
     icon = "🍳"
     category = "cucina"

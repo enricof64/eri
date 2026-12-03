@@ -32,7 +32,7 @@ export function isAdvisorOffer(p) { return !!p && p.tool === ADVISOR_CRASH_TOOL;
 export function newLive() {
   return {
     seq: 0, status: '', position: null, queueLength: null, turns: [], terminals: [], files: {},
-    pending: [], resolved: {}, usage: null, check: null, finished: null, engineStatus: null,
+    pending: [], secrets: [], resolved: {}, usage: null, check: null, finished: null, engineStatus: null,
     context: null, workspace: null,
     // SPEC §138: internet after a private read (`net_access` event): {state, by, at} | null
     netAccess: null,
@@ -128,6 +128,14 @@ function apply(s, ev) {
         ...(ev.net_session === true ? { net_session: true } : {}) };
       return { ...s, status: 'waiting_approval', pending: s.pending.filter(x => x.request_id !== p.request_id).concat([p]) };
     }
+    case 'secret_pending': {
+      // design 2026-11-17 §13.2: a card the PERSON fills; the event carries a name and a purpose, never a value
+      const q = { request_id: String(ev.request_id || ''), name: str(ev.name) || '', purpose: str(ev.purpose) || '', project: str(ev.project) || '' };
+      if (!/^[0-9a-f]{32}$/.test(q.request_id) || !/^[A-Z][A-Z0-9_]{1,63}$/.test(q.name)) return s;
+      return { ...s, status: 'waiting_approval', secrets: (s.secrets || []).filter(x => x.request_id !== q.request_id).concat([q]) };
+    }
+    case 'secret_resolved':
+      return { ...s, secrets: (s.secrets || []).filter(x => x.request_id !== String(ev.request_id || '')) };
     case 'approval_resolved': {
       const rid = String(ev.request_id || '');
       return { ...s, pending: s.pending.filter(x => x.request_id !== rid), resolved: { ...s.resolved, [rid]: ev.approved === true } };

@@ -6,6 +6,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 class Monica(Connector):
     key = "monica"
+    images = ('monica',)      # discovery: container image names that mean this service (install/discover.py)
+    default_port = 80
     label = "Monica CRM"
     icon = "☺"
     category = "contatti"

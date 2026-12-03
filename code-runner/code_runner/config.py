@@ -77,6 +77,10 @@ class Settings:
     stall_s: float = 600.0
     max_llm_calls: int = 100000         # one prompt: a safety net only (SPEC §25.22; §97.3 had 150)
     approval_timeout_s: float = 150.0
+    # Project secrets (design §13.2): the tools are offered only when on; the sealed store needs a key file
+    project_secrets: bool = False
+    secrets_key_file: str = ""
+    secret_timeout_s: float = 900.0
     # Engine
     engine: str = "pi"
     # Git identity of the runner's commits
@@ -303,6 +307,9 @@ class Settings:
             stall_s=_num("CODE_STALL_S", 600),
             max_llm_calls=_int("CODE_MAX_LLM_CALLS", 100000),
             approval_timeout_s=_num("CODE_APPROVAL_TIMEOUT_S", 150),
+            project_secrets=e.get("CODE_PROJECT_SECRETS", "").strip().lower() in ("1", "true", "yes", "on"),
+            secrets_key_file=e.get("CODE_SECRETS_KEY_FILE", ""),
+            secret_timeout_s=_num("CODE_SECRET_TIMEOUT_S", 900),
             engine=e.get("CODE_ENGINE", "pi"),
             git_name=e.get("CODE_GIT_NAME", "ERI Code"),
             git_email=e.get("CODE_GIT_EMAIL", "eri-code@localhost"),

@@ -411,3 +411,54 @@ describe("pr_status and merge_pr", () => {
     assert.equal(JSON.parse(asked[0][1]).op, "open");
   });
 });
+
+describe("project secrets in the gate (design 2026-11-17 §13.2)", () => {
+  const CANARY = "cnry-5f1d8e03b9a247c6d18e5a30f4b7c921";
+  it("registers the two tools, which only ask the runner and carry no value", async () => {
+    const pi = fakePi();
+    const defs: Record<string, any> = {};
+    const api = { ...pi.api, registerTool: (t: any) => { pi.tools.push(t.name); defs[t.name] = t; } };
+    gate(api);
+    assert.ok(pi.tools.includes("request_project_secret") && pi.tools.includes("run_with_secret"));
+    const asked: [string, string][] = [];
+    const ctx = ctxAnswering(JSON.stringify({ ok: true, output: "Saved X" }), asked);
+    const r = await defs.request_project_secret.execute("1", { name: "API_KEY_X", purpose: "p" }, undefined, undefined, ctx);
+    assert.equal(r.content[0].text, "Saved X");
+    assert.equal(asked[0]![0], "eri.secret");
+    assert.deepEqual(JSON.parse(asked[0]![1]), { op: "request", name: "API_KEY_X", purpose: "p" });
+    const run = await defs.run_with_secret.execute("2", { command: "./deploy.sh", names: ["API_KEY_X"] }, undefined, undefined, ctx);
+    assert.equal(run.content[0].text, "Saved X");
+    assert.deepEqual(JSON.parse(asked[1]![1]), { op: "run", command: "./deploy.sh", names: ["API_KEY_X"] });
+    const down = await defs.run_with_secret.execute("3", { command: "x", names: ["A_B"] }, undefined, undefined, ctxAnswering(undefined));
+    assert.match(down.content[0].text, /no runner response/);
+  });
+
+  it("scrubs every tool result through the runner only when the runner turned it on", async () => {
+    const prev = process.env.ERI_PROJECT_SECRETS;
+    try {
+      const handlers = (): Array<(e: unknown, c: unknown) => Promise<unknown>> => {
+        const list: Array<(e: unknown, c: unknown) => Promise<unknown>> = [];
+        gate({ on: (n: string, h: (e: unknown, c: unknown) => Promise<unknown>) => { if (n === "tool_result") list.push(h); }, registerTool: () => {} });
+        return list;
+      };
+      delete process.env.ERI_PROJECT_SECRETS;
+      const before = handlers().length;
+      process.env.ERI_PROJECT_SECRETS = "1";
+      const withFlag = handlers();
+      assert.equal(withFlag.length, before + 1, "off by default: no round trip per tool result; on: exactly one more handler");
+      const h = withFlag[withFlag.length - 1]!;
+      const asked: [string, string][] = [];
+      const ctx = ctxAnswering(JSON.stringify({ ok: true, output: "key=[REDACTED]" }), asked);
+      const out: any = await h({ toolName: "read", content: [{ type: "text", text: `key=${CANARY}` }, { type: "image", data: "x" }] }, ctx);
+      assert.equal(out.content[0].text, "key=[REDACTED]");
+      assert.equal(out.content[1].type, "image");
+      assert.ok(!JSON.stringify(out).includes(CANARY));
+      // the secret tools' own results are not looped back; an unreachable runner leaves the text as it is
+      assert.equal(await h({ toolName: "run_with_secret", content: [{ type: "text", text: "x" }] }, ctx), undefined);
+      const same: any = await h({ toolName: "bash", content: [{ type: "text", text: "plain" }] }, ctxAnswering(undefined));
+      assert.equal(same.content[0].text, "plain");
+    } finally {
+      if (prev === undefined) delete process.env.ERI_PROJECT_SECRETS; else process.env.ERI_PROJECT_SECRETS = prev;
+    }
+  });
+});

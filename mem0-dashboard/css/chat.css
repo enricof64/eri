@@ -1731,3 +1731,38 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .chat-pin-btn { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--t1); font-size: 16px; cursor: pointer; }
 .chat-pin-btn:hover:not(:disabled), .chat-pin-btn:focus-visible { background: var(--s2); }
 .chat-pin-btn:disabled { color: var(--line); cursor: default; }
+
+/* The secure setup card (SPEC §838): a form the person fills; the assistant never sees what is typed. */
+.secret-card {
+  display: flex; flex-direction: column; gap: var(--s-2); max-width: 520px; margin-top: var(--s-2);
+  padding: var(--s-3) var(--s-4); border-radius: var(--radius-l);
+  border: 1px solid var(--border-2); background: var(--surface); color: var(--text);
+}
+.secret-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
+.secret-card-lock { font-size: var(--f-xs); color: var(--text-muted); }
+.secret-card-docs { font-size: var(--f-s); color: var(--accent-2); }
+.secret-card-form { display: flex; flex-direction: column; gap: var(--s-2); }
+.secret-card-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--f-s); }
+.secret-card-field input { padding: var(--s-2); border-radius: var(--radius-m); border: 1px solid var(--border-2);
+  background: var(--bg-2); color: var(--text); font: inherit; }
+.secret-card-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.secret-card-field small { color: var(--text-muted); }
+.secret-card-actions { display: flex; gap: var(--s-2); }
+.secret-card-msg { margin: 0; font-size: var(--f-s); }
+@media (prefers-reduced-motion: reduce) { .secret-card * { transition: none; } }
+
+/* The Settings chat (SPEC §838): a conversation that is not saved. */
+.setup-chat { display: flex; flex-direction: column; gap: var(--s-2); max-width: 720px; }
+.setup-chat-notice, .setup-chat-warn { margin: 0; font-size: var(--f-s); color: var(--text-muted); }
+.setup-chat-log { display: flex; flex-direction: column; gap: var(--s-2); min-height: 160px; max-height: 50vh; overflow-y: auto;
+  padding: var(--s-2); border: 1px solid var(--border-2); border-radius: var(--radius-l); background: var(--bg-2); }
+.setup-chat-msg { padding: var(--s-2) var(--s-3); border-radius: var(--radius-m); white-space: pre-wrap; max-width: 90%; }
+.setup-chat-msg--user { align-self: flex-end; background: var(--surface); border: 1px solid var(--border-2); }
+.setup-chat-msg--error { color: var(--red); }
+.setup-chat-composer { display: flex; gap: var(--s-2); align-items: flex-end; }
+.setup-chat-input { flex: 1; padding: var(--s-2); border-radius: var(--radius-m); border: 1px solid var(--border-2); background: var(--surface);
+  color: var(--text); font: inherit; resize: vertical; }
+.setup-chat-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.setup-host { display: flex; flex-direction: column; gap: var(--s-2); }
+.setup-host-banner { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--radius-m); background: var(--red); color: #fff; font-size: var(--f-s); }
+.setup-host-diff { margin: 0; padding: var(--s-2); overflow-x: auto; background: var(--bg-2); border-radius: var(--radius-m); font-size: var(--f-xs); }

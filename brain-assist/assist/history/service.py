@@ -791,7 +791,8 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
                 timers: Optional[List[Dict[str, Any]]] = None,
                 sources: Optional[List[Dict[str, Any]]] = None,
                 turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None,
-                reply_to: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
+                reply_to: Optional[Dict[str, Any]] = None,
+                secret_card: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
     """Store the turn's question and answer. Never raises into the turn: the
     history must not be able to fail an answer already given. 2026-10-25 (A3):
     `turn_id` deduplicates retransmissions (phone outbox re-sending after failure)."""
@@ -801,7 +802,7 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
         return _record(b, sess, user_text, answer, turn_messages, model, timings or {},
                        attachments or [], input_kind, artifacts or [], citations or [],
                        ask, ask_answer, steps, mode, timers, sources, turn_id=turn_id, mail_card=mail_card,
-                       reply_to=reply_to)
+                       reply_to=reply_to, secret_card=secret_card)
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: turn not recorded (conversation %s)", b.conversation_id)
         return None
@@ -895,7 +896,8 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
             timers: Optional[List[Dict[str, Any]]] = None,
             sources: Optional[List[Dict[str, Any]]] = None,
             turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None,
-            reply_to: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
+            reply_to: Optional[Dict[str, Any]] = None,
+            secret_card: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
     st = store()
     _maybe_purge()
     conv = st.get_conversation(b.conversation_id)
@@ -971,6 +973,9 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
         meta["ask"] = ask
     if mail_card and mail_card.get("id"):   # SPEC §263: id + nonce only; the state lives in the card store
         meta["mail_card"] = {"id": mail_card["id"], "nonce": mail_card.get("nonce", "")}
+    if secret_card and secret_card.get("id"):   # id + nonce only (like the email card); the state lives in the card store
+        meta["secret_card"] = {"id": secret_card["id"], "nonce": secret_card.get("nonce", ""),
+                               "kind": secret_card.get("kind", ""), "connector": secret_card.get("connector", "")}
     if timers:          # SPEC §33: refs; the live state lives in the timer store
         from ..timers import snapshot
         meta["timers"] = [snapshot(t) for t in timers[:20]]
@@ -1456,6 +1461,8 @@ def public_message(m: Dict[str, Any], siblings: Optional[List[str]] = None,
         out["ask_answer"] = meta["ask_answer"]
     if meta.get("mail_card"):           # SPEC §263: the card's id and nonce (the client reads its state)
         out["mail_card"] = meta["mail_card"]
+    if meta.get("secret_card"):         # the secure setup card: id and nonce (state lives in the card store)
+        out["secret_card"] = meta["secret_card"]
     if meta.get("timers"):              # SPEC §33: live state (time left, finished…)
         from ..timers import for_message
         out["timers"] = for_message(meta["timers"])
