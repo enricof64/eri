@@ -250,6 +250,18 @@ jobs:
           python3 .github/scripts/dco-check.py --selftest
           python3 .github/scripts/dco-check.py
 
+      # ── CLA ───────────────────────────────────────────────────────────────
+      # Outside contributors agree once to docs/legal/CLA.md by writing
+      # `I have read the CLA and agree` on their PR (or by being listed in
+      # .github/cla-signers.json, read from the BASE commit). Never blocks the
+      # owner, the agents (they commit as the owner), bots, or people GitHub
+      # calls owner/member/collaborator. API down = warns and passes.
+      - name: cla-check
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/cla-check.py
+
       # -- Pinned versions -------------------------------------------------------
       # Versions that can float (base images without digest, pip/npm installs
       # without an exact version, actions by tag, `:latest`…): the 2026-10-14

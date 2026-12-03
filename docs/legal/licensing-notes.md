@@ -182,6 +182,10 @@ without the sign-off; (3) if a dispute ever arises, the outside lines can be
 rewritten from scratch (the contributions are small by construction); (4) turn
 on CLA Assistant when the first non-trivial PR arrives.
 
+*Update 2026-12-03:* instead of a third-party service, the light CLA
+([`CLA.md`](CLA.md)) is signed with a PR comment and checked by `cla-check` in CI
+(ADR 0010).
+
 ## 3. Risks, with a size and a do-this
 
 | Risk | Size | Do this |

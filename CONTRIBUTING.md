@@ -115,8 +115,8 @@ policy. Community standards are in [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 ## Licence of contributions: sign-off (DCO) and grant
 
 ERI is licensed under the **AGPL-3.0-only** ([LICENSE](LICENSE)). Contributions
-are accepted on these terms, and nothing else is needed from you but a
-`Signed-off-by` line.
+are accepted on these terms: a `Signed-off-by` line on every commit and, for
+contributors outside the project, the one-page CLA (point 5).
 
 1. **Sign off every commit** with `git commit -s` (it appends
    `Signed-off-by: Your Name <your@email>`; for commits you already made,
@@ -129,7 +129,7 @@ are accepted on these terms, and nothing else is needed from you but a
    You keep your copyright.
 3. **Grant.** By signing off you also grant the copyright holder named in
    [NOTICE](NOTICE), their successors and the people they license (together,
-   "the maintainers") a perpetual, worldwide, non-exclusive, irrevocable,
+   "the maintainers and their licensees") a perpetual, worldwide, non-exclusive, irrevocable,
    royalty-free licence, including a patent licence for the patents you can
    license that your contribution necessarily infringes, to use, reproduce,
    modify, sublicense and distribute your contribution as part of ERI (a)
@@ -138,13 +138,27 @@ are accepted on these terms, and nothing else is needed from you but a
    **under other licences, including commercial ones**. This is in addition to
    the AGPL grant of point 2, not instead of it: what is published under the
    AGPL stays available under the AGPL.
+   The [CLA](docs/legal/CLA.md) restates this grant in plain words (points 2 and 3).
 4. **If you cannot agree to point 3** (for example your employer's rules), do
    not sign off, and tell us in the pull request. We will then decline the
    change or rewrite it ourselves; the CI check will stay red for that pull
    request and a maintainer can override it for this reason.
-5. **Substantial contributions** (new modules, large rewrites, anything shipped
-   in the store apps) may need a signed contributor licence agreement before we
-   can merge them. We will tell you in the review, not after.
+5. **Contributor licence agreement (CLA).** Anyone outside the project agrees
+   once to the one-page [CLA](docs/legal/CLA.md) (you keep your copyright). It
+   adds to the DCO and the grant of point 3 (it does not replace them) and adds
+   the Maintainer's promise that your contribution stays open source. See [How to sign the CLA](#how-to-sign-the-cla).
+
+### How to sign the CLA
+
+1. Read [`docs/legal/CLA.md`](docs/legal/CLA.md).
+2. On your pull request, write a comment with exactly this line:
+   `I have read the CLA and agree` (or tick the same line in the pull request text).
+3. If the `cla-check` step is already red, re-run the failed check: it reads the comments again.
+
+It is asked once per person and CLA version; a maintainer records your GitHub
+login, the date and the version in `.github/cla-signers.json` (nothing else).
+The repository owner, bots and maintainers do not need to sign. If you cannot
+agree (for example your employer's rules), tell us in the pull request.
 
 What the sign-off does *not* do: it is not a transfer of copyright, and it does
 not cover code you did not write. If you used an AI tool, you are still the one
