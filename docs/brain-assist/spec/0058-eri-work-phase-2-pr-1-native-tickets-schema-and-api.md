@@ -90,3 +90,13 @@ copied into the log.
 - Deleting a person who has **personal projects** is refused by `brain_projects.space_id` (found while
   rehearsing; a Phase 1 rule, unchanged here).
 
+
+### 58.7 Tickets in the personal space (2026-12-03, branch `fence-tickets-personal`)
+
+Part of removing the work/personal fence: tickets are no longer a work-only feature. A personal space answers every ticket
+route like a work space (4 above no longer applies): its owner is its only member, `load_space` still answers `404
+space.not_found` to everybody else (the server administrator included), and a ticket is found only through the space of its
+project, so a work ticket is not reachable through `personal:<uid>` and the reverse. No migration, no new column: rows are the
+same `brain_tickets` rows of a project whose space is the personal one. Older apps that expected `422 tickets.work_only` there
+showed a notice; they now get data. Unchanged on purpose: `GET /v1/me/work` still lists the work spaces only, the sibling
+`docs.work_only` / `sync.work_only` rules, and brain-assist's ticket tools (not offered in a personal turn, SPEC §59.1).

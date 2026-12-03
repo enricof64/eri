@@ -1038,15 +1038,23 @@ def scenario_isolation(c: TestClient, w: Mapping[str, Any]) -> None:
                 json={"version": 1, "assignee": "carol"})
     assert r.status_code == 422 and code(r) == "tickets.bad_assignee"
 
-    # personal spaces have no tickets
+    # personal spaces have tickets too (fence-removal plan): the project's own people only,
+    # and a ticket of another space is never found through the personal URL
     pp = c.post("/v1/spaces/personal:bob/projects", headers=H("bob"), json={"name": "Orto"}).json()
-    for method, url, body in (("get", "/v1/spaces/personal:bob/tickets", None),
-                              ("post", f"/v1/spaces/personal:bob/projects/{pp['id']}/tickets",
-                               {"title": "x"}),
-                              ("get", f"/v1/spaces/personal:bob/tickets/{mine['id']}", None)):
-        kw = {"json": body} if body is not None else {}
-        r = getattr(c, method)(url, headers=H("bob"), **kw)
-        assert r.status_code == 422 and code(r) == "tickets.work_only", url
+    r = c.post(f"/v1/spaces/personal:bob/projects/{pp['id']}/tickets", headers=H("bob"),
+               json={"title": "Plant tomatoes"})
+    assert r.status_code == 201, r.text
+    mine_p = r.json()
+    r = c.get("/v1/spaces/personal:bob/tickets", headers=H("bob"))
+    assert r.status_code == 200 and [t["id"] for t in r.json()["tickets"]] == [mine_p["id"]], r.text
+    assert c.get(f"/v1/spaces/personal:bob/tickets/{mine_p['id']}", headers=H("bob")).status_code == 200
+    r = c.get(f"/v1/spaces/personal:bob/tickets/{mine['id']}", headers=H("bob"))
+    assert r.status_code == 404, "a work ticket is not found through the personal space"
+    r = c.get(f"/v1/spaces/{sid}/tickets/{mine_p['id']}", headers=H("bob"))
+    assert r.status_code == 404, "a personal ticket is not found through a work space"
+    for who in ("carol", "alice"):          # nobody else, the server admin included
+        r = c.get(f"/v1/spaces/personal:bob/tickets/{mine_p['id']}", headers=H(who))
+        assert r.status_code == 404, who
     # someone else's personal space: 404 as everywhere
     r = c.get("/v1/spaces/personal:carol/tickets", headers=H("bob"))
     assert r.status_code == 404 and code(r) == "space.not_found"
@@ -1316,7 +1324,7 @@ def scenario_trash(c: TestClient, w: Mapping[str, Any], age: Callable[[str, int]
     r = c.get(f"{base}/trash", headers=H("bob", bound=sid2))
     assert r.status_code == 403 and code(r) == "space.token_bound"
     r = c.get("/v1/spaces/personal:bob/trash", headers=H("bob"))
-    assert r.status_code == 422 and code(r) == "tickets.work_only"
+    assert r.status_code == 200 and not r.json().get("items"), r.text
     # a live ticket is not «in the trash»
     r = c.delete(f"{base}/trash/{other['id']}", headers=H("bob"))
     assert r.status_code == 404 and code(r) == "trash.not_found"

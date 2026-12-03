@@ -50,7 +50,8 @@ Rules, in the order they apply:
   else changes: these routes did not exist before);
 * a token bound to another space → 403 ``space.token_bound``;
 * not a member (administrators included) → 404 ``space.not_found``;
-* a personal space → 422 ``tickets.work_only``;
+* a personal space works like any other (since the fence-removal plan; it used
+  to answer 422 ``tickets.work_only``): its owner is its only member;
 * a project or ticket the caller cannot read (another project for a
   project-scoped member, another space) → 404 ``project.not_found`` /
   ``tickets.not_found``; a readable one without the capability → 403.
@@ -192,8 +193,10 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
         if bound and bound != str(space_id or ""):
             raise _err(403, "space.token_bound", "this token is bound to another space")
         s, ms = load_space(space_id, act)
-        if s["kind"] != sp.SPACE_WORK:
-            raise _err(422, "tickets.work_only", "tickets exist in work spaces only")
+        # Fence-removal plan: tickets are no longer a work-only feature. The
+        # personal space works like any space (its only member is its owner);
+        # `load_space` already 404s everybody else. A project's tickets are
+        # exactly as visible as the project.
         return s, ms
 
     def project(s, ms, pid: str) -> Dict[str, Any]:
