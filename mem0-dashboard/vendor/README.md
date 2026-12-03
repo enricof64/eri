@@ -18,7 +18,8 @@ anyway, tiles or no tiles. It is worth saying, because it is the difference betw
 a motivation that holds up in review and one that crumbles at the first question.
 
 The OpenStreetMap tile server was the worst of the three cases and is not solved
-by vendoring: see `js/tabs/mappa.js` and `TILE_URL` in `index.html`.
+by vendoring: since SPEC §825 the Map tab draws the basemap from this installation's own
+tiles by default (see `docs/operate/map.md`).
 
 ## What is here, where it comes from, how it was verified
 
@@ -29,6 +30,9 @@ by vendoring: see `js/tabs/mappa.js` and `TILE_URL` in `index.html`.
 | `d3/` | 7.8.5 | ISC | `cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/` |
 | `3d-force-graph/` | 1.80.0 (bundles three.js 0.183) | MIT | `npm pack 3d-force-graph@1.80.0`, `dist/3d-force-graph.min.js`, unchanged. Used by the 3D graph (SPEC 808). Its `ngraph` engine builds code with `new Function`, which our CSP forbids: only the default d3-force-3d engine is used, never `forceEngine('ngraph')` |
 | `qrcode-generator/` | 2.0.4 | MIT | `cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.mjs` |
+| `protomaps-leaflet/` | 5.1.0 | BSD-3-Clause | `npm pack protomaps-leaflet@5.1.0`, `dist/protomaps-leaflet.js`, unchanged. Draws the self-hosted vector basemap (labels on canvas, no eval, no blob worker) in the Map tab (SPEC §825) |
+| `maplibre-gl/` | 5.24.0 | BSD-3-Clause | `npm pack maplibre-gl@5.24.0`: `dist/maplibre-gl-csp.js`, `dist/maplibre-gl-csp-worker.js`, `dist/maplibre-gl.css`, unchanged (the CSP build: the worker is a same-origin file, so `worker-src 'self'` is enough). Loaded only for an external *style* provider |
+| `maplibre-gl-leaflet/` | 0.1.4 | ISC | `npm pack @maplibre/maplibre-gl-leaflet@0.1.4`, `leaflet-maplibre-gl.js`, unchanged. ISC, like D3 above, is permissive and carries only the copyright notice (`LICENSE`) |
 
 `sha256`, first 16 hex characters, at vendoring time (2026-07-29):
 
@@ -41,6 +45,11 @@ leaflet/images/marker-icon.png  574c3a5cca85f411     1 466 B
 leaflet/images/marker-icon-2x   00179c4c1ee830d3     2 464 B
 leaflet/images/marker-shadow    264f5c640339f042       618 B
 leaflet-heat/leaflet-heat.js    eb952aae5806a110     5 158 B
+protomaps-leaflet/protomaps-leaflet.js        26af014f7b1af308   128 171 B   (2026-12-03)
+maplibre-gl/maplibre-gl-csp.js                a1f1847bac64aa00   971 665 B   (2026-12-03)
+maplibre-gl/maplibre-gl-csp-worker.js         f950e7b15c49c8b9   457 880 B   (2026-12-03)
+maplibre-gl/maplibre-gl.css                   ab1e70d59ec40465    70 024 B   (2026-12-03)
+maplibre-gl-leaflet/leaflet-maplibre-gl.js    1e6cf8cb3eb5fd90     9 296 B   (2026-12-03)
 d3/d3.min.js                    d6b03aefc9f6c44c   279 633 B
 qrcode-generator/qrcode.mjs     ea91d7118a539528    51 907 B   (2026-10-06)
 ```

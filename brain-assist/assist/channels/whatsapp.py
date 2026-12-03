@@ -192,7 +192,7 @@ class WhatsAppChannel:
         self.limiter_trusted = identity.RateLimiter(sec.trusted_rate_per_hour, sec.trusted_rate_per_day)
         self.after = 0
         self.boot = ""          # B4: the bridge process our `after` belongs to
-        self.locks: Dict[str, asyncio.Lock] = {}
+        self.locks: Dict[str, List[Any]] = {}   # session_key -> [lock, users]; removed when idle
         self.stats: Dict[str, Any] = {"handled": 0, "replied": 0, "errors": 0, "send_failed": 0,
                                       "ignored": {}, "rate_limited": 0, "config_error": 0,
                                       "voice_in": 0, "voice_out": 0, "notify_failed": 0,
@@ -258,9 +258,15 @@ class WhatsAppChannel:
             self.stats["config_error"] += 1
             log.error("whatsapp: ruolo %s non utilizzabile: %s %s", dec.role, e.code, e.message)
             return None
-        lock = self.locks.setdefault(dec.session_key, asyncio.Lock())
-        async with lock:
-            return await self._turn(msg, dec, p)
+        entry = self.locks.setdefault(dec.session_key, [asyncio.Lock(), 0])
+        entry[1] += 1
+        try:
+            async with entry[0]:
+                return await self._turn(msg, dec, p)
+        finally:
+            entry[1] -= 1
+            if entry[1] <= 0 and self.locks.get(dec.session_key) is entry:
+                del self.locks[dec.session_key]
 
     async def _notify_limited(self, msg: Dict[str, Any], dec: identity.Decision) -> None:
         """The owner learns that someone was left without a reply."""

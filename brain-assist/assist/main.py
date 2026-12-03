@@ -55,6 +55,7 @@ from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
 from .maptiles import router as maptiles_router
+from .map_basemap import router as map_basemap_router
 from .project_folders_routes import router as project_folders_router
 from .notes import router as notes_router
 from .notes_markdown import router as notes_markdown_router
@@ -355,6 +356,7 @@ app.include_router(agent_webhook_router)  # POST /v1/hooks/agent/{id}: HMAC-sign
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)
 app.include_router(maptiles_router)     # map tiles proxy for map artifacts (SPEC §102)
+app.include_router(map_basemap_router)  # basemap of the dashboard Map tab: self-hosted or external provider (SPEC §825)
 app.include_router(timers.router)       # in-chat timers (SPEC §33)
 app.include_router(followups.router)    # follow-ups (SPEC §48)
 app.include_router(checkins.router)     # check-ins to their owner only (ERI Health therapies)

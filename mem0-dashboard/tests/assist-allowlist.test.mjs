@@ -37,7 +37,9 @@ export function allowRegex() {
   const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
   const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
   assert.ok(loc, 'the /assist/v1/ allowlist location is missing from nginx.conf');
-  return new RegExp('^/assist/v1/(' + loc[1] + ')$');
+  // the map routes (self-hosted tiles, the basemap) have locations of their own: the allowlist line is near nginx's size limit
+  const own = [...conf.matchAll(/location ~ "(\^\/assist\/v1\/map\/[^"]*)" \{/g)].map(m => m[1]);
+  return new RegExp(['^/assist/v1/(' + loc[1] + ')$', ...own].join('|'));
 }
 
 // ── brain-assist routes (APIRouter prefixes + decorators) ───────────────────
@@ -130,7 +132,8 @@ function expand(lit) {
     } else acc = acc.map(a => a + p);
     if (acc.length > 20000) acc = acc.slice(0, 20000);
   }
-  return [...new Set(acc.map(a => a.split('?')[0].split('#')[0].replace(/^\/assist/, '')))];
+  // `{z}/{x}/{y}` in a tile URL template stand for any tile numbers
+  return [...new Set(acc.map(a => a.split('?')[0].split('#')[0].replace(/^\/assist/, '').replace(/\{z\}/g, '3').replace(/\{x\}/g, '4').replace(/\{y\}/g, '5')))];
 }
 
 // Literals not passed straight to assist()/api(): built in one module, called

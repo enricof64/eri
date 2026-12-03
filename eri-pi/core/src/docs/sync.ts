@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Manifest } from "./pack.ts";
 
@@ -51,7 +51,24 @@ function isCurrent(dir: string, s: ListedShard): boolean {
   return EXTS.every((e) => m.files![e]?.sha256 === s.files[e]?.sha256);
 }
 
+/** The most one shard file may be (a pack is ~13 GB in all): the listing is the server's word, so its sizes are bounded too. */
+const MAX_FILE_BYTES = 64 * 1024 ** 3;
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+/** Passes at most `limit` bytes and then fails: a server that streams past the size it listed cannot fill the disk. */
+function capped(limit: number, name: string): Transform {
+  let n = 0;
+  return new Transform({
+    transform(chunk: Buffer, _enc, cb) {
+      n += chunk.length;
+      cb(n > limit ? new SyncError(`${name}: the server sent more than the ${limit} bytes it listed`) : null, chunk);
+    },
+  });
+}
+
 async function download(f: typeof fetch, base: string, token: string | undefined, info: FileInfo, dest: string, log: (l: string) => void): Promise<void> {
+  if (!FILE_NAME.test(String(info.name)) || info.name.includes("..")) throw new SyncError(`${String(info.name).slice(0, 60)}: unsafe file name in the listing`);
+  if (!Number.isSafeInteger(info.size) || info.size < 0 || info.size > MAX_FILE_BYTES) throw new SyncError(`${info.name}: implausible size in the listing`);
   const part = `${dest}.part`;
   const have = existsSync(part) ? statSync(part).size : 0;
   const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
@@ -61,7 +78,12 @@ async function download(f: typeof fetch, base: string, token: string | undefined
   const resume = r.status === 206 && have > 0 && have < info.size;
   if (have > 0 && !resume) log(`${info.name}: the server sent the whole file, starting over`);
   if (!r.body) throw new SyncError(`${info.name}: empty answer`);
-  await pipeline(Readable.fromWeb(r.body as never), createWriteStream(part, { flags: resume ? "a" : "w" }));
+  try {
+    await pipeline(Readable.fromWeb(r.body as never), capped(resume ? info.size - have : info.size, info.name), createWriteStream(part, { flags: resume ? "a" : "w" }));
+  } catch (e) {
+    if (e instanceof SyncError) rmSync(part, { force: true });
+    throw e;
+  }
   if (statSync(part).size !== info.size || (await sha256File(part)) !== info.sha256) {
     rmSync(part, { force: true });
     throw new SyncError(`${info.name}: size or sha256 does not match the listing (the partial file was removed)`);
@@ -81,6 +103,7 @@ export async function syncPack(o: SyncOptions): Promise<SyncResult> {
     if (r.status === 404) throw new SyncError(`unknown profile ${o.profile}`);
     if (!r.ok) throw new SyncError(`the docs server answered HTTP ${r.status}`);
     listing = (await r.json()) as Listing;
+    if (!listing || !Array.isArray(listing.shards)) throw new SyncError("the docs server sent an unreadable listing");
   } catch (e) {
     if (e instanceof SyncError) throw e;
     throw new SyncError(`cannot reach the docs server: ${(e as Error).message}`);

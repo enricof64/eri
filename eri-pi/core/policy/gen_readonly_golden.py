@@ -106,6 +106,11 @@ OWN = [
     "echo 1>f", "echo 12>f", "echo 1 > f", "echo 1>&2", "echo 2>&1 | cat", "echo 3<&0", "echo a 4>f", "ls 1>/dev/null", "ls 12>/dev/null",
     # long
     "echo " + "a" * 3990, "echo " + "a" * 4000, "echo " + "é" * 3990,
+    # V7 (sec-eripi): a "read" that opens a socket, runs a pager, or prints the environment is not a read
+    "cat < /dev/tcp/203.0.113.9/80", "cat </dev/tcp/example.org/80", "cat < /dev/udp/203.0.113.9/53", "cat < '/dev/tcp/h/1'", "cat < /dev/tcpx", "cat < /dev/null", "cat < /dev/stdin",
+    "git grep -O'sh -c id' x", "git grep -Osh x", "git grep -O x", "git grep --open-files-in-pager=sh x", "git grep --open-files-in-pager sh x", "git grep --open=sh x", "git diff -Oorder a b", "git grep -n x", "git grep -e x -- src", "git diff -p", "git log -p -1",
+    "awk 'BEGIN{print ENVIRON[\"HOME\"]}'", "awk '{print ENVIRON[\"A\"]}' f", "awk '{print $1}' f", "awk -F: '{print $1}' /etc/passwd",
+    "jq -n env", "jq -n '$ENV'", "jq -n '$ENV.HOME'", "jq 'env.HOME' f", "jq -n 'input_filename'", "jq . env.json", "jq .a f", "jq -r '.a' env", "jq -n --arg e x '$e'", "jq -n -r '$ENV|keys'",
 ]
 
 

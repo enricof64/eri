@@ -178,6 +178,8 @@ function redirect(op: string, target: Word): void {
   }
   if (op === "<") {
     if (target.glob) unsafe("glob in a redirection");
+    // bash opens a TCP/UDP connection for these: a network operation, not a read of a file
+    if (/^\/dev\/(?:tcp|udp)(?:\/|$)/.test(t)) unsafe("network redirection (/dev/tcp)");
     return; // a read
   }
   if (t !== "/dev/null" || target.glob) unsafe("redirection to a file");
@@ -265,7 +267,7 @@ const ps: Validator = (words) => {
   }
 };
 
-const AWK_BAD = /system|getline|[|<>@]|\bclose\b|fflush|PROCINFO/;
+const AWK_BAD = /system|getline|[|<>@]|\bclose\b|fflush|PROCINFO|ENVIRON/;
 
 const awk: Validator = (words) => {
   const args = words.slice(1).map((w) => w.text);
@@ -463,9 +465,12 @@ const tail: Validator = (words) => {
 
 const JQ_OK = new Set(["-r", "-c", "-S", "-e", "-s", "-n", "-j", "-a", "-M", "-C", "--raw-output", "--compact-output", "--sort-keys", "--exit-status", "--slurp", "--null-input", "--join-output", "--ascii-output", "--monochrome-output", "--color-output", "--tab", "--raw-input", "-R"]);
 
+const JQ_ENV = /\benv\b|\$ENV\b|\binput_filename\b/;
+
 const jq: Validator = (words) => {
   const args = words.slice(1).map((w) => w.text);
   let i = 0;
+  let program = false;
   while (i < args.length) {
     const a = args[i];
     if (a === "--arg" || a === "--argjson") {
@@ -479,6 +484,11 @@ const jq: Validator = (words) => {
     if (a.startsWith("-") && a !== "-" && !JQ_OK.has(a)) {
       if (!(a[0] === "-" && a.slice(1, 2) !== "-" && [...a.slice(1)].every((ch) => JQ_OK.has(`-${ch}`)))) unsafe(`jq option ${a}`);
     }
+    // the first operand is the program: `env` / `$ENV` hand the process environment (API keys) to the transcript
+    if (!program && (!a.startsWith("-") || a === "-")) {
+      program = true;
+      if (JQ_ENV.test(a)) unsafe("jq program reads the environment");
+    }
     i++;
   }
 };
@@ -488,7 +498,8 @@ const GIT_READ = new Set(["status", "diff", "log", "show", "ls-files", "grep", "
 const git: Validator = (words) => {
   const args = words.slice(1).map((w) => w.text);
   for (const a of args) {
-    if (a === "-c" || longHits(a, ["output", "ext-diff", "exec-path", "config-env", "upload-pack", "receive-pack", "exec"]) || a.startsWith("-c")) unsafe(`git ${a}`);
+    // -O / --open-files-in-pager (`git grep -O<cmd>`) runs a program
+    if (a === "-c" || longHits(a, ["output", "ext-diff", "exec-path", "config-env", "upload-pack", "receive-pack", "exec", "open-files-in-pager"]) || a.startsWith("-c") || a.startsWith("-O")) unsafe(`git ${a}`);
   }
   const sub = args.find((a) => !a.startsWith("-")) ?? "";
   if (!GIT_READ.has(sub)) unsafe(`git ${sub || "(no subcommand)"}`);

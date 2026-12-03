@@ -50,7 +50,7 @@
       "scope": "workspace"
     },
     {
-      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b",
+      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b|/dev/(?:tcp|udp)/",
       "reason": "network tool",
       "scope": "workspace"
     },
@@ -92,7 +92,7 @@
       "scope": "external"
     },
     {
-      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b",
+      "pattern": "\\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\\b|/dev/(?:tcp|udp)/",
       "reason": "network tool",
       "scope": "external"
     },

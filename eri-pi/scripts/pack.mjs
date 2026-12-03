@@ -9,7 +9,7 @@
 //
 // Also writes latest.json ({version, tarball, sha256, pi}) for `eri update`.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, sign } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -53,7 +53,16 @@ try {
   const file = join(out, name);
   const sha256 = createHash("sha256").update(readFileSync(file)).digest("hex");
   const pi = cli.dependencies["@earendil-works/pi-coding-agent"];
-  writeFileSync(join(out, "latest.json"), `${JSON.stringify({ version: cli.version, tarball: name, sha256, pi }, null, 2)}\n`);
+  // Ed25519 signature over the same message `eri update` verifies (cli/src/update.ts `updateMessage`); the private key
+  // (PEM) is a path in ERI_UPDATE_SIGNING_KEY and never lives in the repository. Without it the release is unsigned.
+  let sig;
+  if (process.env.ERI_UPDATE_SIGNING_KEY) {
+    const message = `eri-update-v1\n${cli.version}\n${name}\n${sha256}\n`;
+    sig = sign(null, Buffer.from(message), createPrivateKey(readFileSync(process.env.ERI_UPDATE_SIGNING_KEY))).toString("base64");
+  } else {
+    console.warn("warning: ERI_UPDATE_SIGNING_KEY not set: latest.json is unsigned");
+  }
+  writeFileSync(join(out, "latest.json"), `${JSON.stringify({ version: cli.version, tarball: name, sha256, pi, ...(sig ? { sig } : {}) }, null, 2)}\n`);
   console.log(`${file}\nsha256 ${sha256}`);
 } finally {
   rmSync(stage, { recursive: true, force: true });

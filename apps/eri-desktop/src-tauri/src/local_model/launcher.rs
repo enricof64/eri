@@ -185,12 +185,7 @@ pub fn start(l: &Launcher, log: &Path, free: Option<u64>) -> Result<(), String> 
     if let Some(d) = log.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    let out = std::fs::File::create(log).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(log, std::fs::Permissions::from_mode(0o600));
-    }
+    let out = crate::private_file::create_private(log).map_err(|e| e.to_string())?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let child = Command::new(&l.server_path).args(args(l)).stdin(Stdio::null()).stdout(Stdio::from(out)).stderr(Stdio::from(err)).spawn().map_err(|_| "llama-server could not be started".to_string())?;
     *LAST_EXIT.lock().unwrap_or_else(|e| e.into_inner()) = None;

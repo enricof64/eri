@@ -31,7 +31,7 @@ async def whatsapp_health(p: Principal = Depends(require_principal)):
 
 
 @router.get("/messages")
-async def secretary_messages(limit: int = Query(50, ge=1, le=500),
+async def secretary_messages(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0, le=100000),
                              p: Principal = Depends(require_principal)):
     _owner_only(p)
-    return {"messages": secretary_tools.list_messages(limit)}
+    return {"messages": secretary_tools.list_messages(limit, offset)}

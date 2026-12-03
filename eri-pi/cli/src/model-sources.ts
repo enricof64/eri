@@ -16,7 +16,7 @@
  *
  * Pure logic plus small file helpers; no network here (probing is `eri model doctor`).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROVIDER_ID } from "@enricof64/eri-pi";
 import { LOCAL_PROVIDER } from "./local.ts";
@@ -81,7 +81,8 @@ export function writeSavedDefault(dir: string, d: SavedDefault): void {
   const cur = readJsonObject(path);
   const next: Raw = { ...cur, defaultProvider: d.provider, defaultModel: d.model };
   for (const k of ["defaultProvider", "defaultModel"]) if (next[k] === undefined) delete next[k];
-  writeJsonAtomic(path, next, existsSync(path) ? 0o644 : 0o600);
+  // keep the mode the file has (a 0600 settings.json must not become world-readable by rewriting it); a new one is 0600
+  writeJsonAtomic(path, next, existsSync(path) ? statSync(path).mode & 0o777 : 0o600);
 }
 
 // ── the person's own endpoints (Pi's models.json) ───────────────────────────────────────────────

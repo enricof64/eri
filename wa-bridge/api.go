@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -50,7 +51,14 @@ type Status struct {
 
 var ErrNotConnected = errors.New("whatsapp not connected")
 
-const maxBody = 16 << 20
+// Tetti del corpo per rotta: gli endpoint di controllo sono piccoli (JSON di
+// poche righe), solo audio e immagini portano base64.
+const (
+	maxBody      = 64 << 10 // default: /send, /typing, /read, /pair/*
+	maxAudioBody = 17 << 20 // /send-audio (base64 of <= maxAudio, plus JSON)
+	maxImageBody = 8 << 20  // /send-image (base64 di <= maxImage)
+	maxAudio     = 12 << 20 // audio decodificato
+)
 
 // Immagini in uscita (le card OpenUI di ERI disegnate in PNG): un tetto
 // prudente, sotto il limite di WhatsApp, e una didascalia corta.
@@ -72,8 +80,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /status", a.auth(a.status))
 	mux.HandleFunc("GET /messages", a.auth(a.messages))
 	mux.HandleFunc("POST /send", a.auth(a.send))
-	mux.HandleFunc("POST /send-audio", a.auth(a.sendAudio))
-	mux.HandleFunc("POST /send-image", a.auth(a.sendImage))
+	mux.HandleFunc("POST /send-audio", a.authLimit(maxAudioBody, a.sendAudio))
+	mux.HandleFunc("POST /send-image", a.authLimit(maxImageBody, a.sendImage))
 	mux.HandleFunc("POST /typing", a.auth(a.typing))
 	mux.HandleFunc("POST /read", a.auth(a.read))
 	mux.HandleFunc("POST /pair/start", a.auth(a.pairStart))
@@ -93,14 +101,26 @@ func fail(w http.ResponseWriter, code int, kind, msg string) {
 	writeJSON(w, code, map[string]any{"error": map[string]string{"code": kind, "message": msg}})
 }
 
-func (a *API) auth(h http.HandlerFunc) http.HandlerFunc {
+func (a *API) auth(h http.HandlerFunc) http.HandlerFunc { return a.authLimit(maxBody, h) }
+
+// tokenOK confronta in tempo costante, anche rispetto alla lunghezza (si
+// confrontano gli hash). Un token vuoto non passa mai (fail-closed).
+func tokenOK(got, want string) bool {
+	if want == "" || got == "" {
+		return false
+	}
+	g, w := sha256.Sum256([]byte(got)), sha256.Sum256([]byte(want))
+	return subtle.ConstantTimeCompare(g[:], w[:]) == 1
+}
+
+func (a *API) authLimit(limit int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-		if a.token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(a.token)) != 1 {
+		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || !tokenOK(strings.TrimSpace(raw), a.token) {
 			fail(w, http.StatusUnauthorized, "auth.invalid", "missing or wrong bridge token")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		h(w, r)
 	}
 }
@@ -142,6 +162,7 @@ func (a *API) messages(w http.ResponseWriter, r *http.Request) {
 }
 
 func decode(r *http.Request, v any) error {
+	// a body over the route's limit fails the read (MaxBytesReader): it never gets here as valid JSON
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
@@ -194,9 +215,17 @@ func (a *API) sendAudio(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnprocessableEntity, "request.invalid", "chat and audio_b64 are required")
 		return
 	}
+	if m := strings.ToLower(strings.TrimSpace(in.Mime)); m != "" && !strings.HasPrefix(m, "audio/") {
+		fail(w, http.StatusUnprocessableEntity, "request.invalid", "mime must be audio/*")
+		return
+	}
 	raw, err := base64.StdEncoding.DecodeString(in.AudioB64)
 	if err != nil || len(raw) == 0 {
 		fail(w, http.StatusUnprocessableEntity, "request.invalid", "audio_b64 is not valid base64")
+		return
+	}
+	if len(raw) > maxAudio {
+		fail(w, http.StatusRequestEntityTooLarge, "request.too_large", "audio larger than 12 MB")
 		return
 	}
 	id, err := a.wa.SendAudio(r.Context(), in.Chat, raw, in.Mime, in.Seconds)

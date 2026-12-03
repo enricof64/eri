@@ -35,6 +35,7 @@ mod nativemenu;
 mod local_model;
 mod offline;
 mod pill;
+mod private_file;
 mod product;
 mod updater;
 mod session_store;

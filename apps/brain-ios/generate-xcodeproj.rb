@@ -65,20 +65,39 @@ SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.
 # live there, and the first entry is the group an item without an explicit group lands in (as it always did).
 KEYCHAIN_SHARED_GROUP = 'io.github.enricof64.eri.shared'
 
-def entitlements_hash(app_name, host: false)
+# Entitlements of the EXTENSIONS (share, widget): the App Group only. Built from scratch on every run.
+def entitlements_hash(app_name)
   ent = {}
-  if host
-    ent['keychain-access-groups'] = ['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)', "$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"]
-  end
   ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
   ent
 end
 
-# Merges into a file that is already there: the host app's file may already carry the push keys (SPEC 460, written above).
-def write_entitlements(path, app_name, host: false)
+# Entitlements of the HOST app, from scratch on every run and from the flags alone (security audit V7-M1): the shared Keychain
+# group follows the TEAM, NOT ERI_APP_GROUP (the Notification Service Extension always gets it, so the host must too, or the NSE
+# cannot read the token); the push keys follow ERI_PUSH only (a later run with ERI_PUSH=0 leaves none behind); the App Group
+# follows ERI_APP_GROUP. Empty = the app has no entitlements file at all.
+def host_entitlements(app_name, push:, aps_env:)
+  ent = {}
+  if push
+    ent['aps-environment'] = aps_env
+    ent['com.apple.developer.usernotifications.time-sensitive'] = true
+  end
+  unless TEAM.empty?
+    ent['keychain-access-groups'] = ['$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)', "$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"]
+    ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON && SHARE_KINDS.key?(app_name)
+  end
+  ent
+end
+
+# Writes [ent] as the whole file: never merged into what is on disk (a key of an earlier run must not survive); an empty hash
+# removes a stale file.
+def write_entitlements(path, ent)
+  if ent.empty?
+    FileUtils.rm_f(path)
+    return
+  end
   FileUtils.mkdir_p(File.dirname(path))
-  current = File.exist?(path) ? (Xcodeproj::Plist.read_from_path(path) || {}) : {}
-  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash(app_name, host: host)), path)
+  Xcodeproj::Plist.write_to_path(ent, path)
 end
 
 def sign_with_team(target, entitlements_rel)
@@ -139,7 +158,7 @@ def add_widget_extension(project, host, app, root)
     s['CODE_SIGN_STYLE'] = 'Automatic'
   end
   sign_with_team(ext, "Widgets/#{name}.entitlements")
-  write_entitlements(File.join(root, 'Widgets', "#{name}.entitlements"), app[:name]) unless TEAM.empty?
+  write_entitlements(File.join(root, 'Widgets', "#{name}.entitlements"), entitlements_hash(app[:name])) unless TEAM.empty?
 
   host.add_dependency(ext)
   embed = host.copy_files_build_phases.find { |p| p.name == 'Embed Foundation Extensions' } || host.new_copy_files_build_phase('Embed Foundation Extensions').tap { |p| p.dst_subfolder_spec = '13' }
@@ -194,7 +213,7 @@ def add_share_extension(project, host, app, root)
     s['CODE_SIGN_STYLE'] = 'Automatic'
   end
   sign_with_team(ext, "ShareExtension/#{name}.entitlements")
-  write_entitlements(File.join(root, 'ShareExtension', "#{name}.entitlements"), app[:name]) unless TEAM.empty?
+  write_entitlements(File.join(root, 'ShareExtension', "#{name}.entitlements"), entitlements_hash(app[:name])) unless TEAM.empty?
 
   # the host embeds the extension (PlugIns) and builds it first
   host.add_dependency(ext)
@@ -236,7 +255,7 @@ def add_nse_extension(project, host, app, root)
   unless TEAM.empty?
     path = File.join(root, 'NotificationService', "#{name}.entitlements")
     FileUtils.mkdir_p(File.dirname(path))
-    Xcodeproj::Plist.write_to_path({ 'keychain-access-groups' => ["$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"] }, path)
+    write_entitlements(path, { 'keychain-access-groups' => ["$(AppIdentifierPrefix)#{KEYCHAIN_SHARED_GROUP}"] })
   end
 
   host.add_dependency(ext)
@@ -264,22 +283,11 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   shared = project.main_group.new_group('Shared', 'Shared')
   target.add_file_references([shared.new_file('EriPush.swift')])
   add_privacy_manifest(project, target)
-  if push
-    entitlements = File.join(root, app[:name], "#{app[:name]}.entitlements")
-    File.write(entitlements, <<~PLIST)
-      <?xml version="1.0" encoding="UTF-8"?>
-      <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-      <plist version="1.0">
-      <dict>
-      \t<key>aps-environment</key>
-      \t<string>#{aps_env}</string>
-      \t<key>com.apple.developer.usernotifications.time-sensitive</key>
-      \t<true/>
-      </dict>
-      </plist>
-    PLIST
-    group.new_file("#{app[:name]}.entitlements")   # editor only; Xcode switches aps-environment to production when it signs for distribution
-  end
+  host_ent = host_entitlements(app[:name], push: push, aps_env: aps_env)
+  host_ent_path = File.join(root, app[:name], "#{app[:name]}.entitlements")
+  write_entitlements(host_ent_path, host_ent)
+  # editor only; Xcode switches aps-environment to production when it signs for distribution
+  group.new_file("#{app[:name]}.entitlements") unless host_ent.empty?
 
   # App Intent titles and Siri phrases: one variant group per .strings file, English and Italian (SPEC 400)
   (app[:strings] || []).each do |name|
@@ -355,15 +363,13 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['OTHER_LDFLAGS'] = "$(inherited) -framework #{app[:framework]}#{app[:ldflags]}"
     s['CODE_SIGN_STYLE'] = 'Automatic'
     s['DEVELOPMENT_TEAM'] = team unless team.empty?
-    s['CODE_SIGN_ENTITLEMENTS'] = "#{app[:name]}/#{app[:name]}.entitlements" if push
+    s['CODE_SIGN_ENTITLEMENTS'] = "#{app[:name]}/#{app[:name]}.entitlements" unless host_ent.empty?
     s['ASSETCATALOG_COMPILER_APPICON_NAME'] = app_icon if app_icon
     # the Kotlin framework has an arm64 simulator slice only (Apple Silicon Macs)
     s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
     s['ONLY_ACTIVE_ARCH'] = 'YES'
   end
   if APP_GROUP_ON
-    sign_with_team(target, "#{app[:name]}/#{app[:name]}.entitlements")
-    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements"), app[:name], host: true) unless TEAM.empty?
     add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
     add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
   end

@@ -123,7 +123,7 @@ function linkHtml(text, url) {
 /** Image sources we render: https, or a relative / same-origin path. Never data:, javascript:, http:, `//host`. */
 export function safeImageUrl(url) {
   const u = String(url || '').trim();
-  if (!u || /[\u0000-\u001f\s]/.test(u)) return '';
+  if (!u || /[\u0000-\u001f\s\\]/.test(u)) return '';   // a backslash: `/\host` is `//host` to a browser
   if (/^https:\/\//i.test(u)) return u;
   if (u.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(u)) return '';
   return u;

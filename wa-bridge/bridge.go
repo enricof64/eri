@@ -11,7 +11,10 @@ import (
 	_ "image/jpeg" // DecodeConfig: dimensioni per l'anteprima di WhatsApp
 	_ "image/png"
 	"log"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +52,7 @@ type Bridge struct {
 
 func NewBridge(ctx context.Context, dbPath string, q *Queue, al *Alerter, maxMedia int, level string) (*Bridge, error) {
 	logger := waLog.Stdout("wa", level, false)
+	hardenSessionFiles(dbPath)
 	// modernc.org/sqlite (Go puro, niente cgo): driver "sqlite".
 	dsn := "file:" + dbPath + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	c, err := sqlstore.New(ctx, "sqlite", dsn, logger.Sub("db"))
@@ -291,14 +295,32 @@ func (b *Bridge) SendText(ctx context.Context, chat, text string, mentions []str
 	return resp.ID, nil
 }
 
+const (
+	ffmpegTimeout   = 60 * time.Second
+	ffmpegMaxOutput = 12000000 // bytes (-fs)
+	ffmpegMaxSecs   = 600      // -t
+)
+
+// ffmpegArgs sono fissi: niente che arrivi dalla richiesta entra nella riga di comando.
+func ffmpegArgs() []string {
+	return []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "pipe",
+		"-i", "pipe:0", "-t", strconv.Itoa(ffmpegMaxSecs),
+		"-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip",
+		"-fs", strconv.Itoa(ffmpegMaxOutput), "-f", "ogg", "pipe:1"}
+}
+
 // toOggOpus converte qualunque audio (la TTS restituisce WAV) nel formato
 // delle note vocali di WhatsApp: Ogg/Opus mono 48 kHz.
 func toOggOpus(ctx context.Context, in []byte, mime string) ([]byte, error) {
 	if strings.HasPrefix(mime, "audio/ogg") {
 		return in, nil
 	}
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
-		"-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", "-f", "ogg", "pipe:1")
+	// The bytes come from outside: ffmpeg probes the format on its own, and a crafted
+	// playlist (hls/concat) could make it open file: or http: URLs. Only `pipe` is
+	// allowed; no temp file, no user-controlled argument, bounded time and output.
+	ctx, cancel := context.WithTimeout(ctx, ffmpegTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs()...)
 	cmd.Stdin = bytes.NewReader(in)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -489,5 +511,16 @@ func (b *Bridge) PairCode(ctx context.Context, phone string) (string, error) {
 func (b *Bridge) Close() {
 	if cli := b.client(); cli != nil {
 		cli.Disconnect()
+	}
+}
+
+// hardenSessionFiles: session.db holds the keys of the linked device (whoever
+// reads it can impersonate the number). The process umask is already 077 (main),
+// so new files are 0600; this fixes those left by an older run (db, -wal, -shm).
+func hardenSessionFiles(dbPath string) {
+	for _, sfx := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := os.Chmod(dbPath+sfx, 0o600); err != nil && !os.IsNotExist(err) {
+			log.Printf("session store: chmod %s: %v", filepath.Base(dbPath+sfx), err)
+		}
 	}
 }

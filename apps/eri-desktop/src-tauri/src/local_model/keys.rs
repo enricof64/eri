@@ -39,12 +39,8 @@ impl FileStore {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_vec(m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-        }
+        // 0600 from the first instant (private_file): the keys are never readable by anyone else, not even for a moment
+        crate::private_file::write_private(&tmp, &serde_json::to_vec(m).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
     }
 }

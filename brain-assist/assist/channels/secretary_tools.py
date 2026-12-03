@@ -38,21 +38,94 @@ def store_path() -> str:
     return os.environ.get("SECRETARY_STORE", "/data/secretary-messages.jsonl")
 
 
+def _max_bytes() -> int:
+    try:
+        return max(1024, int(os.environ.get("SECRETARY_STORE_MAX_BYTES", str(2 * 1024 * 1024))))
+    except ValueError:
+        return 2 * 1024 * 1024
+
+
+def _generations() -> int:
+    try:
+        return max(0, int(os.environ.get("SECRETARY_STORE_GENERATIONS", "3")))
+    except ValueError:
+        return 3
+
+
+def _max_age_days() -> int:
+    try:
+        return max(1, int(os.environ.get("SECRETARY_RETENTION_DAYS", "180")))
+    except ValueError:
+        return 180
+
+
+def _rotate(path: str) -> None:
+    """Size-based rotation: path -> path.1 -> ... -> path.N (the oldest drops);
+    rotated files older than the retention age are removed."""
+    n = _generations()
+    for i in range(n, 0, -1):
+        src = path if i == 1 else f"{path}.{i - 1}"
+        if os.path.exists(src):
+            if i == n and os.path.exists(f"{path}.{i}"):
+                os.remove(f"{path}.{i}")
+            os.replace(src, f"{path}.{i}")
+    if n == 0 and os.path.exists(path):
+        os.remove(path)
+    cutoff = time.time() - _max_age_days() * 86400
+    for i in range(1, n + 1):
+        g = f"{path}.{i}"
+        try:
+            if os.path.getmtime(g) < cutoff:
+                os.remove(g)
+        except OSError:
+            pass
+
+
 async def _append(rec: Dict[str, Any]) -> None:
     async with _lock:
         path = store_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        try:
+            if os.path.getsize(path) >= _max_bytes():
+                _rotate(path)
+        except FileNotFoundError:
+            pass
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
-def list_messages(limit: int = 50) -> List[Dict[str, Any]]:
+def _tail_lines(path: str, want: int, max_read: int = 4 * 1024 * 1024) -> List[str]:
+    """Last `want` lines of a file, newest last, reading at most `max_read` bytes from the end."""
     try:
-        with open(store_path(), encoding="utf-8") as f:
-            rows = [json.loads(x) for x in f if x.strip()]
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            start = max(0, size - max_read)
+            f.seek(start)
+            data = f.read()
     except FileNotFoundError:
         return []
-    return list(reversed(rows))[:limit]
+    lines = data.split(b"\n")
+    if start > 0:
+        lines = lines[1:]            # first line may be cut in half
+    return [x.decode("utf-8", "replace") for x in lines if x.strip()][-want:]
+
+
+def list_messages(limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+    """Newest first, paginated; reads only the tail of the current and rotated files."""
+    limit, offset = max(1, int(limit)), max(0, int(offset))
+    need = limit + offset
+    path = store_path()
+    rows: List[Dict[str, Any]] = []
+    for i in range(0, _generations() + 1):
+        if len(rows) >= need:
+            break
+        for line in reversed(_tail_lines(path if i == 0 else f"{path}.{i}", need - len(rows))):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    return rows[offset:offset + limit]
 
 
 def _clip(s: Any, n: int) -> str:

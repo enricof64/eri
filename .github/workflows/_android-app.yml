@@ -56,8 +56,9 @@
 # Every app is signed with the SAME key (upgrades in place + profile sharing,
 # see build-logic). Source, in order: the repository secret
 # BRAIN_DEBUG_KEYSTORE_B64 (base64 of the keystore; optional secrets
-# BRAIN_KEYSTORE_PASSWORD / BRAIN_KEY_ALIAS / BRAIN_KEY_PASSWORD), then the
-# legacy committed apps/brain-android/keystore/debug.keystore. Without either a
+# BRAIN_KEYSTORE_PASSWORD / BRAIN_KEY_ALIAS / BRAIN_KEY_PASSWORD). There is no
+# committed keystore (the old one was public: SECURITY.md "Key history"). Without
+# the secret a
 # PR still builds (local key, warning); a main build FAILS, because its APK
 # would not upgrade the installed ones.
 #
@@ -436,8 +437,6 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/brain-signing.keystore"
             echo "BRAIN_KEYSTORE_PATH=$RUNNER_TEMP/brain-signing.keystore" >> "$GITHUB_ENV"
             echo "- Signing: key from the BRAIN_DEBUG_KEYSTORE_B64 secret" >> "$GITHUB_STEP_SUMMARY"
-          elif [ -f apps/brain-android/keystore/debug.keystore ]; then
-            echo "- Signing: legacy apps/brain-android/keystore/debug.keystore (move it to the secret)" >> "$GITHUB_STEP_SUMMARY"
           elif [ "$GITHUB_EVENT_NAME" = pull_request ] || [[ "$GITHUB_REF" == refs/heads/train/* ]]; then
             echo "::warning::No shared signing key: this APK is signed with a throw-away key and will NOT upgrade installed ones."
           else

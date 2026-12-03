@@ -2148,6 +2148,10 @@ html[data-theme="dark"] .mappa-canvas .leaflet-tile { filter: invert(1) hue-rota
 .mappa-canvas .leaflet-bar a:hover { background: var(--s2); }
 .mappa-canvas .leaflet-control-attribution { background: color-mix(in oklab, var(--s1) 80%, transparent); color: var(--t3); }
 .mappa-canvas .leaflet-control-attribution a { color: var(--t2); }
+/* basemap picker + vector basemap (SPEC §825): a vector layer paints its own light/dark theme, so no inversion */
+.mappa-basemap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 4px 0 8px; }
+.mappa-basemap select { font: inherit; color: var(--t1); background: var(--s1); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 8px; }
+html[data-theme="dark"] .mappa-canvas--vector .leaflet-tile { filter: none; }
 .mappa-note { margin: 0; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--t3); text-wrap: pretty; }
 
 /* «Giorni con foto»: a side list card. */

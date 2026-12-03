@@ -249,9 +249,13 @@
         <!-- Device Agent P2: permessi degli strumenti, chiesti al primo uso (anche dall'Assist). -->
         <!-- SPEC §16.9: the on-device model and brain cache lent to ERI Chat offline.
              Bound only by apps signed with OUR key (signature permission from
-             core/onboarding); the service checks the caller's signature again. -->
+             core/onboarding); the service checks the caller's signature AND package again
+             (LocalBrainCallerPolicy). DISABLED in debug builds (signed with a key that
+             was once public, security audit V7-C2): -Pbrain.debug.localBrain=true to
+             enable it for local development. -->
         <service
             android:name=".localbrain.LocalBrainService"
+            android:enabled="${brainLocalBrainEnabled}"
             android:exported="true"
             android:permission="${brainLocalBrainPermission}">
             <intent-filter>

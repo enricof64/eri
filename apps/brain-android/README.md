@@ -158,9 +158,11 @@ key have it) → re-checks the caller's signature → **asks the user**
 on top) → returns server + token as the *activity result* (only the
 caller receives it). ERI Chat verifies the token with `/v1/me` and saves an encrypted
 copy with **its own** Keystore key. Explicit consent remains
-necessary as long as the signing key is a debug key whose file was
+necessary as long as debug builds exist that trust a key whose file was
 public: anyone could sign an APK with it, nobody can tap "Allow" in the
-user's place.
+user's place. `LocalBrainService` (offline brain for ERI Chat) has no dialog,
+so it is disabled in debug builds (`-Pbrain.debug.localBrain=true` to enable)
+and answers only allowlisted packages with our certificate.
 
 ### Signing
 
@@ -168,8 +170,7 @@ All the apps are signed with **the same key** (in-place updates +
 profile sharing). Search order (build-logic):
 `BRAIN_KEYSTORE_PATH` (+ `BRAIN_KEYSTORE_PASSWORD`, `BRAIN_KEY_ALIAS`,
 `BRAIN_KEY_PASSWORD`; in CI from the secret `BRAIN_DEBUG_KEYSTORE_B64`) →
-local `keystore/debug.keystore`, if present (NOT versioned: it was removed from the repo) →
-AGP's local debug key (forks, contributors: those APKs do not update
+AGP's per-machine debug key (there is NO keystore in the repo any more: the old one was public, see `SECURITY.md` "Key history") (forks, contributors: those APKs do not update
 the published ones). **Never rotate the key**: Android would refuse
 updates of installed apps.
 

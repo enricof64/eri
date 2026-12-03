@@ -45,6 +45,7 @@ func main() {
 	if len(os.Args) > 1 {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
+	syscall.Umask(0o077) // session.db and its -wal/-shm: owner only
 	token := os.Getenv("BRIDGE_TOKEN")
 	if len(token) < 16 {
 		// Fail-closed: senza token chiunque sulla rete docker potrebbe
@@ -68,7 +69,11 @@ func main() {
 	}
 	api := &API{wa: b, queue: q, token: token, version: version}
 	srv := &http.Server{Addr: ":" + env("PORT", "3000"), Handler: api.Handler(),
-		ReadHeaderTimeout: 10 * time.Second}
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second, // headers + body: the slowest upload is a 16 MB base64
+		WriteTimeout:      90 * time.Second, // /messages long-poll waits at most 55 s
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 16}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

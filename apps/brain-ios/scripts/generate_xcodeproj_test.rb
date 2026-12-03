@@ -1,0 +1,91 @@
+#!/usr/bin/env ruby
+# Entitlements of generate-xcodeproj.rb for every ERI_APP_GROUP x ERI_PUSH combination (security audit V7-M1).
+#   ruby apps/brain-ios/scripts/generate_xcodeproj_test.rb      (needs the `xcodeproj` gem)
+# The script is copied to a temp dir (it writes next to itself) and run for real; the generated plists are parsed.
+require 'minitest/autorun'
+require 'tmpdir'
+require 'fileutils'
+require 'open3'
+require 'xcodeproj'
+
+class GenerateXcodeprojTest < Minitest::Test
+  SCRIPT = File.expand_path('../generate-xcodeproj.rb', __dir__)
+  SHARED = '$(AppIdentifierPrefix)io.github.enricof64.eri.shared'
+  APPS = %w[ERIBrain ERIChat].freeze
+
+  def generate(dir, group:, push:, team: 'ABCDE12345', apps: APPS)
+    FileUtils.cp(SCRIPT, dir)
+    env = { 'ERI_APPLE_TEAM' => team, 'ERI_APP_GROUP' => group, 'ERI_PUSH' => push }.compact
+    out, st = Open3.capture2e(env, 'ruby', File.join(dir, 'generate-xcodeproj.rb'), *apps)
+    assert st.success?, out
+  end
+
+  def plist(dir, rel)
+    path = File.join(dir, rel)
+    File.exist?(path) ? Xcodeproj::Plist.read_from_path(path) : nil
+  end
+
+  def check_combo(dir, group, push)
+    APPS.each do |app|
+      host = plist(dir, "#{app}/#{app}.entitlements")
+      refute_nil host, "#{app} host entitlements (group=#{group} push=#{push})"
+      assert_includes host['keychain-access-groups'], SHARED, "#{app} host lacks the shared Keychain group (group=#{group} push=#{push})"
+      if push == '1'
+        assert_equal 'development', host['aps-environment']
+        assert_equal true, host['com.apple.developer.usernotifications.time-sensitive']
+      else
+        refute host.key?('aps-environment'), "#{app}: stale aps-environment (group=#{group} push=#{push})"
+        refute host.key?('com.apple.developer.usernotifications.time-sensitive')
+      end
+      if group == '0'
+        refute host.key?('com.apple.security.application-groups'), "#{app}: App Group with ERI_APP_GROUP=0"
+      elsif app == 'ERIChat'
+        assert_equal ['group.io.github.enricof64.eri'], host['com.apple.security.application-groups']
+      end
+      nse = plist(dir, "NotificationService/#{app}NSE.entitlements")
+      if push == '1'
+        refute_nil nse, "#{app} NSE entitlements"
+        # the NSE reads the token from the SAME group the host writes it to
+        assert_equal [SHARED], nse['keychain-access-groups']
+        assert_includes host['keychain-access-groups'], nse['keychain-access-groups'].first
+      end
+    end
+  end
+
+  %w[0 1].product(%w[0 1]).each do |group, push|
+    define_method("test_group_#{group}_push_#{push}") do
+      Dir.mktmpdir do |dir|
+        generate(dir, group: group, push: push)
+        check_combo(dir, group, push)
+      end
+    end
+  end
+
+  def test_turning_push_off_in_a_later_run_leaves_no_old_keys
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '1')
+      assert plist(dir, 'ERIChat/ERIChat.entitlements').key?('aps-environment')
+      generate(dir, group: '1', push: '0')
+      check_combo(dir, '1', '0')
+    end
+  end
+
+  def test_no_team_and_no_push_leaves_no_stale_file
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '1')
+      generate(dir, group: '1', push: '0', team: '')
+      assert_nil plist(dir, 'ERIChat/ERIChat.entitlements')
+    end
+  end
+
+  def test_signing_setting_points_at_the_file_that_exists
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '0', push: '1', apps: ['ERIBrain'])
+      project = Xcodeproj::Project.open(File.join(dir, 'ERIBrain.xcodeproj'))
+      target = project.targets.find { |t| t.name == 'ERIBrain' }
+      target.build_configurations.each do |c|
+        assert_equal 'ERIBrain/ERIBrain.entitlements', c.build_settings['CODE_SIGN_ENTITLEMENTS']
+      end
+    end
+  end
+end

@@ -10,7 +10,7 @@
  */
 import { registerCommand } from "./registry.ts";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,67 @@ export interface Latest {
   version: string;
   tarball: string;
   sha256: string;
+  /** Ed25519 signature (base64) over `updateMessage(...)`, made by `scripts/pack.mjs` with the release key. Optional in the file. */
+  sig?: string;
+}
+
+/** Public keys eri trusts for its own updates, compiled in (PEM or base64 of the 32 raw bytes). Empty until the release key is pinned here. */
+export const PINNED_UPDATE_KEYS: readonly string[] = [];
+/** The exact bytes that are signed: a signature over the hash alone would let an old, signed tarball be passed off as a new version. */
+export const updateMessage = (l: Pick<Latest, "version" | "tarball" | "sha256">): string => `eri-update-v1\n${l.version}\n${l.tarball}\n${l.sha256}\n`;
+/** The biggest package eri will download (the real one is a few MB). */
+export const MAX_UPDATE_BYTES = 200 * 1024 * 1024;
+
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+function publicKey(spec: string) {
+  const t = spec.trim();
+  if (t.includes("BEGIN PUBLIC KEY")) return createPublicKey(t);
+  const raw = Buffer.from(t, "base64");
+  if (raw.length === 32) return createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: "der", type: "spki" });
+  return createPublicKey({ key: raw, format: "der", type: "spki" });
+}
+
+/** The keys in force: the compiled-in ones plus `ERI_UPDATE_PUBKEY` (several separated by `;`). */
+export function updateKeys(env: NodeJS.ProcessEnv): string[] {
+  return [...PINNED_UPDATE_KEYS, ...(env.ERI_UPDATE_PUBKEY ?? "").split(";").map((k) => k.trim()).filter(Boolean)];
+}
+
+/** True when `sig` is a valid signature of the release by one of `keys`. A key that cannot be parsed never verifies. */
+export function verifyUpdateSignature(l: Latest, keys: readonly string[]): boolean {
+  if (!l.sig) return false;
+  const sig = Buffer.from(l.sig, "base64");
+  return keys.some((k) => {
+    try {
+      return verify(null, Buffer.from(updateMessage(l)), publicKey(k), sig);
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** The body of a response, read up to `max` bytes: null when it is bigger (declared or actual). */
+async function readCapped(res: Response, max: number): Promise<Buffer | null> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (!res.body) {
+    const all = Buffer.from(await res.arrayBuffer());
+    return all.length > max ? null : all;
+  }
+  const chunks: Buffer[] = [];
+  let n = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
 }
 
 /** -1, 0, 1: semver of `a` against `b` (numbers only; a pre-release is older). */
@@ -45,7 +106,8 @@ export function parseLatest(body: unknown): Latest | null {
   if (typeof r.version !== "string" || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(r.version)) return null;
   if (typeof r.tarball !== "string" || !/^[A-Za-z0-9._-]+\.tgz$/.test(r.tarball)) return null;
   if (typeof r.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(r.sha256)) return null;
-  return { version: r.version, tarball: r.tarball, sha256: r.sha256 };
+  const sig = typeof r.sig === "string" && /^[A-Za-z0-9+/]{80,100}={0,2}$/.test(r.sig) ? r.sig : undefined;
+  return { version: r.version, tarball: r.tarball, sha256: r.sha256, ...(sig ? { sig } : {}) };
 }
 
 const M = {
@@ -55,6 +117,9 @@ const M = {
     upToDate: "eri {v} è l'ultima versione.",
     available: "Disponibile eri {v} (hai {cur}).",
     badSum: "Il pacchetto scaricato non corrisponde allo sha256 pubblicato: niente installazione.",
+    badSig: "La firma dell'aggiornamento manca o non è valida (ERI_UPDATE_PUBKEY): niente installazione.",
+    unsigned: "Attenzione: aggiornamento non firmato. Il controllo è solo lo sha256 pubblicato dallo stesso server; imposta ERI_UPDATE_PUBKEY per verificarne l'autore.",
+    tooBig: "Il pacchetto supera {max} MB: niente installazione.",
     installing: "Installo eri {v}…",
     done: "eri {v} installato.",
     failed: "npm non è riuscito a installare eri {v} (codice {code}).",
@@ -65,6 +130,9 @@ const M = {
     upToDate: "eri {v} is the latest version.",
     available: "eri {v} is available (you have {cur}).",
     badSum: "The downloaded package does not match the published sha256: not installing.",
+    badSig: "The update signature is missing or invalid (ERI_UPDATE_PUBKEY): not installing.",
+    unsigned: "Warning: unsigned update. The only check is the sha256 published by the same server; set ERI_UPDATE_PUBKEY to verify who made it.",
+    tooBig: "The package is bigger than {max} MB: not installing.",
     installing: "Installing eri {v}…",
     done: "eri {v} installed.",
     failed: "npm could not install eri {v} (exit {code}).",
@@ -101,13 +169,26 @@ export async function update(
     return 0;
   }
   out(fill(s.available, { v: latest.version, cur: o.current }));
+  // authenticity, not just integrity: the hash comes from the same server as the file, so it proves nothing about WHO made
+  // it. With a release key configured the signature is mandatory (fail closed); without one the person is told.
+  const keys = updateKeys(o.env);
+  if (keys.length && !verifyUpdateSignature(latest, keys)) {
+    err(s.badSig);
+    return 1;
+  }
   if (o.check) return 0;
+  if (!keys.length) err(s.unsigned);
   const tarUrl = new URL(latest.tarball, url).href;
   let data: Buffer;
   try {
     const res = await f(tarUrl, { signal: AbortSignal.timeout(120000), redirect: "error" });
     if (!res.ok) throw new Error(String(res.status));
-    data = Buffer.from(await res.arrayBuffer());
+    const body = await readCapped(res, MAX_UPDATE_BYTES);
+    if (!body) {
+      err(fill(s.tooBig, { max: MAX_UPDATE_BYTES / 1024 / 1024 }));
+      return 1;
+    }
+    data = body;
   } catch {
     err(fill(s.unreachable, { url: tarUrl }));
     return 1;

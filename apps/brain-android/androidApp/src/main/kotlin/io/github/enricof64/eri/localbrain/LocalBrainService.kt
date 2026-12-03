@@ -14,6 +14,7 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import android.util.Log
+import io.github.enricof64.eri.BuildConfig
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.voice.Pcm
 import io.github.enricof64.eri.shared.assist.voice.offline.VoiceLang
@@ -36,8 +37,9 @@ import java.util.concurrent.ConcurrentHashMap
  * Lends this app's on-device model and brain cache to the other apps of the
  * family (ERI Chat offline, SPEC §16.9). Bound service over a [Messenger]
  * (protocol: [P]); exported ONLY behind the `signature` permission
- * `${brainLocalBrainPermission}` (manifest), and every message is checked
- * again: the sender's uid must carry our signing certificate.
+ * `${brainLocalBrainPermission}` (manifest), disabled in debug builds, and every
+ * message is checked again: the sender's uid must carry our signing certificate
+ * AND belong to an allowlisted package ([LocalBrainCallerPolicy]).
  *
  * Generation goes through the SAME model object as the Assist
  * (`LocalModelManager.model`): one engine in memory, one generation at a time
@@ -60,8 +62,18 @@ class LocalBrainService : Service() {
         super.onDestroy()
     }
 
-    private fun trusted(uid: Int): Boolean =
-        uid == Process.myUid() || packageManager.checkSignatures(Process.myUid(), uid) == PackageManager.SIGNATURE_MATCH
+    /**
+     * Signature permission + same signing certificate + package allowlist (ERI
+     * Chat of THIS build type): see [LocalBrainCallerPolicy]. The allowlist is
+     * what stops an APK signed with a leaked/public key under another package name.
+     */
+    private fun trusted(uid: Int): Boolean = LocalBrainCallerPolicy.allowed(
+        uid = uid,
+        ownUid = Process.myUid(),
+        packagesOfCaller = packageManager.getPackagesForUid(uid)?.toList(),
+        allowedPackages = setOf(packageName, BuildConfig.CHAT_PACKAGE),
+        sameSignature = packageManager.checkSignatures(Process.myUid(), uid) == PackageManager.SIGNATURE_MATCH,
+    )
 
     private fun handle(msg: Message) {
         val replyTo = msg.replyTo ?: return
@@ -88,7 +100,7 @@ class LocalBrainService : Service() {
                 send(replyTo, P.REPLY_STATUS, id, P.encodeStatus(status))
             }
             P.MSG_SEARCH -> {
-                val req = P.decodeSearch(json)
+                val req = P.decodeSearch(json)?.let(LocalBrainCallerPolicy::bound)
                 if (req == null) {
                     send(replyTo, P.REPLY_ERROR, id, P.encodeError(LocalBrainError(LocalBrainError.Codes.BAD_REQUEST)))
                     return
@@ -97,7 +109,7 @@ class LocalBrainService : Service() {
                     // Only the cache of the caller's profile (same server + user), never the active one.
                     val owner = ProfileBinding.matching(app.profiles.state.value, req.server, req.userId)
                     if (owner == null) Log.i(TAG, "cache search: no matching profile, nothing returned")
-                    val found = app.brainCache.search(owner?.id, req)
+                    val found = LocalBrainCallerPolicy.bound(app.brainCache.search(owner?.id, req))
                     send(replyTo, P.REPLY_SEARCH, id, P.encodeSearchResult(CacheSearchResult(found)))
                 }
             }
@@ -110,7 +122,7 @@ class LocalBrainService : Service() {
     private fun generate(replyTo: Messenger, id: String, json: String?) {
         val req = P.decodeGenerate(json)
         val app = applicationContext.container
-        if (req == null || req.messages.none { it.role == "user" }) {
+        if (req == null || req.messages.none { it.role == "user" } || !LocalBrainCallerPolicy.withinBudget(req)) {
             send(replyTo, P.REPLY_ERROR, id, P.encodeError(LocalBrainError(LocalBrainError.Codes.BAD_REQUEST)))
             return
         }

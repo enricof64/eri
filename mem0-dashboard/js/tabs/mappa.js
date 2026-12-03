@@ -30,11 +30,15 @@
  */
 import { escHtml, spinner, empty, icon } from '../ui.js';
 import { state } from '../app.js';
-import { t, n, d } from '../i18n.js';
+import { t, n, d, lang } from '../i18n.js';
+import { assist } from '../chat/client.js';
+import { planBasemap, attributionParts, basemapDown, privacyKey, modeLabelKey, MODES } from './map-basemap-model.js';
 
 let root;
 let mapInstance = null;
 let heatLayer = null;
+let baseLayer = null;      // the basemap layer (vector, raster or MapLibre style); null = none drawn
+let basemapCfg = null;     // answer of GET /v1/map/basemap, null when the endpoint is not there
 let mapLoadSeq = 0;
 // The header count merges two calls that return at different times:
 // keeping them here and recomposing the row on every arrival prevents the second
@@ -86,6 +90,135 @@ async function loadLeaflet() {
   });
 }
 
+// ── basemap (SPEC §825) ────────────────────────────────────────────────────
+// The basemap libraries are vendored and loaded only when a kind needs them: protomaps-leaflet for the
+// self-hosted vector tiles, MapLibre GL (CSP build, same-origin worker) only for an external style provider.
+const loaded = new Map();
+function loadScript(src) {
+  if (!loaded.has(src)) {
+    loaded.set(src, new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.onload = resolve;
+      el.onerror = () => { loaded.delete(src); reject(new Error(src)); };
+      document.head.appendChild(el);
+    }));
+  }
+  return loaded.get(src);
+}
+function loadCss(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return;
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = href;
+  document.head.appendChild(css);
+}
+
+async function fetchBasemap() {
+  try { return await assist('/v1/map/basemap', { space: false }); } catch { return null; }
+}
+
+/** Leaflet attribution HTML from the segments; a link is drawn only when it is https (the locale supplies it). */
+function attributionHtml(parts) {
+  return parts.map(p => (p.href && /^https:\/\//.test(p.href)
+    ? `<a href="${escHtml(p.href)}" target="_blank" rel="noopener noreferrer">${escHtml(p.text)}</a>`
+    : escHtml(p.text))).join(' · ');
+}
+
+/** Builds the Leaflet layer of a plan, or null. Throws when a vendored library does not load. */
+async function buildBasemapLayer(plan) {
+  const attribution = attributionHtml(attributionParts(plan.attribution, t));
+  if (plan.engine === 'vector') {
+    await loadScript('vendor/protomaps-leaflet/protomaps-leaflet.js');
+    return window.protomapsL.leafletLayer({ url: plan.url, flavor: plan.flavor, lang: plan.lang,
+      maxDataZoom: plan.maxNativeZoom, attribution });
+  }
+  if (plan.engine === 'raster') {
+    return L.tileLayer(plan.url, { maxZoom: plan.maxZoom, maxNativeZoom: plan.maxNativeZoom || plan.maxZoom, attribution });
+  }
+  if (plan.engine === 'style') {
+    loadCss('vendor/maplibre-gl/maplibre-gl.css');
+    await loadScript('vendor/maplibre-gl/maplibre-gl-csp.js');
+    window.maplibregl.setWorkerUrl(new URL('vendor/maplibre-gl/maplibre-gl-csp-worker.js', document.baseURI).href);
+    await loadScript('vendor/maplibre-gl-leaflet/leaflet-maplibre-gl.js');
+    return L.maplibreGL({ style: plan.url, attribution, attributionControl: false, maxZoom: plan.maxZoom });
+  }
+  return null;
+}
+
+/** Counts tile loads/errors; when nothing ever loads, drops the basemap and says so (the heatmap stays). */
+function watchBasemap(layer, plan, mapEl, note) {
+  const seen = { ok: 0, err: 0 };
+  const down = () => {
+    if (!baseLayer || !basemapDown(seen)) return;
+    try { mapInstance.removeLayer(baseLayer); } catch {}
+    baseLayer = null;
+    mapEl.classList.remove('mappa-canvas--tiles', 'mappa-canvas--vector');
+    showNote(note, 'tab.mappa.basemap.tiles_failed');
+  };
+  const good = () => { seen.ok++; };
+  const bad = () => { seen.err++; down(); };
+  layer.on('tileload', good);
+  layer.on('tileerror', bad);
+  if (plan.engine === 'style') {
+    const gl = layer.getMaplibreMap?.();
+    if (gl) {
+      gl.on('error', bad);
+      gl.on('data', e => { if (e.dataType === 'source') good(); });
+    }
+  }
+}
+
+function showNote(note, key) {
+  if (!note) return;
+  note.hidden = false;
+  note.textContent = t(key);
+}
+
+async function applyBasemap(plan, mapEl, note) {
+  baseLayer = null;
+  if (plan.engine === 'none') {
+    // A grid rectangle without streets is indistinguishable from a failed load: the caption says it is deliberate
+    // (or, when the choice could not be served, why).
+    showNote(note, plan.notice === 'off' ? 'tab.mappa.no_tiles' : `tab.mappa.basemap.${plan.notice}`);
+    return;
+  }
+  try {
+    const layer = await buildBasemapLayer(plan);
+    if (!layer) return;
+    layer.addTo(mapInstance);
+    baseLayer = layer;
+    watchBasemap(layer, plan, mapEl, note);
+    // The spec's grid is the *substitute* for the street background: under half-loaded tiles it would look
+    // checkered, so it disappears. A vector basemap carries its own theme: the dark-mode inversion below must not touch it.
+    mapEl.classList.add('mappa-canvas--tiles');
+    if (plan.engine !== 'raster') mapEl.classList.add('mappa-canvas--vector');
+  } catch {
+    showNote(note, 'tab.mappa.basemap.tiles_failed');
+  }
+}
+
+/** The selector next to the map: the person's choice, with the privacy sentence of what is selected. */
+function renderBasemapPicker(plan) {
+  const box = root.querySelector('#mappa-basemap');
+  if (!box) return;
+  const cfg = basemapCfg;
+  const priv = privacyKey(plan.mode, cfg && cfg.provider);
+  const choices = cfg && Array.isArray(cfg.choices) ? cfg.choices.filter(m => MODES.includes(m)) : [];
+  const selectHtml = choices.length ? `
+      <label class="mappa-date">${escHtml(t('tab.mappa.basemap.label'))}
+        <select id="mappa-basemap-select" aria-describedby="mappa-privacy">
+          ${choices.map(m => `<option value="${escHtml(m)}"${m === (cfg.choice || cfg.mode) ? ' selected' : ''}>${escHtml(t(modeLabelKey(m)))}</option>`).join('')}
+        </select></label>` : '';
+  box.innerHTML = `${selectHtml}<span id="mappa-privacy" class="mappa-note">${escHtml(t(priv.key, priv.params))}</span>`;
+  const sel = box.querySelector('select');
+  if (sel) sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try { await assist('/v1/map/basemap/me', { method: 'PUT', body: { mode: sel.value }, space: false }); } catch {}
+    await init(root);
+  });
+}
+
 // ── module entry point ────────────────────────────────────────────────────
 export async function init(el) {
   root = el;
@@ -96,6 +229,7 @@ export async function init(el) {
     try { mapInstance.remove(); } catch {}
     mapInstance = null;
     heatLayer = null;
+    baseLayer = null;
   }
   pointCount = photodayCount = countError = null;
 
@@ -123,6 +257,7 @@ export async function init(el) {
           </div>
         </div>
         <div class="mappa-card">
+          <div id="mappa-basemap" class="mappa-basemap"></div>
           <div class="mappa-card-head">
             <span class="mappa-card-icon" aria-hidden="true">${icon('map', { size: 19 })}</span>
             <h2 class="mappa-card-title">${escHtml(t('tab.mappa.heat_title'))}</h2>
@@ -173,36 +308,16 @@ async function initMap() {
     return;
   }
 
-  mapInstance = L.map(mapEl).setView([48.87, 2.33], 11);
-
-  // The raster background is OPT-IN, and the empty default is the choice, not an
-  // oversight. A tile server receives on every pan and zoom the bounding box of
-  // what is being looked at: on this map that is the places actually
-  // frequented, reconstructable in a few sessions. Hardwired to
-  // tile.openstreetmap.org, as it was until 29/07, it meant sending them to a
-  // third party for the mere fact of opening the tab — on a product whose banner
-  // says that no data leaves the server.
-  //
-  // Without tiles the map is not empty: heatmap and markers are drawn from our
-  // GeoJSON and all remain. What is lost is the streets underneath, i.e. the
-  // context, not the data. Whoever wants it back points MAP_TILE_URL at a local
-  // tileserver, or explicitly accepts the public one.
-  const tileUrl = window.SB_CONFIG?.mapTileUrl || '';
-  if (tileUrl) {
-    L.tileLayer(tileUrl, {
-      maxZoom: 19,
-      attribution: window.SB_CONFIG?.mapTileAttribution || ''
-    }).addTo(mapInstance);
-    // The spec's grid is the *substitute* for the street background: under
-    // half-loaded tiles it would look checkered, so it disappears.
-    mapEl.classList.add('mappa-canvas--tiles');
-  } else if (note) {
-    // A grid rectangle without streets is indistinguishable from a failed
-    // load, and it is the quickest way to get a deliberate choice filed as a fault.
-    // The caption says it is deliberate, and what is being seen.
-    note.hidden = false;
-    note.textContent = t('tab.mappa.no_tiles');
-  }
+  // Basemap: decided by the server (self-hosted tiles by default, an external provider when the administrator
+  // set one and the person chose it, nothing when privacy is wanted). The empty background is a CHOICE, not an
+  // oversight: a tile server receives on every pan and zoom the bounding box of what is being looked at, which
+  // on this map is the places actually frequented. See docs/operate/map.md.
+  basemapCfg = await fetchBasemap();
+  const plan = planBasemap(basemapCfg, { lang, dark: document.documentElement.dataset.theme !== 'light',
+    legacyUrl: window.SB_CONFIG?.mapTileUrl || '', legacyAttribution: window.SB_CONFIG?.mapTileAttribution || '' });
+  mapInstance = L.map(mapEl, { maxZoom: plan.maxZoom }).setView([48.87, 2.33], 11);
+  renderBasemapPicker(plan);
+  await applyBasemap(plan, mapEl, note);
 
   if (window.L.heatLayer) {
     heatLayer = L.heatLayer([], {

@@ -355,6 +355,9 @@ def _redirect(cur: Simple, op: str, target: Word, collect_writes: bool = False) 
     if op == "<":
         if target.glob:
             raise Unsafe("glob in a redirection")
+        # bash opens a TCP/UDP connection for these: a network operation, not a read of a file
+        if re.match(r"^/dev/(?:tcp|udp)(?:/|$)", t):
+            raise Unsafe("network redirection (/dev/tcp)")
         cur.reads.append(t)
         return
     # > >> &> &>> >|
@@ -473,9 +476,9 @@ def _ps(words: List[Word], _c: Ctx) -> None:
             raise Unsafe("ps e: shows environments")
 
 
-_AWK_BAD = re.compile(r"system|getline|[|<>@]|\bclose\b|fflush|PROCINFO")
+_AWK_BAD = re.compile(r"system|getline|[|<>@]|\bclose\b|fflush|PROCINFO|ENVIRON")
 # host flavour (SPEC §744): `<` alone opens nothing (`getline < f` is caught by `getline`)
-_AWK_BAD_HOST = re.compile(r"system|getline|[|>@]|\bclose\b|fflush|PROCINFO")
+_AWK_BAD_HOST = re.compile(r"system|getline|[|>@]|\bclose\b|fflush|PROCINFO|ENVIRON")
 
 
 def _awk(words: List[Word], _c: Ctx) -> None:
@@ -698,6 +701,7 @@ def _jq(words: List[Word], _c: Ctx) -> None:
                 "--raw-input", "-R"}
     args = [w.text for w in words[1:]]
     i = 0
+    program = False
     while i < len(args):
         a = args[i]
         if a in ("--arg", "--argjson"):
@@ -709,6 +713,11 @@ def _jq(words: List[Word], _c: Ctx) -> None:
         if a.startswith("-") and a != "-" and a not in ok_flags:
             if not (a[0] == "-" and a[1:2] != "-" and all(("-" + ch) in ok_flags for ch in a[1:])):
                 raise Unsafe(f"jq option {a}")
+        # the first operand is the program: `env` / `$ENV` hand the process environment (API keys) to the transcript
+        if not program and (not a.startswith("-") or a == "-"):
+            program = True
+            if re.search(r"\benv\b|\$ENV\b|\binput_filename\b", a):
+                raise Unsafe("jq program reads the environment")
         i += 1
 
 
@@ -870,8 +879,10 @@ def _git(words: List[Word], c: Ctx) -> None:
         hardened = True
     args = [w.text for w in words[1:]]
     for a in args:
+        # -O / --open-files-in-pager (`git grep -O<cmd>`) runs a program
         if a == "-c" or _long_hits(a, ("output", "ext-diff", "exec-path", "config-env", "upload-pack",
-                                       "receive-pack", "exec")) or a.startswith("-c"):
+                                       "receive-pack", "exec", "open-files-in-pager")) \
+                or a.startswith("-c") or a.startswith("-O"):
             raise Unsafe(f"git {a}")
     sub = next((a for a in args if not a.startswith("-")), "")
     if sub not in (_GIT_HOST_READ if c.host else _GIT_READ):

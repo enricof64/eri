@@ -6,6 +6,7 @@ Nessun WhatsApp vero: il sidecar e' simulato da rotte del Fake (host `wa`).
 import asyncio
 import base64
 import json
+import os
 
 import httpx
 import pytest
@@ -1015,3 +1016,56 @@ def test_couple_group_two_different_people_same_name_stay_plain(wa, fake):
     run(wa.handle(msg(COUPLE, ERIN_LID, "@eri ok", mentions_me=True, sender_alt=ERIN)))
     assert wa.fake_bridge.sent[-1]["text"] == "@Cleo fatto"
     assert "mentions" not in wa.fake_bridge.sent[-1]
+
+
+# ── V3-M1: bounded memory structures and secretary store ─────────────────────
+
+def test_rate_limiter_is_bounded_under_jid_spam():
+    from assist.channels import identity
+    rl = identity.RateLimiter(2, 5, max_keys=100)
+    for i in range(1000):
+        rl.check(f"spam{i}@s.whatsapp.net", now=1000.0 + i)
+    assert len(rl.hits) <= 100 and len(rl.warned) <= 100
+
+
+def test_rate_limiter_still_limits_and_expires():
+    from assist.channels import identity
+    rl = identity.RateLimiter(2, 5, max_keys=10)
+    assert [rl.check("a", now=10000.0), rl.check("a", now=10001.0), rl.check("a", now=10002.0),
+            rl.check("a", now=10003.0)] == ["ok", "ok", "limited_first", "limited"]
+    for i in range(20):
+        rl.check(f"x{i}", now=300000.0)          # >24h later: old entries are pruned
+    assert "a" not in rl.hits and "a" not in rl.warned
+
+
+def test_whatsapp_locks_are_removed_after_use(wa, fake):
+    for i in range(30):
+        run(wa.handle(msg(f"39333000{i:04d}@s.whatsapp.net", f"39333000{i:04d}@s.whatsapp.net", "ciao")))
+    assert wa.locks == {}
+
+
+def test_secretary_store_rotates_and_list_is_paginated(tmp_path, monkeypatch):
+    from assist.channels import secretary_tools as st
+    monkeypatch.setenv("SECRETARY_STORE", str(tmp_path / "m.jsonl"))
+    monkeypatch.setenv("SECRETARY_STORE_MAX_BYTES", "2048")
+    monkeypatch.setenv("SECRETARY_STORE_GENERATIONS", "2")
+    for i in range(200):
+        run(st._append({"ts": i, "message": f"msg {i} " + "x" * 50}))
+    files = sorted(os.listdir(tmp_path))
+    assert files == ["m.jsonl", "m.jsonl.1", "m.jsonl.2"]
+    assert all(os.path.getsize(tmp_path / f) < 2048 + 200 for f in files)
+    first = st.list_messages(5)
+    assert [r["ts"] for r in first] == [199, 198, 197, 196, 195]
+    assert [r["ts"] for r in st.list_messages(5, offset=5)] == [194, 193, 192, 191, 190]
+    assert len(st.list_messages(500)) <= 200           # bounded by what is kept
+    assert st.list_messages(5, offset=10_000) == []
+
+
+def test_secretary_list_reads_only_the_tail(tmp_path, monkeypatch):
+    from assist.channels import secretary_tools as st
+    p = tmp_path / "big.jsonl"
+    monkeypatch.setenv("SECRETARY_STORE", str(p))
+    with open(p, "w") as f:
+        for i in range(60000):
+            f.write(json.dumps({"ts": i, "message": "y" * 100}) + "\n")   # ~8 MB
+    assert [r["ts"] for r in st.list_messages(3)] == [59999, 59998, 59997]

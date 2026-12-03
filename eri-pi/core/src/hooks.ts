@@ -41,12 +41,12 @@
  */
 import { registerModule } from "./registry.ts";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, join, relative, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
 import { killTree } from "./proc.ts";
-import { hookTrustFor, hooksDiff, trustHooks, untrustHooks } from "./trust.ts";
+import { type HookSnapshot, hookTrustFor, hooksDiff, pinnedHookFiles, trustHooks, untrustHooks, verifyRepoHooks } from "./trust.ts";
 
 import { policyTool } from "./background.ts";
 
@@ -61,6 +61,8 @@ export interface HookCommand {
   timeout?: number;
   /** A failing or timed-out hook blocks the call (PreToolUse); default fail open. */
   failClosed?: boolean;
+  /** Set on a hook that came from a trusted folder's `.eri/hooks.json`: re-verified against the approval before EVERY run. */
+  repo?: { root: string; hash: string };
 }
 export interface HookEntry {
   /** Tool name or regex (`bash`, `write|edit`, `mcp.*`); empty or `*` = all. PreToolUse/PostToolUse only. */
@@ -77,7 +79,7 @@ export const REPO_HOOKS_FILE = join(".eri", "hooks.json");
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
-function cleanTable(raw: unknown): HookTable {
+function cleanTable(raw: unknown, repo?: { root: string; hash: string }): HookTable {
   const out: HookTable = {};
   if (!raw || typeof raw !== "object") return out;
   for (const ev of HOOK_EVENTS) {
@@ -88,7 +90,7 @@ function cleanTable(raw: unknown): HookTable {
       if (!e || typeof e !== "object" || !Array.isArray((e as HookEntry).hooks)) continue;
       const hooks = (e as HookEntry).hooks
         .filter((h) => h && typeof h.command === "string" && h.command.trim())
-        .map((h) => ({ command: h.command, timeout: Math.min(120, Math.max(1, num(h.timeout, 10))), failClosed: h.failClosed === true }));
+        .map((h) => ({ command: h.command, timeout: Math.min(120, Math.max(1, num(h.timeout, 10))), failClosed: h.failClosed === true, ...(repo ? { repo } : {}) }));
       if (!hooks.length) continue;
       entries.push({
         matcher: typeof (e as HookEntry).matcher === "string" ? (e as HookEntry).matcher : undefined,
@@ -152,7 +154,7 @@ export function loadHooks(agentDir: string, cwd: string, opts: { repo?: boolean 
   if (t.state === "trusted") {
     // the text that was hashed is the text that is parsed: no window between the check and the use
     try {
-      merge(out.table, cleanTable((JSON.parse(t.text) as Record<string, unknown>).hooks));
+      merge(out.table, cleanTable((JSON.parse(t.text) as Record<string, unknown>).hooks, { root: t.root, hash: t.hash }));
       out.repoFrom = [t.root];
     } catch (e) {
       out.error ??= `${REPO_HOOKS_FILE}: ${(e as Error).message}`;
@@ -299,12 +301,82 @@ export async function fireSubagentStop(p: { agent: string; task: string; ok: boo
 }
 
 const REPO_GUARD = /\.eri[\\/]+hooks\.json/i;
-/** The model must not plant hooks in a trusted folder: a write to `.eri/hooks.json` is refused. */
-export function repoHooksWriteGuard(tool: string, input: Record<string, unknown>): string | null {
+const READ_TOOLS = ["read", "grep", "find", "ls"];
+/** Where `p` really leads: the longest existing prefix with its symlinks resolved, the rest appended (policy.ts does the same). */
+function realish(p: string): string {
+  let head = resolve(p);
+  const tail: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    try {
+      return join(realpathSync(head), ...tail.reverse());
+    } catch {
+      const up = resolve(head, "..");
+      if (up === head) break;
+      tail.unshift(basename(head));
+      head = up;
+    }
+  }
+  return resolve(p);
+}
+/**
+ * The model must not plant hooks in a trusted folder: a write to `.eri/hooks.json` is refused. With `cwd`, a path that is
+ * a SYMLINK to the file (or whose directory is) is judged by where it leads, not by how it is spelled.
+ */
+export function repoHooksWriteGuard(tool: string, input: Record<string, unknown>, cwd?: string): string | null {
+  if (READ_TOOLS.includes(tool)) return null;
   const text = tool === "bash" ? String(input.command ?? "") : String(input.path ?? input.file_path ?? "");
-  if (!REPO_GUARD.test(text)) return null;
-  if (tool === "read" || tool === "grep" || tool === "find" || tool === "ls") return null;
-  return "`.eri/hooks.json` holds shell commands that run with the person's trust: only the person edits it (read it with the read tool)";
+  const msg = "`.eri/hooks.json` holds shell commands that run with the person's trust: only the person edits it (read it with the read tool)";
+  if (REPO_GUARD.test(text)) return msg;
+  if (cwd && tool !== "bash" && text && REPO_GUARD.test(realish(resolve(cwd, text)))) return msg;
+  return null;
+}
+
+/** A command that may change a file: redirection, tee, in-place editors, mv/cp/rm/ln/chmod/dd/install/patch, git checkout/restore… */
+const WRITEISH = />|\btee\b|\bsed\b[^|;&\n]*\s-[A-Za-z]*i|\bperl\b[^|;&\n]*\s-[A-Za-z]*i|\b(?:mv|cp|rm|ln|chmod|truncate|dd|install|patch|rsync|unlink|shred|touch|ed|ex|vi|vim|nano)\b|\bgit\s+(?:checkout|restore|apply|stash|reset|merge|pull|rebase|am|cherry-pick|revert|clean|switch)\b/;
+/** Redirections that write nothing (`2>&1`, `>/dev/null`) do not make a command a writer. */
+const BENIGN_REDIRECT = /\d*>&\d+|&?>>?\s*\/dev\/null|\d>>?\s*\/dev\/null/g;
+/**
+ * The files a trusted folder pinned (hooks.json and the scripts it names) are read-only for the model for as long as
+ * the approval stands: a write/edit to one (also through a symlink), or a command that mentions one and can write, is
+ * refused. Defence in depth: the boundary is the re-verification before each run (verifyRepoHooks), which also catches
+ * what no string match can see (a build step that rewrites the script).
+ */
+export function pinnedWriteGuard(tool: string, input: Record<string, unknown>, cwd: string, pinned: readonly string[]): string | null {
+  if (!pinned.length || READ_TOOLS.includes(tool)) return null;
+  const msg = (f: string) => `${relative(cwd, f) || f} is pinned by the folder's hook approval: only the person changes it (then /hooks trust again)`;
+  if (tool === "bash") {
+    const cmd = String(input.command ?? "");
+    if (!WRITEISH.test(cmd.replace(BENIGN_REDIRECT, " "))) return null;
+    for (const f of pinned) {
+      const rel = relative(cwd, f);
+      const base = basename(f).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (cmd.includes(f) || (rel && cmd.includes(rel)) || new RegExp(`(?:^|[\\s/'"=])${base}(?=$|[\\s'";&|)])`).test(cmd)) return msg(f);
+    }
+    return null;
+  }
+  const p = String(input.path ?? input.file_path ?? "");
+  if (!p) return null;
+  const want = new Set([resolve(cwd, p), realish(resolve(cwd, p))]);
+  for (const f of pinned) if (want.has(resolve(f)) || want.has(realish(f))) return msg(f);
+  return null;
+}
+
+/**
+ * Run a pinned `sh|bash|dash|zsh <script> …` hook from the bytes that were HASHED, not from the file again: the shell gets
+ * the verified text with `-c` and the script's own path as `$0` (so `dirname "$0"` works as before). Anything else (a script
+ * run by `./script` or another interpreter, options before the script, `BASH_SOURCE` users, a big file) keeps its command:
+ * the hash check just before the spawn is then the whole guard.
+ */
+export function verifiedCommand(command: string, snap: HookSnapshot, root: string, cwd: string): { command: string; env: Record<string, string> } {
+  const plain = { command, env: {} };
+  const m = /^\s*(sh|dash|ash|bash|zsh)\s+([A-Za-z0-9_./][A-Za-z0-9_./+@:=-]*)(?=\s|$)([\s\S]*)$/.exec(command);
+  if (!m) return plain;
+  const rel = relative(resolve(root), resolve(cwd, m[2]));
+  const bytes = snap.bytes[rel];
+  if (!bytes || bytes.length > 100_000 || bytes.includes(0)) return plain;
+  const text = bytes.toString("utf8");
+  if (/BASH_SOURCE|%x|\$\{\(/.test(text)) return plain;
+  return { command: `${m[1]} -c "$ERI_HOOK_SRC" ${m[2]}${m[3]}`, env: { ERI_HOOK_SRC: text } };
 }
 
 const T = {
@@ -316,6 +388,7 @@ const T = {
     bad: "hooks.json non valido: {e}",
     ignored: "{n} hook di .eri/hooks.json ignorati: cartella non fidata (/hooks trust per fidarti).",
     changed: "Hook cambiati: rivedi con /hooks diff e riapprova con /hooks trust. Intanto non girano.",
+    changedRun: "Hook del repository NON eseguiti: {why}. Rivedi con /hooks diff e riapprova con /hooks trust.",
     noFile: "Nessun .eri/hooks.json in {dir}.",
     noDiff: "Nessuna cartella fidata per gli hook qui.",
     trusted: "Hook di {dir} approvati (contenuto fissato per hash). Attivi.",
@@ -332,6 +405,7 @@ const T = {
     bad: "Invalid hooks.json: {e}",
     ignored: "{n} hook(s) in .eri/hooks.json ignored: folder not trusted (/hooks trust to trust it).",
     changed: "Hooks changed: review with /hooks diff and approve again with /hooks trust. They do not run meanwhile.",
+    changedRun: "Repository hooks NOT run: {why}. Review with /hooks diff and approve again with /hooks trust.",
     noFile: "No .eri/hooks.json in {dir}.",
     noDiff: "No folder trusted for hooks here.",
     trusted: "Hooks of {dir} approved (content pinned by hash). Active.",
@@ -370,6 +444,7 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
   };
   const reload = (c: string, ctx?: ExtensionContext): string | undefined => {
     cwd = c;
+    warnedChanged = "";
     const r = loadHooks(o.agentDir, c, { repo: repoOn });
     table = r.table;
     if (r.error && ctx?.hasUI) ctx.ui.notify(s.bad.replace("{e}", r.error), "warning");
@@ -377,16 +452,38 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     if (r.changedRepo && ctx?.hasUI) ctx.ui.notify(s.changed, "warning");
     return r.error;
   };
+  let lastCtx: ExtensionContext | undefined;
+  let warnedChanged = "";
+  /**
+   * Every run goes through here. A hook from a trusted folder's `.eri/hooks.json` is verified against the person's approval
+   * IMMEDIATELY before it spawns (the model may have edited a script since the session started, V7-H1); when the hash differs
+   * it does not run (fail closed: a `failClosed` entry then blocks) and the person is told how to review and re-approve.
+   * A pinned `sh <script>` runs from the very bytes that were hashed.
+   */
+  const runOne = async (h: HookCommand, payload: Record<string, unknown>, ctx?: ExtensionContext): Promise<HookRun> => {
+    if (ctx) lastCtx = ctx;
+    if (!h.repo) return runHook(h, payload, cwd, env);
+    const v = verifyRepoHooks(o.agentDir, h.repo.root, cwd, h.repo.hash);
+    if (!v.ok) {
+      const msg = s.changedRun.replace("{why}", v.why);
+      const c = ctx ?? lastCtx;
+      if (warnedChanged !== v.why && c?.hasUI) c.ui.notify(msg, "warning");
+      warnedChanged = v.why;
+      return { ok: false, code: null, stdout: "", stderr: msg, timedOut: false };
+    }
+    const vc = verifiedCommand(h.command, v.snapshot, h.repo.root, cwd);
+    return runHook({ ...h, command: vc.command }, payload, cwd, { ...env, ...vc.env });
+  };
   const runAll = async (ev: HookEvent, entries: HookEntry[], payload: Record<string, unknown>): Promise<HookRun[]> => {
     const runs: HookRun[] = [];
-    for (const e of entries) for (const h of e.hooks) runs.push(await runHook(h, { event: ev, cwd, ...payload }, cwd, env));
+    for (const e of entries) for (const h of e.hooks) runs.push(await runOne(h, { event: ev, cwd, ...payload }));
     return runs;
   };
   /** The first blocking reason among the runs of one event (exit 2, block decision, failClosed). */
   const firstBlock = async (ev: HookEvent, entries: HookEntry[], payload: Record<string, unknown>): Promise<string | null> => {
     for (const e of entries) {
       for (const h of e.hooks) {
-        const r = await runHook(h, { event: ev, cwd, ...payload }, cwd, env);
+        const r = await runOne(h, { event: ev, cwd, ...payload });
         const why = blockReason(r, !!h.failClosed);
         if (why) return why;
       }
@@ -420,7 +517,7 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     const context: string[] = [];
     for (const e of entries) {
       for (const h of e.hooks) {
-        const r = await runHook(h, { event: "UserPromptSubmit", cwd, session: sessionOf(ctx), prompt }, cwd, env);
+        const r = await runOne(h, { event: "UserPromptSubmit", cwd, session: sessionOf(ctx), prompt }, ctx);
         const why = blockReason(r, !!h.failClosed);
         if (why) return { block: why, context };
         const t = contextText(r);
@@ -460,13 +557,14 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
   pi.on("tool_call", async (e, ctx) => {
     const input = (e.input ?? {}) as Record<string, unknown>;
     if (repoOn) {
-      const g = repoHooksWriteGuard(policyTool(e.toolName), input);
+      const pt = policyTool(e.toolName);
+      const g = repoHooksWriteGuard(pt, input, cwd) ?? pinnedWriteGuard(pt, input, cwd, pinnedHookFiles(o.agentDir, cwd));
       if (g) return { block: true, reason: g };
     }
     const entries = select("PreToolUse", policyTool(e.toolName), input);
     for (const entry of entries) {
       for (const h of entry.hooks) {
-        const r = await runHook(h, { event: "PreToolUse", cwd, session: sessionOf(ctx), tool: e.toolName, input }, cwd, env);
+        const r = await runOne(h, { event: "PreToolUse", cwd, session: sessionOf(ctx), tool: e.toolName, input }, ctx);
         const why = blockReason(r, !!h.failClosed);
         if (why) return { block: true, reason: `Hook: ${why}` };
       }
@@ -483,7 +581,7 @@ export function installHooks(pi: ExtensionAPI, o: HooksOptions): void {
     const notes: string[] = [];
     for (const entry of entries) {
       for (const h of entry.hooks) {
-        const r = await runHook(h, { event: "PostToolUse", cwd, session: sessionOf(ctx), tool: toolName, input, isError: e.isError, output: text }, cwd, env);
+        const r = await runOne(h, { event: "PostToolUse", cwd, session: sessionOf(ctx), tool: toolName, input, isError: e.isError, output: text }, ctx);
         const why = blockReason(r, !!h.failClosed);
         if (why) notes.push(`[Hook PostToolUse: ${why}]`);
         else {

@@ -113,12 +113,7 @@ pub fn save_to(path: &Path, b: &Budget) -> Result<(), String> {
         }
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, format!("{}\n", serde_json::to_string_pretty(&Budget { version: 1, ..b.clone() }).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-    }
+    crate::private_file::write_private(&tmp, format!("{}\n", serde_json::to_string_pretty(&Budget { version: 1, ..b.clone() }).map_err(|e| e.to_string())?).as_bytes()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 

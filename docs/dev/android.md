@@ -151,9 +151,14 @@ check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.ap
   1. the CI secret `BRAIN_DEBUG_KEYSTORE_B64` (plus `BRAIN_KEYSTORE_PASSWORD`,
      `BRAIN_KEY_ALIAS`, `BRAIN_KEY_PASSWORD`), or `BRAIN_KEYSTORE_PATH`
      locally;
-  2. a local `keystore/debug.keystore`, which is not versioned;
-  3. AGP's own debug key. A fork's APKs then cannot update the published ones,
-     which is expected.
+  2. AGP's own per-machine debug key (`~/.android/debug.keystore`). A fork's APKs
+     then cannot update the published ones, which is expected. There is no committed
+     `keystore/debug.keystore` fallback any more: the old key was public
+     (SECURITY.md, "Key history").
+
+  Debug builds do **not** run `LocalBrainService` (it answers over the brain cache)
+  unless you pass `-Pbrain.debug.localBrain=true`; release builds always run it, for
+  allowlisted packages only.
 
   A build on `main` without the secret **fails** on purpose. Never commit a
   keystore, and never rotate the published key.

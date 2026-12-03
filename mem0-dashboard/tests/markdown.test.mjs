@@ -139,3 +139,21 @@ test('run-on numbered list becomes a list; newlines already worked; false positi
   assert.equal(splitRunOnList('`code` 1. a 2. b 3. c is left alone here'), null);
   assert.equal(renderMarkdown('```\n1. a 2. b 3. c is code here ok\n```').includes('<ol>'), false);
 });
+
+test('image sources: no backslash tricks (`/\\host` is protocol-relative to a browser), no schemes', () => {
+  for (const url of ['/\\evil.example/x.png', '\\\\evil.example/x.png', '//evil.example/x.png', 'http://evil.example/x.png',
+    'JaVaScRiPt:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', 'vbscript:x']) {
+    assert.ok(!inline(`![a](${url})`).includes('<img'), url);
+  }
+  assert.ok(!/ onerror=/.test(inline('![a](x"onerror="alert(1))')));   // a quote is escaped, never closes the attribute
+  assert.ok(inline('![a](https://example.org/y.png)').includes('<img src="https://example.org/y.png"'));
+  assert.ok(inline('![a](/files/y.png)').includes('<img src="/files/y.png"'));
+});
+
+test('links: scheme tricks and attribute breakouts never produce an unsafe href', () => {
+  for (const url of ['JaVaScRiPt:alert(1)', '<javascript:alert(1)>', 'java&#115;cript:alert(1)', 'data:text/html;base64,AAAA', 'file:///etc/passwd']) {
+    assert.ok(!/href="(javascript|data|vbscript|file|java)/i.test(inline(`[x](${url})`)), url);
+  }
+  const h = inline('[x](https://a.example/"onmouseover="alert(1))');
+  assert.ok(!/ onmouseover=/.test(h), h);
+});

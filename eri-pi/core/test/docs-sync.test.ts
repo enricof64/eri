@@ -110,3 +110,54 @@ describe("docs sync", () => {
     assert.equal(statSync(dir).isDirectory(), true);
   });
 });
+
+describe("docs sync: a hostile or broken server (V7)", () => {
+  it("there is no archive extraction at all: only files named in the listing, written to <shard>.<ext>.new next to the pack", async () => {
+    const dir = tmp();
+    const s = server(["ours"]);
+    await syncPack({ dir, url: "http://docs.test", profile: "lite", fetchFn: s.fetchFn });
+    const { readdirSync } = await import("node:fs");
+    assert.ok(readdirSync(dir).every((f) => /^ours\.(sqlite|vec|scale|manifest\.json)$/.test(f)), readdirSync(dir).join(","));
+  });
+  it("a listing with a traversal file name or a shard name is refused or skipped; nothing is written outside the pack", async () => {
+    const dir = tmp();
+    const outside = join(dir, "..", "pwned");
+    const evil = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/pack")) {
+        const m = JSON.parse(readFileSync(join(FIXTURE, "ours.manifest.json"), "utf8"));
+        const f = (n: string) => ({ name: n, sha256: "0".repeat(64), size: 3 });
+        return Response.json({ profile: "lite", shards: [{ name: "ours", manifest: m, files: { sqlite: f("../pwned"), vec: f("a/b"), scale: f("c") } }, { name: "../../etc", manifest: m, files: {} }] });
+      }
+      return new Response("xyz");
+    }) as typeof fetch;
+    await assert.rejects(syncPack({ dir, url: "http://docs.test", profile: "lite", fetchFn: evil }), SyncError);
+    assert.equal(existsSync(outside), false);
+  });
+  it("a server that streams more than it listed is cut off and the partial file is removed (no disk fill)", async () => {
+    const dir = tmp();
+    const base = server(["ours"]);
+    const lying = (async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/v1/file/")) return new Response(Buffer.alloc(5_000_000, 1), { status: 200 });
+      return base.fetchFn(input, init);
+    }) as typeof fetch;
+    await assert.rejects(syncPack({ dir, url: "http://docs.test", profile: "lite", fetchFn: lying }), /more than|does not match/);
+    const { readdirSync } = await import("node:fs");
+    assert.ok(!readdirSync(dir).some((f) => f.endsWith(".part") && statSync(join(dir, f)).size > 4_000_000));
+  });
+  it("an unreadable listing and a lying size are SyncErrors, not crashes", async () => {
+    const dir = tmp();
+    const notList = (async () => Response.json({ nope: 1 })) as typeof fetch;
+    await assert.rejects(syncPack({ dir, url: "http://docs.test", profile: "lite", fetchFn: notList }), SyncError);
+    const huge = (async (input: string | URL) => {
+      if (String(input).includes("/v1/pack")) {
+        const m = JSON.parse(readFileSync(join(FIXTURE, "ours.manifest.json"), "utf8"));
+        const f = (n: string) => ({ name: n, sha256: "0".repeat(64), size: 1e18 });
+        return Response.json({ profile: "lite", shards: [{ name: "ours", manifest: m, files: { sqlite: f("ours.sqlite"), vec: f("ours.vec"), scale: f("ours.scale") } }] });
+      }
+      return new Response("x");
+    }) as typeof fetch;
+    await assert.rejects(syncPack({ dir, url: "http://docs.test", profile: "lite", fetchFn: huge }), SyncError);
+  });
+});

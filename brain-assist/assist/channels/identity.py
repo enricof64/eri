@@ -36,7 +36,7 @@ import logging
 import os
 import re
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
@@ -420,14 +420,39 @@ class RateLimiter:
     message over the limit: one reply with a notice) or
     `limited` (silence)."""
 
-    def __init__(self, per_hour: int, per_day: int):
+    MAX_KEYS = 10000          # cap on tracked senders (a spammer with many JIDs)
+    WARN_TTL = 3600.0
+
+    def __init__(self, per_hour: int, per_day: int, max_keys: Optional[int] = None):
         self.per_hour, self.per_day = per_hour, per_day
-        self.hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self.max_keys = max_keys or self.MAX_KEYS
+        self.hits: "OrderedDict[str, Deque[float]]" = OrderedDict()
         self.warned: Dict[str, float] = {}
+
+    def _prune(self, now: float) -> None:
+        """Drop expired senders; if still over the cap, evict the least recently seen."""
+        for k in [k for k, q in self.hits.items() if not q or now - q[-1] > 86400]:
+            del self.hits[k]
+        for k in [k for k, t in self.warned.items() if now - t > self.WARN_TTL]:
+            del self.warned[k]
+        while len(self.hits) > self.max_keys:
+            k, _ = self.hits.popitem(last=False)
+            self.warned.pop(k, None)
+        while len(self.warned) > self.max_keys:
+            self.warned.pop(next(iter(self.warned)))
 
     def check(self, key: str, now: Optional[float] = None) -> str:
         now = now or time.time()
-        q = self.hits[key]
+        if len(self.hits) >= self.max_keys or len(self.warned) >= self.max_keys:
+            self._prune(now)
+        q = self.hits.get(key)
+        if q is None:
+            q = self.hits[key] = deque()
+            while len(self.hits) > self.max_keys:       # hard cap, evict least recently seen
+                old, _ = self.hits.popitem(last=False)
+                self.warned.pop(old, None)
+        else:
+            self.hits.move_to_end(key)
         while q and now - q[0] > 86400:
             q.popleft()
         last_hour = sum(1 for t in q if now - t <= 3600)

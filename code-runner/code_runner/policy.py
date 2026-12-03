@@ -106,7 +106,7 @@ def _default_ask(full_access: bool) -> List[Tuple[str, str, str]]:
         # anything, including networking, without a named network tool
         (r"\b(python3?|node|ruby|perl|lua|php|deno)\s+(?:-+\w[\w-]*\s+)*-+(?:e|c|eval)\b",
          "inline interpreter code", net),
-        (r"\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\b", "network tool", net),
+        (r"\b(curl|wget|nc|ncat|netcat|telnet|ftp|http|httpie|aria2c)\b|/dev/(?:tcp|udp)/", "network tool", net),
         (r"\bpython3?\s+-m\s+(pip|http\.server|urllib)\b", "network/package via python", net),
     ]
 

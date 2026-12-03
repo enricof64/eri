@@ -34,18 +34,16 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             //  1. BRAIN_KEYSTORE_PATH (+ BRAIN_KEYSTORE_PASSWORD, BRAIN_KEY_ALIAS,
             //     BRAIN_KEY_PASSWORD), or the same as -Pbrain.keystore.* — CI
             //     decodes it from a repository secret;
-            //  2. the legacy committed file keystore/debug.keystore, while it
-            //     still exists (it is the key of the APKs already installed:
-            //     never rotate it, move it to the secret and delete the file);
-            //  3. neither: AGP's per-machine debug key (forks, contributors).
-            //     Such APKs cannot upgrade the published ones, by design.
+            //  2. neither: AGP's per-machine debug key (~/.android/debug.keystore,
+            //     generated on first build, never shared). Such APKs cannot upgrade
+            //     the published ones, by design.
+            // There is NO committed keystore any more (the old one was public:
+            // SECURITY.md "Key history"); a test fails if one comes back.
             val explicitPath = setting("brain.keystore.path", "BRAIN_KEYSTORE_PATH")
-            val legacy = rootProject.file("keystore/debug.keystore")
             val storeFile = when {
                 explicitPath != null -> file(explicitPath).also {
                     if (!it.isFile) throw GradleException("BRAIN_KEYSTORE_PATH=$explicitPath does not exist")
                 }
-                legacy.isFile -> legacy
                 else -> null
             }
             if (storeFile != null) {
@@ -98,6 +96,10 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 signingConfig = signingConfigs.getByName("debug")
                 manifestPlaceholders["brainSharePermission"] = BrainBuild.sharePermission(debug = true)
                 manifestPlaceholders["brainLocalBrainPermission"] = BrainBuild.localBrainPermission(debug = true)
+                // The debug key was public once (SECURITY.md "Key history"): the service that
+                // answers over the brain cache is off in debug builds unless asked for.
+                manifestPlaceholders["brainLocalBrainEnabled"] =
+                    (setting("brain.debug.localBrain", "BRAIN_DEBUG_LOCAL_BRAIN") == "true").toString()
                 // The debug APK installs NEXT TO a future release.
                 applicationIdSuffix = ".debug"
                 versionNameSuffix = "-debug"
@@ -105,6 +107,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             buildTypes.getByName("release") {
                 manifestPlaceholders["brainSharePermission"] = BrainBuild.sharePermission(debug = false)
                 manifestPlaceholders["brainLocalBrainPermission"] = BrainBuild.localBrainPermission(debug = false)
+                manifestPlaceholders["brainLocalBrainEnabled"] = "true"
                 // R8: shrink + obfuscate code, drop unused resources. Rules live
                 // in each app's proguard-rules.pro and in the libraries'
                 // consumer-rules.pro. Signing: see releaseSigning above; CI

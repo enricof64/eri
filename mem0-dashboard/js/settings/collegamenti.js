@@ -3,6 +3,7 @@
 import { escHtml, spinner } from '../ui.js';
 import { t } from '../i18n.js';
 import { renderCodeForges } from '../tabs/code-forges.js';
+import { renderMapBasemap } from '../tabs/map-basemap.js';
 import { renderGithubApp } from '../tabs/github-app.js';
 import { renderGithubConnect } from '../tabs/github-connect.js';
 import { renderGoogleConnect } from '../tabs/google-connect.js';
@@ -51,6 +52,7 @@ export async function renderCollegamenti(body) {
       <div id="my-connectors">${spinner()}</div>`)}
     ${who.is_admin ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.links.shared_note'))}</div>`}
     <div id="code-forges"></div>
+    <div id="map-basemap"></div>
     <div id="github-app"></div>
     <div id="int-extra"></div>
     ${target === who.user_id ? sect(t('tab.gestisci.my_audit_title'), '<div id="my-audit"></div>') : ''}`;
@@ -69,6 +71,8 @@ export async function renderCollegamenti(body) {
   // ERI Code: GitHub / Forgejo tokens (only their own). The API models have
   // their own section, «I miei modelli» (SPEC §73).
   if (target === who.user_id) await renderCodeForges(body.querySelector('#code-forges'));
+  // «Mappa: sfondo» (SPEC §825): the basemap of the Map tab; the provider form only for administrators
+  if (target === who.user_id) await renderMapBasemap(body.querySelector('#map-basemap'));
   // «Collega GitHub»: the install's GitHub App for ERI Code (SPEC §88), administrators
   if (target === who.user_id && who.is_admin) await renderGithubApp(body.querySelector('#github-app'));
   await renderIntegrationExtras(body.querySelector('#int-extra'), target);

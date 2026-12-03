@@ -22,6 +22,7 @@ import type { ActivityBus } from "./ui.ts";
 import type { Lang } from "./i18n.ts";
 import { LocalPolicy } from "./winpath.ts";
 import { readonlyCommand } from "./readonly.ts";
+import { showControls } from "./sanitize.ts";
 import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 import { BG_OUTPUT_TOOL, BG_STOP_TOOL, policyTool } from "./background.ts";
@@ -108,11 +109,13 @@ const fill = (s: string, p: Record<string, string>) => s.replace(/\{(\w+)\}/g, (
 
 /** One line saying what the call does: the command, the path, or the tool and its arguments. */
 export function callSummary(tool: string, input: Record<string, unknown>, full = false): string {
-  const clip = (s: string, n = 240) => (!full && s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  // the model chose these bytes: an escape sequence in them could repaint the prompt (hide what would run), so every control,
+  // escape and bidi character is shown as text (`\x1b`), never sent to the terminal
+  const clip = (s: string, n = 240) => showControls(!full && s.length > n ? `${s.slice(0, n - 1)}…` : s);
   if (tool === "bash") return clip(String(input.command ?? "").replace(/\s+/g, " ").trim());
   const p = input.path ?? input.file_path;
-  if (typeof p === "string" && p) return `${tool} ${clip(p)}`;
-  return `${tool} ${clip(JSON.stringify(input ?? {}), 160)}`;
+  if (typeof p === "string" && p) return `${showControls(tool)} ${clip(p)}`;
+  return `${showControls(tool)} ${clip(JSON.stringify(input ?? {}), 160)}`;
 }
 
 /** JSON with sorted keys: the same arguments always give the same text. */
