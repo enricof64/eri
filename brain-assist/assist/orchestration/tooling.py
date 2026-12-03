@@ -339,6 +339,19 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
     # any await, so parallel calls of a step are ordered deterministically). A repeat of a
     # call that already happened is answered, never executed.
+    if (ctx.principal.space is not None and name in spaces_mod.PERSONAL_READ_TOOLS and name not in ctx.extra_tools
+            and (ctx.session is None or not spaces_mod.runs_as_person(ctx.principal, name, _brain_project_of(ctx)))):
+        # backstop: a personal tool of a work-space principal never runs as the space (it would read the
+        # space's scope), and never in unattended work (no session): only through `_person_ctx`
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0, False,
+                             "tool.not_offered")
+        return (call.get("id") or "", name, f"{name}: tool not available in this conversation.", False, 0, entry)
+    if (ctx.principal.space is not None and name in spaces_mod.PERSONAL_READ_TOOLS and name not in ctx.extra_tools
+            and not await spaces_mod.fresh_unshared(ctx.principal)):
+        # somebody may have been invited since the context was cached (60 s): ask again, now
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0, False,
+                             "tool.not_offered")
+        return (call.get("id") or "", name, f"{name}: tool not available in this conversation.", False, 0, entry)
     if ctx.tainted and ctx.principal.space is not None and name in spaces_mod.TAINT_DENIED:
         # fence-removal plan: personal data was read in this conversation; nothing may persist into the project now
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "tainted-denied", None, None, 0, False,

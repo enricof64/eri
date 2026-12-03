@@ -53,7 +53,14 @@ def probes(monkeypatch):
         old = REGISTRY[name]
         monkeypatch.setitem(REGISTRY, name, ServerTool(name, old.description, old.parameters, fn))
     monkeypatch.setattr(tooling, "_make_private", _noop)
+    monkeypatch.setattr(spaces, "fresh_unshared", _fresh(True))
     return seen
+
+
+def _fresh(answer):
+    async def fresh(p):
+        return answer
+    return fresh
 
 
 async def _noop(ctx):
@@ -67,14 +74,14 @@ def test_person_view_is_the_person_and_not_the_space():
 
 
 def test_flag_off_nothing_runs_as_the_person(probes):
-    ctx = ToolContext(principal=_p(False))
-    _run(ctx, "calendar_list")
-    assert probes["user"] == SC and ctx.tainted is False
+    ctx = ToolContext(principal=_p(False), session=object())
+    out = _run(ctx, "calendar_list")
+    assert "user" not in probes and out[3] is False and ctx.tainted is False      # refused, never run as the space
 
 
 def test_unshared_project_with_the_flag_runs_as_the_person_and_taints(probes, monkeypatch):
     monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
-    ctx = ToolContext(principal=_p(False))
+    ctx = ToolContext(principal=_p(False), session=object())
     out = _run(ctx, "calendar_list")
     assert probes["user"] == "alice" and probes["space"] is None
     assert ctx.tainted is True and ctx.principal.user_id == SC           # the turn itself is still the space's
@@ -85,9 +92,9 @@ def test_unshared_project_with_the_flag_runs_as_the_person_and_taints(probes, mo
 @pytest.mark.parametrize("shared", [True, None])
 def test_shared_or_unknown_never_runs_as_the_person(probes, monkeypatch, shared):
     monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
-    ctx = ToolContext(principal=_p(shared) if shared is not None else _p(True))
-    _run(ctx, "calendar_list")
-    assert probes["user"] == SC and ctx.tainted is False
+    ctx = ToolContext(principal=_p(shared) if shared is not None else _p(True), session=object())
+    out = _run(ctx, "calendar_list")
+    assert "user" not in probes and out[3] is False and ctx.tainted is False
 
 
 def test_only_read_tools_run_as_the_person(monkeypatch):
@@ -103,12 +110,12 @@ def test_only_read_tools_run_as_the_person(monkeypatch):
 
 def test_after_personal_data_nothing_persists_into_the_project(probes, monkeypatch):
     monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
-    ctx = ToolContext(principal=_p(False))
+    ctx = ToolContext(principal=_p(False), session=object())
     _run(ctx, "calendar_list")
     out = _run(ctx, "remember")
     assert out[3] is False and "remember" not in probes and "private data" in out[2]
     # a clean turn of the same space may still remember
-    clean = ToolContext(principal=_p(False))
+    clean = ToolContext(principal=_p(False), session=object())
     assert _run(clean, "remember")[3] is True and probes["remember"] == SC
 
 
@@ -124,3 +131,12 @@ def test_taint_list_covers_every_persisting_tool():
             "save_skill", "delegate_task", "follow_up"} <= spaces.TAINT_DENIED
     assert not (spaces.PERSONAL_READ_TOOLS & spaces.TAINT_DENIED)
     assert {n for n in spaces.PERSONAL_READ_TOOLS if not n.startswith("mail_")} <= set(REGISTRY)   # mail is optional
+
+
+def test_a_member_invited_since_the_cache_closes_the_gate_at_execution(probes, monkeypatch):
+    """The 60 s context cache said «alone»; mem0-api now says otherwise: the personal tool does not run."""
+    monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
+    monkeypatch.setattr(spaces, "fresh_unshared", _fresh(False))
+    ctx = ToolContext(principal=_p(False), session=object())
+    out = _run(ctx, "calendar_list")
+    assert "user" not in probes and out[3] is False and ctx.tainted is False

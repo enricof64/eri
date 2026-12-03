@@ -158,3 +158,16 @@ Step 4 of the fence-removal plan. Machinery only: `tool_allowed` still refuses p
   code tasks): nothing persists into the project. A later turn of the same conversation starts tainted (`turn._tool_context`). End-of-
   conversation memory already skips private work chats (§54.4).
 - Tests: `brain-assist/tests/test_spaces_person_view.py`.
+
+### 53.9 The gate: personal read-only tools in a project nobody else reads (2026-12-03, branch `fence-gate-flip`)
+
+Step 5 of the fence-removal plan. `SPACE_PERSONAL_TOOLS` (brain-assist env, `off` | `read`, default `off`; compose and `.env.example`).
+With `read`, `spaces.tool_allowed` also allows `PERSONAL_READ_TOOLS` (§53.8) for a work-space principal, when ALL of these hold:
+the space is not shared (`spaces.is_shared`: no other live membership, §53.6), the member is not project-scoped, the turn is attended
+(`unattended=False`; background tasks and scheduled runs pass `unattended=True` and never get them) and it is not a phone tool. A call
+then runs as the person and taints the turn (§53.8). A backstop in `_exec_tool` refuses a personal tool for a work-space principal that
+does not go through that path (no session, shared space, flag off), so a personal tool can never read the space's scope.
+Closed on purpose: sends, home control, camera, calendar and task writes, phone actions, and a private project inside a shared space (v1
+decides per space, not per project). Adding a member closes the gate on the next context read (cached 60 s; the backstop asks again at
+execution with an uncached `fresh_unshared` check). Tests:
+`brain-assist/tests/test_spaces_personal_gate.py`.

@@ -563,6 +563,9 @@ services:
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
       # dashboard while the chat silently stayed in the personal space.
       SPACES_ENABLED: ${SPACES_ENABLED:-0}
+      # SPEC §53.9: read-only personal tools (calendar, contacts, home state, location, mail search) in a project
+      # nobody else reads. off (default) = the closed list of work-space tools; read = allow them.
+      SPACE_PERSONAL_TOOLS: ${SPACE_PERSONAL_TOOLS:-off}
       # Native wiki (SPEC §806): the same switch as mem0-api (brain-assist only proxies it and
       # tells the apps whether to show the Wiki section).
       WIKI_ENABLED: ${WIKI_ENABLED:-0}

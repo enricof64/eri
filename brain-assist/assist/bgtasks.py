@@ -469,7 +469,7 @@ async def _loop(p: Principal, goal: str, cfg: Dict[str, Any]) -> tuple:
     # No web egress next to the mail/memory readers: nobody watches this run.
     # In a work space only what the space allows (SPEC §54.5).
     names = egress.unattended_tools(await enabled(visible([n for n in BG_TOOLS if n in REGISTRY
-                                                           and spaces.tool_allowed(p, n)], p), p),
+                                                           and spaces.tool_allowed(p, n, unattended=True)], p), p),
                                     where="bg")
     tools = schemas(names)
     ctx = ToolContext(principal=p, user_text=goal)

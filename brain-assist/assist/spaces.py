@@ -301,11 +301,13 @@ async def apply(p: Any, requested: str) -> Any:
     return space_principal(p, d)
 
 
-def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False) -> bool:
+def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False, unattended: bool = False) -> bool:
     """May a turn of `p` EXECUTE this tool? Personal space: always (the role
     and agent rules apply as before). Work space: the closed lists above;
     `extra` = an MCP/OpenAPI tool of a server the SPACE owns (never for a
-    project-scoped member: a server is not filtered by project)."""
+    project-scoped member: a server is not filtered by project). With
+    `SPACE_PERSONAL_TOOLS=read` the read-only personal tools are also allowed in an
+    UNSHARED space, never in unattended work (`unattended=True`)."""
     if getattr(p, "shared_folder", None):
         from . import shared_folders        # SPEC §805.5: a shared folder's closed list
         return shared_folders.tool_allowed(p, name, device=device, extra=extra)
@@ -316,6 +318,9 @@ def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False
         return False
     if extra:
         return True
+    if (not device and not unattended and name in PERSONAL_READ_TOOLS
+            and runs_as_person(p, name)):
+        return True         # fence-removal plan: SPACE_PERSONAL_TOOLS=read, unshared space, attended turn
     return name in (SPACE_DEVICE_TOOLS if device else SPACE_TOOLS)
 
 
@@ -341,7 +346,7 @@ def runs_as_person(p: Any, name: str, project_id: Optional[str] = None) -> bool:
     """Does this call of a work-space turn run as the PERSON (their own data) instead of as the space? Only a
     read-only personal tool, only in an unshared project, only with the flag on, never for a stored principal."""
     return (personal_tools_mode() == "read" and getattr(p, "space", None) is not None
-            and name in PERSONAL_READ_TOOLS and not is_shared(p, project_id))
+            and not p.space.selected and name in PERSONAL_READ_TOOLS and not is_shared(p, project_id))
 
 
 def person_view(p: Any) -> Any:
@@ -353,6 +358,19 @@ def person_view(p: Any) -> Any:
     who = person(p)
     return replace(p, user_id=who, scopes=(who,), declared_scope=who, writable=None, speaker="", space=None,
                    unrestricted=False, display_name=who)
+
+
+async def fresh_unshared(p: Any) -> bool:
+    """Is the space STILL unshared, asked to mem0-api now (never the 60 s cache)? Fail-closed: any error = False."""
+    sp = getattr(p, "space", None)
+    if sp is None or sp.stored:
+        return False
+    _cache.pop((sp.id, person(p)), None)
+    try:
+        d = await _context(sp.id, person(p))
+    except ApiError:
+        return False
+    return d.get("shared") is False and not d.get("personal")
 
 
 def is_shared(p: Any, project_id: Optional[str] = None) -> bool:

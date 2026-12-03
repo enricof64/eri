@@ -288,7 +288,7 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     from ..tools import REGISTRY, ToolContext, enabled, schemas, visible
     from .. import brain, spaces, unattended, llm
     await brain.registry()            # memberships: shared MCP servers
-    builtin = [n for n in BG_TOOLS if n in REGISTRY and spaces.tool_allowed(p, n)]
+    builtin = [n for n in BG_TOOLS if n in REGISTRY and spaces.tool_allowed(p, n, unattended=True)]
     if agent.tools is not None:          # names or fnmatch patterns (SPEC §17.1)
         builtin = [n for n in builtin if any(fnmatch.fnmatchcase(n, pat) for pat in agent.tools)]
     mcp = [x for x in mcp_tools_for(p, agent.tools) if spaces.tool_allowed(p, x.name, extra=True)]
