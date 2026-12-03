@@ -91,7 +91,7 @@ sets, notes never lost, otherwise the phone wins). NL quick add on the phone (it
 only for leftovers. Reminders are local alarms (exact when allowed). «Chiedi a ERI» opens ERI
 Chat with a draft naming the task's `ref`. Widget «Oggi» (Glance). CI: `android-tasks-apk.yml`,
 artifact `eri-task-debug`, file `eri-task-<ver>-debug.apk`; published under `<server>/app/eri-task/`.
-Details: `apps/brain-android/README.md`, «ERI Task». Redesign v1 (2026-10-14, branch
+Details: `apps/brain-android/docs/eri-note-and-task.md`, «ERI Task». Redesign v1 (2026-10-14, branch
 `feat/redesign-task`): master design system, detail sheet (sub-steps, «Domani»), sticky quick-add
 bar with live chips and the dictation orb, Spesa as aisle tiles; no API change.
 

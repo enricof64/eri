@@ -339,8 +339,13 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-arch-crumb { padding: 4px 8px; font-size: 13px; border-radius: var(--r-sm, 6px); background: none; border: 1px solid var(--line2); cursor: pointer; color: var(--t2); }
 .wk-arch-crumb:hover { background: var(--s2); border-color: var(--line); }
 .wk-arch-crumb--active { background: var(--accent); color: var(--s1); border-color: var(--accent); }
-.wk-arch-body { display: grid; grid-template-columns: 1fr 320px; gap: 10px; }
-.wk-arch-frame { display: block; width: 100%; height: min(70vh, 680px); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--s1); }
+.wk-arch-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 10px; }
+/* the map / diagram previews have no side panel: one full-width column (the old two-column grid left an empty 320px
+   track and squeezed the frame to a thumbnail between ~900 and ~1200px) */
+.wk-arch-body--solo { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+.wk-arch .wk-row-meta, .wk-arch .wk-text { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.wk-arch-frame { display: block; width: 100%; min-width: 0; height: clamp(420px, 72vh, 860px); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--s1); }
+.wk-arch-frame--map { height: clamp(460px, 78vh, 960px); }
 .wk-arch-panel { border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--s1); padding: 12px; overflow-y: auto; max-height: min(70vh, 680px); }
 .wk-arch-panel-head { border-bottom: 1px solid var(--line2); padding: 0 0 8px; margin: 0 0 8px; }
 .wk-arch-panel-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -357,12 +362,12 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-arch-panel-files .wk-mono { display: block; font-weight: 500; margin-bottom: 2px; }
 .wk-arch-empty { margin: 0; padding: 16px 0; text-align: center; color: var(--t3); font-size: 13px; }
 .wk-arch-legend { margin: 10px 0 0; }
-@media (max-width: 900px) {
-  .wk-arch-body { grid-template-columns: 1fr; }
+@media (max-width: 1100px) {
+  .wk-arch-body { grid-template-columns: minmax(0, 1fr); }
   .wk-arch-panel { max-height: 400px; }
 }
 @media (max-width: 720px) {
-  .wk-arch-frame { height: 62vh; }
+  .wk-arch-frame, .wk-arch-frame--map { height: clamp(380px, 68vh, 640px); }
   .wk-arch-full { display: none; }
   .wk-arch-body { gap: 6px; }
   .wk-arch-panel { max-height: 50vh; }

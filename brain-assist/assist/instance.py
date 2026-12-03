@@ -48,6 +48,11 @@ def resolved(env=None) -> Dict[str, Any]:
     return spec.values(_STATE["stored"], os.environ if env is None else env)
 
 
+def resolved_full(env=None) -> Dict[str, Any]:
+    """Like `resolved`, with the source of each value (the model roles need to tell a default from a choice)."""
+    return spec.resolve(_STATE["stored"], os.environ if env is None else env)
+
+
 def stt_prompt(vals: Dict[str, Any]) -> str:
     return spec.stt_prompt(vals, household=_STATE["household"])
 

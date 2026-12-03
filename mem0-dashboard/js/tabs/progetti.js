@@ -665,7 +665,7 @@ async function tabArchitecture() {
   const fullUrl = M.archRenderUrl(S.sid, S.pid, level, { theme, lang, scope });
   const fullHtml = `<a class="wk-btn wk-btn--ghost" href="${escHtml(fullUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escHtml(t('tab.progetti.arch.open_full'))}">${icon('open_in_new', { size: 16 })}<span class="wk-arch-full">${escHtml(t('tab.progetti.arch.open_full'))}</span></a>`;
   const bodyHtml = `<div class="wk-arch-body">
-      <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+      <iframe class="wk-arch-frame" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
         title="${escHtml(t('tab.progetti.arch.frame_title'))}" src="${escHtml(url)}"></iframe>
       <aside class="wk-arch-panel" data-arch-panel aria-live="polite"></aside>
     </div>`;
@@ -745,8 +745,8 @@ async function tabMaps() {
     if (d.health && Number.isInteger(st.health_high)) rows.push(note(t('tab.progetti.maps.health', { count: st.health_high })));
     if (!d.health) rows.push(note(t('tab.progetti.maps.health_code_only')));
     const url = M.mapsViewUrl(S.sid, pid);
-    frameHtml = `<div class="wk-arch-body">
-        <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+    frameHtml = `<div class="wk-arch-body wk-arch-body--solo">
+        <iframe class="wk-arch-frame wk-arch-frame--map" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
           title="${escHtml(t('tab.progetti.maps.frame_title'))}" src="${escHtml(url)}"></iframe></div>`;
   }
   // SPEC §181 decision 9: the person chooses the model (local or the space's
@@ -801,8 +801,8 @@ function diagramsHtml(d, ds, pid) {
     const facts = [g.type ? t(`tab.progetti.maps.diagram.type.${g.type}`) : '', g.commit ? t('tab.progetti.maps.commit', { commit: g.commit, when }) : when,
       g.model ? t('tab.progetti.maps.model', { model: g.model }) : ''].filter(Boolean).join(' · ');
     const delHtml = d.can_draw ? `<button type="button" class="wk-btn wk-btn--ghost" data-act="maps-diagram-delete" data-slug="${escHtml(g.slug)}">${icon('delete', { size: 16 })} ${escHtml(t('tab.progetti.maps.diagram.delete'))}</button>` : '';
-    const frameHtml = open === g.slug ? `<div class="wk-arch-body">
-        <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+    const frameHtml = open === g.slug ? `<div class="wk-arch-body wk-arch-body--solo">
+        <iframe class="wk-arch-frame wk-arch-frame--map" loading="lazy" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
           title="${escHtml(g.title)}" src="${escHtml(M.diagramViewUrl(S.sid, pid, g.slug))}"></iframe></div>` : '';
     rows.push(`<div class="wk-maps-diagram">
         <p class="wk-row-title">${escHtml(g.title)}</p>

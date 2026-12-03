@@ -49,8 +49,9 @@ projects are credited in [CREDITS.md](CREDITS.md)):
   No code was copied (a line-by-line comparison with `noop_sync.py` finds only
   two generic `with closing(...)` lines in common). Protocol and schema facts
   are not copyrightable, and NOOP's licence says so explicitly.
-- `agentmemory/` and `agentmemory-gateway/` install
-  [agentmemory](https://github.com/rohitg00/agentmemory) from npm at build time
+- (Retired 2026-12-01, SPEC §810: the `agentmemory/` and `agentmemory-gateway/`
+  directories are no longer in the repository; this entry records the history.)
+  They installed [agentmemory](https://github.com/rohitg00/agentmemory) from npm at build time
   and proxy its HTTP API; the image installs a pinned release and ships its own
   engine config (`agentmemory/iii-config.yaml`, derived from upstream's).
   No agentmemory source is in this repository.
@@ -371,7 +372,7 @@ licences bind whoever deploys them; read them before you do.
 | [llama-swap](https://github.com/mostlygeek/llama-swap) and [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`), in the pinned image `ghcr.io/mostlygeek/llama-swap` | The optional `models` compose profile (`docker-compose.models.yml`): serves chat and embeddings from your own machine. Pulled from upstream at `up`, never rebuilt or redistributed here; off by default | MIT / MIT |
 | [speaches](https://github.com/speaches-ai/speaches) with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | The optional `voice` compose profile: speech-to-text only | MIT / MIT (the `Systran/faster-whisper-*` weights: MIT) |
 | Kokoro-82M, Whisper, Parakeet | STT/TTS endpoints in the evaluation scripts | Apache-2.0 / MIT / CC-BY-4.0 |
-| [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Side dependency**: the agent memory of coding agents, behind `agentmemory-gateway`. You build and run it yourself from upstream: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
+| [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Retired 2026-12-01 (SPEC §810)**: it was the agent memory of coding agents, behind `agentmemory-gateway`; coding sessions are now captured natively and nothing of it is built or shipped. History: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
 | `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |
 | `michaelf34/infinity` | Reranker server | MIT; the model it serves has its own licence |

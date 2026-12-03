@@ -110,7 +110,7 @@ export function modelKey(agentId) {
 const REASON_KEEP = 300;
 
 const REASON_LEVEL_RX = /^[a-z][a-z0-9_-]{0,15}$/;
-const reasonValue = v => typeof v === 'boolean' || (typeof v === 'string' && REASON_LEVEL_RX.test(v) && v !== 'off' && v !== 'on');
+const reasonValue = v => typeof v === 'boolean' || (typeof v === 'string' && REASON_LEVEL_RX.test(v) && v !== 'off' && v !== 'on' && v !== 'default');
 
 /**
  * Per-conversation «Reason» choices from storage: {conversationId: true|false|level}

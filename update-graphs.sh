@@ -180,7 +180,7 @@ for d in */; do
   # resumes from there. It becomes an error only if the published graph gets
   # older than GRAPHIFY_STALE_DAYS.
   if [ "$extract_status" -eq 76 ] && ! grep -qE "all semantic chunks failed|error: path not found|save_semantic_cache:.*skipped|incremental cache checkpoint failed" "$log"; then
-    echo "AVVISO graphify: $repo parziale, continua la prossima notte" >&2
+    echo "WARNING graphify: $repo partial, continuing next night" >&2
     PARZIALI="$PARZIALI $repo"
   elif [ "$extract_status" -ne 0 ] || grep -qE "all semantic chunks failed|error: path not found|save_semantic_cache:.*skipped|incremental cache checkpoint failed" "$log"; then
     echo "ERRORE graphify: $repo (exit $extract_status); published graph retained" >&2
@@ -204,22 +204,23 @@ done
 for repo in $PARZIALI; do
   f="$GRAPHS_DIR/${repo}.json"
   if [ -f "$f" ] && [ -z "$(find "$f" -mtime -"${GRAPHIFY_STALE_DAYS:-14}")" ]; then
-    echo "ERRORE graphify: $repo parziale e grafo fermo da oltre ${GRAPHIFY_STALE_DAYS:-14} giorni" >&2
+    echo "ERROR graphify: $repo partial and graph stale for over ${GRAPHIFY_STALE_DAYS:-14} days" >&2
     FALLITI="$FALLITI $repo"
   fi
 done
 
-# Fotografia dei servizi docker-compose di ogni repo per la vista
-# «Architettura» del progetto (#355): il server MCP legge i compose dal clone,
-# ma un clone che e' un symlink fuori da /repos li' dentro non si apre. Solo
-# nomi, porte e archi, mai i valori delle variabili. In una sottocartella:
-# ogni *.json della radice viene preso per un grafo (indice, grafo globale).
+# Snapshot of each repo's docker-compose services for the project's
+# «Architettura» view (#355): the MCP server reads the compose files from the
+# clone, but a clone that is a symlink outside /repos cannot be opened from
+# in there. Only names, ports and edges, never the variable values. In a
+# subfolder: every *.json in the root is taken for a graph (index, global
+# graph).
 if [ -f /app/architecture.py ]; then
   mkdir -p "$GRAPHS_DIR/architecture"
   for d in */; do
     repo="${d%/}"
     python3 /app/architecture.py compose-snapshot "./$repo" "$GRAPHS_DIR/architecture/${repo}.compose.json" \
-      || echo "Fotografia compose non riuscita: $repo" >&2
+      || echo "Compose snapshot failed: $repo" >&2
   done
 fi
 
@@ -232,15 +233,15 @@ done
 GLOBAL_PATH=$(graphify global path 2>/dev/null)
 [ -n "$GLOBAL_PATH" ] && [ -f "$GLOBAL_PATH" ] && cp "$GLOBAL_PATH" "$GLOBAL_DIR/global.json"
 
-# Regenerate index.json — un solo generatore, in build-index.py.
-# Qui ce n'era una copia verbatim, con dentro l'elenco dei repo
-# (clienti compresi): due sorgenti destinate a divergere, e una fuga
-# di informazioni in un file versionato.
+# Regenerate index.json — a single generator, in build-index.py.
+# There used to be a verbatim copy here, with the list of repos inside
+# (customers included): two sources bound to diverge, and an information
+# leak in a versioned file.
 GRAPHS_DIR="$GRAPHS_DIR" python3 "$BASE/build-index.py"
 
-# Fallimento visibile: ntfy-run avvisa se lo script esce diverso da 0.
-[ -z "$PARZIALI" ] || echo "AVVISO: grafo parziale (riprende domani) per:$PARZIALI"
-[ -z "$FALLITI" ] || { echo "Grafo NON aggiornato per:$FALLITI" >&2; exit 1; }
+# Visible failure: ntfy-run notifies if the script exits non-zero.
+[ -z "$PARZIALI" ] || echo "WARNING: partial graph (resumes tomorrow) for:$PARZIALI"
+[ -z "$FALLITI" ] || { echo "Graph NOT updated for:$FALLITI" >&2; exit 1; }
 INNER
 
 echo "=== Graphify update complete: $(date) ==="

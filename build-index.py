@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Costruisce graphify-graphs/index.json scandendo i grafi presenti.
+"""Builds graphify-graphs/index.json by scanning the graphs present.
 
-Prima l'elenco dei progetti era un dizionario scritto a mano qui dentro, con
-etichette, colori e gruppi. Due difetti, e il secondo è quello che conta: un
-repo nuovo non compariva finché qualcuno non ricordava di aggiungerlo, e
-l'elenco — nomi di clienti compresi — era una fuga di informazioni commerciali
-in un file destinato a finire in un repository.
+The project list used to be a hand-written dictionary in here, with labels,
+colors and groups. Two defects, and the second is the one that matters: a new
+repo did not show up until someone remembered to add it, and the list —
+customer names included — leaked commercial information in a file meant to end
+up in a repository.
 
-Ora la fonte è la directory: c'è un grafo, c'è una voce. Le etichette e i
-colori restano personalizzabili, ma da fuori (`PROJECT_META_JSON`), così le
-preferenze locali non stanno nel sorgente.
+Now the source is the directory: one graph, one entry. Labels and colors
+remain customizable, but from outside (`PROJECT_META_JSON`), so local
+preferences do not live in the source.
 """
 
 import json
@@ -17,7 +17,7 @@ import os
 
 GRAPHS_DIR = os.getenv("GRAPHS_DIR") or os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "graphify-graphs")
-# Base dell'URL del forge per il collegamento "apri il repo". Vuota = nessun link.
+# Base URL of the forge for the "open the repo" link. Empty = no link.
 FORGE_BASE = os.getenv("GIT_FORGE_BASE", "").rstrip("/")
 
 try:
@@ -43,8 +43,8 @@ for name in sorted(os.listdir(GRAPHS_DIR)):
         nodes = len(g.get("nodes", []))
         edges = len(g.get("edges", g.get("links", [])))
     except (OSError, json.JSONDecodeError, AttributeError):
-        # Un grafo illeggibile compare comunque, a zero: nasconderlo
-        # renderebbe invisibile proprio il repo da sistemare.
+        # An unreadable graph still shows up, at zero: hiding it would make
+        # the very repo that needs fixing invisible.
         pass
     entry = {
         "id": repo_id,
@@ -61,5 +61,5 @@ for name in sorted(os.listdir(GRAPHS_DIR)):
 
 with open(os.path.join(GRAPHS_DIR, "index.json"), "w") as f:
     json.dump(index, f, indent=2)
-print(f"index.json: {len(index)} progetti, "
-      f"{sum(1 for p in index if p['has_graph'])} con grafo")
+print(f"index.json: {len(index)} projects, "
+      f"{sum(1 for p in index if p['has_graph'])} with graph")

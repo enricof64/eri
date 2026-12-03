@@ -191,6 +191,7 @@ OWNER_ROUTES = [
     ("POST", "/v1/transformations/x/apply?doc_id=d", None),
     ("GET", "/v1/ingest/overview", None),
     ("GET", "/v1/siyuan/notebooks", None),
+    ("GET", "/v1/siyuan/status", None),
     ("POST", "/v1/knowledge/search", {"query": "x"}),
     ("GET", "/v1/knowledge/notebooks", None),
     ("GET", "/v1/knowledge/tree", None),

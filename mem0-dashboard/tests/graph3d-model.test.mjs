@@ -133,7 +133,7 @@ test('budget: the desktop and phone defaults, lowered by the saved device cap', 
   assert.equal(M.budgetFor({ phone: false }), M.NODE_BUDGET.desktop);
   assert.equal(M.budgetFor({ phone: true }), M.NODE_BUDGET.phone);
   assert.equal(M.budgetFor({ phone: false }, { maxNodes: 1000 }), 1000);
-  assert.equal(M.budgetFor({ phone: false }, { maxNodes: 99999 }), M.NODE_BUDGET.desktop);
+  assert.equal(M.budgetFor({ phone: false }, { maxNodes: 99999 }), M.MAX_NODES);   // the person's own cap may RAISE the budget now (SPEC 808.9), up to the ceiling
   assert.equal(M.normalizeSettings({ maxNodes: 5 }).maxNodes, M.MIN_BUDGET);
   assert.equal(M.normalizeSettings({}).maxNodes, 0);
   assert.equal(M.normalizeSettings({ perfGuard: false }).perfGuard, false);

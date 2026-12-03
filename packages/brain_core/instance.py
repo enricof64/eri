@@ -56,7 +56,12 @@ class Field:
     #: Environment variables, first set one wins (legacy names after the main).
     env: Tuple[str, ...]
     default: Any
-    kind: str = "str"            # str | bool | tz | int | alias | aliases (CSV)
+    kind: str = "str"            # str | bool | tz | int | alias | aliases (CSV) | choice
+    #: kind "choice": the accepted values
+    choices: Tuple[str, ...] = ()
+    #: Where the field belongs in the settings UI, and which widget it wants (SPEC 826.6): a thin UI reads these.
+    section: str = ""
+    ui: str = ""                 # "" = plain input | registry-model (pick from the model registry) | thinking
     max_len: int = 200
     #: kind "int": inclusive bounds of the accepted value
     lo: int = 0
@@ -72,8 +77,23 @@ FIELDS: Tuple[Field, ...] = (
     Field("timezone", ("ASSIST_TZ", "TZ"), "UTC", kind="tz", max_len=64, public=True),
     # LiteLLM aliases of the chat models. Not personal, but install-specific:
     # editable so a new install can point them at whatever its gateway serves.
-    Field("model_default", ("ASSIST_MODEL",), "eri-tastiera", max_len=120),
-    Field("model_deep", ("ASSIST_MODEL_DEEP",), "eri-high", max_len=120),
+    Field("model_default", ("ASSIST_MODEL",), "eri-tastiera", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
+    Field("model_deep", ("ASSIST_MODEL_DEEP",), "eri-high", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
+    # Model ROLES (SPEC 826.6). A role is what a job needs («background work»), never a model name: the name, its
+    # thinking level and whether it runs locally are settings, resolved by brain_core.model_roles. Empty = fall back
+    # (batch -> fast -> chat), so an install that sets nothing keeps working with its chat model.
+    Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
+    Field("model_batch", ("BATCH_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
+    Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high"),
+          section="models", ui="thinking"),
+    Field("batch_local", ("BATCH_MODEL_LOCAL",), True, kind="bool", section="models"),
+    # Seconds a call of the batch role may take. A thinking model on a fast job is allowed (it is your choice); it is
+    # slower, so raise this.
+    Field("batch_timeout_s", ("BATCH_TIMEOUT_S",), 120, kind="int", lo=5, hi=3600, section="models"),
+    # PRIVACY POLICY (SPEC 826.7), instance-wide, admin only. local_only (default): jobs that process private content
+    # (mail, call transcripts, chats, documents) refuse a role whose model is not local. allow_cloud: they may use it.
+    Field("private_data_models", ("PRIVATE_DATA_MODELS",), "local_only", kind="choice",
+          choices=("local_only", "allow_cloud"), section="privacy"),
     # Speech. OpenAI-compatible aliases: `whisper-1` / `tts-1` / `alloy` are
     # what any OpenAI-compatible gateway is likely to answer to.
     Field("stt_model", ("STT_MODEL",), "whisper-1", max_len=120),
@@ -143,6 +163,11 @@ def coerce(key: str, value: Any) -> Any:
         if len(out) > f.max_len:
             raise InvalidSetting(key, f"longer than {f.max_len} characters")
         return out
+    if f.kind == "choice":
+        s = str(value).strip().lower()
+        if s not in f.choices:
+            raise InvalidSetting(key, "one of " + ", ".join(f.choices))
+        return s
     if f.kind == "int":
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             raise InvalidSetting(key, "expected a whole number")

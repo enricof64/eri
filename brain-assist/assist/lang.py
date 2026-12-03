@@ -43,3 +43,41 @@ def localize(text: str, lang: str | None = None) -> str:
     (tests/test_server_prompts_lang.py). Pass the person's language when it is known."""
     name = language_name(lang)
     return text.replace("<<language>>", name).replace("<<LANGUAGE>>", name.upper())
+
+
+def normalize(tag) -> str | None:
+    """`fr`, `fr-FR`, `FR_ca` -> `fr`; a language we do not write in (or junk) -> None."""
+    code = str(tag or "").strip().lower().replace("_", "-").split("-")[0]
+    return code if code in SUPPORTED else None
+
+
+def person_language(person=None) -> str:
+    """THE one place that decides what language ERI WRITES for a person (SPEC «Language policy»).
+
+    `person` is a user id, a Principal (anything with `.user_id`) or None (= the owner). The person's own
+    `content_language` setting wins; if they have not chosen yet, the server's language (`default_lang`,
+    which falls back to English). Only for owner-facing text: stored distilled data from a third party's
+    text keeps the language of its source, and prompts / JSON keys / enums stay English."""
+    uid = getattr(person, "user_id", person)
+    if callable(uid):
+        uid = uid()
+    if uid is None:
+        try:
+            from . import owner
+            uid = owner.user_id()
+        except Exception:  # noqa: BLE001 - no owner configured: server language
+            uid = None
+    if isinstance(uid, str) and uid.strip():
+        try:
+            from . import chat_prefs
+            v = chat_prefs.content_language(uid.strip())
+            if v:
+                return v
+        except Exception:  # noqa: BLE001 - an unreadable prefs file must never stop a brief
+            pass
+    return default_lang()
+
+
+def localize_for(text: str, person=None) -> str:
+    """`localize` in the person's language."""
+    return localize(text, person_language(person))

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.settings.ChatSettings
+import io.github.enricof64.eri.chat.settings.ContentLanguage
 import io.github.enricof64.eri.chat.settings.ChatSettingsViewModel
 import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.ui.components.BrainSwitch
@@ -188,6 +189,27 @@ private fun ChatSettingsSubpage(
                 BrainSwitch(checked = prefs.ironicTone ?: false, onCheckedChange = { vm.setIronic(it) })
             }
         }
+
+        // Language policy: what ERI writes FOR the person; seeded once from the device language
+        val deviceLanguage = androidx.compose.ui.text.intl.Locale.current.language
+        androidx.compose.runtime.LaunchedEffect(prefs.contentLanguage) { if (prefs.contentLanguage == null) vm.seedContentLanguage(deviceLanguage) }
+        DropdownSettingRow(
+            title = stringResource(Res.string.settings_content_language_title),
+            selected = prefs.contentLanguage ?: ContentLanguage.of(deviceLanguage),
+            options = listOf(
+                "it" to stringResource(Res.string.settings_content_language_it),
+                "en" to stringResource(Res.string.settings_content_language_en),
+                "fr" to stringResource(Res.string.settings_content_language_fr),
+            ),
+            onSelected = { vm.setContentLanguage(it) },
+            modifier = Modifier.padding(bottom = Space.xs)
+        )
+        Text(
+            stringResource(Res.string.settings_content_language_body),
+            style = MaterialTheme.typography.bodySmall,
+            color = BrainTheme.colors.t2,
+            modifier = Modifier.padding(bottom = Space.md)
+        )
 
         Row(Modifier.fillMaxWidth().padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

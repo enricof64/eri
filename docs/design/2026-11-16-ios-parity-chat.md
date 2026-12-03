@@ -138,11 +138,11 @@ Tables of `fx-long`: single-word columns are no longer broken; a wide prose colu
 
 | State | Android | iOS |
 |---|---|---|
-| Email card, draft | `assets/parity/android/chat/mail-draft-light-en.png` | `assets/parity/ios/chat/mail-draft-light-en.png` |
-| Email card, sending (Undo) | `assets/parity/android/chat/mail-sending-light-en.png` | `assets/parity/ios/chat/mail-sending-dark-it.png` |
-| Email card, sent | `assets/parity/android/chat/mail-sent-light-en.png` | `assets/parity/ios/chat/mail-sent-light-en.png` |
-| Sources chips + Copy / Regenerate / Share | (app-chat, existing) | `assets/parity/ios/chat/answer-sources-actions-light-en.png` |
-| Chat list with the ⋮ menu button | history drawer | `assets/parity/ios/chat/list-actions-light-en.png` |
+| Email card, draft | `assets/parity/android/chat/mail-draft-light-en.webp` | `assets/parity/ios/chat/mail-draft-light-en.webp` |
+| Email card, sending (Undo) | `assets/parity/android/chat/mail-sending-light-en.webp` | `assets/parity/ios/chat/mail-sending-dark-it.webp` |
+| Email card, sent | `assets/parity/android/chat/mail-sent-light-en.webp` | `assets/parity/ios/chat/mail-sent-light-en.webp` |
+| Sources chips + Copy / Regenerate / Share | (app-chat, existing) | `assets/parity/ios/chat/answer-sources-actions-light-en.webp` |
+| Chat list with the ⋮ menu button | history drawer | `assets/parity/ios/chat/list-actions-light-en.webp` |
 
 Android shots are of the card alone (Robolectric); the iOS ones are the card inside the chat. Still different: Android's Android-only composer (model picker, Deep Search, context ring, attachments), drawer filters and project folders, read aloud.
 

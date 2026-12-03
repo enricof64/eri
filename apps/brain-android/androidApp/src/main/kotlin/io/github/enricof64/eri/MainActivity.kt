@@ -257,6 +257,18 @@ class MainActivity : ComponentActivity() {
                                     toast(getString(R.string.chat_needs_chat_app, getString(R.string.chat_app_name)))
                                 }
                             }
+                            // SPEC §832: an invitation to a project (or an answer to one) is answered in ERI Chat's Projects area
+                            is BrainRoute.Projects -> if (!io.github.enricof64.eri.chat.ChatHandoff.openProjects(this@MainActivity, r.folderId, r.invites)) {
+                                sheet = false
+                                if (n.notificationId != null) {
+                                    io.github.enricof64.eri.brainshell.nav.SectionNav.open(
+                                        io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE, notificationId = n.notificationId),
+                                    )
+                                } else {
+                                    tabRequest = TabRequest(0, n.nonce)
+                                    toast(getString(R.string.chat_needs_chat_app, getString(R.string.chat_app_name)))
+                                }
+                            }
                             // Check-in: le azioni sono sulla notifica, il tocco apre la giornata.
                             is BrainRoute.Checkin -> { sheet = false; tabRequest = TabRequest(0, n.nonce) }
                             else -> {

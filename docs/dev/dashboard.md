@@ -24,7 +24,7 @@ mem0-dashboard/
 └── tests/*.test.mjs    # node:test, zero dependencies
 ```
 
-nginx listens on **8769**, the LAN/admin port with no per-person identity, and
+nginx listens on **8769**, the LAN port with no per-person identity (it acts as the primary person, not as an administrator, unless `BRAIN_LAN_NARROW=0`), and
 **8770**, which is reachable only through oauth2-proxy and believes
 `X-Forwarded-Email`. It proxies:
 
@@ -179,5 +179,5 @@ effect.
   `innerHTML`.
 - **No secrets in the browser.** Tokens are injected by nginx on the server
   side (`envsubst` whitelist in the `Dockerfile`).
-- **Port 8769 is admin.** Do not add per-person behaviour that relies on it.
+- **Port 8769 has no identity** (it acts as the primary person; an administrator only with `BRAIN_LAN_NARROW=0`). Do not add per-person behaviour that relies on it.
   Identity exists only on port 8770.

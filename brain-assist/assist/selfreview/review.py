@@ -112,7 +112,7 @@ def manual_gap_s() -> float:
 
 def model() -> str:
     from ..config import settings
-    return (os.getenv("SELF_REVIEW_MODEL") or "").strip() or settings().model_default
+    return (os.getenv("SELF_REVIEW_MODEL") or "").strip() or settings().batch_model
 
 
 def tz() -> ZoneInfo:

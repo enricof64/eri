@@ -9,7 +9,7 @@
  * `configure(deps)` once from the chat page: {assist, t, escHtml, toast, modal, errorText, me}.
  */
 import {
-  ROLES, canShare, chipNames, hasRoom, errorKey, sharesUrl, answerUrl, candidatesUrl, matchPeople,
+  ROLES, canShare, chipNames, hasRoom, errorKey, sharesUrl, answerUrl, candidatesUrl, matchPeople, initials, stepIndex, inviteState,
 } from './shared-folders.js';
 
 let D = null;
@@ -53,8 +53,12 @@ function memberRow(m, owner) {
     + '<span class="shared-meta">' + escHtml(state) + '</span>' + memberButtons(m, owner) + '</li>';
 }
 
+/** The permission as a segmented control: real radios (arrow keys, one tab stop, `form.role.value`), a label and a one-line description each. */
 function roleSelect() {
-  return '<select name="role">' + ROLES.map(r => '<option value="' + r + '">' + escHtml(roleLabel(r)) + '</option>').join('') + '</select>';
+  const items = ROLES.map(r => '<label class="shared-role"><input type="radio" name="role" value="' + r + '"' + (r === ROLES[0] ? ' checked' : '') + '>'
+    + '<span class="shared-role-name">' + escHtml(roleLabel(r)) + '</span>'
+    + '<span class="shared-role-desc">' + escHtml(t(r === 'viewer' ? 'tab.chat.shared.role_desc.viewer' : 'tab.chat.shared.role_desc.writer')) + '</span></label>').join('');
+  return '<div class="shared-roles" role="radiogroup" aria-label="' + escHtml(t('tab.chat.shared.role_label')) + '">' + items + '</div>';
 }
 
 function inviteButton(disabled) {
@@ -69,14 +73,17 @@ function inviteForm() {
     + roleSelect() + inviteButton(false) + '</form>';
 }
 
-/** The rows of the picker: display name + user name; the chosen one is marked. */
+/** The rows of the picker: avatar, display name and muted user name on one line; the chosen one is ticked. */
 function peopleRows(people, query, chosen) {
   const list = matchPeople(people, query);
-  if (!list.length) return '<li class="shared-meta">' + escHtml(t('tab.chat.shared.people_no_match')) + '</li>';
-  return list.map(x => '<li><button type="button" class="shared-person" role="option" data-person="' + escHtml(x.user_id)
-    + '" aria-selected="' + (x.user_id === chosen ? 'true' : 'false') + '">'
+  if (!list.length) return '<li class="shared-meta shared-nomatch">' + escHtml(t('tab.chat.shared.people_no_match')) + '</li>';
+  const first = list.some(x => x.user_id === chosen) ? chosen : list[0].user_id;
+  return list.map(x => '<li role="presentation"><button type="button" class="shared-person" role="option" data-person="' + escHtml(x.user_id)
+    + '" tabindex="' + (x.user_id === first ? '0' : '-1') + '" aria-selected="' + (x.user_id === chosen ? 'true' : 'false') + '">'
+    + '<span class="shared-avatar" aria-hidden="true">' + escHtml(initials(x)) + '</span>'
     + '<span class="shared-name">' + escHtml(x.name || x.user_id) + '</span>'
-    + '<span class="shared-meta">' + escHtml(x.user_id) + '</span></button></li>').join('');
+    + '<span class="shared-meta shared-uid">' + escHtml(x.user_id) + '</span>'
+    + '<span class="shared-tick" aria-hidden="true">' + (x.user_id === chosen ? '\u2713' : '') + '</span></button></li>').join('');
 }
 
 /** The picker: a search field filtering as you type, the list of people to tap, the role and the Invite button. */
@@ -85,8 +92,8 @@ function invitePicker(people) {
   const hint = escHtml(t('tab.chat.shared.people_search'));
   return '<form class="shared-invite shared-picker" autocomplete="off">'
     + '<input type="search" name="q" aria-label="' + hint + '" placeholder="' + hint + '">'
-    + '<ul class="shared-people" role="listbox">' + peopleRows(people, '', '') + '</ul>'
-    + roleSelect() + inviteButton(true) + '</form>';
+    + '<ul class="shared-people" role="listbox" aria-label="' + hint + '">' + peopleRows(people, '', '') + '</ul>'
+    + roleSelect() + '<div class="shared-submit">' + inviteButton(true) + '</div></form>';
 }
 
 function sheetHtml(sh, err, people) {
@@ -95,10 +102,10 @@ function sheetHtml(sh, err, people) {
   if (owner) invite = hasRoom(sh) ? (people ? invitePicker(people) : inviteForm()) : '<p class="shared-meta">' + escHtml(t('tab.chat.shared.err.full')) + '</p>';
   return '<h2 id="shared-h">' + escHtml(t('tab.chat.shared.title')) + '</h2>'
     + '<p class="shared-meta">' + escHtml(t('tab.chat.shared.intro')) + '</p>'
-    + '<p class="shared-owner">' + escHtml(t('tab.chat.shared.owner', { name: sh.owner.name || sh.owner.user_id })) + '</p>'
+    + '<p class="shared-owner"><span class="shared-chipowner">' + escHtml(t('tab.chat.shared.owner_chip', { name: sh.owner.name || sh.owner.user_id })) + '</span></p>'
     + '<ul class="shared-list">' + sh.members.map(m => memberRow(m, owner)).join('') + '</ul>' + invite
     + '<p class="shared-err" role="alert">' + escHtml(err || '') + '</p>'
-    + '<div class="chat-form-actions"><button type="button" class="btn" data-close>' + escHtml(t('common.close')) + '</button></div>';
+    + '<div class="chat-form-actions shared-actions"><button type="button" class="btn" data-close>' + escHtml(t('common.close')) + '</button></div>';
 }
 
 /** The members dialog of one folder. `onChange(shares)` after every change (the page refreshes its chip). */
@@ -112,9 +119,20 @@ export async function openShareDialog(project, onChange = () => {}) {
   }
   const bk = D.modal('');
   bk.querySelector('.modal').setAttribute('aria-labelledby', 'shared-h');
+  // Esc closes, Tab stays inside the dialog (the page behind is not reachable while it is open)
+  bk.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { ev.stopPropagation(); bk.remove(); return; }
+    if (ev.key !== 'Tab') return;
+    const f = [...bk.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].filter(x => x.offsetParent !== null || x === document.activeElement);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  });
   const draw = err => {
     bk.querySelector('.modal').innerHTML = sheetHtml(sh, err, people);
     bk.querySelector('[data-close]').onclick = () => bk.remove();
+    (bk.querySelector('input[name=q], input[name=who]') || bk.querySelector('[data-close]')).focus({ preventScroll: true });
     const run = async (fn) => {
       try {
         await fn(); sh = await D.assist(sharesUrl(project.id)); onChange(sh);
@@ -129,11 +147,28 @@ export async function openShareDialog(project, onChange = () => {}) {
       const go = form.querySelector('button[type=submit]');
       const paint = () => { ul.innerHTML = peopleRows(people, form.q.value, chosen); go.disabled = !chosen; };
       form.q.addEventListener('input', paint);
+      ul.addEventListener('keydown', ev => {
+        const items = [...ul.querySelectorAll('[data-person]')];
+        const cur = items.indexOf(document.activeElement);
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (cur >= 0) { ev.preventDefault(); items[cur].click(); }
+          return;
+        }
+        const to = stepIndex(cur, items.length, ev.key);
+        if (to === null) return;
+        ev.preventDefault();
+        items.forEach((b, i) => { b.tabIndex = i === to ? 0 : -1; });
+        items[to].focus();
+      });
+      form.q.addEventListener('keydown', ev => {
+        if (ev.key === 'ArrowDown') { ev.preventDefault(); ul.querySelector('[data-person]')?.focus(); }
+      });
       ul.addEventListener('click', ev => {
         const b = ev.target.closest('[data-person]');
         if (!b) return;
         chosen = chosen === b.dataset.person ? '' : b.dataset.person;
         paint();
+        ul.querySelector('[data-person][aria-selected="true"]')?.focus();
       });
     }
     form?.addEventListener('submit', ev => {
@@ -163,19 +198,37 @@ function invitationHtml(i) {
     + '<button type="button" class="btn" data-shared-decline>' + escHtml(t('tab.chat.shared.decline')) + '</button></div>';
 }
 
-/** Pending invitations as cards in `el` (empty = nothing drawn). `onAnswer()` after accept/decline. */
-export async function mountInvitations(el, onAnswer = () => {}) {
+/**
+ * Pending invitations as cards in `el` (empty = nothing drawn). `onAnswer()` after accept/decline.
+ * `opts.onList(list)` gets the open invitations every time they are read (the count on the Projects entry);
+ * `opts.focus` is the folder a notification was about: its card is scrolled into view, and `opts.onGone()` runs
+ * when it is no longer waiting (answered or withdrawn: a neutral message, never an error).
+ */
+export async function mountInvitations(el, onAnswer = () => {}, opts = {}) {
   let list = [];
   try { list = (await D.assist('/v1/history/shared-invitations')).results || []; } catch { list = []; }
   el.hidden = !list.length;
   el.innerHTML = list.map(invitationHtml).join('');
+  if (opts.onList) opts.onList(list);
+  if (opts.focus) {
+    if (inviteState(list, opts.focus).pending) {
+      const card = [...el.querySelectorAll('.shared-invitation')].find(c => c.dataset.folder === opts.focus);
+      card?.classList.add('is-focus');
+      card?.scrollIntoView?.({ block: 'nearest' });
+    } else if (opts.onGone) opts.onGone();
+  }
   el.querySelectorAll('.shared-invitation').forEach(card => {
     const id = card.dataset.folder;
     const answer = verb => async () => {
-      try { await D.assist(answerUrl(id, verb), { body: {} }); await mountInvitations(el, onAnswer); onAnswer(); }
+      try { await D.assist(answerUrl(id, verb), { body: {} }); await mountInvitations(el, onAnswer, { onList: opts.onList }); onAnswer(); }
       catch (e) { D.toast(failText(e)); }
     };
     card.querySelector('[data-shared-accept]').onclick = answer('accept');
     card.querySelector('[data-shared-decline]').onclick = answer('decline');
   });
+}
+
+/** How many invitations wait for an answer (the count on the Projects entry); 0 when the server does not offer sharing. */
+export async function pendingCount() {
+  try { return inviteState((await D.assist('/v1/history/shared-invitations')).results || [], null).count; } catch { return 0; }
 }

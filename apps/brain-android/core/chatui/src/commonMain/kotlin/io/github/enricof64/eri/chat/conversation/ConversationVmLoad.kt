@@ -78,8 +78,10 @@ internal fun ConversationViewModel.applyDefaults() {
     if (!inNewChat || touchedNewChat || _state.value.conversation != null) return
 
     if (d.reasoningDefault == true) {
-        val supported = reasoningModel != null || ChatModels.caps(_modelChoice.value)?.supportsThinking == true
-        if (supported) _reasoning.value = true
+        val caps = ChatModels.caps(_modelChoice.value)
+        val supported = reasoningModel != null || caps?.supportsThinking == true
+        // SPEC §828: the model's own default may be «off» (set where the model is configured)
+        if (supported && caps?.defaultReasoningOption != io.github.enricof64.eri.shared.history.ModelThinking.OFF) _reasoning.value = true
     }
     d.reasoningLevel?.let { _reasoningLevel.value = it }
 

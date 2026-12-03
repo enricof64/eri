@@ -34,6 +34,7 @@ import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_error_generic
 import io.github.enricof64.eri.chatui.resources.chat_untitled
 import io.github.enricof64.eri.chatui.resources.projects_all
+import io.github.enricof64.eri.chatui.resources.shared_invitation_gone
 import io.github.enricof64.eri.chatui.resources.projects_no_match
 import io.github.enricof64.eri.chatui.resources.chat_reply_assistant
 import io.github.enricof64.eri.chatui.resources.panel_nav_projects
@@ -88,17 +89,31 @@ class ProjectsArea : PanelArea {
             ctx.controller.consumePanelRequest()
             if (p != null) selected = p
         }
+        // SPEC §832: `projects:<invites|open>:<folder id>` → the invitations at the top, or that folder when the person is a member
+        var invitationGone by androidx.compose.runtime.remember { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(request) {
+            val req = request?.takeIf { it.startsWith(ChatHost.PANEL_PROJECTS) }?.removePrefix(ChatHost.PANEL_PROJECTS) ?: return@LaunchedEffect
+            ctx.controller.consumePanelRequest()
+            invitationGone = false
+            val invites = req.startsWith("invites:")
+            val folder = req.substringAfter(':', "").takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+            val mine = try { ctx.backend.projects().firstOrNull { it.id == folder } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (mine != null) { if (!invites) selected = mine; return@LaunchedEffect }
+            val pending = try { ctx.backend.repository?.sharedFolders()?.invitations()?.results?.any { it.folderId == folder } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            invitationGone = pending == false
+        }
         val open = selected
-        if (open == null) ProjectList(ctx, onSelect = { selected = it }) else ProjectDetail(ctx, open, onBack = { selected = null }, onChanged = { selected = it })
+        if (open == null) ProjectList(ctx, onSelect = { selected = it }, invitationGone = invitationGone) else ProjectDetail(ctx, open, onBack = { selected = null }, onChanged = { selected = it })
     }
 }
 
 @Composable
-private fun ProjectList(ctx: PanelContext, onSelect: (HistoryProject) -> Unit) {
+private fun ProjectList(ctx: PanelContext, onSelect: (HistoryProject) -> Unit, invitationGone: Boolean = false) {
     val c = BrainTheme.colors
     val load = rememberPanelLoad("projects") { ctx.backend.projects() }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         PanelPageHeader(stringResource(Res.string.panel_nav_projects), ctx.close, subtitle = stringResource(Res.string.panel_projects_sub))
+        if (invitationGone) Text(stringResource(Res.string.shared_invitation_gone), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         // SPEC §404: a person with a work space starts a work chat (or a new work project) from here
         io.github.enricof64.eri.chatui.spaces.NewWorkChatButton(ctx.controller, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), ctx.controller.spaces?.devStart)
         var query by androidx.compose.runtime.remember { mutableStateOf("") }

@@ -135,7 +135,7 @@ class ChatPanel(
         val request = controller.panelRequest.collectAsState().value
         LaunchedEffect(request) {
             if (request == ChatHost.PANEL_PROPOSALS) open(PanelRegistry.AGENTS)
-            else if (request != null && request.startsWith(ChatHost.PANEL_PROJECT)) open(PanelRegistry.PROJECTS)
+            else if (request != null && (request.startsWith(ChatHost.PANEL_PROJECT) || request.startsWith(ChatHost.PANEL_PROJECTS))) open(PanelRegistry.PROJECTS)
         }
         PanelTiles(registry.areas, onOpen = { openId = it.id })
     }

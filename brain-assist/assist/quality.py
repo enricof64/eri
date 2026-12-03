@@ -276,7 +276,7 @@ async def extract_ledger(texts: List[str]) -> List[Dict[str, str]]:
                 {"role": "user", "content": user_content},
             ],
             None,
-            settings().model_default,
+            settings().batch_model,
             900,
             timeout=60,
         )
@@ -464,7 +464,7 @@ async def revise(
                 {"role": "user", "content": user_content},
             ],
             None,
-            settings().model_default,
+            settings().batch_model,
             f["revise_tokens"],
             timeout=f["timeout"],
         )

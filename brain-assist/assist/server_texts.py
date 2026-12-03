@@ -161,6 +161,11 @@ TEXTS = {
                           "fr": "La synthèse finale a échoué : voici les résultats des étapes."},
     # ── calls ───────────────────────────────────────────────────────────────
     "call_failed": {"it": "Chiamata non elaborata", "en": "Call not processed", "fr": "Appel non traité"},
+    "call_note_saved": {"it": "Nota sulla chiamata con {who} salvata", "en": "Note on the call with {who} saved",
+                        "fr": "Note sur l'appel avec {who} enregistrée"},
+    "call_note_saved_monica": {"it": "Nota sulla chiamata con {who} salvata in Monica",
+                               "en": "Note on the call with {who} saved in Monica",
+                               "fr": "Note sur l'appel avec {who} enregistrée dans Monica"},
 }
 
 

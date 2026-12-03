@@ -713,7 +713,18 @@
         "local_error": "Local models: {message}",
         "local_forbidden": "Only an owner can edit the local models.",
         "local_empty": "No local model found.",
-        "local_search": "Filter models"
+        "local_search": "Filter models",
+        "local_col_reasoning": "Default reasoning",
+        "reasoning_default_label": "Default reasoning",
+        "reasoning_class_default": "Standard ({level})",
+        "reasoning_can_disable": "Can run without reasoning",
+        "reasoning_default_hint": "What a new chat starts with on this model. Only the levels the model supports are offered; a person's own choice always wins.",
+        "people_everybody": "Everybody",
+        "people_choose": "Choose",
+        "people_unknown": "Not in the people list (kept as saved)",
+        "people_search": "Search people",
+        "people_none": "No people found",
+        "people_note": "None ticked = everybody can use the model."
       },
       "role": {
         "chat": "Conversational assistant",
@@ -754,6 +765,15 @@
         "sampling_default": "{label} (default)",
         "sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
         "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name.",
+        "style_label": "Response style",
+        "style_standard": "Standard",
+        "style_focus": "Focus (short, action-first)",
+        "style_note": "Focus answers with the action first, one small step at a time, concrete times and no blame. It applies to you only, in every ERI app.",
+        "content_language_label": "ERI's language",
+        "content_language_note": "The language ERI writes in for you: notes it adds to your contacts, the morning brief, summaries, notifications. It is not the language you type or speak: ERI understands that on its own.",
+        "content_language_it": "Italiano",
+        "content_language_en": "English",
+        "content_language_fr": "Français",
         "animations_label": "Animations",
         "animations_playful": "Playful",
         "animations_calm": "Calm",
@@ -1984,7 +2004,7 @@
         "need": {
           "document_source": "No document source is linked yet: link Nextcloud, Paperless or another source.",
           "env": "Switched off on this server.",
-          "search_service": "No search service: the bundled SearXNG is off.",
+          "search_service": "No web search: turn on the bundled SearXNG, or set WEB_SEARCH_PROVIDER and an API key (docs/install/web-search.md).",
           "task_store": "No task store: a CalDAV calendar or Vikunja is needed.",
           "caldav": "No calendar: a CalDAV server is needed.",
           "nextcloud": "Needs Nextcloud (the only provider today).",
@@ -2196,6 +2216,36 @@
         "google_toast_disconnected": "Google account disconnected.",
         "google_error": "Google: {message}",
         "google_or": "Or use an app password"
+      },
+      "retention": {
+        "title": "Raw data retention",
+        "intro": "ERI keeps what it understood (summaries, facts, action items, memories, graph entities) for good. The raw words — recordings, transcripts, raw events — are deleted automatically after the number of days you choose, and only once their summary exists.",
+        "keep_for": "Keep {what} for",
+        "days": "days",
+        "zero": "0 = keep forever. Shortening a period also applies to what is already stored; lengthening it cannot bring back what was already deleted.",
+        "what": {
+          "calls": "call recordings and raw transcripts",
+          "journal_audio": "the verbatim text of voice diary entries",
+          "capture": "raw coding-session events",
+          "sms": "the server copy of text messages"
+        },
+        "class_hint": {
+          "calls": "The summary, the notes saved to your contacts and the diary entry stay.",
+          "journal_audio": "The entry stays with its summary, mood, themes and the facts taken from it.",
+          "capture": "The session summary and the lessons stay.",
+          "sms": "Nothing is summarised: your phone keeps the originals, and the server copy is only deleted if you ask for it."
+        },
+        "would_delete": "A purge now would delete {n} item(s).",
+        "waiting": "{n} too old but not summarised yet: kept until they are.",
+        "kept": "{n} pinned: kept.",
+        "preview_btn": "Refresh the preview",
+        "who": "Each person sets this for their own data; a shared account follows the person who manages it.",
+        "backups": "Backups are not rewritten: copies made before a deletion stay in older backups until those expire. Raw recordings and transcripts are no longer included in new backups.",
+        "mode_off": "Automatic deletion is switched off on this server.",
+        "mode_dry_run": "Automatic deletion is in trial mode on this server: it counts what it would delete, and deletes nothing yet.",
+        "saved": "Saved",
+        "invalid": "Enter a whole number of days, from 0 to {max}.",
+        "error": "Cannot load the retention settings: {message}"
       }
     },
     "journal": {
@@ -2791,7 +2841,8 @@
           "text": "{asked} of {total} questions done. You can pick it up where you stopped.",
           "go": "Continue"
         }
-      }
+      },
+      "card_live": "Live brain"
     },
     "crm": {
       "region": "Contacts",
@@ -2820,6 +2871,35 @@
       "sec_contacts": "Contact details",
       "sec_addresses": "Addresses",
       "sec_notes": "Notes",
+      "facts_title": "Facts from messages",
+      "facts_filter_all": "All",
+      "facts_filter_sens": "Sensitive",
+      "fact_edit": "Edit",
+      "forget": "Delete and never suggest again",
+      "fact_source": "Source",
+      "fact_manual": "edited by you",
+      "tag_sensibile": "sensitive",
+      "tag_salute": "health",
+      "tag_legale": "legal",
+      "tag_famiglia": "family",
+      "tag_denaro": "money",
+      "tag_intimo": "intimate",
+      "tag_indirizzo": "address",
+      "fact_edit_title": "Edit the fact",
+      "fact_edit_tags": "Tags (space separated)",
+      "fact_save": "Save",
+      "cancel": "Cancel",
+      "forget_title": "Delete and never suggest again?",
+      "forget_body": "The fact is removed from Monica, from the contact's search index and from linked memories, and will never be written again.",
+      "forget_cand": "Similar memories found (not linked): tick the ones to delete",
+      "forget_none": "No similar memories.",
+      "forget_cannot": "It cannot erase:",
+      "forget_cannot_chat": "chat messages that quoted it (delete them from the single conversation)",
+      "forget_cannot_backup": "backups, which keep it until they expire",
+      "forget_confirm": "Delete",
+      "forget_done": "Fact deleted",
+      "forget_audit_clean": "Check: no trace in the layers checked",
+      "forget_audit_left": "Check: traces left in {layers}",
       "sec_reminders": "Reminders",
       "freq_one_time": "Once",
       "freq_week": "Every week",
@@ -2886,6 +2966,95 @@
         "empty": "The message is empty.",
         "unavailable": "The server is unreachable: press Send again to retry; it will not be sent twice.",
         "generic": "Not sent. Press Send again to retry; it will not be sent twice."
+      },
+      "you": "You:",
+      "mms": "Picture message: the text only is copied",
+      "menu": "More actions",
+      "back": "Back to conversations",
+      "channels": "Channels",
+      "channels_note": "WhatsApp and the other chats stay in the ERI Messaggi phone app for now: the web has no safe route to read them yet.",
+      "channel": {
+        "sms": "SMS / RCS",
+        "whatsapp": "WhatsApp",
+        "matrix": "Matrix",
+        "instagram": "Instagram"
+      },
+      "channel_on": "Shown here",
+      "channel_off": "Phone app only",
+      "empty_thread": "No messages in this conversation.",
+      "soon_note": "Ctrl+Enter sends. Quotes, voice messages and files are not available on the web yet.",
+      "cap": {
+        "quote": "Quoting a message is not available on the web yet",
+        "attach": "Sending files is not available on the web yet",
+        "voice": "Voice messages are not available on the web yet",
+        "no_source": "This channel can only be read and answered in the ERI Messaggi phone app for now.",
+        "send_off": "Replying from the web is not available right now. Answer from the phone.",
+        "not_replyable": "Short codes and sender names cannot be answered."
+      },
+      "mx": {
+        "off_note": "Messages from WhatsApp and the other channels appear here once the server's Matrix homeserver is configured for the web. For now this shows the SMS copied from your phone.",
+        "use_sms": "Use the SMS copy instead",
+        "use_matrix": "Show all channels",
+        "signout": "Sign out of messages",
+        "login_title": "Sign in to your messages",
+        "login_intro": "Use the same account you use in the ERI Messaggi phone app. Your password is sent to your own server only and is never stored.",
+        "username": "Username",
+        "password": "Password",
+        "signin": "Sign in",
+        "session_note": "The session lasts until you close this tab; signing out removes this browser from your account's devices.",
+        "impersonating": "Messages are not shown while you act as another person.",
+        "syncing": "Loading your conversations…",
+        "retry": "Retry",
+        "discard": "Discard",
+        "filter_all": "All",
+        "unread": "{n} unread",
+        "no_rooms": "No conversations here.",
+        "load_older": "Load older messages",
+        "reply": "Reply",
+        "copy": "Copy text",
+        "copied": "Copied",
+        "delete": "Delete for everyone",
+        "confirm_delete": "Delete this message? It is removed from the chat on your account.",
+        "msg_menu": "Message actions",
+        "quote_cancel": "Cancel the quote",
+        "attach": "Attach a file",
+        "attach_remove": "Remove the file",
+        "voice": "Record a voice message",
+        "voice_cancel": "Cancel",
+        "recording": "Recording…",
+        "uploading": "Uploading…",
+        "close": "Close",
+        "play": "Play",
+        "edited": "edited",
+        "read": "Read",
+        "sent_state": "Sent",
+        "placeholder": "Message",
+        "keys_note": "Enter sends, Shift+Enter adds a line, Esc cancels a quote.",
+        "enc_note": "This chat is encrypted: open it on your phone.",
+        "enc_msg": "Encrypted message: open it on your phone.",
+        "kind": {
+          "image": "Photo",
+          "voice": "Voice message",
+          "audio": "Audio",
+          "video": "Video",
+          "file": "File",
+          "encrypted": "Encrypted message"
+        },
+        "err": {
+          "login_failed": "Sign-in failed. Check the username and password.",
+          "login_denied": "Wrong username or password.",
+          "login_rate": "Too many attempts: wait a moment and retry.",
+          "network": "The messages server is not reachable.",
+          "expired": "Your session expired: sign in again.",
+          "sync": "Could not load your conversations.",
+          "too_big": "This file is too large (limit {max} MB).",
+          "too_big_server": "The server refused the file: too large.",
+          "upload": "The upload failed. Try again.",
+          "no_recorder": "This browser cannot record audio.",
+          "mic_denied": "Microphone access was refused.",
+          "delete": "Could not delete the message.",
+          "media": "This media cannot be shown."
+        }
       }
     },
     "memorie": {
@@ -3129,7 +3298,9 @@
       "brief_title": "In short",
       "brief_body": "ERI reads the note and writes its gist in the ERI panel.",
       "brief_go": "Summarise with ERI",
-      "brief_prompt": "Briefly summarise the wiki note «{title}» (SiYuan, id {id}): the key points, in a few lines."
+      "brief_prompt": "Briefly summarise the wiki note «{title}» (SiYuan, id {id}): the key points, in a few lines.",
+      "unavailable": "The wiki is not available.",
+      "siyuan_legacy": "SiYuan (legacy)"
     },
     "rag": {
       "region": "Indexed documents",
@@ -3190,6 +3361,12 @@
         "synced": "synced {ago}",
         "failed": "failed {ago}",
         "unknown": "indexed {ago}"
+      },
+      "health": {
+        "stale": "{days, plural, one {Not updated for # day} other {Not updated for # days}}",
+        "disconnected": "Source not connected",
+        "hint_stale": "Its documents are still in the index, but nothing new has arrived for a while. The connector may be switched off or its service unreachable.",
+        "hint_disconnected": "Its documents are still in the index, but no connector feeds this source any more (switched off, not configured or unreachable). Nothing was deleted."
       }
     },
     "grafo": {
@@ -3256,6 +3433,8 @@
       "g3": {
         "toggle": "3D",
         "toggle_title": "Switch between the 3D view and the flat view",
+        "view_label": "Graph view",
+        "view_2d": "2D",
         "why_no_webgl": "3D needs WebGL, which this browser does not offer",
         "why_reduced_motion": "3D is off because reduced motion is requested",
         "why_phone_budget": "This graph is too large for the 3D view on a phone",
@@ -3313,7 +3492,13 @@
         "keepout_page": "Keep this page out of the graph",
         "keepout_notebook": "Keep the whole notebook out",
         "keepout_done": "Saved. It leaves the graph at the next rebuild and stays searchable.",
-        "keepout_failed": "Could not save: {msg}"
+        "keepout_failed": "Could not save: {msg}",
+        "why_load_error": "The 3D view could not be loaded",
+        "limit": "Max nodes",
+        "limit_hint": "Raise it to see more of the graph; if the frame rate drops, the view lowers it again and says so.",
+        "limit_auto": "Auto ({n})",
+        "limit_all": "All",
+        "limit_all_n": "All ({n})"
       }
     },
     "mappa": {
@@ -6133,7 +6318,7 @@
         "title": "Select model",
         "back": "Back",
         "close": "Close",
-        "effort": "Effort",
+        "effort": "Reasoning",
         "recommended": "Recommended",
         "group_local": "Local",
         "group_api": "Cloud API",
@@ -6150,7 +6335,7 @@
         "menu": "Share…",
         "chip": "Shared with {names}",
         "title": "Share folder",
-        "intro": "People you invite see the same chats in this folder and can write in them. Your personal memories, mail and documents are never used in these chats.",
+        "intro": "Invited people see this folder's chats. Your personal memories, mail and documents are never used in them.",
         "owner": "{name} (owner)",
         "pending": "Invited",
         "role": {
@@ -6169,6 +6354,8 @@
         "invitation_role": "You will be able to: {role}",
         "accept": "Accept",
         "decline": "Decline",
+        "invitation_gone": "This invitation was already answered or is no longer available.",
+        "pending_count": "{n} invitations waiting",
         "err": {
           "no_group": "You and this person must both be in the same shared group (for example the family account). Ask the server administrator.",
           "full": "This folder has reached its member limit.",
@@ -6179,6 +6366,12 @@
           "move_in": "An existing chat cannot be moved into a shared folder: start a new chat there.",
           "read_only": "You can read this folder but not write in it.",
           "generic": "Sharing did not work. Try again."
+        },
+        "owner_chip": "Owner: {name}",
+        "role_label": "Permission",
+        "role_desc": {
+          "writer": "Can read and write in the chats",
+          "viewer": "Can only read the chats"
         }
       }
     },
@@ -6971,7 +7164,7 @@
     },
     "wiki": {
       "title": "Wiki",
-      "subtitle": "SiYuan notes linked to your memories"
+      "subtitle": "Organised pages: manuals, runbooks, roadmaps"
     },
     "sessioni": {
       "title": "Coding sessions",
@@ -7460,6 +7653,13 @@
       "intro": "Nice to meet you",
       "memories": "Bring your memories from other assistants",
       "connect": "Connect the useful things"
+    },
+    "style": {
+      "label": "Response style",
+      "standard": "Standard",
+      "focus": "Focus (short, action-first)",
+      "hint": "Focus answers with the action first, one small step at a time. You can change this any time in Settings → Chat.",
+      "error": "Could not save the choice. You can set it later in Settings → Chat."
     },
     "memories": {
       "lead": "Upload the export of another assistant (ChatGPT, Claude, Google). ERI builds its own memories from everything you bring, and you check them before they are saved.",

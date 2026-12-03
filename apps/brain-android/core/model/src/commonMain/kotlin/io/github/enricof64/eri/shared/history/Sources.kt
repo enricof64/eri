@@ -90,6 +90,11 @@ data class ChatPrefs(
     /** SPEC §312.5b: `playful` (default) | `calm` | `off`; null = older server / unchanged. In a PUT, "" clears it. */
     val animations: String? = null,
     /**
+     * Language policy: the language ERI WRITES in for this person (notes in contacts, briefs, summaries, notifications),
+     * `it` | `en` | `fr`; null = not chosen yet / older server / unchanged. Not the language the person types.
+     */
+    @SerialName("content_language") val contentLanguage: String? = null,
+    /**
      * SPEC §73.3: the cloud models the person pinned to the top of the picker, in their order. null = never customised
      * (same as none pinned: no provider is favoured), empty = none pinned on purpose. In a PUT, null = unchanged.
      */

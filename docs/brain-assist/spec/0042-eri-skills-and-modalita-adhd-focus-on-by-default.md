@@ -1,5 +1,7 @@
 ## 42. ERI Skills, and «Modalità ADHD / focus» on by default (2026-10-13, branch `feat/eri-skills`)
 
+> **Superseded in part by §831 (2026-12-02): «Modalità ADHD / focus» is opt-in now** (off by default, chosen per person, existing people kept on). The text below describes the original default.
+
 ERI gets **skills**: text-only guidance, in the Agent Skills format (`SKILL.md`: front
 matter with `name` and `description`, then Markdown), that changes how ERI works for one
 person. The first one is built in: **«Modalità ADHD / focus»**, on for everyone by

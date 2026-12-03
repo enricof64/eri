@@ -85,14 +85,39 @@ def deep():
 def embed():
     base = os.environ.get("EMBED_BASE_URL", "").rstrip("/")
     model = os.environ.get("EMBED_MODEL", "")
-    status, body, ms = call("POST", f"{base}/embeddings", {"model": model, "input": "ERI install check"},
-                            bearer(os.environ.get("EMBED_API_KEY", "")))
-    if status != 200:
-        return f"FAIL embeddings model={model}: HTTP {status} {clean(body)}"
+    # The same rule the services use (brain_core.embed_dims, SPEC §830.1): `dimensions`
+    # only for models that accept it, and the fix spelled out when the width is wrong.
+    ed = None
     try:
-        dims = len(body["data"][0]["embedding"])
+        sys.path.insert(0, "/app/packages")
+        from brain_core import embed_dims as ed
+        cfg = ed.load()
+    except ImportError:
+        cfg = None
+    except Exception as e:  # noqa: BLE001 - EmbedConfigError: its message is the fix
+        return f"FAIL embeddings: {' '.join(str(e).split())}"
+    body = {"model": model, "input": "ERI install check"}
+    if cfg is not None:
+        body = cfg.apply(body)
+    status, resp, ms = call("POST", f"{base}/embeddings", body, bearer(os.environ.get("EMBED_API_KEY", "")))
+    if status != 200:
+        extra = ""
+        if "dimensions" in body and status in (400, 422):
+            extra = (" The endpoint may not accept the `dimensions` parameter: set EMBED_DIMENSIONS_MODE=off "
+                     "in .env if the model answers 1024 itself.")
+        return f"FAIL embeddings model={model}: HTTP {status} {clean(resp)}.{extra}"
+    try:
+        vec = resp["data"][0]["embedding"]
+        dims = len(vec)
     except (KeyError, IndexError, TypeError):
-        return f"FAIL embeddings model={model}: unexpected answer {clean(body)}"
+        return f"FAIL embeddings model={model}: unexpected answer {clean(resp)}"
+    if cfg is not None:
+        try:
+            cfg.fit(vec)
+        except ed.EmbedDimensionError as e:
+            return f"FAIL embeddings {' '.join(str(e).split())}"
+        note = " (truncated and normalised)" if dims != 1024 else (" (dimensions sent)" if "dimensions" in body else "")
+        return f"ok embeddings model={model} 1024 dims{note}, {ms} ms"
     if dims != 1024:
         return (f"FAIL embeddings model={model}: {dims} dimensions, ERI needs 1024 "
                 "(e.g. bge-m3). Choose another EMBED_MODEL before indexing anything.")

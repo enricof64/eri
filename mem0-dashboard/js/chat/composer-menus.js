@@ -12,10 +12,11 @@ import { tagHtml } from './model-menu.js';
 import { OFF, ON, levelKey } from './reasoning.js';
 import { effectivePins } from './model-pins.js';
 
-/** The level the server recommends for a model's caps: its default level, else the start option; '' = none known. */
+/** What the picker marks «Recommended»: the model's own default (SPEC §828: off or a level, set where the model is
+ * configured), else its recommended level, else the start option; '' = none known. */
 export function recommended(caps) {
   if (!caps) return '';
-  return caps.defaultLevel || caps.start || '';
+  return caps.startOption || caps.defaultLevel || caps.start || '';
 }
 
 /** True when `cur` is a level the person chose, different from the recommended one (the model pill shows a mark). */

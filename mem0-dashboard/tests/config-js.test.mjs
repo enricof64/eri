@@ -41,7 +41,7 @@ const HOSTILE = [
 test('every hostile value round-trips exactly and nothing executes', () => {
   for (const v of HOSTILE) {
     const { js, cfg } = render({ MAP_TILE_URL: v, MAP_TILE_ATTRIBUTION: v, ASSIST_REASONING_MODEL: v, VOICE_CHAT_VOICE: v, VOICE_CHAT_MODEL: v });
-    assert.deepEqual(cfg, { mapTileUrl: v, mapTileAttribution: v, assistReasoningModel: v, voiceChatVoice: v, voiceChatModel: v }, JSON.stringify(v));
+    assert.deepEqual(cfg, { mapTileUrl: v, mapTileAttribution: v, assistReasoningModel: v, voiceChatVoice: v, voiceChatModel: v, matrixHomeserver: '' }, JSON.stringify(v));
     assert.match(js, /^[\x20-\x7e]+\n$/, 'output is plain printable ASCII on one line');
     assert.ok(!/["'\\<>;]/.test(js.replace(/\(function\(\)\{function d\(s\)\{try\{return decodeURIComponent\(s\)\}catch\(e\)\{return ""\}\}window\.SB_CONFIG=\{|\};\}\)\(\);\n$/g, '').replace(/[a-zA-Z]+:d\("[%0-9a-f]*"\),?/g, '')), 'no value byte can reach the JS');
   }
@@ -49,7 +49,7 @@ test('every hostile value round-trips exactly and nothing executes', () => {
 
 test('unset variables give empty strings', () => {
   const { cfg } = render({});
-  assert.deepEqual(cfg, { mapTileUrl: '', mapTileAttribution: '', assistReasoningModel: '', voiceChatVoice: '', voiceChatModel: '' });
+  assert.deepEqual(cfg, { mapTileUrl: '', mapTileAttribution: '', assistReasoningModel: '', voiceChatVoice: '', voiceChatModel: '', matrixHomeserver: '' });
 });
 
 test('MAP_TILE_ORIGIN keeps only source-expression characters (it lands in the CSP header)', () => {
@@ -68,4 +68,27 @@ test('nginx.conf no longer interpolates env text into config.js', () => {
   assert.match(m[1], /try_files \/config\.js =404/);
   for (const v of ['MAP_TILE_URL', 'MAP_TILE_ATTRIBUTION', 'ASSIST_REASONING_MODEL', 'VOICE_CHAT_VOICE', 'VOICE_CHAT_MODEL'])
     assert.ok(!conf.includes('${' + v + '}'), v);
+});
+
+test('MATRIX_HOMESERVER_ORIGIN: one plain origin reaches config.js and the CSP; anything else is dropped', () => {
+  const run = env => { const out = join(mkdtempSync(join(tmpdir(), 'cfg-')), 'config.js');
+    const printed = execFileSync('sh', ['-c', `SB_CONFIG_FILE="${out}"; . "${script}"; printf '%s' "$MATRIX_HOMESERVER_ORIGIN"`], { env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' });
+    const window = {}; vm.runInNewContext(rf(out, 'utf8'), { window, decodeURIComponent }); return { printed, cfg: window.SB_CONFIG.matrixHomeserver }; };
+  assert.deepEqual(run({ MATRIX_HOMESERVER_ORIGIN: 'https://matrix.example.test' }), { printed: 'https://matrix.example.test', cfg: 'https://matrix.example.test' });
+  assert.deepEqual(run({ MATRIX_HOMESERVER_ORIGIN: 'https://a.example.test https://b.example.test' }).printed, 'https://a.example.test', 'only the first origin');
+  for (const bad of ['', 'https://*.example.test', 'https://matrix.example.test/path/x', "https://a.example.test; script-src *", 'javascript:alert(1)', 'matrix.example.test']) {
+    const r = run({ MATRIX_HOMESERVER_ORIGIN: bad });
+    assert.ok(!/[;*\s]/.test(r.printed.replace(/^https?:\/\/[A-Za-z0-9.:_-]+$/, '')), JSON.stringify(bad) + ' -> ' + r.printed);
+    assert.equal(r.printed, r.cfg);
+  }
+  assert.equal(run({ MATRIX_HOMESERVER_ORIGIN: 'https://*.example.test' }).printed, '');
+  assert.equal(run({}).printed, '');
+});
+
+test('the page CSP allows the homeserver in connect-src only; Dockerfile substitutes the variable', () => {
+  const csp = conf.split('\n').filter(l => /add_header Content-Security-Policy "default-src 'self'/.test(l));
+  assert.equal(csp.length, 1);
+  assert.match(csp[0], /connect-src 'self' \$\{MATRIX_HOMESERVER_ORIGIN\};/);
+  assert.equal((csp[0].match(/MATRIX_HOMESERVER_ORIGIN/g) || []).length, 1, 'not in img-src, media-src or script-src');
+  assert.match(readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8'), /\$\{MATRIX_HOMESERVER_ORIGIN\}/);
 });

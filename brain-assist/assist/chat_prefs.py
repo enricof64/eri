@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
-Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, no —
-«Pensiero» starts on in new chats), `reasoning_level` (str|None, None — default reasoning level,
+Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, yes —
+«Pensiero» starts on in new chats, at the model's recommended level — default yes since SPEC §831; a stored choice, yes or no, is kept), `reasoning_level` (str|None, None — default reasoning level,
 None means the model's default), `default_model` (str|None, None — default chat model, None means
 automatic/server default), `projects_space` (str|None, None — where «Nuovo progetto» creates a
 project: `personal`, a work space id, or None = automatic, SPEC §126), `work_mode` (bool, no —
 «Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131), `feedback_project`
 (str|None, None — the work project where a «Non va» report becomes a ticket, `ws_…/<project id>`,
-SPEC §152). GET returns every field (`pinned_models`: null until the person pins or unpins, SPEC §73.3); PUT accepts any subset, omitted/null leaves it unchanged, empty
+SPEC §152), `content_language` (it|en|fr|None — the language of what ERI writes FOR the person: notes in
+contacts, briefs, digests, notifications, call summaries; not the language they type; `lang.person_language`).
+GET returns every field (`pinned_models`: null until the person pins or unpins, SPEC §73.3); PUT accepts any subset, omitted/null leaves it unchanged, empty
 string "" clears reasoning_level, default_model, projects_space and feedback_project. The server stores all;
 the clients decide how to apply them. A JSON file in /data, like the notification preferences.
 """
@@ -20,10 +22,10 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from . import sampling
+from . import lang, sampling
 from .auth import Principal, require_principal
 
 log = logging.getLogger("brain-assist.chat_prefs")
@@ -31,7 +33,7 @@ log = logging.getLogger("brain-assist.chat_prefs")
 DEFAULTS: Dict[str, Any] = {
     "show_thinking": True,
     "ironic_tone": False,
-    "reasoning_default": False,
+    "reasoning_default": True,     # SPEC §831: a new chat starts reasoning at the model's recommended level (was off)
     "reasoning_level": None,
     "default_model": None,
     "projects_space": None,
@@ -41,6 +43,7 @@ DEFAULTS: Dict[str, Any] = {
     "sampling_code": None,     # … and in ERI Code (None = preciso)
     "animations": "playful",   # SPEC §312: progress-list animations: playful | calm | off
     "pinned_models": None,     # SPEC §73.3: the person's pinned cloud models, in order; None = never customised
+    "content_language": None,  # SPEC §Language policy: language of what ERI WRITES for this person (it|en|fr); None = not chosen yet
 }
 ANIMATIONS = ("playful", "calm", "off")
 MAX_PINS = 40
@@ -82,6 +85,20 @@ def clean_pins(ids: Any) -> list:
     return out[:MAX_PINS]
 
 
+def reasoning_explicit(user_id: str) -> bool:
+    """True when the person saved a `reasoning_default` of their own (yes or no). ERI Code starts a session from a
+    reasoning default only then: the new chat default (SPEC §831) is for the chat."""
+    raw = (_load().get("users") or {}).get(user_id) or {}
+    return isinstance(raw.get("reasoning_default"), bool)
+
+
+def content_language(user_id: str) -> Optional[str]:
+    """The person's stored `content_language`, or None. A lean read (no model lookups): `lang.person_language` uses it."""
+    raw = (_load().get("users") or {}).get(user_id) or {}
+    v = raw.get("content_language")
+    return v if v in lang.SUPPORTED else None
+
+
 def get(user_id: str) -> Dict[str, Any]:
     """The effective preferences (defaults + the person's choices)."""
     raw = (_load().get("users") or {}).get(user_id) or {}
@@ -107,6 +124,8 @@ def get(user_id: str) -> Dict[str, Any]:
             out[k] = raw[k]
     if isinstance(raw.get("pinned_models"), list):
         out["pinned_models"] = clean_pins(raw["pinned_models"])
+    if raw.get("content_language") in lang.SUPPORTED:
+        out["content_language"] = raw["content_language"]
     if raw.get("animations") in ANIMATIONS:
         out["animations"] = raw["animations"]
     if not out.get("default_model"):
@@ -132,6 +151,7 @@ async def put(
     sampling_code: Optional[str] = None,
     animations: Optional[str] = None,
     pinned_models: Optional[list] = None,
+    content_language: Optional[str] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -176,6 +196,14 @@ async def put(
                 mine.pop("animations", None)
             else:
                 mine["animations"] = animations
+        if content_language is not None:
+            if content_language == "":
+                mine.pop("content_language", None)
+            else:
+                code = lang.normalize(content_language)
+                if code is None:
+                    raise ValueError(f"unsupported content_language {content_language!r}")
+                mine["content_language"] = code
         if pinned_models is not None:           # [] = «no pins» on purpose; never customised = the key is absent
             mine["pinned_models"] = clean_pins(pinned_models)
         _save(data)
@@ -200,6 +228,8 @@ class PrefsIn(BaseModel):
     sampling_code: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
     animations: Optional[str] = Field(None, max_length=10, pattern=r"^(|playful|calm|off)$")
     pinned_models: Optional[List[str]] = Field(None, max_length=MAX_PINS)
+    # language ERI writes in for this person; a BCP-47-ish tag («fr», «fr-FR», «fr_CA»), «» clears; unsupported -> 422
+    content_language: Optional[str] = Field(None, max_length=12, pattern=r"^([A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?)?$")
 
 
 @router.get("/prefs")
@@ -209,6 +239,8 @@ async def get_prefs(p: Principal = Depends(require_principal)):
 
 @router.put("/prefs")
 async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
+    if req.content_language and lang.normalize(req.content_language) is None:
+        raise HTTPException(422, f"content_language must be one of {', '.join(lang.SUPPORTED)}")
     return await put(
         p.user_id,
         req.show_thinking,
@@ -223,6 +255,7 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.sampling_code,
         req.animations,
         req.pinned_models,
+        req.content_language,
     )
 
 

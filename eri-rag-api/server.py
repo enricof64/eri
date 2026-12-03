@@ -352,6 +352,10 @@ EMBED_KEY   = os.getenv("EMBED_API_KEY", "none")
 # Cold-loading bge-m3 on the GPU costs a couple of seconds after a TTL expiry,
 # and the CPU fallback is slower still, so keep the old generous timeout.
 EMBED_TIMEOUT = int(os.getenv("EMBED_TIMEOUT", "240"))
+# SPEC §830.1: the column is vector(1024). `dimensions` is sent only to models that
+# accept it, a vector of another width is refused with the fix (never stored).
+from brain_core import embed_dims as _embed_dims  # noqa: E402
+EMBED_DIMS = _embed_dims.load(model=EMBED_MODEL)
 
 def embed(text: str) -> list:
     return embed_batch([text])[0]
@@ -365,18 +369,20 @@ def embed_batch(texts: list) -> list:
 
     def _post(payload_input):
         r = requests.post(f"{EMBED_URL}/embeddings",
-            json={"model": EMBED_MODEL, "input": payload_input},
+            json=EMBED_DIMS.apply({"model": EMBED_MODEL, "input": payload_input}),
             headers=headers, timeout=EMBED_TIMEOUT)
         r.raise_for_status()
         # OpenAI does not promise ordered output: sort by index before use.
         data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
-        return [d["embedding"] for d in data]
+        return [EMBED_DIMS.fit(d["embedding"]) for d in data]
 
     try:
         embs = _post(texts)
         if len(embs) == len(texts):
             return embs
         raise ValueError("batch embed returned wrong count")
+    except _embed_dims.EmbedDimensionError:
+        raise   # the model is wrong, not the batch: one-by-one would fail the same way
     except Exception as e:
         log.warning(f"batch embed failed ({e}), falling back to sequential")
         return [_post([t])[0] for t in texts]

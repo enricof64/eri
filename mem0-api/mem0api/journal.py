@@ -137,6 +137,24 @@ def _diary_analyze(transcript: str) -> dict:
         print(f"diary analyze failed: {type(e).__name__}: {e}")
         return {}
 
+def store_diary_facts(user: str, day: str, entry_id, facts) -> int:
+    """Distil durable facts of a diary entry into memories (verbatim, tagged, linked back to the entry).
+    Also used by the retention job when it retries an analysis that never happened (SPEC §822)."""
+    fact_meta = {"source": "audio-diary", "distilled": True, "date": day}
+    if entry_id:
+        fact_meta["source_ref"] = {"type": "journal", "id": entry_id}
+    stored = 0
+    for fact in (facts or [])[:5]:
+        fact = (fact or "").strip()
+        if not fact:
+            continue
+        try:
+            memory.add([{"role": "user", "content": fact}], user_id=user, metadata=dict(fact_meta), infer=False)
+            stored += 1
+        except Exception:
+            pass
+    return stored
+
 @router.post("/v1/journal/audio")
 async def add_journal_audio(req: JournalAudioRequest):
     """Log a spoken diary note: transcribe (STT via LiteLLM), store verbatim in
@@ -184,21 +202,7 @@ async def add_journal_audio(req: JournalAudioRequest):
         entry_id = ((entry or {}).get("results") or [{}])[0].get("id")
     except Exception:
         pass
-    fact_meta = {"source": "audio-diary", "distilled": True, "date": day}
-    if entry_id:
-        fact_meta["source_ref"] = {"type": "journal", "id": entry_id}
-    stored_facts = 0
-    for fact in (analysis.get("facts") or [])[:5]:
-        fact = (fact or "").strip()
-        if not fact:
-            continue
-        try:
-            await asyncio.to_thread(
-                lambda f=fact: memory.add([{"role": "user", "content": f}], user_id=user,
-                    metadata=dict(fact_meta), infer=False))
-            stored_facts += 1
-        except Exception:
-            pass
+    stored_facts = await asyncio.to_thread(store_diary_facts, user, day, entry_id, analysis.get("facts") or [])
 
     return {"date": day, "user_id": user, "transcript": transcript,
             "analysis": analysis, "facts_stored": stored_facts, "entry": entry}

@@ -3,7 +3,7 @@
 > **Experimental.** APIs, tool names and the data format may
 > change between releases without migration; no guarantee of
 > correctness, it does not replace a doctor. See
-> [Stable and experimental](../../README.md#stable-and-experimental).
+> [Stable and experimental](../../docs/guide/features.md#stable-and-experimental).
 
 OpenAPI tool server of the **ERI Health 🩺** agent: personal health (wristband
 data, blood tests, medicines and supplements, health sheet) plus

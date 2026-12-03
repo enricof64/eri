@@ -34,7 +34,7 @@ def _serve(fake, ids):
 
 
 def test_a_renamed_alias_is_named_in_the_log(env, caplog):
-    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "locale-1", "locale-1-low", "locale-1-tastiera"])        # qwen3.8-27b is gone
+    _serve(env, ["role-batch-fixture", "eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "locale-1", "locale-1-low", "locale-1-tastiera"])        # qwen3.8-27b is gone
     with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
         missing = asyncio.run(alias_check.check())
     assert missing == ["qwen3.8-27b"]
@@ -43,7 +43,7 @@ def test_a_renamed_alias_is_named_in_the_log(env, caplog):
 
 
 def test_everything_served_says_nothing(env, caplog):
-    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b", "locale-1-low", "locale-1-tastiera"])
+    _serve(env, ["role-batch-fixture", "eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b", "locale-1-low", "locale-1-tastiera"])
     with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
         assert asyncio.run(alias_check.check()) == []
     assert caplog.text == ""
@@ -54,3 +54,12 @@ def test_an_unreachable_litellm_is_never_a_false_alarm(env, caplog):
     with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
         assert asyncio.run(alias_check.check()) == []
     assert caplog.text == ""
+
+
+def test_the_batch_alias_is_checked_too(env, caplog):
+    """BATCH_MODEL (default `role-batch-fixture`) is every batch job's model: a gateway that does not serve it is named."""
+    _serve(env, ["eri-tastiera", "eri-nothink", "eri-high", "locale-1-high", "qwen3.8-27b", "locale-1-low", "locale-1-tastiera"])
+    with caplog.at_level(logging.ERROR, logger="brain-assist.aliases"):
+        missing = asyncio.run(alias_check.check())
+    assert missing == ["role-batch-fixture"]
+    assert "BATCH_MODEL" in caplog.text

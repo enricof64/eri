@@ -137,7 +137,8 @@ def vision_url() -> str:
 
 
 def vision_model() -> str:
-    return _env("CHEF_VISION_MODEL", "eri-veloce")
+    # a model name is a setting, never a literal: the vision role, else the batch role (BATCH_MODEL), else the generic one
+    return _env("CHEF_VISION_MODEL") or _env("VISION_MODEL") or _env("BATCH_MODEL") or _env("LLM_MODEL")
 
 
 def ytdlp_cmd() -> List[str]:

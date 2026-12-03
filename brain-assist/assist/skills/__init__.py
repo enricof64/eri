@@ -190,7 +190,23 @@ CREATE TABLE skill_files (
   PRIMARY KEY (skill_id, path)
 );
 """),
+    # One-off flags of the store (SPEC §831): `style_pin` = «Response style» became opt-in and the
+    # people who had it on by default are being pinned to an explicit «on». Additive only.
+    (8, "skill_flags", """
+CREATE TABLE skill_flags (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at REAL NOT NULL
+);
+"""),
 ]
+
+# SPEC §831: the built-in «response style» skill is opt-in. Stores created before that
+# (schema version 1..7) had it ON for everybody by default: they are marked `pending` and
+# every person is pinned to an explicit choice by `style_pin.py`; until then the old
+# effective value is kept, so nothing changes for anyone while the pin is being written.
+STYLE_SKILL = "adhd-focus"
+LEGACY_STYLE_VERSIONS = range(1, 8)
 
 # Columns read for listings and the prompt: everything but the body (a person's
 # catalog may hold hundreds of skills; bodies are read one by one, when needed).
@@ -412,6 +428,15 @@ def builtins() -> List[Skill]:
 
 # ── store ───────────────────────────────────────────────────────────────────
 
+def _schema_version(c: sqlite3.Connection) -> int:
+    """The store's version BEFORE migrating: 0 = a new file."""
+    try:
+        r = c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
+    except sqlite3.Error:
+        return 0
+    return int(r[0] or 0) if r else 0
+
+
 class Store:
     _migrated: Dict[str, bool] = {}
     _lock = threading.Lock()
@@ -427,7 +452,12 @@ class Store:
             with self._lock:
                 if not self._migrated.get(self.path):
                     c.execute("PRAGMA journal_mode=WAL")
+                    prior = _schema_version(c)
                     _runner.migrate(c, MIGRATIONS)
+                    if prior in LEGACY_STYLE_VERSIONS:      # an install that had the style on for everybody
+                        with c:
+                            c.execute("INSERT OR IGNORE INTO skill_flags (name, value, updated_at) VALUES ('style_pin','pending',?)",
+                                      (time.time(),))
                     self._migrated[self.path] = True
         return c
 
@@ -813,6 +843,35 @@ def set_default(sid: str, by: str, default_on: Any = ..., mode: Any = ...) -> No
                  (sid, on, md, by, time.time()))
 
 
+def style_pin_pending() -> bool:
+    try:
+        r = store().rows("SELECT value FROM skill_flags WHERE name='style_pin'")
+    except sqlite3.Error:
+        return False
+    return bool(r) and r[0]["value"] == "pending"
+
+
+def pin_style(user_ids: Sequence[str]) -> int:
+    """SPEC §831: give each person who had the response style on BY DEFAULT an explicit «on».
+    Skipped: someone with their own choice (their row stays as it is) and everybody when an administrator
+    had already switched the install-wide default off (they are off already). Idempotent; the flag turns
+    `done` only here, so a half-finished run is simply run again. Returns how many people were pinned."""
+    if not style_pin_pending():
+        return 0
+    d = store().rows("SELECT default_on FROM skill_defaults WHERE skill_id=?", (STYLE_SKILL,))
+    admin_off = bool(d) and d[0]["default_on"] is not None and not d[0]["default_on"]
+    pinned = 0
+    if not admin_off:
+        for uid in sorted({str(u) for u in user_ids if u}):
+            cur = store().rows("SELECT enabled FROM skill_state WHERE user_id=? AND skill_id=?", (uid, STYLE_SKILL))
+            if cur and cur[0]["enabled"] is not None:
+                continue
+            set_state(uid, STYLE_SKILL, enabled=True)
+            pinned += 1
+    store().exec("UPDATE skill_flags SET value='done', updated_at=? WHERE name='style_pin'", (time.time(),))
+    return pinned
+
+
 # ── one person's view ───────────────────────────────────────────────────────
 
 @dataclass
@@ -869,6 +928,7 @@ def entries(user_id: str) -> List[Entry]:
     st = store()
     defaults = {r["skill_id"]: r for r in st.rows("SELECT * FROM skill_defaults")}
     mine = {r["skill_id"]: r for r in st.rows("SELECT * FROM skill_state WHERE user_id=?", (user_id,))}
+    legacy = style_pin_pending()
     out: List[Entry] = []
     for s in sk:
         d = defaults.get(s.id) or {}
@@ -876,6 +936,8 @@ def entries(user_id: str) -> List[Entry]:
             d_on = True                     # one's own skill starts on
         elif d.get("default_on") is not None:
             d_on = bool(d["default_on"])
+        elif legacy and s.id == STYLE_SKILL and not s.owner:
+            d_on = True                     # SPEC §831: the old default holds until the person is pinned
         else:
             d_on = s.default_on
         d_mode = d.get("mode") if d.get("mode") in MODES else s.mode

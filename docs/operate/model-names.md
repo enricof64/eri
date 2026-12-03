@@ -28,6 +28,25 @@ not by weights, so swapping the model behind one never renames anything:
 | `local-<role>` | `local-keyboard`, `local-uncensored`, `local-image`, ... |
 | `eri-*` | keep for API models that point at the Brain (the harness, with the Brain's knowledge) |
 
+### Model roles: what the code asks for
+
+The code never names a model; it asks for a **role** (chat, fast, deep, batch, stt, tts, embedding, vision, ocr) and
+the name is your setting. Background work (distillation, triage, tags, the graph, summaries, titles, news ranking)
+uses the **batch** role: set `BATCH_MODEL` (empty = `FAST_MODEL`, then `LLM_MODEL`, then the chat model).
+`BATCH_THINKING` (off/low/medium/high) is a parameter of the role, not of the alias; a thinking model on a fast job
+works but is slower, so raise `BATCH_TIMEOUT_S`. A gateway that does not serve the batch model is named in the
+brain-assist log at start. The role table is in SPEC 826.1.
+
+### Privacy: private data goes to local models unless you allow cloud
+
+`PRIVATE_DATA_MODELS=local_only` (default) makes every job that reads private content (mail, call transcripts,
+chats, documents, coding sessions) refuse a role whose model is not local, with a message that names the fix. Wired today:
+the coding-session summary, the document jobs of mem0-ingest and the graph extraction; the other jobs are being classified (SPEC 826.7).
+See also [privacy.md](privacy.md).
+`allow_cloud` lets them use the model you chose (your choice and responsibility; the first use is logged). A role is
+local when `BATCH_MODEL_LOCAL` is true (default), the model is listed in `LOCAL_MODELS`, and the model registry does not
+mark it paid. Public jobs are never blocked. See SPEC 826.7.
+
 Pointing an alias at another model is done in your LLM server (LiteLLM, llama-swap config, ...), not in ERI Brain.
 
 ## Older names still around

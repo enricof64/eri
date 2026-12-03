@@ -224,7 +224,7 @@ async def check(draft: str, sources: List[str], question: str = "",
         out["input_chars"] = sum(len(m["content"]) for m in msgs)
         import asyncio
         res = await asyncio.wait_for(
-            llm.chat(msgs, None, model or _env("VERIFY_MODEL", "") or settings().model_default,
+            llm.chat(msgs, None, model or _env("VERIFY_MODEL", "") or settings().batch_model,
                      int(_num("VERIFY_MAX_TOKENS", 260))),
             timeout=_num("VERIFY_TIMEOUT_S", 12))
         msg = res.get("message") or {}

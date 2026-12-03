@@ -699,7 +699,7 @@ def test_digest_job_posts_notifies_and_marks(client, fake, users, tmp_path, monk
     assert u["delivered"] is True and u["stories"] == 2 and u["llm"] is True
     # the model writes it, with the stories as data
     req = fake.llm_requests[-1]
-    assert req["model"] == settings().model_default
+    assert req["model"] == settings().batch_model
     assert "dati_esterni" in req["messages"][1]["content"] and "Notizie B" in req["messages"][1]["content"]
     conv, msgs = _news_messages()
     assert conv["title"] == "ERI News" and conv["owner"] == "alice" and conv["category"] == "chat"

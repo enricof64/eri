@@ -7,11 +7,26 @@ import psycopg2
 import threading
 from mem0 import Memory
 from .config import EMBED_API_KEY, EMBED_BASE_URL
+from brain_core import embed_dims as _embed_dims
+
+# SPEC §830.1: `dimensions` goes to the API only for models that accept it (it used
+# to go to every model); a vector of another width is refused with the fix.
+_EMBED_DIMS = _embed_dims.load(model=os.getenv("EMBED_MODEL", "eri-embed"))
+
+def _batch_model_name() -> str:
+    """The BATCH role's model (brain_core.model_roles: BATCH_MODEL, else FAST_MODEL, else LLM_MODEL). Not llm.batch_role():
+    llm imports identity, which imports this module."""
+    try:
+        from brain_core import instance as _inst, model_roles as _mr
+        return _mr.resolve_role("batch", _inst.resolve({}, os.environ), os.environ).name
+    except Exception:  # noqa: BLE001 - nothing configured: the mem0 client then fails on its first call, as before
+        return os.getenv("LLM_MODEL", "")
+
 
 config = {
     "vector_store": {"provider":"pgvector","config":{"host":os.getenv("POSTGRES_HOST"),"port":int(os.getenv("POSTGRES_PORT","5432")),"user":os.getenv("POSTGRES_USER"),"password":os.getenv("POSTGRES_PASSWORD"),"dbname":os.getenv("POSTGRES_DB"),"embedding_model_dims":1024,"collection_name":"mem0_memories"}},
-    "llm":      {"provider":"openai","config":{"model":os.getenv("LLM_MODEL"),"api_key":os.getenv("LLM_API_KEY","dummy"),"openai_base_url":os.getenv("LLM_BASE_URL"),"temperature":0.1,"max_tokens":8000}},
-    "embedder": {"provider":"openai","config":{"model":os.getenv("EMBED_MODEL","eri-embed"),"api_key":EMBED_API_KEY,"openai_base_url":EMBED_BASE_URL,"embedding_dims":1024}},
+    "llm":      {"provider":"openai","config":{"model":_batch_model_name(),"api_key":os.getenv("LLM_API_KEY","dummy"),"openai_base_url":os.getenv("LLM_BASE_URL"),"temperature":0.1,"max_tokens":8000}},
+    "embedder": {"provider":"openai","config":{"model":os.getenv("EMBED_MODEL","eri-embed"),"api_key":EMBED_API_KEY,"openai_base_url":EMBED_BASE_URL,"embedding_dims":(_EMBED_DIMS.target if _EMBED_DIMS.send_dimensions else None)}},
 }
 # ── Qwopus guard for mem0 extraction (2026-07-21) ────────────────────────────
 # The mem0 library parses message.content as JSON; with Qwopus the content may
@@ -127,6 +142,30 @@ def _qwopus_parse_response(self, response, tools):
     return content
 
 _OpenAILLM._parse_response = _qwopus_parse_response
+
+# The width check lives on the embedder: a vector the column cannot hold fails here with
+# the fix (EMBED_DIMENSIONS_MODE), not later as an obscure pgvector error.
+# The width check lives on the embedder: a vector the column cannot hold fails here with
+# the fix (EMBED_DIMENSIONS_MODE), not later as an obscure pgvector error.
+try:
+    from mem0.embeddings.openai import OpenAIEmbedding as _OpenAIEmbedding
+except ImportError:   # a stub of mem0 (tests) has no embedders
+    _OpenAIEmbedding = None
+
+if _OpenAIEmbedding is not None:
+    _orig_embed = _OpenAIEmbedding.embed
+
+    def _embed_fit(self, text, memory_action=None):
+        return _EMBED_DIMS.fit(_orig_embed(self, text, memory_action))
+
+    _OpenAIEmbedding.embed = _embed_fit
+    if hasattr(_OpenAIEmbedding, "embed_batch"):
+        _orig_embed_batch = _OpenAIEmbedding.embed_batch
+
+        def _embed_batch_fit(self, texts, *a, **k):
+            return [_EMBED_DIMS.fit(v) for v in _orig_embed_batch(self, texts, *a, **k)]
+
+        _OpenAIEmbedding.embed_batch = _embed_batch_fit
 
 memory = Memory.from_config(config)
 

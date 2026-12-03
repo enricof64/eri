@@ -61,12 +61,14 @@ COPY brain-assist/requirements.lock .
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock
 
 COPY brain-assist/assist /app/assist
-COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py /app/brain_core/
+COPY packages/brain_core/instance.py packages/brain_core/netguard.py packages/brain_core/dav.py packages/brain_core/crm_facts.py packages/brain_core/retention.py packages/brain_core/rawpaths.py /app/brain_core/
 # Agent Studio «Preset» shelf (SPEC §17.7): the packaged agents, one JSON
 # format with the agents people export. /app/presets is the default
 # AGENT_PRESETS_DIR (assist/agents/studio.py).
 COPY brain-assist/presets /app/presets
 COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
+# The model-role resolver (SPEC 826.6): its own line, so the COPY line above stays free for the other brain_core files.
+COPY packages/brain_core/model_roles.py /app/brain_core/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

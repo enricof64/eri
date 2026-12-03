@@ -170,7 +170,7 @@ def test_fake_hardware_overrides():
 
 def test_install_sh_parses_models_flags():
     src = (ROOT / "install.sh").read_text()
-    for flag in ("--with-models", "--models-tier", "--models-no-gpu", "--models-add", "--accept-licence", "--with-voice"):
+    for flag in ("--with-models", "--models-tier", "--models-no-gpu", "--models-add", "--accept-licence", "--with-voice", "--with-embeddings"):
         assert flag in src
     r = subprocess.run(["bash", str(ROOT / "install.sh"), "--models-tier", "huge"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 2 and "Unknown --models-tier" in r.stderr
@@ -204,3 +204,12 @@ def test_overlay_images_are_pinned_and_licences_recorded():
     third = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
     for name in ("llama.cpp", "llama-swap", "bge-m3", "faster-whisper"):
         assert name in third, f"{name} missing from THIRD_PARTY_NOTICES.md"
+
+
+def test_embed_only_tier_has_no_chat_model(tmp_path):
+    # `--with-embeddings` (SPEC §830.1): the embedder alone, a config llama-swap accepts
+    sel = M.selection(CAT, "embed")
+    assert [x["role"] for x in sel] == ["embed"] and sel[0]["dims"] == 1024
+    cfg = M.gen_config(sel, False)
+    assert "bge-m3" in cfg and "  chat:" not in cfg and "members: []" not in cfg
+    assert "embed" not in {t["id"] for t in CAT["tiers"]}   # not a hardware tier

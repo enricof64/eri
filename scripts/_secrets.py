@@ -180,8 +180,9 @@ def llm_chat_url() -> str:
 
 
 def llm_model() -> str:
-    """Model name for the scripts' LLM calls (LLM_MODEL). Required, no default."""
-    return require("LLM_MODEL")
+    """Model name for the scripts' LLM calls: BATCH_MODEL (the batch alias, SPEC 826) if set, else
+    LLM_MODEL. One of them is required, no default."""
+    return get("BATCH_MODEL") or require("LLM_MODEL")
 
 
 # ── Chi e' il proprietario dell'installazione ────────────────────────────────

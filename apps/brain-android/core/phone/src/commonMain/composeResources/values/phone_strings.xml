@@ -242,4 +242,42 @@
     <string name="work_info">Work</string>
     <string name="yesterday">Yesterday</string>
     <string name="you">You</string>
+
+    <!-- after-call note (SPEC after-call note): where it goes, the three ways to leave it, the chips -->
+    <string name="after_where_contact">Note on the call with %1$s · goes to the Brain and to the Monica contact</string>
+    <string name="after_where_brain">Note on the call with %1$s · goes to the Brain (and to a Monica contact if the number matches one)</string>
+    <string name="after_where_checking">Note on the call with %1$s · checking where it goes…</string>
+    <string name="after_mode_type">Type</string>
+    <string name="after_mode_dictate">Dictate</string>
+    <string name="after_mode_audio">Voice note</string>
+    <string name="after_dictate_start">Tap and speak</string>
+    <string name="after_dictate_stop">Tap to stop</string>
+    <string name="after_dictate_listening">Listening…</string>
+    <string name="after_dictate_transcribing">Writing it down…</string>
+    <string name="after_dictate_hint">The words appear as you speak. Fix them before saving.</string>
+    <string name="after_dictate_no_speech">Nothing heard. Try again.</string>
+    <string name="after_dictate_offline">Dictation needs the network. Type it, or leave a voice note.</string>
+    <string name="after_dictate_failed">Dictation failed. Try again.</string>
+    <string name="after_dictate_mic">The microphone is not available.</string>
+    <string name="after_audio_record">Tap to record</string>
+    <string name="after_audio_stop">Tap to stop</string>
+    <string name="after_audio_recorded">Recorded · %1$s</string>
+    <string name="after_audio_again">Record again</string>
+    <string name="after_audio_discard">Delete</string>
+    <string name="after_audio_hint">ERI turns it into text in the background. It shows as processing in the call's history, then the result.</string>
+    <string name="after_audio_failed">The recording could not start.</string>
+    <string name="after_mic_denied">The microphone permission is needed. You can still type the note.</string>
+    <string name="after_chips_title">What next? (optional)</string>
+    <string name="after_chip_callback">Call back</string>
+    <string name="after_chip_document">Send a document</string>
+    <string name="after_chip_appointment">Set an appointment</string>
+    <string name="after_chip_none">No action</string>
+    <string name="after_saved_online">Saved. ERI is processing it.</string>
+    <string name="after_saved_offline">Saved on the phone. It goes up when the network is back.</string>
+    <string name="contact_notes_title">Notes on calls</string>
+    <string name="note_state_waiting">Waiting for the network</string>
+    <string name="note_state_processing">Processing</string>
+    <string name="note_state_done">Saved in the Brain</string>
+    <string name="note_state_failed">Not processed</string>
+    <string name="note_state_gave_up">Not sent</string>
 </resources>

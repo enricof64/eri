@@ -14,9 +14,6 @@
     <string name="call_with_synced">Salvato in ERI: la stessa scelta sul web e sugli altri telefoni.</string>
     <string name="call_with_local">Salvato su questo telefono (collega ERI per sincronizzarlo).</string>
     <string name="brain_last_talk">L\'ultima volta (%1$s): %2$s</string>
-    <string name="after_remember">Ricorda</string>
-    <string name="after_task">Task</string>
-    <string name="after_contact_note">Nota contatto</string>
     <string name="preview_badge">ANTEPRIMA · ONDE STILIZZATE</string>
     <string name="preview_why">Questa è una chiamata simulata. Android lascia gestire la schermata in chiamata solo all\'app Telefono predefinita (fase 2) e non dà a nessuna app l\'audio della chiamata: le onde seguono lo stato della chiamata, non le voci.</string>
     <string name="live_badge_stylised">IN CHIAMATA · ONDE STILIZZATE</string>

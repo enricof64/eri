@@ -17,6 +17,10 @@ export const LABEL_MODES = ['never', 'hover', 'importance', 'always'];
 /** Interactive up to this many visible nodes; above it a density filter is forced (SPEC 808.5). The frame-rate guard lowers it further on a slow GPU. */
 export const NODE_BUDGET = { desktop: 3000, phone: 600 };
 export const MIN_BUDGET = 300;
+/** Hard ceiling for a node cap the person types or picks (SPEC 808.9). «All» is a flag (`allNodes`), not a number. */
+export const MAX_NODES = 50000;
+/** The steps offered by the «Max nodes» control, besides «Auto» (the desktop budget) and «All». */
+export const NODE_LIMIT_STEPS = [1000, 2000, 3000, 5000, 8000, 12000];
 /** Below this average frame rate (over a sampling window) the guard lowers the node cap. */
 export const FPS_FLOOR = 20;
 /** Labels drawn by «Most connected» when the camera is far; zooming in widens it up to IMPORTANCE_MAX. */
@@ -31,7 +35,9 @@ export const DEFAULTS = Object.freeze({
   sizeBy: 'degree',
   sizeScale: 1,
   labels: 'importance',
-  maxNodes: 0,              // 0 = automatic; the frame-rate guard writes a lower cap here, per device
+  maxNodes: 0,              // 0 = automatic (NODE_BUDGET); a number = the person's own cap, up to MAX_NODES (it may RAISE the budget)
+  allNodes: false,          // true = no cap at all: every node of the snapshot (the frame-rate guard still protects)
+  guardCut: 0,              // 0 = none; the frame-rate guard writes its lower cap here, per device; «try more» clears it
   perfGuard: true,
   minMentions: 1,
   topN: 0,                  // 0 = no limit
@@ -57,10 +63,12 @@ export function normalizeSettings(raw) {
     sizeBy: pick(r.sizeBy, SIZE_BY, DEFAULTS.sizeBy),
     sizeScale: clamp(num(r.sizeScale, 1), 0.3, 3),
     labels: pick(r.labels, LABEL_MODES, DEFAULTS.labels),
-    maxNodes: r.maxNodes ? Math.round(clamp(num(r.maxNodes, 0), MIN_BUDGET, 5000)) : 0,
+    maxNodes: r.maxNodes ? Math.round(clamp(num(r.maxNodes, 0), MIN_BUDGET, MAX_NODES)) : 0,
+    allNodes: r.allNodes === true,
+    guardCut: r.guardCut ? Math.round(clamp(num(r.guardCut, 0), MIN_BUDGET, MAX_NODES)) : 0,
     perfGuard: r.perfGuard !== false,
     minMentions: Math.round(clamp(num(r.minMentions, 1), 1, 15)),
-    topN: Math.round(clamp(num(r.topN, 0), 0, 5000)),
+    topN: Math.round(clamp(num(r.topN, 0), 0, MAX_NODES)),
     hideLeaves: r.hideLeaves === true,
     hideIsolated: r.hideIsolated === true,
     depth: Math.round(clamp(num(r.depth, 1), 1, 3)),
@@ -89,11 +97,41 @@ export function chooseRenderer(env) {
   return { renderer: '3d', reason: '' };
 }
 
-export const budgetFor = (env, settings) => {
-  const base = env && env.phone ? NODE_BUDGET.phone : NODE_BUDGET.desktop;
-  const cap = settings && settings.maxNodes ? settings.maxNodes : 0;
-  return cap ? Math.max(MIN_BUDGET, Math.min(base, cap)) : base;
+/**
+ * How many nodes the 3D view may draw. The person's choice wins over the automatic budget, in BOTH directions (SPEC 808.9):
+ * `allNodes` lifts the cap to the whole snapshot (`total`), a numeric `maxNodes` sets it (it may be above the desktop budget),
+ * otherwise the budget applies. The frame-rate guard's `guardCut` is a ceiling on top of any of these, so a slow GPU is still
+ * protected. A phone keeps its own, lower budget and can only lower it.
+ */
+export const budgetFor = (env, settings, total = Infinity) => {
+  const s = settings || {};
+  if (env && env.phone) {
+    const cap = s.maxNodes ? s.maxNodes : 0;
+    return cap ? Math.max(MIN_BUDGET, Math.min(NODE_BUDGET.phone, cap)) : NODE_BUDGET.phone;
+  }
+  let limit = s.allNodes ? Math.max(MIN_BUDGET, Number.isFinite(total) ? total : MAX_NODES) : (s.maxNodes || NODE_BUDGET.desktop);
+  if (s.guardCut) limit = Math.min(limit, s.guardCut);
+  return Math.max(MIN_BUDGET, Math.min(MAX_NODES, limit));
 };
+
+/** Settings after the frame-rate guard cut the cap to `cut` nodes (the person's own choice is left untouched). */
+export const withGuardCut = (settings, cut) => normalizeSettings({ ...settings, guardCut: cut });
+/** «Try more»: lift the guard's cap and go back to the person's own choice. */
+export const withoutGuardCut = settings => normalizeSettings({ ...settings, guardCut: 0 });
+
+/** The value of the «Max nodes» select for these settings: 'auto' | 'all' | '<n>'. */
+export function limitChoice(settings) {
+  const s = settings || {};
+  if (s.allNodes) return 'all';
+  return s.maxNodes ? String(s.maxNodes) : 'auto';
+}
+/** Inverse: the settings patch for a select value. Unknown value → automatic. */
+export function limitPatch(choice) {
+  if (choice === 'all') return { allNodes: true, maxNodes: 0, guardCut: 0 };
+  const n = Number(choice);
+  if (Number.isFinite(n) && n >= MIN_BUDGET) return { allNodes: false, maxNodes: Math.min(Math.round(n), MAX_NODES), guardCut: 0 };
+  return { allNodes: false, maxNodes: 0, guardCut: 0 };
+}
 
 /**
  * Frame-rate guard. `avgMs`: mean frame time over a sampling window while the scene is being drawn; `shown`: nodes on screen.
@@ -259,4 +297,124 @@ export function kindCounts(nodes) {
   const c = Object.fromEntries(KINDS.map(k => [k, 0]));
   for (const n of nodes || []) c[kindOf(n)]++;
   return c;
+}
+
+// ── the person's choice: 2D or 3D (SPEC 808.10) ───────────────────────────────────────
+
+/**
+ * What the Graph tab shows, given what the person chose and what this device can do. `settings.enabled` IS the preference
+ * «Graph view: 2D / 3D» (the key `graph3d:settings:v1` is unchanged, so a device that saved «3D on» before keeps it).
+ * `blocked`: a reason this SESSION already failed (library did not load, WebGL context lost): it sends the person to 2D with a
+ * visible note but does NOT overwrite the preference, so the next visit tries 3D again.
+ * Returns {view: '2d'|'3d', wanted: '2d'|'3d', reason: ''|'no-webgl'|'reduced-motion'|'phone-budget'|'context-lost'|'load-error', note: bool}.
+ */
+export function viewDecision(settings, env, blocked = '') {
+  const wanted = settings && settings.enabled ? '3d' : '2d';
+  if (wanted === '2d') return { view: '2d', wanted, reason: '', note: false };
+  if (blocked) return { view: '2d', wanted, reason: blocked, note: true };
+  const r = chooseRenderer(env);
+  if (r.renderer === '2d') return { view: '2d', wanted, reason: r.reason, note: true };
+  return { view: '3d', wanted, reason: '', note: false };
+}
+
+// ── positions of the 3D layout, kept per snapshot (SPEC 808.11) ───────────────────────
+
+export const POS_PREFIX = 'graph3dpos:v1:';
+/** Positions older or larger than this are not worth keeping: the layout is recomputed. ~45 bytes a node → ~360 KB at the cap. */
+export const POS_MAX = 8000;
+/** Fewer engine ticks than this means the layout was cut short (a slow GPU): it is shown, not saved. */
+export const MIN_SAVE_TICKS = 250;
+export const posKey = (user, hash) => `${POS_PREFIX}${user}:${hash || 'nohash'}`;
+/** What changes where nodes go: the spacing preset and the layer gap (filters only change WHICH nodes are drawn). */
+export const layoutSig = s => `${(s && s.spread) || 'normal'}|${(s && s.height) || 0}`;
+const r1 = v => Math.round(v * 10) / 10;
+
+/**
+ * The payload to store: `nodes` carry x/y/z from the engine. Non-finite positions are dropped. Over `max`, the best
+ * connected nodes (by `degree`, a Map) are kept. `prev` (an older payload of the SAME snapshot and layout) keeps the positions
+ * of nodes that are filtered out right now, so toggling a filter back does not lose their place; the nodes on screen win.
+ */
+export function packPositions(nodes, hash, sig, { degree = null, prev = null, max = POS_MAX } = {}) {
+  const p = {};
+  const live = new Set();
+  for (const n of nodes || []) {
+    if (![n.x, n.y, n.z].every(Number.isFinite)) continue;
+    p[n.id] = [r1(n.x), r1(n.y), r1(n.z)];
+    live.add(n.id);
+  }
+  if (prev && prev.v === 1 && prev.hash === hash && prev.sig === sig && prev.p) {
+    for (const [id, v] of Object.entries(prev.p)) if (!(id in p) && Object.keys(p).length < max) p[id] = v;
+  }
+  let ids = Object.keys(p);
+  if (ids.length > max) {
+    ids.sort((a, b) => (live.has(b) - live.has(a)) || ((degree?.get(b) || 0) - (degree?.get(a) || 0)));
+    const keep = {};
+    for (const id of ids.slice(0, max)) keep[id] = p[id];
+    return { v: 1, hash, sig, n: max, p: keep };
+  }
+  return { v: 1, hash, sig, n: ids.length, p };
+}
+
+/**
+ * What to do with a stored payload for the nodes about to be drawn. Wrong version, another snapshot (`hash`) or another
+ * layout (`sig`) → `none` (the snapshot changing is what invalidates). Otherwise `pos`: id → [x,y,z]. `mode`: `static` when
+ * every node has a place (the engine is not run: the view opens instantly and identical), `seed` when most do (the engine
+ * runs from there, only the newcomers move far), `none` below that.
+ */
+export function restorePlan(payload, hash, sig, nodes, { staticAt = 0.98, seedAt = 0.5 } = {}) {
+  const none = { mode: 'none', pos: new Map(), coverage: 0 };
+  if (!payload || payload.v !== 1 || payload.hash !== hash || payload.sig !== sig || !payload.p || !nodes || !nodes.length) return none;
+  const pos = new Map();
+  for (const n of nodes) {
+    const v = payload.p[n.id];
+    if (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) pos.set(n.id, v);
+  }
+  const coverage = pos.size / nodes.length;
+  const mode = coverage >= staticAt ? 'static' : coverage >= seedAt ? 'seed' : 'none';
+  return mode === 'none' ? none : { mode, pos, coverage };
+}
+
+/** Parse + validate a stored string; any garbage → null. */
+export function parsePositions(text) {
+  try {
+    const o = JSON.parse(text || 'null');
+    return o && o.v === 1 && o.p && typeof o.p === 'object' ? o : null;
+  } catch { return null; }
+}
+
+/** Keys of OTHER snapshots of the same person (and any other person's, after a long time): a changed snapshot invalidates them. */
+export function staleKeys(allKeys, keep) {
+  return (allKeys || []).filter(k => k.startsWith(POS_PREFIX) && k !== keep);
+}
+
+export function loadPositions(storage, key) {
+  try { return parsePositions(storage?.getItem(key)); } catch { return null; }
+}
+/** Writes the payload and drops every other snapshot's. Returns false when storage is absent/full (the view works without it). */
+export function savePositions(storage, key, payload) {
+  try {
+    if (!storage) return false;
+    const keys = [];
+    for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
+    for (const k of staleKeys(keys, key)) storage.removeItem(k);
+    storage.setItem(key, JSON.stringify(payload));
+    return true;
+  } catch { return false; }
+}
+
+// ── the live pulse in the 3D scene (SPEC 221.9) ───────────────────────────────────────
+
+/** Radius in px of a world-space sphere of radius `r` at distance `dist` from a perspective camera of vertical `fovDeg`. */
+export function screenRadius(r, dist, fovDeg, viewH) {
+  if (!(dist > 0) || !(viewH > 0)) return Math.max(1, r);
+  const f = (viewH / 2) / Math.tan((clamp(fovDeg || 50, 10, 120) * Math.PI / 180) / 2);
+  return Math.max(1, r * f / dist);
+}
+
+/** Scale and emissive intensity of a lit node's mesh: level 0..1 (the model's fade), score 0..1. 0 → exactly the resting look. */
+export function glowStyle(level, score = 0.5, reduced = false) {
+  const l = clamp(Number(level) || 0, 0, 1);
+  if (l <= 0) return { scale: 1, emissive: 0 };
+  const sc = clamp(Number(score) || 0, 0, 1);
+  return { scale: 1 + (reduced ? 0.35 : 1.1) * l * (0.6 + 0.4 * sc), emissive: l };
 }

@@ -1,6 +1,6 @@
 # README GIF
 
-`run.sh` rebuilds `docs/assets/live-brain.gif` (10 s, looping, 720 px wide,
+`run.sh` rebuilds `docs/assets/live-brain.webp` (an animated WebP converted from the intermediate GIF) (10 s, looping, 720 px wide,
 12.5 fps, one global 256-colour palette). Frames are captured in a disposable `browser-agent` container started with
 `--network none` (every non-localhost request is also aborted), then assembled on the host with Pillow.
 

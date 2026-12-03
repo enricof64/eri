@@ -269,7 +269,7 @@ def test_title_generation_mocked(client, users):
     users.llm_reply('Title: "Moving to the new flat".\nextra line')
     assert asyncio.run(svc.generate_title(cid)) == "Moving to the new flat"
     req = users.llm_requests[n]
-    assert req["model"] == "eri-tastiera" and "tools" not in req and req["max_tokens"] == 40
+    assert req["model"] == "role-batch-fixture" and "tools" not in req and req["max_tokens"] == 40
     c = conv(client, cid)["conversation"]
     assert c["title"] == "Moving to the new flat" and c["title_source"] == "auto"
     # a manual title is never overwritten by the automatic one

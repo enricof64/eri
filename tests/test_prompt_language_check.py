@@ -43,5 +43,47 @@ def test_agent_descriptions_reads_summary_description_and_route_docstrings(tmp_p
     assert any("Calcolo" in t for t in got)
 
 
+def _scan(tmp_path, body, strict=True):
+    f = tmp_path / "svc.py"
+    f.write_text(body)
+    plc.ROOT_BACKUP = plc.ROOT
+    try:
+        plc.ROOT = tmp_path
+        return list(plc.service_findings(f, strict))
+    finally:
+        plc.ROOT = plc.ROOT_BACKUP
+
+
+def test_service_pass_flags_a_forced_output_language_and_italian_prompts(tmp_path):
+    body = (
+        "import httpx\n"
+        "def f(t):\n"
+        "    httpx.post('x/chat/completions', json={})\n"
+        "    a = 'Return JSON: `fact` (Italian, concise) and the rest of the schema.'\n"
+        "    b = 'Estrai i fatti importanti dal testo e restituisci un elenco con la data del documento.'\n"
+        "    c = 'Return JSON: `fact` (concise, in the language of the document: do not translate).'\n")
+    why = [w for _, _, w in _scan(tmp_path, body)]
+    assert any("fixed output language" in w for w in why) and any("Italian/French" in w for w in why)
+    assert len(why) == 2          # the language-of-the-document wording is clean
+
+
+def test_service_pass_skips_files_without_a_model_call_and_allow_marker(tmp_path):
+    ui = "MSG = 'Il server non ha risposto in tempo. Riprova tra poco e controlla il nome.'\n"
+    assert _scan(tmp_path, ui) == []
+    marked = ("import httpx\nhttpx.post('x/chat/completions')\n"
+              "S = 'il lo la i gli le un uno una di da del della dei delle dello al alla'  # prompt-lang:allow (data)\n")
+    assert _scan(tmp_path, marked) == []
+
+
+def test_french_prompts_are_flagged(tmp_path):
+    body = "import httpx\nhttpx.post('x/chat/completions')\nP = 'Vous êtes un assistant qui résume les documents pour les utilisateurs de la maison.'\n"
+    assert [w for _, _, w in _scan(tmp_path, body)]
+
+
+def test_the_brain_assist_pass_only_flags_italian_instruction_openings(tmp_path):
+    assert _scan(tmp_path, "X = 'Elenca in una sola riga i nomi propri nella foto.'\n", strict=False)
+    assert not _scan(tmp_path, "X = 'Il server non ha risposto in tempo, riprova tra poco per favore.'\n", strict=False)
+
+
 def test_repo_is_clean():
     assert plc.main() == 0

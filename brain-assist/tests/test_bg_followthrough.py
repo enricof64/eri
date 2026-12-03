@@ -33,7 +33,7 @@ def _env(tmp_path, monkeypatch):
     monkeypatch.setenv("BG_STORE", str(tmp_path / "bg.sqlite"))
     monkeypatch.setenv("AUTORESUME_DEBOUNCE_S", "0.01")
     monkeypatch.setenv("BG_WAIT_POLL_S", "0.01")
-    monkeypatch.setenv("NOTIFY_GRACE_S", "0")
+    monkeypatch.setenv("TURN_NOTIFY_GRACE_S", "0")
     autoresume.reset()
     turns.reset()
     extract.reset()

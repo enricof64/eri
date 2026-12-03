@@ -33,6 +33,7 @@ TREE = [{"path": "SKILL.md", "type": "blob", "size": 100}, {"path": "refs", "typ
 def repo(fake, monkeypatch, tmp_path):
     from assist.mcp_client import netguard
     monkeypatch.setenv("SKILLS_STORE", str(tmp_path / "skills.sqlite"))
+    skills.set_default("adhd-focus", "test", default_on=True)   # an install that made the style its default (SPEC §831)
     monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["93.184.216.34"])
     fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
     fake.add_token("sbmcp_bob", "bob", ["bob"], name="app-bob")

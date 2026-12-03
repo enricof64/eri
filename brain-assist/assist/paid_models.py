@@ -177,6 +177,9 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             # SPEC §286: the model can think (reasoning levels in the chat selector). NULL = not decided: the
             # name/catalogue guess; 0/1 = the owner's (or the catalogue's definite) answer
             ("paid_models", "reasoning", "INTEGER"),
+            # SPEC §828: the owner's default reasoning for the model (`off` or a level; NULL = the class default,
+            # `medium`) and whether it can run WITHOUT reasoning (NULL = what the provider's name tells, `always_reasons`)
+            ("paid_models", "default_reasoning", "TEXT"), ("paid_models", "can_disable", "INTEGER"),
             # SPEC §373: where the price comes from. `price_source` = the source of the stored price (NULL =
             # typed/prefilled at creation), `price_updated` = when a source last confirmed it, `price_manual` =
             # the owner set it by hand (the worker never overwrites it), `price_pending` = a change the sanity
@@ -323,15 +326,18 @@ def always_reasons(upstream: str) -> bool:
     return bool(_ALWAYS.search(upstream or ""))
 
 
-def thinking_config(model_id: str, upstream: str = "") -> Dict[str, Any]:
+def thinking_config(model_id: str, upstream: str = "", can_disable: Optional[bool] = None) -> Dict[str, Any]:
     """The `thinking` params form of a reasoning model (SPEC §37.3.2): a level sends `reasoning_effort`.
-    A model that always thinks has levels only (no «off»: it would still think and bill the thought)."""
+    A model that always thinks has levels only (no «off»: it would still think and bill the thought).
+    The class default level is `medium`; the owner's own default is applied on top (`model_registry.apply_default`).
+    `can_disable` (SPEC §828): the owner's / the catalogue's answer, None = `always_reasons(upstream)` (the name table)."""
     cfg: Dict[str, Any] = {"model": model_id, "levels": {n: {"reasoning_effort": n} for n in REASONING_LEVELS},
                            "default_level": "medium"}
+    always = always_reasons(upstream or model_id) if can_disable is None else not can_disable
     if "deepseek" in (upstream or model_id).lower() and not always_reasons(upstream or model_id):
         # DeepSeek has no budget: any effort but «none» turns thinking on, so the selector is on/off, not levels
         cfg = {"model": model_id, "on": {"reasoning_effort": "medium"}}
-    if always_reasons(upstream or model_id):
+    if always:
         cfg["always_on"] = True
     else:
         cfg["off"] = {}
@@ -1244,7 +1250,25 @@ def public_model(m: Dict[str, Any]) -> Dict[str, Any]:
                reasoning_decided=m.get("reasoning") is not None, price=paid_prices.public(m))
     if m.get("id") and zdr_blocked(m["id"]):             # SPEC §374
         out["zdr_blocked"] = True
+    out.update(reasoning_settings(m))
     return out
+
+
+def reasoning_settings(m: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §828: what the model's page shows and sets: the levels it offers (`reasoning_options`), its default
+    (`default_reasoning_level`: what the owner saved, '' = the class default; `effective_reasoning_level`: what applies) and whether it can run without
+    reasoning (`can_disable_thinking`: the owner's answer, else the name table `always_reasons`)."""
+    from . import model_registry as mr
+    if not reasoning_of(m):
+        return {"reasoning_options": [], "default_reasoning_level": "", "effective_reasoning_level": None,
+                "can_disable_thinking": False, "can_disable_decided": False}
+    can = None if m.get("can_disable") is None else bool(m["can_disable"])
+    th = mr.apply_default(mr.parse_thinking(thinking_config(m.get("id") or "", m.get("upstream") or "", can),
+                                            "reasoning_settings", m.get("id") or ""), m.get("default_reasoning"))
+    c = mr.caps(th)
+    return {"reasoning_options": c["reasoning_options"], "default_reasoning_level": m.get("default_reasoning") or "",
+            "effective_reasoning_level": c["default_reasoning_option"],
+            "can_disable_thinking": c["can_disable_thinking"], "can_disable_decided": can is not None}
 
 
 def cost_note(m: Dict[str, Any], currency: str) -> str:
@@ -1560,6 +1584,8 @@ class ModelIn(BaseModel):
     max_tokens: int = Field(16384, ge=256, le=200_000)
     note: str = Field("", max_length=300)
     reasoning: Optional[bool] = None            # SPEC §286: None = the catalogue / name guess
+    default_reasoning_level: Optional[str] = Field(None, max_length=8, pattern=r"^(|off|minimal|low|medium|high|xhigh|max)$")
+    can_disable_thinking: Optional[bool] = None
 
 
 @router.post("/models")
@@ -1582,9 +1608,14 @@ async def add_model(req: ModelIn, p: Principal = Depends(require_principal)):
         raise ApiError(409, "models.exists", "this model is already configured")
     if len(_q("SELECT id FROM paid_models WHERE provider_id=?", (prov["id"],))) >= MAX_MODELS_PER_PROVIDER:
         raise ApiError(409, "models.too_many", f"at most {MAX_MODELS_PER_PROVIDER} models per key")
-    return public_model(await _register_model(
+    created = await _register_model(
         prov, p.user_id, mid, req.upstream, req.label.strip() or req.upstream, req.uses, req.code_roles,
-        req.cost.model_dump(exclude_none=True), req.context_window, req.max_tokens, req.note.strip(), req.reasoning))
+        req.cost.model_dump(exclude_none=True), req.context_window, req.max_tokens, req.note.strip(), req.reasoning)
+    if req.default_reasoning_level or req.can_disable_thinking is not None:      # SPEC §828: chosen where it is added
+        _q("UPDATE paid_models SET default_reasoning=?, can_disable=? WHERE id=?",
+           (req.default_reasoning_level or None, None if req.can_disable_thinking is None else int(req.can_disable_thinking), mid))
+        created = model(mid) or created
+    return public_model(created)
 
 
 async def _register_model(prov: Dict[str, Any], owner: str, mid: str, upstream: str, label: str,
@@ -1639,6 +1670,10 @@ async def seed_models(prov: Dict[str, Any]) -> List[Dict[str, Any]]:
 class ModelPatch(BaseModel):
     enabled: Optional[bool] = None
     reasoning: Optional[bool] = None            # SPEC §286: the owner says the model can (not) think
+    # SPEC §828: the model's default reasoning (`off` or a level; "" = back to the class default) and whether it can
+    # run without reasoning (false hides «off»)
+    default_reasoning_level: Optional[str] = Field(None, max_length=8, pattern=r"^(|off|minimal|low|medium|high|xhigh|max)$")
+    can_disable_thinking: Optional[bool] = None
     label: Optional[str] = Field(None, max_length=60)
     cost: Optional[CostIn] = None
     # SPEC §373: `auto` = back to the live price (drops the manual one); `confirm` / `reject` = the answer to a
@@ -1648,7 +1683,8 @@ class ModelPatch(BaseModel):
 
 @router.patch("/models/{mid:path}")
 async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_principal)):
-    if req.label is None and req.cost is None and req.reasoning is None and req.enabled is not None and not _is_web(p):
+    if (req.label is None and req.cost is None and req.reasoning is None and req.default_reasoning_level is None
+            and req.can_disable_thinking is None and req.enabled is not None and not _is_web(p)):
         # SPEC §188.3: the apps may switch a model on/off (no key, no price, no label)
         _require_paid(p)
         from . import spaces
@@ -1664,6 +1700,10 @@ async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_
         _q("UPDATE paid_models SET enabled=? WHERE id=?", (1 if req.enabled else 0, mid))
     if req.reasoning is not None:
         _q("UPDATE paid_models SET reasoning=? WHERE id=?", (1 if req.reasoning else 0, mid))
+    if req.can_disable_thinking is not None:
+        _q("UPDATE paid_models SET can_disable=? WHERE id=?", (1 if req.can_disable_thinking else 0, mid))
+    if req.default_reasoning_level is not None:
+        _q("UPDATE paid_models SET default_reasoning=? WHERE id=?", (req.default_reasoning_level or None, mid))
     if req.cost is not None:
         cost = {**req.cost.model_dump(exclude_none=True), "currency": prov["currency"]}
         # SPEC §373: the owner's price wins over the live one until `price_action: auto`

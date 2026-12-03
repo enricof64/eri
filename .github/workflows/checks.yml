@@ -328,6 +328,13 @@ jobs:
       - name: docs-link-check
         run: python3 scripts/docs-link-check.py
 
+      # Generated pages: the environment reference (from the code, compose and .env.example)
+      # and the connector catalog (from packages/brain_core/connectors/*.py).
+      - name: env-reference and .env.full up to date
+        run: python3 scripts/env-audit.py --check
+      - name: connector catalog up to date
+        run: python3 scripts/connectors-catalog.py --check
+
       # The project's former name must not come back: counted per file against a baseline
       # that only shrinks (scripts/word-guard.py, docs/history/rename.md).
       - name: word-guard

@@ -187,7 +187,7 @@ def cfg() -> Dict[str, Any]:
         "windows": _windows(e.get("CONTEXT_WINDOWS", "")),
         "lookup": _flag("CONTEXT_WINDOW_LOOKUP"),
         "model": (e.get("CONDENSE_MODEL", "") or e.get("CHAT_HISTORY_TITLE_MODEL", "")
-                  or settings().model_default).strip(),
+                  or settings().batch_model).strip(),
         "timeout_s": max(10.0, _num("CONDENSE_TIMEOUT_S", 120)),
         "summary_tokens": summary_tokens,
         "summary_chars": summary_tokens * 4,

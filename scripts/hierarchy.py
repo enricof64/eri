@@ -203,17 +203,17 @@ def one_user(u, today):
                 f"no evaluative sentences, no restating the question. Keep names, versions, "
                 f"ports, dates and numbers; drop adjectives.\n"
                 f"COVER: hardware, running services and stack, recent changes, known issues, "
-                f"open threads. No invented details.\n\n{joined}\n\nProfile:")
+                f"open threads. No invented details. Write in the language of the summaries; do not translate.\n\n{joined}\n\nProfile:")
         else:
             persona_prompt = (
                 f"From the scenario summaries below, write the profile of {who}.\n"
                 f"FORMAT: one fact per line, max 14 lines, telegraphic. No connective prose "
-                f"and no evaluative sentences — write 'Mutuo con la banca X, cointestato con "
+                f"and no evaluative sentences — write 'Mortgage with bank X, co-signed with "
                 f"Anna', NOT 'their financial profile is anchored by a joint mortgage which "
                 f"represents a significant commitment'. Keep names, dates, amounts and places; "
                 f"drop adjectives.\n"
                 f"COVER: identity, household, health, finances, work, interests, current "
-                f"projects and open threads. No invented details.\n\n{joined}\n\nProfile:")
+                f"projects and open threads. No invented details. Write in the language of the summaries; do not translate.\n\n{joined}\n\nProfile:")
         persona = llm(persona_prompt)
         if persona:
             upsert(user, "l3", f"[Persona — updated {today}] {persona}", None, {**provenance_of(l2_items), "left_out": left_out})

@@ -11,10 +11,11 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import authz, local_models, model_registry
 from .auth import Principal, require_principal
+from .config import settings
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1/models/local")
@@ -29,6 +30,17 @@ def _owner(p: Principal) -> str:
 
 def _fail(e: Exception) -> ApiError:
     return ApiError(422, "models.invalid", str(e))
+
+
+def _reasoning_view(mid: str, m: Any, st: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §828: the levels the model offers, the default the owner saved (`default_reasoning_level`, '' = the class
+    default) and the one in force, so the page offers only what the model supports."""
+    from . import model_registry as mr
+    th = mr.auto_thinking() if mid == settings().model_default else (dict(m.thinking) if m else {})
+    c = mr.caps(th)
+    return {"reasoning_options": c["reasoning_options"], "can_disable_thinking": c["can_disable_thinking"],
+            "default_reasoning_level": (st["models"].get(mid) or {}).get("default_reasoning") or "",
+            "effective_reasoning_level": c["default_reasoning_option"]}
 
 
 async def _document() -> Dict[str, Any]:
@@ -56,6 +68,7 @@ async def _document() -> Dict[str, Any]:
                    (s == "chat" and "chat" in m.uses) or (s != "chat" and "code" in m.uses))) for s in
                    local_models.SURFACES},
                "users": (st["models"].get(mid) or {}).get("users") or [],
+               **_reasoning_view(mid, m, st),
                "sampling": (st["models"].get(mid) or {}).get("sampling") or {}}
         rows.append(row)
     return {"models": rows, "defaults": st["defaults"], "sampling": local_models.sampling_view(),
@@ -77,6 +90,7 @@ class ModelPatch(BaseModel):
     code: Optional[bool] = None
     queri: Optional[bool] = None
     users: Optional[list] = None
+    default_reasoning_level: Optional[str] = Field(None, max_length=8)     # SPEC §828: off | a level | "" = class default
     sampling: Optional[Dict[str, Dict[str, Any]]] = None
 
 

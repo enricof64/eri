@@ -112,13 +112,13 @@ async def describe_images(images: List[Any]) -> str:
     try:
         # Build image content parts in the same format as the orchestrator
         content: List[dict] = [
-            {"type": "text", "text": "Elenca in una sola riga i nomi propri, marchi, prodotti e testi leggibili nella foto, separati da virgole. Solo la riga, niente altro."}
+            {"type": "text", "text": "List on a single line the proper names, brands, products and readable texts in the photo, separated by commas, exactly as written (do not translate). Only the line, nothing else."}
         ]
         for _, img in images[:2]:  # max 2 images
             content.append({"type": "image_url", "image_url": {"url": img.data_url()}})
         r = await llm.chat(
             [{"role": "user", "content": content}],
-            None, settings().model_default, 200, timeout=25)
+            None, settings().batch_model, 200, timeout=25)
         msg = (r.get("message") or {}).get("content") or ""
         if isinstance(msg, str):
             lines = msg.strip().split("\n")
@@ -142,7 +142,7 @@ async def _ask_model(request: str, hist: str, memory: List[str], pending: bool) 
     try:
         r = await llm.chat([{"role": "system", "content": PROMPT},
                             {"role": "user", "content": "\n\n".join(parts)}],
-                           None, settings().model_default, RESOLVE_TOKENS, timeout=RESOLVE_TIMEOUT_S)
+                           None, settings().batch_model, RESOLVE_TOKENS, timeout=RESOLVE_TIMEOUT_S)
     except ApiError as e:
         log.warning("research brief llm_error=%s", e.code)
         return None

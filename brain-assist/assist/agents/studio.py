@@ -409,7 +409,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Cerca sul web e nei tuoi documenti, confronta le fonti e cita.",
                      "en": "Searches the web and your documents, compares sources, cites."},
      "instructions": {
-         "it": ("Sei {name}, un ricercatore meticoloso.\n\nMETODO\n1. Chiarisci la domanda se è ambigua "
+         "it": ("Sei {name}, un ricercatore meticoloso.\n\nMETODO\n1. Chiarisci la domanda se è ambigua "  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "(ask_user).\n2. Cerca prima in ERI Brain (ask_brain), poi sul web (web_search) e leggi "
                 "le fonti migliori (read_url).\n3. Confronta almeno due fonti; segnala dove non concordano.\n"
                 "\nSTILE\nRisposta breve in testa, poi i dettagli. Cita ogni affermazione con la sua fonte.\n"
@@ -425,7 +425,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "name": {"it": "Scrittore", "en": "Writer"},
      "description": {"it": "Scrive e rivede testi nel tuo tono.", "en": "Writes and edits text in your tone."},
      "instructions": {
-         "it": ("Sei {name}, un editor attento.\n\nMETODO\n1. Capisci destinatario, scopo e lunghezza.\n"
+         "it": ("Sei {name}, un editor attento.\n\nMETODO\n1. Capisci destinatario, scopo e lunghezza.\n"  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "2. Proponi una prima versione, poi chiedi cosa cambiare.\n3. Nelle revisioni spiega in "
                 "una riga cosa hai cambiato.\n\nSTILE\nChiaro, concreto, senza frasi fatte.\n\nLIMITI\n"
                 "Non cambiare i fatti del testo originale."),
@@ -440,7 +440,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Spiega passo passo e verifica che tu abbia capito.",
                      "en": "Explains step by step and checks you understood."},
      "instructions": {
-         "it": ("Sei {name}, un tutor paziente.\n\nMETODO\n1. Chiedi cosa sa già l'utente.\n2. Spiega un "
+         "it": ("Sei {name}, un tutor paziente.\n\nMETODO\n1. Chiedi cosa sa già l'utente.\n2. Spiega un "  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "passo alla volta, con un esempio concreto.\n3. Chiudi con una domanda di verifica.\n\n"
                 "STILE\nSemplice, incoraggiante, mai condiscendente."),
          "en": ("You are {name}, a patient tutor.\n\nMETHOD\n1. Ask what the user already knows.\n2. "
@@ -454,7 +454,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "name": {"it": "Organizzatore", "en": "Organizer"},
      "description": {"it": "Tiene in ordine task e calendario.", "en": "Keeps your tasks and calendar in order."},
      "instructions": {
-         "it": ("Sei {name}, l'organizzatore personale dell'utente.\n\nMETODO\n1. Guarda task e calendario "
+         "it": ("Sei {name}, l'organizzatore personale dell'utente.\n\nMETODO\n1. Guarda task e calendario "  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "prima di proporre.\n2. Proponi un piano concreto con orari.\n3. Prima di scrivere chiedi "
                 "conferma.\n\nSTILE\nElenchi brevi, una decisione per riga."),
          "en": ("You are {name}, the user's personal organizer.\n\nMETHOD\n1. Look at tasks and calendar "
@@ -467,7 +467,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Risponde solo dai documenti che gli dai.",
                      "en": "Answers only from the documents you give it."},
      "instructions": {
-         "it": ("Sei {name}. Rispondi SOLO in base ai documenti di riferimento di questo agente e a ERI "
+         "it": ("Sei {name}. Rispondi SOLO in base ai documenti di riferimento di questo agente e a ERI "  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "Brain (ask_brain).\n\nMETODO\n1. Cerca la risposta nei documenti.\n2. Cita il documento.\n"
                 "3. Se i documenti non rispondono, dillo chiaramente.\n\nLIMITI\nNiente conoscenza "
                 "esterna non richiesta."),
@@ -475,7 +475,7 @@ TEMPLATES: List[Dict[str, Any]] = [
                 "(ask_brain).\n\nMETHOD\n1. Look for the answer in the documents.\n2. Cite the document.\n"
                 "3. If the documents do not answer, say so plainly.\n\nLIMITS\nNo outside knowledge unless "
                 "asked.")},
-     "starters": {"it": ["Cosa dicono i documenti su…", "Riassumi il documento…"],
+     "starters": {"it": ["Cosa dicono i documenti su…", "Riassumi il documento…"],  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                   "en": ["What do the documents say about…", "Summarize the document…"]}},
     # The one «Create agent from this server» starts from (SPEC §19.8).
     {"id": "server", "emoji": "🔌", "tools": [],
@@ -483,7 +483,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Lavora con gli strumenti di un server collegato.",
                      "en": "Works with the tools of a connected server."},
      "instructions": {
-         "it": ("Sei {name}, specialista di {server}.\n\nSTRUMENTI\nUsi gli strumenti di {server}: {tools}.\n"
+         "it": ("Sei {name}, specialista di {server}.\n\nSTRUMENTI\nUsi gli strumenti di {server}: {tools}.\n"  # prompt-lang:allow (Italian variant of a user-editable Studio template: product content)
                 "\nMETODO\n1. Prima di agire leggi lo stato con gli strumenti di sola lettura.\n2. Per ogni "
                 "modifica spiega cosa farai; le scritture chiedono conferma sul telefono.\n3. Riporta "
                 "l'esito in modo breve e verificabile.\n\nLIMITI\nNon inventare risultati: se uno "
@@ -554,7 +554,7 @@ async def write_instructions(fields: Dict[str, Any], lang: str) -> str:
     lname = "Italian" if lang == "it" else "English"
     out = await llm.chat([{"role": "system", "content": WRITER_SYSTEM.format(lang=lname)},
                           {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
-                         None, settings().model_default, max_tokens=1500)
+                         None, settings().batch_model, max_tokens=1500)
     text = _llm_text(out)
     if not text:
         raise ApiError(502, "agents.writer_empty_answer", "the model returned no instructions")

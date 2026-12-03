@@ -32,10 +32,10 @@ documents, agenda and the web, and it uses the tools you connect.
   documents. *Who can use it* is *Only me* or *Everyone on this server*.
   Packaged agents (Chef, Finance, Health) are experimental and need their
   profile and service, see [modules](modules/README.md) and
-  [stable and experimental](../../README.md#stable-and-experimental).
+  [stable and experimental](features.md#stable-and-experimental).
 - **Skills** (*Studio → Skills*): short text guidance that shapes how ERI
-  works for you. The built-in *ADHD / focus* skill is on by default and can be
-  turned off. You can import a skill from a GitHub URL after reading it.
+  works for you. The built-in *ADHD / focus* skill (*Settings → Chat → Response style:
+  Focus*) is off until you choose it, in the first-run flow or in Settings. You can import a skill from a GitHub URL after reading it.
 - **Scheduled tasks** (sidebar: *Scheduled*, button *New task*): a prompt that
   runs on a set time (every day, some days of the week, every N hours, or a
   cron expression). *Run now* starts it and *History* lists its runs. Tools
@@ -126,4 +126,4 @@ token that you create in the dashboard:
 
 A good client calls `how_this_brain_works` once, `search_memories` at the start
 of a conversation, and `log_coding_session` at the end of a development
-session. See [the README](../../README.md#connecting-an-ai-client).
+session. See [Connecting an AI client](authentication.md#connecting-an-ai-client).

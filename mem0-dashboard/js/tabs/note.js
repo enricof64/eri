@@ -2,7 +2,7 @@
 /**
  * Tab Note — ERI's own notes (SPEC §214): the same notes ERI Note syncs, which
  * live in the person's Nextcloud Notes and reach the web through brain-assist
- * (`/assist/v1/notes`, SPEC §24.2). NOT the wiki (that is SiYuan, tab Wiki).
+ * (`/assist/v1/notes`, SPEC §24.2). NOT the wiki (tab Wiki, Knowledge).
  *
  * Write rules are the app's (SPEC §24.3), so a note edited on the phone is never
  * clobbered: every save is `PUT` with the etag the edit started from; a 412
@@ -129,37 +129,12 @@ const byId = id => notes.find(n => String(n.id) === String(id));
 const sel = () => byId(selId);
 
 /**
- * The tab: ERI's notes, and (SPEC §806.7) beside them the Wiki section when `WIKI_ENABLED` is on.
- * The switch is a two-button strip above the same two panes; nothing of the notes changed, they are
- * mounted in their own box exactly as before. The Wiki is the shared module js/wiki/view.js.
+ * The tab: ERI's own notes, nothing else. The native wiki lives in Knowledge → Wiki on the web
+ * (`tabs/wiki.js`; it was briefly mounted here and the owner moved it back). Its old address `#wp/…`
+ * is routed to that section by app.js.
  */
-let wikiView = null;
 export async function init(el) {
-  el.innerHTML = `<div class="nw-switch" id="nt-switch" role="group" aria-label="${escHtml(t('nwiki.section'))}" hidden>
-      <button type="button" class="btn" data-mode="notes" aria-pressed="true">${escHtml(t('nwiki.switch_notes'))}</button>
-      <button type="button" class="btn" data-mode="wiki" aria-pressed="false">${escHtml(t('nwiki.switch_wiki'))}</button></div>
-    <div id="nt-box"></div><div id="nt-wiki" hidden></div>`;
-  const box = el.querySelector('#nt-box');
-  const wbox = el.querySelector('#nt-wiki');
-  const bar = el.querySelector('#nt-switch');
-  const show = async (which) => {
-    box.hidden = which !== 'notes'; wbox.hidden = which !== 'wiki';
-    bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === which)));
-    if (which === 'wiki' && !wikiView) {
-      const m = await import('../wiki/view.js');
-      wikiView = m.mountWiki(wbox, {});
-    }
-  };
-  bar.onclick = (e) => { const b = e.target.closest('button[data-mode]'); if (b) show(b.dataset.mode); };
-  const notesReady = initNotes(box);
-  try {
-    const { api } = await import('../wiki/host.js');
-    await api.status();                       // 404 `wiki.disabled` = the section stays hidden
-    bar.hidden = false;
-    const { isWikiPageHash } = await import('../wiki/model.js');
-    if (isWikiPageHash(location.hash)) await show('wiki');
-  } catch { /* wiki off or unreachable: only the notes, as before */ }
-  return notesReady;
+  return initNotes(el);
 }
 
 async function initNotes(el) {

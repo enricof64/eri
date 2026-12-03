@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
     private val openRequests = MutableStateFlow<String?>(null)
     /** A new chat with this text in the composer (`brain://chat` + EXTRA_TEXT, from ERI Note). */
     private val draftRequests = MutableStateFlow<String?>(null)
+    /** SPEC §832: the Projects area, from `brain://projects/invites` (an invitation notification) or an older shared-folder link. */
+    private val projectsRequests = MutableStateFlow<BrainRoute.Projects?>(null)
     /** Code session to open (`brain://code/<id>`, the end-of-run notification). */
     private val codeRequests = MutableStateFlow<String?>(null)
     /** A new chat from the share sheet, a widget or a shortcut. */
@@ -100,7 +102,7 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.runtime.CompositionLocalProvider(
                             io.github.enricof64.eri.chat.ui.LocalComposerPlatform provides io.github.enricof64.eri.chat.ui.AndroidComposerPlatformProvider,
                         ) {
-                            ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                            ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests, projectsRequests) { openRequests.value = null }
                         }
                     }
                 }
@@ -157,6 +159,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (parsed is BrainRoute.Projects) { projectsRequests.value = parsed; return }
         val route = parsed as? BrainRoute.Chat ?: return
         val id = route.conversationId
         if (id != null) {
@@ -311,6 +314,7 @@ private fun ChatApp(
     codeRequests: MutableStateFlow<String?>,
     chatRequests: MutableStateFlow<ChatRequest?>,
     spaceRequests: MutableStateFlow<SpaceJump?>,
+    projectsRequests: MutableStateFlow<BrainRoute.Projects?>,
     onOpenHandled: () -> Unit,
 ) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
@@ -608,6 +612,8 @@ private fun ChatApp(
         code = code,
         codeRequests = codeRequests,
         onCodeRequestHandled = { codeRequests.value = null },
+        projectsRequests = projectsRequests,
+        onProjectsRequestHandled = { projectsRequests.value = null },
         chatRequests = chatRequests,
         onChatRequestHandled = { chatRequests.value = null },
         spaces = io.github.enricof64.eri.chat.ui.ChatSpaces(

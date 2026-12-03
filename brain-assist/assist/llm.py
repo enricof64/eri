@@ -132,6 +132,13 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
              response_format=None, temperature=None, think_budget=0) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
+    if template_kwargs is None and not tools:
+        # the BATCH role's thinking level is a parameter of the role (BATCH_THINKING), not of its alias; only when the
+        # batch model is its own model (when it falls back to the chat model, a chat turn must not be forced off)
+        s = settings()
+        if model == s.batch_model and model not in (s.model_default, s.model_deep) and not _is_cloud(model):
+            from brain_core import model_roles
+            template_kwargs = model_roles.thinking_kwargs(s.batch_thinking)
     if _local_thinking(model, template_kwargs):
         # Qwen in thinking mode loops inside <think> at low temperature (vendor
         # guidance: 0.6 / top_p 0.95). Local only: Anthropic wants temperature 1
@@ -264,7 +271,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                              template_kwargs=template_kwargs, response_format=response_format,
                              temperature=temperature),
                 timeout=timeout or (s.llm_timeout_s if model == s.model_default
-                                    else max(s.llm_timeout_s, 120)))
+                                    else max(s.llm_timeout_s, s.batch_timeout_s if model == s.batch_model else 120)))
         except httpx.TimeoutException:
             raise ApiError(504, "llm.timeout", "the model did not answer in time")
         except httpx.HTTPError as e:

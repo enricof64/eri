@@ -92,7 +92,7 @@ def cfg() -> Dict[str, Any]:
         "store": e.get("CHAT_HISTORY_STORE", "/data/history.sqlite"),
         "retention_days": max(0.0, _num("CHAT_HISTORY_RETENTION_DAYS", 0)),
         "auto_title": _flag("CHAT_HISTORY_AUTO_TITLE"),
-        "title_model": e.get("CHAT_HISTORY_TITLE_MODEL", "") or settings().model_default,
+        "title_model": e.get("CHAT_HISTORY_TITLE_MODEL", "") or settings().batch_model,
         "wa_split": split if split in ("daily", "idle", "none") else "daily",
         "wa_idle_s": _num("CHAT_HISTORY_WA_IDLE_S", 6 * 3600),
         "api_mode": api_mode if api_mode in ("always", "header") else "always",

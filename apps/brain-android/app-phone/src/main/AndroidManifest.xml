@@ -29,6 +29,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- SDK 37: TelecomManager.getPhoneAccount (SIM labels) needs READ_PHONE_NUMBERS; same «Telefono» group -->
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+    <!-- the after-call note: dictate it, or record it for the server to transcribe (asked the first time, at the button) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- the Brain's caller card, «Chiama con» sync, after-call actions, recordings upload -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

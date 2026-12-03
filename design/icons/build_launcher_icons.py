@@ -541,14 +541,19 @@ def previews(icons, out, label):
 
 def contact_sheet(repo, out):
     """Every option x variant from the owner's PNGs, to compare at a glance."""
-    opts = sorted({os.path.basename(f).rsplit("-", 2)[0] for f in glob.glob(f"{repo}/design/icons/options/png/*.png")})
+    # The SVGs are the source; only the active option keeps PNGs in the repo, the others are rendered here.
+    opts = sorted({os.path.basename(f).rsplit("-", 2)[0] for f in glob.glob(f"{repo}/design/icons/options/svg/*.svg")})
     S, G = 160, 20
     sheet = Image.new("RGB", (G + 8 * (S + G), G + len(opts) * (S + G)), (0x80, 0x80, 0x80))
     for r, opt in enumerate(opts):
         c = 0
         for variant in ("dark", "light"):
             for glyph in APPS:
-                im = Image.open(f"{repo}/design/icons/options/png/{opt}-{glyph}-{variant}.png").convert("RGBA")
+                png = f"{repo}/design/icons/options/png/{opt}-{glyph}-{variant}.png"
+                if os.path.exists(png):
+                    im = Image.open(png).convert("RGBA")
+                else:
+                    im = render(open(f"{repo}/design/icons/options/svg/{opt}-{glyph}-{variant}.svg", encoding="utf-8").read(), 1024)
                 t = rounded(im, S)
                 sheet.paste(t, (G + c * (S + G), G + r * (S + G)), t)
                 c += 1
@@ -569,7 +574,8 @@ def main():
         ic = build_app(args.repo, args.option, args.variant, glyph, args.format)
         print(f"{ic['name']}: foreground {'vector' if ic['vector'] else 'png'}")
         icons.append(ic)
-    contact_sheet(args.repo, f"{args.repo}/design/icons/options/contact-sheet.png")
+    if args.previews:  # the contact sheet and the previews are generated outputs, not kept in the repo
+        contact_sheet(args.repo, f"{args.previews}/contact-sheet.png")
     if args.previews:
         previews(icons, args.previews, f"{args.option}-{args.variant}")
 

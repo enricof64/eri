@@ -44,14 +44,16 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 
-from . import brain, brain_app, llm, notify, workers
-from .lang import localize
+from . import brain, brain_app, call_notes, llm, notify, workers
+from .lang import localize, person_language
 from .server_texts import t
 from .auth import Principal, require_principal
 from .brain import _m, _req
 from .untrusted import wrap_untrusted
 from .config import agent_user_ids, settings
 from .errors import ApiError
+from brain_core import rawpaths
+from brain_core import retention as tiered
 
 log = logging.getLogger("brain-assist.calls")
 
@@ -66,9 +68,11 @@ def _cfg() -> Dict[str, Any]:
             return default
     return {
         "store": e.get("CALLS_STORE", "/data/calls.sqlite"),
-        "audio_dir": e.get("CALLS_AUDIO_DIR", "/data/calls-audio"),
+        # SPEC §822.3: everything raw lives under /data/raw (excluded from the file backups); the summaries stay in `store`
+        "raw_store": e.get("CALLS_RAW_STORE") or rawpaths.raw_path("calls-raw.sqlite"),
+        "audio_dir": e.get("CALLS_AUDIO_DIR") or rawpaths.raw_path("calls-audio"),
         "keep_audio": e.get("CALLS_KEEP_AUDIO", "0") in ("1", "true", "yes"),
-        "model": e.get("CALLS_MODEL", "eri-nothink"),
+        "model": e.get("CALLS_MODEL", settings().batch_model),
         "default_cc": re.sub(r"\D", "", e.get("CALLS_DEFAULT_CC", "33")) or "33",
         "max_bytes": int(num("CALLS_MAX_BYTES", 150 * 1024 * 1024)),
         "chunk_s": num("CALLS_CHUNK_S", 300),
@@ -204,6 +208,9 @@ def validate_summary(obj: Any) -> Dict[str, Any]:
             out["tasks"].append({"title": _s(c.get("title"), 200), "due": _due(c.get("due"))})
         elif isinstance(c, str) and _s(c, 200):
             out["tasks"].append({"title": _s(c, 200), "due": None})
+    fact = _s(obj.get("fact"), 400)
+    if fact:
+        out["fact"] = fact
     return out
 
 
@@ -222,10 +229,22 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS calls (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, principal TEXT NOT NULL, filename TEXT NOT NULL,
   direction TEXT, number TEXT, e164 TEXT, mkey TEXT, started_at TEXT, duration_s REAL,
   status TEXT NOT NULL, error TEXT, audio_path TEXT, audio_deleted INTEGER DEFAULT 0,
-  transcript TEXT, summary TEXT, contact_id TEXT, contact_name TEXT,
+  summary TEXT, contact_id TEXT, contact_name TEXT,
   monica_activity_id TEXT, journal_id TEXT, created REAL NOT NULL, finished REAL,
   attempts INTEGER DEFAULT 0, not_before REAL DEFAULT 0, undone_at REAL, undo TEXT, delivery TEXT,
   UNIQUE(user_id, filename))"""
+
+
+# columns added after the first release: (name, DDL). A new database gets them through the same migration.
+_NOTE_COLUMNS = (
+    ("kind", "TEXT DEFAULT 'recording'"),      # recording | note (the owner's own note after a call)
+    ("note_text", "TEXT"),                     # a typed/dictated note (verbatim; retention class call_note)
+    ("note_mode", "TEXT"),                     # typed | dictated | audio
+    ("outcome", "TEXT"),                       # callback | send_document | set_appointment | none
+    ("fact", "TEXT"),                          # the distilled fact (JSON), kept when the raw material expires
+    ("facts_status", "TEXT"),                  # none | held | published | skipped
+)
+_MIGRATED: set = set()
 
 
 def _db() -> sqlite3.Connection:
@@ -234,7 +253,75 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
     c.execute(_SCHEMA)
+    if (path, _cfg()["raw_store"]) not in _MIGRATED:
+        _migrate(c)
+        _MIGRATED.add((path, _cfg()["raw_store"]))
     return c
+
+
+# ── raw transcripts: a SEPARATE sqlite file under /data/raw (SPEC §822.3) ───────
+
+_RAW_SCHEMA = "CREATE TABLE IF NOT EXISTS call_transcripts (call_id TEXT PRIMARY KEY, transcript TEXT NOT NULL, stored REAL NOT NULL)"
+
+
+def _raw() -> sqlite3.Connection:
+    path = _cfg()["raw_store"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    c = sqlite3.connect(path, timeout=5)
+    c.execute(_RAW_SCHEMA)
+    return c
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    """New columns, and the one-time move of transcripts that were stored inside `calls` (so the file that is
+    backed up holds summaries only). The freed pages are VACUUMed away: a deleted row's text would otherwise
+    stay readable in the old file."""
+    cols = {r[1] for r in c.execute("PRAGMA table_info(calls)").fetchall()}
+    with c:
+        for name, ddl in (("transcript_chars", "INTEGER DEFAULT 0"), ("transcript_purged_at", "REAL"),
+                          ("keep", "INTEGER DEFAULT 0")) + _NOTE_COLUMNS:
+            if name not in cols:
+                c.execute(f"ALTER TABLE calls ADD COLUMN {name} {ddl}")
+    if "transcript" in cols:
+        rows = c.execute("SELECT id, transcript FROM calls WHERE transcript IS NOT NULL AND transcript <> ''").fetchall()
+        with _raw() as rc:
+            rc.executemany("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored) VALUES (?,?,?)",
+                           [(r[0], r[1], time.time()) for r in rows])
+        with c:
+            for r in rows:
+                c.execute("UPDATE calls SET transcript_chars=?, transcript=NULL WHERE id=?", (len(r[1]), r[0]))
+        if rows:
+            c.execute("VACUUM")
+
+
+def get_transcript(cid: str) -> str:
+    rc = _raw()
+    try:
+        row = rc.execute("SELECT transcript FROM call_transcripts WHERE call_id=?", (cid,)).fetchone()
+    finally:
+        rc.close()
+    return row[0] if row else ""
+
+
+def set_transcript(cid: str, text: str) -> None:
+    rc = _raw()
+    try:
+        with rc:
+            rc.execute("INSERT OR REPLACE INTO call_transcripts(call_id, transcript, stored) VALUES (?,?,?)",
+                       (cid, text, time.time()))
+    finally:
+        rc.close()
+    _exec("UPDATE calls SET transcript_chars=? WHERE id=?", (len(text), cid))
+
+
+def drop_transcript(cid: str) -> int:
+    rc = _raw()
+    try:
+        with rc:
+            n = rc.execute("DELETE FROM call_transcripts WHERE call_id=?", (cid,)).rowcount
+    finally:
+        rc.close()
+    return n
 
 
 def _exec(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
@@ -249,7 +336,10 @@ def _exec(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
 
 def get(cid: str) -> Optional[Dict[str, Any]]:
     rows = _exec("SELECT * FROM calls WHERE id=?", (cid,))
-    return rows[0] if rows else None
+    if not rows:
+        return None
+    rows[0]["transcript"] = get_transcript(cid)       # hydrated from the raw store; "" once purged
+    return rows[0]
 
 
 def _owned(cid: str, p: Principal) -> Dict[str, Any]:
@@ -268,12 +358,18 @@ def public(r: Dict[str, Any], full: bool = False, **extra) -> Dict[str, Any]:
     out = {k: r.get(k) for k in ("id", "filename", "direction", "number", "e164", "started_at",
                                  "duration_s", "status", "error", "contact_id", "contact_name",
                                  "created", "finished")}
-    out.update({"summary": summary, "transcript_chars": len(r.get("transcript") or ""),
+    out.update({"summary": summary, "transcript_chars": int(r.get("transcript_chars") or len(r.get("transcript") or "")),
+                "transcript_purged": bool(r.get("transcript_purged_at")), "keep": bool(r.get("keep")),
                 "audio_deleted": bool(r.get("audio_deleted")),
                 "saved": {"monica_activity": bool(r.get("monica_activity_id")),
                           "journal": bool(r.get("journal_id"))},
                 "undone": r.get("status") == "undone", "duplicate": False,
                 "deep_link": f"brain://calls/{r.get('id')}"})
+    kind = r.get("kind") or call_notes.KIND_RECORDING
+    out.update({"kind": kind, "retention": call_notes.retention(kind),
+                "facts_status": r.get("facts_status") or call_notes.FACT_NONE})
+    if kind == call_notes.KIND_NOTE:
+        out.update({"note_mode": r.get("note_mode"), "outcome": r.get("outcome")})
     if full:
         out["transcript"] = r.get("transcript") or ""
         try:
@@ -323,6 +419,7 @@ _INTERNAL_TAGS = {"notifica-compleanno"}
 
 def reset_cache() -> None:
     _INDEX.clear()
+    _MIGRATED.clear()
 
 
 def _relation(e: Dict[str, Any]) -> str:
@@ -641,20 +738,20 @@ def _verso(direction: str, who: str) -> str:
 
 
 async def summarize(transcript: str, me: str, direction: str, who: str,
-                    started_at: str) -> Tuple[Dict[str, Any], bool]:
+                    started_at: str, template: Optional[str] = None, lang: Optional[str] = None) -> Tuple[Dict[str, Any], bool]:
     """(validated summary, ok). If the model does not answer or gets the schema wrong
     twice, a fallback summary from the text: the call is not lost."""
     text = transcript
     if len(text) > TRANSCRIPT_CAP:
         half = TRANSCRIPT_CAP // 2
         text = text[:half] + "\n[…]\n" + text[-half:]
-    system = localize(CALL_SYSTEM).format(me=me, verso=_verso(direction, who), when=started_at,
+    system = localize(template or CALL_SYSTEM, lang).format(me=me, verso=_verso(direction, who), when=started_at,
                                 tz=settings().timezone)
     for _ in range(2):
         try:
             r = await llm.chat([{"role": "system", "content": system},
-                                {"role": "user", "content": "Transcript:\n"
-                                 + wrap_untrusted("call transcript", text)}],
+                                {"role": "user", "content": ("Note:\n" if template else "Transcript:\n")
+                                 + wrap_untrusted("call note" if template else "call transcript", text)}],
                                None, _cfg()["model"], 1500)
             return validate_summary(parse_llm_json((r.get("message") or {}).get("content") or "")), True
         except ApiError as e:
@@ -703,6 +800,28 @@ def _first_id(res: Any) -> Optional[str]:
     return None
 
 
+async def _publish_fact(cid: str, uid: str, owner: str, who: str, day: str,
+                        contact: Optional[Dict[str, Any]], summary: Dict[str, Any]) -> str:
+    """Distilled fact of a note → Monica, through the contacts-facts sink (tombstones, one fact per note).
+
+    Without that module the fact is only HELD on the call row: writing to a CRM without the tombstone check
+    would resurrect what the owner deleted. Returns the `facts_status` to store."""
+    fact = call_notes.build_fact(summary.get("fact"), who, day, owner)
+    if fact is None:
+        return call_notes.FACT_NONE
+    _exec("UPDATE calls SET fact=? WHERE id=?", (json.dumps(fact, ensure_ascii=False), cid))
+    if not contact:
+        return call_notes.FACT_NONE          # nobody to attach it to; the fact stays with the call
+    sink = call_notes.load_sink()
+    if sink is None:
+        return call_notes.FACT_HELD
+    try:
+        return await sink.publish(uid, str(contact["contact_id"]), fact)
+    except (ApiError, ValueError) as e:
+        log.warning("nota %s: fatto non pubblicato (%s)", cid, getattr(e, "code", e))
+        return call_notes.FACT_HELD
+
+
 async def run_call(cid: str) -> Dict[str, Any]:
     """Elabora UNA chiamata in coda fino in fondo (o la rimette in coda)."""
     cfg = _cfg()
@@ -723,19 +842,23 @@ async def run_call(cid: str) -> Dict[str, Any]:
                 log.warning("chiamata %s: indice non disponibile (%s), proseguo senza contatto", cid, e.code)
         if contact and contact.get("excluded"):
             _delete_audio(r)
-            _exec("UPDATE calls SET status='excluded', contact_id=?, contact_name=?, finished=? WHERE id=?",
-                  (contact["contact_id"], contact["name"], time.time(), cid))
+            _exec("UPDATE calls SET status='excluded', contact_id=?, contact_name=?, finished=?, note_text=NULL "
+                  "WHERE id=?", (contact["contact_id"], contact["name"], time.time(), cid))
             return get(cid) or {}
         if contact:
             _exec("UPDATE calls SET contact_id=?, contact_name=? WHERE id=?",
                   (contact["contact_id"], contact["name"], cid))
-        # 2) trascrizione
-        if not r.get("audio_path") or not os.path.exists(r["audio_path"]):
-            raise RuntimeError("audio file missing")
-        transcript, duration = await transcribe_file(r["audio_path"], r["filename"])
+        # 2) trascrizione (a typed or dictated note IS its own transcript)
+        is_note = r.get("kind") == call_notes.KIND_NOTE
+        if is_note and r.get("note_text"):
+            transcript, duration = r["note_text"], r.get("duration_s")
+        else:
+            if not r.get("audio_path") or not os.path.exists(r["audio_path"]):
+                raise RuntimeError("audio file missing")
+            transcript, duration = await transcribe_file(r["audio_path"], r["filename"])
         transcript = (transcript or "").strip()
-        _exec("UPDATE calls SET transcript=?, duration_s=COALESCE(?, duration_s) WHERE id=?",
-              (transcript, duration, cid))
+        set_transcript(cid, transcript)
+        _exec("UPDATE calls SET duration_s=COALESCE(?, duration_s) WHERE id=?", (duration, cid))
         if not cfg["keep_audio"]:
             _delete_audio(get(cid) or r)
         if not transcript:
@@ -744,12 +867,20 @@ async def run_call(cid: str) -> Dict[str, Any]:
         r = get(cid) or r
         who = contact["name"] if contact else (r.get("e164") or r.get("number") or "numero sconosciuto")
         # 3) riassunto
-        summary, ok = await summarize(transcript, p.display_name or uid.capitalize(), r["direction"] or "in",
-                                      who, r.get("started_at") or "")
+        owner = p.display_name or uid.capitalize()
+        summary, ok = await summarize(transcript, owner, r["direction"] or "in", who, r.get("started_at") or "",
+                                      template=call_notes.NOTE_SYSTEM if is_note else None,
+                                      lang=person_language(uid))
+        if is_note:
+            # a chip chosen in the popup proposes a task, through the same `tasks` list the app already offers
+            chip = call_notes.outcome_task(r.get("outcome"), who)
+            if chip and all(chip["title"].lower() != t["title"].lower() for t in summary["tasks"]):
+                summary["tasks"].insert(0, chip)
         _exec("UPDATE calls SET summary=? WHERE id=?", (json.dumps(summary, ensure_ascii=False), cid))
         day = (r.get("started_at") or "")[:10] or date.today().isoformat()
         mins = _mins(r.get("duration_s"))
-        title = f"Telefonata {'in uscita' if r['direction'] == 'out' else 'in arrivo'}" + (f" ({mins})" if mins else "")
+        title = ("Nota sulla telefonata" if is_note else
+                 f"Telefonata {'in uscita' if r['direction'] == 'out' else 'in arrivo'}" + (f" ({mins})" if mins else ""))
         details = _details_text(summary)
         # 4) Monica (attivita' = log_interaction) + diario
         act_id = None
@@ -757,23 +888,29 @@ async def run_call(cid: str) -> Dict[str, Any]:
             try:
                 res = await _req("POST", _m("/v1/crm/activities"), timeout=20, json={
                     "contact_id": int(contact["contact_id"]), "summary": title[:255],
-                    "description": details + "\n\n(trascritta da Brain Assist)", "happened_at": day,
+                    "description": details + ("\n\n(nota dell'utente, da Brain Assist)" if is_note
+                                              else "\n\n(trascritta da Brain Assist)"), "happened_at": day,
                     "user_id": uid})
                 act_id = _first_id(res)
             except (ApiError, ValueError) as e:
                 log.warning("chiamata %s: attivita' Monica non salvata (%s)", cid, getattr(e, "code", e))
         jid = None
         try:
-            res = await brain.journal_add(f"{_verso(r['direction'] or 'in', who).capitalize()}"
-                                          f"{' (' + mins + ')' if mins else ''}: {details}",
-                                          uid, tags=["chiamata", "brain-assist"], date=day)
+            res = await brain.journal_add(
+                (f"Nota sulla telefonata {_verso(r['direction'] or 'in', who)}: {details}" if is_note else
+                 f"{_verso(r['direction'] or 'in', who).capitalize()}{' (' + mins + ')' if mins else ''}: {details}"),
+                uid, tags=["chiamata", "brain-assist"] + (["nota-chiamata"] if is_note else []), date=day)
             jid = _first_id(res)
         except ApiError as e:
             log.warning("chiamata %s: voce di diario non salvata (%s)", cid, e.code)
-        _exec("UPDATE calls SET status='done', finished=?, monica_activity_id=?, journal_id=?, error=? WHERE id=?",
-              (time.time(), act_id, jid, None if ok else "summary_fallback", cid))
+        facts_status = await _publish_fact(cid, uid, owner, who, day, contact, summary) if is_note else None
+        _exec("UPDATE calls SET status='done', finished=?, monica_activity_id=?, journal_id=?, error=?, "
+              "facts_status=COALESCE(?, facts_status) WHERE id=?",
+              (time.time(), act_id, jid, None if ok else "summary_fallback", facts_status, cid))
         # 5) notification with undo
-        if act_id:
+        if is_note:
+            ntitle = t("call_note_saved_monica" if act_id else "call_note_saved", who=who)
+        elif act_id:
             ntitle = f"Chiamata con {who} salvata in Monica"
         elif contact:
             ntitle = f"Chiamata con {who}: Monica non raggiungibile"
@@ -961,6 +1098,99 @@ async def upload_call(request: Request, response: Response, p: Principal = Depen
     return public(get(cid) or {})
 
 
+NOTE_MAX_CHARS = 8000
+
+
+@router.post("/notes", status_code=202)
+async def upload_note(request: Request, response: Response, p: Principal = Depends(require_principal)):
+    """A note about a call, left from the after-call popup: JSON `{text}` (typed or dictated) or multipart
+    with an audio `file`. `client_id` makes it idempotent: the phone queues the note offline and retries, a
+    second delivery answers 200 `duplicate` and changes nothing. Processed by the same queue as a recording
+    (transcription for audio → summary → Monica activity + diary + one distilled fact)."""
+    cfg = _cfg()
+    ctype = request.headers.get("content-type", "")
+    raw_audio: Optional[bytes] = None
+    audio_ext = ""
+    if ctype.startswith("multipart/"):
+        form = await request.form()
+        get_f = _form_str
+        f = form.get("file") or form.get("audio")
+        if f is not None and hasattr(f, "read"):
+            audio_ext = (os.path.splitext(os.path.basename(getattr(f, "filename", "") or ""))[1].lstrip(".") or "m4a")
+            raw_audio = await f.read(cfg["max_bytes"] + 1)
+            if len(raw_audio) > cfg["max_bytes"]:
+                raise ApiError(413, "calls.too_large", f"file larger than {cfg['max_bytes']} bytes")
+            if not raw_audio:
+                raise ApiError(422, "calls.empty", "empty audio file")
+    else:
+        try:
+            form = await request.json()
+        except ValueError:
+            raise ApiError(422, "calls.body", "JSON object or multipart/form-data required")
+        if not isinstance(form, dict):
+            raise ApiError(422, "calls.body", "JSON object or multipart/form-data required")
+
+        def get_f(fm, key):
+            v = fm.get(key)
+            return v.strip() if isinstance(v, str) else (str(v) if isinstance(v, (int, float)) else "")
+        f = None
+
+    client_id = get_f(form, "client_id")
+    if not call_notes.client_id_ok(client_id):
+        raise ApiError(422, "calls.client_id", "client_id (8-64 chars: letters, digits, - _) required")
+    text = get_f(form, "text")
+    if raw_audio is None and not text:
+        raise ApiError(422, "calls.note_empty", "a note needs 'text' or an audio 'file'")
+    if len(text) > NOTE_MAX_CHARS:
+        raise ApiError(413, "calls.too_large", f"note longer than {NOTE_MAX_CHARS} characters")
+    direction = (get_f(form, "direction") or "in").lower()
+    direction = {"incoming": "in", "outgoing": "out"}.get(direction, direction)
+    if direction not in ("in", "out"):
+        raise ApiError(422, "calls.direction", "direction must be 'in' or 'out'")
+    number = get_f(form, "number")
+    started = get_f(form, "started_at") or get_f(form, "timestamp") or \
+        datetime.now(ZoneInfo(settings().timezone)).isoformat(timespec="seconds")
+    try:
+        datetime.fromisoformat(started.replace("Z", "+00:00"))
+    except ValueError:
+        raise ApiError(422, "calls.timestamp", "started_at must be ISO-8601")
+    try:
+        duration = float(get_f(form, "duration_s")) if get_f(form, "duration_s") else None
+    except ValueError:
+        duration = None
+    mode = get_f(form, "mode").lower()
+    mode = mode if mode in call_notes.MODES else ("audio" if raw_audio is not None else "typed")
+    outcome = get_f(form, "outcome").lower()
+    outcome = outcome if outcome in call_notes.OUTCOMES else ""
+
+    filename = call_notes.filename_for(client_id, audio_ext or "txt")
+    existing = _exec("SELECT * FROM calls WHERE user_id=? AND filename=?", (p.user_id, filename))
+    if existing and existing[0]["status"] != "failed":
+        response.status_code = 200
+        return public(existing[0], duplicate=True)
+    cid = existing[0]["id"] if existing else "c" + uuid.uuid4().hex[:11]
+    path = None
+    if raw_audio is not None:
+        os.makedirs(cfg["audio_dir"], exist_ok=True)
+        path = os.path.join(cfg["audio_dir"], f"{cid}.{re.sub(r'[^a-z0-9]', '', audio_ext.lower()) or 'm4a'}")
+        with open(path, "wb") as out:
+            out.write(raw_audio)
+    vals = (direction, number, normalize_number(number), match_key(number), started, duration, path,
+            call_notes.KIND_NOTE, text or None, mode, outcome or None)
+    if existing:
+        _exec("UPDATE calls SET direction=?, number=?, e164=?, mkey=?, started_at=?, duration_s=?, audio_path=?, "
+              "kind=?, note_text=?, note_mode=?, outcome=?, audio_deleted=0, status='queued', error=NULL, "
+              "attempts=0, not_before=0, principal=? WHERE id=?", vals + (_principal_json(p), cid))
+    else:
+        _exec("INSERT INTO calls (id,user_id,principal,filename,direction,number,e164,mkey,started_at,"
+              "duration_s,audio_path,kind,note_text,note_mode,outcome,status,created) "
+              "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (cid, p.user_id, _principal_json(p), filename) + vals + ("queued", time.time()))
+    _WAKE.set()
+    start_worker()
+    return public(get(cid) or {})
+
+
 @router.get("")
 async def list_calls(limit: int = Query(50, ge=1, le=200), number: Optional[str] = None,
                      p: Principal = Depends(require_principal)):
@@ -972,6 +1202,21 @@ async def list_calls(limit: int = Query(50, ge=1, le=200), number: Optional[str]
         rows = _exec("SELECT * FROM calls WHERE user_id=? ORDER BY started_at DESC LIMIT ?",
                      (p.user_id, limit))
     return {"user_id": p.user_id, "calls": [public(r) for r in rows]}
+
+
+@router.get("/retention/preview")
+async def retention_preview(p: Principal = Depends(require_principal)):
+    """SPEC §822: what a purge would delete from the caller's calls (counts only) and their days."""
+    from . import retention_calls
+    return await retention_calls.preview_for(p.user_id)
+
+
+@router.put("/{cid}/keep")
+async def keep_call(cid: str, body: Dict[str, Any], p: Principal = Depends(require_principal)):
+    """Pin a call against the expiry of its raw audio and transcript."""
+    _owned(cid, p)
+    _exec("UPDATE calls SET keep=? WHERE id=?", (1 if body.get("keep", True) else 0, cid))
+    return {"id": cid, "keep": bool(body.get("keep", True))}
 
 
 @router.get("/{cid}")
@@ -1020,5 +1265,6 @@ async def delete_call(cid: str, p: Principal = Depends(require_principal)):
     that there is the undo)."""
     r = _owned(cid, p)
     _delete_audio(r)
+    drop_transcript(cid)
     _exec("DELETE FROM calls WHERE id=?", (cid,))
     return {"deleted": cid}

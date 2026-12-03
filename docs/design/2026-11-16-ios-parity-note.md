@@ -41,7 +41,7 @@ then G7, G8; G9-G10 are reported as remaining.
 | # | Status |
 |---|--------|
 | G8 | Settings now has the ERI switch (phone-local; Android also binds it to the web app setting, not on iOS). |
-| G9 | **Done**: image attach (PHPicker + attachments endpoint), drawing (Compose sheet, `eri-ink` JSON shared with Android, PNG via Skia), dictation (AVAudioRecorder WAV), ERI orb + Ask ERI popup. Not done: drawing «more room» and local drafts. Images: `assets/parity/ios/notes/wave2-*.png`. |
+| G9 | **Done**: image attach (PHPicker + attachments endpoint), drawing (Compose sheet, `eri-ink` JSON shared with Android, PNG via Skia), dictation (AVAudioRecorder WAV), ERI orb + Ask ERI popup. Not done: drawing «more room» and local drafts. Images: `assets/parity/ios/notes/wave2-*.webp`. |
 | G10 | **Reminders not done**: Android's are server-side (`/v1/note-reminders`) and delivered by push, which iOS lacks; design in SPEC 272 (server call + local notification, pull-first). **Share extension not done**: the `xcodeproj` gem can add an `app_extension` target and the generator needs no new tool, but handing the shared text to the app needs an App Group, which unsigned simulator builds and the free Apple account do not give; evaluated and skipped. Widget and App Shortcuts: not done. |
 | G11 | Skipped (iPad wide layout; the owner tests on an iPhone). |
 

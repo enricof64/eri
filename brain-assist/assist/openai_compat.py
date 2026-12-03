@@ -159,9 +159,9 @@ def _parse_thinking_fields(body: dict) -> Tuple[Optional[bool], Optional[str]]:
     if effort_val is not None:
         if not isinstance(effort_val, str):
             raise ApiError(422, "request.invalid", "reasoning_effort must be a string")
-        if effort_val not in ("none", "minimal", "low", "medium", "high"):
+        if effort_val not in ("none", "minimal", "low", "medium", "high", "xhigh"):
             raise ApiError(422, "request.invalid",
-                          "reasoning_effort must be one of none, minimal, low, medium, high")
+                          "reasoning_effort must be one of none, minimal, low, medium, high, xhigh")
 
     # Determine thinking and level
     thinking = None
@@ -173,8 +173,9 @@ def _parse_thinking_fields(body: dict) -> Tuple[Optional[bool], Optional[str]]:
     elif effort_val in ("none", "minimal"):
         # These turn off thinking
         thinking = False
-    elif effort_val in ("low", "medium", "high"):
-        # These turn on thinking with a level
+    elif effort_val in ("low", "medium", "high", "xhigh"):
+        # These turn on thinking with a level; one the model lacks (`xhigh` on Qwen, which takes low/medium/high)
+        # is mapped to the nearest it has when the request is built (model_registry.nearest_level), never an error
         thinking = True
         level = effort_val
     elif thinking_val is True:

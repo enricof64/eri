@@ -376,14 +376,17 @@ Before flipping the flag, compare the address the provider actually sends
 against the registry:
 
 ```bash
+# (needs BRAIN_LAN_NARROW=0: by default the LAN port is not an administrator and gets 403)
 curl -s http://192.0.2.10:8769/api/v1/users/ | jq '.results[]|{user_id,emails,active,is_admin}'
 ```
 
 The three ways back in, fastest first:
 
-1. **The LAN port is still administrator.** On `:8769` identity is empty by
-   construction, the admin token decides, and you can fix the registry from the
-   dashboard. This is precisely why step 5 of §5.1 must not be extended to
+1. **The LAN port is still there.** On `:8769` identity is empty by
+   construction and the injected token decides. By default
+   (`BRAIN_LAN_NARROW=1`, SPEC §321) it acts as the primary person and is not an
+   administrator, so it cannot fix the registry; with `BRAIN_LAN_NARROW=0` it is an
+   administrator and can. This is precisely why step 5 of §5.1 must not be extended to
    `8769`.
 2. `BRAIN_TRUST_IDENTITY_HEADER=0` and recreate `mem0-api` — about a minute.
 3. Postgres directly: `SELECT user_id, emails, active, is_admin FROM brain_users;`
@@ -486,7 +489,8 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 # 2. LAN port, forging a *different* registered user.
 curl -s -H 'X-Forwarded-Email: bob@example.org' \
      http://192.0.2.10:8769/api/v1/me | jq '{user_id, via}'
-# expected: {"user_id":"alice","via":"admin-token"}  — the LAN identity, unchanged.
+# expected: {"user_id":"alice","via":"lan"}  — the LAN identity, unchanged (with
+# BRAIN_LAN_NARROW=0 it reads "admin-token").
 # FAILURE:  {"user_id":"bob","via":"oidc"}           — the client chose its identity.
 
 # 3. Underscore variant — nginx must drop the header name.

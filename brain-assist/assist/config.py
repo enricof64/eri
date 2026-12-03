@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from . import instance
+from brain_core import model_roles
 
 
 def agent_user_ids() -> frozenset:
@@ -42,8 +43,14 @@ class Settings:
     litellm_base: str = "http://litellm:4000/v1"
     litellm_key: str = ""
     assistant_name: str = "ERI"
-    model_default: str = "eri-tastiera"
-    model_deep: str = "eri-high"
+    model_default: str = "eri-tastiera"  # model-name:allow (built-in default VALUE of a setting)
+    model_deep: str = "eri-high"  # model-name:allow (built-in default VALUE of a setting)
+    # The BATCH role (summaries, extraction, triage, titles, news ranking…): resolved from the settings by
+    # `brain_core.model_roles` (BATCH_MODEL, else FAST_MODEL, else the chat model); never a literal alias here.
+    # `batch_thinking` (off|low|medium|high) is a parameter of the role, not of the name.
+    batch_model: str = ""
+    batch_thinking: str = "off"
+    batch_timeout_s: int = 120
     # SPEC §120: estrai_da_documenti runs on the base (no-think) model by
     # default — one field-extraction call per document part, no reasoning
     # needed. Empty = `model_default`.
@@ -97,6 +104,12 @@ class Settings:
     # (http://searxng:8080). Unset used to mean «http://SearXNG:8080», which
     # offered a tool that failed on every install without that service.
     searxng_url: str = ""
+    # SPEC §830.5: which backend answers web_search. Empty = SearXNG when
+    # SEARXNG_URL is set, otherwise off. Keys: environment only, never in a repr.
+    web_search_provider: str = ""
+    brave_api_key: str = field(default="", repr=False)
+    tavily_api_key: str = field(default="", repr=False)
+    exa_api_key: str = field(default="", repr=False)
     # Firecrawl self-hosted: used only for deliberate, multi-source research.
     # Empty disables the expensive extractor while ordinary web_search remains
     # available through SearXNG. Same rule: unset = off.
@@ -166,6 +179,7 @@ class Settings:
         if not allowed:
             allowed = tuple(dict.fromkeys(("eri-tastiera", "eri-high",
                                            inst["model_default"], inst["model_deep"])))
+        _batch = model_roles.resolve_role("batch", instance.resolved_full(e), e)
         return Settings(
             assistant_name=inst["assistant_name"],
             models_allowed=allowed,
@@ -178,6 +192,9 @@ class Settings:
             litellm_key=(e.get("LLM_API_KEY") or e.get("LITELLM_KEY") or "").strip(),
             model_default=inst["model_default"],
             model_deep=inst["model_deep"],
+            batch_model=_batch.name,
+            batch_thinking=_batch.thinking,
+            batch_timeout_s=int(inst.get("batch_timeout_s") or 120),
             extract_model=e.get("EXTRACT_MODEL", "").strip(),
             stt_model=inst["stt_model"],
             stt_prompt=instance.stt_prompt(inst),
@@ -191,6 +208,10 @@ class Settings:
             tts_voice=inst["tts_voice"],
             tts_base=e.get("TTS_BASE", "").rstrip("/"),
             searxng_url=(e.get("SEARXNG_URL") or "").strip().rstrip("/"),
+            web_search_provider=(e.get("WEB_SEARCH_PROVIDER") or "").strip().lower(),
+            brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
+            tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
+            exa_api_key=(e.get("EXA_API_KEY") or "").strip(),
             firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),

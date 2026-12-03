@@ -23,7 +23,10 @@
 # tens of minutes of hosted runner (times measured in the summary).
 #
 # Runner: ARM64_RUNNER (repository variable, JSON list of labels).
-# Empty = GitHub's `ubuntu-24.04` with QEMU. With a native arm64 runner
+# Empty = on a PUBLIC repository GitHub's native `ubuntu-24.04-arm` (free for public
+# repositories, no QEMU, SPEC §830.4: verify the current terms at
+# https://docs.github.com/en/actions/using-github-hosted-runners/using-github-hosted-runners/about-github-hosted-runners);
+# on a private one GitHub's `ubuntu-24.04` with QEMU. With a native arm64 runner
 # (e.g. `["ubuntu-24.04-arm"]` once the repository is public) QEMU is not needed
 # and the step skips itself. Do NOT point it at the server's self-hosted runners:
 # QEMU registers binfmt_misc in the host kernel (privileged container), i.e.
@@ -59,8 +62,9 @@ jobs:
     # ARM64_RUNNER): without one, GitHub's hosted runners may not be
     # available for the repository, and a job that is red every week would say
     # nothing new. By hand it always starts.
-    if: github.event_name == 'workflow_dispatch' || vars.ARM64_RUNNER != ''
-    runs-on: ${{ fromJSON(vars.ARM64_RUNNER || '"ubuntu-24.04"') }}
+    # A public repository gets the free native arm64 runner without any variable.
+    if: github.event_name == 'workflow_dispatch' || vars.ARM64_RUNNER != '' || github.event.repository.private == false
+    runs-on: ${{ fromJSON(vars.ARM64_RUNNER || (github.event.repository.private == false && '"ubuntu-24.04-arm"' || '"ubuntu-24.04"')) }}
     timeout-minutes: 150
     permissions:
       contents: read

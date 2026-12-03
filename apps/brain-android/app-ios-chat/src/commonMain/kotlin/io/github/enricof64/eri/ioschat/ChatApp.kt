@@ -206,7 +206,10 @@ fun ChatApp(env: ChatAppEnv) {
         LaunchedEffect(controller, pushLink) {
             if (pushLink == null) return@LaunchedEffect
             val link = io.github.enricof64.eri.shared.push.PushLinkInbox.take(kotlin.time.Clock.System.now().toEpochMilliseconds()) ?: return@LaunchedEffect
-            io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
+            // SPEC §832: an invitation (or a shared-folder link) opens the Projects area, not a conversation
+            val route = io.github.enricof64.eri.shared.nav.BrainRoute.parse(link)
+            if (route is io.github.enricof64.eri.shared.nav.BrainRoute.Projects) controller.requestProjects(route.folderId, route.invites)
+            else io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
         }
         // SPEC §470: shares from other apps wait in the App Group inbox; each one becomes a new chat, sent at once (Android's sheet does too)
         val takeShares = {

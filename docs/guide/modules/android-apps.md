@@ -7,7 +7,7 @@
 | **ERI Note** | Offline-first notes on your Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API, offline-first |
 
-Source and the honest status table (what was compiled, tested, and run): [`apps/brain-android/README.md`](../../../apps/brain-android/README.md) (Italian).
+Source and the honest status table (what was compiled, tested, and run): [`apps/brain-android/docs/testing-status.md`](../../../apps/brain-android/docs/testing-status.md) (Italian).
 
 ## Where to get the APKs
 

@@ -239,3 +239,13 @@ email field, like the phone match), runs the same extraction and `decide()` (the
 and needs its own dry-run state and review rows. Open points: threads quoting third parties (the `other` rule
 applies), newsletters/automatic mail (skip by List-Id/Precedence), and that mail bodies carry many more
 credentials than chats (the BLOCK regexes must run before anything is sent to a model, not after).
+
+### 190.7 Fact cards in the Contacts tab
+
+The dashboard Contacts tab shows each fact note as a card (text, source, date, tags, «modificato da te» when manual) with
+**Edit** (`PATCH /v1/app/contacts/{id}/notes/{note_id}`) and **Elimina e non riproporre** (preview, then the cascade of §190.5, then
+the audit result as a toast) and a «Sensibili» filter. The cards are read through brain-assist
+(`GET /v1/app/contacts/{id}`, owner in a personal context); when that call is refused the section stays hidden, and the
+plain notes list never shows fact notes. The confirmation dialog states what cannot be erased: chat messages that quoted the
+fact and backups. The shared Compose contact detail (Android/iOS/desktop) is **not** done yet: the routes above are the whole
+contract it needs.

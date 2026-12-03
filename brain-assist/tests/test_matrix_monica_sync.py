@@ -14,6 +14,8 @@ import pytest
 from assist.matrix import client as mx
 from assist.matrix import monica_sync as ms
 
+pytestmark = pytest.mark.lang("it")      # these tests pin the Italian wording of the server default
+
 BOT = "@whatsappbot:matrix"
 SELF = "@brain-assist:matrix"
 OWNER_MXID = "@erin:matrix"
@@ -232,6 +234,47 @@ def test_fact_id_is_stable_and_ignores_date_and_tags():
 def test_attributed_wording_and_source_label():
     assert ms.attributed("ha una figlia.", "2026-11-04") == "Mi ha detto il 2026-11-04 che ha una figlia."
     assert ms.source_label(bridge_event()) == "whatsapp-1:1"
+
+
+def test_attributed_wording_is_localized_with_a_safe_fallback():
+    assert ms.attributed("has a daughter.", "2026-11-04", "en") == "Told me on 2026-11-04 that has a daughter."
+    assert ms.attributed("a une fille", "2026-11-04", "fr") == "M'a dit le 2026-11-04 que a une fille."
+    assert ms.attributed("x", "2026-11-04", "xx") == "Told me on 2026-11-04 that x."     # unknown -> English
+    assert set(ms.ATTRIBUTION) == {"it", "en", "fr"}
+    assert all("{date}" in v and "{text}" in v for v in ms.ATTRIBUTION.values())
+
+
+def test_fact_id_and_header_do_not_depend_on_the_display_language():
+    from brain_core import crm_facts as cf
+    fid = ms.decide(_f("ha una figlia", category="family"), "42").fid
+    heads = []
+    for lg in ("it", "en", "fr"):
+        body = cf.format_note(fid, ms.attributed("ha una figlia", "2026-11-04", lg), ["sensibile", "famiglia"],
+                              "whatsapp-1:1", "2026-11-04")
+        p = cf.parse_note(body)
+        assert (p["fid"], p["tags"], p["source"], p["date"]) == (fid, ["sensibile", "famiglia"], "whatsapp-1:1", "2026-11-04")
+        heads.append(body.split("\n")[0])
+    assert len(set(heads)) == 1                      # the machine header is byte-identical in every language
+
+
+def test_live_note_follows_the_persons_content_language(fake, monkeypatch, tmp_path):
+    from brain_core import crm_facts as cf
+    from assist import chat_prefs
+    monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
+    asyncio.run(chat_prefs.put("erin", content_language="fr"))
+    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+    _route_common(fake)
+    _msgs(fake, None)
+    fake.llm_reply(_facts(("a un fils prénommé Test", "family", "self", "high")))
+    created = _notes_sink(fake)
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    asyncio.run(ms.job({"users": ["erin"], "dry_run": False, "notify": False}))
+    p = cf.parse_note(created[0]["body"])
+    assert p["text"] == "M'a dit le 2026-11-04 que a un fils prénommé Test." and p["tags"] == ["sensibile", "famiglia"]
+    # the extraction prompt itself asked for French, and stayed English as a prompt
+    sysmsgs = [m["content"] for rq in fake.llm_requests for m in rq["messages"] if m["role"] == "system"]
+    ext = [x for x in sysmsgs if "You are the extraction step" in x]
+    assert ext and all("FRENCH" in x for x in ext)
 
 
 def test_legacy_plan_counts_without_writing():

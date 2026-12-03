@@ -125,6 +125,7 @@ def test_full_pipeline_transcript_and_screen_text(client, env, monkeypatch):
     monkeypatch.setenv("CHEF_STT_URL", "http://whisper.test/v1")
     monkeypatch.setenv("CHEF_STT_KEY", "k-stt")
     monkeypatch.setenv("CHEF_VISION_URL", "http://litellm.test/v1")
+    monkeypatch.setenv("VISION_MODEL", "role-vision-fixture")
     monkeypatch.setenv("CHEF_VIDEO_FRAMES", "4")
     procs = FakeProcs()
     monkeypatch.setattr(video, "_run", procs)
@@ -142,7 +143,7 @@ def test_full_pipeline_transcript_and_screen_text(client, env, monkeypatch):
     assert stt.headers["authorization"] == "Bearer k-stt"
     assert b"deepdml/faster-whisper-large-v3-turbo-ct2" in stt.content and b'name="language"' not in stt.content
     (vis,) = env["vision"]
-    assert vis["model"] == "eri-veloce"
+    assert vis["model"] == "role-vision-fixture"
     assert sum(1 for c in vis["messages"][0]["content"] if c["type"] == "image_url") == 4
     dls = [c for c in _ytdlp(procs.cmds) if "--load-info-json" in c]
     assert len(dls) == 2                                 # audio + small video for the frames

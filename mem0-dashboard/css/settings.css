@@ -472,3 +472,19 @@
 .set-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 /* `.set-form-row` is display:flex, which beats the `hidden` attribute */
 [data-sp-projects][hidden] { display: none; }
+
+/* Models → «People» cell: chips + a pick list instead of typing ids (SPEC 828.6) */
+.lm-people { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 160px; }
+.lm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.lm-chip { text-transform: none; letter-spacing: 0; font-family: inherit; color: var(--t1); }
+.lm-chip--all { color: var(--t3); }
+.lm-chip--muted { color: var(--t3); border-style: dashed; }
+.lm-pop { position: absolute; z-index: 20; top: 100%; left: 0; width: min(280px, calc(100vw - 32px)); max-height: 320px; overflow: auto;
+  margin-top: 4px; padding: 8px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-md, 10px); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.lm-pop[hidden] { display: none; }
+.lm-pop input[type="search"] { width: 100%; margin-bottom: 6px; }
+.lm-opt { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+.lm-opt:hover, .lm-opt:focus-within { background: var(--s2); }
+.lm-av { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--s3); color: var(--t2); font-size: 11px; flex: none; }
+.lm-note { margin-top: 6px; font-size: calc(var(--fs) * .85); }

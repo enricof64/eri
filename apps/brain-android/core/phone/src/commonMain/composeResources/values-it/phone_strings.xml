@@ -246,4 +246,42 @@
     <string name="work_info">Informazioni lavoro</string>
     <string name="yesterday">Ieri</string>
     <string name="you">Tu</string>
+
+    <!-- nota dopo la chiamata (SPEC after-call note): dove va, i tre modi, le scelte rapide -->
+    <string name="after_where_contact">Nota sulla chiamata con %1$s · va nel Brain e nel contatto Monica</string>
+    <string name="after_where_brain">Nota sulla chiamata con %1$s · va nel Brain (e in un contatto Monica se il numero corrisponde)</string>
+    <string name="after_where_checking">Nota sulla chiamata con %1$s · controllo dove va…</string>
+    <string name="after_mode_type">Scrivi</string>
+    <string name="after_mode_dictate">Detta</string>
+    <string name="after_mode_audio">Nota vocale</string>
+    <string name="after_dictate_start">Tocca e parla</string>
+    <string name="after_dictate_stop">Tocca per fermare</string>
+    <string name="after_dictate_listening">Ascolto…</string>
+    <string name="after_dictate_transcribing">Scrivo…</string>
+    <string name="after_dictate_hint">Le parole compaiono mentre parli. Correggile prima di salvare.</string>
+    <string name="after_dictate_no_speech">Non ho sentito niente. Riprova.</string>
+    <string name="after_dictate_offline">La dettatura richiede la rete. Scrivila, oppure lascia una nota vocale.</string>
+    <string name="after_dictate_failed">Dettatura non riuscita. Riprova.</string>
+    <string name="after_dictate_mic">Il microfono non è disponibile.</string>
+    <string name="after_audio_record">Tocca per registrare</string>
+    <string name="after_audio_stop">Tocca per fermare</string>
+    <string name="after_audio_recorded">Registrata · %1$s</string>
+    <string name="after_audio_again">Registra di nuovo</string>
+    <string name="after_audio_discard">Elimina</string>
+    <string name="after_audio_hint">ERI la trascrive in background. Nella cronologia della chiamata compare «in elaborazione», poi il risultato.</string>
+    <string name="after_audio_failed">La registrazione non è partita.</string>
+    <string name="after_mic_denied">Serve il permesso del microfono. Puoi comunque scrivere la nota.</string>
+    <string name="after_chips_title">E poi? (facoltativo)</string>
+    <string name="after_chip_callback">Richiamare</string>
+    <string name="after_chip_document">Mandare un documento</string>
+    <string name="after_chip_appointment">Fissare un appuntamento</string>
+    <string name="after_chip_none">Nessuna azione</string>
+    <string name="after_saved_online">Salvata. ERI la sta elaborando.</string>
+    <string name="after_saved_offline">Salvata sul telefono. Parte appena torna la rete.</string>
+    <string name="contact_notes_title">Note sulle chiamate</string>
+    <string name="note_state_waiting">In attesa della rete</string>
+    <string name="note_state_processing">In elaborazione</string>
+    <string name="note_state_done">Salvata nel Brain</string>
+    <string name="note_state_failed">Non elaborata</string>
+    <string name="note_state_gave_up">Non inviata</string>
 </resources>

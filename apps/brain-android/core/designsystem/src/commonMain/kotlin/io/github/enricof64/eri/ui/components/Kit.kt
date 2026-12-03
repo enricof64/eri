@@ -164,9 +164,10 @@ fun BrainChip(
 
 /** Segmented control: s2 track, pill; the active thumb is s1 with a soft shadow. */
 @Composable
-fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+                   height: Dp = 40.dp, enabled: Boolean = true) {
     val c = BrainTheme.colors
-    BoxWithConstraints(modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(c.s2).padding(4.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(height).clip(CircleShape).background(c.s2).padding(4.dp)) {
         val n = options.size.coerceAtLeast(1)
         val w = maxWidth / n
         val x by animateDpAsState(w * selected.coerceIn(0, n - 1), tween(220), label = "thumb")
@@ -179,7 +180,7 @@ fun BrainSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit
             options.forEachIndexed { i, label ->
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape)
-                        .clickable(role = Role.Tab) { onSelect(i) }
+                        .clickable(enabled = enabled, role = Role.Tab) { onSelect(i) }
                         .semantics { this.selected = i == selected },
                     contentAlignment = Alignment.Center,
                 ) { Text(label, style = BrainType.label, color = if (i == selected) c.t1 else c.t2, maxLines = 1) }

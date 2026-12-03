@@ -6,7 +6,7 @@ import * as SS from './space-state.js';
 import { initSpaces, spaceName, toggleWorkMode, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
 import * as M from './work/model.js';
-import { isWikiHash } from './tabs/wiki-model.js';
+import { isWikiSectionHash } from './tabs/wiki-host-model.js';
 import { takeGithubReturn } from './github-return.js';
 import { takeMcpOauthReturn } from './mcp-oauth-return.js';
 import { takeGoogleReturn } from './google-return.js';
@@ -24,7 +24,7 @@ export const state = {
   // the caller's "own" user according to the API (with a filtered list it is themselves)
   primary: '',
   // A Wiki deep link (`#wiki/<id>`) opens the Wiki, whatever was open last.
-  tab: isWikiHash(location.hash) ? 'wiki' : (localStorage.getItem('sb-tab') || null),
+  tab: isWikiSectionHash(location.hash) ? 'wiki' : (localStorage.getItem('sb-tab') || null),
   // The section a page should open on (Lavoro's Altro), set by a tile/link,
   // and the work space it is about (a project page's «Gestisci»): one visit.
   section: '',
@@ -270,9 +270,10 @@ export function brainHealth(force) {
   return healthCache;
 }
 
-// An address `#wiki/<id>` pasted or followed while another section is open.
+// An address `#wiki/<id>` (legacy SiYuan) or `#wp/<page>` (native wiki, also its old address inside Note)
+// pasted or followed while another section is open.
 window.addEventListener('hashchange', () => {
-  if (isWikiHash(location.hash) && state.tab !== 'wiki') showTab('wiki');
+  if (isWikiSectionHash(location.hash) && state.tab !== 'wiki') showTab('wiki');
 });
 
 export async function showTab(id) {
@@ -290,7 +291,7 @@ export async function showTab(id) {
   state.tab = id; localStorage.setItem('sb-tab', id);
   // The Wiki's address belongs to the Wiki: leaving it must not leave `#wiki/…`
   // behind, or a reload on another section would bounce back.
-  if (id !== 'wiki' && isWikiHash(location.hash)) {
+  if (id !== 'wiki' && isWikiSectionHash(location.hash)) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ok */ }
   }
   // A new page says again which space it shows (SPEC §131).

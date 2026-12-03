@@ -180,5 +180,5 @@ def extract_model(env: Optional[Mapping[str, str]] = None) -> str:
 
     # Lazy import to avoid circular imports
     from .config import settings
-    return settings().model_default
+    return settings().batch_model
 

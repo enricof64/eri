@@ -44,7 +44,10 @@ the model (seconds once the file is in the page cache).
   profile never runs, and the installer refuses `--with-models` rather than
   overwrite your `LLM_BASE_URL`.
 
+**Only the embedder?** `./install.sh --with-embeddings` runs bge-m3 alone (about 1 GB, CPU)
+and leaves the chat on your endpoint: [embeddings.md](embeddings.md).
+
 **The embedding model is chosen once.** The bundled `bge-m3` is the model the
 index is built with; changing it later means re-embedding every document
-(README, "Models"). The first request after a cold start is slow while the
+([Connectors and models](../guide/connectors-and-models.md)). The first request after a cold start is slow while the
 model loads.

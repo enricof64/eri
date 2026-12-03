@@ -147,6 +147,8 @@ async def _lifespan(_app):
     ticket_notifier.start_worker()        # SPEC §59: assigned / comment / closed pushes (work spaces)
     from .tickets import files_sweep as ticket_files_sweep
     ticket_files_sweep.start_worker()     # SPEC §64: files of attachments no ticket references
+    from .skills import style_pin as skills_style_pin
+    skills_style_pin.start_worker()       # SPEC §831: people who had the response style on by default are pinned to «on»
     from . import trash as trash_purge
     trash_purge.start_worker()            # SPEC §74: the 30-day trash, emptied daily
     from . import undo_log

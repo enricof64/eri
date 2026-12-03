@@ -33,10 +33,11 @@ import {
   newChat, openConversation, openInSpace,
 } from './data.js';
 import { bind } from './events.js';
+import { parseProjectsLink } from '../shared-folders.js';
 import { syncCode } from './main.js';
 import { mdLabels, stepsHtml } from './messages.js';
 import {
-  openProject, pageHead, renderAll, renderHead, renderPage, renderSideChrome, sendArtifactToCode, showView,
+  loadInvites, openProject, pageHead, renderAll, renderHead, renderPage, renderSideChrome, sendArtifactToCode, showView,
   skeleton,
 } from './render.js';
 import { send } from './turns.js';
@@ -147,6 +148,16 @@ export async function boot() {
   await refreshLists();
   // Code is owner only: the entry disappears for anyone the server refuses
   codeUi.probe().then(() => { if (alive()) renderSideChrome(); });
+  loadInvites();
+  // `?projects=invites&folder=<id>` (an invitation notification, SPEC §832): the Projects page on the invitations, never a chat
+  const projectsLink = parseProjectsLink(location.search);
+  if (projectsLink) {
+    const member = projectsLink.folder && S.projects.find(p => p.id === projectsLink.folder && !p.archived);
+    if (member) { showView('project', member.id); return; }
+    S.invitesFocus = projectsLink.folder;
+    showView('projects');
+    return;
+  }
   // `?code=<session id>` (a link from a notification): open that Code session
   const codeLink = new URLSearchParams(location.search).get('code');
   if (codeLink && /^[A-Za-z0-9_-]{1,64}$/.test(codeLink)) {

@@ -55,7 +55,7 @@ from datetime import date
 from typing import Any, Dict, Optional
 
 from . import datadir, llm
-from .lang import localize
+from .lang import localize, person_language
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 
@@ -284,7 +284,7 @@ def _weekday_it(d: date) -> str:
 
 
 async def _extract(contact_name: str, transcript: str, model: str, last_message_ts_ms: Optional[float],
-                   today: Optional[date] = None) -> Optional[Dict[str, Any]]:
+                   today: Optional[date] = None, lang: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """`last_message_ts_ms` (the room's own latest-message timestamp,
     `_room_candidate`'s own `ts_ms`) anchors the model's reading of a
     relative date ("venerdì", "questo weekend") in the quoted text to WHEN
@@ -298,7 +298,7 @@ async def _extract(contact_name: str, transcript: str, model: str, last_message_
         last_date = _date_of(last_message_ts_ms) if last_message_ts_ms else today
     except (OverflowError, OSError, ValueError):
         last_date = today
-    system = localize(DIGEST_SYSTEM).format(today=today.isoformat(), today_weekday=_weekday_it(today),
+    system = localize(DIGEST_SYSTEM, lang).format(today=today.isoformat(), today_weekday=_weekday_it(today),
                                   last_date=last_date.isoformat(), last_weekday=_weekday_it(last_date))
     wrapped = wrap_untrusted(f"chat conversation with {contact_name or 'contact'}", transcript)
     if not wrapped:
@@ -326,7 +326,7 @@ async def digest_for(room_id: str, user_id: str, last_event_id: str, contact_nam
     cached = get(room_id, user_id)
     if cached and cached.get("last_event_id") == (last_event_id or "") and last_event_id:
         return cached
-    parsed = await _extract(contact_name, transcript, model, last_message_ts_ms)
+    parsed = await _extract(contact_name, transcript, model, last_message_ts_ms, lang=person_language(user_id))
     if parsed is None:
         return None
     digest = {"room_id": room_id, "user_id": user_id, "last_event_id": last_event_id or "",

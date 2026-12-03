@@ -16,7 +16,7 @@
  * Returns: {
  *   showThinking: bool (default true),
  *   ironicTone: bool (default false),
- *   reasoningDefault: bool (default false),
+ *   reasoningDefault: bool (default TRUE since SPEC §831: a new chat reasons at the model's recommended level),
  *   reasoningLevel: string ('' when null),
  *   defaultModel: string ('' when null),
  *   projectsSpace: string ('' when null = automatic),
@@ -24,12 +24,21 @@
  *   feedbackProject: string ('' when null = no ticket; `ws_…/<project id>`, SPEC §152)
  * }
  */
+export const CONTENT_LANGUAGES = ['it', 'en', 'fr'];
+
+/** The language to preselect for the person: the stored one, else their UI language when ERI writes it, else English. */
+export function effectiveContentLanguage(stored, uiLang) {
+  if (CONTENT_LANGUAGES.includes(stored)) return stored;
+  const base = String(uiLang || '').toLowerCase().split(/[-_]/)[0];
+  return CONTENT_LANGUAGES.includes(base) ? base : 'en';
+}
+
 export function normalizePrefs(raw) {
   if (!raw || typeof raw !== 'object') raw = {};
   return {
     showThinking: raw.show_thinking !== false,
     ironicTone: raw.ironic_tone === true,
-    reasoningDefault: raw.reasoning_default === true,
+    reasoningDefault: raw.reasoning_default !== false,   // SPEC §831: on unless the person saved «no»
     reasoningLevel: raw.reasoning_level || '',
     defaultModel: raw.default_model || '',
     projectsSpace: raw.projects_space || '',
@@ -39,6 +48,8 @@ export function normalizePrefs(raw) {
     samplingCode: raw.sampling_code || '',
     // SPEC §312: progress-list animations
     animations: ['playful', 'calm', 'off'].includes(raw.animations) ? raw.animations : 'playful',
+    // language of what ERI writes for the person (it|en|fr); '' = not chosen yet
+    contentLanguage: CONTENT_LANGUAGES.includes(raw.content_language) ? raw.content_language : '',
     // SPEC §73.3: the pinned cloud models, in order; null = never customised
     pinnedModels: Array.isArray(raw.pinned_models) ? raw.pinned_models.filter(x => typeof x === 'string') : null,
   };
@@ -140,6 +151,7 @@ export function prefsPatch(field, value) {
     'sampling_chat': 'sampling_chat',
     'sampling_code': 'sampling_code',
     'animations': 'animations',
+    'content_language': 'content_language',
     'pinned_models': 'pinned_models',
   };
   const key = map[field];

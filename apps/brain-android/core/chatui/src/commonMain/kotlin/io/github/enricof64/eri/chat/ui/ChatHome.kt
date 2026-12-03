@@ -137,6 +137,9 @@ fun ChatHome(
     /** A Code session to open (`brain://code/<id>`, the end-of-run notification). */
     codeRequests: StateFlow<String?>? = null,
     onCodeRequestHandled: () -> Unit = {},
+    /** SPEC §832: the Projects area asked for by a link (`brain://projects/invites`, an invitation notification); null = never. */
+    projectsRequests: StateFlow<io.github.enricof64.eri.shared.nav.BrainRoute.Projects?>? = null,
+    onProjectsRequestHandled: () -> Unit = {},
     /** The «Impostazioni» page (Account, Chat, Collegamenti…, see ChatSettingsPage); null = no entry. */
     settingsPage: (@Composable (onClose: () -> Unit, modifier: Modifier) -> Unit)? = null,
     /** The Agent Studio (SPEC §17.7); null = not offered. */
@@ -285,6 +288,23 @@ fun ChatHome(
     }
 
     fun toast(text: String) = showToast(text, false)
+    // SPEC §832: invitations waiting for an answer count on the Projects tile; a tap on an invitation notification lands on them
+    LaunchedEffect(projectSharing) { projectSharing?.start() }
+    val invitationGoneText = stringResource(Res.string.shared_invitation_gone)
+    val projectsRequest = projectsRequests?.collectLifecycle()?.value
+    LaunchedEffect(projectsRequest) {
+        val r = projectsRequest ?: return@LaunchedEffect
+        settings = SettingsPage.PROJECTS
+        drawer.close()
+        val folder = r.folderId
+        val mine = folder != null && hs.projects.any { it.id == folder }
+        if (mine && !r.invites) history.setProject(folder)
+        else if (folder != null && !mine) {
+            // not a member (yet): the invitation is on the list when it is still waiting; otherwise say so, no error
+            if (projectSharing?.pendingFor(folder) != true) toast(invitationGoneText)
+        }
+        onProjectsRequestHandled()
+    }
     // SPEC §98: a work project's «Apri in ERI Work» (ERI Brain, else the dashboard)
     val notLinkedText = stringResource(Res.string.work_project_not_linked)
     val brainMissingText = stringResource(Res.string.work_project_brain_missing)
@@ -745,6 +765,7 @@ fun ChatHome(
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
         onProjectFiles = projectFolders?.let { vm -> { p: HistoryProject -> vm.openFiles(p); scope.launch { drawer.close() } } },
         onOpenProjects = { settings = SettingsPage.PROJECTS; scope.launch { drawer.close() } },
+        pendingInvitations = projectSharing?.invitations?.size ?: 0,
         onOpenArtifacts = { settings = SettingsPage.ARTIFACTS; scope.launch { drawer.close() } },
         onOpenCode = if (codeOffered) { { settings = SettingsPage.CODE; scope.launch { drawer.close() } } } else null,
         onOpenAccount = settingsPage?.let { { settings = SettingsPage.ACCOUNT; scope.launch { drawer.close() } } },

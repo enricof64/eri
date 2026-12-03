@@ -91,7 +91,7 @@ async def _first_step(p: Any, text: str) -> List[str]:
     hint = consult.hint_block(p, text) if consult.NAME in names else ""
     user = "\n".join(x for x in (prompt.context_block(None), hint, text) if x)
     res = await llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
-                         tools, settings().model_default, max_tokens=600)
+                         tools, settings().batch_model, max_tokens=600)
     msg = (res or {}).get("message") or {}
     out = []
     for c in msg.get("tool_calls") or []:

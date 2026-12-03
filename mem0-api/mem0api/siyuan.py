@@ -11,6 +11,34 @@ from .identity import require_known_user, require_owner
 
 router = APIRouter()
 
+_STATUS_TTL = 30.0
+_status_cache: dict = {"at": 0.0, "value": None}
+
+
+def _probe_siyuan() -> dict:
+    """Is SiYuan configured, switched on as a source and answering? Never raises."""
+    from . import knowledge_wiki as _kw
+    if not SIYUAN_TOKEN or not _kw.siyuan_source_on():
+        return {"configured": False, "reachable": False}
+    try:
+        r = httpx.post(f"{SIYUAN_URL}/api/system/version", json={}, headers=_siyuan_headers(), timeout=2)
+        return {"configured": True, "reachable": r.status_code == 200}
+    except Exception:
+        return {"configured": True, "reachable": False}
+
+
+@router.get("/v1/siyuan/status")
+def siyuan_status():
+    """Feature detection for the dashboard: the legacy SiYuan view is offered only when this says
+    `reachable`. Always 200 (no 502 in the logs while SiYuan is stopped); cached for 30 s."""
+    require_owner()
+    import time
+    now = time.monotonic()
+    if _status_cache["value"] is None or now - _status_cache["at"] > _STATUS_TTL:
+        _status_cache["value"] = _probe_siyuan()
+        _status_cache["at"] = now
+    return dict(_status_cache["value"])
+
 class SiYuanNotebookOwnerRequest(BaseModel):
     owner_id: str = Field(min_length=2, max_length=31)
     distill_to_memory: bool = False

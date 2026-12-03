@@ -43,6 +43,8 @@ os.environ.update({
     "OUTBOUND_GUARD_MODE": "off", "DAV_DISCOVERY": "off", "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
     "LITELLM_BASE": "http://llm/v1", "LITELLM_KEY": "k", "HA_URL": "http://ha",
     "HA_TOKEN": "hatok", "SEARXNG_URL": "http://searx",
+    # a fixture alias for the BATCH role: the code never names a model, so neither do the tests
+    "BATCH_MODEL": "role-batch-fixture",
     # vuote apposta: il container di sviluppo le imposta, e i test non devono
     # ereditarle (altrimenti la TTS andrebbe verso pocket-tts vero)
     "TTS_BASE": "", "TTS_MODEL": "eri-voce", "STT_BASE": "", "ASK_BUDGET_S": "2.5",
@@ -107,6 +109,7 @@ os.environ.update({
     # P7: chiamate in un archivio temporaneo, worker spento (process_next a mano)
     "CALLS_STORE": os.path.join(_P9_DIR, "calls.sqlite"),
     "CALLS_AUDIO_DIR": os.path.join(_P9_DIR, "calls-audio"), "CALLS_WORKER": "0",
+    "CALLS_RAW_STORE": os.path.join(_P9_DIR, "raw", "calls-raw.sqlite"),
     # P9 ops: nessuna chiave SSH -> stato_server non registrato (i test che lo
     # provano lo registrano con un SSH finto, tests/test_ops.py)
     "OPS_SSH_KEY": "/nonexistent/eri-ops", "OPS_TOKENS": "",

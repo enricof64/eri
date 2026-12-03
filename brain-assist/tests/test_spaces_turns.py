@@ -155,6 +155,7 @@ def test_tool_block_is_the_same_in_both_spaces(client, fake, world, flag):
 
 
 def test_skills_by_scope(client, fake, world, flag):
+    skills.set_default("adhd-focus", "test", default_on=True)       # opt-in since §831: this install made it the default
     mine = {s.skill.name: s.skill.id for s in skills.entries("alice")}
     skills.set_state("alice", mine["Note di lavoro"], scope="work")
     skills.set_state("alice", mine["Riunioni brevi"], scope="personal")
@@ -164,7 +165,7 @@ def test_skills_by_scope(client, fake, world, flag):
     personal = fake.llm_requests[-1]["messages"][0]["content"]
     assert "Note di lavoro" in work and "Riunioni brevi" not in work
     assert "Riunioni brevi" in personal and "Note di lavoro" not in personal
-    adhd = next(s for s in skills.builtins() if s.default_on).name
+    adhd = next(s for s in skills.builtins() if s.id == "adhd-focus").name
     assert adhd in work and adhd in personal           # built-ins: everywhere
 
 

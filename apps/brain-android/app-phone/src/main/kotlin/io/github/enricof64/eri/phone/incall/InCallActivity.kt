@@ -31,7 +31,10 @@ import io.github.enricof64.eri.phone.domain.CallModel
 import io.github.enricof64.eri.phone.domain.CallPhase
 import io.github.enricof64.eri.phone.domain.CallState
 import io.github.enricof64.eri.phone.domain.CallUi
+import io.github.enricof64.eri.phone.data.NoteCall
+import io.github.enricof64.eri.phone.data.PostCallHost
 import io.github.enricof64.eri.phone.domain.CaptureMode
+import io.github.enricof64.eri.phone.domain.PostCall
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 import io.github.enricof64.eri.phone.ui.SafeCallScreen
@@ -183,13 +186,18 @@ class InCallActivity : ComponentActivity() {
                 proximity(false)
                 // G17: Telecom took the call away (emergency): close quietly
                 if (CallsRegistry.lostControl) { finish(); return@LaunchedEffect }
-                // G16: let «Chiamata terminata» be read, by disconnect cause
-                kotlinx.coroutines.delay(CallModel.endDelayMs(endCode))
+                // G16: let «Chiamata terminata» be read, by disconnect cause. The cause is the one the registry read from
+                // the Call as it was removed when this screen's own snapshot missed the DISCONNECTED frame (it did not
+                // fall to the 5 s «busy / rejected» bucket any more), and a call that connected goes to its popup at
+                // once: see PostCall.sheetDelayMs.
+                val code = if (endCode >= 0) endCode else CallsRegistry.lastEndCode
+                kotlinx.coroutines.delay(PostCall.sheetDelayMs(lastConnectedCall != null, code))
                 val l = lastConnectedCall?.let { PlacedCall(it.number, it.name, CallChannel.CELLULAR, it.connectedAtMillis) }
                 // §189.32: once per call (the main screen will not offer it again) — only for a
                 // call that actually connected (lastConnectedCall), which never connected has
-                // nothing to follow up on.
-                if (l != null && !isFinishing && !app.afterCalls.handled(l.number, l.atMillis)) after = l else finish()
+                // nothing to follow up on. The ledger lives in SharedPreferences: read off the main thread.
+                val handled = l != null && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.afterCalls.handled(l.number, l.atMillis) }
+                if (l != null && !isFinishing && !handled) after = l else finish()
             }
         }
         // §189.34: the backdrop shows the instant the call ends, not only once the sheet is ready —
@@ -206,10 +214,20 @@ class InCallActivity : ComponentActivity() {
                     if (l.atMillis > 0 && endedAt > l.atMillis) (endedAt - l.atMillis) / 1000 else 0)
             }
             if (afterView == CallModel.AfterCallView.BACKDROP_WITH_SHEET) after?.let { a ->
+                // the popup is usable at once; «where it goes» fills in when the contact lookup (started at the first ring) answers
+                val info = vm.brainOf(a.number)
+                var lookupGaveUp by remember(a.number) { mutableStateOf(false) }
+                LaunchedEffect(a.number) { kotlinx.coroutines.delay(2_500); lookupGaveUp = true }
+                val known: Boolean? = when {
+                    info != null -> info.contact?.id?.isNotBlank() == true
+                    !ui.connected || lookupGaveUp -> false
+                    else -> null
+                }
+                val host = remember { PostCallHost(app) }
                 AfterCallSheet(
-                    who = a.name ?: a.number, connected = ui.connected,
-                    canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,
-                    onAction = { act, note, done -> vm.afterCall(a, note, act, done) },
+                    who = a.name ?: a.number,
+                    call = NoteCall(a.number, a.name, outgoing = lastConnectedCall?.incoming == false, startedAtMillis = a.atMillis, endedAtMillis = endedAt),
+                    contactKnown = known, host = host,
                     onDismiss = { app.afterCalls.mark(a.number); after = null; finish() },
                 )
             }
@@ -221,8 +239,11 @@ class InCallActivity : ComponentActivity() {
             val local by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.data.PhoneProvider.LocalDetails?>(null, p.number) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.provider.detailsFor(p.number) }
             }
+            val noteLines by androidx.compose.runtime.produceState(emptyList<String>(), p.number) {
+                value = io.github.enricof64.eri.phone.data.noteStatusLines(app, p.number)
+            }
             io.github.enricof64.eri.phone.ui.ContactDetailScreen(
-                name = p.name ?: p.number, number = p.number, info = vm.brainOf(p.number), local = local,
+                name = p.name ?: p.number, number = p.number, info = vm.brainOf(p.number), local = local, noteLines = noteLines,
                 onBack = { contactOpen = false },
                 onEdit = local?.let { l -> { runCatching { startActivity(Intent(Intent.ACTION_EDIT, l.editUri)) }; Unit } },
             )

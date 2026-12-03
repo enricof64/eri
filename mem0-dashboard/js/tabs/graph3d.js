@@ -8,14 +8,17 @@
  * budget never reach this file's renderer (`chooseRenderer`). Labels are real DOM text over the canvas and a table view of the
  * same nodes exists for screen readers. The camera never auto-rotates. Nothing is loaded from the network.
  *
- * Verified in headless Chromium (software WebGL, SPEC 808.8): nodes and links are drawn, drag/zoom work, a toggle off/on leaves no
- * error. NOT verified: the frame rate on a real GPU or a phone (the guard below lowers the node cap when frames are slow).
+ * Also here: the node limit the person chooses (SPEC 808.9), the saved layout (808.11), and the host side of the Live Brain layer
+ * (`liveView`, `glow`; SPEC 221.9). Verified in headless Chromium (SwiftShader and the host's Intel iGPU, SPEC 808.12): 5,108 nodes
+ * draw, drag/zoom work, a toggle off/on leaves no error. NOT verified: the frame rate on a phone or any other real device (the guard
+ * below lowers the node cap when frames are slow).
  */
 import { t, n as num } from '../i18n.js';
 import { escHtml } from '../ui.js';
 import * as M from './graph3d-model.js';
 
 const SRC = 'vendor/3d-force-graph/3d-force-graph.min.js';
+const LAYOUT_TICKS = 500;
 let loading = null;
 
 function loadLib() {
@@ -43,9 +46,10 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const isPhone = () => matchMedia('(max-width: 899.98px)').matches;
 
 /** What this device may use, for the toggle in grafo.js. */
-export function support(nodeCount) {
-  return M.chooseRenderer({ webgl: webglAvailable(), reducedMotion: reducedMotion(), phone: isPhone(), nodeCount });
-}
+export const deviceEnv = nodeCount => ({ webgl: webglAvailable(), reducedMotion: reducedMotion(), phone: isPhone(), nodeCount });
+export function support(nodeCount) { return M.chooseRenderer(deviceEnv(nodeCount)); }
+/** Hard limits and the person's saved choice, in one decision (SPEC 808.10). `blocked`: why this session already failed, or ''. */
+export function decide(nodeCount, blocked = '') { return M.viewDecision(getSettings(), deviceEnv(nodeCount), blocked); }
 
 export const getSettings = () => M.loadSettings(window.localStorage);
 export function setSettings(patch) {
@@ -105,7 +109,8 @@ export async function mount(container, ctx) {
 
   st = { container, wrap, ctx, settings, fg: null, overlay, table, raf: 0, frozen: false, tones: new Map(),
     reference: null, labelEls: new Map(), lastCam: '', degree: new Map(), shown: [], tableView: false,
-    ready: false, fitOnStop: false, frames: 0, frameMs: 0, lastT: 0, guardAt: 0, cuts: 0, notice: '' };
+    ready: false, fitOnStop: false, frames: 0, frameMs: 0, lastT: 0, guardAt: 0, cuts: 0, notice: '',
+    ticks: 0, lit: new Map(), glowColor: '', settled: false, staticStart: false, savedPos: null, saveTimer: 0 };
   let fg;
   try { fg = FG()(stage); } catch (e) { wrap.remove(); st = null; throw e; }   // no WebGL context: the caller falls back to 2D
   fg
@@ -118,9 +123,10 @@ export async function mount(container, ctx) {
     .linkOpacity(0.32)
     .linkWidth(0)                              // hairlines: thousands of cylinders would cost the frame rate
     .onNodeClick(n => selectNode(n))
-    .onEngineTick(() => { st.ready = true; })
-    .onEngineStop(() => { if (st.fitOnStop) { st.fitOnStop = false; fitNow(); } })
-    .cooldownTime(reducedMotion() ? 1500 : 12000)
+    .onEngineTick(() => { st.ready = true; st.ticks++; })
+    .onEngineStop(() => { onSettled(); if (st.fitOnStop) { st.fitOnStop = false; fitNow(); } })
+    .onNodeDragEnd(() => { schedulePositionSave(); })
+    .cooldownTime(reducedMotion() ? 1500 : 25000)   // wall clock cap; the tick count below is what normally ends the layout
     .warmupTicks(40)
     .width(stage.clientWidth || 600).height(stage.clientHeight || 400);
   st.fg = fg;
@@ -128,6 +134,9 @@ export async function mount(container, ctx) {
   fg.renderer().setClearColor(0, 0);          // transparent: the page token behind it is the background
   fg.scene().background = null;
   fg.controls().autoRotate = false;          // the camera never auto-rotates (reduced motion or not)
+  st.glowColor = resolveColor(getComputedStyle(wrap).getPropertyValue('--aqua'), 'gray');
+  st.onHide = () => savePositionsNow();
+  addEventListener('pagehide', st.onHide);
 
   // a lost WebGL context (driver reset, too many contexts) leaves a dead canvas: tell the caller, which goes back to 2D
   fg.renderer().domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); ctx.onFail?.('context-lost'); });
@@ -145,6 +154,9 @@ export function unmount() {
   mountSeq++;                                 // cancels a mount() still waiting for the library
   if (!st) return;
   cancelAnimationFrame(st.raf);
+  removeEventListener('pagehide', st.onHide);
+  clearTimeout(st.saveTimer);
+  savePositionsNow();
   try { st.ro.disconnect(); st.fg.pauseAnimation(); if (st.fg._destructor) st.fg._destructor(); } catch { /* best effort */ }
   st.wrap.remove();
   st = null;
@@ -176,7 +188,7 @@ function currentGraph() {
   const nodes = [...(snap.nodes || []), ...(st.reference || [])];
   const links = snap.links || [];
   const env = { phone: isPhone() };
-  return { snap, ...M.filterGraph(nodes, links, st.settings, st.ctx.getFocus?.() || null, M.budgetFor(env, st.settings)) };
+  return { snap, ...M.filterGraph(nodes, links, st.settings, st.ctx.getFocus?.() || null, M.budgetFor(env, st.settings, nodes.length)) };
 }
 
 function applyData(fit) {
@@ -186,26 +198,126 @@ function applyData(fit) {
   const counts = M.kindCounts([...(snap.nodes || []), ...(st.reference || [])]);
   const n = nodes.length;
   const sp = M.spreadParams(st.settings.spread, n);
+  // Where the nodes start: where they are right now (a filter was toggled), else the saved layout of THIS snapshot (SPEC 808.11).
+  const here = new Map();
+  for (const x of st.fg.graphData().nodes) if ([x.x, x.y, x.z].every(Number.isFinite)) here.set(x.id, [x.x, x.y, x.z]);
+  const sig = M.layoutSig(st.settings);
+  const focus = st.ctx.getFocus?.() || null;
+  const relayout = st.lastLayout !== undefined && st.lastLayout !== `${sig}|${focus || ''}`;   // spacing, layers or the local graph changed
+  st.lastLayout = `${sig}|${focus || ''}`;
+  st.savedPos = st.savedPos || M.loadPositions(window.localStorage, posKeyNow());
+  const plan = focus ? M.restorePlan(null) : M.restorePlan(st.savedPos, snap.hash, sig, nodes);
+  const seed = id => (relayout ? null : here.get(id)) || plan.pos.get(id);
+  const seeded = nodes.filter(x => seed(x.id)).length;
+  // every node has a place from a settled layout: the engine is not run, the view opens instantly and identical
+  const still = n > 0 && !relayout && seeded / n >= 0.98 && (here.size === 0 ? plan.mode === 'static' : true);
   const gd = {
-    nodes: nodes.map(x => ({ ...x, val: M.nodeVal(x, st.degree.get(x.id), st.settings.sizeBy, st.settings.sizeScale) })),
+    nodes: nodes.map(x => {
+      const p = seed(x.id);
+      return { ...x, val: M.nodeVal(x, st.degree.get(x.id), st.settings.sizeBy, st.settings.sizeScale), ...(p ? { x: p[0], y: p[1], z: p[2], vx: 0, vy: 0, vz: 0 } : {}) };
+    }),
     links: links.map(l => ({ source: l.source?.id ?? l.source, target: l.target?.id ?? l.target, weight: l.weight, label: l.label })),
   };
-  st.fg.nodeResolution(n > 1500 ? 4 : n > 400 ? 6 : 10)
+  st.lit.clear();                              // the node objects are rebuilt: nothing to restore on the old ones
+  st.fg.warmupTicks(seeded ? (still ? 0 : 8) : 40)
+    .cooldownTicks(still ? 0 : LAYOUT_TICKS)
+    .nodeResolution(n > 1500 ? 4 : n > 400 ? 6 : 10)
     .nodeVal('val').nodeRelSize(6)
     .graphData(gd);
+  st.staticStart = still;
+  st.settled = still;
+  if (!still) st.ticks = 0;
   st.fg.d3Force('link')?.distance(() => sp.distance);
   st.fg.d3Force('charge')?.strength(sp.charge);
   st.fg.d3Force('layer', layerForce(st.settings.height));
   st.fg.d3Force('gravity', gravityForce(0.035));
   // First data: graphData() starts the engine itself. Reheating before the library's first digest has built its layout flips
   // engineRunning on with `layout` still undefined and the animation loop dies on `layout.tick()` (the blank-canvas bug).
-  if (!fit && st.ready) st.fg.d3ReheatSimulation();
+  if (!fit && st.ready && !still) st.fg.d3ReheatSimulation();
   st.labelIds = M.labelIds(nodes, st.degree, st.settings.labels, { zoom: 0 });
   st.guardAt = performance.now() + 3500; st.frames = 0; st.frameMs = 0;      // let shaders compile before judging the frame rate
-  syncPanel(counts, { shown, total, overBudget: overBudget || st.settings.maxNodes > 0 });
+  syncPanel(counts, { shown, total, totalAll: (snap.nodes || []).length + (st.reference || []).length, overBudget: overBudget || !!st.settings.guardCut });
   renderTable(nodes);
   // frame the whole graph once the layout has settled (the nodes fly out for the first seconds), and once early
-  if (fit) { st.fitOnStop = true; setTimeout(fitNow, 1200); }
+  if (fit) { st.fitOnStop = true; setTimeout(fitNow, still ? 150 : 1200); }
+}
+
+// ── the saved layout (SPEC 808.11): positions per node, per snapshot, in localStorage like the flat view ──────────
+function posKeyNow() { return M.posKey(st.ctx.getUser?.() || '', (st.ctx.getSnapshot() || {}).hash); }
+
+// A layout is worth keeping only if the engine really ran: on a slow GPU the wall-clock cap can stop it after a few dozen ticks,
+// and a half-run layout saved to disk would come back identical, and bad, on every visit.
+function onSettled() {
+  if (st.staticStart) { st.staticStart = false; st.fg.cooldownTicks(LAYOUT_TICKS); st.settled = true; }   // a later drag/reheat runs the engine again
+  else st.settled = st.ticks >= M.MIN_SAVE_TICKS;
+  schedulePositionSave();
+}
+function schedulePositionSave() {
+  clearTimeout(st.saveTimer);
+  st.saveTimer = setTimeout(savePositionsNow, 400);
+}
+function savePositionsNow() {
+  if (!st || !st.fg || !st.settled || st.ctx.getFocus?.()) return;     // a half-run layout (or a local graph's) is not worth reopening on
+  clearTimeout(st.saveTimer);
+  const snap = st.ctx.getSnapshot() || {};
+  const key = posKeyNow();
+  const payload = M.packPositions(st.fg.graphData().nodes, snap.hash, M.layoutSig(st.settings), { degree: st.degree, prev: st.savedPos });
+  if (payload.n && M.savePositions(window.localStorage, key, payload)) st.savedPos = payload;
+}
+
+// ── the Live Brain layer on the 3D scene (SPEC 221.9) ──────────────────────────────────────────────────────────────
+/** What live-brain.js needs: the drawn nodes with their world positions and a projector to screen pixels. */
+export function liveView() {
+  if (!st || !st.fg) return null;
+  const gdata = st.fg.graphData();
+  const snap = st.ctx.getSnapshot() || {};
+  const cam = st.fg.camera();
+  const stage = st.wrap.querySelector('.g3-stage');
+  const H = stage.clientHeight || 1, W = stage.clientWidth || 1;
+  const dir = cam.position.clone();
+  cam.getWorldDirection(dir);
+  const project = p => {
+    if (![p.x, p.y, p.z].every(Number.isFinite)) return null;
+    const dx = p.x - cam.position.x, dy = p.y - cam.position.y, dz = p.z - cam.position.z;
+    if (dx * dir.x + dy * dir.y + dz * dir.z <= 0) return null;                // behind the camera
+    const sc = st.fg.graph2ScreenCoords(p.x, p.y, p.z);
+    if (!sc || sc.x < -60 || sc.y < -60 || sc.x > W + 60 || sc.y > H + 60) return null;
+    return { x: sc.x, y: sc.y, r: M.screenRadius(Math.cbrt(Math.max(p.val || 1, 0.3)) * 6, Math.hypot(dx, dy, dz), cam.fov, H) };
+  };
+  return { drawn: gdata.nodes, all: snap.nodes || [], links: snap.links || [], project };
+}
+
+/**
+ * Lights the real meshes of the nodes the layer says are lit: a scaled, self-lit copy of the node's own material while it is lit,
+ * the shared material back (and the clone freed) when it fades. `items`: [{key, level, score}] from the model's scene; [] clears.
+ * The model's fade drives it, so the 3D pulse and the 2D glow are the same event, not a second implementation.
+ */
+export function glow(items, reduced = false) {
+  if (!st || !st.fg) return;
+  const byId = new Map();
+  for (const nd of st.fg.graphData().nodes) byId.set(String(nd.id), nd);
+  const now = new Set();
+  for (const it of items || []) {
+    const nd = byId.get(String(it.key));
+    const obj = nd && nd.__threeObj;
+    if (!obj || !obj.material) continue;
+    const g = M.glowStyle(it.level, it.score, reduced);
+    let e = st.lit.get(nd.id);
+    if (!e) {
+      e = { obj, shared: obj.material, own: obj.material.clone() };
+      e.own.emissive.copy(e.own.color);
+      obj.material = e.own;
+      st.lit.set(nd.id, e);
+    }
+    e.own.emissiveIntensity = 0.4 + 1.6 * g.emissive;
+    obj.scale.setScalar(g.scale);
+    now.add(nd.id);
+  }
+  for (const [id, e] of st.lit) {
+    if (now.has(id)) continue;
+    e.obj.material = e.shared; e.obj.scale.setScalar(1); e.own.dispose();
+    st.lit.delete(id);
+  }
 }
 
 function fitNow(ms = reducedMotion() ? 0 : 600) {
@@ -227,9 +339,10 @@ function guardFrame(now) {
   st.frames = 0; st.frameMs = 0;
   if (cut === null || st.cuts >= 4) return;
   st.cuts++;
-  st.settings = M.normalizeSettings({ ...st.settings, maxNodes: cut });
+  st.settings = M.withGuardCut(st.settings, cut);
   M.saveSettings(window.localStorage, st.settings);
   st.notice = t('tab.grafo.g3.perf_reduced', { n: num(cut) });
+  st.ctx.onNote?.(st.notice);               // visible outside the collapsed panel too
   applyData(false);
 }
 
@@ -329,7 +442,8 @@ function panelHtml() {
   const r2Html = row('{{height}}', '<input type="range" id="g3-height" min="0" max="100" aria-label="{{height}}"><span class="g3-val" id="g3-height-v"></span>');
   const r3Html = row('{{size}}', `<select id="g3-sizeby" aria-label="{{size}}"><option value="degree">{{size_degree}}</option><option value="mentions">{{size_mentions}}</option><option value="uniform">{{size_uniform}}</option></select><input type="range" id="g3-sizescale" min="0.3" max="3" step="0.1" aria-label="{{size_scale}}">`);
   const r4Html = row('{{labels}}', '<select id="g3-labels" aria-label="{{labels}}"><option value="never">{{labels_never}}</option><option value="hover">{{labels_hover}}</option><option value="importance">{{labels_importance}}</option><option value="always">{{labels_always}}</option></select>');
-  const r5Html = row('{{density}}', `<label class="g3-inline">&ge;<input type="range" id="g3-min" min="1" max="15" aria-label="{{min_mentions}}"><span id="g3-min-v"></span></label><label class="g3-inline">{{top_n}}<input type="number" id="g3-topn" min="0" max="5000" step="50" aria-label="{{top_n}}"></label><label class="g3-inline"><input type="checkbox" id="g3-leaves"> {{hide_leaves}}</label><label class="g3-inline"><input type="checkbox" id="g3-isolated"> {{hide_isolated}}</label>`);
+  const r5Html = row('{{density}}', `<label class="g3-inline">&ge;<input type="range" id="g3-min" min="1" max="15" aria-label="{{min_mentions}}"><span id="g3-min-v"></span></label><label class="g3-inline">{{top_n}}<input type="number" id="g3-topn" min="0" max="50000" step="50" aria-label="{{top_n}}"></label><label class="g3-inline"><input type="checkbox" id="g3-leaves"> {{hide_leaves}}</label><label class="g3-inline"><input type="checkbox" id="g3-isolated"> {{hide_isolated}}</label>`);
+  const r5bHtml = row('{{limit}}', '<select id="g3-limit" aria-label="{{limit}}"></select><small>{{limit_hint}}</small>');
   const r6Html = row('{{kinds}}', `<span class="g3-kinds">${kindsHtml}</span>`);
   const r7Html = row('{{focus}}', '<select id="g3-depth" aria-label="{{depth}}"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select><small>{{focus_hint}}</small>');
   const r8Html = row('{{reference}}', '<label class="g3-inline"><input type="checkbox" id="g3-ref"> {{show_reference}}</label><small>{{reference_hint}}</small>');
@@ -347,6 +461,7 @@ function panelHtml() {
       ${r3Html}
       ${r4Html}
       ${r5Html}
+      ${r5bHtml}
       ${r6Html}
       ${r7Html}
       ${r8Html}
@@ -386,7 +501,26 @@ function syncPanel(counts, info) {
   const note = w.querySelector('.g3-note');
   note.textContent = st.notice || '';
   note.hidden = !st.notice;
-  w.querySelector('[data-uncap]').hidden = !s.maxNodes;
+  w.querySelector('[data-uncap]').hidden = !s.guardCut;
+  fillLimit(w.querySelector('#g3-limit'), info);
+  w.querySelector('#g3-limit').value = M.limitChoice(s);
+}
+
+// «Max nodes»: Auto (the desktop budget), fixed steps up to the size of the snapshot, and «All».
+function fillLimit(sel, info) {
+  const totalNodes = info && info.totalAll ? info.totalAll : st.limitTotal || 0;
+  if (info && info.totalAll) st.limitTotal = info.totalAll;
+  const steps = M.NODE_LIMIT_STEPS.filter(v => !totalNodes || v < totalNodes);
+  const cur = M.limitChoice(st.settings);
+  const opts = [['auto', t('tab.grafo.g3.limit_auto', { n: num(M.NODE_BUDGET.desktop) })], ...steps.map(v => [String(v), num(v)]),
+    ['all', totalNodes ? t('tab.grafo.g3.limit_all_n', { n: num(totalNodes) }) : t('tab.grafo.g3.limit_all')]];
+  if (cur !== 'auto' && cur !== 'all' && !steps.includes(Number(cur))) opts.splice(1, 0, [cur, num(Number(cur))]);
+  const sig = JSON.stringify(opts);
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.textContent = '';
+    for (const [v, label] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.appendChild(o); }
+  }
 }
 
 function onInput(e) {
@@ -399,6 +533,7 @@ function onInput(e) {
   else if (el.id === 'g3-labels') { s.labels = el.value; clearLabels(); }
   else if (el.id === 'g3-min') s.minMentions = +el.value;
   else if (el.id === 'g3-topn') s.topN = +el.value || 0;
+  else if (el.id === 'g3-limit') { Object.assign(s, M.limitPatch(el.value)); st.cuts = 0; st.notice = ''; }
   else if (el.id === 'g3-leaves') s.hideLeaves = el.checked;
   else if (el.id === 'g3-isolated') s.hideIsolated = el.checked;
   else if (el.id === 'g3-depth') s.depth = +el.value;
@@ -436,9 +571,9 @@ function onClick(e) {
     st.frozen ? st.fg.pauseAnimation() : st.fg.resumeAnimation();
     e.target.closest('[data-g3]').setAttribute('aria-pressed', String(st.frozen));
   } else if (a === 'uncap') {
-    st.settings = M.normalizeSettings({ ...st.settings, maxNodes: 0 });
+    st.settings = M.withoutGuardCut(st.settings);
     M.saveSettings(window.localStorage, st.settings);
-    st.cuts = 0; st.notice = '';
+    st.cuts = 0; st.notice = ''; st.ctx.onNote?.('');
     applyData(false);
   } else if (a === 'reset') {
     fitNow(reducedMotion() ? 0 : 500);

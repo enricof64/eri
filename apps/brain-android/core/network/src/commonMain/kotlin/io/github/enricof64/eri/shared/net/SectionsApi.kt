@@ -363,6 +363,46 @@ class SectionsApi(
         }
     }, CallRecord.serializer())
 
+    /**
+     * A note about a call (the after-call popup): [text] (typed or dictated) and/or an [audio] file the server
+     * transcribes. [clientId] is the phone's own id for the note — the server answers 200 `duplicate` for a
+     * repeat, so the outbox can retry freely.
+     */
+    suspend fun uploadCallNote(
+        clientId: String,
+        number: String?,
+        direction: String,
+        startedAt: String,
+        durationS: Double? = null,
+        mode: String = "typed",
+        outcome: String? = null,
+        text: String? = null,
+        audio: ByteArray? = null,
+        audioName: String = "note.m4a",
+        audioMime: String = "audio/mp4",
+    ): CallRecord = decode(call {
+        http.submitFormWithBinaryData(
+            url = "$baseUrl/v1/calls/notes",
+            formData = formData {
+                if (audio != null) append("file", audio, Headers.build {
+                    append(HttpHeaders.ContentType, audioMime)
+                    append(HttpHeaders.ContentDisposition, "filename=\"${audioName.replace("\"", "")}\"")
+                })
+                append("client_id", clientId)
+                append("direction", direction)
+                number?.let { append("number", it) }
+                append("started_at", startedAt)
+                append("mode", mode)
+                outcome?.let { append("outcome", it) }
+                text?.let { append("text", it) }
+                durationS?.let { append("duration_s", it.toString()) }
+            },
+        ) {
+            auth()
+            timeout { requestTimeoutMillis = 5 * 60_000L; socketTimeoutMillis = 120_000L }
+        }
+    }, CallRecord.serializer())
+
     suspend fun calls(limit: Int = 50): List<CallRecord> =
         getJson("/v1/calls", CallList.serializer()) { parameter("limit", limit) }.calls
 

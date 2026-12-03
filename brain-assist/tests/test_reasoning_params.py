@@ -417,7 +417,7 @@ class TestOpenAICompatReasoningEffort:
         headers = bearer("sbmcp_test")
         r = client.post("/v1/chat/completions", headers=headers, json={
             "model": "eri", "messages": [{"role": "user", "content": "ciao"}],
-            "reasoning_effort": "xhigh"})
+            "reasoning_effort": "ultra"})
         assert r.status_code == 422
         assert r.json()["error"]["code"] == "request.invalid"
 
@@ -484,7 +484,7 @@ def test_alias_env_only_picks_alias_without_kwargs(client, code_env, params_env,
     assert req["model"] == "base-low" and "chat_template_kwargs" not in req
 
 
-@pytest.mark.parametrize("fields", [{"reasoning_effort": "xhigh"}, {"reasoning_effort": 3},
+@pytest.mark.parametrize("fields", [{"reasoning_effort": "ultra"}, {"reasoning_effort": 3},
                                     {"thinking": "yes"}, {"thinking": 1}])
 def test_api_invalid_fields_422(client, code_env, fake, fields):  # noqa: F811
     r = _post(client, fake, **fields)
@@ -522,3 +522,12 @@ def test_reasoning_by_params_gets_the_deep_room():
     assert on >= 4000 and on > plain
     assert off == s.llm_max_tokens
     assert o._max_tokens("qwen3.8-27b", None, template_kwargs={"enable_thinking": True}) >= 4000
+
+
+def test_api_xhigh_is_mapped_to_the_nearest_level_not_an_error(client, code_env, params_env, fake):  # noqa: F811
+    """SPEC §831: Qwen takes low/medium/high; `xhigh` (an OpenAI client's top value) is `high`, never a 422."""
+    params_env.setenv("ASSIST_REASONING_PARAMS", json.dumps(PARAMS))
+    model_registry.reset()
+    r = _post(client, fake, reasoning_effort="xhigh")
+    assert r.status_code == 200
+    assert fake.llm_requests[0]["chat_template_kwargs"] == {"reasoning_effort": "xhigh"}   # the template's value for `high`

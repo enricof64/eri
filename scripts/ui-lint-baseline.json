@@ -1,7 +1,7 @@
 {
   "external-url": {
     "js/settings/accessi.js": 3,
-    "js/tabs/wiki.js": 1
+    "js/tabs/wiki-siyuan.js": 1
   },
   "hardcoded-colour": {},
   "unescaped-markup": {
@@ -21,7 +21,7 @@
     "js/tabs/rag.js": 11,
     "js/tabs/sessioni.js": 1,
     "js/tabs/sistema.js": 1,
-    "js/tabs/wiki.js": 1,
+    "js/tabs/wiki-siyuan.js": 1,
     "js/ui.js": 9
   }
 }

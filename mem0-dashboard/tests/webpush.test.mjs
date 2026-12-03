@@ -80,6 +80,14 @@ test('service worker: no fetch handler, no caches, links filtered, always shows 
   assert.ok(/pathname === '\/chat\.html'/.test(sw));
   assert.ok(/showNotification/.test(sw) && /catch \{ \/\* keep the generic one \*\/ \}/.test(sw));
 });
+test('service worker: the invitation link stays on the same origin chat page (SPEC §832)', () => {
+  const sw = readFileSync(new URL('../push-sw.js', import.meta.url), 'utf8');
+  const src = sw.slice(sw.indexOf('function chatLink'), sw.indexOf('// The tag only groups'));
+  const chatLink = new Function('self', `${src}; return chatLink;`)({ location: { origin: 'https://chat.example.org' } });
+  assert.equal(chatLink('/chat.html?projects=invites&folder=pr_1'), '/chat.html?projects=invites&folder=pr_1');
+  assert.equal(chatLink('https://evil.example/chat.html?projects=invites'), '/chat.html');
+  assert.equal(chatLink('/other.html?projects=invites'), '/chat.html');
+});
 test('the permission prompt is only reachable from enable(), never from load paths', () => {
   const src = readFileSync(new URL('../js/webpush.js', import.meta.url), 'utf8');
   const calls = [...src.matchAll(/requestPermission\(/g)];

@@ -59,6 +59,26 @@ object ChatHandoff {
         }
     }
 
+    /**
+     * Opens the Projects area of the chat app (SPEC §832): the invitations waiting for an answer ([invites]) or the folder
+     * [folderId]. The Accept / Decline cards live there, not in ERI Brain. False when an id is invalid or the app is missing.
+     */
+    fun openProjects(context: Context, folderId: String?, invites: Boolean): Boolean {
+        val uri = ChatLink.projectsUri(folderId, invites) ?: return false
+        val intent = Intent(Intent.ACTION_VIEW, uri.toUri()).setPackage(chatPackage)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.i(TAG, "chat app not found: ${e.message}")
+            false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "chat app refused the link: ${e.message}")
+            false
+        }
+    }
+
     /** Opens [conversationId] in the chat app. False when the id is invalid or the app is missing. */
     fun open(context: Context, conversationId: String?): Boolean {
         val intent = conversationIntent(conversationId) ?: return false

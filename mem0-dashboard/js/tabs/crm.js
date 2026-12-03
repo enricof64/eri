@@ -40,6 +40,8 @@ import { api } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
+import { assist } from '../chat/client.js';
+import { splitNotes, filterFacts, parseTags, auditLeft } from './crm-facts-model.js';
 
 let root;
 let crmAll = null;          // lista completa in cache
@@ -249,6 +251,7 @@ async function openContact(id) {
     // The memories arrive later: they are a second call and the rest of the
     // card must not wait for it.
     loadBrainFacts(id, data.contact || {}, token);
+    loadFactCards(id, token);
   } catch (e) {
     if (token !== detailToken) return;
     el.innerHTML = empty(t('tab.crm.error', { message: e.message }));
@@ -311,7 +314,7 @@ function renderContact(id, data) {
         a.description ? `<span class="cr-act-desc">${escHtml(a.description)}</span>` : ''}</span>
     </div>`).join('');
 
-  const notes = (data.notes || []).map(x => `
+  const notes = splitNotes(data.notes).plain.map(x => `
     <div class="cr-note">
       <p class="cr-note-body">${escHtml(x.body || '')}</p>
       ${x.created_at ? `<span class="cr-note-when">${escHtml(crmDate(x.created_at))}</span>` : ''}
@@ -374,7 +377,126 @@ function renderContact(id, data) {
     </section>
 
     ${factsHtml ? `<div class="cr-facts">${factsHtml}</div>` : ''}
+    <section class="cr-block cr-factcards" id="crm-facts" hidden></section>
     <div class="cr-cards">${cardsHtml}</div>`;
+}
+
+// ── «Fatti dai messaggi» (SPEC §190.4-190.5) ─────────────────────────────────
+// Each fact the Monica sync wrote is a little card: source, date, tags, Edit and
+// «Elimina e non riproporre». Read through brain-assist (owner, personal context):
+// mem0-api alone never returns the sensitive ones.
+let factMode = 'all';
+
+async function loadFactCards(id, token) {
+  let d0;
+  try {
+    d0 = await assist(`/v1/app/contacts/${encodeURIComponent(id)}?user_id=${encodeURIComponent(state.user)}`);
+  } catch { return; }                      // not the owner / no access: the section simply stays hidden
+  if (token !== detailToken) return;
+  renderFactCards(id, splitNotes(d0.notes).facts);
+}
+
+function tagLabel(tag) { return t(`tab.crm.tag_${tag}`, null, tag); }
+
+function renderFactCards(id, facts) {
+  const el = root.querySelector('#crm-facts');
+  if (!el) return;
+  if (!facts.length) { el.hidden = true; el.innerHTML = ''; return; }
+  const shown = filterFacts(facts, factMode);
+  el.hidden = false;
+  el.innerHTML = `
+    <h3 class="cr-label">${escHtml(t('tab.crm.facts_title'))}</h3>
+    <div class="cr-fact-filter" role="group">
+      <button type="button" class="cr-btn${factMode === 'all' ? ' active' : ''}" data-act="f-all" aria-pressed="${factMode === 'all'}">${escHtml(t('tab.crm.facts_filter_all'))}</button>
+      <button type="button" class="cr-btn${factMode === 'sensitive' ? ' active' : ''}" data-act="f-sens" aria-pressed="${factMode === 'sensitive'}">${escHtml(t('tab.crm.facts_filter_sens'))}</button>
+    </div>
+    ${shown.map(f => `
+      <article class="cr-factcard${f.sensitive ? ' sens' : ''}" data-note="${escHtml(String(f.noteId))}">
+        <p class="cr-note-body">${escHtml(f.text)}</p>
+        <div class="cr-factmeta">
+          <span class="cr-note-when">${escHtml(crmDate(f.date))} · ${escHtml(t('tab.crm.fact_source'))}: ${escHtml(f.source)}${f.manual ? ' · ' + escHtml(t('tab.crm.fact_manual')) : ''}</span>
+          ${f.tags.map(x => `<span class="cr-tag${x === 'sensibile' ? ' cr-tag--sens' : ''}">${escHtml(tagLabel(x))}</span>`).join('')}
+        </div>
+        <div class="cr-factacts">
+          <button type="button" class="cr-btn" data-act="f-edit">${escHtml(t('tab.crm.fact_edit'))}</button>
+          <button type="button" class="cr-btn cr-btn--danger" data-act="f-forget">${escHtml(t('tab.crm.forget'))}</button>
+        </div>
+      </article>`).join('')}`;
+  el.onclick = e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'f-all' || b.dataset.act === 'f-sens') {
+      factMode = b.dataset.act === 'f-sens' ? 'sensitive' : 'all';
+      renderFactCards(id, facts);
+      return;
+    }
+    const card = b.closest('[data-note]');
+    const f = facts.find(x => String(x.noteId) === card?.dataset.note);
+    if (!f) return;
+    if (b.dataset.act === 'f-edit') openFactEdit(id, f);
+    if (b.dataset.act === 'f-forget') openFactForget(id, f);
+  };
+}
+
+function openFactEdit(id, f) {
+  const bk = modal(`
+    <h2 id="cr-fe-title" class="cr-modal-title">${escHtml(t('tab.crm.fact_edit_title'))}</h2>
+    <textarea id="cr-fe-text" rows="4" class="cr-modal-text">${escHtml(f.text)}</textarea>
+    <input id="cr-fe-tags" type="text" value="${escHtml(f.tags.join(' '))}" aria-label="${escHtml(t('tab.crm.fact_edit_tags'))}" placeholder="${escHtml(t('tab.crm.fact_edit_tags'))}">
+    <div class="cr-modal-actions">
+      <button class="btn" data-action="fe-cancel">${escHtml(t('tab.crm.cancel'))}</button>
+      <button class="btn btn--primary" data-action="fe-save">${escHtml(t('tab.crm.fact_save'))}</button>
+    </div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-fe-title');
+  bk.addEventListener('click', async e => {
+    if (e.target.dataset.action === 'fe-cancel') { bk.remove(); return; }
+    if (e.target.dataset.action !== 'fe-save') return;
+    const text = bk.querySelector('#cr-fe-text').value.trim();
+    if (!text) return;
+    try {
+      await assist(`/v1/app/contacts/${encodeURIComponent(id)}/notes/${encodeURIComponent(f.noteId)}`, {
+        method: 'PATCH', body: { text, tags: parseTags(bk.querySelector('#cr-fe-tags').value), user_id: state.user } });
+      bk.remove();
+      openContact(id);
+    } catch (err) { toast(t('tab.crm.error', { message: err.message })); }
+  });
+}
+
+async function openFactForget(id, f) {
+  let prev = { memories: [] };
+  try {
+    prev = await assist(`/v1/app/contacts/${encodeURIComponent(id)}/notes/${encodeURIComponent(f.noteId)}/forget-preview?user_id=${encodeURIComponent(state.user)}`);
+  } catch (err) { toast(t('tab.crm.error', { message: err.message })); return; }
+  const cands = (prev.memories || []).filter(m => !m.linked);
+  const bk = modal(`
+    <h2 id="cr-ff-title" class="cr-modal-title">${escHtml(t('tab.crm.forget_title'))}</h2>
+    <p>${escHtml(t('tab.crm.forget_body'))}</p>
+    ${cands.length ? `<p class="cr-hint">${escHtml(t('tab.crm.forget_cand'))}</p>${cands.map(m => `
+      <label class="cr-cand"><input type="checkbox" data-mem="${escHtml(m.id)}"> ${escHtml(m.text)}</label>`).join('')}`
+      : `<p class="cr-hint">${escHtml(t('tab.crm.forget_none'))}</p>`}
+    <p class="cr-hint"><strong>${escHtml(t('tab.crm.forget_cannot'))}</strong>
+      ${escHtml(t('tab.crm.forget_cannot_chat'))}; ${escHtml(t('tab.crm.forget_cannot_backup'))}.</p>
+    <div class="cr-modal-actions">
+      <button class="btn" data-action="ff-cancel">${escHtml(t('tab.crm.cancel'))}</button>
+      <button class="btn btn--primary cr-btn--danger" data-action="ff-go">${escHtml(t('tab.crm.forget_confirm'))}</button>
+    </div>`);
+  bk.querySelector('.modal').setAttribute('aria-labelledby', 'cr-ff-title');
+  bk.addEventListener('click', async e => {
+    if (e.target.dataset.action === 'ff-cancel') { bk.remove(); return; }
+    if (e.target.dataset.action !== 'ff-go') return;
+    const memory_ids = [...bk.querySelectorAll('[data-mem]:checked')].map(x => x.dataset.mem);
+    try {
+      await assist(`/v1/app/contacts/${encodeURIComponent(id)}/notes/${encodeURIComponent(f.noteId)}/forget`,
+        { method: 'POST', body: { memory_ids, user_id: state.user } });
+      let left = [];
+      try {
+        left = auditLeft(await assist(`/v1/app/contacts/${encodeURIComponent(id)}/facts/${encodeURIComponent(f.factId)}/audit?user_id=${encodeURIComponent(state.user)}`));
+      } catch { /* the check is informative */ }
+      bk.remove();
+      toast(left.length ? t('tab.crm.forget_audit_left', { layers: left.join(', ') }) : t('tab.crm.forget_audit_clean'));
+      openContact(id);
+    } catch (err) { toast(t('tab.crm.error', { message: err.message })); }
+  });
 }
 
 // ── «Cosa sa il brain» ───────────────────────────────────────────────────────

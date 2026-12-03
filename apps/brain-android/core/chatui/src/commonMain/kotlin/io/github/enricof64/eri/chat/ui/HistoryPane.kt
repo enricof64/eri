@@ -153,6 +153,8 @@ class HistoryPaneActions(
     /** «Cestino» (SPEC §74): the chats deleted in the last 30 days; null = no entry. */
     val onOpenTrash: (() -> Unit)? = {},
     val onOpenProjects: () -> Unit = {},
+    /** Invitations to a shared folder / project waiting for an answer: a small count on the Projects tile (0 = none). */
+    val pendingInvitations: Int = 0,
     val onOpenArtifacts: () -> Unit = {},
     /** null = Code is not offered to this profile (owner only, SPEC §25). */
     val onOpenCode: (() -> Unit)? = {},
@@ -406,35 +408,46 @@ private fun Modifier.drawTopLine(color: Color): Modifier = drawBehind {
 @Composable
 private fun NavTiles(actions: HistoryPaneActions) {
     val tiles = listOfNotNull(
-        Triple(Icons.Rounded.Folder, Res.string.nav_projects, actions.onOpenProjects),
-        actions.onOpenCode?.let { Triple(Icons.Rounded.Code, Res.string.nav_code, it) },
-        Triple(Icons.Rounded.Dashboard, Res.string.nav_artifacts, actions.onOpenArtifacts),
-        actions.onOpenSchedules?.let { Triple(Icons.Rounded.Schedule, Res.string.nav_scheduled, it) },
-        actions.onAgents?.let { Triple(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
-        actions.onOpenStudio?.let { Triple(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
+        NavTileSpec(Icons.Rounded.Folder, Res.string.nav_projects, actions.onOpenProjects, actions.pendingInvitations),
+        actions.onOpenCode?.let { NavTileSpec(Icons.Rounded.Code, Res.string.nav_code, it) },
+        NavTileSpec(Icons.Rounded.Dashboard, Res.string.nav_artifacts, actions.onOpenArtifacts),
+        actions.onOpenSchedules?.let { NavTileSpec(Icons.Rounded.Schedule, Res.string.nav_scheduled, it) },
+        actions.onAgents?.let { NavTileSpec(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
+        actions.onOpenStudio?.let { NavTileSpec(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tiles.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (icon, label, open) -> NavTile(icon, stringResource(label), open, Modifier.weight(1f)) }
+                row.forEach { t -> NavTile(t.icon, stringResource(t.label), t.open, Modifier.weight(1f), t.badge) }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
+private class NavTileSpec(val icon: ImageVector, val label: org.jetbrains.compose.resources.StringResource, val open: () -> Unit, val badge: Int = 0)
+
 @Composable
-private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier) {
+private fun NavTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier, badge: Int = 0) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(16.dp)
-    Column(
+    Box(
         modifier.height(64.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, Modifier.size(21.dp), tint = c.t2)
-        Text(label, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        ) {
+            Icon(icon, null, Modifier.size(21.dp), tint = c.t2)
+            Text(label, style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // SPEC §832: invitations waiting for an answer
+        if (badge > 0) Text(
+            if (badge > 9) "9+" else badge.toString(), style = BrainType.label.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold), color = c.bg,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 8.dp).clip(CircleShape).background(c.rose).padding(horizontal = 5.dp, vertical = 1.dp),
+        )
     }
 }
 

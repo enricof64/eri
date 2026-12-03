@@ -8,8 +8,8 @@ default off) — without it the answer is 403 `caller.lookup_off`.
 Privacy, in this order:
 1. A number of the person's own contacts (the caller index) is NEVER searched: the answer
    is `verdict: "contact"` from the index, nothing leaves the server.
-2. Only the number goes out, to ERI's own SearXNG (`SEARXNG_URL`, the same engine as
-   `web_search`), never the person's name, never the call log. Closed services (Truecaller,
+2. Only the number goes out, to ERI's own SearXNG (`SEARXNG_URL`; NOT to a hosted
+   `WEB_SEARCH_PROVIDER`, SPEC §830.5: a phone number never goes to a third-party API), never the person's name, never the call log. Closed services (Truecaller,
    Hiya, Google) have no API that allows this; tellows has a paid partner API — not used.
 3. Answers are cached 7 days per person, keyed by a hash of the number (`CALL_LOOKUP_STORE`).
 

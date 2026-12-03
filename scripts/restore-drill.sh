@@ -41,7 +41,7 @@ else
     cron_start() { :; }; cron_end() { :; }
 fi
 
-# Cartella dell'installazione: BRAIN_DIR, altrimenti quella che contiene scripts/.
+# Installation folder: BRAIN_DIR, otherwise the one that contains scripts/.
 BRAIN_DIR="${BRAIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 BACKUP_DIR="${BACKUP_DIR:-$BRAIN_DIR/backups}"
 DRILL_DB=mem0_drill

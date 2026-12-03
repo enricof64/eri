@@ -11,6 +11,7 @@ import { api } from './api.js';
 import { escHtml } from './ui.js';
 import { t } from './i18n.js';
 import * as M from './onboarding-model.js';
+import * as ST from './style-model.js';
 
 const LATER_KEY = 'sb-onb-later';
 let host = null;
@@ -23,7 +24,7 @@ function dotsHtml() {
 }
 
 function stepHtml() {
-  if (step === 'intro') return '<div id="onb-slot" class="onb-slot"></div>';
+  if (step === 'intro') return '<div id="onb-style" class="onb-style"></div><div id="onb-slot" class="onb-slot"></div>';
   if (step === 'memories') {
     return `<p class="onb-lead">${escHtml(t('onboarding.memories.lead'))}</p>
       <div id="onb-slot" class="onb-slot"></div>
@@ -35,7 +36,27 @@ function stepHtml() {
   return `<ul class="onb-links">${itemsHtml}</ul>`;
 }
 
+// «Response style» (SPEC §831): opt-in, never preselected for the person but shown plainly. Picking writes the
+// explicit choice at once (the skill's per-person state); doing nothing stores nothing, and the default is Standard.
+async function fillStyle() {
+  const box = host && host.querySelector('#onb-style');
+  if (!box) return;
+  let data;
+  try { data = await (await import('./chat/client.js')).assist('/v1/skills'); } catch { return; }   // no skills: no control
+  if (!host || !host.contains(box) || !ST.styleAvailable(data)) return;
+  const cur = ST.currentStyle(data);
+  box.innerHTML = `<fieldset class="onb-style-set"><legend>${escHtml(t('onboarding.style.label'))}</legend>`
+    + ST.STYLES.map(v => `<label class="onb-style-opt"><input type="radio" name="onb-style" value="${escHtml(v)}"${v === cur ? ' checked' : ''}> ${escHtml(t(`onboarding.style.${v}`))}</label>`).join('')
+    + `</fieldset><p class="onb-hint">${escHtml(t('onboarding.style.hint'))}</p>`;
+  box.querySelectorAll('input[name="onb-style"]').forEach(el => el.addEventListener('change', async () => {
+    try {
+      await (await import('./chat/client.js')).assist(`/v1/skills/${ST.STYLE_SKILL}/state`, { method: 'PUT', body: ST.styleBody(el.value) });
+    } catch { box.querySelector('.onb-hint').textContent = t('onboarding.style.error'); }
+  }));
+}
+
 async function fill() {
+  if (step === 'intro') fillStyle();
   const a = host.querySelector('#onb-slot');
   const b = host.querySelector('#onb-slot2');
   try {

@@ -15,6 +15,7 @@
 import { escHtml, toast, fmtDate } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
+import { defaultChoices, levelKey, OFF } from '../chat/reasoning.js';
 import { costPerMtok } from '../chat/models.js';
 import { healthLine, healthById, priceInfo, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
@@ -89,6 +90,8 @@ export async function renderPaidModels(el) {
   el.onchange = e => {
     const th = e.target.closest('[data-paid-reasoning]');
     if (th) { setReasoning(el, th); return; }
+    const rs = e.target.closest('[data-paid-default-reasoning], [data-paid-can-disable]');
+    if (rs) { setReasoningSetting(el, rs); return; }
     const ap = e.target.closest('[data-paid-allproj]');
     if (ap) { setAllProjects(el, ap); return; }
     const pc = e.target.closest('[data-paid-cache]');
@@ -225,6 +228,38 @@ function priceHtml(m, manage) {
   return html;
 }
 
+/** A reasoning option as a word: «Off», «High»… (the chat picker's own keys). */
+function reasoningWord(o) {
+  if (!o) return '-';
+  if (o === OFF) return t('tab.chat.reason_select.off');
+  const k = levelKey(o);
+  return k ? t(k) : o;
+}
+
+/** SPEC §828: «Default reasoning» (only the levels the model supports) and «Can run without reasoning». */
+function reasoningSettingsHtml(m) {
+  const c = defaultChoices(m);
+  if (!c.show) return '';
+  const word = v => v === '' ? t('tab.sistema.models.reasoning_class_default', { level: reasoningWord(m.effective_reasoning_level || 'medium') }) : reasoningWord(v);
+  return `<label class="settings-note paid-think" title="${escHtml(t('tab.sistema.models.reasoning_default_hint'))}">${escHtml(t('tab.sistema.models.reasoning_default_label'))}
+      <select data-paid-default-reasoning data-id="${escHtml(m.id)}">${c.options.map(v =>
+        `<option value="${escHtml(v)}"${v === c.saved ? ' selected' : ''}>${escHtml(word(v))}</option>`).join('')}</select></label>
+    <label class="settings-note paid-think"><input type="checkbox" data-paid-can-disable data-id="${escHtml(m.id)}"${m.can_disable_thinking ? ' checked' : ''}> ${escHtml(t('tab.sistema.models.reasoning_can_disable'))}</label>`;
+}
+
+/** Saves the model's default reasoning or whether it can run without reasoning (SPEC §828), then redraws the page. */
+async function setReasoningSetting(el, ctl) {
+  ctl.disabled = true;
+  const body = ctl.matches('[data-paid-can-disable]') ? { can_disable_thinking: ctl.checked } : { default_reasoning_level: ctl.value };
+  try {
+    await call(`/v1/models/paid/models/${encodeURIComponent(ctl.dataset.id)}`, { method: 'PATCH', body });
+    toast(t('tab.sistema.paid.reasoning.on'));
+    renderPaidModels(el);
+  } catch (e) {
+    toast(errText(e));
+  } finally { ctl.disabled = false; }
+}
+
 function modelHtml(m, manage) {
   const st = modelState(m);
   const c = costPerMtok(m.cost, lang());
@@ -237,6 +272,7 @@ function modelHtml(m, manage) {
       <span data-paid-health hidden></span>
       ${manage && (m.uses || []).includes('chat') ? `<label class="settings-note paid-think" title="${escHtml(t('tab.sistema.paid.reasoning.hint'))}">
         <input type="checkbox" data-paid-reasoning data-id="${escHtml(m.id)}"${m.reasoning ? ' checked' : ''}> ${escHtml(t('tab.sistema.paid.reasoning.label'))}</label>` : ''}
+      ${manage && m.reasoning ? reasoningSettingsHtml(m) : ''}
       ${manage ? `<button class="btn btn-sm" data-paid="toggle-model" data-id="${escHtml(m.id)}" data-enabled="${m.enabled === false ? '0' : '1'}">${escHtml(
         t(m.enabled === false ? 'tab.sistema.paid.enable' : 'tab.sistema.paid.disable'))}</button>
         <button class="btn btn-sm" data-paid="remove-model" data-id="${escHtml(m.id)}"

@@ -21,7 +21,9 @@ HERE = Path(__file__).resolve().parent
 ASSIST = HERE.parent / "assist"
 CORE = HERE.parent.parent / "packages" / "brain_core"
 # The files the Dockerfile copies into /app/brain_core/ (one COPY line): keep this list equal to it.
-IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts")
+IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts", "retention", "rawpaths")
+
+IMAGE_CORE += ("model_roles",)   # its own COPY line in the Dockerfile (SPEC 826.6)
 
 
 def _brain_core_imports(tree: ast.AST):
@@ -44,7 +46,7 @@ def test_assist_imports_only_the_brain_core_files_of_the_image():
         for name in _brain_core_imports(ast.parse(f.read_text(encoding="utf-8"), str(f))):
             if name.split(".", 1)[1] not in IMAGE_CORE:
                 bad.append(f"{f.relative_to(ASSIST.parent)}: {name}")
-    assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav}.py: copy what you need "
+    assert not bad, ("the brain-assist image has only brain_core/{instance,netguard,dav,retention,rawpaths}.py: copy what you need "
                      "(see assist/tickets/sync/rules.py) instead of importing it: " + "; ".join(bad))
 
 

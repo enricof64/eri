@@ -15,10 +15,12 @@ from assist import calls
 @pytest.fixture(autouse=True)
 def _clean(fake):
     calls.reset_cache()
-    try:
-        os.remove(os.environ["CALLS_STORE"])
-    except FileNotFoundError:
-        pass
+    for var in ("CALLS_STORE", "CALLS_RAW_STORE"):
+        try:
+            os.remove(os.environ[var])
+        except FileNotFoundError:
+            pass
+    calls._MIGRATED.clear()
     yield
     calls.reset_cache()
 
@@ -288,7 +290,7 @@ def test_process_call_end_to_end_and_undo(client, fake):
     # STT senza lingua forzata (chiamate in italiano o francese) e modello del riassunto
     stt = [r for r in fake.calls if r.url.path == "/v1/audio/transcriptions"][0]
     assert b'name="language"' not in stt.content
-    assert fake.llm_requests[-1]["model"] == "eri-nothink"
+    assert fake.llm_requests[-1]["model"] == "role-batch-fixture"
     # la scheda del chiamante ora ricorda la chiamata
     card = client.get("/v1/app/caller?number=0639980001", headers=h).json()
     assert card["contact"]["last_talk"] == {"source": "call", "date": "2026-09-12",

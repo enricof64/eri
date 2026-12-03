@@ -59,6 +59,8 @@ fun ContactDetailScreen(
     local: PhoneProvider.LocalDetails?,
     onBack: () -> Unit,
     onEdit: (() -> Unit)?,
+    /** Notes left after calls with this number that are not in the Brain yet (waiting / processing), one line each. */
+    noteLines: List<String> = emptyList(),
 ) {
     BackHandler(onBack = onBack)
     val c = BrainTheme.colors
@@ -91,6 +93,11 @@ fun ContactDetailScreen(
                     Text(pluralStringResource(Res.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }
             }
+        }
+        if (noteLines.isNotEmpty()) BrainCard {
+            BrainCardHeader(stringResource(Res.string.contact_notes_title))
+            Spacer(Modifier.height(6.dp))
+            noteLines.forEach { Text(it, style = BrainType.bodySmall, color = c.t2, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         val numbers = (local?.numbers ?: emptyList()).ifEmpty { listOf(number) }
         BrainCard {

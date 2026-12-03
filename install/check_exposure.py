@@ -25,7 +25,7 @@ from typing import Dict, List, Tuple
 
 # variable -> (compose default, what it is, severity when published beyond loopback)
 PORTS: Dict[str, Tuple[str, str, str]] = {
-    "SB_DASHBOARD_PORT": ("127.0.0.1:8769", "dashboard admin port (administrator rights, NO login)", "critical"),
+    "SB_DASHBOARD_PORT": ("127.0.0.1:8769", "dashboard LAN port (acts as the primary person, NO login)", "critical"),
     "SB_BRAIN_ASSIST_PORT": ("127.0.0.1:8790", "brain-assist (chat, apps; every route needs a token)", "warning"),
     "SB_HOOKS_PUBLISH": ("127.0.0.1:8791", "brain-assist ticket webhooks (HMAC)", "warning"),
     "SB_MEM0_MCP_PORT": ("127.0.0.1:8767", "memory MCP server (bearer token)", "warning"),

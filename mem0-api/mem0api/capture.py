@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -29,12 +30,13 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .identity import _actor, _lc, _project_visible, norm_user, require_writable_user
-from .llm import _extract_json, llm_conf
+from .llm import _extract_json, batch_role, llm_conf
 from .models import SessionRequest
 from .sessions import record_session
 from .store import get_pg_conn, memory
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 MAX_EVENTS_PER_BATCH = 100
 MAX_TEXT = 4000
@@ -328,9 +330,23 @@ def _quota(cur, user: str, incoming: int = 0) -> None:
                             headers={"X-Error-Code": "capture.quota", "Retry-After": "86400"})
 
 
+def _tiered() -> bool:
+    """SPEC §822: with RETENTION_MODE=live the nightly retention job owns the expiry of raw events (per-person days,
+    only for sessions that were summarised). Until then the legacy fixed purge below keeps running, so switching
+    the feature on in dry_run never lets the raw events pile up against the quota."""
+    from brain_core import retention
+    return retention.mode() == "live"
+
+
 def _housekeeping(cur, user: str) -> None:
     """Opportunistic purge, when a new session starts: events 30 days after the LAST event of the session (also for
-    sessions never summarised) and their byte count with them; session rows after 90."""
+    sessions never summarised) and their byte count with them; session rows after 90.
+    Under tiered retention (live) only session rows with no events left are dropped here."""
+    if _tiered():
+        cur.execute("""DELETE FROM capture_sessions s WHERE user_id=%s AND last_event_at < now() - (%s || ' days')::interval
+                       AND NOT EXISTS (SELECT 1 FROM capture_events e WHERE e.user_id=s.user_id AND e.session_id=s.session_id)""",
+                    (user, str(KEEP_SESSION_DAYS)))
+        return
     cur.execute("""DELETE FROM capture_events e USING capture_sessions s
                    WHERE e.user_id=s.user_id AND e.session_id=s.session_id AND e.user_id=%s
                      AND s.last_event_at < now() - (%s || ' days')::interval""", (user, str(KEEP_DAYS)))
@@ -415,11 +431,25 @@ def add_events(req: EventsRequest, request: Request):
 # ── end of session ───────────────────────────────────────────────────────────
 
 def _allow_model(model: str) -> bool:
+    """May this model see the transcript? The privacy policy decides (model_roles.assert_model_allowed): a coding
+    transcript is private data, so by default only a local model; `private_data_models=allow_cloud` lets the operator
+    choose otherwise. No name test."""
     if not model:
         return False
-    if os.getenv("CAPTURE_LLM_ALLOW_CLOUD", "") in ("1", "true", "yes"):
+    from brain_core import instance as _inst, model_roles as _mr
+    try:
+        _mr.assert_model_allowed("batch", "private", _inst.resolve({}, os.environ), os.environ, model=model)
         return True
-    return model.startswith("local-")
+    except _mr.ModelNotAllowed as e:
+        log.warning("capture.summarise: %s", e)
+        return False
+    except _mr.RoleNotConfigured:
+        return False
+
+
+def _thinking_kwargs() -> dict:
+    from brain_core import model_roles as _mr
+    return _mr.thinking_kwargs(batch_role().thinking)
 
 
 def _llm_call(prompt: str, base: str, key: str, model: str) -> str:
@@ -427,8 +457,9 @@ def _llm_call(prompt: str, base: str, key: str, model: str) -> str:
     r = urllib.request.Request(base + "/chat/completions", method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
         data=json.dumps({"model": model, "max_tokens": 3000, "temperature": 0.1,
+                         "chat_template_kwargs": _thinking_kwargs(),
                          "messages": [{"role": "user", "content": prompt}]}).encode())
-    with urllib.request.urlopen(r, timeout=90) as resp:
+    with urllib.request.urlopen(r, timeout=max(90, int(os.getenv("BATCH_TIMEOUT_S", "0") or 0))) as resp:
         msg = json.load(resp)["choices"][0]["message"]
     return msg.get("content") or msg.get("reasoning_content") or ""
 
@@ -480,6 +511,10 @@ def summarise(events: list, project: str) -> dict:
     try:
         url, key, model = llm_conf("capture")
         if not url or not _allow_model(model):
+            # Loud on purpose: for weeks this branch ran silently (model `eri-nothink` is not `local-*`)
+            # and every session got the deterministic summary without anyone noticing.
+            log.warning("capture.summarise: LLM summary OFF (url=%s model=%r is not allowed for private data: see the line above); using the deterministic summary",
+                        bool(url), model)
             return base
         convo = "\n".join(f"{e.get('kind')}: {(e.get('text') or '')[:600]}" for e in events
                           if e.get("text"))[-14000:]
@@ -494,13 +529,16 @@ def summarise(events: list, project: str) -> dict:
             "=====TRANSCRIPT-DATA-END=====\n\nJSON only:")
         data = _extract_json(_llm_call(prompt, url, key, model))
         if not isinstance(data, dict) or not data.get("summary"):
+            log.warning("capture.summarise: model %r returned no usable JSON summary; "
+                        "using the deterministic summary", model)
             return base
         clean = lambda v, n: [redact(sanitize_text(str(x), False))[:MAX_LESSON_CHARS] for x in (v or []) if isinstance(x, str)][:n]
         return {"summary": redact(sanitize_text(str(data["summary"])))[:2000], "decisions": clean(data.get("decisions"), 3),
                 "next_steps": clean(data.get("next_steps"), 3), "files_changed": base["files_changed"],
                 "lessons": clean(data.get("lessons"), MAX_LESSONS)}
     except Exception:
-        print(traceback.format_exc())
+        log.error("capture.summarise: the LLM call failed (model=%r); using the deterministic summary\n%s",
+                  locals().get("model"), traceback.format_exc())
         return base
 
 
@@ -555,11 +593,12 @@ def finish_session(user: str, session_id: str, project: str, client: str, data: 
         with conn, conn.cursor() as cur:
             cur.execute("""UPDATE capture_sessions SET status='summarized', summarized_at=now()
                            WHERE user_id=%s AND session_id=%s""", (user, session_id))
-            # events stay KEEP_DAYS after the summary, then go
-            cur.execute("""DELETE FROM capture_events e USING capture_sessions s
-                           WHERE e.user_id=s.user_id AND e.session_id=s.session_id AND e.user_id=%s
-                             AND s.summarized_at < now() - (%s || ' days')::interval""",
-                        (user, str(KEEP_DAYS)))
+            # events stay KEEP_DAYS after the summary, then go (under tiered retention: the nightly job, per person)
+            if not _tiered():
+                cur.execute("""DELETE FROM capture_events e USING capture_sessions s
+                               WHERE e.user_id=s.user_id AND e.session_id=s.session_id AND e.user_id=%s
+                                 AND s.summarized_at < now() - (%s || ' days')::interval""",
+                            (user, str(KEEP_DAYS)))
     finally:
         conn.close()
     return {"session": res, "lessons": lessons}

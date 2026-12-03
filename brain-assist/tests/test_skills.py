@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""ERI Skills (SPEC §42): built-in «Modalità ADHD / focus» on by default, per-person
+"""ERI Skills (SPEC §42): built-in «Modalità ADHD / focus» (opt-in since §831; these tests run on an
+install whose administrator made it the default, see the `people` fixture), per-person
 choices, personal and install-wide skills, the prompt cache, `load_skill`.
 Fictional people only (alice = administrator, bob, carol)."""
 import asyncio
@@ -19,6 +20,7 @@ ADHD = "adhd-focus"
 def people(fake, monkeypatch, tmp_path):
     # a store of this test's own: nothing leaks between tests
     monkeypatch.setenv("SKILLS_STORE", str(tmp_path / "skills.sqlite"))
+    skills.set_default("adhd-focus", "test", default_on=True)   # an install that made the style its default (SPEC §831)
     fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
     fake.add_token("sbmcp_bob", "bob", ["bob"], name="app-bob")
     fake.add_token("sbmcp_svc", "all", ["all"], name="svc")
@@ -64,9 +66,9 @@ def test_parse_block_scalars():
     assert body == "body"
 
 
-def test_builtin_adhd_skill_is_on_and_always():
+def test_builtin_adhd_skill_is_opt_in_and_always():
     s = next(s for s in skills.builtins() if s.id == ADHD)
-    assert s.builtin and s.mode == "always" and s.default_on
+    assert s.builtin and s.mode == "always" and not s.default_on          # opt-in since SPEC §831
     assert "Ayoub Ghriss" in s.licence and s.source_url.startswith("https://github.com/ayghri/")
     assert "{" not in s.body and len(s.body) < skills.limits()["always"]
 
@@ -210,7 +212,8 @@ def test_not_in_shared_or_channel_variants(people):
 
 
 def test_broken_store_keeps_the_builtin_default(people, monkeypatch, tmp_path):
+    """The product default is «standard» since §831: an unreadable store adds nothing and breaks nothing."""
     bad = tmp_path / "not-a-db.sqlite"
     bad.write_text("garbage " * 100)
     monkeypatch.setenv("SKILLS_STORE", str(bad))
-    assert _adhd_body() in skills.prompt_block("carol")
+    assert skills.prompt_block("carol") == ""

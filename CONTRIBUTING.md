@@ -20,9 +20,13 @@ dashboard, testing, security — are in [`docs/dev/`](docs/dev/README.md).
 - **An install on a machine that is not the author's, and a report of what
   broke.** `docker-compose.yml` now exists and is written for a clean clone —
   named volumes, no absolute paths, everything driven by `.env.example` — and
-  the dashboard image carries its whole static tree. What nobody has is the
-  evidence that it works: it has never been started anywhere, not even here.
-  A first-run report, however unflattering, is worth more than any patch.
+  the dashboard image carries its whole static tree. The evidence is thin:
+  `install.sh` runs in CI on a clean Linux VM (`install-smoke.yml`), and one
+  guided install on a clean Apple-Silicon Mac (2026-10-21, about 7 minutes,
+  images built locally, every check green) is recorded in
+  [`docs/install/quickstart.md`](docs/install/quickstart.md). No other
+  hardware has reported yet. A first-run report, however unflattering, is
+  worth more than any patch.
 - **A new connector.** One file in `packages/brain_core/connectors/`, no
   registration step anywhere. Read
   [`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md)

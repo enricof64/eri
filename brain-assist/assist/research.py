@@ -236,29 +236,33 @@ class _NoSearx(Exception):
 
 
 async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
-    searx_ok = False
-    try:
-        if not settings().searxng_url:   # not configured: not an error, no log
-            raise _NoSearx()
-        r = await http.client().get(f"{settings().searxng_url}/search", timeout=15,
-                                    params={"q": query, "format": "json", "safesearch": 0})
-        r.raise_for_status()
-        data = r.json()
-        rows = [x for x in data.get("results", []) if isinstance(x, dict)][:n]
-        searx_ok = True
-        if rows:
-            return rows, "searxng"
-        blocked = _blocked_engines(data)
-        if blocked:
-            # Field report 2026-10-15: Google «Suspended: access denied» and
-            # DuckDuckGo «CAPTCHA» left SearXNG with no engine after a few queries.
-            stats["engines_blocked"] = stats.get("engines_blocked", 0) + 1
-            log.warning("research search searxng_empty unresponsive=%s", ",".join(blocked))
-    except _NoSearx:
-        pass
-    except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
-        log.warning("research search searxng_error=%s", type(e).__name__)
-    # SearXNG can return HTTP 200 with no results when its engines are blocked.
+    """One search on the configured provider (SPEC §830.5), then Firecrawl when
+    it gave nothing. Rows keep the SearXNG keys (title, url, content)."""
+    from . import websearch
+    name = websearch.provider_name() if websearch.configured() else ""
+    ok = False
+    if name:
+        try:
+            resp = await websearch.search(query, n=n)
+            ok = True
+            if resp.results:
+                return resp.results, name
+            if name == websearch.SEARXNG:
+                # Field report 2026-10-15: Google «Suspended: access denied» and
+                # DuckDuckGo «CAPTCHA» left SearXNG with no engine after a few queries.
+                # (The engine list only exists in SearXNG's own answer: asked once more.)
+                try:
+                    r = await http.client().get(f"{settings().searxng_url}/search", timeout=15,
+                                                params={"q": query, "format": "json", "safesearch": 0})
+                    blocked = _blocked_engines(r.json())
+                except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+                    blocked = []
+                if blocked:
+                    stats["engines_blocked"] = stats.get("engines_blocked", 0) + 1
+                    log.warning("research search searxng_empty unresponsive=%s", ",".join(blocked))
+        except websearch.SearchError as e:
+            log.warning("research search %s_error=%s", e.provider or name, e.kind)
+    # A provider can answer 200 with nothing (SearXNG with blocked engines).
     if settings().firecrawl_url:
         try:
             r = await http.client().post(f"{settings().firecrawl_url}/v1/search", timeout=20,
@@ -267,8 +271,8 @@ async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
             return [x for x in r.json().get("data", []) if isinstance(x, dict)][:n], "firecrawl"
         except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
             log.warning("research search firecrawl_error=%s", type(e).__name__)
-            return [], "searxng" if searx_ok else ""
-    return [], "searxng" if searx_ok else ""
+            return [], name if ok else ""
+    return [], name if ok else ""
 
 
 def generic_page(url: str) -> bool:

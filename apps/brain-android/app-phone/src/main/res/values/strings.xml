@@ -15,9 +15,6 @@
     <string name="call_with_synced">Saved in ERI: the same choice on the web and on your other phones.</string>
     <string name="call_with_local">Saved on this phone (connect ERI to sync it).</string>
     <string name="brain_last_talk">Last time (%1$s): %2$s</string>
-    <string name="after_remember">Remember</string>
-    <string name="after_task">Task</string>
-    <string name="after_contact_note">Contact note</string>
     <string name="preview_badge">PREVIEW · STYLISED WAVES</string>
     <string name="preview_why">This is a simulated call. Android lets an app run the in-call screen only as the default phone app (phase 2), and gives no app the call audio: the waves follow the call state, not the voices.</string>
     <string name="live_badge_stylised">LIVE · STYLISED WAVES</string>

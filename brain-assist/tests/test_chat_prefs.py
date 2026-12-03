@@ -18,10 +18,10 @@ def users(fake, monkeypatch, tmp_path):
 
 def test_defaults_have_all_ten(client, users):
     assert client.get(URL, headers=A).json() == {
-        "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
+        "show_thinking": True, "ironic_tone": False, "reasoning_default": True,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
         "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful",
-        "pinned_models": None}
+        "pinned_models": None, "content_language": None}
 
 
 def test_sampling_prefs_set_clear_and_reject(client, users):
@@ -102,3 +102,40 @@ def test_pinned_models_order_empty_and_per_person(client, users):
     assert client.put(URL, json={"ironic_tone": True}, headers=A).json()["pinned_models"] == ["m/b", "m/a", "m/c"]
     assert client.put(URL, json={"pinned_models": []}, headers=A).json()["pinned_models"] == []
     assert client.put(URL, json={"pinned_models": [str(i) for i in range(41)]}, headers=A).status_code == 422
+
+
+def test_reasoning_default_is_on_and_a_saved_no_is_kept(client, users, monkeypatch, tmp_path):
+    """SPEC §831: a new chat starts reasoning at the model's recommended level; a person who SAVED «no» keeps it."""
+    assert client.get(URL, headers=A).json()["reasoning_default"] is True            # nothing saved: the new default
+    client.put(URL, json={"reasoning_default": False}, headers=B)
+    assert client.get(URL, headers=B).json()["reasoning_default"] is False           # saved: kept
+    assert client.get(URL, headers=A).json()["reasoning_default"] is True
+    from assist import chat_prefs
+    assert chat_prefs.reasoning_explicit("bob") is True and chat_prefs.reasoning_explicit("alice") is False
+
+
+def test_content_language_roundtrip_validation_and_clear(client, users):
+    """Language policy: what ERI WRITES for the person; BCP-47-ish input is normalised, unsupported is refused."""
+    assert client.put(URL, json={"content_language": "fr-FR"}, headers=A).json()["content_language"] == "fr"
+    assert client.get(URL, headers=A).json()["content_language"] == "fr"
+    assert client.get(URL, headers=B).json()["content_language"] is None          # per person
+    assert client.put(URL, json={"content_language": "de"}, headers=A).status_code == 422
+    assert client.put(URL, json={"content_language": "not a tag!"}, headers=A).status_code == 422
+    assert client.get(URL, headers=A).json()["content_language"] == "fr"           # refused = unchanged
+    assert client.put(URL, json={"show_thinking": False}, headers=A).json()["content_language"] == "fr"
+    assert client.put(URL, json={"content_language": ""}, headers=A).json()["content_language"] is None
+
+
+def test_person_language_helper_and_fallback(client, users, monkeypatch):
+    from assist import lang
+    monkeypatch.delenv("ASSIST_LANG", raising=False)
+    monkeypatch.delenv("CHAT_HISTORY_LANG", raising=False)
+    assert lang.person_language("alice") == "en"                       # not chosen: the server's, which is English
+    monkeypatch.setenv("ASSIST_LANG", "it")
+    assert lang.person_language("alice") == "it"                       # ... the server's configured language
+    client.put(URL, json={"content_language": "fr"}, headers=A)
+    assert lang.person_language("alice") == "fr"                       # the person's own wins
+    assert lang.person_language("bob") == "it"
+    assert lang.person_language(type("P", (), {"user_id": "alice"})()) == "fr"   # a Principal works too
+    assert lang.localize_for("write in <<language>>", "alice") == "write in French"
+    assert lang.person_language("nobody-here") == "it" and lang.person_language("") == "it"

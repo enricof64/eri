@@ -374,15 +374,16 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
     Each feature is checked once per call; the set stays
     fixed per profile, so the prompt prefix stays in cache."""
     from ..config import settings
+    from .. import websearch
     s = settings()
     checks: Dict[str, bool] = {}
 
     async def _on(feature: str) -> bool:
         if feature not in checks:
             if feature == "web":
-                checks[feature] = bool(s.searxng_url)
+                checks[feature] = websearch.configured(s)
             elif feature == "research":
-                checks[feature] = bool(s.searxng_url or s.firecrawl_url)
+                checks[feature] = bool(websearch.configured(s) or s.firecrawl_url)
             elif feature == "weather":
                 checks[feature] = bool(s.weather_enabled)
             elif feature == "kiwix":

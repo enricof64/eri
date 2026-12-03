@@ -86,7 +86,7 @@ def test_error_case_logs_ok_false_with_code(fake, caplog):
     # eccezione vera: searxng giu'
     fake.routes["GET searx/search"] = lambda req: httpx.Response(502)
     *_, entry = _exec("web_search", {"query": "x"})
-    assert "ok=false err=HTTPStatusError" in _lines(caplog)[-1] and entry["results"] is None
+    assert "ok=false err=unavailable" in _lines(caplog)[-1] and entry["results"] is None
     *_, entry = _exec("non_esiste", {})
     assert "err=tool.unknown" in _lines(caplog)[-1]
 

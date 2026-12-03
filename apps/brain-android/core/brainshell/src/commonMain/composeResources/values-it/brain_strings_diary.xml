@@ -21,6 +21,7 @@
     <string name="cl_unknown_number">Numero sconosciuto</string>
     <string name="cl_outgoing">Chiamata in uscita</string>
     <string name="cl_incoming">Chiamata in arrivo</string>
+    <string name="cl_note">Nota sulla chiamata</string>
     <string name="cl_where_monica">Monica</string>
     <string name="cl_where_journal">diario</string>
     <string name="cl_and">e</string>

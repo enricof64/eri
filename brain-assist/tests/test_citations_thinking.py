@@ -378,14 +378,14 @@ def test_show_thinking_preference(client, alice):
     data = client.get("/v1/app/chat/prefs", headers=H).json()
     assert data["show_thinking"] is True
     assert data["ironic_tone"] is False
-    assert data["reasoning_default"] is False
+    assert data["reasoning_default"] is True
     assert data["reasoning_level"] is None
     assert data["default_model"] is None
     r = client.put("/v1/app/chat/prefs", json={"show_thinking": False}, headers=H)
     data = r.json()
     assert data["show_thinking"] is False
     assert data["ironic_tone"] is False
-    assert data["reasoning_default"] is False
+    assert data["reasoning_default"] is True
     assert data["reasoning_level"] is None
     assert data["default_model"] is None
     data = client.get("/v1/app/chat/prefs", headers=H).json()

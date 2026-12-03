@@ -231,7 +231,7 @@ object ChatModels {
     }
 
     /** SPEC §722: the level the picker calls «Recommended». */
-    fun recommended(c: ModelThinking): String? = (c.defaultReasoningLevel ?: c.startOption)?.takeIf { it in c.options }
+    fun recommended(c: ModelThinking): String? = (c.defaultReasoningOption?.takeIf { it in c.options } ?: c.defaultReasoningLevel ?: c.startOption)?.takeIf { it in c.options }
 
     /**
      * SPEC §123: the selector's option in force — `off` while reasoning is off (and

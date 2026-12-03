@@ -556,6 +556,8 @@ data class ModelThinking(
     @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
     /** SPEC §123: the option a chat starts from with no choice or preference (null = older server). */
     @SerialName("default_reasoning") val defaultReasoning: String? = null,
+    /** SPEC §828: what a NEW chat starts at on this model (`off` or a level), set per model where it is configured; null = older server. */
+    @SerialName("default_reasoning_option") val defaultReasoningOption: String? = null,
 ) {
     /** The selector's options: the server's, else derived like the server does. */
     val options: List<String>
@@ -614,6 +616,7 @@ data class CodeModelInfo(
     @SerialName("thinking_toggle") val thinkingToggle: Boolean = true,
     @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
     @SerialName("default_reasoning") val defaultReasoning: String? = null,
+    @SerialName("default_reasoning_option") val defaultReasoningOption: String? = null,
     /** SPEC §125 (Code): the option a new choice of this model starts from; null = no reasoning. */
     @SerialName("start_reasoning") val startReasoning: String? = null,
     /** SPEC §125 (Code): this row is only a thinking variant of the row [variantOf] (folded in the pickers). */
@@ -629,7 +632,7 @@ data class CodeModelInfo(
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
         get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle,
-            reasoningOptions, defaultReasoning)
+            reasoningOptions, defaultReasoning, defaultReasoningOption)
 }
 
 /** Price of a paid model, per million tokens. */

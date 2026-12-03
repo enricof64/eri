@@ -116,7 +116,7 @@ def _cfg() -> Dict[str, Any]:
             "lookback_days": _i("LOOKBACK_DAYS", 3),
             "owner": env("OWNER", "").strip().lower() or owner.user_id(),
             "owner_name": env("OWNER_NAME", "").strip() or owner.name(),
-            "model": e.get("MAIL_MODEL", "") or e.get("JOBS_MODEL", "") or settings().model_default}
+            "model": e.get("MAIL_MODEL", "") or e.get("JOBS_MODEL", "") or settings().batch_model}
 
 
 # ── stato ───────────────────────────────────────────────────────────────────

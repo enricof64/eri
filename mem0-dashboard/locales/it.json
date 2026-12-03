@@ -720,7 +720,18 @@
         "local_error": "Modelli locali: {message}",
         "local_forbidden": "Solo un proprietario può modificare i modelli locali.",
         "local_empty": "Nessun modello locale trovato.",
-        "local_search": "Filtra i modelli"
+        "local_search": "Filtra i modelli",
+        "local_col_reasoning": "Ragionamento predefinito",
+        "reasoning_default_label": "Ragionamento predefinito",
+        "reasoning_class_default": "Standard ({level})",
+        "reasoning_can_disable": "Può funzionare senza ragionamento",
+        "reasoning_default_hint": "Con cosa parte una nuova chat su questo modello. Si offrono solo i livelli che il modello supporta; la scelta della persona vince sempre.",
+        "people_everybody": "Tutti",
+        "people_choose": "Scegli",
+        "people_unknown": "Non è nell'elenco persone (conservato com'è)",
+        "people_search": "Cerca persone",
+        "people_none": "Nessuna persona trovata",
+        "people_note": "Nessuna spuntata = tutti possono usare il modello."
       },
       "role": {
         "chat": "Assistente conversazionale",
@@ -761,6 +772,15 @@
         "sampling_default": "{label} (predefinito)",
         "sampling_note": "Preciso = risposte e codice stabili; Bilanciato = i valori consigliati da Qwen; Creativo = più varietà, per discutere e scrivere. Vale solo per il modello locale. Le sessioni di ERI Code già aperte lo applicano alla prossima scelta di modello.",
         "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome.",
+        "style_label": "Stile delle risposte",
+        "style_standard": "Standard",
+        "style_focus": "Focus (brevi, prima l'azione)",
+        "style_note": "Focus risponde con l'azione per prima, un passo piccolo alla volta, tempi concreti e nessuna colpa. Vale solo per te, in tutte le app ERI.",
+        "content_language_label": "Lingua di ERI",
+        "content_language_note": "La lingua in cui ERI scrive per te: note che aggiunge ai tuoi contatti, briefing del mattino, riassunti, notifiche. Non è la lingua in cui scrivi o parli: quella ERI la capisce da sola.",
+        "content_language_it": "Italiano",
+        "content_language_en": "English",
+        "content_language_fr": "Français",
         "animations_label": "Animazioni",
         "animations_playful": "Giocose",
         "animations_calm": "Discrete",
@@ -1999,7 +2019,7 @@
         "need": {
           "document_source": "Nessuna sorgente di documenti collegata: collega Nextcloud, Paperless o un'altra sorgente.",
           "env": "Spento su questo server.",
-          "search_service": "Nessun servizio di ricerca: SearXNG incluso è spento.",
+          "search_service": "Nessuna ricerca web: attiva SearXNG incluso, oppure imposta WEB_SEARCH_PROVIDER e una chiave API (docs/install/web-search.md).",
           "task_store": "Nessun archivio di attività: serve un calendario CalDAV o Vikunja.",
           "caldav": "Nessun calendario: serve un server CalDAV.",
           "nextcloud": "Serve Nextcloud (oggi l'unico provider).",
@@ -2211,6 +2231,36 @@
         "google_toast_disconnected": "Account Google scollegato.",
         "google_error": "Google: {message}",
         "google_or": "Oppure usa una password per app"
+      },
+      "retention": {
+        "title": "Conservazione dei dati grezzi",
+        "intro": "ERI conserva per sempre ciò che ha capito (riassunti, fatti, azioni da fare, memorie, entità del grafo). Le parole grezze — registrazioni, trascrizioni, eventi grezzi — vengono cancellate in automatico dopo i giorni che scegli, e solo quando il loro riassunto esiste.",
+        "keep_for": "Tieni {what} per",
+        "days": "giorni",
+        "zero": "0 = per sempre. Accorciare il periodo vale anche per ciò che è già salvato; allungarlo non riporta indietro ciò che è già stato cancellato.",
+        "what": {
+          "calls": "le registrazioni delle chiamate e le trascrizioni grezze",
+          "journal_audio": "il testo parola per parola del diario vocale",
+          "capture": "gli eventi grezzi delle sessioni di codice",
+          "sms": "la copia sul server degli SMS"
+        },
+        "class_hint": {
+          "calls": "Restano il riassunto, le note salvate nei contatti e la voce del diario.",
+          "journal_audio": "La voce resta con riassunto, umore, temi e i fatti ricavati.",
+          "capture": "Restano il riassunto della sessione e le lezioni.",
+          "sms": "Non c'è nulla da riassumere: gli originali restano sul telefono e la copia sul server si cancella solo se lo chiedi."
+        },
+        "would_delete": "Una pulizia adesso cancellerebbe {n} elemento/i.",
+        "waiting": "{n} troppo vecchi ma non ancora riassunti: restano finché non lo sono.",
+        "kept": "{n} fissati: restano.",
+        "preview_btn": "Aggiorna l'anteprima",
+        "who": "Ognuno decide per i propri dati; un account condiviso segue chi lo gestisce.",
+        "backups": "I backup non vengono riscritti: le copie fatte prima di una cancellazione restano nei backup più vecchi finché non scadono. Registrazioni e trascrizioni grezze non entrano più nei nuovi backup.",
+        "mode_off": "La cancellazione automatica è spenta su questo server.",
+        "mode_dry_run": "La cancellazione automatica è in prova su questo server: conta cosa cancellerebbe, per ora non cancella nulla.",
+        "saved": "Salvato",
+        "invalid": "Inserisci un numero intero di giorni, da 0 a {max}.",
+        "error": "Impossibile caricare le impostazioni di conservazione: {message}"
       }
     },
     "journal": {
@@ -2830,7 +2880,8 @@
           "text": "{asked} domande su {total}. Puoi riprendere da dove ti sei fermato.",
           "go": "Continua"
         }
-      }
+      },
+      "card_live": "Cervello in diretta"
     },
     "crm": {
       "region": "Contatti",
@@ -2861,6 +2912,35 @@
       "sec_contacts": "Contatti",
       "sec_addresses": "Indirizzi",
       "sec_notes": "Note",
+      "facts_title": "Fatti dai messaggi",
+      "facts_filter_all": "Tutti",
+      "facts_filter_sens": "Sensibili",
+      "fact_edit": "Modifica",
+      "forget": "Elimina e non riproporre",
+      "fact_source": "Fonte",
+      "fact_manual": "modificato da te",
+      "tag_sensibile": "sensibile",
+      "tag_salute": "salute",
+      "tag_legale": "legale",
+      "tag_famiglia": "famiglia",
+      "tag_denaro": "denaro",
+      "tag_intimo": "intimo",
+      "tag_indirizzo": "indirizzo",
+      "fact_edit_title": "Modifica il fatto",
+      "fact_edit_tags": "Etichette (separate da spazio)",
+      "fact_save": "Salva",
+      "cancel": "Annulla",
+      "forget_title": "Eliminare e non riproporre?",
+      "forget_body": "Il fatto viene cancellato da Monica, dall'indice di ricerca del contatto e dai ricordi collegati, e non sarà mai più riscritto.",
+      "forget_cand": "Ricordi simili trovati (non collegati): spunta quelli da eliminare",
+      "forget_none": "Nessun ricordo simile.",
+      "forget_cannot": "Non può cancellare:",
+      "forget_cannot_chat": "i messaggi delle chat che lo citavano (si eliminano dalla singola conversazione)",
+      "forget_cannot_backup": "le copie di sicurezza (backup), che lo conservano finché non scadono",
+      "forget_confirm": "Elimina",
+      "forget_done": "Fatto eliminato",
+      "forget_audit_clean": "Verifica: nessuna traccia nei livelli controllati",
+      "forget_audit_left": "Verifica: tracce rimaste in {layers}",
       "sec_reminders": "Promemoria",
       "freq_one_time": "Una volta",
       "freq_week": "Ogni settimana",
@@ -2927,6 +3007,95 @@
         "empty": "Il messaggio è vuoto.",
         "unavailable": "Il server non risponde: premi Invia di nuovo per riprovare; non partirà due volte.",
         "generic": "Non inviato. Premi Invia di nuovo per riprovare; non partirà due volte."
+      },
+      "you": "Tu:",
+      "mms": "Messaggio con immagine: si copia solo il testo",
+      "menu": "Altre azioni",
+      "back": "Torna alle conversazioni",
+      "channels": "Canali",
+      "channels_note": "WhatsApp e le altre chat restano per ora nell'app ERI Messaggi sul telefono: il web non ha ancora una via sicura per leggerle.",
+      "channel": {
+        "sms": "SMS / RCS",
+        "whatsapp": "WhatsApp",
+        "matrix": "Matrix",
+        "instagram": "Instagram"
+      },
+      "channel_on": "Mostrato qui",
+      "channel_off": "Solo app sul telefono",
+      "empty_thread": "Nessun messaggio in questa conversazione.",
+      "soon_note": "Ctrl+Invio invia. Citazioni, messaggi vocali e file non sono ancora disponibili sul web.",
+      "cap": {
+        "quote": "Citare un messaggio non è ancora disponibile sul web",
+        "attach": "L'invio di file non è ancora disponibile sul web",
+        "voice": "I messaggi vocali non sono ancora disponibili sul web",
+        "no_source": "Questo canale per ora si legge e si risponde solo nell'app ERI Messaggi sul telefono.",
+        "send_off": "Rispondere dal web non è disponibile ora. Rispondi dal telefono.",
+        "not_replyable": "Ai numeri brevi e ai mittenti con nome non si può rispondere."
+      },
+      "mx": {
+        "off_note": "I messaggi di WhatsApp e degli altri canali compaiono qui quando l'homeserver Matrix del server è configurato per il web. Per ora si vedono gli SMS copiati dal telefono.",
+        "use_sms": "Usa invece la copia degli SMS",
+        "use_matrix": "Mostra tutti i canali",
+        "signout": "Esci dai messaggi",
+        "login_title": "Accedi ai tuoi messaggi",
+        "login_intro": "Usa lo stesso account dell'app ERI Messaggi sul telefono. La password va solo al tuo server e non viene mai salvata.",
+        "username": "Nome utente",
+        "password": "Password",
+        "signin": "Accedi",
+        "session_note": "La sessione dura finché non chiudi questa scheda; uscendo, questo browser sparisce dai dispositivi del tuo account.",
+        "impersonating": "I messaggi non si vedono mentre agisci come un'altra persona.",
+        "syncing": "Caricamento delle conversazioni…",
+        "retry": "Riprova",
+        "discard": "Scarta",
+        "filter_all": "Tutti",
+        "unread": "{n} non letti",
+        "no_rooms": "Nessuna conversazione qui.",
+        "load_older": "Carica messaggi precedenti",
+        "reply": "Rispondi",
+        "copy": "Copia il testo",
+        "copied": "Copiato",
+        "delete": "Elimina per tutti",
+        "confirm_delete": "Eliminare questo messaggio? Viene rimosso dalla chat del tuo account.",
+        "msg_menu": "Azioni sul messaggio",
+        "quote_cancel": "Annulla la citazione",
+        "attach": "Allega un file",
+        "attach_remove": "Rimuovi il file",
+        "voice": "Registra un messaggio vocale",
+        "voice_cancel": "Annulla",
+        "recording": "Registrazione…",
+        "uploading": "Caricamento…",
+        "close": "Chiudi",
+        "play": "Riproduci",
+        "edited": "modificato",
+        "read": "Letto",
+        "sent_state": "Inviato",
+        "placeholder": "Messaggio",
+        "keys_note": "Invio spedisce, Maiusc+Invio va a capo, Esc annulla una citazione.",
+        "enc_note": "Questa chat è cifrata: aprila sul telefono.",
+        "enc_msg": "Messaggio cifrato: aprilo sul telefono.",
+        "kind": {
+          "image": "Foto",
+          "voice": "Messaggio vocale",
+          "audio": "Audio",
+          "video": "Video",
+          "file": "File",
+          "encrypted": "Messaggio cifrato"
+        },
+        "err": {
+          "login_failed": "Accesso non riuscito. Controlla nome utente e password.",
+          "login_denied": "Nome utente o password errati.",
+          "login_rate": "Troppi tentativi: aspetta un momento e riprova.",
+          "network": "Il server dei messaggi non è raggiungibile.",
+          "expired": "La sessione è scaduta: accedi di nuovo.",
+          "sync": "Impossibile caricare le conversazioni.",
+          "too_big": "Il file è troppo grande (limite {max} MB).",
+          "too_big_server": "Il server ha rifiutato il file: troppo grande.",
+          "upload": "Caricamento non riuscito. Riprova.",
+          "no_recorder": "Questo browser non può registrare audio.",
+          "mic_denied": "L'accesso al microfono è stato negato.",
+          "delete": "Impossibile eliminare il messaggio.",
+          "media": "Questo contenuto non si può mostrare."
+        }
       }
     },
     "memorie": {
@@ -3182,7 +3351,9 @@
       "brief_title": "In breve",
       "brief_body": "ERI legge la nota e ne scrive il succo nel pannello di ERI.",
       "brief_go": "Riassumi con ERI",
-      "brief_prompt": "Riassumi in breve la nota della wiki «{title}» (SiYuan, id {id}): i punti chiave, in poche righe."
+      "brief_prompt": "Riassumi in breve la nota della wiki «{title}» (SiYuan, id {id}): i punti chiave, in poche righe.",
+      "unavailable": "La wiki non è disponibile.",
+      "siyuan_legacy": "SiYuan (legacy)"
     },
     "rag": {
       "region": "Documenti indicizzati",
@@ -3247,6 +3418,12 @@
         "synced": "sincronizzata {ago}",
         "failed": "non riuscito {ago}",
         "unknown": "indicizzata {ago}"
+      },
+      "health": {
+        "stale": "{days, plural, one {Non aggiornata da # giorno} many {Non aggiornata da # giorni} other {Non aggiornata da # giorni}}",
+        "disconnected": "Sorgente non collegata",
+        "hint_stale": "I suoi documenti sono ancora nell'indice, ma da un po' non arriva nulla di nuovo. Il connettore potrebbe essere spento o il servizio irraggiungibile.",
+        "hint_disconnected": "I suoi documenti sono ancora nell'indice, ma nessun connettore alimenta più questa sorgente (spento, non configurato o irraggiungibile). Nulla è stato cancellato."
       }
     },
     "grafo": {
@@ -3316,6 +3493,8 @@
       "g3": {
         "toggle": "3D",
         "toggle_title": "Passa dalla vista 3D a quella piana",
+        "view_label": "Vista del grafo",
+        "view_2d": "2D",
         "why_no_webgl": "Il 3D richiede WebGL, che questo browser non offre",
         "why_reduced_motion": "Il 3D è spento perché hai chiesto meno animazioni",
         "why_phone_budget": "Questo grafo è troppo grande per il 3D su telefono",
@@ -3373,7 +3552,13 @@
         "keepout_page": "Tieni questa pagina fuori dal grafo",
         "keepout_notebook": "Tieni fuori l'intero taccuino",
         "keepout_done": "Salvato. Esce dal grafo alla prossima ricostruzione e resta ricercabile.",
-        "keepout_failed": "Non sono riuscito a salvare: {msg}"
+        "keepout_failed": "Non sono riuscito a salvare: {msg}",
+        "why_load_error": "Non sono riuscito a caricare la vista 3D",
+        "limit": "Nodi massimi",
+        "limit_hint": "Alzalo per vedere più grafo; se il frame rate scende, la vista lo abbassa di nuovo e te lo dice.",
+        "limit_auto": "Auto ({n})",
+        "limit_all": "Tutti",
+        "limit_all_n": "Tutti ({n})"
       }
     },
     "mappa": {
@@ -6218,7 +6403,7 @@
         "title": "Seleziona modello",
         "back": "Indietro",
         "close": "Chiudi",
-        "effort": "Impegno",
+        "effort": "Ragionamento",
         "recommended": "Consigliato",
         "group_local": "Locale",
         "group_api": "Cloud API",
@@ -6235,7 +6420,7 @@
         "menu": "Condividi…",
         "chip": "Condivisa con {names}",
         "title": "Condividi cartella",
-        "intro": "Le persone che inviti vedono le stesse chat di questa cartella e possono scriverci. I tuoi ricordi personali, la posta e i documenti non vengono mai usati in queste chat.",
+        "intro": "Chi inviti vede le chat di questa cartella. Le tue memorie personali, la posta e i documenti non vengono mai usati.",
         "owner": "{name} (proprietario)",
         "pending": "Invitato",
         "role": {
@@ -6254,6 +6439,8 @@
         "invitation_role": "Potrai: {role}",
         "accept": "Accetta",
         "decline": "Rifiuta",
+        "invitation_gone": "Questo invito ha già avuto risposta o non è più disponibile.",
+        "pending_count": "{n} inviti in attesa",
         "err": {
           "no_group": "Tu e questa persona dovete far parte dello stesso gruppo condiviso (per esempio l'account famiglia). Chiedi all'amministratore del server.",
           "full": "La cartella ha raggiunto il numero massimo di membri.",
@@ -6264,6 +6451,12 @@
           "move_in": "Una chat esistente non si può spostare in una cartella condivisa: avvia lì una nuova chat.",
           "read_only": "Puoi leggere questa cartella ma non scriverci.",
           "generic": "La condivisione non è riuscita. Riprova."
+        },
+        "owner_chip": "Proprietario: {name}",
+        "role_label": "Permesso",
+        "role_desc": {
+          "writer": "Può leggere e scrivere nelle chat",
+          "viewer": "Può solo leggere le chat"
         }
       }
     },
@@ -7074,7 +7267,7 @@
     },
     "wiki": {
       "title": "Wiki",
-      "subtitle": "Note SiYuan collegate alle memorie"
+      "subtitle": "Pagine organizzate: manuali, procedure, roadmap"
     },
     "sessioni": {
       "title": "Sessioni di coding",
@@ -7573,6 +7766,13 @@
       "intro": "Piacere di conoscerti",
       "memories": "Porta i tuoi ricordi da altri assistenti",
       "connect": "Collega le cose più utili"
+    },
+    "style": {
+      "label": "Stile delle risposte",
+      "standard": "Standard",
+      "focus": "Focus (brevi, prima l'azione)",
+      "hint": "Focus risponde con l'azione per prima, un passo piccolo alla volta. Lo puoi cambiare quando vuoi in Impostazioni → Chat.",
+      "error": "Non sono riuscito a salvare la scelta. Puoi farla dopo in Impostazioni → Chat."
     },
     "memories": {
       "lead": "Carica l'esportazione di un altro assistente (ChatGPT, Claude, Google). ERI costruisce i suoi ricordi da tutto ciò che porti, e li controlli tu prima che vengano salvati.",

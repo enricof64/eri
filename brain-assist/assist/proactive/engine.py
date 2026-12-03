@@ -85,7 +85,7 @@ def day_start(now: float) -> float:
 
 
 def model() -> str:
-    return os.getenv("PROACTIVE_MODEL", "").strip() or settings().model_default
+    return os.getenv("PROACTIVE_MODEL", "").strip() or settings().batch_model
 
 
 def principal(uid: str) -> Principal:

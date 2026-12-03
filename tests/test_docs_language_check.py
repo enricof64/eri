@@ -41,6 +41,7 @@ def test_twins_fail(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(chk, "BASELINE", base)
     monkeypatch.setattr(chk, "md_offenders", lambda: set())
     monkeypatch.setattr(chk, "string_offenders", lambda: set())
+    monkeypatch.setattr(chk, "config_offenders", lambda: set())
     monkeypatch.setattr(chk, "twin_files", lambda: ["docs/x.it.md"])
     assert chk.main([]) == 1
     assert "docs/x.it.md" in capsys.readouterr().out
@@ -51,6 +52,7 @@ def test_ratchet_fails_on_new_and_on_stale(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(chk, "BASELINE", base)
     monkeypatch.setattr(chk, "md_offenders", lambda: {"md a.md"})
     monkeypatch.setattr(chk, "string_offenders", lambda: set())
+    monkeypatch.setattr(chk, "config_offenders", lambda: set())
     monkeypatch.setattr(chk, "twin_files", lambda: [])
     base.write_text("md a.md\n")
     assert chk.main([]) == 0
@@ -73,3 +75,22 @@ def test_flatten_and_string_check(tmp_path, monkeypatch):
 
 def test_repo_is_clean_against_its_baseline():
     assert chk.main([]) == 0
+
+
+def test_config_lines_italian_vs_english():
+    assert chk.italian_line("Solo lettura, e vuoti finché non ci scrivi tu")
+    assert chk.italian_line("imposta POSTGRES_PASSWORD nel .env", strict=True)
+    assert not chk.italian_line("Read-only, and empty until you write to them")
+    assert not chk.italian_line("set POSTGRES_PASSWORD in .env")
+
+
+def test_config_offenders_reads_comments_and_blocking_messages(tmp_path, monkeypatch):
+    (tmp_path / "docker-compose.yml").write_text(
+        "services:\n  a:\n    environment:\n      X: ${X:?imposta X nel .env}\n")
+    (tmp_path / "compose.example.yml").write_text(
+        "services:\n  a:\n    # Solo lettura, e vuoti finché non ci scrivi tu\n    image: x\n")
+    (tmp_path / "docker-compose.dev.yml").write_text(
+        "services:\n  a:\n    # Read-only, and empty until you write to them\n    image: x  # the image\n")
+    monkeypatch.setattr(chk, "ROOT", tmp_path)
+    monkeypatch.setattr(chk, "tracked", lambda *pats: ["docker-compose.yml", "compose.example.yml", "docker-compose.dev.yml"])
+    assert chk.config_offenders() == {"config docker-compose.yml", "config compose.example.yml"}

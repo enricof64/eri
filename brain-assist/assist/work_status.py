@@ -226,7 +226,7 @@ async def generate(
         digest = "\n".join(lines)[:6000]
 
         # Prompt the LLM
-        model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().model_default
+        model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().batch_model
         system_msg = (
             "You are ERI. Write the status of a work project for the team: "
             "at most 5 short lines, in <<language>>, no preamble. "
@@ -312,7 +312,7 @@ async def get_status(
             try:
                 text_out = await generate(p, space_id, project_id, project, who)
                 if text_out:
-                    model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().model_default
+                    model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().batch_model
                     _store(space_id, project_id, text_out, model, who)
             except Exception as e:
                 log.exception("background status generation failed")
@@ -370,7 +370,7 @@ async def refresh_status(
             timeout=_timeout_s(),
         )
         if text:
-            model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().model_default
+            model = os.getenv("WORK_STATUS_MODEL", "").strip() or os.getenv("CONDENSE_MODEL", "").strip() or settings().batch_model
             _store(space_id, project_id, text, model, who)
             row = _row(space_id, project_id)
         else:

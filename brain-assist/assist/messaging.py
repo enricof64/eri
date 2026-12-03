@@ -153,6 +153,7 @@ from pydantic import BaseModel, Field
 
 from . import bridge_provisioning, brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles, sms_reply
 from . import authz
+from .config import settings
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -176,7 +177,7 @@ def _cfg() -> Dict[str, Any]:
         except ValueError:
             return default
     return {
-        "model": e.get("MESSAGING_MODEL", "eri-nothink"),
+        "model": e.get("MESSAGING_MODEL", settings().batch_model),
         "audio_max_bytes": int(num("MESSAGING_AUDIO_MAX_BYTES", 25 * 1024 * 1024)),
         "text_max_chars": int(num("MESSAGING_TEXT_MAX_CHARS", 8_000)),
         "cache_ttl_s": num("MESSAGING_CACHE_TTL_S", 3600),

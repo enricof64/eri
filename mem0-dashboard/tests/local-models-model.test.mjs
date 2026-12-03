@@ -67,3 +67,45 @@ test('normalize: only the standard /v1/models facts are needed', () => {
   assert.equal(d.models[1].context, 0);
   assert.equal(d.models[0].label, 'x');
 });
+
+test('SPEC 828: the default reasoning of a model travels with its row and its patch', async () => {
+  const LM = await import('../js/settings/local-models-model.js');
+  const d = LM.normalize({ models: [{ id: 'a', reasoning_options: ['off', 'low', 'high'], default_reasoning_level: 'low', effective_reasoning_level: 'low' }, { id: 'b' }] });
+  assert.deepEqual(d.models[0].reasoningOptions, ['off', 'low', 'high']);
+  assert.equal(d.models[0].reasoningDefault, 'low');
+  assert.deepEqual(d.models[1].reasoningOptions, []);
+  assert.equal(LM.modelPatch({}, '', null, 'high').default_reasoning_level, 'high');
+  assert.equal(LM.modelPatch({}, '', null, '').default_reasoning_level, '', 'back to the class default');
+  assert.equal('default_reasoning_level' in LM.modelPatch({}, '', null), false, 'untouched = not sent');
+});
+
+test('people picker: stored value -> chips -> serialised, legacy values kept, empty = everybody', () => {
+  const people = LM.peopleList({ results: [
+    { user_id: 'Bob', display_name: 'Bob Example', active: true }, { user_id: 'alice', display_name: 'Alice Example' },
+    { user_id: 'gone', display_name: 'Gone', active: false }, { user_id: 'alice' }, null] });
+  assert.deepEqual(people.map(p => p.id), ['alice', 'bob'], 'active only, lowercase ids, sorted by name, no repeats');
+  const chips = LM.peopleChips(['alice', 'old-free-text', 'gone'], people);
+  assert.deepEqual(chips.map(c => [c.id, c.known]), [['alice', true], ['old-free-text', false], ['gone', false]]);
+  assert.equal(chips[0].label, 'Alice Example');
+  assert.deepEqual(LM.peopleChips('alice, Bob;carol', people).map(c => c.id), ['alice', 'bob', 'carol'], 'the old text format loads');
+  assert.deepEqual(LM.peopleChips([], people), [], 'empty = everybody: no chips');
+  let ids = LM.togglePerson(['old-free-text'], 'bob');
+  assert.deepEqual(ids, ['old-free-text', 'bob'], 'an unknown id survives a tick');
+  ids = LM.togglePerson(ids, 'old-free-text');
+  assert.deepEqual(ids, ['bob']);
+  assert.equal(LM.serializePeople(['Bob', 'alice', 'bob']), 'bob, alice');
+  assert.deepEqual(LM.parseUsers(LM.serializePeople(['bob', 'x'])), ['bob', 'x'], 'the server value round-trips');
+  assert.equal(LM.serializePeople([]), '');
+});
+
+test('people picker: search and initials', () => {
+  const people = LM.peopleList([{ user_id: 'a1', display_name: 'Alice Example' }, { user_id: 'b2', display_name: 'Bob' }]);
+  assert.deepEqual(LM.filterPeople(people, 'ali').map(p => p.id), ['a1']);
+  assert.deepEqual(LM.filterPeople(people, 'B2').map(p => p.id), ['b2']);
+  assert.equal(LM.filterPeople(people, '').length, 2);
+  assert.equal(LM.needsSearch(people), false);
+  assert.equal(LM.needsSearch(Array.from({ length: 9 }, (_, i) => ({ id: 'u' + i, name: 'U' + i }))), true);
+  assert.equal(LM.initials('Alice Example'), 'AE');
+  assert.equal(LM.initials('Bob'), 'B');
+  assert.equal(LM.initials(''), '?');
+});

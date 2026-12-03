@@ -50,7 +50,7 @@ models_pick_tier() {
 
 # models_need_gb TIER -> approximate download size in GB (chat + embedder), rounded up
 models_need_gb() {
-  case "$1" in tiny) echo 4 ;; cpu) echo 7 ;; cpu-moe) echo 22 ;; 8gb) echo 7 ;; 16gb) echo 13 ;; 24gb) echo 19 ;; 32gb) echo 23 ;; *) echo 23 ;; esac
+  case "$1" in embed) echo 1 ;; tiny) echo 4 ;; cpu) echo 7 ;; cpu-moe) echo 22 ;; 8gb) echo 7 ;; 16gb) echo 13 ;; 24gb) echo 19 ;; 32gb) echo 23 ;; *) echo 23 ;; esac
 }
 
 # models_free_gb PATH -> free GB on the filesystem of PATH (portable df -k)

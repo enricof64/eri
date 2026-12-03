@@ -19,7 +19,8 @@ from .config import DEFAULT_USER, SIYUAN_OWNER, SIYUAN_TOKEN, SIYUAN_URL, _siyua
 from .store import get_pg_conn, memory
 from . import agent_notes as _agent_notes
 from .identity import _lc, default_user, merge_scopes, norm_user, registry
-from .llm import _extract_json, llm_conf
+from . import graph_extract as _ge
+from .llm import _extract_json, assert_private_ok, llm_conf
 from .models import extract_entities
 from . import graph_exclusions as _gx
 from . import graph_wiki as _gw
@@ -90,21 +91,36 @@ SNAP_DIR   = "/data/kuzu/snapshots"
 # node types the dashboard has colours for; anything else collapses to 'Entity'
 GRAPH_TYPES = {"Person","Organization","Place","Project","Technology","Product","Event"}
 
-_GRAPH_SYS = (
-    "You extract a small knowledge graph from a personal note. "
-    "Return ONLY minified JSON, no prose, no markdown fences. Schema: "
-    '{"entities":[{"name":"str","type":"Person|Organization|Place|Project|Technology|Product|Event|Concept"}],'
-    '"relations":[{"source":"str","relation":"short verb phrase","target":"str"}]}. '
-    "Use canonical names (e.g. 'Nextcloud' not 'my nextcloud'). Skip generic words. "
-    "Every relation's source and target MUST also appear in entities. Max 8 entities."
-)
+# The prompt, its closed relation vocabulary and the validation of the answer live in graph_extract.py
+# (SPEC 827); `GRAPH_PROMPT_VERSION=g1` is the rollback to the original prompt and parser.
+_GRAPH_SYS = _ge.SYSTEM_G1
 
-def _llm_extract_graph(text: str) -> dict:
-    """One LLM call → {'entities':[...], 'relations':[...]}. Handles reasoning
-    models where 'content' may be null (falls back to reasoning_content)."""
+
+def _owner_label(uid: str) -> str:
+    """Display name of the author of a note for the prompt: the person's id, title-cased; a shared scope has none."""
+    u = (uid or "").strip()
+    return "" if not u or u.lower() in ("family", "shared", "household") else u.title()
+
+
+def _llm_extract_graph(text: str, owner: str = "") -> dict:
+    """One LLM call → {'entities':[...], 'relations':[...]}; an empty graph when the call failed."""
+    return _llm_extract_graph_or_none(text, owner) or {"entities": [], "relations": []}
+
+
+def _llm_extract_graph_or_none(text: str, owner: str = "") -> Optional[dict]:
+    """The same, but None when the call FAILED (so a caller can tell «nothing to keep» from «the model was down» and
+    never overwrite a good cached row with an empty one). Handles reasoning models where 'content' may be null
+    (falls back to reasoning_content)."""
     LLM_BASE, LLM_KEY, LLM_MODEL_ = llm_conf()
     if not LLM_BASE or not text.strip():
         return {"entities": [], "relations": []}
+    try:
+        assert_private_ok(LLM_MODEL_)                 # memories are private data (SPEC 826.7)
+    except PermissionError as e:
+        print(f"graph extract skipped: {e}")
+        return None
+    version = _ge.active_version()
+    system = _GRAPH_SYS if version == _ge.LEGACY_VERSION else _ge.system_prompt(owner)
     try:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
@@ -112,32 +128,16 @@ def _llm_extract_graph(text: str) -> dict:
                   # disable Qwen "thinking": extraction needs no reasoning and it
                   # cut per-call latency from ~46s to a few seconds.
                   "chat_template_kwargs": {"enable_thinking": False},
-                  "messages": [{"role": "system", "content": _GRAPH_SYS},
-                               {"role": "user", "content": text[:2000]}]},
+                  "messages": [{"role": "system", "content": system},
+                               {"role": "user", "content": _ge.user_message(text, version)}]},
             timeout=90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
         data = _extract_json(msg.get("content") or msg.get("reasoning_content") or "")
     except Exception as e:
         print(f"graph extract failed: {type(e).__name__}: {e}")
-        return {"entities": [], "relations": []}
-    ents, rels = [], []
-    seen = set()
-    for e in (data.get("entities") or []):
-        name = (e.get("name") or "").strip()
-        if not name or len(name) < 2 or name.lower() in seen: continue
-        seen.add(name.lower())
-        typ = e.get("type") or "Entity"
-        ents.append({"name": name, "type": typ if typ in GRAPH_TYPES else "Entity"})
-    names = {e["name"].lower() for e in ents}
-    for rel in (data.get("relations") or data.get("edges") or []):
-        # models vary: source/relation/target OR subject/predicate/object
-        s = (rel.get("source") or rel.get("subject") or rel.get("from") or "").strip()
-        t = (rel.get("target") or rel.get("object") or rel.get("to") or "").strip()
-        lbl = rel.get("relation") or rel.get("predicate") or rel.get("label") or "related"
-        if s.lower() in names and t.lower() in names and s.lower() != t.lower():
-            rels.append({"source": s, "relation": str(lbl).strip()[:40], "target": t})
-    return {"entities": ents, "relations": rels}
+        return None
+    return _ge.parse(data, version)
 
 def _ensure_graph_cache():
     conn = get_pg_conn()
@@ -145,6 +145,9 @@ def _ensure_graph_cache():
         cur.execute("""CREATE TABLE IF NOT EXISTS mem_graph_cache (
             memory_id TEXT PRIMARY KEY, user_id TEXT, content_hash TEXT,
             entities JSONB, relations JSONB, updated_at TIMESTAMPTZ DEFAULT now())""")
+        # Prompt version that produced the row (SPEC 827); NULL = g1, the original prompt. Migration 0027 adds it too;
+        # this keeps a database that has not run it yet working. It is NEVER part of the hit test.
+        cur.execute("ALTER TABLE mem_graph_cache ADD COLUMN IF NOT EXISTS prompt_version TEXT")
         # SiYuan wiki docs as a second extraction source (Part 1: wiki-in-graph).
         # Same shape as mem_graph_cache; keyed by SiYuan doc id, plus title/hpath
         # so the Document node keeps a human name + a link back to the note.
@@ -152,6 +155,7 @@ def _ensure_graph_cache():
             doc_id TEXT PRIMARY KEY, user_id TEXT, title TEXT, hpath TEXT,
             content_hash TEXT, entities JSONB, relations JSONB,
             updated_at TIMESTAMPTZ DEFAULT now())""")
+        cur.execute("ALTER TABLE doc_graph_cache ADD COLUMN IF NOT EXISTS prompt_version TEXT")
         # Node-level "last evidence" tracking for pruning/decay (Part 2). Records
         # when each canonical node was last seen in an extraction so singletons
         # mentioned once and never again can be soft-excluded from the snapshot
@@ -556,7 +560,7 @@ def _build_graph(user_id: str) -> dict:
         from concurrent.futures import ThreadPoolExecutor, as_completed
         def _work(item):
             mid, text, h, uid = item
-            g = _llm_extract_graph(text)
+            g = _llm_extract_graph(text, _owner_label(uid))
             return mid, h, uid, g["entities"], g["relations"]
         # write each result as it completes so a long backfill is crash-safe
         # (progress persists) rather than all-or-nothing at the end.
@@ -567,11 +571,12 @@ def _build_graph(user_id: str) -> dict:
                 mid, h, uid, ents, rels = fut.result()
                 resolved[mid] = (ents, rels)
                 with wconn.cursor() as wc:
-                    wc.execute("""INSERT INTO mem_graph_cache(memory_id,user_id,content_hash,entities,relations,updated_at)
-                        VALUES(%s,%s,%s,%s,%s,now())
+                    wc.execute("""INSERT INTO mem_graph_cache(memory_id,user_id,content_hash,entities,relations,updated_at,prompt_version)
+                        VALUES(%s,%s,%s,%s,%s,now(),%s)
                         ON CONFLICT(memory_id) DO UPDATE SET content_hash=EXCLUDED.content_hash,
-                        entities=EXCLUDED.entities, relations=EXCLUDED.relations, updated_at=now()""",
-                        (mid, uid, h, json.dumps(ents), json.dumps(rels)))
+                        entities=EXCLUDED.entities, relations=EXCLUDED.relations, updated_at=now(),
+                        prompt_version=EXCLUDED.prompt_version""",
+                        (mid, uid, h, json.dumps(ents), json.dumps(rels), _ge.active_version()))
         wconn.close()
 
     # 2) aggregate into typed nodes + weighted links
@@ -599,7 +604,7 @@ def _build_graph(user_id: str) -> dict:
     # 2b) SiYuan wiki docs as a second source (Part 1: wiki-in-graph).
     # Each doc becomes a `Document` node (title = name); entities extracted from
     # its body are added to the shared node set and linked to the Document with a
-    # "menziona" relation. Extraction is cached per-doc by content hash, mirroring
+    # "mentions" relation. Extraction is cached per-doc by content hash, mirroring
     # the memory path, so this only calls the LLM for new/changed notes. The
     # graph spans the whole household, so docs are attributed to the shared scope.
     # Solo i taccuini leggibili da `user`, ognuno col suo proprietario: il
@@ -653,7 +658,7 @@ def _build_graph(user_id: str) -> dict:
             from concurrent.futures import ThreadPoolExecutor, as_completed
             def _dwork(item):
                 d, dh = item
-                g = _llm_extract_graph(d["text"])
+                g = _llm_extract_graph(d["text"], _owner_label(d.get("owner") or ""))
                 return d, dh, g["entities"], g["relations"]
             dwconn = get_pg_conn(); dwconn.autocommit = True
             with ThreadPoolExecutor(max_workers=4) as ex:
@@ -662,13 +667,14 @@ def _build_graph(user_id: str) -> dict:
                     d, dh, ents, rels = fut.result()
                     doc_resolved[d["doc_id"]] = (ents, rels)
                     with dwconn.cursor() as wc:
-                        wc.execute("""INSERT INTO doc_graph_cache(doc_id,user_id,title,hpath,content_hash,entities,relations,updated_at)
-                            VALUES(%s,%s,%s,%s,%s,%s,%s,now())
+                        wc.execute("""INSERT INTO doc_graph_cache(doc_id,user_id,title,hpath,content_hash,entities,relations,updated_at,prompt_version)
+                            VALUES(%s,%s,%s,%s,%s,%s,%s,now(),%s)
                             ON CONFLICT(doc_id) DO UPDATE SET title=EXCLUDED.title,
                             hpath=EXCLUDED.hpath, content_hash=EXCLUDED.content_hash,
-                            entities=EXCLUDED.entities, relations=EXCLUDED.relations, updated_at=now()""",
+                            entities=EXCLUDED.entities, relations=EXCLUDED.relations, updated_at=now(),
+                            prompt_version=EXCLUDED.prompt_version""",
                             (d["doc_id"], d.get("owner") or SIYUAN_OWNER, d["title"], d["hpath"], dh,
-                             json.dumps(ents), json.dumps(rels)))
+                             json.dumps(ents), json.dumps(rels), _ge.active_version()))
             dwconn.close()
         misses += len(doc_todo)
         doc_meta = {d["doc_id"]: d for d in siy_docs}
@@ -699,7 +705,7 @@ def _build_graph(user_id: str) -> dict:
                 key = tuple(sorted([dname, nm]))
                 if key not in link_agg:
                     link_agg[key] = {"source": dname, "target": nm,
-                                     "label": "menziona", "weight": 0}
+                                     "label": "mentions", "weight": 0}
                 link_agg[key]["weight"] += 1
             # intra-doc entity relations still count toward the shared graph
             for rel in (rels or []):
@@ -942,6 +948,51 @@ def graph_memory_entities(req: MemoryEntitiesReq, user_id: str = "",
 async def graph_rebuild(user_id: str = ""):
     """Force a full re-extract + snapshot (used by cron after ingest, and backfill)."""
     return await asyncio.to_thread(_build_graph, norm_user(user_id))
+
+@router.post("/v1/graph/backfill")
+def graph_backfill(dry_run: bool = False, admin=Depends(admin_only)):
+    """Optional: re-extract OLD cache rows with the current prompt, worst first, inside a nightly window and a call
+    budget (SPEC 827, graph_backfill.py). OFF unless GRAPH_BACKFILL=on. `dry_run` counts and prices, writes nothing."""
+    from . import graph_backfill as gb
+    cur_v = _ge.active_version()
+    _ensure_graph_cache()
+    conn = get_pg_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT memory_id, user_id, entities, relations FROM mem_graph_cache "
+                        "WHERE prompt_version IS DISTINCT FROM %s", (cur_v,))
+            rows = [(str(m), u, (json.loads(e) if isinstance(e, str) else e) or [], (json.loads(r) if isinstance(r, str) else r) or [])
+                    for m, u, e, r in cur.fetchall()]
+        worst = gb.pick(rows, len(rows))
+        out = {"prompt_version": cur_v, "old_rows": len(rows), "rows_worth_redoing": len(worst), "enabled": gb.enabled(),
+               "window": gb.in_window(), "budget": gb.budget(), **gb.estimate(len(worst))}
+        if dry_run or not gb.enabled() or not gb.in_window():
+            out["ran"] = 0
+            return out
+        done = 0
+        for _score, mid, uid in worst[:gb.budget()]:
+            if not gb.in_window():
+                break
+            with conn.cursor() as cur:
+                cur.execute("SELECT payload FROM mem0_memories WHERE id::text = %s", (mid,))
+                r = cur.fetchone()
+            payload = (json.loads(r[0]) if r and isinstance(r[0], str) else (r[0] if r else None)) or {}
+            text = (payload.get("data") or payload.get("text") or "").strip()
+            if not text:
+                continue
+            g = _llm_extract_graph_or_none(text, _owner_label(uid))
+            if g is None:
+                continue                      # the model was down: keep the old row, try again another night
+            with conn.cursor() as cur:
+                cur.execute("UPDATE mem_graph_cache SET entities=%s, relations=%s, content_hash=%s, prompt_version=%s, updated_at=now() "
+                            "WHERE memory_id=%s", (json.dumps(g["entities"]), json.dumps(g["relations"]),
+                                                   hashlib.md5(text.encode()).hexdigest(), cur_v, mid))
+            conn.commit()
+            done += 1
+        out["ran"] = done
+        return out
+    finally:
+        conn.close()
 
 def _rows(qr):
     """Kuzu QueryResult → list of tuples (handles both single result and list)."""

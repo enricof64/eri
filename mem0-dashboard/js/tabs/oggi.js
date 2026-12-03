@@ -45,8 +45,10 @@ import { escHtml, toast, spinner, empty, modal, agoText, orb, icon } from '../ui
 import { t, n, d } from '../i18n.js';
 import { state, showTab, brainStats, brainHealth, brainToday } from '../app.js';
 import { mountWelcome } from '../welcome.js';
+import * as LiveMini from './live-mini.js';
 
 let root;
+let liveMini = null;   // the Home's small live-brain card (SPEC 221.10)
 
 // The cards of the left and right column, in the spec's order. The
 // table serves two purposes: building the headers without repeating the markup, and
@@ -119,8 +121,10 @@ export async function init(el) {
     +   '<div class="oggi-pair">' + card('task') + card('people') + '</div>'
     + '</div>'
     + '<div class="oggi-col">'
-    +   card('health') + card('ingest') + card('journal')
+    +   liveCard() + card('health') + card('ingest') + card('journal')
     + '</div>';
+  liveMini?.destroy();
+  liveMini = LiveMini.mount(el.querySelector('#w-live'));
   el.addEventListener('click', handleClick);
   el.querySelector('#oggi-ask').addEventListener('submit', e => {
     e.preventDefault();
@@ -161,6 +165,20 @@ function briefCard() {
           return '<button type="button" class="oggi-chip" data-ask="' + escHtml(label) + '">' + escHtml(label) + '</button>';
         }).join('') + '</div>'
     + '</div></article>';
+}
+
+/**
+ * The small «live brain» card (SPEC 221.10). Hidden until the live bus is connected (BRAIN_LIVE on, tab visible), so a server
+ * without the feature shows nothing. The title leads to the Graph tab, where the same events carry names.
+ */
+function liveCard() {
+  return '<article class="card oggi-card oggi-live" id="w-live" hidden>'
+    + '<div class="oggi-card-h">'
+    +   icon('hub', { size: 19, cls: 'oggi-card-g' })
+    +   '<button class="oggi-card-t" data-action="go-grafo">' + escHtml(t('tab.oggi.card_live')) + '</button>'
+    + '</div>'
+    + '<div class="oggi-live-body"></div>'
+    + '</article>';
 }
 
 /** Header + body of a card: Material icon, title, mono meta. */

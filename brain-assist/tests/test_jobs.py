@@ -140,6 +140,7 @@ def _at(monkeypatch, hhmm):
     monkeypatch.setattr(jobs, "_now", lambda: datetime(2026, 10, 7, h, m, tzinfo=ZoneInfo("Europe/Paris")))
 
 
+@pytest.mark.lang("it")
 def test_briefing_scheduled_respects_user_time_and_once_a_day(client, fake, tmp_path, monkeypatch):
     _register(tmp_path)
     seen = _ntfy(fake)
@@ -164,6 +165,31 @@ def test_briefing_scheduled_respects_user_time_and_once_a_day(client, fake, tmp_
     # secondo giro dello stesso giorno: niente doppione
     r = client.post("/v1/internal/jobs/briefing", headers=H)
     assert r.json()["users"]["erin"]["skipped"] == "already sent today" and len(seen) == 1
+
+
+def test_briefing_is_written_in_the_persons_language(client, fake, tmp_path, monkeypatch):
+    """Language policy: the title, the date words and the instruction language follow the person's setting."""
+    import asyncio
+    from assist import chat_prefs
+    monkeypatch.setenv("CHAT_PREFS_STORE", str(tmp_path / "chat_prefs.json"))
+    asyncio.run(chat_prefs.put("erin", content_language="fr"))
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    _today(fake)
+    _at(monkeypatch, "08:45")
+    fake.llm_reply("- 09h30 Dentiste")
+    r = client.post("/v1/internal/jobs/briefing", headers=H)
+    assert r.status_code == 200, r.text
+    assert json.loads(seen[0].content)["title"].startswith("Bonjour — mercredi 7 octobre")
+    req = fake.llm_requests[0]["messages"]
+    assert "French" in req[0]["content"] and "Nous sommes mercredi 7 octobre" in req[1]["content"]
+
+
+def test_brief_day_label_in_each_language():
+    d = datetime(2026, 10, 7, 8, 0)
+    assert [jobs.day_label(d, c) for c in ("it", "en", "fr")] == ["mercoledì 7 ottobre", "Wednesday 7 October",
+                                                                  "mercredi 7 octobre"]
+    assert jobs.day_label(d, "xx") == "Wednesday 7 October"
 
 
 def test_briefing_user_pref_time_and_opt_in_out(client, fake, tmp_path, monkeypatch):

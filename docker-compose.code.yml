@@ -88,12 +88,12 @@ services:
     restart: unless-stopped
     depends_on: [code-docker-proxy]
     security_opt: [no-new-privileges:true]
-    # 2026-11-13: 1g -> 2g. ContainerOOMKilled: un `git` lanciato da code-runner
-    # stesso (worktree setup per una nuova sessione) ha sforato 1g ed e' stato
-    # ucciso dal kernel (dmesg: oom_memcg sul cgroup di code-runner, non del
-    # sandbox). code-runner ha ritentato da solo e la sessione e' poi partita,
-    # ma meglio darle margine. Non tocca code-hostd (riga sotto, limite
-    # separato, non coinvolto in questo incidente).
+    # 2026-11-13: 1g -> 2g. ContainerOOMKilled: a `git` launched by code-runner
+    # itself (worktree setup for a new session) exceeded 1g and was killed by
+    # the kernel (dmesg: oom_memcg on code-runner's cgroup, not the sandbox's).
+    # code-runner retried on its own and the session then started, but it is
+    # better to give it headroom. Does not affect code-hostd (line below,
+    # separate limit, not involved in this incident).
     mem_limit: 2g
     environment:
       ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}

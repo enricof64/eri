@@ -97,6 +97,23 @@ class CallsApiTest {
             ("name=direction" in body || "name=\"direction\"" in body) && "+02:00" in body, body)
     }
 
+    @Test fun callNoteIsMultipartWithItsClientIdAndReadsTheNoteFields() = runTest {
+        val a = api {
+            respond("""{"id":"c2","status":"queued","kind":"note","note_mode":"audio","outcome":"callback",
+                "retention":{"class":"call_note","raw":"audio+transcript","kept":"summary+facts"},"facts_status":"none"}""",
+                HttpStatusCode.Accepted, json)
+        }
+        val r = a.uploadCallNote("0f3c9a1e-77aa", "+33639980001", "out", "2026-09-12T19:53:16+02:00",
+            mode = "audio", outcome = "callback", audio = byteArrayOf(1, 2))
+        assertTrue(r.isNote && r.inProgress)
+        assertEquals("call_note", r.retention?.retentionClass)
+        assertEquals("audio", r.noteMode)
+        val req = seen.single()
+        assertEquals("/v1/calls/notes", req.url.encodedPath)
+        val body = req.body.toByteArray().decodeToString()
+        assertTrue("0f3c9a1e-77aa" in body && ("name=client_id" in body || "name=\"client_id\"" in body), body)
+    }
+
     @Test fun callRecordFullSchemaAndUndo() = runTest {
         val rec = """{"id":"c1","filename":"20260912_195316.892+0200_out_+33639980001.ogg","direction":"out",
           "number":"+33639980001","e164":"+33639980001","started_at":"2026-09-12T19:53:16+02:00","status":"done","error":null,

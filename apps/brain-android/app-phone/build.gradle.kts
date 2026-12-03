@@ -75,6 +75,8 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // dictation with ERI's own streamed speech-to-text (the same session ERI Note and ERI Task use) for the after-call note
+    implementation(project(":core:assist"))
     // the strings (Compose Resources) and the platform-free part of ERI Telefono (SPEC §540)
     implementation(project(":core:phone"))
 
@@ -82,6 +84,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.core.ktx)
+    // the after-call notes outbox: uploads when the network is back, survives a process death
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

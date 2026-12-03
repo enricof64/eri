@@ -282,7 +282,7 @@ def parse(raw: str) -> Optional[Dict[str, str]]:
 def model() -> str:
     from ..config import settings
     return ((os.getenv("SKILLS_LEARN_MODEL") or os.getenv("MEMORY_END_SESSION_MODEL") or "").strip()
-            or settings().model_default)
+            or settings().batch_model)
 
 
 async def review_episode(user_id: str, turns: List[Dict[str, Any]], *, who: str = "user",

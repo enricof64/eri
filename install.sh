@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # ─────────────────────────────────────────────────────────────────────────────
-# install.sh — ERI Brain on a fresh machine: core, full or custom (#377).
+# install.sh — ERI Brain on a fresh machine: essential, full or custom (#377).
 #
 #   ./install.sh                  asks for the model endpoint, then installs
 #   ./install.sh --help           every option
@@ -42,7 +42,8 @@ BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 HARDEN=auto; HARDEN_ONLY=0
-MODELS=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
+DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
+MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
 
 usage() {
   cat <<'EOF'
@@ -51,8 +52,8 @@ Usage: ./install.sh [options]
   -y, --non-interactive   never ask: take values from the environment / .env
       --build             build the images on this machine (no registry needed)
       --pull              only pull the images, never build
-      --profile NAME      what to install: core (the default: ERI Brain alone),
-                          full (core + web search, calendar and tasks on a
+      --profile NAME      what to install: essential (the default; `core` is accepted as an old name: ERI Brain alone),
+                          full (essential + web search, calendar and tasks on a
                           bundled CalDAV server, file conversion: nothing of
                           yours behind them) or custom (asks one by one)
       --with-rerank       also start the reranker (~5 GB, amd64 only)
@@ -63,6 +64,9 @@ Usage: ./install.sh [options]
                           (llama.cpp + llama-swap, no external endpoint needed; the
                           hardware is detected and a tier of open-weight models is
                           downloaded at first start: docs/install/models.md)
+      --with-embeddings   only the embedding model on this machine (bge-m3, ~1 GB download, ~1.5 GB
+                          RAM, CPU): for an endpoint that serves chat but not bge-m3
+                          (docs/install/embeddings.md). Not with --with-models (which has it)
       --models-tier T     force the tier: tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb (default: detected)
       --models-no-gpu     run the bundled models on the CPU even if a GPU is found
       --models-add ID     add a model of the curated catalog (models/catalog.json) to an
@@ -75,12 +79,18 @@ Usage: ./install.sh [options]
       --no-harden         leave REST auth in `log` (a missing token only logs a warning)
       --harden            only harden a running stack: connector key + REST auth `enforce`
                           (what a fresh install does by itself; see docs/operate/upgrade.md)
+      --demo              also load a small SYNTHETIC household (Alice, Bob, a shared family
+                          scope, 10 invented documents) to try ERI in a minute; refuses an
+                          install that already holds data (docs/install/quickstart.md#demo-mode)
+      --force-demo        with --demo: add it anyway; still touches only the demo accounts
+      --demo-reset        only remove what --demo created (demo-* accounts), then stop
+      --demo-ask WHO Q    search as alice or bob (their scope + the family) and show the sources, then stop
       --wait SECONDS      how long to wait for the health checks (default 420)
   -h, --help              this help
 
 Values can come from the environment (first) or from .env (then):
   LLM_BASE_URL  LLM_API_KEY  LLM_MODEL  LLM_MODEL_DEEP  LLM_MODEL_FAST
-  EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY
+  EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY  EMBED_DIMENSIONS_MODE (auto|api|truncate|off)
   ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME  ERI_PROFILE
 
 Example, without questions:
@@ -94,12 +104,13 @@ while [ $# -gt 0 ]; do
     -y|--non-interactive) INTERACTIVE=0 ;;
     --build) MODE=build ;;
     --pull) MODE=pull ;;
-    --profile) shift; CHOICE="${1:?--profile needs core, full or custom}" ;;
+    --profile) shift; CHOICE="${1:?--profile needs essential, full or custom}" ;;
     --with-rerank) RERANK=1 ;;
     --with-convert) CONVERT=1 ;;
     --with-search) SEARCH=1 ;;
     --with-calendar) CALENDAR=1 ;;
     --with-models) MODELS=1 ;;
+    --with-embeddings) WITH_EMB=1 ;;
     --with-voice) VOICE=1 ;;
     --models-tier) shift; MODELS_TIER_ARG="${1:?--models-tier needs tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb}" ;;
     --models-no-gpu) MODELS_NO_GPU=1 ;;
@@ -109,6 +120,10 @@ while [ $# -gt 0 ]; do
     --skip-smoke) SMOKE_ON=0 ;;
     --no-harden) HARDEN=0 ;;
     --harden) HARDEN_ONLY=1 ;;
+    --demo) DEMO=1 ;;
+    --force-demo) DEMO_FORCE=1 ;;
+    --demo-reset) DEMO_RESET=1 ;;
+    --demo-ask) shift; DEMO_ASK="${1:?--demo-ask needs alice or bob, then the question}"; shift; DEMO_Q="${1:?--demo-ask needs the question}" ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -122,7 +137,8 @@ if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
   exit 2
 fi
 case "$MODELS_TIER_ARG" in ""|tiny|cpu|cpu-moe|8gb|16gb|24gb|32gb) ;; *) echo "Unknown --models-tier '$MODELS_TIER_ARG' (tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb)" >&2; exit 2 ;; esac
-case "$CHOICE" in ""|core|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (core, full or custom)" >&2; exit 2 ;; esac
+[ "$CHOICE" = core ] && CHOICE=essential   # `core` is the former name of `essential`, still accepted
+case "$CHOICE" in ""|essential|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (essential, full or custom)" >&2; exit 2 ;; esac
 NO_TTY=0
 if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
 
@@ -139,6 +155,7 @@ die()  { echo; echo "${R}STOP:${N} $*" >&2; exit 1; }
 # .env helpers (get_kv, set_kv, has_key, gen_secret): install/lib.sh
 . "$ROOT/install/lib.sh"
 . "$ROOT/install/models.sh"
+. "$ROOT/install/demo.sh"
 
 # ask VAR "question" DEFAULT [secret]
 # Precedence: environment > .env > answer > DEFAULT. Writes the result to .env.
@@ -177,6 +194,16 @@ ask() {
 }
 
 compose() { docker compose "$@"; }
+# GB of RAM a new stack can really use: what Docker is given, capped by what the host has free
+# (Linux: MemAvailable). 0 when unknown.
+free_ram_gb() {
+  _d="$MEM_GB"
+  if [ -r /proc/meminfo ]; then
+    _a="$(awk '/^MemAvailable:/{print int($2/1024/1024)}' /proc/meminfo 2>/dev/null || true)"
+    [ -n "$_a" ] && [ "$_a" -lt "$_d" ] && _d="$_a"
+  fi
+  echo "${_d:-0}"
+}
 port_of() { echo "${1##*:}"; }   # "127.0.0.1:8769" -> 8769
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -209,6 +236,14 @@ if [ "$HARDEN_ONLY" = 1 ]; then
   compose up -d mem0-api >/dev/null || die "docker compose up mem0-api failed."
   bash "$ROOT/install/harden.sh" auth || exit 1
   exit 0
+fi
+
+if [ -n "$DEMO_ASK" ]; then
+  demo_run ask "$DEMO_ASK" "$DEMO_Q"; exit $?
+fi
+if [ "$DEMO_RESET" = 1 ]; then
+  step "Removing the demo data (demo-* accounts only)"
+  demo_run reset; exit $?
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -253,6 +288,7 @@ fi
 # endpoint is the one this stack runs; an own endpoint already set is NEVER
 # overwritten: the two cannot be mixed by accident.
 [ "$(get_kv "$ENV_FILE" ERI_MODELS)" = 1 ] && MODELS=1
+[ "$(get_kv "$ENV_FILE" ERI_MODELS_EMBED_ONLY)" = 1 ] && WITH_EMB=1
 if [ "$MODELS" = 1 ]; then
   BUNDLED_URL="http://models:8080/v1"
   for _v in LLM_BASE_URL EMBED_BASE_URL; do
@@ -332,8 +368,72 @@ ask LLM_MODEL "Chat model name, as the endpoint calls it" ""
 [ -n "$LLM_MODEL" ] || die "LLM_MODEL is required (the model name your endpoint expects)."
 ask LLM_MODEL_DEEP "Reasoning model (Enter = same as chat)" "$LLM_MODEL"
 ask LLM_MODEL_FAST "Fast model for background tasks (Enter = same as chat)" "$LLM_MODEL"
-ask EMBED_MODEL "Embedding model, 1024 dimensions (cannot be changed later)" "bge-m3"
+# Embeddings (SPEC §830.1). The template carries EMBED_MODEL=bge-m3, so `ask` would never
+# stop here: on a NEW database, with a terminal and nothing chosen yet, offer the paths that
+# work with the endpoint you have. Existing installs are never asked (the index is built).
+if [ "$MODELS" = 0 ] && [ "$WITH_EMB" = 0 ] && [ "$INTERACTIVE" = 1 ] && [ "$FIRST_DB" = 1 ] \
+   && [ -z "$(get_kv "$ENV_FILE" ERI_EMBED_CHOSEN)" ] && [ -z "${EMBED_MODEL:-}" ] && [ -z "${EMBED_BASE_URL:-}" ] \
+   && [ -z "$(get_kv "$ENV_FILE" EMBED_BASE_URL)" ]; then
+  _edef=1; case "$LLM_BASE_URL" in *api.openai.com*) _edef=2 ;; esac
+  {
+    echo "    Embeddings: the search index. Chosen once (changing it later means re-indexing everything)."
+    echo "      1) bge-m3 from the same endpoint as the chat model (1024 dimensions)"
+    echo "      2) OpenAI text-embedding-3-small (ERI asks it for 1024 dimensions; needs an OpenAI key)"
+    echo "      3) a small bge-m3 on this machine (--with-embeddings: ~1 GB download, ~1.5 GB RAM, no account)"
+    echo "      4) another model, the name is asked next (it must answer 1024 dimensions)"
+  } > /dev/tty
+  printf '    Choice [%s]: ' "$_edef" > /dev/tty; IFS= read -r _ec < /dev/tty || _ec=""
+  case "${_ec:-$_edef}" in
+    2) set_kv "$ENV_FILE" EMBED_MODEL "text-embedding-3-small"
+       case "$LLM_BASE_URL" in *api.openai.com*) ;;
+         *) ask EMBED_BASE_URL "OpenAI embeddings endpoint (ends with /v1)" "https://api.openai.com/v1"
+            ask EMBED_API_KEY "OpenAI API key for embeddings (input hidden)" "" secret ;;
+       esac ;;
+    3) WITH_EMB=1 ;;
+    4) set_kv "$ENV_FILE" EMBED_MODEL "" ;;
+  esac
+  set_kv "$ENV_FILE" ERI_EMBED_CHOSEN 1
+fi
+if [ "$WITH_EMB" = 1 ] && [ "$MODELS" = 0 ]; then
+  EMBED_ONLY=1
+  say "Embeddings: a small bge-m3 on this machine (CPU, models profile). Chat stays on your endpoint."
+else
+  ask EMBED_MODEL "Embedding model, 1024 dimensions (cannot be changed later)" "bge-m3"
+fi
 EMBED_BASE_URL="$(get_kv "$ENV_FILE" EMBED_BASE_URL)"
+# The wall most people hit: a hosted endpoint that has no bge-m3 (OpenAI says 404 at the smoke test).
+if [ "$EMBED_ONLY" = 0 ] && [ "$MODELS" = 0 ] && [ -z "$EMBED_BASE_URL" ]; then
+  case "$LLM_BASE_URL:$EMBED_MODEL" in
+    *api.openai.com*:bge-m3*) warn "api.openai.com does not serve bge-m3. Set EMBED_MODEL=text-embedding-3-small in .env (sent with 1024 dimensions), or re-run with --with-embeddings: docs/install/embeddings.md" ;;
+  esac
+fi
+if [ "$EMBED_ONLY" = 1 ]; then
+  # Same rules as --with-models, for the embedder alone: the endpoint is the one this stack runs,
+  # an embeddings endpoint of your own is never overwritten.
+  BUNDLED_URL="http://models:8080/v1"
+  eval "_shell=\${EMBED_BASE_URL:-}"
+  case "${_shell%/}" in ""|"$BUNDLED_URL") ;;
+    *) die "--with-embeddings: EMBED_BASE_URL already points to your own endpoint. Remove it from .env (and unset it in the shell), or drop --with-embeddings." ;;
+  esac
+  _emb="$(get_kv "$ENV_FILE" EMBED_MODEL)"
+  case "$_emb" in ""|bge-m3) ;; *) die "--with-embeddings: EMBED_MODEL=$_emb in .env. The bundled embedder is bge-m3 (1024 dimensions); remove the line or drop --with-embeddings." ;; esac
+  [ "$FIRST_DB" = 0 ] && warn "this database already exists: the bundled bge-m3 (Q8_0 build) is NOT bit-identical to an FP16 bge-m3 you used before (cosine ~0.999); if your old embedder was another model, re-embed first."
+  _root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"; _free=""
+  [ -n "$_root" ] && [ -d "$_root" ] && _free="$(models_free_gb "$_root")"
+  if [ -n "$_free" ] && [ "$_free" -lt 3 ]; then die "not enough disk space for the embedding model: ${_free} GB free in $_root, about 3 GB needed."; fi
+  set_kv "$ENV_FILE" ERI_MODELS_EMBED_ONLY 1
+  set_kv "$ENV_FILE" ERI_MODELS_TIER embed
+  set_kv "$ENV_FILE" ERI_MODELS_GPU 0
+  _cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-docker-compose.yml}"
+  case ":$_cf:" in *":docker-compose.models.yml:"*) ;; *) _cf="$_cf:docker-compose.models.yml" ;; esac
+  set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
+  export COMPOSE_FILE="$_cf"
+  set_kv "$ENV_FILE" EMBED_BASE_URL "$BUNDLED_URL"
+  set_kv "$ENV_FILE" EMBED_MODEL "bge-m3"
+  set_kv "$ENV_FILE" EMBED_API_KEY "none"   # the chat key must not travel to this container
+  EMBED_MODEL=bge-m3; MODELS=1
+  ok "bundled embedder: bge-m3 on the CPU (about 0.7 GB download, ~1.5 GB RAM)"
+fi
 
 DEF_USER=owner
 BRAIN_DEFAULT_USER="${ERI_USER:-${BRAIN_DEFAULT_USER:-}}"
@@ -367,19 +467,23 @@ PROFILES="$(get_kv "$ENV_FILE" COMPOSE_PROFILES)"
 has_profile() { case ",$PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
 
-# Core / Full / Custom. core = ERI Brain alone (the services above). full = core
+# Essential / Full / Custom (`core` is accepted as an old name of essential). essential = ERI Brain alone (the services above). full = essential
 # plus what makes the «What you get» rows work with NOTHING of yours behind
 # them. It never includes `auth` (needs an identity provider) or `rerank`
 # (~5 GB, amd64): ask for those with --with-rerank or in custom.
 FULL_SET="search calendar convert"
 # A re-run keeps what .env already says; the question is for a fresh install.
 if [ -z "$CHOICE" ] && [ -z "$PROFILES" ] && [ "$RERANK$SEARCH$CALENDAR$CONVERT" = 0000 ] && [ "$INTERACTIVE" = 1 ]; then
+  # Recommend `full` when the machine has room for it (about 1.9 GB of limits on top of essential):
+  # at least 8 GB free. Only a recommendation, only here: `-y` and --profile keep their meaning.
+  _free="$(free_ram_gb)"; _fdef=1; _frec=""
+  if [ "${_free:-0}" -ge 8 ]; then _fdef=2; _frec=" [recommended: ${_free} GB of RAM free]"; fi
   echo "    What do you want to install?" > /dev/tty
-  echo "      1) core    ERI Brain alone: chat, memories, documents, MCP [default]" > /dev/tty
-  echo "      2) full    core + web search, calendar and tasks (bundled CalDAV), file conversion" > /dev/tty
+  echo "      1) essential  ERI Brain alone: chat, memories, documents, MCP (no web search, calendar or tasks)" > /dev/tty
+  echo "      2) full       essential + web search, calendar and tasks (bundled CalDAV), file conversion${_frec}" > /dev/tty
   echo "      3) custom  choose each piece" > /dev/tty
-  printf '    Choice [1]: ' > /dev/tty; IFS= read -r _c < /dev/tty || _c=""
-  case "$_c" in 2|full|f) CHOICE=full ;; 3|custom|c) CHOICE=custom ;; *) CHOICE=core ;; esac
+  printf '    Choice [%s]: ' "$_fdef" > /dev/tty; IFS= read -r _c < /dev/tty || _c=""
+  case "${_c:-$_fdef}" in 2|full|f) CHOICE=full ;; 3|custom|c) CHOICE=custom ;; *) CHOICE=essential ;; esac
 fi
 ask_yn() { # question default(y|n) -> 0 for yes
   printf '    %s [%s]: ' "$1" "$2" > /dev/tty; IFS= read -r _a < /dev/tty || _a=""
@@ -394,7 +498,7 @@ case "$CHOICE" in
       ask_yn "File conversion to PDF (~1 GB)?" n && add_profile convert
       ask_yn "Better ranking of search results (reranker, ~5 GB, amd64 only)?" n && add_profile rerank
     else say "--profile custom needs a terminal: use --with-search, --with-calendar, --with-convert, --with-rerank."; fi ;;
-  core|"") : ;;
+  essential|"") : ;;
 esac
 [ "$CONVERT" = 1 ] && add_profile convert
 [ "$MODELS" = 1 ] && add_profile models
@@ -412,7 +516,10 @@ MODELS=0; has_profile models && MODELS=1
 if [ "$CONVERT" = 1 ] && [ -z "$(get_kv "$ENV_FILE" CONVERT_URL)" ]; then
   set_kv "$ENV_FILE" CONVERT_URL "http://gotenberg:3000"
 fi
-if [ -n "$PROFILES" ]; then say "installing: core + $PROFILES"; else say "installing: core"; fi
+if [ -n "$PROFILES" ]; then say "installing: essential + $PROFILES"; else say "installing: essential"; fi
+if [ -z "$PROFILES" ] && [ "$INTERACTIVE" = 0 ] && [ -z "$CHOICE" ]; then
+  say "(unattended installs take essential: no web search, calendar or tasks. --profile full adds them, ~1.9 GB more RAM limits.)"
+fi
 if [ "$RERANK" = 1 ]; then set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"; fi
 if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$ENV_FILE" SEARXNG_SECRET)" ]; then
   set_kv "$ENV_FILE" SEARXNG_SECRET "$(gen_secret)"
@@ -471,6 +578,8 @@ else set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL,$LLM_MODEL_DEEP"; fi
 # your models: every role that has its own variable gets one of the three.
 for k in CALLS_MODEL MEMORY_END_SESSION_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
 set_kv "$BA_FILE" BG_MODEL "$LLM_MODEL_DEEP"
+# Every batch/background job (summaries, triage, titles, news...): the fast tier, never a name the gateway lacks.
+set_kv "$BA_FILE" BATCH_MODEL "$LLM_MODEL_FAST"
 set_kv "$BA_FILE" ASSIST_TZ "$TZ"
 # Web search and research need services the minimal profile does not run:
 # empty = off (your own SearXNG / Firecrawl can go here later).
@@ -481,6 +590,14 @@ if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$BA_FILE" SEARXNG_URL)" ]; then
   set_kv "$BA_FILE" SEARXNG_URL "http://searxng:8080"
 fi
 has_key "$BA_FILE" FIRECRAWL_URL || set_kv "$BA_FILE" FIRECRAWL_URL ""
+# Memory at the end of a conversation (SPEC §830.2). The code default is `dry_run` (log what it
+# would save) and an EXISTING install is never changed: this runs only for a NEW database and
+# only while the line is absent, so a value you set by hand (either way) is kept on every re-run.
+# No other switch is touched (mail replies, check-ins, triage stay as their defaults).
+if [ "$FIRST_DB" = 1 ] && ! has_key "$BA_FILE" MEMORY_END_SESSION_MODE; then
+  set_kv "$BA_FILE" MEMORY_END_SESSION_MODE live
+  MEMORY_LIVE_NEW=1
+fi
 ok ".env and brain-assist.env ready (mode 600, not printed)"
 say "chat=$LLM_MODEL deep=$LLM_MODEL_DEEP fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
 say "endpoint=$LLM_BASE_URL${EMBED_BASE_URL:+ embeddings endpoint=$EMBED_BASE_URL}"
@@ -505,7 +622,7 @@ build_images() {
   if have_local_images; then
     say "rebuilding $BUILT from the local cache (a few seconds when nothing changed)…"
   else
-    say "building $BUILT here (first time: 5-15 minutes)…"
+    say "building $BUILT here: 15-25 minutes the first time (Python and Node dependencies compile on this machine), a few seconds afterwards."
   fi
   compose build $BUILT || die "the build failed (see above)."
   THIRD="postgres"
@@ -520,14 +637,18 @@ build_images() {
 case "$MODE" in
   build) build_images ;;
   *)
-    if compose pull $SERVICES; then ok "images pulled"
+    say "pulling the prebuilt images from $PREFIX (a few minutes, no build)…"
+    if compose pull $SERVICES; then ok "images pulled (prebuilt, no local build)"
     elif [ "$MODE" = pull ]; then
       die "the pull failed. If the images are private: docker login ghcr.io (a token with read:packages), or run with --build."
     elif have_local_images; then
       say "the registry did not give the images (not public yet, or offline): using the ones built on this machine."
       build_images
     else
-      warn "the pull failed (images not public yet, or no network to the registry): building locally instead."
+      warn "the pull failed: building locally instead, 15-25 minutes."
+      say "why: the registry ($PREFIX) did not hand the images over. Either you have no network to it, or the packages are"
+      say "still private (the owner of the repository sets each package to public: docs/install/images.md), or no image exists"
+      say "for $ARCH under tag $SB_TAG. Nothing is wrong with your machine; the result is the same, only slower."
       build_images
     fi ;;
 esac
@@ -675,6 +796,13 @@ if [ "$HARD_STATE" != enforce ]; then
   fi
 fi
 
+if [ "$DEMO" = 1 ]; then
+  step "Demo data (synthetic household: Alice, Bob, a shared family scope)"
+  if [ "$FAIL" != 0 ]; then warn "skipped: the checks above failed, fix them first."
+  elif [ "$DEMO_FORCE" = 1 ]; then demo_run seed --force-demo || say "(the install itself is fine; the demo data is optional)"
+  else demo_run seed || say "(the install itself is fine; the demo data is optional)"; fi
+fi
+
 # What this .env publishes beyond the machine (non-fatal: it only tells). Needs python3.
 if command -v python3 >/dev/null 2>&1 && [ -f "$ROOT/install/check_exposure.py" ]; then
   step "Exposure check (what is reachable from the network)"
@@ -683,6 +811,13 @@ fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
+MEMORY_NOTE=""
+if [ "${MEMORY_LIVE_NEW:-0}" = 1 ]; then
+  MEMORY_NOTE="  Memory         ERI saves the durable facts of your conversations (MEMORY_END_SESSION_MODE=live
+                 in brain-assist.env). See or delete them in the Memories tab. To stop saving: set it
+                 to dry_run, then docker compose up -d brain-assist (docs/install/quickstart.md)
+"
+fi
 echo
 if [ "$FAIL" = 0 ]; then echo "${G}${B}ERI is running${N}  ($(( $(date +%s) - T0 )) s)"
 else echo "${Y}${B}ERI is running, but some checks failed${N} (see the !! lines above; quickstart → Troubleshooting)"; fi
@@ -696,6 +831,8 @@ cat <<EOF
   REST auth      ${HARD_STATE:-log}      Images  SB_TAG=$(get_kv "$ENV_FILE" SB_TAG)
   Connector key  $([ -s "${CONNECTOR_SECRETS_DIR:-$ROOT/secrets/connectors}/connector.key" ] && echo "secrets/connectors/connector.key  <- BACK IT UP (lost = stored credentials lost)" || echo "none (credentials stored in clear): ./install.sh --harden")
   Guide          docs/install/quickstart.md
+
+${MEMORY_NOTE}
 
   Next steps: ask something in the Chat tab, save a memory, add a task.
   Connect your services (calendar, files…) from Settings in the dashboard.

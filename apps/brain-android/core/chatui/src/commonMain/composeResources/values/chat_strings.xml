@@ -427,6 +427,11 @@
     <string name="settings_configured_in">Configured in %1$s ›</string>
     <string name="settings_default_model_auto">Automatic</string>
     <string name="settings_default_model_title">Default Model</string>
+    <string name="settings_content_language_title">ERI’s language</string>
+    <string name="settings_content_language_body">The language ERI writes in for you: notes in your contacts, briefs, summaries, notifications. Not the language you type or speak.</string>
+    <string name="settings_content_language_it">Italiano</string>
+    <string name="settings_content_language_en">English</string>
+    <string name="settings_content_language_fr">Français</string>
     <string name="settings_ironic_tone_body">Dry, light jokes in typed chats, never on serious topics. Not for voice.</string>
     <string name="settings_ironic_tone_title">Ironic Tone</string>
     <string name="settings_links">Links</string>

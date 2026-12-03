@@ -427,6 +427,11 @@
     <string name="settings_configured_in">Configurato in %1$s ›</string>
     <string name="settings_default_model_auto">Automatico</string>
     <string name="settings_default_model_title">Modello predefinito</string>
+    <string name="settings_content_language_title">Lingua di ERI</string>
+    <string name="settings_content_language_body">La lingua in cui ERI scrive per te: note nei contatti, briefing, riassunti, notifiche. Non la lingua in cui scrivi o parli.</string>
+    <string name="settings_content_language_it">Italiano</string>
+    <string name="settings_content_language_en">English</string>
+    <string name="settings_content_language_fr">Français</string>
     <string name="settings_ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
     <string name="settings_ironic_tone_title">Tono ironico</string>
     <string name="settings_links">Collegamenti</string>

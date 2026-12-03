@@ -4,7 +4,7 @@
  * backlinks, search, history, trash, templates, daily page, import/export.
  *
  * `mountWiki(el, { project })` is hosted three times and is the same code each time: the Wiki
- * section inside ERI Note (`tabs/note.js`), the full-window `/wiki` page (`wiki.html`), and the Wiki
+ * Wiki tab of the dashboard (`tabs/wiki.js`; ERI Note has it on the phones only), the full-window `/wiki` page (`wiki.html`), and the Wiki
  * tab of a Work project (`project` set: only that project's pages, SPEC §806.4a). It imports no Note
  * screen; the only host it needs is `opts` (the project filter, a title for empty states).
  */

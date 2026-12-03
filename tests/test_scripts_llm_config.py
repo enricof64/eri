@@ -95,6 +95,13 @@ def test_llm_model_set(scripts_secrets, monkeypatch):
     assert result == "m1"
 
 
+def test_batch_model_wins_over_llm_model(scripts_secrets, monkeypatch):
+    scripts_secrets._cache = None
+    monkeypatch.setenv("LLM_MODEL", "eri-nothink")
+    monkeypatch.setenv("BATCH_MODEL", "local-nothink")
+    assert scripts_secrets.llm_model() == "local-nothink"
+
+
 def test_llm_model_missing_raises(scripts_secrets, monkeypatch):
     """SystemExit when LLM_MODEL is not set."""
     # Reset cache

@@ -50,10 +50,12 @@ import { RAG, api } from '../api.js';
 import { escHtml, empty, icon, agoText } from '../ui.js';
 import { state, showTab } from '../app.js';
 import { t, n, d } from '../i18n.js';
+import { sourceHealth } from './rag-source-model.js';
 
 let root, kpiEl, bodyEl, inputEl;
 
 let docs = [];            // one row per document, merged across all scopes
+let overviewBy = new Map(); // source → row of /v1/ingest/overview (owner only; empty for the others)
 let statuses = new Map(); // sorgente → riga di /rag/ingest-status
 let totals = null;        // /v1/stats: i due KPI grossi, senza aggregare 4.454 righe
 let view = 'sources';     // 'sources' | 'docs' | 'document' | 'search'
@@ -144,6 +146,9 @@ async function load() {
     .then(r => r.ok ? r.json() : { sources: [] })
     .catch(() => ({ sources: [] }));
 
+  // Which sources still have a connector behind them (owner only: anyone else gets no labels from it).
+  const overviewP = api('/v1/ingest/overview').then(o => (o && o.sources) || []).catch(() => []);
+
   totals = await statsP;
   const scopes = totals?.scopes?.length ? totals.scopes : [state.user];
   renderKpis();
@@ -165,6 +170,7 @@ async function load() {
         docs.push(s);
       }
     statuses = new Map(((await statusP).sources || []).map(s => [s.source, s]));
+    overviewBy = new Map(((await overviewP) || []).map(s => [s.source, s]));
     renderKpis();
     renderSources();
   } catch (e) {
@@ -282,6 +288,12 @@ function renderSources() {
       const st = sourceState(src, info.last);
       const when = stateText(st);
       const share = info.chunks / allChunks;
+      const health = sourceHealth({ src, lastIndexed: info.last, status: statuses.get(src) || null,
+                                    overview: overviewBy.get(src) || null });
+      const healthHtml = health
+        ? `<span class="rag-health" data-health="${escHtml(health.kind)}" title="${escHtml(t(`tab.rag.health.hint_${health.kind}`))}">${escHtml(
+            health.kind === 'stale' ? t('tab.rag.health.stale', { days: health.days }) : t('tab.rag.health.disconnected'))}</span>`
+        : '';
       // Increasing precision as the share shrinks. Measured: Nextcloud is
       // 99% of the chunks, and with the integer figure alone ALL the other nine sources
       // said «0%» — Paperless included, which has 1,228 chunks. A zero
@@ -297,6 +309,7 @@ function renderSources() {
           <span class="rag-src-id">
             <span class="rag-src-name">${escHtml(sourceName(src))}</span>
             <span class="rag-src-key">${escHtml(src)}</span>
+            ${healthHtml}
           </span>
           <span class="rag-src-nums">
             <span class="rag-src-docs">${escHtml(withNum(t('tab.rag.docs_count', { count: info.docs }), info.docs))}</span>

@@ -87,7 +87,7 @@ def upsert_transformation(slug: str, body: TransformationIn):
         # Without the placeholder the transformation would run on nothing and
         # still return something plausible: the worst silent defect.
         # Better a 422 right away.
-        raise HTTPException(422, "il prompt deve contenere il segnaposto {text}")
+        raise HTTPException(422, "il prompt deve contenere il segnaposto {text}")  # prompt-lang:allow (API error shown to the owner)
     if body.output_kind not in ("text", "json"):
         raise HTTPException(422, "output_kind deve essere 'text' o 'json'")
     conn = get_pg_conn()

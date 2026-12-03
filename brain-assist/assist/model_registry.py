@@ -242,7 +242,103 @@ def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
     return out
 
 
+#: the reasoning levels in strength order: what a level the model lacks is mapped to (the nearest one)
+LEVEL_ORDER = ("minimal", "low", "medium", "high", "xhigh", "max")
+#: levels beyond `high`: the Qwen template takes low/medium/high only (SPEC §831)
+_TOP_LEVELS = ("xhigh", "max")
+_QWEN_RX = re.compile(r"qwen", re.I)
+
+
+def nearest_level(level: Optional[str], available: Any) -> str:
+    """The level of `available` nearest to `level` (a tie goes to the lower one); '' when `level` is not a
+    known level name or nothing is available. A level the model has is returned as is."""
+    names = [str(x) for x in (available or [])]
+    if level in names:
+        return str(level)
+    if level not in LEVEL_ORDER:
+        return ""
+    r = LEVEL_ORDER.index(level)
+    best, best_d = "", None
+    for n in names:
+        if n not in LEVEL_ORDER:
+            continue
+        d = abs(LEVEL_ORDER.index(n) - r)
+        if best_d is None or d < best_d or (d == best_d and LEVEL_ORDER.index(n) < LEVEL_ORDER.index(best)):
+            best, best_d = n, d
+    return best
+
+
+def clamp_option(option: Optional[str], options: Any) -> Optional[str]:
+    """A selector option (`off`, `on`, a level) the model does not offer -> the nearest it does (a level only);
+    None when there is no such thing (an unknown name): the caller keeps its own rule."""
+    opts = [str(x) for x in (options or [])]
+    if option in opts:
+        return option
+    near = nearest_level(option, [o for o in opts if o in LEVEL_ORDER])
+    return near or None
+
+
+def limit_levels(th: Dict[str, Any], hint: str = "") -> Dict[str, Any]:
+    """Qwen exposes low/medium/high and NOT xhigh/max (SPEC §831: the template's top value is what `high` sends
+    already, so a further level would be the same prompt, and an unsupported one errors): the levels beyond `high`
+    are dropped from a Qwen model's thinking config (`hint`: its id/label/preset names it, or the config says
+    `max_level`). Other models keep what they declare."""
+    levels = th.get("levels") if th else None
+    if not levels or not (_QWEN_RX.search(hint or "") or th.get("max_level") == "high"):
+        return th
+    top = [n for n in levels if n in _TOP_LEVELS]
+    if not top:
+        return th
+    out = dict(th)
+    out["levels"] = {n: v for n, v in levels.items() if n not in top}
+    kw = th.get("kwargs")
+    if kw:
+        out["kwargs"] = dict(kw, levels={n: v for n, v in (kw.get("levels") or {}).items() if n not in top})
+    if out.get("default_level") in top:
+        out["default_level"] = "high" if "high" in out["levels"] else (next(reversed(out["levels"]), "") if out["levels"] else "")
+    return out
+
+
+def apply_default(th: Dict[str, Any], option: Optional[str]) -> Dict[str, Any]:
+    """SPEC §828.5: the model's OWN default reasoning (`off` or a level, set where the model is configured) on its
+    thinking config. A level the model lacks is mapped to the nearest it has; `off` only when the model can be
+    switched off; anything else (None, unknown) leaves the class default (local: its declared recommended level, API:
+    `medium`)."""
+    if not th or not option:
+        return th
+    option = str(option).strip().lower()
+    out = dict(th)
+    if option == REASONING_OFF:
+        if th.get("always_on"):
+            return th
+        out["default_option"] = REASONING_OFF
+        return out
+    near = nearest_level(option, list(th.get("levels") or {}))
+    if near:
+        out["default_level"] = near
+        out["default_option"] = near
+        # «on» without a level (the app's default, a bare `thinking: true`) means this level now
+        kw = th.get("kwargs")
+        if kw and (kw.get("levels") or {}).get(near) is not None:
+            out["kwargs"] = dict(kw, on=kw["levels"][near])
+        if th.get("levels", {}).get(near) and th.get("on") in set(th["levels"].values()):
+            out["on"] = th["levels"][near]
+    return out
+
+
 def parse_thinking(raw: Any, where: str, model_id: str = "") -> Dict[str, Any]:
+    """`_parse_thinking` plus the Qwen level limit (`limit_levels`)."""
+    th = _parse_thinking(raw, where, model_id)
+    if not th:
+        return th
+    r = raw if isinstance(raw, dict) else {}
+    hint = f"{model_id} {r.get('model') or ''} {r.get('preset') or ''}"
+    if model_id and model_id == settings().model_default:
+        hint += " " + os.getenv("ASSIST_MODEL_LABEL", "")
+    return limit_levels(th, hint)
+
+
+def _parse_thinking(raw: Any, where: str, model_id: str = "") -> Dict[str, Any]:
     """Parse the thinking config for a model. Alias form: returns {} if off/on
     are not both non-empty strings, else {off, on, levels (dict), default_level}.
     A `model` key selects the params form (SPEC §37.3.2, `_parse_thinking_params`);
@@ -323,6 +419,19 @@ def _env_levels() -> Dict[str, str]:
 
 
 def auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
+    """`_auto_thinking` with the default reasoning the owner saved for the default model (SPEC §828.5)."""
+    th = _auto_thinking(reg)
+    if not th:
+        return th
+    try:
+        from . import local_models
+        st = local_models.stored(settings().model_default) or {}
+    except Exception:  # noqa: BLE001 - an unreadable store: the class default
+        st = {}
+    return apply_default(th, st.get("default_reasoning"))
+
+
+def _auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
     """The thinking config of «Automatico» (no model picked). Precedence:
     1. Registry entry for ASSIST_MODEL with thinking config
     2. ASSIST_REASONING_PARAMS env (params form JSON)
@@ -399,15 +508,21 @@ def caps(th: Dict[str, Any]) -> Dict[str, Any]:
     thinks, its default level)."""
     if not th:
         return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None,
-                "thinking_toggle": False, "reasoning_options": [], "default_reasoning": None}
+                "thinking_toggle": False, "can_disable_thinking": False, "default_reasoning_option": None,
+                "reasoning_options": [], "default_reasoning": None}
     levels = list(th.get("levels") or {})
     default_level = (th.get("default_level") or None) if levels else None
     toggle = not th.get("always_on")
     options = ([REASONING_OFF] if toggle else []) + (levels or [REASONING_ON])
+    # SPEC §828: what a NEW chat starts at on this model — its own default (off or a level), else the recommended level
+    d_opt = th.get("default_option")
+    start_opt = d_opt if d_opt in options else (default_level or (REASONING_ON if REASONING_ON in options else options[0]))
     # thinking_toggle False = always thinks (§37.3.3): only the level is chosen
     return {"supports_thinking": True, "reasoning_levels": levels,
             "default_reasoning_level": default_level,
             "thinking_toggle": toggle,
+            "can_disable_thinking": toggle,
+            "default_reasoning_option": start_opt,
             "reasoning_options": options,
             "default_reasoning": REASONING_OFF if toggle else (default_level or options[0])}
 
@@ -432,6 +547,7 @@ def resolve_thinking(th: Dict[str, Any], thinking: Optional[bool], level: Option
     if not thinking:
         return th.get("off")
     levels = th.get("levels") or {}
+    level = nearest_level(level, levels) or level      # a level the model lacks (xhigh on Qwen) -> the nearest
     if level and level in levels:
         return levels[level]
     return th.get("on")
@@ -449,6 +565,7 @@ def resolve_thinking_kwargs(th: Dict[str, Any], thinking: Optional[bool], level:
         off_kw = kwargs.get("off")
         return dict(off_kw) if off_kw else None
     levels_kw = kwargs.get("levels") or {}
+    level = nearest_level(level, levels_kw) or level   # a level the model lacks (xhigh on Qwen) -> the nearest
     if level and level in levels_kw:
         kw = levels_kw[level]
         return dict(kw) if kw else None
@@ -587,7 +704,7 @@ def env_chat_models() -> List[Dict[str, Any]]:
             # `uses: ["chat","code"]` offers the same local model to ERI Code and QuERI too (their model list is
             # this registry); without it the model is chat only, as before
             uses = [u for u in (r.get("uses") or list(USES)) if u in USES] or list(USES)
-            row = {k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
+            row = {k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding", "default_reasoning")
                    if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
                                  "provider": "litellm", "uses": uses}
             if "code" in uses:
@@ -655,6 +772,8 @@ def local_rows(known: Optional[set] = None) -> List[Dict[str, Any]]:
         if st is not None:
             if st.get("label"):
                 r["label"] = display_name(str(st["label"]), False)
+            if st.get("default_reasoning"):
+                r["default_reasoning"] = str(st["default_reasoning"])
             r["uses"] = [u for u in USES if (st.get(u) if u in st else u in r["uses"])
                          or (u == "code" and st.get("queri"))]
         if not r["uses"]:
@@ -748,7 +867,8 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
             raise RegistryError(f"model {mid}: a paid model needs a cost or a note")
         upstream = str(raw.get("upstream") or mid)
         vision = bool(raw.get("vision")) or (mid.lower() in vision_ids or upstream.lower() in vision_ids)
-        thinking = parse_thinking(raw.get("thinking"), f"model {mid}", mid)
+        thinking = apply_default(parse_thinking(raw.get("thinking"), f"model {mid}", mid),
+                                 None if paid else raw.get("default_reasoning"))
         grounding = str(raw.get("grounding") or "none")
         if grounding not in GROUNDING:
             raise RegistryError(f"model {mid}: grounding must be one of {', '.join(GROUNDING)}")
@@ -831,7 +951,10 @@ def _merge_paid(reg: Registry) -> None:
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
             str(row.get("kind") or ""), vision=vision,
-            thinking=(parse_thinking(paid_models.thinking_config(model_id, str(row.get('upstream') or '')), f"model {model_id}", model_id)
+            thinking=(apply_default(parse_thinking(paid_models.thinking_config(
+                          model_id, str(row.get('upstream') or ''),
+                          None if row.get("can_disable") is None else bool(row["can_disable"])),
+                          f"model {model_id}", model_id), row.get("default_reasoning"))
                       if paid_models.reasoning_of(row) else {}),
             shared=tuple(row.get("shared") or ()) if not row.get("space_id") else (),
             all_projects=bool(row.get("all_projects")) and not row.get("space_id"))

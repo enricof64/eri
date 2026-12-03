@@ -11,8 +11,8 @@ answers it.
 | Learn to use it | [Using ERI](guide/using-eri.md) |
 | Share projects with other people | [Spaces and projects](guide/spaces-and-projects.md) |
 | Connect Nextcloud, calendar, mail, Home Assistant or other services | [Modules](guide/modules/README.md) |
-| Know which parts are stable and which are experimental | [README: Stable and experimental](../README.md#stable-and-experimental) |
-| Understand how the parts fit together | [README: Architecture](../README.md#architecture), [Architecture for developers](dev/architecture.md) |
+| Know which parts are stable and which are experimental | [Stable and experimental](guide/features.md#stable-and-experimental) |
+| Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [Architecture for developers](dev/architecture.md) |
 | Upgrade, fix a problem, change a setting | [Upgrade](operate/upgrade.md), [Troubleshooting](operate/troubleshooting.md), [Configuration](operate/configuration.md) |
 | Put it on the internet or on my LAN | [Deployment and exposure](deploy/README.md) |
 | Back up and restore my data | [Backup and restore](deploy/backup-restore.md) |
@@ -33,5 +33,5 @@ answers it.
 - **git**, to clone the repository.
 
 Source: [Quickstart, "What you need"](install/quickstart.md#what-you-need),
-[README, Architecture](../README.md#architecture).
+[Architecture](ARCHITECTURE.md).
 

@@ -57,6 +57,10 @@
 .chat-nav-item[hidden] { display: none; }
 .chat-nav-item:hover { border-color: var(--line2); }
 .chat-nav-item.active { background: var(--s2); border-color: var(--line2); }
+/* the count of invitations waiting for an answer, on the Projects tile (SPEC §832) */
+.chat-nav-item { position: relative; }
+.chat-nav-badge { position: absolute; top: 5px; right: 8px; min-width: 16px; padding: 0 5px; border-radius: 999px;
+  background: var(--rose); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .chat-recent-head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
   margin-top: var(--s-2); padding: var(--s-3) 10px 2px; border-top: 1px solid var(--border);
@@ -1436,7 +1440,7 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 
 /* SPEC §245: the all/some/none control of a connector in the agent's tool picker */
 .st-mode { margin-inline-start: auto; }
-.st-mode .chat-seg-btn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
+.st-mode .chat-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) { .st-mode .chat-seg-btn { transition: background .15s, color .15s; } }
 
 /* ── email composer card (SPEC §263) ──────────────────────────────────────── */
@@ -1659,12 +1663,34 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .shared-meta { color: var(--text-2); font-size: 0.85rem; }
 .shared-invite { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
 .shared-picker { flex-direction: column; align-items: stretch; }
-.shared-people { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.shared-person { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: var(--s-2) var(--s-3); background: none;
+.shared-people { list-style: none; margin: 0; padding: 0; max-height: calc(5 * 48px + 8px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.shared-person { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 48px; padding: 0 var(--s-3); background: none;
   border: 0; border-radius: 10px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.shared-person .shared-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shared-uid { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shared-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--surface-2, var(--surface)); color: var(--text-2); font-size: 0.72rem; font-weight: 600; }
+.shared-tick { flex: none; width: 1.2em; text-align: center; color: var(--accent, currentColor); font-weight: 700; }
 .shared-person:hover, .shared-person:focus-visible { background: var(--surface); }
-.shared-person[aria-selected="true"] { background: var(--surface); outline: 2px solid var(--accent, currentColor); }
+.shared-person:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
+.shared-person[aria-selected="true"] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent, currentColor); }
+.shared-nomatch { padding: var(--s-3); }
+.shared-roles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.shared-role { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) var(--s-3); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--bg); }
+.shared-role input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.shared-role-name { font-weight: 600; font-size: 0.9rem; color: var(--text); }
+.shared-role-desc { font-size: 0.78rem; color: var(--text-2); line-height: 1.3; }
+.shared-role:has(input:checked) { background: var(--surface); border-color: var(--accent, currentColor); box-shadow: inset 0 0 0 1px var(--accent, currentColor); }
+.shared-role:has(input:focus-visible) { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.shared-submit { display: flex; justify-content: flex-end; }
+.shared-submit .btn, .shared-actions .btn { min-height: 36px; padding-top: 0; padding-bottom: 0; }
+.shared-actions { justify-content: flex-end; margin-top: var(--s-2); }
+.shared-owner { margin: var(--s-2) 0; }
+.shared-chipowner { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--surface); color: var(--text-2); font-size: 0.8rem; }
+@media (max-width: 480px) { .shared-roles { grid-template-columns: 1fr; } .shared-uid { display: none; } }
+.shared-person[aria-selected="true"] { background: var(--surface); outline: 2px solid var(--accent); }
 .shared-err:empty { display: none; }
+.shared-invitation.is-focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .shared-invitation { padding: var(--s-3); background: var(--surface); border-radius: 12px; display: flex; flex-direction: column; gap: var(--s-2); }
 
 /* «Add to project» picker (chat menu → Move to project) */

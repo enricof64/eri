@@ -21,6 +21,7 @@ pages assume you have read it.
 | [manual-device-checklist.md](manual-device-checklist.md) | run the 15 by-hand checks on real devices after a release (30 minutes; also for contributors) |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
+| [developer-knobs.md](developer-knobs.md) | variables only tests and benchmarks read (golden files, benchmarks, test doubles), and the operator-chosen name patterns |
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |
 | [privacy-guard.md](privacy-guard.md) | understand why a commit/push was blocked for personal data, or set the guard up on your machine |
 | [deploy.md](deploy.md) | run your own instance |

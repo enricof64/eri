@@ -60,7 +60,7 @@ def _timeout() -> float:
 def _model() -> str:
     from ..config import settings
     return os.getenv("APPROVAL_TEXT_MODEL", "").strip() or os.getenv(
-        "CHAT_HISTORY_TITLE_MODEL", "").strip() or settings().model_default
+        "CHAT_HISTORY_TITLE_MODEL", "").strip() or settings().batch_model
 
 
 def _clean_title(title: str) -> str:

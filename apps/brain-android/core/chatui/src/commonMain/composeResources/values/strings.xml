@@ -21,7 +21,7 @@
     <string name="chat_err_c_forbidden">You do not have permission to do this. If you need it, ask the administrator.</string>
     <string name="chat_err_c_budget">The monthly budget for paid models is used up (the key's or your own quota). Pick another model or ask the administrator.</string>
     <string name="chat_err_c_model_unavailable">This model is not available right now. Pick another one in the model selector.</string>
-    <string name="chat_err_c_not_found">Not found on the server (deleted, or the server is not updated yet).</string>
+    <string name="chat_err_c_not_found">Not found on the server: it may have been deleted, it may not be available to you yet (check your pending invitations in Projects), or the server is not updated yet.</string>
     <string name="chat_err_c_project_unavailable">That project is not available: it was deleted, or you cannot reach it.</string>
     <string name="chat_err_c_move_space_forbidden">You are not a member of the space that project belongs to.</string>
     <string name="chat_err_c_move_turn_running">ERI is still answering in this chat. Wait for the answer, then move it.</string>
@@ -164,6 +164,7 @@ Connect a profile to start.</string>
     <string name="shared_author_you">You</string>
     <string name="shared_invitation_title">%1$s invited you to the project «%2$s»</string>
     <string name="shared_invitation_role">You will be able to: %1$s</string>
+    <string name="shared_invitation_gone">This invitation was already answered or is no longer available.</string>
     <string name="shared_accept">Accept</string>
     <string name="shared_decline">Decline</string>
     <string name="shared_error_no_group">You and this person must both be in the same shared group (for example the family account). Ask the server administrator.</string>

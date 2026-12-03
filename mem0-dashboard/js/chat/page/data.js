@@ -13,6 +13,7 @@ import * as AF from '../agent-filter.js';
 import { TurnState, isServerTurn, liveCheck, shownSeq, uniqueById, mergeOlder } from '../stream.js';
 import * as studioUi from '../studio-ui.js';
 import { findAgent } from '../agents.js';
+import { DEFAULT, newChatReason, pickReason } from '../reasoning.js';
 import * as browserUi from '../browser-ui.js';
 import {
   chatModelOptions, pickOption, needsPaidConfirm, rememberConfirmed, paidCost, usageTotal, costPerMtok,
@@ -23,7 +24,7 @@ import {
 import { closeSide } from './actions.js';
 import { init, pickProjectForChat } from './boot.js';
 import {
-  alive, art, assist, errorText, lastEndedTurn, PAGE, projectById, reasoningModel, REATTACH_TRIES,
+  alive, art, assist, errorText, lastEndedTurn, PAGE, projectById, reasoningModel, reasonOption, REATTACH_TRIES,
   reattachTimer, reattachTries, root, S, setPending, setReattachTimer, setReattachTries, socket,
   speakerName, store, viewSpace, viewSpaceId,
 } from './core.js';
@@ -489,6 +490,12 @@ export async function loadEarlier() {
 /** Remembers the «Reason» toggle for a conversation (nothing to keep for a new chat yet). */
 export function saveReason(convId) {
   if (!convId) return;
+  // SPEC §831: «on, the model's default» is pinned to the level it means NOW, so the conversation keeps one level
+  // (a changed reasoning_effort changes byte 0 of the prompt and drops the cached prefix) even if the default moves
+  if (S.reason === true || S.reason === DEFAULT) {
+    const o = reasonOption();
+    S.reason = o && o !== 'on' ? pickReason(o) : (S.reason === DEFAULT ? true : S.reason);
+  }
   S.reasonPrefs = rememberReason(S.reasonPrefs, convId, S.reason);
   store.set('sb-chat-reason-convs', JSON.stringify(S.reasonPrefs));
 }
@@ -511,8 +518,8 @@ export function newChat(projectId = null, { noProject = false, visibility = '' }
   // Load chat prefs (non-blocking): changes made in settings → chat apply here
   loadChatPrefs();
   // Apply chat preferences to the new chat
-  // SPEC §123: the person's default (on, at their level), else off — what the selector then shows
-  S.reason = S.chatPrefs.reasoningDefault ? (S.chatPrefs.reasoningLevel || true) : false;
+  // SPEC §831: the person's saved default; none saved = on at the model's recommended level (was off, §123)
+  S.reason = newChatReason(S.chatPrefs);
   if (S.chatPrefs.defaultModel && S.models) {
     const opt = pickOption(S.models, S.chatPrefs.defaultModel);
     if (opt && opt.key === S.chatPrefs.defaultModel) S.modelChoice = S.chatPrefs.defaultModel;

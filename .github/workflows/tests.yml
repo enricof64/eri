@@ -26,7 +26,7 @@ jobs:
   test:
     name: Tests (Python ${{ matrix.python }})
     if: inputs.esegui
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     # 2026-11-16: from 20 to 45. The suite (brain-assist ~5,700 tests + the other packages, in sequence) on crowded runners
     # exceeds 20 minutes and the job was CANCELLED by timeout (not for red tests): dozens of pointless reruns.
     timeout-minutes: 45
@@ -41,6 +41,9 @@ jobs:
         # have no compiler (renovate.json keeps the 3.14 series pinned).
         python: ["3.14"]
     steps:
+      - name: Writable /data (GitHub-hosted runners do not run as root)
+        if: runner.environment == 'github-hosted'
+        run: sudo mkdir -p /data && sudo chown "$USER" /data
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -275,7 +278,7 @@ jobs:
   settings-smoke:
     name: Settings smoke (headless, fixtures)
     if: inputs.esegui
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -307,7 +310,7 @@ jobs:
   test-eri-pi:
     name: eri-pi (CLI and shared layer)
     if: inputs.eri_pi
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -350,7 +353,7 @@ jobs:
   test-go:
     name: wa-bridge tests (Go)
     if: inputs.esegui
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.CI_RUNNER_TESTS || vars.CI_RUNNER) || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

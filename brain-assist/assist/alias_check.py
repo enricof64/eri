@@ -26,7 +26,8 @@ _state: Dict[str, object] = {"missing": [], "checked": 0.0, "task": None}
 def configured() -> Dict[str, str]:
     """Every LiteLLM alias the settings name, with where (a human-readable origin)."""
     s = settings()
-    out: Dict[str, str] = {s.model_default: "ASSIST_MODEL", s.model_deep: "ASSIST_MODEL_DEEP"}
+    out: Dict[str, str] = {s.model_default: "ASSIST_MODEL", s.model_deep: "ASSIST_MODEL_DEEP",
+                          s.batch_model: "BATCH_MODEL"}
     from . import text_transform
     for mid, origin in text_transform.configured_models().items():
         out.setdefault(mid, origin)

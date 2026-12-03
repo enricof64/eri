@@ -8,7 +8,8 @@ with Docker Desktop, or Linux) with one command. You bring a language model:
 no local model are needed.
 
 Time: about 10 minutes when the images can be downloaded, 15-25 minutes when
-they are built on your machine.
+they are built on your machine. Web search is optional and has its own page:
+[web-search.md](web-search.md).
 
 ## Core, full, or one piece at a time
 
@@ -29,8 +30,14 @@ recipe / finance / health agents, ERI Code. Link them under *Settings →
 Connected modules*. **Settings → Features** lists every row of the table below
 for you: what works now, what is missing and the one thing to do.
 
+**Which one?** On a terminal the installer recommends **full** when at least 8 GB of RAM
+are free (and offers core otherwise); the question is never asked with `-y`, and
+`-y` without `--profile` installs **core**, on purpose: an unattended run does not
+silently start more containers. Say `--profile full` to get web search and tasks unattended.
+(The README calls the base package *ERI essential*: it is this `core`.)
+
 Re-running `./install.sh` keeps whatever profiles `.env` already has
-(`COMPOSE_PROFILES`); `--profile core` never switches a piece off, it only
+(`COMPOSE_PROFILES`); `--profile essential` never switches a piece off, it only
 adds nothing. To remove a piece, edit `COMPOSE_PROFILES` and
 `docker compose --profile <name> down`.
 
@@ -48,10 +55,10 @@ person under *Settings → Connected modules*) or an optional **module**.
 | MCP server for AI clients | core | — |
 | Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), or any CalDAV server; optionally your own Vikunja |
 | Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
-| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV) | **today: Nextcloud only**; a generic WebDAV server and a local folder are planned, not available yet (SPEC §784) |
+| Files: «save this to my cloud», project folders, indexing of your files | Nextcloud (WebDAV), or a plain folder (`local_folder` connector: Obsidian vault, NAS share) | Nextcloud and `local_folder` ship; a generic WebDAV server is planned (SPEC §784) |
 | Notes (ERI Note) | nothing (ERI's own notes store); Nextcloud Notes if linked | works without Nextcloud (SPEC §246) |
 | Scanned documents / photos | Paperless-ngx / Immich | — |
-| Contacts | Monica | **today: Monica is the only CRM**; CardDAV is planned, not available yet (SPEC §784) |
+| Contacts | Monica (CRM view), or any CardDAV server | contacts sync over CardDAV (bundled Radicale in the `calendar` profile); Monica is the only CRM view (SPEC §784) |
 | E-mail | IMAP + SMTP | any mail provider |
 | WhatsApp | `wa-bridge` | — |
 | Home | Home Assistant | — |
@@ -64,7 +71,7 @@ person under *Settings → Connected modules*) or an optional **module**.
 **Without Nextcloud, about half of the features are not available yet.**
 Providers are pluggable (`TaskBackend`, connectors, OIDC providers): Nextcloud
 is the first implementation, and other cloud providers can be added next to
-it. Full table and pointers: [README → What you get](../../README.md#what-you-get),
+it. Full table and pointers: [What ERI can do](../guide/features.md#what-you-get),
 [ADR 0001](../adr/0001-eri-task-backbone.md),
 [ADR 0007](../adr/0007-pluggable-sign-in-for-apps-and-cli.md),
 [CONTRIBUTING.md](../../CONTRIBUTING.md).
@@ -120,15 +127,19 @@ Health agents (experimental, profiles in `docker-compose.yml`).
 > **Embeddings: 1024 dimensions, chosen once.** ERI stores vectors of exactly
 > 1024 numbers, and the model cannot be changed after the first document is
 > indexed (everything would have to be computed again). `bge-m3` is the
-> reference model. Many providers do not serve it.
+> reference model; many hosted providers do not serve it. Three ways out, all
+> offered by the installer (full guide: [embeddings.md](embeddings.md)):
 >
-> - OpenAI's `text-embedding-3-*` models return 1536 or 3072 dimensions, so
->   they do not fit.
-> - If your chat provider has no 1024-dimension model, take the embeddings
->   from another endpoint: set `EMBED_BASE_URL` and `EMBED_API_KEY` in `.env`.
->   One option is Ollama on your computer, with `ollama pull bge-m3`.
+> - **OpenAI `text-embedding-3-small` / `-large`**: these accept a `dimensions`
+>   parameter and ERI sends `dimensions=1024`, so they fit. Set
+>   `EMBED_MODEL=text-embedding-3-small` (the installer offers it when your endpoint is OpenAI).
+> - **A small bge-m3 on this machine**: `./install.sh --with-embeddings`
+>   (about 1 GB download, about 1.5 GB RAM, CPU, no account). Chat stays on your endpoint.
+> - **Another endpoint for the embeddings only**: `EMBED_BASE_URL` and `EMBED_API_KEY`
+>   in `.env` (for example Ollama with `ollama pull bge-m3`).
 >
-> The installer checks the size and stops you before anything is indexed.
+> The installer checks the size and stops you before anything is indexed, with
+> the exact setting to change.
 
 ## Install
 
@@ -151,14 +162,14 @@ Then it:
 
 1. writes `.env` and `brain-assist.env` (mode 600). The internal secrets are
    generated on your machine, and nothing secret is printed;
-2. downloads the images, or **builds them on your machine** if the download is
-   refused (for example while the images are not public yet);
+2. downloads the prebuilt images, or **builds them on your machine** (15-25
+   minutes) if the download is refused, and tells you which and why ([images.md](images.md));
 3. starts the seven services and waits for their health checks;
 4. runs the smoke checks:
    - the dashboard answers;
    - brain-assist is healthy;
    - the chat model answers;
-   - the embeddings have 1024 dimensions;
+   - the embeddings have 1024 dimensions (or are asked for them / refused with the fix);
    - a memory is written, found and deleted;
 5. **hardens** the fresh install (default, `--no-harden` skips the second part):
    - generates the **connector key** in `secrets/connectors/connector.key`
@@ -192,7 +203,7 @@ LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=sk-... \
 LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 ```
 
-`./install.sh --help` lists every option: `--profile core|full|custom`, `--build`, `--pull`,
+`./install.sh --help` lists every option: `--profile essential|full|custom`, `--build`, `--pull`,
 `--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`,
 `--no-harden`, `--harden` (only the hardening, on a running stack), `--wait`.
 
@@ -213,14 +224,26 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
    a prompt for ChatGPT, Claude or Gemini and lets you check every fact it
    returns before anything is saved. No model reads what you paste.
 
-> [!WARNING]
-> **Normal chats leave no memory on a fresh install.** At the end of a
-> conversation ERI extracts durable facts, but `MEMORY_END_SESSION_MODE`
-> defaults to `dry_run`: it only logs what it *would* save. Memories saved by
-> the `remember` tool, imported facts and the ones you add by hand are stored
-> either way. To let chats save facts, set `MEMORY_END_SESSION_MODE=live` in
-> the brain-assist environment and restart it. The dashboard's first-run card
-> and the import page tell you when the mode is `dry_run`.
+> [!NOTE]
+> **A fresh install saves what it learns from your chats.** At the end of a
+> conversation ERI extracts durable facts (a preference, an address, a plan)
+> and stores them as memories. `./install.sh` writes `MEMORY_END_SESSION_MODE=live`
+> into `brain-assist.env` for a **new** database only: one owner, on your own machine,
+> where a brain that forgets everything is the worse default.
+>
+> What is stored: short facts in your database, nothing leaves your machine except
+> what your configured model endpoint already sees. Conversations that touched health
+> tools are skipped. See and delete any memory in the **Memories** tab.
+>
+> **Prefer to approve first?** Set `MEMORY_END_SESSION_MODE=dry_run` in `brain-assist.env`
+> and run `docker compose up -d brain-assist`: ERI then only logs what it *would* save.
+> `MEMORY_END_SESSION=off` stops the extraction entirely. Memories saved by the
+> `remember` tool, imported facts and the ones you add by hand are stored in either mode.
+>
+> The code default stays `dry_run`, and an install you made before this change is
+> **never** switched by re-running `./install.sh`. This is the only switch that
+> changes: mail auto-replies, check-ins, triage and every other `live`/`dry_run`
+> setting keep their own defaults.
 
 ## Notes for macOS
 
@@ -324,6 +347,42 @@ Not verified: a real Obsidian vault, a real SMB/NFS mount and OCR of a scanned P
 through this connector have not been exercised end to end; the behaviour above is
 covered by offline tests on a temporary directory.
 
+## Demo mode
+
+To see what ERI does before you connect anything of yours, load a small **invented**
+household:
+
+```bash
+./install.sh --demo          # the normal install, then the demo data
+./install.sh --demo-reset    # later: remove only what --demo created
+```
+
+It adds three scopes: **Alice** and **Bob** (`demo-alice`, `demo-bob`) and a shared **family** scope both
+belong to, ten fictional documents (a service contract, a utility bill, appliance manuals, notes), a few
+memories and a journal entry each. Everything is invented (contact data only in reserved ranges), and each
+document sits in one scope only, so you can check the isolation yourself. The demo people have no password:
+you ask **as** them from the terminal, which searches their own scope (plus the shared family scope) and prints
+each hit with its source document. About a minute:
+
+```bash
+./install.sh --demo-ask alice "What does the boiler contract say about cancellation?"   # found, with its source
+./install.sh --demo-ask bob   "What does the boiler contract say about cancellation?"   # nothing: not Bob's document
+./install.sh --demo-ask bob   "Until when is the washing machine under warranty?"       # Bob's manual: June 2028
+./install.sh --demo-ask alice "When is the family dinner on Sundays?"                   # the shared family scope
+```
+
+To see it in the dashboard instead, an administrator can use *Settings → Users → Configure as* on a demo
+person. To watch the memories and documents light up while ERI answers, switch on the *Live* layer of the
+*Graph* tab (opt-in, owner only).
+
+Safety: the demo **refuses to run on an install that already holds other people's documents or memories**
+(it prints counts, never ids). `--force-demo` lifts only that refusal, and it still touches nothing but the
+`demo-*` accounts; a `demo-*` account it did not create stops it for good. `--demo-reset` deletes the demo
+documents and memories and deactivates the three accounts (ERI has no hard delete of a person; a later
+`--demo` re-activates them). Contacts, tasks and calendar events are not seeded: they live in separate
+services (Monica, a CalDAV server). Running a public demo server for app-store review is a separate
+instance: [docs/dev/demo-server.md](../dev/demo-server.md). Details: SPEC §831.
+
 ## Day 2
 
 | I want to… | Do this |
@@ -352,11 +411,12 @@ Re-running `./install.sh` is always safe:
 | Message | What it means / what to do |
 |---|---|
 | `Docker is installed but not running` | Open Docker Desktop and wait for "Engine running". |
-| `the pull failed … building locally instead` | Normal while the images are private or the registry is unreachable. The build takes 5-15 minutes. |
+| `the pull failed … building locally instead` | The registry gave no images (no network to it, packages still private, or none for your CPU). The build takes 15-25 minutes and the result is the same; why and how an owner fixes it: [images.md](images.md). |
 | `FAIL chat … HTTP 401` / `refuses the key` | Wrong or expired API key: fix `LLM_API_KEY` in `.env`, then `./install.sh`. |
 | `FAIL chat … HTTP 404` | Wrong model name for that provider (`LLM_MODEL`). |
 | `FAIL chat … URLError` / `ConnectError` | The containers cannot reach the endpoint. Check the URL from the Mac, use `host.docker.internal` for a server on the Mac, and check that a VPN or firewall is not in the way. |
-| `FAIL embeddings … N dimensions, ERI needs 1024` | Choose a 1024-dimension `EMBED_MODEL` (see above) **before** using ERI. |
+| `FAIL embeddings … answers N dimensions, ERI stores 1024` | The message names the setting: [embeddings.md](embeddings.md). Fix it **before** indexing anything. |
+| `FAIL embeddings … HTTP 404` | The endpoint has no such model (OpenAI has no bge-m3): pick the model or `--with-embeddings`, see above. |
 | `not healthy: mem0-api …` | The installer prints the last log lines. `docker compose logs mem0-api` shows the rest. |
 | `a postgres-data volume already exists` | You deleted `.env` but not the database. Restore the old `.env`, or start over (`docker compose down -v`). |
 | port already in use | Change `SB_DASHBOARD_PORT` (e.g. `127.0.0.1:8780`) in `.env`, and `CORS_ORIGINS` with it. |

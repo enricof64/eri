@@ -4,6 +4,7 @@ package io.github.enricof64.eri.chat
 import io.github.enricof64.eri.chat.settings.ApiChatSettingsSource
 import io.github.enricof64.eri.chat.settings.ChatSettingsState
 import io.github.enricof64.eri.chat.settings.ChatSettingsViewModel
+import io.github.enricof64.eri.chat.settings.ContentLanguage
 import io.github.enricof64.eri.shared.history.ChatPrefs
 import io.github.enricof64.eri.shared.history.CodeModelList
 import io.github.enricof64.eri.shared.model.Integrations
@@ -108,6 +109,25 @@ class ChatSettingsViewModelTest {
         assertEquals(listOf("b", "a"), sent.pinnedModels)
         assertEquals(false, sent.showThinking, "the person's own «show thinking» goes along, not the default")
         assertNull(sent.ironicTone)
+    }
+
+    @Test fun contentLanguageIsNormalisedSeededOnceAndSentAlone() = runTest {
+        val source = TestSource(prefs = ChatPrefs(showThinking = true))
+        val vm = ChatSettingsViewModel(source, ::describe)
+        vm.load()
+        advanceUntilIdle()
+        vm.seedContentLanguage("fr")                 // never chosen: the device language, saved once
+        advanceUntilIdle()
+        assertEquals("fr", source.lastSetPrefs?.contentLanguage)
+        vm.seedContentLanguage("it")                 // seeded already: nothing more
+        advanceUntilIdle()
+        assertEquals(1, source.prefsSetCalls)
+        vm.setContentLanguage("de-DE")               // unsupported -> English, never sent raw (the server refuses it)
+        advanceUntilIdle()
+        assertEquals("en", vm.state.value.prefs?.contentLanguage)
+        assertEquals("it", ContentLanguage.of("IT_ch"))
+        assertEquals("fr", ContentLanguage.of("fr-FR"))
+        assertEquals("en", ContentLanguage.of(null))
     }
 
     private class TestSource(

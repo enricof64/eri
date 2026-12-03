@@ -79,6 +79,14 @@ class ChatSettingsViewModel(
     fun setReasoningDefault(on: Boolean) = save { it.copy(reasoningDefault = on) to ChatPrefs(it.showThinking, reasoningDefault = on) }
     /** null = back to the model's default (sent as "", which clears it). */
     fun setReasoningLevel(level: String?) = save { it.copy(reasoningLevel = level) to ChatPrefs(it.showThinking, reasoningLevel = level ?: "") }
+    /** The language ERI writes in for the person (`it`|`en`|`fr`, else English). */
+    fun setContentLanguage(code: String) = save { it.copy(contentLanguage = ContentLanguage.of(code)) to ChatPrefs(it.showThinking, contentLanguage = ContentLanguage.of(code)) }
+    /** First use: a person who never chose gets their device language (when ERI writes it), saved once. */
+    fun seedContentLanguage(deviceLanguage: String) {
+        val p = _state.value.prefs ?: return
+        if (p.contentLanguage == null && !seeded) { seeded = true; setContentLanguage(deviceLanguage) }
+    }
+    private var seeded = false
     /** SPEC §73.3: the pinned cloud models, in order (the whole list goes, so a reorder is one save). */
     fun setPinnedModels(ids: List<String>) = save { it.copy(pinnedModels = ids) to ChatPrefs(it.showThinking, pinnedModels = ids) }
     /** null = «Automatico» (sent as ""). */
@@ -122,4 +130,10 @@ class ApiChatSettingsSource(
     override suspend fun chatModels(): CodeModelList {
         return models?.chatModelList() ?: CodeModelList()
     }
+}
+
+/** The languages ERI writes in (Language policy): the server refuses any other, so the apps normalise first. */
+object ContentLanguage {
+    val all = listOf("it", "en", "fr")
+    fun of(tag: String?): String = tag?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it in all } ?: "en"
 }

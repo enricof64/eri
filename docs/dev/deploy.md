@@ -1,7 +1,7 @@
 # Deploying your own instance
 
 The installation steps are in the README's
-**[Quickstart](../../README.md#quickstart)**. Follow it; this page does not
+**[Quickstart](../install/quickstart.md)**. Follow it; this page does not
 repeat it. Every variable is documented inline in
 [`.env.example`](../../.env.example).
 

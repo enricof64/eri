@@ -596,7 +596,7 @@ async def rewrite(person: str, card_id: str, instruction: str, fields: Dict[str,
         raise ApiError(422, "mail.body", "the text is empty")
     _limit(person, "rewrite", 10, 200)
     data = wrap_untrusted("e-mail draft", json.dumps({"subject": subject, "body": body}, ensure_ascii=False))
-    model = os.getenv("MAIL_MODEL", "") or settings().model_default
+    model = os.getenv("MAIL_MODEL", "") or settings().batch_model
     try:
         res = await llm.chat([{"role": "system", "content": REWRITE_SYSTEM},
                               {"role": "user", "content": f"Instruction: {ins}\n\n{data}"}],

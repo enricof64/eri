@@ -126,16 +126,16 @@ def test_plan_is_per_person(client, dav, fake):
 
 
 def test_plan_follows_the_adhd_skill(client, dav, fake):
+    from assist import skills
     now, *_ = _alice_day(client)
     fake.llm_reply(json.dumps({"text": "ok", "order": []}))
-    client.post("/v1/tasks/plan", headers=A, json={"now": now.isoformat()})
-    assert "ADHD" in fake.llm_requests[-1]["messages"][0]["content"]          # on by default (§42)
-    from assist import skills
-    skills.set_state("alice", "adhd-focus", enabled=False)
+    d = client.post("/v1/tasks/plan", headers=A, json={"now": now.isoformat()}).json()
+    assert "ADHD" not in fake.llm_requests[-1]["messages"][0]["content"] and d["style"] == "default"   # opt-in (§831)
+    skills.set_state("alice", "adhd-focus", enabled=True)
     try:
         fake.llm_reply(json.dumps({"text": "ok", "order": []}))
         d = client.post("/v1/tasks/plan", headers=A, json={"now": now.isoformat()}).json()
-        assert "ADHD" not in fake.llm_requests[-1]["messages"][0]["content"] and d["style"] == "default"
+        assert "ADHD" in fake.llm_requests[-1]["messages"][0]["content"] and d["style"] == "adhd"
     finally:
         skills.set_state("alice", "adhd-focus", enabled=None)
 

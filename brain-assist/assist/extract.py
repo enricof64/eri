@@ -374,7 +374,7 @@ async def run(tid: str, row: Dict[str, Any], p: Any,
 
     lim = await extract_limits.limits()
     max_chars_doc = int(lim["max_tokens_doc"]) * CHARS_PER_TOKEN
-    model = settings().extract_model or settings().model_default
+    model = settings().extract_model or settings().batch_model
 
     if doc_ids:
         stubs = [{"doc_id": d, "title": "", "source": "",

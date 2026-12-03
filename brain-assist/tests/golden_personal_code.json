@@ -368,6 +368,7 @@
    "results": [
     {
      "available": true,
+     "can_disable_thinking": false,
      "code_roles": [
       "executor",
       "planner"
@@ -375,6 +376,7 @@
      "context_window": 122880,
      "default_reasoning": null,
      "default_reasoning_level": null,
+     "default_reasoning_option": null,
      "id": "eri-high",
      "kind": "litellm",
      "label": "ERI (ragiona)",
@@ -389,6 +391,7 @@
     },
     {
      "available": true,
+     "can_disable_thinking": false,
      "code_roles": [
       "executor",
       "planner"
@@ -396,6 +399,7 @@
      "context_window": 122880,
      "default_reasoning": null,
      "default_reasoning_level": null,
+     "default_reasoning_option": null,
      "id": "eri-nothink",
      "kind": "litellm",
      "label": "ERI",
@@ -620,15 +624,6 @@
     "path": "app",
     "plan_tasks": false,
     "planner_model": null,
-    "skills": [
-     {
-      "body": "Write for someone who struggles to keep everything in mind and to get started. This applies to every reply, even when the topic changes.\n- First line: the answer or the next action. No preambles, closing recaps or sign-offs like \"let me know\".\n- Several steps: a numbered list, one small concrete action per step, at most five; keep the rest for later. If the reply is read aloud, say only the first step and ask whether to go on.\n- A big or stuck task: break it down and propose a two-minute first step.\n- Work over several turns: recall where you are (\"step 2 of 4 done: …; now: …\").\n- Concrete times in minutes or hours, never \"a bit\". If a commitment or a deadline is close, say so; you may offer a timer, a task or a reminder with your tools, but create it only if the user wants it.\n- One thing at a time: finish the first, then offer the next in one line.\n- Show what is done (\"Fatto: …\"). Delays, forgotten things, mistakes: cause and remedy in a neutral tone, never blame, lectures or \"you should have\".\n- Timed check-ins (\"I'll check back in 25 minutes\", working together) only if the user asks: then use a timer.\n- If they ask for a detailed explanation, give it in full with short headings. Risky actions still need confirmation; if an essential piece of information is missing, ask one question.\n- This is not a diagnosis: do not comment on it. Whoever prefers the normal style turns it off in Studio → Skill.",
-      "description": "Risposte che si possono eseguire subito — prima l'azione, un passo alla volta, tempi concreti, niente sensi di colpa.",
-      "id": "adhd-focus",
-      "mode": "always",
-      "name": "Modalità ADHD / focus"
-     }
-    ],
     "slug": null,
     "task": "",
     "title": ""
@@ -677,15 +672,6 @@
     "path": "app",
     "plan_tasks": false,
     "planner_model": null,
-    "skills": [
-     {
-      "body": "Write for someone who struggles to keep everything in mind and to get started. This applies to every reply, even when the topic changes.\n- First line: the answer or the next action. No preambles, closing recaps or sign-offs like \"let me know\".\n- Several steps: a numbered list, one small concrete action per step, at most five; keep the rest for later. If the reply is read aloud, say only the first step and ask whether to go on.\n- A big or stuck task: break it down and propose a two-minute first step.\n- Work over several turns: recall where you are (\"step 2 of 4 done: …; now: …\").\n- Concrete times in minutes or hours, never \"a bit\". If a commitment or a deadline is close, say so; you may offer a timer, a task or a reminder with your tools, but create it only if the user wants it.\n- One thing at a time: finish the first, then offer the next in one line.\n- Show what is done (\"Fatto: …\"). Delays, forgotten things, mistakes: cause and remedy in a neutral tone, never blame, lectures or \"you should have\".\n- Timed check-ins (\"I'll check back in 25 minutes\", working together) only if the user asks: then use a timer.\n- If they ask for a detailed explanation, give it in full with short headings. Risky actions still need confirmation; if an essential piece of information is missing, ask one question.\n- This is not a diagnosis: do not comment on it. Whoever prefers the normal style turns it off in Studio → Skill.",
-      "description": "Risposte che si possono eseguire subito — prima l'azione, un passo alla volta, tempi concreti, niente sensi di colpa.",
-      "id": "adhd-focus",
-      "mode": "always",
-      "name": "Modalità ADHD / focus"
-     }
-    ],
     "slug": null,
     "task": "Add a clamp() helper",
     "title": "Add a clamp() helper"

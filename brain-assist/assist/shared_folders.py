@@ -417,13 +417,32 @@ def on_folder_delete(pr: Dict[str, Any], actor: str) -> None:
 
 # ── notifications (SPEC §805.6) ─────────────────────────────────────────────
 
+# SPEC §832: where a tap on each notification lands. ERI Chat owns the Projects area, so every
+# shared-folder notification is addressed to it (a person with only ERI Brain gets it there, by the app fallback).
+def deep_link(source: str, pid: str) -> str:
+    """The `brain://` link of a shared-folder / project notification.
+
+    `shared_folder:invite` -> the Invitations of the Projects area (the invitee cannot open the folder yet:
+    the invitation is still pending); `shared_folder:answer` -> that project; `shared_folder:message` keeps
+    the original `brain://chat/folder/<id>` (a member opens the folder's chats)."""
+    from urllib.parse import quote
+    q = quote(pid, safe="")
+    if source == "shared_folder:invite":
+        return f"brain://projects/invites?folder={q}"
+    if source == "shared_folder:answer":
+        return f"brain://projects?folder={q}"
+    return f"brain://chat/folder/{q}"
+
+
 async def _notify(user_id: str, source: str, pid: str, title: str, body: str, key: str) -> None:
     try:
         from . import notify
+        # An invitation must not be lost: unlike a message it may fall back to the other channel (WhatsApp)
+        # when no push device took it. (The app fallback to ERI Brain is always on, see push.send_push.)
         await notify.notify(user_id, {"title": title or "Shared folder", "body": body,
-                                      "deep_link": f"brain://chat/folder/{pid}"},
-                            category="message", source=source, app="chat", fallback=False,
-                            dedupe_key=key)
+                                      "deep_link": deep_link(source, pid)},
+                            category="message", source=source, app="chat",
+                            fallback=source == "shared_folder:invite", dedupe_key=key)
     except Exception:  # noqa: BLE001 - a push never fails the action
         log.exception("shared folder notification failed")
 

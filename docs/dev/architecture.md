@@ -1,6 +1,6 @@
 # Architecture and the brain-assist request lifecycle
 
-The component diagram lives in the README: [Architecture](../../README.md#architecture).
+The component diagram lives in the README: [Architecture](../ARCHITECTURE.md).
 This page explains how the parts talk to each other, and then follows one chat
 turn through `brain-assist`.
 

@@ -1479,16 +1479,15 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
         ex, pl = model_registry.resolve_code(person, base, planner_model, scope=scope)
         if reasoning is None:
             reasoning = (cur.get("reasoning") if base == cur.get("model")
-                         else model_choice.default_option(ex.id, chat_prefs.get(person), reg))
-            if reasoning not in (model_choice.options(ex.id, reg).get("reasoning_options") or []):
-                reasoning = None
+                         else model_choice.default_option(ex.id, chat_prefs.get(person), reg, person))
+            reasoning = model_registry.clamp_option(reasoning, model_choice.options(ex.id, reg).get("reasoning_options") or [])
         e_ex = model_choice.with_sampling(model_choice.entry(ex, reasoning, reg), ex, reasoning, person)
         entries = [e_ex]
         keep_planner = not no_planner and pl is None
         stored_pl = r.get("planner_model") if keep_planner else None
         if pl is not None:
             if planner_reasoning is None:
-                planner_reasoning = model_choice.default_option(pl.id, chat_prefs.get(person), reg)
+                planner_reasoning = model_choice.default_option(pl.id, chat_prefs.get(person), reg, person)
             e_pl = model_choice.with_sampling(model_choice.entry(pl, planner_reasoning, reg), pl, planner_reasoning, person)
             entries.append(e_pl)
             stored_pl = row_model_id(pl, e_pl)

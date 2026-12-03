@@ -56,7 +56,8 @@ import { escHtml, spinner, empty, icon } from '../ui.js';
 import { topEntity, typeCounts, neighbours, ringPoints } from './graph-ring.js';
 import * as GL from './graph-layout.js';
 import { state, showTab } from '../app.js';
-import * as G3 from './graph3d.js';           // SPEC 808: the 3D view (2D stays the default and the fallback)
+import * as G3 from './graph3d.js';
+import * as M3 from './graph3d-model.js';           // SPEC 808: the 3D view (2D stays the default and the fallback)
 import * as LiveBrain from './live-brain.js';   // SPEC §221: the Live Brain View overlay
 import { t, n as num, d as fmtDate } from '../i18n.js';
 
@@ -337,8 +338,11 @@ async function initDesktop(el) {
                      aria-label="${escHtml(t('tab.grafo.min_label'))}">
               <span id="graph-min-val" class="graph-range-val">1</span>
             </label>
-            <button type="button" class="graph-btn" id="btn-3d" aria-pressed="false"
-                    title="${escHtml(t('tab.grafo.g3.toggle_title'))}">${escHtml(t('tab.grafo.g3.toggle'))}</button>
+            <span class="graph-viewseg" role="group" aria-label="${escHtml(t('tab.grafo.g3.view_label'))}" title="${escHtml(t('tab.grafo.g3.toggle_title'))}">
+              <button type="button" class="graph-btn" id="btn-2d" data-gview="2d" aria-pressed="true">${escHtml(t('tab.grafo.g3.view_2d'))}</button>
+              <button type="button" class="graph-btn" id="btn-3d" data-gview="3d" aria-pressed="false"
+                      title="${escHtml(t('tab.grafo.g3.toggle_title'))}">${escHtml(t('tab.grafo.g3.toggle'))}</button>
+            </span>
             <button type="button" class="graph-btn" id="btn-color" aria-pressed="false"
                     title="${escHtml(t('tab.grafo.color_title'))}">${escHtml(t('tab.grafo.color_type'))}</button>
             <button type="button" class="graph-btn" id="btn-unfocus" hidden
@@ -379,7 +383,7 @@ async function initDesktop(el) {
   el.removeEventListener('click', handleRingClick);
   el.removeEventListener('click', handleDesktopClick);
   el.addEventListener('click', handleDesktopClick);
-  live = LiveBrain.mount(el.querySelector('#graph-container'), { getGraph: liveGraphView });
+  live = LiveBrain.mount(el.querySelector('#graph-container'), { getGraph: liveGraphView, glow: (items, reduced) => G3.glow(items, reduced) });
 
   const mn = el.querySelector('#graph-min');
   mn.addEventListener('input', e => {
@@ -404,6 +408,7 @@ async function initDesktop(el) {
 // What the Live Brain View needs from the full graph: the drawn nodes (with their
 // d3 positions), the snapshot, and the CURRENT zoom transform, read each frame.
 function liveGraphView() {
+  if (G3.isMounted()) return G3.liveView();           // the 3D scene: same layer, its own projector (SPEC 221.9)
   const svgEl = root?.querySelector('#graph-svg');
   if (!svgEl || !d3 || !lastNodes || !snapshotData) return null;
   const tr = d3.zoomTransform(svgEl);
@@ -489,8 +494,11 @@ function handleDesktopClick(e) {
     root.querySelector('#btn-live')?.setAttribute('aria-pressed', String(!!live?.isOpen));
     return;
   }
-  if (e.target.closest('#btn-3d')) {
-    G3.setSettings({ enabled: !G3.getSettings().enabled });
+  const gv = e.target.closest('[data-gview]');
+  if (gv) {                                           // the person's choice, saved on this device (SPEC 808.10)
+    const want3d = gv.dataset.gview === '3d';
+    if (want3d) g3Blocked = '';                       // an explicit click tries 3D again after a failed session
+    G3.setSettings({ enabled: want3d });
     sync3d(true);
     return;
   }
@@ -547,27 +555,36 @@ async function recomputeGraph() {
 
 const hasSnapshot = () => !!snapshotData;
 
-// SPEC 808: the 3D view is opt-in per device (settings), and only where it can work. True when it is on screen.
+// SPEC 808.10: «Graph view: 2D / 3D» is the person's saved choice (default 2D until they pick 3D). The 2D view is the fallback
+// whenever 3D cannot run — no WebGL, reduced motion, a phone over its budget, the library failing to load, a lost GPU context —
+// and the note says why. A failure in THIS session never overwrites the choice: the next visit tries 3D again.
+let g3Blocked = '';
+const whyKey = reason => `tab.grafo.g3.why_${reason.replace(/-/g, '_')}`;
+
+/** True when the 3D view is on screen. */
 async function sync3d(redraw) {
   const container = root?.querySelector('#graph-container');
   const btn = root?.querySelector('#btn-3d');
+  const btn2 = root?.querySelector('#btn-2d');
   if (!container || !snapshotData) return false;
-  const sup = G3.support((snapshotData.nodes || []).length);
-  const can = sup.renderer === '3d';
+  const nodeCount = (snapshotData.nodes || []).length;
+  const sup = G3.support(nodeCount);
+  const dec = G3.decide(nodeCount, g3Blocked);
+  // hard device limits disable the 3D button (the title says why); a session failure leaves it clickable to retry
+  const hard = sup.renderer !== '3d';
   if (btn) {
-    btn.disabled = !can;
-    btn.title = can ? t('tab.grafo.g3.toggle_title') : t(`tab.grafo.g3.why_${sup.reason.replace('-', '_')}`);
+    btn.disabled = hard;
+    btn.title = hard ? t(whyKey(sup.reason)) : t('tab.grafo.g3.toggle_title');
   }
-  const on = can && G3.getSettings().enabled;
-  // 3D wanted (it is saved on) but this device cannot: say why, the flat view is what is on screen
-  note(!can && G3.getSettings().enabled ? `${t(`tab.grafo.g3.why_${sup.reason.replace('-', '_')}`)}. ${t('tab.grafo.g3.fallback_flat')}` : '');
+  note(dec.note ? `${t(whyKey(dec.reason))}. ${t('tab.grafo.g3.fallback_flat')}` : '');
   const section = root.querySelector('.graph');
   const setOn = v => {
     container.classList.toggle('g3-on', v);
     section?.classList.toggle('graph--3d', v);
     btn?.setAttribute('aria-pressed', String(v));
+    btn2?.setAttribute('aria-pressed', String(!v));
   };
-  if (!on) {
+  if (dec.view !== '3d') {
     const was = G3.isMounted();
     G3.unmount();
     setOn(false);
@@ -579,18 +596,19 @@ async function sync3d(redraw) {
     await G3.mount(container, {
       getSnapshot: () => snapshotData,
       getFocus: () => focusEntity,
+      getUser: () => state.user,
+      onNote: text => note(text),
       onSelect: name => { openEntityPanel(name, false); },
-      onFail: reason => fallBackTo2D(`${t(`tab.grafo.g3.why_${reason.replace('-', '_')}`)}. ${t('tab.grafo.g3.fallback_flat')}`),
+      onFail: reason => fallBackTo2D(reason),
       loadReference: async () => (await api(`/v1/graph/reference?user_id=${encodeURIComponent(state.user)}`)).items || [],
     });
     setOn(true);
     return true;
   } catch (e) {
     G3.unmount();
-    G3.setSettings({ enabled: false });          // the 2D view stays: a library that fails to load must not blank the tab
+    g3Blocked = 'load-error';                     // the 2D view stays and the saved choice is kept: a library that fails to load must not blank the tab
     setOn(false);
-    if (btn) { btn.disabled = true; btn.title = t('tab.grafo.g3.load_error'); }
-    note(`${t('tab.grafo.g3.load_error')}`);
+    note(`${t(whyKey(g3Blocked))}. ${t('tab.grafo.g3.fallback_flat')}`);
     if (redraw) { redrawWithFilter(); fitView(false); }
     return false;
   }
@@ -603,16 +621,17 @@ function note(text) {
   el.hidden = !text;
 }
 
-// The 3D view died while on screen (lost WebGL context): drop it, keep the flat view, say so.
-function fallBackTo2D(msg) {
+// The 3D view died while on screen (lost WebGL context): drop it, keep the flat view and the saved choice, say so.
+function fallBackTo2D(reason) {
   if (!G3.isMounted()) return;
+  g3Blocked = reason || 'context-lost';
   G3.unmount();
-  G3.setSettings({ enabled: false });
   const container = root?.querySelector('#graph-container');
   container?.classList.remove('g3-on');
   root?.querySelector('.graph')?.classList.remove('graph--3d');
   root?.querySelector('#btn-3d')?.setAttribute('aria-pressed', 'false');
-  note(msg);
+  root?.querySelector('#btn-2d')?.setAttribute('aria-pressed', 'true');
+  note(`${t(whyKey(g3Blocked))}. ${t('tab.grafo.g3.fallback_flat')}`);
   redrawWithFilter();
   fitView(false);
 }

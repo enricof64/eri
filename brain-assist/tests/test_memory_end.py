@@ -97,7 +97,7 @@ def test_idle_detection_and_dry_run_writes_nothing(client, fake, caplog):
     with caplog.at_level(logging.INFO, logger="brain-assist.memory_end"):
         assert sweep(time.time() + IDLE + 1) == 1
     req = fake.llm_requests[n_llm]
-    assert req["model"] == "eri-nothink" and "tools" not in req
+    assert req["model"] == "role-batch-fixture" and "tools" not in req
     assert "ci trasferiamo a Lione" in req["messages"][0]["content"]
     # prova a vuoto: la ricerca anti-doppioni si', le scritture no
     assert b.searches and not b.memories and not b.journal

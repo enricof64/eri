@@ -281,7 +281,7 @@ def compute_correlations(sleep_rows, rec_rows):
     else:
         insufficient.append(
             f"dati insufficienti per la correlazione con gli SPOSTAMENTI "
-            f"(notti dopo giorni movimentati: {bm['n_notti']}, tranquilli: {qm['n_notti']})")
+            f"(notti dopo giorni movimentati: {bm['n_notti']}, tranquilli: {qm['n_notti']})")  # prompt-lang:allow (owner-facing line, appended verbatim, never sent to the model)
 
     # --- CAMBI DI ABITUDINE: bedtime drift + weekday vs weekend -----------
     bed = {d: _bedtime_min(s) for d, s in sleep_by_d.items() if _bedtime_min(s) is not None}
@@ -315,14 +315,21 @@ def compute_correlations(sleep_rows, rec_rows):
     return facts, insufficient
 
 
+# The owner-facing language is the person's, never a hard-coded one: set HEALTH_INSIGHTS_LANGUAGE
+# (e.g. «Italian», «French») in the host env file, or leave it empty for «the language of the notes».
+_LANG = os.getenv("HEALTH_INSIGHTS_LANGUAGE", "").strip()
+LANG_RULE = (f"Write in {_LANG}." if _LANG
+             else "Write in the language of the person's own notes (English if there are none).")
+
+
 def correlations_text(facts, insufficient):
-    """3-5 short Italian bullets. Numbers come from `facts`; the LLM only
+    """3-5 short bullets in the person's language. Numbers come from `facts`; the LLM only
     phrases them. Insufficient axes are appended verbatim, never invented."""
     bullets = []
     if facts:
         prompt = (
             "You are a concise health coach. Turn these ALREADY COMPUTED comparisons "
-            "(last 28 days) into 2-4 short bullets, one per comparison. Write in Italian. "
+            f"(last 28 days) into 2-4 short bullets, one per comparison. {LANG_RULE} "
             "USE ONLY the numbers given: do not invent any and do not compute new ones. "
             "Quote the key values (sleep in hours/minutes, recovery, HRV). If a "
             "difference is small, say so explicitly. Only the bullets, each starting "
@@ -398,7 +405,7 @@ def main():
         "overall sleep & recovery trend vs the previous week, the most notable night(s), "
         "any anomaly worth attention (e.g. low recovery, elevated resting HR, depressed HRV, "
         "short/inefficient sleep), and — if the journal hints at it — a plausible correlation "
-        "with the week's events. Be specific with numbers. No preamble, no markdown headers.\n\n"
+        f"with the week's events. Be specific with numbers. {LANG_RULE} No preamble, no markdown headers.\n\n"
         f"THIS WEEK: {json.dumps(this_w)}\n"
         f"PREVIOUS WEEK: {json.dumps(prev_w)}\n"
         f"JOURNAL (last 7 days):\n{journal or '(none)'}"

@@ -117,7 +117,7 @@ object ChatNotifier {
         // one notification per conversation: a new answer replaces the previous one
         val id = NotificationGate.notificationId(msg) ?: (System.currentTimeMillis() and 0x7fffffff).toInt()
         // only the chat's own links: anything else opens the app
-        val link = msg.deepLink?.takeIf { it.startsWith("brain://chat") || it.startsWith("brain://code/") } ?: "brain://chat"
+        val link = msg.deepLink?.takeIf { it.startsWith("brain://chat") || it.startsWith("brain://code/") || isProjectsLink(it) } ?: "brain://chat"
         val pi = PendingIntent.getActivity(context, id, openIntent(context, link),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(context, ch.id)
@@ -251,3 +251,7 @@ object ChatNotifier {
 
     private fun post(context: Context, id: Int, b: NotificationCompat.Builder) = AppNotifications.post(context, id, b, TAG)
 }
+
+/** SPEC §832: `brain://projects[/invites][?folder=<id>]` (an invitation or a shared-folder answer): the Projects area of this app. */
+internal fun isProjectsLink(link: String): Boolean =
+    io.github.enricof64.eri.shared.nav.BrainRoute.parse(link) is io.github.enricof64.eri.shared.nav.BrainRoute.Projects

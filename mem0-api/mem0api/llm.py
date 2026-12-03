@@ -33,8 +33,29 @@ def llm_conf(purpose: str = "") -> tuple:
     model = ""
     if purpose:
         model = cfg.get(f"{purpose}_model") or os.getenv(f"{purpose.upper()}_MODEL", "")
-    model = model or cfg.get("model") or os.getenv("LLM_MODEL", "")
+    # The model comes from the BATCH ROLE (brain_core.model_roles: BATCH_MODEL, else FAST_MODEL, else the generic
+    # LLM_MODEL), never from a name written here. An explicit panel choice outranks it.
+    model = model or cfg.get("model") or batch_role().name
     return base, key, model
+
+
+def assert_private_ok(model: str) -> None:
+    """Privacy policy (SPEC 826.7) for jobs that read personal text: raises PermissionError (ModelNotAllowed) with the fix
+    when `model` is not local and PRIVATE_DATA_MODELS is not allow_cloud."""
+    from brain_core import instance as _inst, model_roles as _mr
+    _mr.assert_model_allowed("batch", "private", _inst.resolve({}, os.environ), os.environ, model=model)
+
+
+def batch_role():
+    """The resolved BATCH role of this service (name, thinking, local). A name-less role returns an empty name and logs
+    why, so the failure is loud and actionable instead of a request to a model called ''."""
+    from brain_core import instance as _inst, model_roles as _mr
+    try:
+        return _mr.resolve_role("batch", _inst.resolve({}, os.environ), os.environ)
+    except _mr.RoleNotConfigured as e:
+        import logging
+        logging.getLogger("mem0api.llm").error("%s", e)
+        return _mr.RoleModel("batch", "", "off", True, "unset")
 
 def _extract_json(s: str) -> dict:
     if not s: return {}

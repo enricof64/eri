@@ -34,8 +34,11 @@ A stack installed with `./install.sh` and no extra flag:
 What is **not** safe to open as it is:
 
 - **The dashboard port 8769 has no login.** nginx adds the administrator
-  token to every request that enters there, so whoever reaches it is the
-  administrator. It is the break-glass door. Keep it on `127.0.0.1` (or on
+  and service credentials to every request that enters there, and
+  `BRAIN_LAN_NARROW` (default `1`, SPEC §321) narrows them to the primary
+  person: whoever reaches the port reads and writes that person's data and
+  chats as them, but is not an administrator. With `BRAIN_LAN_NARROW=0` the
+  port is a full administrator again. It is the break-glass door. Keep it on `127.0.0.1` (or on
   a VPN interface you trust). Internet users go through the `auth` profile
   (port 4180, behind your OIDC provider) and your reverse proxy, never through 8769.
 - `./install.sh --lan` opens the four ports above to the network. It refuses

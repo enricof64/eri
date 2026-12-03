@@ -139,7 +139,7 @@ CLASSIFY_SYSTEM = (
 TOPICS_HINT = ("\nOptional topics per section: {topics}. If an article is about one of the topics of ITS section add \"topic\": <the exact topic from the list>, otherwise \"topic\": null.")
 
 def _model() -> str:
-    return (os.getenv("NEWS_MODEL") or os.getenv("JOBS_MODEL") or settings().model_default).strip()
+    return (os.getenv("NEWS_MODEL") or os.getenv("JOBS_MODEL") or settings().batch_model).strip()
 
 
 def _batch() -> int:

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../js/tabs/wiki.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../js/tabs/wiki-siyuan.js', import.meta.url), 'utf8');
 
 test('the tab honours siyuan_source=false before building the SiYuan tree', () => {
   const i = src.indexOf('siyuan_source === false');

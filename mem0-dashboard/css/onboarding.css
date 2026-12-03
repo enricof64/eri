@@ -20,3 +20,7 @@
 .onb-foot [data-onb="skip"] { flex: 0 0 auto; }
 @media (min-width: 900px) { .onb-box { height: auto; max-height: 90vh; margin: auto; border: 1px solid var(--line); border-radius: var(--r-card, 12px); background: var(--bg); overflow: hidden; } .onb { align-items: center; background: var(--scrim, rgba(0,0,0,.5)); } }
 .onb .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.onb-style { margin: 0 0 16px; }
+.onb-style-set { border: 0; padding: 0; margin: 0 0 6px; }
+.onb-style-set legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.onb-style-opt { display: block; padding: 4px 0; }

@@ -51,7 +51,7 @@ e ed o che non piu meno come anche sono era sara ha hanno essere stato stata par
 the a an of to in on for and or is are was be by at as with from that this per total about
 le la les des du de un une et ou est sont pour par sur avec dans au aux en total environ
 euro euros eur mesi mese anni anno giorni giorno months month years year days day mois ans jours
-""".split())
+""".split())  # prompt-lang:allow (stop-word data, not an instruction)
 
 _NUM = (r"(?<![\d.,])(?:\d{1,3}(?:[.\u202f\u00a0 ',]\d{3})+(?:[.,]\d{1,2})?(?!\d)"
         r"|\d+(?:[.,]\d+)?)")

@@ -3,13 +3,19 @@
 """English-first guard for docs and user-facing catalogues (rule of 2026-11-30).
 
 Everything on GitHub is in English: no Italian twins (``*.it.md``) exist any more.
-Three checks; the first two use a baseline that may only shrink (a ratchet):
+Four checks; the first two and the fourth use a baseline that may only shrink (a ratchet):
 
 1. Markdown: no tracked ``.md`` file may be mostly Italian, outside the allow-list.
 2. Catalogues: a value of an English catalogue (``mem0-dashboard/locales/en.json``,
    ``i18n/src/en/**/*.json``) that reads as Italian is a user string in the
    wrong language. Same baseline file, entries ``string <file>::<key>``.
 3. Any tracked ``*.it.md`` fails outright (not baselinable): translate or delete it.
+4. Operator-facing config text (rule of 2026-12-02): comments and ``${VAR:?message}`` blocking
+   messages of ``docker-compose*.yml`` / ``compose*.yml``, ``nginx*.conf``, ``build-index.py``,
+   ``update-graphs.sh`` and ``docs/identity/verify.sh`` must be English. A file with an Italian
+   line is an entry ``config <file>`` in the baseline (it may only shrink). Heuristic and
+   deliberately conservative: it catches lines with at least two Italian function words
+   (or one plus an Italian accent), not every possible sentence.
 
 Allow-list (never flagged): the data manuals
 ``integrations/*/server/*/data/manuale`` (content for the assistant, kept in
@@ -122,6 +128,48 @@ def string_offenders() -> set[str]:
     return bad
 
 
+CONFIG_GLOBS = ("docker-compose*.yml", "*/docker-compose*.yml", "compose*.yml", "*/compose*.yml",
+                "*/nginx*.conf", "nginx*.conf", "build-index.py", "update-graphs.sh", "docs/identity/verify.sh")
+_MSG = re.compile(r"\$\{[A-Za-z0-9_]+:\?([^}]*)\}")
+_ACCENT = re.compile(r"[àèìòù]")
+
+
+def italian_line(text: str, strict: bool = False) -> bool:
+    """``strict`` (blocking messages, which are short): one Italian word and no English one is enough."""
+    text = re.sub(r"`[^`]*`", " ", text)
+    words = [w.strip("'") for w in WORD.findall(text.lower())]
+    it = sum(1 for w in words if w in IT and w not in EN)
+    en = sum(1 for w in words if w in EN and w not in IT)
+    return ((it >= 2 and it > en) or (it >= 1 and bool(_ACCENT.search(text)) and it >= en)
+            or (strict and it >= 1 and en == 0))
+
+
+def config_offenders() -> set[str]:
+    bad = set()
+    for p in tracked(*CONFIG_GLOBS):
+        f = ROOT / p
+        if not f.is_file():
+            continue
+        whole = p.endswith(".py")
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in lines:
+            if any(italian_line(m.group(1), strict=True) for m in _MSG.finditer(line)):
+                bad.add(f"config {p}")
+                break
+            parts = []
+            if whole:
+                parts.append(line)
+            elif "#" in line:
+                parts.append(line.split("#", 1)[1])
+            if any(italian_line(x) for x in parts):
+                bad.add(f"config {p}")
+                break
+    return bad
+
+
 def read_baseline() -> set[str]:
     if not BASELINE.exists():
         return set()
@@ -134,7 +182,7 @@ HEADER = ("# Known Italian leftovers (ratchet: this list may only shrink).\n"
 
 
 def main(argv: list[str]) -> int:
-    found = md_offenders() | string_offenders()
+    found = md_offenders() | string_offenders() | config_offenders()
     if "--update" in argv:
         BASELINE.write_text(HEADER + "\n".join(sorted(found)) + ("\n" if found else ""), encoding="utf-8")
         print(f"baseline written: {len(found)} entries")

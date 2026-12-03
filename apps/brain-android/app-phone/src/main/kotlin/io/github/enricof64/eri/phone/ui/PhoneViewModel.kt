@@ -12,15 +12,12 @@ import io.github.enricof64.eri.phone.domain.T9Search
 import io.github.enricof64.eri.phone.domain.T9Hit
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.domain.CaptureMode
-import io.github.enricof64.eri.phone.domain.AfterCall
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.DialAction
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecentCall
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.CallerInfo
-import io.github.enricof64.eri.shared.model.MemoryAdd
-import io.github.enricof64.eri.shared.model.TaskCreate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,9 +25,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
-import kotlin.time.Clock
 
 /** A call placed from here: when the app comes back, «dopo la chiamata» opens for it. */
 data class PlacedCall(val number: String, val name: String?, val channel: CallChannel, val atMillis: Long)
@@ -275,24 +269,4 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         _ui.update { it.copy(afterCall = null) }
     }
     fun consumeMessage() = _ui.update { it.copy(message = null) }
-
-    enum class AfterAction { REMEMBER, TASK, CONTACT_NOTE }
-
-    fun afterCall(p: PlacedCall, note: String, action: AfterAction, done: (Boolean) -> Unit) {
-        safeScope.launch {
-            val ok = runCatching {
-                val api = app.brain() ?: error("no profile")
-                val who = p.name ?: p.number
-                when (action) {
-                    AfterAction.REMEMBER -> api.addMemory(MemoryAdd(AfterCall.memoryText(who, note, Clock.System.todayIn(TimeZone.currentSystemDefault())), tags = AfterCall.TAGS))
-                    AfterAction.TASK -> api.addTask(TaskCreate(AfterCall.taskTitle(who, note), description = note.trim().ifEmpty { null }))
-                    AfterAction.CONTACT_NOTE -> {
-                        val id = brainOf(p.number)?.contact?.id?.takeIf { it.isNotBlank() } ?: error("no contact")
-                        api.addContactNote(id, note.trim())
-                    }
-                }
-            }.isSuccess
-            done(ok)
-        }
-    }
 }

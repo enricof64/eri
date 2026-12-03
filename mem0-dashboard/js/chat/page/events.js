@@ -388,10 +388,6 @@ export function bind() {
       addFiles(e.target.files); e.target.value = '';
     } else if (e.target.matches('[data-gal-resume]')) {
       S.galResume = e.target.checked; store.set('sb-chat-agent-resume', S.galResume ? '1' : '0');
-    } else if (e.target.matches('[data-reason-pick]')) {
-      S.reason = RS.pickReason(e.target.value);
-      saveReason(S.current?.conv?.id);
-      renderComposer();
     } else if (e.target.matches('[data-second-pick]')) {
       const m = e.target.value;
       e.target.value = '';

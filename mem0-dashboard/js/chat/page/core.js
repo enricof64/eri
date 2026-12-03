@@ -96,7 +96,7 @@ export const S = {
   plPrev: new Map(),               // progress list key -> last drawn statuses (one-shot animations)
   animations: 'playful',           // chat pref: playful | calm | off
   showThinking: true,              // SPEC §37.3: the person's «Ragionamento» preference
-  chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', pinnedModels: null }, // full chat prefs from /v1/app/chat/prefs
+  chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', pinnedModels: null }, // full chat prefs from /v1/app/chat/prefs
   turnKind: '',                    // 'send' | 'edit' | 'regenerate'
   editing: null,                   // message id being edited
   sideOpen: false,                 // drawer (narrow screens)
@@ -120,6 +120,8 @@ export const S = {
   searchOpen: false,
   modelMenu: false,
   footMenu: false,
+  pendingInvites: 0,         // invitations to a shared folder / project waiting for an answer (the count on the Projects entry, SPEC §832)
+  invitesFocus: null,        // the folder a notification's link was about, until the invitations list has shown it
   headMenu: false,           // the header's «⋯» overflow menu (narrow screens)
   askDraft: null,                  // AskDraft of the answerable card
   askHidden: new Set(),            // ask ids collapsed with «Cancel»

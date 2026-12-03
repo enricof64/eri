@@ -121,17 +121,20 @@ def describe(mid: Optional[str], reg: Optional[mr.Registry] = None) -> Optional[
             "paid": paid, "cloud": paid}
 
 
-def default_option(mid: str, prefs: Dict[str, Any], reg: Optional[mr.Registry] = None) -> Optional[str]:
+def default_option(mid: str, prefs: Dict[str, Any], reg: Optional[mr.Registry] = None, person: str = "") -> Optional[str]:
     """The option a new choice starts from: the person's chat default (§37.3:
     `reasoning_default` on → `reasoning_level`, else the model's default level),
-    else the model's own default (§123); None = the model has no reasoning."""
+    else the model's own default (§123); None = the model has no reasoning.
+    The chat's new default «reasoning on» (SPEC §831) is for the chat: ERI Code follows `reasoning_default`
+    only when the person SAVED it (yes or no), so a Code session of a person who never chose still starts as before."""
     caps = options(mid, reg)
     opts = caps.get("reasoning_options") or []
     if not opts:
         return None
-    if prefs.get("reasoning_default"):
-        level = prefs.get("reasoning_level")
-        if level in opts and level != mr.REASONING_OFF:
+    from .. import chat_prefs
+    if prefs.get("reasoning_default") and (not person or chat_prefs.reasoning_explicit(person)):
+        level = mr.clamp_option(prefs.get("reasoning_level"), opts)
+        if level and level != mr.REASONING_OFF:
             return level
         dl = caps.get("default_reasoning_level")
         if dl in opts:
@@ -173,7 +176,9 @@ def entry(m: mr.Model, option: Optional[str], reg: Optional[mr.Registry] = None)
     if option is None or not opts:
         return row
     if option not in opts:
-        raise mr.RegistryError(f"model {m.id!r}: reasoning must be one of {', '.join(opts)}")
+        option = mr.clamp_option(option, opts)       # a level the model lacks (xhigh on Qwen) -> the nearest
+        if option is None:
+            raise mr.RegistryError(f"model {m.id!r}: reasoning must be one of {', '.join(opts)}")
     thinking = option != mr.REASONING_OFF
     level = option if option not in (mr.REASONING_OFF, mr.REASONING_ON) else None
     if thinking:
@@ -251,6 +256,6 @@ def code_rows(rows: list, person: str, reg: Optional[mr.Registry] = None) -> lis
         else:
             row["label"] = _label(mid, reg)
             row.update(options(mid, reg))
-            row["start_reasoning"] = default_option(mid, prefs, reg)
+            row["start_reasoning"] = default_option(mid, prefs, reg, person)
         out.append(row)
     return out

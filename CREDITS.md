@@ -19,10 +19,11 @@ not compliance.
   that an assistant's memory should be *facts distilled from conversations*,
   updated instead of appended, comes from there.
 - **[agentmemory](https://github.com/rohitg00/agentmemory)** by Rohit Ghumare,
-  running on the **[iii](https://github.com/iii-hq/iii)** engine by Motia. The
-  agent memory of ERI is agentmemory itself, behind a gateway that
-  adds per-person scopes, and its model of observations and sessions is what
-  the dashboard's agent-memory section shows.
+  running on the **[iii](https://github.com/iii-hq/iii)** engine by Motia. Until
+  2026-12-01 it was the agent memory of ERI, behind a gateway that added
+  per-person scopes; it has since been replaced by native session capture
+  (SPEC §810), and nothing of it is built or shipped any more. Its model of
+  observations and sessions remains an influence on the capture design.
 - **[pgvector](https://github.com/pgvector/pgvector)** by Andrew Kane, and
   PostgreSQL. One database for vectors, full-text search, queues and
   permissions is the decision that kept this project small enough to run at

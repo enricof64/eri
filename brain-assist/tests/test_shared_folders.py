@@ -377,6 +377,36 @@ def test_notifications_to_the_others_only_and_deduped(client, world, monkeypatch
     assert all("secret plan text" not in str(x[3]) for x in msgs)
 
 
+def test_deep_link_per_notification_kind():
+    from assist import shared_folders as sf
+    assert sf.deep_link("shared_folder:invite", "p1") == "brain://projects/invites?folder=p1"
+    assert sf.deep_link("shared_folder:answer", "p1") == "brain://projects?folder=p1"
+    assert sf.deep_link("shared_folder:message", "p1") == "brain://chat/folder/p1"
+    assert "?folder=a%2Fb" in sf.deep_link("shared_folder:invite", "a/b")        # an id never breaks out of the link
+
+
+def test_invite_goes_to_the_invitations_and_may_fall_back(client, world, monkeypatch):
+    sent = []
+
+    async def fake_notify(user_id, payload, *a, **kw):
+        sent.append((user_id, kw.get("source"), payload["deep_link"], kw.get("app"), kw.get("fallback")))
+
+        class R:
+            pass
+        return R()
+    from assist import notify
+    monkeypatch.setattr(notify, "notify", fake_notify)
+    pid = folder(client)
+    assert client.post(f"/v1/history/projects/{pid}/shares", headers=A, json={"user_id": "bob", "role": "writer"}).status_code == 201
+    inv = [x for x in sent if x[1] == "shared_folder:invite"]
+    # the invitee cannot open the folder yet: the link leads to the pending invitation, in ERI Chat, never lost to a fallback=False
+    assert inv == [("bob", "shared_folder:invite", f"brain://projects/invites?folder={pid}", "chat", True)]
+    sent.clear()
+    assert client.post(f"/v1/history/shared-invitations/{pid}/accept", headers=B).status_code == 200
+    ans = [x for x in sent if x[1] == "shared_folder:answer"]
+    assert ans == [("alice", "shared_folder:answer", f"brain://projects?folder={pid}", "chat", False)]
+
+
 def test_public_shapes_tell_clients_about_sharing(client, world):
     pid = folder(client)
     plain = client.get(f"/v1/history/projects/{pid}", headers=A).json()

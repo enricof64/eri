@@ -24,6 +24,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+from brain_core import rawpaths
+
 from .. import llm, memory_end
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -68,7 +70,13 @@ CREATE TABLE IF NOT EXISTS cands (
 
 
 def _path() -> str:
-    return os.getenv("ONBOARDING_IMPORT_STORE", "/data/onboarding-import.sqlite")
+    # RAW-EXPORT (SPEC §822.3): the parsed chat export (the people's words) lives under /data/raw, outside the backups
+    explicit = os.getenv("ONBOARDING_IMPORT_STORE")
+    if explicit:
+        return explicit
+    new = rawpaths.raw_path("onboarding-import.sqlite")
+    rawpaths.adopt_legacy("/data/onboarding-import.sqlite", new)
+    return new
 
 
 def connect() -> sqlite3.Connection:

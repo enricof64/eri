@@ -19,7 +19,7 @@ from typing import Any, Dict, FrozenSet, List, Optional
 
 from fastapi import APIRouter, Depends
 
-from . import brain, config, integrations
+from . import brain, config, integrations, websearch
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -191,7 +191,7 @@ async def gather(p: Principal) -> Facts:
         "wiki": str(os.getenv("WIKI_ENABLED", "")).strip().lower() in ("1", "true", "yes", "on"),
         "document_sources": sources,
         "weather": bool(s.weather_enabled),
-        "searxng": bool(s.searxng_url),
+        "searxng": websearch.configured(s),
         "whatsapp": bool(os.getenv("WA_BRIDGE_TOKEN", "").strip()),
         "home": ha,
         "convert": bool((os.getenv("CONVERT_URL") or "").strip()),

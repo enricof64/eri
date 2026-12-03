@@ -77,6 +77,8 @@ class PhoneContainer(context: Context) {
     val wifiGuard = io.github.enricof64.eri.phone.data.WifiCallingGuard(context, recorder)
     /** §189.27: record other apps' VoIP calls, per-app choice, no overlay. */
     val voipPrefs = io.github.enricof64.eri.phone.data.VoipPrefs(context)
+    /** The after-call notes waiting for the server (offline-first); nothing is read until the first use, off the main thread. */
+    val noteOutbox = io.github.enricof64.eri.phone.data.NoteOutboxStore(context)
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
     val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding))
@@ -84,6 +86,12 @@ class PhoneContainer(context: Context) {
     init {
         // one uploader for the whole process: the main screen and the in-call screen both record
         scope.launch { recorder.state.collect { r -> if (r != null && r.finished) upload(r) } }
+        // notes left from the after-call popup and not yet delivered (no network then, process killed): try again
+        val appContext = context
+        scope.launch(Dispatchers.IO) {
+            noteOutbox.load()
+            if (noteOutbox.pending()) io.github.enricof64.eri.phone.data.NoteUploadWorker.schedule(appContext)
+        }
         // a Wi-Fi calling switched off by ERI and not put back (crash, kill): put it back now
         scope.launch(Dispatchers.IO) {
             if (wifiGuard.pendingRestore() && io.github.enricof64.eri.phone.incall.CallsRegistry.ui.value.isEmpty()) {

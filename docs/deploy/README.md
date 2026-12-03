@@ -108,7 +108,7 @@ not fixed here:
    ([`shared/brain_oauth.py:49-50`](../../shared/brain_oauth.py)). The dashboard
    login is unaffected.
 3. **No automated backup of most persistent state** — the Markdown mirror,
-   `agentmemory`, Kuzu, Monica's attachment store and vdirsyncer's sync state
+   Kuzu, Monica's attachment store and vdirsyncer's sync state
    have no script at all. Two of those cannot be reconstructed from anything
    else ([`backup-restore.md`](backup-restore.md) §3.1).
 4. **The restore drill never restores onto a fresh cluster**, and the nightly

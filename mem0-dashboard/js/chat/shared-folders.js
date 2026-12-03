@@ -80,3 +80,41 @@ export function matchPeople(people, query) {
   if (!q) return list;
   return list.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.user_id || '').toLowerCase().includes(q));
 }
+
+/** Up to two letters for the avatar of a person (display name first, else the user name). */
+export function initials(p) {
+  const src = String((p && (p.name || p.user_id)) || '').trim();
+  if (!src) return '?';
+  const parts = src.split(/[\s._-]+/).filter(Boolean);
+  const a = parts[0] ? Array.from(parts[0])[0] : '';
+  const b = parts.length > 1 ? Array.from(parts[parts.length - 1])[0] : '';
+  return (a + b).toUpperCase() || '?';
+}
+
+/** Roving index of a list on a key: ArrowDown/Up step (no wrap), Home/End jump; anything else is null. */
+export function stepIndex(index, count, key) {
+  if (!count) return null;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (key === 'ArrowDown') return Math.min(count - 1, index < 0 ? 0 : index + 1);
+  if (key === 'ArrowUp') return Math.max(0, index < 0 ? 0 : index - 1);
+  return null;
+}
+
+/**
+ * SPEC §832: what `?projects=invites|1&folder=<id>` of a web notification asks for. `invites` = the person was invited and
+ * cannot open the folder yet: land on the invitations. Null = no such link; an invalid id is dropped (never free text).
+ */
+export function parseProjectsLink(search) {
+  const q = new URLSearchParams(String(search || ''));
+  const mode = q.get('projects');
+  if (mode !== 'invites' && mode !== '1') return null;
+  const folder = q.get('folder');
+  return { invites: mode === 'invites', folder: folder && /^[A-Za-z0-9_-]{1,64}$/.test(folder) ? folder : null };
+}
+
+/** The invitations still waiting: how many, and whether one is for [folderId] (a tap on an old notification may find it answered). */
+export function inviteState(list, folderId) {
+  const open = Array.isArray(list) ? list : [];
+  return { count: open.length, pending: !!folderId && open.some(i => i.folder_id === folderId) };
+}

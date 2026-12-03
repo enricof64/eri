@@ -138,6 +138,7 @@ export function renderSideChrome() {
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  paintInviteBadge();
 }
 
 export function renderCats() {
@@ -413,6 +414,27 @@ function ensureShared() {
   assist('/v1/history').then(i => { sharedOn = !!(i && i.shared_folders); if (sharedOn && alive()) renderPage(); }).catch(() => {});
 }
 
+/** The count of invitations waiting on the Projects entry of the side panel (SPEC §832). */
+export function paintInviteBadge() {
+  const b = root?.querySelector('[data-nav="projects"]');
+  if (!b) return;
+  b.querySelector('.chat-nav-badge')?.remove();
+  if (S.pendingInvites > 0) {
+    const n = document.createElement('span');
+    n.className = 'chat-nav-badge';
+    n.textContent = S.pendingInvites > 9 ? '9+' : String(S.pendingInvites);
+    n.setAttribute('aria-label', t('tab.chat.shared.pending_count', { n: String(S.pendingInvites) }));
+    b.append(n);
+  }
+}
+
+/** Reads how many invitations wait (only when the server offers shared folders) and paints the count. */
+export async function loadInvites() {
+  ensureShared();
+  S.pendingInvites = await sf.pendingCount();
+  if (alive()) paintInviteBadge();
+}
+
 export function pageHead(title, extra = '') {
   return `<header class="chat-page-head">${menuButton()}
     <h2>${escHtml(title)}</h2><span class="chat-grow"></span>` + extra + '</header>';
@@ -476,7 +498,12 @@ export function renderPage() {
       const inv = document.createElement('div');
       inv.className = 'shared-invitations'; inv.hidden = true;
       el.querySelector('.chat-page-head')?.after(inv);
-      sf.mountInvitations(inv, () => { loadProjects().then(() => { if (alive()) renderPage(); }); });
+      const focus = S.invitesFocus; S.invitesFocus = null;
+      sf.mountInvitations(inv, () => { loadProjects().then(() => { if (alive()) renderPage(); }); }, {
+        focus,
+        onList: list => { S.pendingInvites = list.length; paintInviteBadge(); },
+        onGone: () => toast(t('tab.chat.shared.invitation_gone')),
+      });
     }
     const box = el.querySelector('[data-proj-list]');
     el.querySelector('[data-proj-search]')?.addEventListener('input', e => { box.innerHTML = listHtml(e.target.value); });

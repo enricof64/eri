@@ -198,12 +198,29 @@ data class CallRecord(
     val finished: Double? = null,
     val undone: Double? = null,
     val duplicate: Boolean = false,
+    /** `recording` (a call recording) or `note` (the owner's own note left from the after-call popup). */
+    val kind: String = "recording",
+    /** Notes only: `typed` | `dictated` | `audio`, and the outcome chip chosen in the popup. */
+    @SerialName("note_mode") val noteMode: String? = null,
+    val outcome: String? = null,
+    /** Where the raw material (audio, verbatim text) is in the tiered retention policy: `call_note` | `call_recording`. */
+    val retention: CallRetention? = null,
+    /** The distilled fact: `none` | `held` | `published` | `skipped`. */
+    @SerialName("facts_status") val factsStatus: String? = null,
 ) {
+    val isNote: Boolean get() = kind == "note"
     val label: String get() = contactName?.takeIf { it.isNotBlank() } ?: e164 ?: number ?: "Numero sconosciuto"
     val isOutgoing: Boolean get() = direction.equals("out", ignoreCase = true)
     val inProgress: Boolean get() = status == "queued" || status == "processing"
     val canUndo: Boolean get() = status == "done" && (saved?.monicaActivity == true || saved?.journal == true)
 }
+
+@Serializable
+data class CallRetention(
+    @SerialName("class") val retentionClass: String = "",
+    val raw: String = "",
+    val kept: String = "",
+)
 
 @Serializable
 data class CallList(val calls: List<CallRecord> = emptyList())

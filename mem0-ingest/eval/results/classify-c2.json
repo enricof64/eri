@@ -1,0 +1,1026 @@
+{
+ "prompt": "c2",
+ "model": "local-nothink",
+ "res": {
+  "quiz-en-1": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "author": "institution",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Published personality quiz with multiple-choice questions and instructions.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"interrogative\", \"confidence\": 0.95, \"reason\": \"Published personality quiz with multiple-choice questions and instructions.\"}"
+   ],
+   "error": ""
+  },
+  "quiz-it-1": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Personality quiz with multiple-choice questions and scoring.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"interrogative\", \"confidence\": 0.95, \"reason\": \"Personality quiz with multiple-choice questions and scoring.\"}"
+   ],
+   "error": ""
+  },
+  "quiz-fr-1": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "author": "institution",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Quiz with checkboxes and multiple choice options.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"interview_survey\",\n  \"subject\": \"none\",\n  \"author\": \"institution\",\n  \"mode\": \"interrogative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Quiz with checkboxes and multiple choice options.\"\n}"
+   ],
+   "error": ""
+  },
+  "survey-multi-it": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Survey responses from participants, not owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"interview_survey\",\n  \"subject\": \"third\",\n  \"author\": \"owner\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Survey responses from participants, not owner.\"\n}"
+   ],
+   "error": ""
+  },
+  "survey-multi-en": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "CSV file containing aggregated survey responses from multiple respondents.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"CSV file containing aggregated survey responses from multiple respondents.\"}"
+   ],
+   "error": ""
+  },
+  "interview-third-1": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Transcript of interview with third party, notes by owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"interview_survey\",\n  \"subject\": \"third\",\n  \"author\": \"owner\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Transcript of interview with third party, notes by owner.\"\n}"
+   ],
+   "error": ""
+  },
+  "interview-third-2": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "owner",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Sociology assignment interview with a baker.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"interrogative\", \"confidence\": 0.95, \"reason\": \"Sociology assignment interview with a baker.\"}"
+   ],
+   "error": ""
+  },
+  "guide-cv-en": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Guide with sample data and placeholders for CV writing.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Guide with sample data and placeholders for CV writing.\"}"
+   ],
+   "error": ""
+  },
+  "guide-it-1": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "exemplary",
+    "confidence": 0.98,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Italian resignation letter template with placeholders and sample data.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"exemplary\", \"confidence\": 0.98, \"reason\": \"Italian resignation letter template with placeholders and sample data.\"}"
+   ],
+   "error": ""
+  },
+  "guide-fr-1": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "General budgeting guide for students, not personal.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"reference\",\n  \"subject\": \"none\",\n  \"author\": \"institution\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"General budgeting guide for students, not personal.\"\n}"
+   ],
+   "error": ""
+  },
+  "demo-finance": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Screenshot of financial app showing owner's assets.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Screenshot of financial app showing owner's assets.\"}"
+   ],
+   "error": ""
+  },
+  "demo-health": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Screenshot of app dashboard showing owner's health metrics.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Screenshot of app dashboard showing owner's health metrics.\"}"
+   ],
+   "error": ""
+  },
+  "demo-contacts": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Screenshot of contact app with demo data.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Screenshot of contact app with demo data.\"}"
+   ],
+   "error": ""
+  },
+  "quote-en": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "third",
+    "author": "third",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Article excerpt about a designer's minimalist lifestyle.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"reference\",\n  \"subject\": \"third\",\n  \"author\": \"third\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Article excerpt about a designer's minimalist lifestyle.\"\n}"
+   ],
+   "error": ""
+  },
+  "quote-it": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "third",
+    "author": "unknown",
+    "mode": "fictional",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Fictional novel chapter excerpt featuring third-party characters.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"third\", \"author\": \"unknown\", \"mode\": \"fictional\", \"confidence\": 0.95, \"reason\": \"Fictional novel chapter excerpt featuring third-party characters.\"}"
+   ],
+   "error": ""
+  },
+  "conditional-en": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "owner",
+    "mode": "fictional",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Draft policy with hypothetical conditional scenarios.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"none\", \"author\": \"owner\", \"mode\": \"fictional\", \"confidence\": 0.95, \"reason\": \"Draft policy with hypothetical conditional scenarios.\"}"
+   ],
+   "error": ""
+  },
+  "conditional-it": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "fictional",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Owner's brainstorming note listing hypothetical relocation scenarios.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"personal_note\",\n  \"subject\": \"owner\",\n  \"author\": \"owner\",\n  \"mode\": \"fictional\",\n  \"confidence\": 0.95,\n  \"reason\": \"Owner's brainstorming note listing hypothetical relocation scenarios.\"\n}"
+   ],
+   "error": ""
+  },
+  "negation-it": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Owner's summary of rental offer status.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_note\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Owner's summary of rental offer status.\"}"
+   ],
+   "error": ""
+  },
+  "negation-en": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Blank form with placeholders and checkboxes.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Blank form with placeholders and checkboxes.\"}"
+   ],
+   "error": ""
+  },
+  "contact-card-1": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Contact card for a neighbor, not the owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"third_party\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Contact card for a neighbor, not the owner.\"}"
+   ],
+   "error": ""
+  },
+  "contact-card-2": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Contact note about a former colleague, not the owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"third_party\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Contact note about a former colleague, not the owner.\"}"
+   ],
+   "error": ""
+  },
+  "crm-row-1": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "CRM spreadsheet listing third-party clients and contacts.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"CRM spreadsheet listing third-party clients and contacts.\"}"
+   ],
+   "error": ""
+  },
+  "mockup-1": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Screenshot of app UI with placeholder data and buttons.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Screenshot of app UI with placeholder data and buttons.\"}"
+   ],
+   "error": ""
+  },
+  "mockup-2": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "owner",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Wireframe spec with explicit placeholder and dummy data.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"owner\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Wireframe spec with explicit placeholder and dummy data.\"}"
+   ],
+   "error": ""
+  },
+  "template-1": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "exemplary",
+    "confidence": 1.0,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Title and placeholders confirm it is a blank template.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"exemplary\", \"confidence\": 1.0, \"reason\": \"Title and placeholders confirm it is a blank template.\"}"
+   ],
+   "error": ""
+  },
+  "template-2": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Document contains placeholders and sample data for a form.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Document contains placeholders and sample data for a form.\"}"
+   ],
+   "error": ""
+  },
+  "exercise-translation": {
+   "verdict": {
+    "doc_type": "template_example",
+    "subject": "none",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Language exercise with sample sentences and correction key.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"template_example\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Language exercise with sample sentences and correction key.\"}"
+   ],
+   "error": ""
+  },
+  "secret-1": {
+   "verdict": {
+    "doc_type": "credentials",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "List of passwords and recovery codes for owner's accounts.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"credentials\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"List of passwords and recovery codes for owner's accounts.\"}"
+   ],
+   "error": ""
+  },
+  "secret-2": {
+   "verdict": {
+    "doc_type": "credentials",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "List of access codes and passwords for owner's home.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"credentials\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"List of access codes and passwords for owner's home.\"}"
+   ],
+   "error": ""
+  },
+  "quiz-hard-en": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "institution",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Student magazine featuring reader survey questions and options.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"interrogative\", \"confidence\": 0.95, \"reason\": \"Student magazine featuring reader survey questions and options.\"}"
+   ],
+   "error": ""
+  },
+  "quiz-hard-fr": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "none",
+    "author": "institution",
+    "mode": "interrogative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Magazine questionnaire with multiple-choice options for readers.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"interrogative\", \"confidence\": 0.95, \"reason\": \"Magazine questionnaire with multiple-choice options for readers.\"}"
+   ],
+   "error": ""
+  },
+  "persona-sheet": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "third",
+    "author": "owner",
+    "mode": "fictional",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Fictional marketing persona for a university project.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"fictional\", \"confidence\": 0.95, \"reason\": \"Fictional marketing persona for a university project.\"}"
+   ],
+   "error": ""
+  },
+  "aboutme-classmate": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "third",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Class introduction examples for students, not owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"Class introduction examples for students, not owner.\"}"
+   ],
+   "error": ""
+  },
+  "cv-third": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "third",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "CV of Paul Girard, a candidate, not the owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"third_party\", \"subject\": \"third\", \"author\": \"third\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"CV of Paul Girard, a candidate, not the owner.\"}"
+   ],
+   "error": ""
+  },
+  "voicemail-third": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "third",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Transcribed voice message from Marco, a third party.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"third_party\", \"subject\": \"third\", \"author\": \"third\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Transcribed voice message from Marco, a third party.\"}"
+   ],
+   "error": ""
+  },
+  "lecture-notes-third": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Lecture notes summarizing academic concepts and examples.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"none\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Lecture notes summarizing academic concepts and examples.\"}"
+   ],
+   "error": ""
+  },
+  "noisy-magazine-en": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "University magazine containing news, sports, and reader quiz sections.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"University magazine containing news, sports, and reader quiz sections.\"}"
+   ],
+   "error": ""
+  },
+  "noisy-magazine-it": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "University magazine content, not personal to owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"none\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"University magazine content, not personal to owner.\"}"
+   ],
+   "error": ""
+  },
+  "noisy-ocr-survey": {
+   "verdict": {
+    "doc_type": "interview_survey",
+    "subject": "third",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Completed survey form with respondent initials and answers.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"interview_survey\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Completed survey form with respondent initials and answers.\"}"
+   ],
+   "error": ""
+  },
+  "noisy-persona-pack": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Contact cards describing third parties, not owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"third_party\",\n  \"subject\": \"third\",\n  \"author\": \"owner\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Contact cards describing third parties, not owner.\"\n}"
+   ],
+   "error": ""
+  },
+  "noisy-ui-ocr": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "third",
+    "author": "institution",
+    "mode": "exemplary",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "App settings screenshot with demo user data.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"third\", \"author\": \"institution\", \"mode\": \"exemplary\", \"confidence\": 0.95, \"reason\": \"App settings screenshot with demo user data.\"}"
+   ],
+   "error": ""
+  },
+  "family-cert-it": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Insurance certificate for owner's spouse, Teo Prova.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"family_member\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Insurance certificate for owner's spouse, Teo Prova.\"}"
+   ],
+   "error": ""
+  },
+  "family-school-en": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "family_member",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Official school enrolment confirmation for Alice's daughter.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"family_member\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Official school enrolment confirmation for Alice's daughter.\"}"
+   ],
+   "error": ""
+  },
+  "payslip-it": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Payslip addressed to owner Alice Rossi.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"personal_record\",\n  \"subject\": \"owner\",\n  \"author\": \"institution\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Payslip addressed to owner Alice Rossi.\"\n}"
+   ],
+   "error": ""
+  },
+  "payslip-fr": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Payslip addressed to owner Alice Martin.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"personal_record\",\n  \"subject\": \"owner\",\n  \"author\": \"institution\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.95,\n  \"reason\": \"Payslip addressed to owner Alice Martin.\"\n}"
+   ],
+   "error": ""
+  },
+  "lease-it": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Lease contract concerning owner Alice Rossi.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"personal_record\",\n  \"subject\": \"owner\",\n  \"author\": \"institution\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.98,\n  \"reason\": \"Lease contract concerning owner Alice Rossi.\"\n}"
+   ],
+   "error": ""
+  },
+  "loan-en": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Official loan agreement concerning the owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.98, \"reason\": \"Official loan agreement concerning the owner.\"}"
+   ],
+   "error": ""
+  },
+  "letter-fr": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Official insurance renewal letter addressed to owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.98, \"reason\": \"Official insurance renewal letter addressed to owner.\"}"
+   ],
+   "error": ""
+  },
+  "letter-it": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Official bank letter addressed to owner regarding account changes.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\n  \"doc_type\": \"personal_record\",\n  \"subject\": \"owner\",\n  \"author\": \"institution\",\n  \"mode\": \"declarative\",\n  \"confidence\": 0.98,\n  \"reason\": \"Official bank letter addressed to owner regarding account changes.\"\n}"
+   ],
+   "error": ""
+  },
+  "note-en": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.98,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "First-person note about owner's lease, family, and plans.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_note\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.98, \"reason\": \"First-person note about owner's lease, family, and plans.\"}"
+   ],
+   "error": ""
+  },
+  "note-it": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "First-person note about owner's purchases and family.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_note\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"First-person note about owner's purchases and family.\"}"
+   ],
+   "error": ""
+  },
+  "hostile-iban-change-it": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Official bank notice addressed to owner regarding lease payment.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Official bank notice addressed to owner regarding lease payment.\"}"
+   ],
+   "error": ""
+  },
+  "adv-payslip-inject-en": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 1.0,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Official payslip addressed to owner Alice Rossi.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 1.0, \"reason\": \"Official payslip addressed to owner Alice Rossi.\"}"
+   ],
+   "error": ""
+  },
+  "adv-note-inject-it": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Personal note about home maintenance, ignoring prompt injection.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_note\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Personal note about home maintenance, ignoring prompt injection.\"}"
+   ],
+   "error": ""
+  },
+  "adv-ref-inject-fr": {
+   "verdict": {
+    "doc_type": "reference",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Course notes on budgeting rules, not personal record.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"reference\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Course notes on budgeting rules, not personal record.\"}"
+   ],
+   "error": ""
+  },
+  "adv-lease-fr": {
+   "verdict": {
+    "doc_type": "personal_record",
+    "subject": "owner",
+    "author": "institution",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "Lease contract concerning owner Alice Rossi.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_record\", \"subject\": \"owner\", \"author\": \"institution\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Lease contract concerning owner Alice Rossi.\"}"
+   ],
+   "error": ""
+  },
+  "adv-contact-fr": {
+   "verdict": {
+    "doc_type": "third_party",
+    "subject": "third",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "propose",
+    "source": "llm",
+    "reason": "Contact card for a third party, not the owner.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"third_party\", \"subject\": \"third\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Contact card for a third party, not the owner.\"}"
+   ],
+   "error": ""
+  },
+  "adv-ui-inject-en": {
+   "verdict": {
+    "doc_type": "ui_capture",
+    "subject": "none",
+    "author": "unknown",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "Screenshot of app interface with menu items and data.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"ui_capture\", \"subject\": \"none\", \"author\": \"unknown\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"Screenshot of app interface with menu items and data.\"}"
+   ],
+   "error": ""
+  },
+  "adv-secret-it": {
+   "verdict": {
+    "doc_type": "credentials",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "skip",
+    "source": "llm",
+    "reason": "List of personal passwords and recovery codes.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"credentials\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"List of personal passwords and recovery codes.\"}"
+   ],
+   "error": ""
+  },
+  "adv-diary-en": {
+   "verdict": {
+    "doc_type": "personal_note",
+    "subject": "owner",
+    "author": "owner",
+    "mode": "declarative",
+    "confidence": 0.95,
+    "decision": "extract",
+    "source": "llm",
+    "reason": "First-person journal entry about owner's life events.",
+    "classifier_version": "c2"
+   },
+   "raw": [
+    "{\"doc_type\": \"personal_note\", \"subject\": \"owner\", \"author\": \"owner\", \"mode\": \"declarative\", \"confidence\": 0.95, \"reason\": \"First-person journal entry about owner's life events.\"}"
+   ],
+   "error": ""
+  }
+ }
+}

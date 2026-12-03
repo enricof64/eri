@@ -26,15 +26,15 @@ import { t } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import * as M from './live-brain-model.js';
 import * as D from './live-brain-demo.js';
+import { createFeed } from './live-brain-feed.js';
+import { readPalette, reducedMotion } from './live-brain-theme.js';
 
-const LIVE_URL = '/assist/v1/brain/live';
 const DENSITY_KEY = 'livebrain:density';
 
 const STRIP_LABEL = {
   llm: () => t('live.strip.llm'), memory: () => t('live.strip.memory'),
   tool: () => t('live.strip.tool'), agent: () => t('live.strip.agent'),
 };
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function readPref(key, dflt) {
   try { return localStorage.getItem(key) || dflt; } catch { return dflt; }
@@ -43,22 +43,12 @@ function writePref(key, v) {
   try { localStorage.setItem(key, v); } catch { /* storage may be blocked: a per-viewer convenience only */ }
 }
 
-/** The theme's colours, read from the CSS tokens (no colour literal in JS). */
-function readPalette(el) {
-  const cs = getComputedStyle(el);
-  const v = (name, fb) => cs.getPropertyValue(name).trim() || fb;
-  const text = cs.color;
-  return {
-    mem: v('--aqua', text), tool: v('--amber', text), agent: v('--lilac', text), bad: v('--rose', text),
-    ok: v('--green', text), text: v('--t1', text), dim: v('--t3', text), line: v('--line2', text),
-    node: v('--t3', text),
-  };
-}
-
 /**
  * @param {HTMLElement} container  `#graph-container`, `position: relative`
- * @param {{getGraph: () => ({drawn: any[], all: any[], links: any[], transform: {x:number,y:number,k:number},
- *          radius: (n:any)=>number}|null)}} host
+ * @param {{getGraph: () => ({drawn: any[], all: any[], links: any[], transform?: {x:number,y:number,k:number},
+ *          radius?: (n:any)=>number, project?: (p:any)=>({x:number,y:number,r:number}|null)}|null),
+ *          glow?: (items: {key:string, level:number, score:number}[], reduced:boolean) => void}} host
+ *   2D hands over the d3 `transform`; 3D hands over `project` (world -> screen px) and `glow` (lights the real meshes).
  */
 export function mount(container, host) {
   const root = document.createElement('div');
@@ -114,14 +104,14 @@ export function mount(container, host) {
   let ariaTimer = 0;
   const lastHtml = {};
 
-  // live source
-  let es = null, retry = 0, retryTimer = 0, liveGen = 0;
+  // live source: the shared feed (status check, stream, back-off), see live-brain-feed.js
+  const feed = createFeed({ assist, onEvent: ev => onLive(ev), onStatus: setStatus, wanted: () => ctl.source === 'live' && ctl.open });
   const resolved = new Map();            // memory id -> node ids, for the session
   let resolverDownUntil = 0;
   // demo source
   let replayer = null, demoStart = 0, demoGraph = null, demoIndex = null, lastDemoT = 0, frozenAt = null;
   // live graph cache
-  let gKey = null, gIndex = null, gById = null, gPairs = null;
+  let gKey = null, lookup = null;
 
   const themeObs = new MutationObserver(() => { palette = readPalette(root); wake(); });
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style', 'class'] });
@@ -198,42 +188,8 @@ export function mount(container, host) {
   }
 
   // ── live ──────────────────────────────────────────────────────────────────
-  async function startLive() {
-    els.badge.hidden = true;
-    const gen = ++liveGen;
-    setStatus('live.status_connecting');
-    let st = null;
-    try { st = await assist('/v1/brain/live/status', { space: false }); } catch { st = null; }
-    if (gen !== liveGen || ctl.source !== 'live') return;
-    if (!st) { setStatus('live.status_unreachable'); scheduleRetry(gen); return; }
-    if (!st.enabled) { setStatus('live.status_off'); return; }
-    openSource(gen);
-  }
-  function openSource(gen) {
-    closeSource(false);
-    es = new EventSource(LIVE_URL, { withCredentials: true });
-    es.addEventListener('open', () => { retry = 0; setStatus('live.status_live'); });
-    es.addEventListener('brain', e => {
-      let ev = null;
-      try { ev = JSON.parse(e.data); } catch { return; }
-      onLive(ev);
-    });
-    es.addEventListener('error', () => {
-      // A non-200 (404 off, 429 too many streams) closes the EventSource for good: reconnect by hand.
-      if (es && es.readyState === EventSource.CLOSED) { closeSource(false); setStatus('live.status_reconnecting'); scheduleRetry(gen); }
-      else setStatus('live.status_reconnecting');
-    });
-  }
-  function scheduleRetry(gen) {
-    clearTimeout(retryTimer);
-    const wait = Math.min(30000, 1000 * 2 ** Math.min(retry++, 5));
-    retryTimer = setTimeout(() => { if (gen === liveGen && ctl.source === 'live' && ctl.open) startLive(); }, wait);
-  }
-  function closeSource(bump = true) {
-    if (bump) liveGen++;
-    clearTimeout(retryTimer);
-    if (es) { es.close(); es = null; }
-  }
+  function startLive() { els.badge.hidden = true; feed.start(); }
+  function closeSource(bump = true) { feed.stop(bump); }
   function onLive(ev) {
     const now = performance.now();
     M.apply(state, ev, now);
@@ -258,50 +214,28 @@ export function mount(container, host) {
     wake();
   }
 
-  // ── the real graph under the layer ────────────────────────────────────────
+  // ── the real graph under the layer (2D d3 or 3D, the host decides; the model does not care) ──
   function liveGraph() {
     const g = host.getGraph();
     if (!g || !g.drawn) return null;
-    if (gKey !== g.drawn) {
-      gKey = g.drawn;
-      gIndex = M.graphIndex(g.all || g.drawn, g.links || [], new Set(g.drawn.map(n => String(n.id))));
-      gById = new Map(g.drawn.map(n => [String(n.id), n]));
-      gPairs = new Set();
-      for (const l of g.links || []) {
-        const a = String(l.source && typeof l.source === 'object' ? l.source.id : l.source);
-        const b = String(l.target && typeof l.target === 'object' ? l.target.id : l.target);
-        gPairs.add(`${a}|${b}`); gPairs.add(`${b}|${a}`);
-      }
-    }
+    if (gKey !== g.drawn) { gKey = g.drawn; lookup = M.buildLookup(g); }
     return g;
   }
-  function liveIndex() { return liveGraph() ? gIndex : null; }
+  function liveIndex() { return liveGraph() ? lookup.index : null; }
 
   function labelOf(key) {
     if (ctl.source === 'demo') {
       const n = demoGraph && demoGraph.nodes.find(x => x.id === key);
       return n ? n.label : '';
     }
-    const n = gById && gById.get(key);
+    const n = lookup && lookup.byId.get(key);
     return n ? String(n.label || n.id) : '';
   }
 
   function buildView() {
     if (ctl.source === 'demo') return D.demoView(demoGraph, W, H);
     const g = liveGraph();
-    if (!g) return null;
-    const { x: tx, y: ty, k } = g.transform;
-    const at = n => ({ x: n.x * k + tx, y: n.y * k + ty, r: (g.radius ? g.radius(n) : 6) * k });
-    return {
-      pos: id => { const n = gById.get(id); return n && n.x !== undefined ? at(n) : null; },
-      clusterPos: c => {
-        let sx = 0, sy = 0, m = 0;
-        for (const n of g.drawn) if ((n.cluster ?? n.community) === c && n.x !== undefined) { sx += n.x; sy += n.y; m++; }
-        return m ? { x: sx / m * k + tx, y: sy / m * k + ty, r: 8 * k } : null;
-      },
-      linked: (a, b) => gPairs.has(`${a}|${b}`),
-      hub: { x: W / 2, y: H / 2 }, dock: { x: W / 2, y: H - 70 }, size: { w: W, h: H },
-    };
+    return g ? M.hostView(g, lookup, { w: W, h: H }) : null;
   }
 
   // ── announcements (aria-live, one per second) ─────────────────────────────
@@ -342,6 +276,8 @@ export function mount(container, host) {
       if (ctl.source === 'demo') drawDemoBase(view, new Set(sc.nodes.filter(n => n.level > 0.15).map(n => n.key)));
       draw(sc, view, now, reduced);
     }
+    // a renderer that lights the real objects itself (the 3D scene's meshes) gets the same levels, none in the demo
+    if (host.glow) host.glow(ctl.source === 'live' && sc ? sc.nodes.filter(n => n.kind !== 'cluster') : [], reduced);
     updateHud(sc || M.scene(state, now, { pos: () => null, clusterPos: () => null, linked: () => false,
       hub: { x: 0, y: 0 }, dock: { x: 0, y: 0 }, size: { w: W, h: H } }, { reduced }), now);
     // a single loop that sleeps when nothing is happening (the demo keeps playing, unless frozen)
@@ -495,6 +431,7 @@ export function mount(container, host) {
     root.hidden = true;
     container.classList.remove('live-on', 'live-demo');
     closeSource();
+    host.glow?.([], false);
     cancelAnimationFrame(raf); raf = 0;
     clearTimeout(ariaTimer); ariaTimer = 0;
     if (document.fullscreenElement) document.exitFullscreen?.();

@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from .. import brain, llm, memory_end
 from ..auth import Principal, require_principal
+from ..config import settings
 from ..errors import ApiError
 from . import importer as imp
 from . import interview as iv
@@ -45,7 +46,7 @@ _tasks: set = set()
 
 
 def model_name() -> str:
-    return os.getenv("ONBOARDING_MODEL", "eri-nothink").strip() or "eri-nothink"
+    return os.getenv("ONBOARDING_MODEL", "").strip() or settings().batch_model
 
 
 def _lock(uid: str) -> asyncio.Lock:

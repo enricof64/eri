@@ -17,6 +17,10 @@ export function normalize(raw) {
     inRegistry: !!m.in_registry,
     surfaces: Object.fromEntries(SURFACES.map(s => [s, !!(m.surfaces && m.surfaces[s])])),
     users: Array.isArray(m.users) ? m.users.map(String) : [],
+    // SPEC §828: what the model supports and the default reasoning the owner saved
+    reasoningOptions: Array.isArray(m.reasoning_options) ? m.reasoning_options.map(String) : [],
+    reasoningDefault: String(m.default_reasoning_level || ''),
+    reasoningEffective: String(m.effective_reasoning_level || ''),
   }));
   const samplingRaw = d.sampling && typeof d.sampling === 'object' ? d.sampling : {};
   const sampling = Object.fromEntries(SURFACES.map(s => [s, Object.fromEntries(MODES.map(m => {
@@ -60,10 +64,66 @@ export function samplingBody(values, ranges) {
 }
 
 /** PATCH body of a model row from its name, switches and people field. */
-export function modelPatch(switches, usersText, label = null) {
+export function modelPatch(switches, usersText, label = null, reasoning = null) {
   const body = {};
+  if (reasoning !== null && reasoning !== undefined) body.default_reasoning_level = String(reasoning);   // null = unchanged, '' = the class default
   if (label !== null && label !== undefined) body.label = String(label).trim();   // null = unchanged, '' = back to the default name
   for (const s of SURFACES) body[s] = !!switches[s];
   body.users = parseUsers(usersText);
   return body;
 }
+
+// ── the «People» cell: pick existing people instead of typing ids ───────────
+
+/** Active people from GET /v1/users/?active=true → [{id (lowercase, as the server stores it), name}], sorted by name. */
+export function peopleList(raw) {
+  const rows = Array.isArray(raw) ? raw : (raw && raw.results) || [];
+  const seen = new Set();
+  const out = [];
+  for (const u of rows) {
+    if (!u || !u.user_id || u.active === false) continue;
+    const id = String(u.user_id).trim().toLowerCase();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: String(u.display_name || u.user_id) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Two letters for the avatar circle. */
+export function initials(name) {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return '?';
+  return ((w[0][0] || '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
+}
+
+/**
+ * The chips of a stored value (array of ids, or the old free text): a known person shows its name; an id the server
+ * does not list (a legacy free-text value, an inactive person) stays as a muted chip. Nothing is dropped.
+ */
+export function peopleChips(stored, people) {
+  const ids = Array.isArray(stored) ? stored.map(x => String(x).trim().toLowerCase()).filter(Boolean) : parseUsers(stored);
+  const by = new Map((people || []).map(p => [p.id, p]));
+  return [...new Set(ids)].map(id => by.has(id) ? { id, label: by.get(id).name, known: true } : { id, label: id, known: false });
+}
+
+/** Ticks or unticks one person; the other ids (unknown ones included) and their order are kept. */
+export function togglePerson(ids, id) {
+  const cur = parseUsers((ids || []).join(','));
+  const k = String(id).trim().toLowerCase();
+  return cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k];
+}
+
+/** The text the save path sends (parseUsers reads it back): «alice, bob»; '' = everybody. */
+export function serializePeople(ids) {
+  return parseUsers((ids || []).join(',')).join(', ');
+}
+
+/** The picker's list for a search text (name or id); the whole list when empty. */
+export function filterPeople(people, query) {
+  const q = String(query || '').trim().toLowerCase();
+  return (people || []).filter(p => !q || p.name.toLowerCase().includes(q) || p.id.includes(q));
+}
+
+/** A search box only when the list is long. */
+export const needsSearch = people => (people || []).length > 8;

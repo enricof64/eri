@@ -273,7 +273,17 @@ def web_link(deep_link: Optional[str]) -> str:
     """`brain://chat/<id>` → `/chat.html?c=<id>`, `brain://code/<id>` → `?code=<id>`,
     anything else the chat page itself. Always a same-origin path, never the
     notification text."""
-    link = (deep_link or "").split("?")[0]
+    raw = deep_link or ""
+    link, _, query = raw.partition("?")
+    # SPEC §832: the Projects page, on the invitations (`?projects=invites&folder=<id>`) or on a folder
+    m = re.fullmatch(r"brain://projects(/invites)?", link)
+    if m:
+        f = re.fullmatch(r"folder=([A-Za-z0-9_-]{1,64})", next((q for q in query.split("&") if q.startswith("folder=")), ""))
+        out = "?projects=invites" if m.group(1) else "?projects=1"
+        return "/chat.html" + out + (f"&folder={f.group(1)}" if f else "")
+    m = re.fullmatch(r"brain://chat/folder/([A-Za-z0-9_-]{1,64})", link)
+    if m:
+        return f"/chat.html?projects=1&folder={m.group(1)}"
     m = re.fullmatch(r"brain://(chat|code)/([A-Za-z0-9_-]{1,64})", link)
     if m:
         return f"/chat.html?{'c' if m.group(1) == 'chat' else 'code'}={m.group(2)}"

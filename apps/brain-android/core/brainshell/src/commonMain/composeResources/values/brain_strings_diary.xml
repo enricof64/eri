@@ -21,6 +21,7 @@
     <string name="cl_unknown_number">Unknown number</string>
     <string name="cl_outgoing">Outgoing call</string>
     <string name="cl_incoming">Incoming call</string>
+    <string name="cl_note">Note on the call</string>
     <string name="cl_where_monica">Monica</string>
     <string name="cl_where_journal">journal</string>
     <string name="cl_and">and</string>

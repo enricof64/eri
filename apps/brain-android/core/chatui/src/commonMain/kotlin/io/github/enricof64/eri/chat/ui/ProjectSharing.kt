@@ -61,6 +61,17 @@ class ProjectSharing(
 
     fun refreshInvitations() = launchCall { invitations = it.invitations().results }
 
+    /**
+     * Reads the invitations once more and says whether one is still waiting for [folderId] (SPEC §832: a tap on an invitation
+     * notification). False when it was answered or withdrawn, and when the server cannot be asked: never an error to show.
+     */
+    suspend fun pendingFor(folderId: String): Boolean = try {
+        start()
+        val list = api().invitations().results
+        invitations = list
+        list.any { it.folderId == folderId }
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+
     /** Reads the members of [p] (to know whether the person owns it and whom it is shared with). */
     fun load(p: HistoryProject) {
         if (!enabled) return

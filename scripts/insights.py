@@ -446,7 +446,7 @@ def main():
             print("Per provare la generazione senza scrivere: DRY_RUN=1 python3 insights.py")
             return 0
         print("! BRAIN_INSIGHTS_ENABLED è spenta: questa è una prova a vuoto, "
-              "non verrà scritto niente e la card in home resterà com'è.")
+              "non verrà scritto niente e la card in home resterà com'è.")  # prompt-lang:allow (operator console message)
     if DRY_RUN:
         print("DRY RUN — nessuna scrittura\n")
 

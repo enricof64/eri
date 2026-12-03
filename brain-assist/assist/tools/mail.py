@@ -279,7 +279,7 @@ async def _llm_classify(items: List[Dict[str, str]]) -> Dict[str, Tuple[str, str
         return {}
     lines = wrap_untrusted("mails to sort",
                            "\n".join(json.dumps(i, ensure_ascii=False) for i in items))
-    model = os.getenv("MAIL_MODEL", "") or settings().model_default
+    model = os.getenv("MAIL_MODEL", "") or settings().batch_model
     try:
         r = await llm.chat([{"role": "system", "content": localize(TRIAGE_SYSTEM)},
                             {"role": "user", "content": lines}], None, model, 60 + 40 * len(items))

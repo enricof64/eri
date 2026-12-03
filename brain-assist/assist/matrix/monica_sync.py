@@ -50,7 +50,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from brain_core import crm_facts
 
 from .. import brain, brain_app, crm_fact_state, datadir, llm, owner
-from ..lang import localize
+from ..lang import default_lang, localize, person_language
 from ..calls import lookup, match_key, phone_index
 from ..config import settings
 from ..errors import ApiError
@@ -83,7 +83,7 @@ def owner_mxid() -> str:
 
 
 def _model() -> str:
-    return env("MODEL", settings().model_default)
+    return env("MODEL", settings().batch_model)
 
 
 # ── state (brain-assist's own /data — never Monica, never mem0) ────────────
@@ -554,10 +554,10 @@ def _parse_facts(raw: str) -> List[Dict[str, str]]:
     return out
 
 
-async def classify_batch(contact_name: str, batch_text: str) -> List[Dict[str, str]]:
+async def classify_batch(contact_name: str, batch_text: str, lang: Optional[str] = None) -> List[Dict[str, str]]:
     wrapped = wrap_untrusted(f"matrix: chat with {contact_name or 'contact'}", batch_text)
     try:
-        r = await llm.chat([{"role": "system", "content": localize(PROMPT).format(name=contact_name or "the contact",
+        r = await llm.chat([{"role": "system", "content": localize(PROMPT, lang).format(name=contact_name or "the contact",
                                                                        batch=wrapped)},
                            {"role": "user", "content": "Extract the facts now."}],
                           None, _model(), 700)
@@ -636,9 +636,18 @@ def source_label(bridge_event: Optional[Dict[str, Any]]) -> str:
     return _SOURCE.get(proto, "chat-1:1")
 
 
-def attributed(text: str, date: str) -> str:
+# The note's sentence the owner reads (SPEC «Language policy»): in the PERSON's language. Machine tags
+# (#sensibile, #salute…), the header keys (fonte=, data=) and the fact_id are NOT part of it and never change.
+ATTRIBUTION = {
+    "it": "Mi ha detto il {date} che {text}.",
+    "en": "Told me on {date} that {text}.",
+    "fr": "M'a dit le {date} que {text}.",
+}
+
+
+def attributed(text: str, date: str, lang: Optional[str] = None) -> str:
     t = text.strip().rstrip(".")
-    return f"Mi ha detto il {date} che {t}."  # i18n:allow stored-fact attribution format written to Monica notes, not UI text
+    return ATTRIBUTION.get(lang or default_lang(), ATTRIBUTION["en"]).format(date=date, text=t)
 
 
 def _known_facts(detail: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
@@ -675,8 +684,9 @@ def reconcile(user_id: str, contact_id: str, detail: Dict[str, Any]) -> Dict[str
 
 
 async def _write_fact(user_id: str, contact_id: str, fid: str, text: str, tags: List[str],
-                      source: str, date: str) -> Optional[int]:
-    body = crm_facts.format_note(fid, attributed(text, date), tags, source, date)
+                      source: str, date: str, lang: Optional[str] = None) -> Optional[int]:
+    """`fid` is computed from the fact BEFORE any wording: the display language never reaches it."""
+    body = crm_facts.format_note(fid, attributed(text, date, lang), tags, source, date)
     res = await brain_app.contact_note(user_id, int(contact_id), body)
     note_id = res.get("id") if isinstance(res, dict) else None
     crm_fact_state.record(user_id, contact_id, fid, note_id, "active", crm_facts.body_hash(body))
@@ -828,7 +838,8 @@ async def _process_room(c: mx.MatrixClient, db: sqlite3.Connection, room_id: str
 
     contact_name = detail.get("contact", {}).get("complete_name") or "contact"
     batch = "\n".join(f"{lab}: {t}" for lab, t, _ in lines)[:EXTRACT_BATCH_CHARS]
-    facts = await classify_batch(contact_name, batch)
+    plang = person_language(user_id)          # the note's wording and the extracted clause: the person's language
+    facts = await classify_batch(contact_name, batch, plang)
     date = _event_date([ev for _, _, ev in lines])
     event_ids = [ev.get("event_id") for _, _, ev in lines]
     # One extraction call reads the whole batch: a fact points at the batch's event range.
@@ -849,18 +860,18 @@ async def _process_room(c: mx.MatrixClient, db: sqlite3.Connection, room_id: str
         if d.action == "queue":
             if _review_add(db, mode_="dry_run" if dry_run else "live", user_id=user_id, contact_id=contact_id,
                            contact_name=contact_name, room_id=room_id, pointer=pointer, action="queue",
-                           reason=d.reason, fid=d.fid, tags=d.tags, text=attributed(fact["text"], date), date=date):
+                           reason=d.reason, fid=d.fid, tags=d.tags, text=attributed(fact["text"], date, plang), date=date):
                 n["queued"] += 1
             else:
                 n["skipped"] += 1
             continue
         if not _review_add(db, mode_="dry_run" if dry_run else "live", user_id=user_id, contact_id=contact_id,
                            contact_name=contact_name, room_id=room_id, pointer=pointer, action="write",
-                           reason="", fid=d.fid, tags=d.tags, text=attributed(fact["text"], date), date=date):
+                           reason="", fid=d.fid, tags=d.tags, text=attributed(fact["text"], date, plang), date=date):
             n["skipped"] += 1
             continue
         if not dry_run:
-            await _write_fact(user_id, contact_id, d.fid, fact["text"], d.tags, source, date)
+            await _write_fact(user_id, contact_id, d.fid, fact["text"], d.tags, source, date, plang)
         n["tagged" if d.tags else "new"] += 1
     _set_room_cursor(db, ckey, new_token, True)
     return {"room": room_id, "status": "ok", "contact_id": contact_id, "messages_read": len(lines),
@@ -902,11 +913,24 @@ async def _accept_owner_invites(c: mx.MatrixClient, db: sqlite3.Connection, self
 
 # ── job entrypoint ───────────────────────────────────────────────────────────
 
-def _report_text(totals: Dict[str, int], dry_run: bool, rooms: int) -> str:
+REPORT = {   # the daily report to the owner, in their language (counts only)
+    "it": {"dry": "Prova a vuoto", "live": "Oggi", "title": "ERI · Fatti dai contatti",
+           "body": "{lead}: {new} fatti nuovi, {tagged} sensibili, {queued} in coda, {blocked} bloccati ({rooms} chat).",
+           "failed": " Qualche chat non letta."},
+    "en": {"dry": "Dry run", "live": "Today", "title": "ERI · Facts from contacts",
+           "body": "{lead}: {new} new facts, {tagged} sensitive, {queued} queued, {blocked} blocked ({rooms} chats).",
+           "failed": " Some chats could not be read."},
+    "fr": {"dry": "À blanc", "live": "Aujourd'hui", "title": "ERI · Faits des contacts",
+           "body": "{lead} : {new} nouveaux faits, {tagged} sensibles, {queued} en attente, {blocked} bloqués ({rooms} chats).",
+           "failed": " Certaines conversations n'ont pas pu être lues."},
+}
+
+
+def _report_text(totals: Dict[str, int], dry_run: bool, rooms: int, lang: Optional[str] = None) -> str:
     """Counts only: no name, no room, no fact (the details are in the private review)."""
-    lead = "Prova a vuoto" if dry_run else "Oggi"
-    return (f"{lead}: {totals['new']} fatti nuovi, {totals['tagged']} sensibili, "
-            f"{totals['queued']} in coda, {totals['blocked']} bloccati ({rooms} chat).")
+    r = REPORT.get(lang or default_lang(), REPORT["en"])
+    return r["body"].format(lead=r["dry" if dry_run else "live"], new=totals["new"], tagged=totals["tagged"],
+                            queued=totals["queued"], blocked=totals["blocked"], rooms=rooms)
 
 
 async def job(params: Dict[str, Any]) -> Dict[str, Any]:
@@ -974,8 +998,10 @@ async def _notify_report(totals: Dict[str, int], dry_run: bool, rooms: int, fail
         return False
     try:
         from .. import notify
-        body = _report_text(totals, dry_run, rooms) + (" Qualche chat non letta." if failed else "")
-        res = await notify.notify(owner.user_id(), {"title": "ERI · Fatti dai contatti", "body": body,
+        plang = person_language(owner.user_id())
+        r = REPORT.get(plang, REPORT["en"])
+        body = _report_text(totals, dry_run, rooms, plang) + (r["failed"] if failed else "")
+        res = await notify.notify(owner.user_id(), {"title": r["title"], "body": body,
                                                     "deep_link": "brain://contacts"},
                                   category="job", source="job:matrix-monica",
                                   dedupe_key="matrix-monica:" + time.strftime("%Y-%m-%d"))

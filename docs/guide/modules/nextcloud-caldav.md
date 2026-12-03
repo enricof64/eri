@@ -8,7 +8,7 @@ uses only that person's files, calendar and tasks.
 - **Files** (`nextcloud`): the ingest (`mem0-ingest`, `_ingest_nextcloud_one`) imports
   your Nextcloud files into your memory. ERI can also upload files to Nextcloud
   (`nextcloud_upload` in `brain-assist/assist/attachments.py`).
-- **Notes**: ERI Note works offline on your Nextcloud Notes (`apps/brain-android/README.md`).
+- **Notes**: ERI Note works offline on your Nextcloud Notes (`apps/brain-android/docs/eri-note-and-task.md`).
 - **Calendar** (`caldav`): events from a CalDAV calendar, from 45 days back to 400 days
   ahead. The ingest indexes them as source `calendar`; brain-assist reads and edits them
   with `calendar_free`, `calendar_add`, `calendar_move` and `agenda_brief`.

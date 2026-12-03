@@ -59,6 +59,9 @@ def load_catalog(path=None):
     return cat
 
 
+EMBED_ONLY_TIER = "embed"
+
+
 def by_id(cat):
     return {m["id"]: m for m in cat["models"]}
 
@@ -67,9 +70,14 @@ def selection(cat, tier, extra=()):
     """Ordered, de-duplicated list of catalog entries for a tier + extras."""
     ids = by_id(cat)
     t = next((x for x in cat["tiers"] if x["id"] == tier), None)
+    if tier == EMBED_ONLY_TIER:
+        # `./install.sh --with-embeddings` (SPEC §830.1): the embedder alone, no chat
+        # model; every hardware tier names the same embedder.
+        t = {"chat": None, "embed": cat["tiers"][0]["embed"]}
     if t is None:
-        raise ModelsError(f"unknown tier '{tier}' (one of: {', '.join(x['id'] for x in cat['tiers'])})")
+        raise ModelsError(f"unknown tier '{tier}' (one of: {', '.join(x['id'] for x in cat['tiers'])}, {EMBED_ONLY_TIER})")
     want = [t["chat"], t["embed"]] + [e for e in extra if e]
+    want = [w for w in want if w]
     out = []
     for i in want:
         if i not in ids:
@@ -194,10 +202,11 @@ def gen_config(models, gpu, mdir="/models"):
                   f'--embeddings --pooling cls -c 8192 -b 8192 -ub 8192 -ngl 0',
                   "    ttl: 0",
                   f'    aliases: ["{m.get("alias", "bge-m3")}"]']
-    lines += ["groups:",
-              "  chat:", "    swap: true", "    exclusive: false",
-              "    members: [" + ", ".join(f'"{x}"' for x in members) + "]",
-              "  embed:", "    swap: false", "    exclusive: false", "    persistent: true",
+    lines += ["groups:"]
+    if members:   # an embeddings-only install has no chat model: llama-swap must not see an empty group
+        lines += ["  chat:", "    swap: true", "    exclusive: false",
+                  "    members: [" + ", ".join(f'"{x}"' for x in members) + "]"]
+    lines += ["  embed:", "    swap: false", "    exclusive: false", "    persistent: true",
               "    members: [" + ", ".join(f'"{m["id"]}"' for m in embed[:1]) + "]"]
     return "\n".join(lines) + "\n"
 

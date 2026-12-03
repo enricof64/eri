@@ -252,6 +252,51 @@ export function mapMemory(entities, index) {
   return out;
 }
 
+// ── the host's graph -> what the layer draws (shared by the 2D and the 3D renderer) ──
+/**
+ * Everything the layer derives from the host's graph, built once per drawn set: the index `mapMemory` needs, a node lookup and
+ * the linked pairs. `g`: `{drawn, all, links}` (as grafo.js and graph3d.js hand it over).
+ */
+export function buildLookup(g) {
+  const drawn = g.drawn || [];
+  const index = graphIndex(g.all || drawn, g.links || [], new Set(drawn.map(n => String(n.id))));
+  const byId = new Map(drawn.map(n => [String(n.id), n]));
+  const pairs = new Set();
+  const lid = x => String(x && typeof x === 'object' ? x.id : x);
+  for (const l of g.links || []) {
+    const a = lid(l.source), b = lid(l.target);
+    pairs.add(`${a}|${b}`); pairs.add(`${b}|${a}`);
+  }
+  return { index, byId, pairs };
+}
+
+/**
+ * How the layer maps the model to pixels, for either renderer. 2D: `g.transform` = the d3 zoom (x/y/k) over node x/y.
+ * 3D: `g.project(point) -> {x, y, r}|null` (screen px; null = behind the camera or off the stage), where `point` is a node or a
+ * `{x,y,z}` centroid. The model never knows which one it is talking to.
+ */
+export function hostView(g, lookup, size) {
+  const { w, h } = size;
+  const place = n => {
+    if (n.x === undefined || n.x === null) return null;
+    if (g.project) return g.project(n);
+    const { x: tx, y: ty, k } = g.transform;
+    return { x: n.x * k + tx, y: n.y * k + ty, r: (g.radius ? g.radius(n) : 6) * k };
+  };
+  return {
+    pos: id => { const n = lookup.byId.get(id); return n ? place(n) : null; },
+    clusterPos: c => {
+      let sx = 0, sy = 0, sz = 0, m = 0;
+      for (const n of g.drawn) if ((n.cluster ?? n.community) === c && n.x !== undefined && n.x !== null) { sx += n.x; sy += n.y; sz += (n.z || 0); m++; }
+      if (!m) return null;
+      const p = place({ x: sx / m, y: sy / m, z: sz / m });
+      return p ? { x: p.x, y: p.y, r: g.project ? 8 : 8 * g.transform.k } : null;
+    },
+    linked: (a, b) => lookup.pairs.has(`${a}|${b}`),
+    hub: { x: w / 2, y: h / 2 }, dock: { x: w / 2, y: h - 70 }, size: { w, h },
+  };
+}
+
 /** Takes the queued memory hits (the UI resolves them and calls `resolvePending`). */
 export function takePending(s) {
   const out = s.pending; s.pending = []; return out;

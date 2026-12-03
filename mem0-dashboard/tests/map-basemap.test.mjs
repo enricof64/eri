@@ -160,7 +160,7 @@ test('nginx: the identity-free tile location (self-hosted tiles) forwards no coo
 test('nginx: no line near the 4096-byte limit; the CSP is not widened for the map', () => {
   assert.ok(Math.max(...conf.split('\n').map(x => Buffer.byteLength(x))) < 4000);
   const csp = conf.match(/add_header Content-Security-Policy "default-src 'self'; script-src 'self'[^"]*"/)[0];
-  assert.match(csp, /connect-src 'self';/);
+  assert.match(csp, /connect-src 'self'( \$\{MATRIX_HOMESERVER_ORIGIN\})?;/);   // the Messages tab adds the homeserver origin (SPEC 833)
   assert.match(csp, /worker-src 'self';/);
   assert.doesNotMatch(csp, /worker-src[^;]*blob/);
 });

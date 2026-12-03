@@ -56,8 +56,8 @@ services:
     networks: [matrix_default, eri-bus]
     environment:
       MATRIX_LOGIN_PROXY_PG_DSN_FILE: ${MATRIX_LOGIN_PROXY_PG_DSN_FILE:?secret file with the eri_matrix_login_ro DSN}
-      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?genera con openssl rand -hex 32}
-      OWNER_MXID: ${OWNER_MXID:?mxid del proprietario, es. @enrico:tuo-dominio.example}
+      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?generate one with openssl rand -hex 32}
+      OWNER_MXID: ${OWNER_MXID:?the owner's Matrix ID, e.g. @alice:your-domain.example}
 
   # brain-assist (base docker-compose.yml) gains `eri-bus` and the pointer at
   # the proxy only when this overlay is applied — a plain `docker compose
@@ -71,7 +71,7 @@ services:
     networks: [eri-bus]
     environment:
       MATRIX_LOGIN_PROXY_URL: http://matrix-login-proxy:8000
-      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?genera con openssl rand -hex 32}
+      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?generate one with openssl rand -hex 32}
       # Google Messages bridge health (GET /v1/messaging/bridge-status, SPEC below). Optional:
       # empty = "unknown" and the app shows nothing. The bridge container must ALSO be on
       # `eri-bus` (add it to the bridge's own networks in the Matrix compose project) and the

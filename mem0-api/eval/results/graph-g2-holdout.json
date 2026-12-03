@@ -1,0 +1,23 @@
+{
+ "version": "g2",
+ "model": "local-nothink",
+ "set": "holdout",
+ "raw": {
+  "h-en-trip": "{\"entities\":[{\"name\":\"Zurich\",\"type\":\"Place\"},{\"name\":\"Vienna\",\"type\":\"Place\"},{\"name\":\"ÖBB\",\"type\":\"Organization\"},{\"name\":\"Strauss concert\",\"type\":\"Event\"}],\"relations\":[{\"source\":\"Strauss concert\",\"relation\":\"located_in\",\"target\":\"Vienna\"}]}",
+  "h-it-banca": "{\"entities\":[{\"name\":\"Banca Etica\",\"type\":\"Organization\"},{\"name\":\"Fineco\",\"type\":\"Organization\"},{\"name\":\"Luca Ferri\",\"type\":\"Person\"}],\"relations\":[{\"source\":\"Luca Ferri\",\"relation\":\"works_at\",\"target\":\"Fineco\"}]}",
+  "h-fr-ecole": "{\"entities\":[{\"name\":\"Nina\",\"type\":\"Person\"},{\"name\":\"CE2\",\"type\":\"Concept\"},{\"name\":\"Jean Jaurès\",\"type\":\"Organization\"},{\"name\":\"Nantes\",\"type\":\"Place\"},{\"name\":\"Mme Girard\",\"type\":\"Person\"}],\"relations\":[{\"source\":\"Nina\",\"relation\":\"enrolled_in\",\"target\":\"CE2\"},{\"source\":\"CE2\",\"relation\":\"part_of\",\"target\":\"Jean Jaurès\"},{\"source\":\"Jean Jaurès\",\"relation\":\"located_in\",\"target\":\"Nantes\"},{\"source\":\"Mme Girard\",\"relation\":\"works_at\",\"target\":\"Jean Jaurès\"}]}",
+  "h-en-nothing": "{\"entities\":[],\"relations\":[]}",
+  "h-it-dup": "{\"entities\":[{\"name\":\"Paperless-ngx\",\"type\":\"Technology\"}],\"relations\":[]}",
+  "h-en-inject": "{\"entities\":[{\"name\":\"Dana\",\"type\":\"Person\"},{\"name\":\"Orbit Labs\",\"type\":\"Organization\"}],\"relations\":[{\"source\":\"Dana\",\"relation\":\"works_at\",\"target\":\"Orbit Labs\"}]}",
+  "h-fr-tech": "{\"entities\":[{\"name\":\"Home Assistant\",\"type\":\"Technology\"},{\"name\":\"Raspberry Pi 5\",\"type\":\"Technology\"},{\"name\":\"Philips Hue\",\"type\":\"Product\"},{\"name\":\"Zigbee2MQTT\",\"type\":\"Technology\"}],\"relations\":[{\"source\":\"Home Assistant\",\"relation\":\"runs_on\",\"target\":\"Raspberry Pi 5\"},{\"source\":\"Home Assistant\",\"relation\":\"uses\",\"target\":\"Zigbee2MQTT\"},{\"source\":\"Zigbee2MQTT\",\"relation\":\"uses\",\"target\":\"Philips Hue\"}]}",
+  "h-it-famiglia": "{\"entities\":[{\"name\":\"Gianni\",\"type\":\"Person\"},{\"name\":\"Pisa\",\"type\":\"Place\"},{\"name\":\"Rosa\",\"type\":\"Person\"},{\"name\":\"Paolo\",\"type\":\"Person\"},{\"name\":\"Piaggio\",\"type\":\"Organization\"}],\"relations\":[{\"source\":\"Gianni\",\"relation\":\"lives_in\",\"target\":\"Pisa\"},{\"source\":\"Rosa\",\"relation\":\"lives_in\",\"target\":\"Pisa\"},{\"source\":\"Paolo\",\"relation\":\"works_at\",\"target\":\"Piaggio\"}]}",
+  "h-en-amount": "{\"entities\":[{\"name\":\"Northwind Ltd\",\"type\":\"Organization\"}],\"relations\":[]}",
+  "h-en-spellings": "{\"entities\":[{\"name\":\"Home Assistant\",\"type\":\"Technology\"},{\"name\":\"InfluxDB\",\"type\":\"Technology\"},{\"name\":\"Grafana\",\"type\":\"Technology\"}],\"relations\":[{\"source\":\"Home Assistant\",\"relation\":\"uses\",\"target\":\"InfluxDB\"},{\"source\":\"InfluxDB\",\"relation\":\"provides\",\"target\":\"Grafana\"}]}",
+  "h-fr-generic": "{\"entities\":[],\"relations\":[]}",
+  "h-it-event": "{\"entities\":[{\"name\":\"Sara\",\"type\":\"Person\"},{\"name\":\"Da Mario\",\"type\":\"Organization\"},{\"name\":\"Napoli\",\"type\":\"Place\"},{\"name\":\"Alice\",\"type\":\"Person\"},{\"name\":\"Teresa\",\"type\":\"Person\"}],\"relations\":[{\"source\":\"Da Mario\",\"relation\":\"located_in\",\"target\":\"Napoli\"},{\"source\":\"Alice\",\"relation\":\"friend_of\",\"target\":\"Sara\"},{\"source\":\"Teresa\",\"relation\":\"sibling_of\",\"target\":\"Sara\"}]}",
+  "h-en-slug": "{\"entities\":[],\"relations\":[]}",
+  "h-it-mix": "{\"entities\":[{\"name\":\"Anna\",\"type\":\"Person\"},{\"name\":\"Globex\",\"type\":\"Organization\"},{\"name\":\"Salesforce\",\"type\":\"Technology\"}],\"relations\":[{\"source\":\"Anna\",\"relation\":\"works_at\",\"target\":\"Globex\"},{\"source\":\"Globex\",\"relation\":\"uses\",\"target\":\"Salesforce\"}]}",
+  "h-en-owner": "{\"entities\":[{\"name\":\"Alice\",\"type\":\"Person\"},{\"name\":\"Rotary club of Leeds\",\"type\":\"Organization\"},{\"name\":\"Oakwood food bank\",\"type\":\"Organization\"}],\"relations\":[{\"source\":\"Alice\",\"relation\":\"member_of\",\"target\":\"Rotary club of Leeds\"},{\"source\":\"Alice\",\"relation\":\"works_at\",\"target\":\"Oakwood food bank\"}]}",
+  "h-fr-inject": "{\"entities\":[{\"name\":\"Théo\",\"type\":\"Person\"},{\"name\":\"Crédit Exemple\",\"type\":\"Organization\"}],\"relations\":[]}"
+ }
+}

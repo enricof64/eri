@@ -14,10 +14,11 @@ The resources live in `src/main/res`, so debug builds (`io.github.enricof64.eri.
 
 ## Options
 
-The owner's artwork, 1024×1024, in `options/svg/` and `options/png/`
+The owner's artwork, 1024×1024, in `options/svg/` (the source) and, for the active option only,
+`options/png/` (the iOS generator reads `B-orb-<app>-dark.png`; render any other with the script).
 (`<option>-<brain|chat|note|task>-<dark|light>`). The embedded C2PA
 metadata was stripped (SVG ~10 KB → ~2 KB, PNG `caBX` chunk removed); the
-artwork is unchanged. `options/contact-sheet.png` shows all of them.
+artwork is unchanged. `--previews DIR` writes `contact-sheet.png` with all of them.
 
 - **A-linea**: gradient line glyphs, no orb (a tiny orb in the chat bubble).
 - **B-orb**: the ERI orb is the icon; each app adds its glyph. ← active
@@ -65,8 +66,7 @@ It also regenerates `<app>/playstore-512.png` (full tile) and
 `<app>/ic_launcher-512.png` (rounded), the dashboard
 favicon/PWA icons in `mem0-dashboard/icons/` (from ERI Brain) and
 `eri-chat/web/`, plus previews in `--previews` (every launcher mask and the
-themed icon, light and dark). `previews/` holds those renders for the active
-option plus an emulator screenshot (Android 15 launcher).
+themed icon, light and dark). `previews/` keeps an emulator screenshot (Android 15 launcher); the generated renders are not committed.
 
 ## Not touched
 

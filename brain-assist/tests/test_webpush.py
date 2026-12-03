@@ -463,3 +463,13 @@ def test_web_link_never_leaks_the_text():
     assert webpush.web_link("brain://code/s9") == "/chat.html?code=s9"
     for bad in (None, "", "https://evil.example", "brain://chat/a b", "brain://tasks", "brain://chat/" + "a" * 80):
         assert webpush.web_link(bad) == "/chat.html"
+
+
+def test_web_link_projects_and_invitations():
+    # SPEC §832: an invitation opens the Projects page on its invitations; ids are validated, never free text
+    assert webpush.web_link("brain://projects/invites?folder=pr_1") == "/chat.html?projects=invites&folder=pr_1"
+    assert webpush.web_link("brain://projects/invites") == "/chat.html?projects=invites"
+    assert webpush.web_link("brain://projects?folder=pr_1") == "/chat.html?projects=1&folder=pr_1"
+    assert webpush.web_link("brain://chat/folder/pr_1") == "/chat.html?projects=1&folder=pr_1"
+    assert webpush.web_link("brain://projects/invites?folder=a%20b&x=1") == "/chat.html?projects=invites"
+    assert webpush.web_link("brain://projects/invites?folder=" + "a" * 80) == "/chat.html?projects=invites"

@@ -220,6 +220,15 @@ class ChatHost(
         if (PROJECT_ID.matches(brainProjectId)) _panelRequest.value = PANEL_PROJECT + brainProjectId
     }
 
+    /**
+     * SPEC §832: a link `brain://projects/invites?folder=<id>` (an invitation notification, ERI Chat on iOS) asks the panel for the Projects
+     * area: on the invitations waiting for an answer, or on the folder when the person is a member. Only ids travel.
+     */
+    fun requestProjects(folderId: String?, invites: Boolean) {
+        val id = folderId?.takeIf { io.github.enricof64.eri.shared.nav.ChatLink.isValidId(it) }.orEmpty()
+        _panelRequest.value = PANEL_PROJECTS + (if (invites) "invites" else "open") + ":" + id
+    }
+
     /** SPEC §809.3: the «Brain» row of a project page hands `brain://project/<id>` to the system (ERI Brain takes it; only an id travels). */
     fun openBrainProject(brainProjectId: String) {
         if (PROJECT_ID.matches(brainProjectId)) _webRequest.value = "brain://project/$brainProjectId?section=brain"
@@ -1413,6 +1422,8 @@ class ChatHost(
         const val PANEL_PROPOSALS = "agents/proposals"
         /** [panelRequest]: `project:<pr_id>` opens the Projects area on that project (SPEC §809.5). */
         const val PANEL_PROJECT = "project:"
+        /** [panelRequest]: `projects:invites:<folder id>` / `projects:open:<folder id>` (SPEC §832); the id may be empty. */
+        const val PANEL_PROJECTS = "projects:"
         private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
     }
 }

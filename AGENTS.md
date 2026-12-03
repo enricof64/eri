@@ -14,7 +14,7 @@ AI clients over MCP and REST, and to its own assistant, **brain-assist** ("ERI")
 which runs tools, agents and approvals for the web chat and the Android apps.
 Everything runs with Docker Compose on the operator's machine, with any
 OpenAI-compatible model. The architecture diagram is in
-[`README.md#architecture`](README.md#architecture).
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Repo map
 

@@ -35,11 +35,14 @@ function walk(dir, ext, out = []) {
 // ── nginx ───────────────────────────────────────────────────────────────────
 export function allowRegex() {
   const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
-  const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
-  assert.ok(loc, 'the /assist/v1/ allowlist location is missing from nginx.conf');
+  // nginx refuses a single parameter longer than 4096 bytes, so the allowlist may be split over several
+  // `location ~ "^/assist/v1/(…)$"` blocks: a path is allowed when ANY of them matches.
+  const locs = [...conf.matchAll(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/g)];
+  assert.ok(locs.length, 'the /assist/v1/ allowlist location is missing from nginx.conf');
+  for (const l of locs) assert.ok(l[0].length < 4000, 'an /assist/v1/ allowlist location is close to nginx\'s 4096-byte parameter limit: split it');
   // the map routes (self-hosted tiles, the basemap) have locations of their own: the allowlist line is near nginx's size limit
   const own = [...conf.matchAll(/location ~ "(\^\/assist\/v1\/map\/[^"]*)" \{/g)].map(m => m[1]);
-  return new RegExp(['^/assist/v1/(' + loc[1] + ')$', ...own].join('|'));
+  return new RegExp(['^/assist/v1/(' + locs.map(l => l[1]).join('|') + ')$', ...own].join('|'));
 }
 
 // ── brain-assist routes (APIRouter prefixes + decorators) ───────────────────
@@ -71,6 +74,7 @@ const IDS = {
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
   timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
   cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
+  contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',

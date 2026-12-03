@@ -212,6 +212,14 @@ async def patch_model(actor: str, model_id: str, patch: Dict[str, Any]) -> Dict[
                 row["label"] = label
             else:
                 row.pop("label", None)
+        if "default_reasoning_level" in patch:        # SPEC §828: `off` or a level; empty = the class default
+            d = str(patch["default_reasoning_level"] or "").strip().lower()
+            if d and d not in ("off", "minimal", "low", "medium", "high", "xhigh", "max"):
+                raise LocalModelsError("default reasoning must be off or a level")
+            if d:
+                row["default_reasoning"] = d
+            else:
+                row.pop("default_reasoning", None)
         if "users" in patch:
             users = [str(u).strip().lower() for u in (patch["users"] or []) if str(u).strip()]
             if len(users) > MAX_USERS:

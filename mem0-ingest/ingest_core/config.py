@@ -40,7 +40,27 @@ _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
 
 LLM_BASE_URL    = os.getenv("LLM_BASE_URL",          "http://llama-cpp:8080/v1")
 
-LLM_MODEL       = os.getenv("LLM_MODEL",             "gemma-4-26b")
+# The model of every batch/background job is the BATCH ROLE (brain_core.model_roles: BATCH_MODEL, else
+# FAST_MODEL, else LLM_MODEL): one setting moves distill, classify and autotag, and no alias is written here.
+def _batch_model() -> str:
+    try:
+        from brain_core import instance as _inst, model_roles as _mr
+        return _mr.resolve_role("batch", _inst.resolve({}, os.environ), os.environ).name
+    except Exception as e:  # noqa: BLE001 - packages/ not importable (unit tests of one module): the generic setting
+        import logging
+        logging.getLogger("ingest").warning("batch role not resolved (%s): using LLM_MODEL", e)
+        return os.getenv("LLM_MODEL", "")
+
+
+def assert_private_model(model: str) -> None:
+    """The privacy policy (SPEC 826.7) for jobs that read the owner's documents: raises ModelNotAllowed (message names the
+    fix) when `model` is not local and PRIVATE_DATA_MODELS is not allow_cloud. Called before every document-reading LLM call."""
+    from brain_core import instance as _inst, model_roles as _mr
+    env = os.environ
+    _mr.assert_model_allowed("batch", "private", _inst.resolve({}, env), env, model=model)
+
+
+LLM_MODEL       = _batch_model() or "gemma-4-26b"
 
 VISION_URL      = os.getenv("VISION_URL",            "http://llama-cpp:8082/v1")
 
@@ -231,7 +251,7 @@ RAG_PART_MAX_CHARS = int(os.getenv("RAG_PART_MAX_CHARS", "400000"))
 # this safety ceiling is deferred/skipped rather than inventing facts from a prefix.
 DISTILL_FULL_DOC_MAX_CHARS = int(os.getenv("DISTILL_FULL_DOC_MAX_CHARS", "350000"))
 
-DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v6-doc-gate")
+DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v6.1-doc-gate")
 
 # Distillation: model and per-run document cap.
 # DISTILL_MODEL exists because whole-document fact extraction performs much

@@ -43,15 +43,23 @@ class CallStateReceiver : BroadcastReceiver() {
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         @Suppress("DEPRECATION")
         val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() }
-        handle(context, state, number)
+        // PHONE_STATE arrives twice per change (without and with the number) and `handle` reads settings, asks Telecom for the default
+        // dialer (a binder call) and, on IDLE, initialises WorkManager in a process that may have just been started for this broadcast:
+        // none of that belongs on the main thread of a receiver. goAsync keeps the broadcast open for it (about 10 s before an ANR).
+        val pending = goAsync()
+        Thread({
+            try { handle(context.applicationContext, state, number) } finally { pending.finish() }
+        }, "eri-call-state").start()
     }
 
     companion object {
         // Stato della chiamata in corso (il receiver è un oggetto nuovo a ogni broadcast).
         @Volatile private var lastState: String = TelephonyManager.EXTRA_STATE_IDLE
         @Volatile private var ringing = false
+        @Volatile private var lastIdleAt = 0L
 
-        fun handle(context: Context, state: String, number: String?) {
+        // synchronized: two broadcasts can now be handled by two threads at once
+        @Synchronized fun handle(context: Context, state: String, number: String?) {
             val s = CallSettings.get(context)
             val changed = state != lastState
             val deferToEriTelefono = CallHandoff.eriTelefonoHandlesCalls(context)
@@ -64,6 +72,9 @@ class CallStateReceiver : BroadcastReceiver() {
                     if (!ringing && number != null && s.cardEnabled && !deferToEriTelefono) CallerCard.show(context, number, CallDirection.OUT)
                 }
                 TelephonyManager.EXTRA_STATE_IDLE -> {
+                    val now = System.currentTimeMillis()
+                    if (IdleDebounce.isEcho(lastIdleAt, now)) { lastState = state; return }
+                    lastIdleAt = now
                     // Idempotente (il doppio broadcast, o un processo nuovo che non sa
                     // dello stato prima): chiudere e riaccodare la scansione UNICA non costa nulla.
                     ringing = false

@@ -64,7 +64,7 @@ async def parse(text: str, *, lang: Optional[str] = None, now: Optional[str] = N
             f"LISTS: {json.dumps(lists, ensure_ascii=False)}\n"
             f"LABELS: {json.dumps(labels or [], ensure_ascii=False)}\nTEXT: {text}")
     res = await llm.chat([{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}],
-                         None, settings().model_default, max_tokens=300, timeout=20)
+                         None, settings().batch_model, max_tokens=300, timeout=20)
     d = _extract((res.get("message") or {}).get("content") or "")
     raw: Dict[str, Any] = {"title": str(d.get("title") or text)}
     due = d.get("due")

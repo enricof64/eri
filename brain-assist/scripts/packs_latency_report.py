@@ -16,7 +16,7 @@ the before-split baseline + `--budget-ms` (default 200 ms).
 
     /usr/local/bin/python3 brain-assist/scripts/packs_latency_report.py \\
         --db /mnt/cache/appdata/brain-assist/data/history.sqlite \\
-        --split 2026-11-08T15:50 [--days 14] [--owner enrico]
+        --split 2026-11-08T15:50 [--days 14] [--owner alice]
 
 Standard library only (runs on the host, not in the image).
 """

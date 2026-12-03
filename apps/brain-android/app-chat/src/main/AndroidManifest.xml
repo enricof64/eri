@@ -87,6 +87,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="brain" android:host="chat" />
             </intent-filter>
+            <!-- brain://projects[/invites]: the Projects area, on the invitations waiting for an answer. SPEC §832. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="projects" />
+            </intent-filter>
             <!-- brain://code/<id>: an ERI Code session (the end-of-run notification). SPEC §25. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

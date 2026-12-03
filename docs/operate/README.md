@@ -8,7 +8,8 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 |---|---|
 | [upgrade.md](upgrade.md) | Pinning `SB_TAG`, backing up, upgrading, how migrations run, rolling back. |
 | [troubleshooting.md](troubleshooting.md) | Symptom, cause and fix for the problems the repo documents, plus how to read the logs. |
-| [configuration.md](configuration.md) | Every variable of `.env.example`, grouped by section, with what it does. |
+| [configuration.md](configuration.md) | What the common variables do, by section. The complete generated list is [env-reference.md](env-reference.md) and [`.env.full`](../../.env.full). |
+| [env-reference.md](env-reference.md) | Generated list of every variable the code reads (class, default, who reads it): `python3 scripts/env-audit.py --write`. |
 | [hardening.md](hardening.md) | Before ERI is reachable from anything but your own computer: what is safe by default, reverse proxy with TLS, VPN, firewall (Docker bypasses ufw), rotating every secret, what never to expose (ERI Code, hostd, docker-proxy), and a checklist with commands. |
 | [mailbox-connect.md](mailbox-connect.md) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. |
 | [google-gmail.md](google-gmail.md) | Letting ERI read a person's Gmail (read only) through «Connect Google»: the Google Cloud steps, the 7-day Testing trap, restricted scope and the 100-user limit, rollback. |
@@ -24,6 +25,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 
 Related:
 
+- [`retention.md`](retention.md): tiered retention of raw data and keeping it out of backups.
 - [`../deploy/README.md`](../deploy/README.md): reverse proxy, OIDC, backup and restore, pinning third-party services.
 - [`../install/quickstart.md`](../install/quickstart.md): the first installation.
 - [`../../.env.example`](../../.env.example): the source of truth for variables.

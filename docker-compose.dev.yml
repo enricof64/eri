@@ -1,34 +1,35 @@
-# Sovrapposizione per lo sviluppo: rimette i bind-mount del CODICE sopra
-# l'immagine pubblicata.
+# Development overlay: puts the bind mounts of the CODE back on top of the
+# published image.
 #
 #   docker compose -p second_brain \
 #     -f docker-compose.yml -f docker-compose.dev.yml up -d mem0-api
 #
-# Si torna all'immagine pubblicata semplicemente omettendo il secondo -f e
-# rifacendo `up -d` del servizio.
+# To go back to the published image, just omit the second -f and run
+# `up -d` for the service again.
 #
-# A cosa serve. Con il codice cotto nell'immagine ogni modifica diventa
-# commit -> push -> CI -> pull -> recreate. Per sviluppare è lento: questo file
-# rimette il codice del disco sopra l'immagine senza rinunciare alle immagini.
+# What it is for. With the code baked into the image, every change becomes
+# commit -> push -> CI -> pull -> recreate. That is slow for development: this
+# file puts the code on disk back on top of the image without giving up on
+# images.
 #
-# DUE AVVERTIMENTI:
+# TWO WARNINGS:
 #
-# 1. Con l'overlay attivo, `docker inspect` mostra l'immagine `sha-abc1234`
-#    mentre in esecuzione c'è il codice del disco. Durante una diagnosi è una
-#    discrepanza che confonde: se un comportamento non torna con il codice che
-#    stai leggendo su GitHub, controlla prima se il container è stato creato
-#    con questo file.
+# 1. With the overlay active, `docker inspect` shows the image `sha-abc1234`
+#    while the code on disk is what actually runs. During a diagnosis this is a
+#    confusing discrepancy: if a behaviour does not match the code you are
+#    reading on GitHub, first check whether the container was created with this
+#    file.
 #
-# 2. Le liste `volumes:` in Compose SI CONCATENANO, non si sostituiscono.
-#    Qui compaiono quindi solo i mount di CODICE: quelli di dati (kuzu,
-#    markdown, repos, graphify-*, sessions, status) restano nel file base e
-#    non vanno ripetuti né rimossi da lì. Un mount di dati eliminato per
-#    sbaglio significa che il container ricrea la directory vuota e il
-#    servizio riparte apparentemente sano, su nulla.
+# 2. `volumes:` lists in Compose are CONCATENATED, not replaced. So only the
+#    CODE mounts appear here: the data ones (kuzu, markdown, repos,
+#    graphify-*, sessions, status) stay in the base file and must not be
+#    repeated or removed from there. A data mount removed by mistake means the
+#    container recreates an empty directory and the service restarts looking
+#    healthy, on nothing.
 #
-# Le sorgenti sono la cartella indicata da BRAIN_SRC_DIR (default: la cartella
-# di questo file), cioè dove si edita. Su un server dove il codice vive altrove
-# impostare BRAIN_SRC_DIR nel .env del progetto.
+# The sources are the folder given by BRAIN_SRC_DIR (default: the folder of
+# this file), i.e. where you edit. On a server where the code lives elsewhere,
+# set BRAIN_SRC_DIR in the project's .env.
 
 services:
   mem0-api:
@@ -45,9 +46,9 @@ services:
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
-  # Stessa immagine e stesso codice di mem0-mcp: se si sovrascrive uno si
-  # sovrascrive anche l'altro, altrimenti girano due versioni divergenti dello
-  # stesso server contro lo stesso mem0-api.
+  # Same image and same code as mem0-mcp: if you override one you override the
+  # other too, otherwise two diverging versions of the same server run against
+  # the same mem0-api.
   brain-mcp-oauth:
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
@@ -86,11 +87,11 @@ services:
       - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/css:/usr/share/nginx/html/css:ro
       - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/js:/usr/share/nginx/html/js:ro
       - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/icons:/usr/share/nginx/html/icons:ro
-      # Se locales/ non esiste nella cartella dei sorgenti sull'host, questo
-      # mount farebbe creare a Docker una directory VUOTA che nasconde quella
-      # dell'immagine — e l'interfaccia mostrerebbe le chiavi grezze. Va
-      # scommentato solo quando i JSON sono presenti sull'host.
+      # If locales/ does not exist in the sources folder on the host, this
+      # mount would make Docker create an EMPTY directory that hides the one in
+      # the image — and the interface would show the raw keys. Uncomment it
+      # only when the JSON files are present on the host.
       # - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/locales:/usr/share/nginx/html/locales:ro
 
-  # vdirsyncer: config.tmpl ora è nell'immagine, ma il mount del file base
-  # continua a vincere. Non serve nulla qui.
+  # vdirsyncer: config.tmpl is now in the image, but the base file's mount
+  # still wins. Nothing is needed here.

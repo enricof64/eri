@@ -18,13 +18,13 @@ const REGISTRY = {
 
 test('normalizePrefs: defaults and tolerance', () => {
   const p1 = PM.normalizePrefs(null);
-  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p2 = PM.normalizePrefs({});
-  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high', work_mode: true });
-  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', pinnedModels: null });
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
   // «Modalità Lavoro» at start (SPEC §131): only a real true turns it on
   assert.equal(PM.normalizePrefs({ work_mode: 'yes' }).workMode, false);
 
@@ -154,4 +154,15 @@ test('animations pref (SPEC §312): playful by default, validated, patched', () 
   assert.equal(PM.normalizePrefs({ animations: 'off' }).animations, 'off');
   assert.equal(PM.normalizePrefs({ animations: 'wild' }).animations, 'playful');
   assert.deepEqual(PM.prefsPatch('animations', 'off'), { animations: 'off' });
+});
+
+test('content language pref (language policy): it|en|fr, anything else is not chosen, patched, defaults to the UI language', () => {
+  assert.equal(PM.normalizePrefs({}).contentLanguage, '');
+  assert.equal(PM.normalizePrefs({ content_language: 'fr' }).contentLanguage, 'fr');
+  assert.equal(PM.normalizePrefs({ content_language: 'de' }).contentLanguage, '');
+  assert.deepEqual(PM.prefsPatch('content_language', 'en'), { content_language: 'en' });
+  assert.equal(PM.effectiveContentLanguage('fr', 'it'), 'fr');
+  assert.equal(PM.effectiveContentLanguage('', 'it-CH'), 'it');
+  assert.equal(PM.effectiveContentLanguage('', 'de'), 'en');
+  assert.equal(PM.effectiveContentLanguage('', ''), 'en');
 });

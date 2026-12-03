@@ -165,7 +165,7 @@ private fun CallDetailPane(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
                 Column {
                     Text(
-                        stringResource(if (c.isOutgoing) Res.string.cl_outgoing else Res.string.cl_incoming) + " · " + statusLabel(c.status),
+                        stringResource(if (c.isNote) Res.string.cl_note else if (c.isOutgoing) Res.string.cl_outgoing else Res.string.cl_incoming) + " · " + statusLabel(c.status),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(listOfNotNull(c.e164 ?: c.number, whenLabel(c, dayLabel, timeLabel)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

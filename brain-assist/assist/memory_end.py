@@ -152,7 +152,7 @@ def _cfg() -> Dict[str, Any]:
         "mode": "live" if mode == "live" else "dry_run",
         "idle": idle,
         "idle_wa": num("MEMORY_END_SESSION_IDLE_WA_S", idle),
-        "model": e.get("MEMORY_END_SESSION_MODEL", "eri-nothink"),
+        "model": e.get("MEMORY_END_SESSION_MODEL", settings().batch_model),
         "max_tokens": int(num("MEMORY_END_SESSION_MAX_TOKENS", 1500)),
         "max_facts": int(num("MEMORY_END_SESSION_MAX_FACTS", 6)),
         "dedup_score": num("MEMORY_END_SESSION_DEDUP_SCORE", 0.9),

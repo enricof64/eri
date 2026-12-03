@@ -91,3 +91,84 @@ test('cost hint only for higher levels of an API model', () => {
   assert.equal(RS.costHintKey('low', true), '');
   assert.equal(RS.costHintKey('off', true), '');
 });
+
+// ── SPEC §831: reasoning on by default, Qwen without xhigh ──────────────────
+
+test('a new chat: the saved choice, else on at the recommended level', () => {
+  assert.equal(RS.newChatReason({ reasoningDefault: true, reasoningLevel: '' }), RS.DEFAULT, 'nothing saved: the model\'s own default');
+  assert.equal(RS.newChatReason({ reasoningDefault: true, reasoningLevel: 'medium' }), 'medium', 'a saved level');
+  assert.equal(RS.newChatReason({ reasoningDefault: false, reasoningLevel: 'medium' }), false, 'a saved «no» is kept');
+  assert.equal(RS.newChatReason(null), false);
+  const c = RS.reasoningCaps(qwen);
+  assert.equal(RS.currentOption(c, RS.newChatReason({ reasoningDefault: true })), 'high', 'the picker shows «Recommended · High»');
+  assert.equal(RS.currentOption(c, RS.newChatReason({ reasoningDefault: false })), 'off');
+  // the level the picker's row marks as recommended is the one a new chat starts at
+  assert.equal(c.defaultLevel, 'high');
+});
+
+test('Qwen: low/medium/high, never xhigh; a stored xhigh reads as high', () => {
+  const row = { id: 'local-27b', label: 'Qwen 3.8 27B', supports_thinking: true,
+    reasoning_levels: ['low', 'medium', 'high', 'xhigh'], default_reasoning_level: 'xhigh', thinking_toggle: true,
+    reasoning_options: ['off', 'low', 'medium', 'high', 'xhigh'] };
+  const c = RS.reasoningCaps(row);
+  assert.deepEqual(c.options, ['off', 'low', 'medium', 'high'], 'an older server listing xhigh for Qwen: dropped');
+  assert.deepEqual(c.levels, ['low', 'medium', 'high']);
+  assert.equal(RS.currentOption(c, 'xhigh'), 'high', 'a stored xhigh maps to high, silently');
+  assert.equal(RS.normalizeLevel(c.options, 'xhigh'), 'high');
+  assert.equal(RS.normalizeLevel(c.options, 'low'), 'low');
+  assert.equal(RS.normalizeLevel(c.options, ''), '');
+  assert.deepEqual(RS.turnThinking(c, RS.currentOption(c, 'xhigh')), { thinking: true, reasoning_level: 'high' });
+});
+
+test('a model that really has xhigh keeps it', () => {
+  const row = { id: 'claude-x', label: 'Claude X', supports_thinking: true, reasoning_levels: ['low', 'high', 'xhigh'],
+    default_reasoning_level: 'high', thinking_toggle: true, reasoning_options: ['off', 'low', 'high', 'xhigh'] };
+  const c = RS.reasoningCaps(row);
+  assert.deepEqual(c.options, ['off', 'low', 'high', 'xhigh']);
+  assert.equal(RS.currentOption(c, 'xhigh'), 'xhigh');
+});
+
+test('levels per model: switching model keeps the nearest level', () => {
+  const small = RS.reasoningCaps({ id: 'm', supports_thinking: true, reasoning_levels: ['low', 'medium'], default_reasoning_level: 'medium' });
+  assert.equal(RS.currentOption(small, 'high'), 'medium');
+  assert.equal(RS.currentOption(small, true), 'medium', 'on = that model\'s recommended level');
+});
+
+// ── SPEC §828: the default is a setting PER MODEL ───────────────────────────
+
+const row = (extra = {}) => ({ id: 'm', supports_thinking: true, reasoning_levels: ['low', 'medium', 'high'], default_reasoning_level: 'high',
+  thinking_toggle: true, can_disable_thinking: true, reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning_option: 'high', ...extra });
+
+test('a new chat follows the default of the model that answers', () => {
+  const local = RS.reasoningCaps(row());
+  const cloud = RS.reasoningCaps(row({ default_reasoning_level: 'medium', default_reasoning_option: 'medium' }));
+  const offByOwner = RS.reasoningCaps(row({ default_reasoning_option: 'off' }));
+  assert.equal(RS.currentOption(local, RS.DEFAULT), 'high', 'local: the recommended level');
+  assert.equal(RS.currentOption(cloud, RS.DEFAULT), 'medium', 'API model: medium');
+  assert.equal(RS.currentOption(offByOwner, RS.DEFAULT), 'off', 'the owner set «off» for this model');
+  assert.equal(RS.currentOption(offByOwner, 'low'), 'low', 'a person\'s own pick wins');
+  assert.equal(RS.currentOption(RS.reasoningCaps(row({ default_reasoning_option: undefined })), RS.DEFAULT), 'high', 'older server: the recommended level');
+});
+
+test('the picker marks the model\'s own default as recommended', async () => {
+  const CM = await import('../js/chat/composer-menus.js');
+  assert.equal(CM.recommended(RS.reasoningCaps(row({ default_reasoning_option: 'off' }))), 'off');
+  assert.equal(CM.recommended(RS.reasoningCaps(row())), 'high');
+});
+
+test('a model that cannot run without reasoning has no «off» and never starts there', () => {
+  const always = RS.reasoningCaps(row({ thinking_toggle: false, can_disable_thinking: false, reasoning_options: ['low', 'medium', 'high'], default_reasoning_level: 'medium', default_reasoning_option: 'medium' }));
+  assert.deepEqual(always.options, ['low', 'medium', 'high']);
+  assert.equal(RS.currentOption(always, false), 'medium');
+  assert.equal(RS.currentOption(always, RS.DEFAULT), 'medium');
+});
+
+test('the per-model default select offers only what the model supports', () => {
+  const c = RS.defaultChoices({ reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning_level: 'medium' });
+  assert.deepEqual(c.options, ['', 'off', 'low', 'medium', 'high']);
+  assert.equal(c.saved, 'medium');
+  assert.equal(RS.defaultChoices({ reasoning_options: ['low', 'medium', 'high'], default_reasoning_level: 'off' }).saved, '', 'off is not offered to a model that cannot disable: nothing selected');
+  assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning_level: 'xhigh' }).saved, 'high', 'xhigh reads as high');
+  assert.equal(RS.defaultChoices({ reasoning_options: [] }).show, false, 'no reasoning: no select');
+  assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'on'] }).options.includes('on'), false);
+});

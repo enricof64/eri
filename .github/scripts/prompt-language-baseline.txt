@@ -1,0 +1,19 @@
+# Known non-English model-facing strings in the service code (ratchet: may only shrink).
+# Fix the prompt (or mark a legitimate data value with `prompt-lang:allow`) and delete the line.
+brain-assist/assist/channels/whatsapp.py::Rispondi
+brain-assist/assist/code_maps.py::model:claude-haiku-4-5
+brain-assist/assist/config.py::model:eri-high
+brain-assist/assist/config.py::model:eri-tastiera
+brain-assist/assist/mail_triage.py::model:local-nothink
+brain-assist/assist/openai_compat.py::model:eri-high
+brain-assist/assist/proactive/engine.py::An alert arrived from the home server. Investiga
+brain-assist/assist/research_plan.py::NEW queries (Italian or English, simple words, n
+brain-assist/assist/research_plan.py::web queries structured on four levels: 1. **gene
+brain-assist/assist/server_texts.py::Rispondi «sì» quando l'hai fatto, «rimanda» per
+brain-assist/assist/text_transform.py::model:locale-1-low
+brain-assist/assist/text_transform.py::model:locale-1-tastiera
+brain-assist/assist/tools/weather.py::città (in Italian or local language), 'casa', op
+code-runner/code_runner/config.py::model:eri-nothink
+eri-rag-api/server.py::model:eri-embed
+mem0-api/mem0api/store.py::model:eri-embed
+scripts/memory-doc-classify-dryrun.py::model:local-nothink

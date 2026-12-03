@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Pair a device with the browser agent (SPEC §232). A HOST command, not an HTTP route:
 
-    docker exec -it <browser-agent> python -m browser_agent.pairing start --owner enrico
+    docker exec -it <browser-agent> python -m browser_agent.pairing start --owner alice
         prints the payload to show to the device (a QR if `qrencode` is on the host:
-        `... start --owner enrico | tail -1 | qrencode -t ANSIUTF8`)
+        `... start --owner alice | tail -1 | qrencode -t ANSIUTF8`)
     docker exec -i <browser-agent> python -m browser_agent.pairing finish < reply.json
         the device's reply (text or QR it shows), pasted by the owner
     ... list | revoke KID | pubkey

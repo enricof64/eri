@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""web_search (SearXNG) e read_url (fetch + estrazione testo, protetto da SSRF)."""
+"""web_search (SearXNG or a hosted provider, SPEC §830.5) e read_url (fetch + estrazione testo, protetto da SSRF)."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, urlsplit, urlunsplit
 
 import httpx
 
-from .. import http, sources
+from .. import http, sources, websearch
 from ..untrusted import wrap_untrusted
 from ..mcp_client import netguard
 from ..config import settings
@@ -52,30 +52,33 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     q = (args.get("query") or "").strip()
     if not q:
         return "A query is required."
-    base = settings().searxng_url
-    if not base or time.monotonic() < _down_until:
+    if not websearch.configured() or time.monotonic() < _down_until:
         report(err="unavailable")
         return SEARCH_UNAVAILABLE
     try:
-        r = await http.client().get(f"{base}/search", timeout=8, params={
-            "q": q, "format": "json", "language": args.get("language") or default_lang(), "safesearch": 0})
-        r.raise_for_status()
-        d = r.json()
-        if not isinstance(d, dict):
-            raise ValueError("not a JSON object")
-    except (httpx.HTTPError, ValueError, TypeError) as e:
+        resp = await websearch.search(q, language=args.get("language") or default_lang(), n=6)
+    except websearch.SearchError as e:
+        # Configuration and quota problems say so (the model must not retry);
+        # anything else is "the service does not answer" and is not asked again for a minute.
+        report(err=e.kind)
+        if e.kind in websearch.MESSAGES:
+            if e.kind != websearch.NO_KEY:
+                _down_until = time.monotonic() + _DOWN_FOR_S
+            log.warning("web_search %s: %s", e.provider, e.kind)
+            return websearch.MESSAGES[e.kind]
         _down_until = time.monotonic() + _DOWN_FOR_S
-        log.warning("web_search unavailable error=%s", type(e).__name__)
-        report(err=type(e).__name__)
+        log.warning("web_search unavailable provider=%s", e.provider)
         return SEARCH_UNAVAILABLE
-    report(results=len(d.get("results") or []))
+    if websearch.provider_name() != websearch.SEARXNG:
+        report(source=websearch.provider_name())
+    report(results=len(resp.results))
     out: List[str] = []
-    for a in (d.get("answers") or [])[:2]:
-        out.append(f"Answer: {a if isinstance(a, str) else a.get('answer', '')}")
-    for ib in (d.get("infoboxes") or [])[:1]:
+    for a in resp.answers[:2]:
+        out.append(f"Answer: {a}")
+    for ib in resp.infoboxes[:1]:
         out.append(f"Infobox {ib.get('infobox', '')}: {(ib.get('content') or '')[:400]}")
     ts = getattr(ctx, "sources", None)
-    for i, res in enumerate((d.get("results") or [])[:6], 1):
+    for i, res in enumerate(resp.results[:6], 1):
         n = ts.add_web(res.get("url") or "", res.get("title") or "") if ts is not None else None
         label = f"[{n}]" if n else f"{i}."
         out.append(f"{label} {res.get('title', '')} — {res.get('url', '')}\n   "

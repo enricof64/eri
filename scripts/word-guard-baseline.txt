@@ -16,7 +16,6 @@ packages/brain_core/db/test_migrate.py:1
 packages/brain_core/db/test_rag_rename_migration.py:2
 
 [shrinking]
-.env.example:1
 apps/brain-android/core/brainshell/src/commonMain/kotlin/io/github/enricof64/eri/brainshell/sections/MemoriesController.kt:1
 apps/brain-android/core/brainshell/src/commonTest/kotlin/io/github/enricof64/eri/brainshell/MemoriesControllerTest.kt:1
 brain-assist/assist/jobs.py:1

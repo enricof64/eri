@@ -55,6 +55,13 @@ sealed interface BrainRoute {
      * receiving app re-checks access, and an app that does not own the section falls back to the project page.
      */
     data class Project(val projectId: String, val section: String? = null, val spaceId: String? = null) : BrainRoute
+    /**
+     * The Projects area of ERI Chat (SPEC §832): `brain://projects[/invites][?folder=<id>]`, and the older
+     * `brain://chat/folder/<id>` of a shared-folder message. [invites] = the person was invited and cannot open the folder
+     * yet: land on the pending invitations (Accept / Decline). [folderId] is the folder the notification is about: the
+     * area opens it when the person is a member, and says so (no error) when the invitation is gone. Only ids travel.
+     */
+    data class Projects(val folderId: String? = null, val invites: Boolean = false) : BrainRoute
     /** A native wiki page (`brain://wiki/<page id>`, SPEC §806): opened by ERI Note's Wiki section. */
     data class Wiki(val pageId: String) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
@@ -68,6 +75,7 @@ sealed interface BrainRoute {
         private val WORK_ID = Regex("^ws_[0-9A-HJKMNP-TV-Z]{26}$")
         private val WIKI_PAGE_ID = Regex("^[0-9A-HJKMNP-TV-Z]{26}$")
         private val SECTIONS = setOf("chats", "wiki", "brain")
+        private val INVITES_SEGMENT = setOf("invites", "inviti")
 
         private fun workTicket(seg: List<String>, spaceQ: String?): WorkTicket? {
             val s = seg.filter { it.isNotBlank() }
@@ -103,7 +111,10 @@ sealed interface BrainRoute {
                 "notifications", "notifiche", "inbox" -> Notifications(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
                 "approvals", "approvazioni" -> Approvals(u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
                 // Ids are checked (ChatLink.isValidId): a malformed one opens the chat app on its list.
-                "chat", "conversation" -> Chat(
+                // SPEC §832: `brain://chat/folder/<id>` is a shared folder, not a conversation named «folder»
+                "chat", "conversation" -> if (u.host == "chat" && u.pathSegments.firstOrNull() == "folder") {
+                    Projects(u.pathSegments.getOrNull(1)?.takeIf(ChatLink::isValidId))
+                } else Chat(
                     (u.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: u.query["id"]?.takeIf { it.isNotBlank() })
                         ?.takeIf(ChatLink::isValidId),
                     u.query["task_id"]?.takeIf(ChatLink::isValidId),
@@ -113,6 +124,11 @@ sealed interface BrainRoute {
                         ?.takeIf(ChatLink::isValidId),
                 )
                 "work", "lavoro" -> workTicket(u.pathSegments, u.query["space"]) ?: workProject(u.pathSegments, u.query["space"]) ?: Unknown(raw)
+                // SPEC §832: `brain://projects/invites?folder=<id>` (a pending invitation), `brain://projects?folder=<id>`
+                "projects", "progetti" -> Projects(
+                    u.query["folder"]?.takeIf(ChatLink::isValidId),
+                    invites = u.pathSegments.firstOrNull() in INVITES_SEGMENT,
+                )
                 "project", "progetto" -> u.pathSegments.firstOrNull()?.takeIf(PROJECT_ID::matches)?.let {
                     Project(it, u.query["section"]?.takeIf { sec -> sec in SECTIONS }, u.query["space"]?.takeIf(WORK_ID::matches))
                 } ?: Unknown(raw)

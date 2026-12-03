@@ -169,7 +169,7 @@ def test_digest_for_caches_on_success_and_skips_extraction_on_the_same_event(mon
     import asyncio
     calls = {"n": 0}
 
-    async def fake_extract(contact_name, transcript, model, last_message_ts_ms, today=None):
+    async def fake_extract(contact_name, transcript, model, last_message_ts_ms, today=None, lang=None):
         calls["n"] += 1
         return {"summary": "x", "awaiting_reply": True, "asking": "", "invitation": "",
                "request": "", "owner_committed": False, "expires_on": None}

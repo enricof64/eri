@@ -14,8 +14,7 @@ Reading order for a newcomer: this page, then
 [`dev/getting-started.md`](dev/getting-started.md), then
 [`AGENTS.md`](../AGENTS.md) (hard rules), then the guide for the part you
 touch in [`dev/`](dev/README.md). The shorter request-lifecycle walk-through is
-[`dev/architecture.md`](dev/architecture.md); the README diagram is
-[`README.md#architecture`](../README.md#architecture).
+[`dev/architecture.md`](dev/architecture.md); the request diagrams are at the end of this page.
 
 ## 1. The big picture
 
@@ -288,3 +287,170 @@ translate old comments in an unrelated pull request. Text the *model* reads
 translation files, never inline. Hard rules (multi-user, no hard-coded people or
 hosts, secrets, SSRF, write approval, offline tests, no personal data) are in
 [`AGENTS.md`](../AGENTS.md); they apply to humans too.
+
+---
+
+## Request flow, services and diagrams (moved from the README)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/architecture-requests-dark.svg">
+  <img src="img/architecture-requests-light.svg" alt="Architecture: how clients reach ERI Brain — browser and Android apps through your reverse proxy to the dashboard and brain-assist, WhatsApp through wa-bridge, AI clients through the MCP servers; all of them end at mem0-api and eri-rag-api on PostgreSQL with pgvector">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/architecture-requests.mmd`](img/architecture-requests.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](../scripts/render-diagrams.sh).
+
+```mermaid
+flowchart TB
+    subgraph clients["Clients"]
+        direction LR
+        WEB["Browser"]
+        APPS["Android apps"]
+        WA["WhatsApp"]
+        AIC["AI clients"]
+    end
+
+    PROXY["Your reverse proxy<br/>TLS · oauth2-proxy (OIDC)"]
+
+    subgraph sb["ERI Brain"]
+        WAB["wa-bridge"]
+        DASH["mem0-dashboard<br/>web UI · nginx"]
+        ASSIST["brain-assist<br/>assistant runtime"]
+        MCP["mem0-mcp<br/>eri-coding-mcp"]
+        API["mem0-api<br/>memories · /v1/ask"]
+        RAG["eri-rag-api<br/>with reranker"]
+    end
+
+    DB[("PostgreSQL<br/>with pgvector")]
+
+    WEB --> PROXY
+    APPS --> PROXY
+    PROXY --> DASH
+    PROXY --> ASSIST
+    WA --> WAB --> ASSIST
+    AIC -- MCP --> MCP
+    DASH --> ASSIST
+    DASH --> API & RAG
+    ASSIST --> API & RAG
+    MCP --> API
+    API & RAG --> DB
+```
+
+</details>
+
+Behind the APIs: what ERI Brain itself talks to.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/architecture-backends-dark.svg">
+  <img src="img/architecture-backends-light.svg" alt="Architecture: what ERI Brain calls — mem0-ingest pulls your services and feeds eri-rag-api, brain-assist calls agent tool servers with your credentials and ERI Code, and every service uses your OpenAI-compatible model endpoint">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/architecture-backends.mmd`](img/architecture-backends.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](../scripts/render-diagrams.sh).
+
+```mermaid
+flowchart LR
+    ASSIST["brain-assist"]
+    ING["mem0-ingest"]
+    RAG["eri-rag-api"]
+    API["mem0-api"]
+
+    CODE["ERI Code<br/>code-runner · sandbox"]
+    AG["Agent tool servers<br/>chef · finance · health<br/>your MCP / OpenAPI"]
+    SRC["Your services<br/>Nextcloud · Paperless<br/>Immich · CalDAV<br/>Mealie · Wealthfolio · …"]
+    LLM["OpenAI-compatible<br/>endpoint<br/>chat · embeddings<br/>STT · TTS"]
+
+    ASSIST --> CODE
+    ASSIST -- "your<br/>credentials" --> AG
+    AG --> SRC
+    ING -- "pulls on<br/>a schedule" --> SRC
+    ING -- chunks --> RAG
+    ASSIST & ING & RAG & API --> LLM
+```
+
+</details>
+
+`mem0-api` and `eri-rag-api` are the memory: they own the data and the
+search. Everything else is a way in. The dashboard is the web UI and the
+reverse proxy in front of the APIs; **brain-assist** is the assistant — it
+holds the conversation, picks the tools, asks for approvals, and is the only
+component that talks to agent tool servers on a person's behalf.
+
+| Service | Role |
+|---|---|
+| `postgres` (pgvector) | The only stateful component that really matters: memories, chunks, users, tokens, chat history |
+| `mem0-api` | Memories, journal, coding sessions, unified retrieval (`/v1/ask`), user registry and grants, connector registry |
+| `eri-rag-api` | Document chunks, embeddings, hybrid search |
+| `reranker` | Cross-encoder scoring for the RAG; runs fine on CPU |
+| `mem0-ingest` | Pulls every connector on a schedule, writes chunks and a plain-Markdown mirror |
+| `mem0-dashboard` | Web UI — plain ES modules, no build step — and the nginx in front of the APIs and of brain-assist |
+| `brain-assist` | The assistant runtime: chat over WebSocket/REST, agents, tools, approvals, voice, history, schedules, notifications. Contract: [`docs/brain-assist/SPEC.md`](brain-assist/SPEC.md) |
+| `mem0-mcp` | MCP server for the personal world (memories, journal, documents, contacts, tasks) |
+| `eri-coding-mcp` | MCP server for the code world (coding sessions, code graph) |
+| `brain-auth` *(profile `auth`)* | [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy): OIDC login in front of the dashboard |
+| `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |
+| `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
+| `searxng` *(profile `search`)*, `radicale` + `caldav` *(profile `calendar`)*, `gotenberg` *(profile `convert`)* | The bundled web search, CalDAV server (calendar and tasks) and file-to-PDF conversion that `--profile full` turns on |
+| `browser-agent`, `browser-egress` *(profile `browser`)* | ERI's browser (opt-in, SPEC §157), see [The assistant](guide/assistant.md#the-assistant) |
+| `chef-agent`, `finance-agent`, `health-agent` *(profiles)* | Tool servers of the packaged agents, **experimental** — see [Agents](guide/assistant.md#agents) |
+| `wa-bridge` *(profile `whatsapp`)* | WhatsApp sidecar (Go, whatsmeow), [`docs/brain-assist/whatsapp-pairing.md`](brain-assist/whatsapp-pairing.md) |
+| `noop-bridge` | Optional: wearable data from the NOOP app into Open Wearables ([`noop-bridge/README.md`](../noop-bridge/README.md)) |
+| `code-runner`, `code-egress`, `code-docker-proxy`, `code-sandbox`, `code-hostd` *(overlay `docker-compose.code.yml`)* | **ERI Code**, experimental — see below |
+| `monica`, `monica-db`, `vdirsyncer` *(overlay `docker-compose.contacts.yml`)* | Optional: a Monica CRM run by this stack, synced with your Nextcloud address book |
+
+Every ingested document is also mirrored as Markdown with YAML frontmatter, so
+your corpus stays greppable and portable even if you throw the vector database
+away.
+
+### A message to the assistant
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/message-flow-dark.svg">
+  <img src="img/message-flow-light.svg" alt="Sequence of one message: brain-assist resolves who you are, fetches memories and documents in your scope, asks the model, requests your approval on the phone for writes, calls the tool server with your credentials, and streams back an answer with citations">
+</picture>
+
+<details>
+<summary>Diagram source</summary>
+
+Source: [`docs/img/message-flow.mmd`](img/message-flow.mmd) — regenerate the images with
+[`scripts/render-diagrams.sh`](../scripts/render-diagrams.sh).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as You
+    participant A as brain-assist
+    participant M as Memory
+    participant L as Model
+    participant T as Tool server
+    participant P as Phone
+
+    U->>A: message<br/>(token or OIDC)
+    A->>A: resolve person<br/>and scope
+    A->>M: memories + documents<br/>in that scope
+    A->>A: fit context budget,<br/>condense old turns
+    A->>L: prompt +<br/>allowed tools
+    L-->>A: tool call
+    opt the call writes something
+        A->>P: approval request
+        P-->>A: approve / deny
+    end
+    A->>T: call + signed identity<br/>+ your credentials
+    T-->>A: result + sources
+    A->>L: tool result
+    L-->>A: answer (streamed)
+    A-->>U: answer, citations,<br/>reasoning
+```
+
+</details>
+
+Each step has its section in the SPEC: identity and channels (§8), context
+budget and condensation (§34), connectable MCP/OpenAPI servers (§19), the
+credential broker (§32), approvals and auto-resume (§15, §26), citations and the
+reasoning block (§37).

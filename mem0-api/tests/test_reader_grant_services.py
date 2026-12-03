@@ -48,7 +48,8 @@ def test_reader_still_reads_the_grantors_memories(client, caller):
 OWNER_ROUTES = [("GET", "/v1/knowledge/tree", None), ("POST", "/v1/knowledge/search", {"query": "x"}),
                 ("POST", "/v1/knowledge/note", {"path": "/x", "markdown": "y"}),
                 ("GET", "/v1/projects/", None), ("POST", "/v1/projects/", {"slug": "x", "name": "x"}),
-                ("GET", "/v1/transformations/", None), ("GET", "/v1/siyuan/notebooks", None)]
+                ("GET", "/v1/transformations/", None), ("GET", "/v1/siyuan/notebooks", None),
+                ("GET", "/v1/siyuan/status", None)]
 
 
 @pytest.mark.parametrize("caller", READERS)

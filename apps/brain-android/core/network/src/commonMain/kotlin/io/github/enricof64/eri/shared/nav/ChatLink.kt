@@ -28,6 +28,15 @@ object ChatLink {
     fun codeUri(sessionId: String?): String? =
         sessionId?.takeIf(::isValidId)?.let { "${BrainRoute.SCHEME}://code/$it" }
 
+    /**
+     * `brain://projects[/invites][?folder=<id>]` (SPEC §832): the Projects area of the chat app, for a route
+     * ERI Brain hands over. Null for a malformed [folderId].
+     */
+    fun projectsUri(folderId: String?, invites: Boolean): String? {
+        if (folderId != null && !isValidId(folderId)) return null
+        return "${BrainRoute.SCHEME}://projects" + (if (invites) "/invites" else "") + (folderId?.let { "?folder=$it" } ?: "")
+    }
+
     /** The ERI Code session a deep link opens (`brain://code/<id>`), or null (not a code link, no id, malformed id). */
     fun codeSessionId(raw: String?): String? = (BrainRoute.parse(raw) as? BrainRoute.Code)?.sessionId
 

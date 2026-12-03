@@ -39,6 +39,15 @@ object CallsRegistry {
         private set
     private var service: InCallService? = null
 
+    /**
+     * Why the last call that went away ended (DisconnectCause code), read from the Call itself the moment it is removed.
+     * The screen used to learn it only from a DISCONNECTED snapshot of [ui], and when Telecom removes the call in the same
+     * frame as it disconnects, the state flow conflates that snapshot away: the cause was then «unknown» and the after-call
+     * sheet waited the 5 s reserved for «busy / rejected». -1 = none seen yet.
+     */
+    @Volatile var lastEndCode = -1
+        private set
+
     private val _calls = MutableStateFlow<List<CallUi>>(emptyList())
     val ui: StateFlow<List<CallUi>> = _calls.asStateFlow()
     private val _audio = MutableStateFlow(AudioUi())
@@ -72,12 +81,14 @@ object CallsRegistry {
     }
 
     internal fun add(c: Call) {
+        if (calls.isEmpty()) lastEndCode = -1
         calls[id(c)] = c
         c.registerCallback(callback)
         publish()
     }
 
     internal fun remove(c: Call) {
+        runCatching { c.details.disconnectCause?.code }.getOrNull()?.let { lastEndCode = it }
         c.unregisterCallback(callback)
         calls.remove(id(c)); connectedAt.remove(id(c)); postDial.remove(id(c))
         publish()

@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import io.github.enricof64.eri.phone.phoneContainer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -507,10 +508,20 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
 
     ui.afterCall?.let { p ->
+        val appCtx = androidx.compose.ui.platform.LocalContext.current.phoneContainer
+        val info = vm.brainOf(p.number)
+        var lookupGaveUp by remember(p.number) { mutableStateOf(false) }
+        LaunchedEffect(p.number) { kotlinx.coroutines.delay(2_500); lookupGaveUp = true }
         AfterCallSheet(
-            who = p.name ?: p.number, connected = ui.connected,
-            canNoteContact = vm.brainOf(p.number)?.contact?.id?.isNotBlank() == true,
-            onAction = { a, note, done -> vm.afterCall(p, note, a, done) },
+            who = p.name ?: p.number,
+            call = io.github.enricof64.eri.phone.data.NoteCall(p.number, p.name, outgoing = true, startedAtMillis = p.atMillis,
+                endedAtMillis = System.currentTimeMillis()),
+            contactKnown = when {
+                info != null -> info.contact?.id?.isNotBlank() == true
+                !ui.connected || lookupGaveUp -> false
+                else -> null
+            },
+            host = remember { io.github.enricof64.eri.phone.data.PostCallHost(appCtx) },
             onDismiss = { vm.dismissAfterCall() },
         )
     }

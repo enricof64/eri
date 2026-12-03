@@ -110,7 +110,7 @@ services:
       MONICA_DAV_EMAIL: ${MONICA_DAV_EMAIL:-}
       # where the per-person pairs come from (SPEC §784.2c)
       MEM0_API: http://mem0-api:8050
-      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
     volumes:
       - vdirsyncer-status:/data/status
     depends_on:

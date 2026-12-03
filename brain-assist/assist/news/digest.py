@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 from .. import brain, jobs, llm, notify
 from ..config import settings
 from ..errors import ApiError
+from ..lang import person_language
 from . import edition, prefs, rank, store, stream
 
 log = logging.getLogger("brain-assist.news")
@@ -49,7 +50,7 @@ def _env_f(name: str, default: float) -> float:
 
 
 def _model() -> str:
-    return (os.getenv("NEWS_DIGEST_MODEL") or os.getenv("JOBS_MODEL") or settings().model_default).strip()
+    return (os.getenv("NEWS_DIGEST_MODEL") or os.getenv("JOBS_MODEL") or settings().batch_model).strip()
 
 
 def _key(uid: str, edition: str) -> str:
@@ -115,7 +116,7 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
     spoken = None
     try:
         msgs = edition.messages(stories, name=name, label=LABEL[ed], framing=FRAMING[ed],
-                                day_line=f"Oggi è {day} {now.year}.")
+                                day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid))
         with llm.background():
             r = await llm.chat(msgs, None, _model(), max_tokens=2500)
         text = ((r.get("message") or {}).get("content") or "").strip() or None
@@ -132,7 +133,7 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
     # Spoken script if enabled and LLM wrote the text
     if p.get("edition", {}).get("spoken_script") and used_llm:
         try:
-            msgs = edition.spoken_messages(text)
+            msgs = edition.spoken_messages(text, person_language(uid))
             with llm.background():
                 r = await llm.chat(msgs, None, _model(), max_tokens=900)
             spoken = ((r.get("message") or {}).get("content") or "").strip() or None

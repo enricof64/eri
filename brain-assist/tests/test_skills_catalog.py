@@ -23,6 +23,7 @@ SHA = "a" * 40
 def people(fake, monkeypatch, tmp_path):
     from assist.mcp_client import netguard
     monkeypatch.setenv("SKILLS_STORE", str(tmp_path / "skills.sqlite"))
+    skills.set_default("adhd-focus", "test", default_on=True)   # an install that made the style its default (SPEC §831)
     monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: ["93.184.216.34"])
     fake.add_token("sbmcp_alice", "alice", ["alice"], name="app-alice")
     fake.add_token("sbmcp_bob", "bob", ["bob"], name="app-bob")
@@ -372,6 +373,7 @@ def test_code_session_carries_the_owners_skills(client, people, request, monkeyp
     env = request.getfixturevalue("code_env")
     from test_code import _create, APP
     monkeypatch.setenv("SKILLS_STORE", str(tmp_path / "skills-code.sqlite"))
+    skills.set_default("adhd-focus", "test", default_on=True)   # an install that made the style its default (SPEC §831)
     r = client.post("/v1/skills", headers=APP, json={"name": "tdd", "description": "Test first",
                                                     "body": "Scrivi prima il test.", "mode": "catalog"})
     assert r.status_code == 201, r.text

@@ -18,5 +18,5 @@ in the dashboard. Some are set up by the administrator on the server.
 For the other services (Jellyfin, Mealie and others), see [moduli-collegati.md](../moduli-collegati.md).
 
 The packaged Chef (Mealie), Finance (Wealthfolio) and Health (Open Wearables) agents are
-**experimental**: see [Stable and experimental](../../../README.md#stable-and-experimental).
+**experimental**: see [Stable and experimental](../features.md#stable-and-experimental).
 

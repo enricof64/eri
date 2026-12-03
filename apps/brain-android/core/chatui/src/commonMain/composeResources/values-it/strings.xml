@@ -21,7 +21,7 @@
     <string name="chat_err_c_forbidden">Non hai il permesso per farlo. Se ti serve, chiedilo all'amministratore.</string>
     <string name="chat_err_c_budget">Il budget mensile dei modelli a pagamento è esaurito (quello della chiave o la tua quota). Scegli un altro modello o chiedi all'amministratore.</string>
     <string name="chat_err_c_model_unavailable">Questo modello non è disponibile ora. Scegline un altro dal selettore dei modelli.</string>
-    <string name="chat_err_c_not_found">Non trovato sul server (eliminato, o server non ancora aggiornato).</string>
+    <string name="chat_err_c_not_found">Non trovato sul server: potrebbe essere stato eliminato, non essere ancora disponibile per te (controlla gli inviti in sospeso in Progetti) o il server non è ancora aggiornato.</string>
     <string name="chat_err_c_project_unavailable">Quel progetto non è disponibile: è stato eliminato, oppure non puoi accedervi.</string>
     <string name="chat_err_c_move_space_forbidden">Non fai parte dello spazio a cui appartiene quel progetto.</string>
     <string name="chat_err_c_move_turn_running">ERI sta ancora rispondendo in questa chat. Aspetta la risposta, poi spostala.</string>
@@ -164,6 +164,7 @@ Collega un profilo per iniziare.</string>
     <string name="shared_author_you">Tu</string>
     <string name="shared_invitation_title">%1$s ti ha invitato nel progetto «%2$s»</string>
     <string name="shared_invitation_role">Potrai: %1$s</string>
+    <string name="shared_invitation_gone">Questo invito ha già avuto risposta o non è più disponibile.</string>
     <string name="shared_accept">Accetta</string>
     <string name="shared_decline">Rifiuta</string>
     <string name="shared_error_no_group">Tu e questa persona dovete far parte dello stesso gruppo condiviso (per esempio l'account famiglia). Chiedi all'amministratore del server.</string>

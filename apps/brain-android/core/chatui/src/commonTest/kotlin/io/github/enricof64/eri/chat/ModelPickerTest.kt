@@ -69,6 +69,14 @@ class ModelPickerTest {
         assertNull(pillThinkingState(opts, null))
     }
 
+    @Test fun recommendedIsTheModelsOwnDefaultFirst() {
+        val own = ModelThinking(supportsThinking = true, reasoningLevels = listOf("low", "medium", "high"), defaultReasoningLevel = "medium",
+            reasoningOptions = listOf("off", "low", "medium", "high"), defaultReasoningOption = "off")
+        assertEquals("off", ChatModels.recommended(own))
+        assertEquals("medium", ChatModels.recommended(own.copy(defaultReasoningOption = null)))
+        assertEquals("medium", ChatModels.recommended(own.copy(defaultReasoningOption = "xhigh")))   // not offered: ignored
+    }
+
     @Test fun recommendedIsTheDefaultLevelElseTheStartOptionAndOnlyAnOfferedOne() {
         val withDefault = ModelThinking(supportsThinking = true, reasoningLevels = listOf("low", "medium", "high"), defaultReasoningLevel = "medium")
         assertEquals("medium", ChatModels.recommended(withDefault))

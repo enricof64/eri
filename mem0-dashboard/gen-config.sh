@@ -34,10 +34,19 @@ sb_origins() {   # keep only whole tokens that look like a scheme://host[:port] 
 MAP_TILE_ORIGIN="$(sb_origins "${MAP_TILE_ORIGIN:-}")"
 export MAP_TILE_ORIGIN
 
+# 3. MATRIX_HOMESERVER_ORIGIN: ONE origin (no wildcard, no path) the browser may call for Messaggi (SPEC 833). Empty = the web
+#    never talks to a homeserver and connect-src stays 'self'. It is both the CSP connect-src entry and config.js matrixHomeserver.
+_mx=""
+for _t in $(sb_origins "${MATRIX_HOMESERVER_ORIGIN:-}"); do
+  case "${_t#*://}" in *'*'*|*/*|"") ;; *) [ -n "$_mx" ] || _mx="$_t" ;; esac
+done
+MATRIX_HOMESERVER_ORIGIN="$_mx"
+export MATRIX_HOMESERVER_ORIGIN
+
 {
   printf '(function(){function d(s){try{return decodeURIComponent(s)}catch(e){return ""}}'
-  printf 'window.SB_CONFIG={mapTileUrl:%s,mapTileAttribution:%s,assistReasoningModel:%s,voiceChatVoice:%s,voiceChatModel:%s};})();\n' \
+  printf 'window.SB_CONFIG={mapTileUrl:%s,mapTileAttribution:%s,assistReasoningModel:%s,voiceChatVoice:%s,voiceChatModel:%s,matrixHomeserver:%s};})();\n' \
     "$(sb_js_string "${MAP_TILE_URL:-}")" "$(sb_js_string "${MAP_TILE_ATTRIBUTION:-}")" \
     "$(sb_js_string "${ASSIST_REASONING_MODEL:-}")" "$(sb_js_string "${VOICE_CHAT_VOICE:-}")" \
-    "$(sb_js_string "${VOICE_CHAT_MODEL:-}")"
+    "$(sb_js_string "${VOICE_CHAT_MODEL:-}")" "$(sb_js_string "$MATRIX_HOMESERVER_ORIGIN")"
 } > "$SB_CONFIG_FILE"
