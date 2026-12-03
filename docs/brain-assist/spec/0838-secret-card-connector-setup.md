@@ -144,3 +144,14 @@ twice is a no-op; a file edited by hand, or not written by ERI, is refused untou
 Deviation from the first design (§19.2): instead of an ephemeral broker container with a TTL, the **host-side command is the broker** and the TTL is the
 change set's 30 minutes. It removes the standing privileged component; the cost is that the person types one command. The red banner is shown in the Settings
 chat while proposals are open; a banner on every dashboard page is not built.
+
+### 838.11 Android and iOS: the shared core of the card (phase 6, first slice)
+
+`:core:chatui` (`commonMain`, package `chatui.secretcard`): `SecretCardState.kt`, the PURE part of the card for both apps, mirrored from the web card and covered by
+`commonTest/.../SecretCardStateTest.kt`: the id/nonce shape check, the field list from the server's card view, the form that sends only filled fields (a blank secret
+means «keep»), wipes every value when the request body is built, never prints a value, and refuses Save unless the card is open; the closed outcome vocabulary; an
+http(s)-only docs link. **Not built:** the Compose view, the iOS host, the socket `hello` that declares `cards: ["secret"]`, reading `done.secret_card` /
+`meta.secret_card` into the message model, and the API calls (`GET/POST /v1/secret-cards/{id}[/save|/cancel]`). The rules for those, from the design: the value never in
+`rememberSaveable`, a saved-instance-state bundle or a view-model that survives a configuration change; `FLAG_SECURE` and a password input type with autofill and the IME's
+learning off on Android; secure text entry and no snapshot on iOS; the follow-up turn carries only `secret_card_id`. This slice was written WITHOUT a JDK or Gradle on the
+machine: it has not been compiled, and the CI build is the first compiler it meets.
