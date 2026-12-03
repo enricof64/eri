@@ -663,7 +663,7 @@ def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str
 
 
 def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
-                 conversation_id: Optional[str] = None) -> Dict[str, Any]:
+                 conversation_id: Optional[str] = None, project: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """SAME shape as the Hermes plugin (client.add_memory), so that
     mem0-api's supersession by fact_key works: `messages` (not `text`),
     `infer: False` (the fact is already distilled), `fact_key` and `source_ui`
@@ -683,6 +683,9 @@ def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                                           "conversation_id": conversation_id, "said_by": "person"}
     if fact.get("fact_key"):
         body["metadata"]["fact_key"] = fact["fact_key"]
+    name = " ".join(str((project or {}).get("name") or "").split())[:120]
+    if name:
+        body["metadata"]["source_project"] = {"name": name}      # fence-removal plan: where the fact came from
     return body
 
 
@@ -742,12 +745,13 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     remembered = [r for t in turns for r in t.get("remembered", [])]
     conversation = render(turns, who)
     keys = await _fact_keys(uid, conversation)
+    proj = _project_of_episode(row)
     prompt = localize(PROMPT).format(
         who=who, conversation=conversation,
         keys=("Keys already in use: " + ", ".join(keys[:60]) + "\n") if keys else "",
         already=("Already saved during the conversation (do NOT repeat them): "
                  + "; ".join(remembered) + "\n") if remembered else "")
-    prompt = with_source_note(prompt, source_note(who, _project_of_episode(row)))
+    prompt = with_source_note(prompt, source_note(who, proj))
     # End-of-session memory extraction goes through the background lane (2026-10-25).
     with llm.background():
         out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],
@@ -777,7 +781,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
             STATS["facts_duplicate"] += 1
             dups.append({"text": f["text"], "reason": why})
             continue
-        body = fact_payload(f, uid, ch, row.get("conversation_id"))
+        body = fact_payload(f, uid, ch, row.get("conversation_id"), proj)
         if live:
             await brain._req("POST", brain._m("/v1/memories/"), timeout=60, json=body)
             STATS["facts_written"] += 1

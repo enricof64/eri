@@ -571,3 +571,11 @@ def test_the_prompt_is_unchanged_without_a_project_and_keeps_the_key_rules_with_
     assert withp.replace(note.rstrip("\n") + "\n", "", 1).replace("\n\n\"summary\"", "\n\"summary\"") == plain or note in withp
     assert withp.index("SOURCE NATURE") < withp.index('"summary" is an EMPTY')
     assert "fact_key identifies WHAT the fact is about" in withp
+
+
+def test_fact_of_a_project_conversation_names_the_project():
+    from assist import memory_end as me
+    fact = {"text": "Alice works on the garden planner", "category": "personal", "fact_key": None}
+    assert "source_project" not in me.fact_payload(fact, "alice", "app", "c1")["metadata"]
+    body = me.fact_payload(fact, "alice", "app", "c1", {"name": " Garden\nplanner ", "shared": False})
+    assert body["metadata"]["source_project"] == {"name": "Garden planner"}

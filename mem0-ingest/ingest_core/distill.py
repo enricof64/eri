@@ -178,6 +178,30 @@ Never invent a `fact_key` for «works on» or «owns» facts: use one from the l
 """
 
 
+_PROJECT_DIRS = {"project", "projects", "progetto", "progetti", "projet", "projets"}
+_REFERENCE_WORDS = ("manual", "manuale", "handbook", "datasheet", "user guide", "guida", "notice d'utilisation")
+
+
+def provenance_for(candidate: dict, cls=None):
+    """The source nature of a claimed candidate, from what is already known (SPEC 827.9): the classifier's document type
+    and the folder path (only Nextcloud ids are paths). A folder named projects/progetti/projets makes the next folder the
+    project; a manual in the path or a reference/template verdict is reference material; a survey/quiz verdict is a quiz.
+    None when nothing is known: the prompt is then unchanged."""
+    from .classify import path_of
+    path = path_of(candidate.get("source") or "", candidate.get("doc_id") or "")
+    parts = [x for x in path.replace("\\", "/").split("/") if x]
+    low = [x.lower() for x in parts]
+    for i, seg in enumerate(low[:-1]):                         # the last part is the file
+        if seg in _PROJECT_DIRS and i + 1 < len(parts) - 1:
+            return {"kind": "project", "project": parts[i + 1]}
+    doc_type = (cls or {}).get("doc_type")
+    if doc_type == "interview_survey":
+        return {"kind": "quiz"}
+    if doc_type in ("reference", "template_example") or any(w in "/".join(low) for w in _REFERENCE_WORDS):
+        return {"kind": "reference"}
+    return None
+
+
 def provenance_block(provenance, user: str) -> str:
     """The SOURCE NATURE block for a caller that knows where the text comes from: `{"kind": project|reference|quiz|personal_record,
     "project": "<name>", "shared": bool}`. Empty string for no provenance or an unknown kind (the prompt stays as it was)."""
@@ -441,6 +465,7 @@ async def run_weekly_distill():
                     log.info(f"Distill classify '{candidate['title']}': {cls['doc_type']}/{cls['decision']} "
                              f"({cls['source']}, {cls['confidence']})")
                 proposals, v6 = [], False
+                prov = candidate.get("provenance") or provenance_for(candidate, cls)
                 if cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] == "skip":
                     facts = []            # not a document ABOUT the owner: stays in the RAG, never becomes a memory
                 elif cls is not None and DISTILL_CLASSIFY == "on" and cls["decision"] != "extract" and DISTILL_EXTRACT != "v6":
@@ -453,7 +478,7 @@ async def run_weekly_distill():
                     prompt = render_extract_prompt(candidate["user_id"], candidate["source"], candidate["title"],
                                                    candidate.get("source_date"), text, known_keys_block,
                                                    doc_type=cls["doc_type"], decision=cls["decision"], doc_subject=cls["subject"],
-                                                   provenance=candidate.get("provenance"))
+                                                   provenance=prov)
                     out = await _extraction_llm(prompt)
                     g = admit.gate(_parse_facts(out), text, cls["decision"], cls["doc_type"])
                     facts, proposals = g.admitted, g.proposals
@@ -462,7 +487,7 @@ async def run_weekly_distill():
                 else:
                     prompt = render_weekly_prompt(candidate["user_id"], candidate["source"], candidate["title"],
                                                   candidate.get("source_date"), text, known_keys_block,
-                                                  provenance=candidate.get("provenance"))
+                                                  provenance=prov)
                     out = await _extraction_llm(prompt)
                     facts=_parse_facts(out)
                 if proposals:
@@ -513,6 +538,8 @@ async def run_weekly_distill():
                     if v6:
                         meta.update({"subject": item.get("subject"), "speech_act": "asserted", "evidence_verified": True,
                                      "doc_type": cls["doc_type"], "classifier_version": cls["classifier_version"]})
+                    if prov and prov.get("project"):
+                        meta["source_project"] = {"name": str(prov["project"])[:120]}      # where the fact came from
                     if date: meta["valid_from"]=date
                     if fact_key: meta["fact_key"]=fact_key
                     async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:

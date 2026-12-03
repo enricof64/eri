@@ -67,3 +67,33 @@ class Provenance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Wiring(unittest.TestCase):
+    """Where the provenance comes from (SPEC 827.9): the classifier verdict and the folder path."""
+
+    def cand(self, doc_id, source="nextcloud"):
+        return {"source": source, "doc_id": doc_id, "title": doc_id.rsplit("/", 1)[-1]}
+
+    def test_a_project_folder_names_the_project(self):
+        p = distill.provenance_for(self.cand("Projects/Garden%20planner/README.md"))
+        self.assertEqual(p, {"kind": "project", "project": "Garden planner"})
+        self.assertEqual(distill.provenance_for(self.cand("Progetti/Orto/note/a.md"))["project"], "Orto")
+
+    def test_a_file_directly_in_the_projects_folder_is_not_a_project(self):
+        self.assertIsNone(distill.provenance_for(self.cand("Projects/loose.md")))
+
+    def test_the_classifier_verdict_makes_quiz_and_reference(self):
+        c = self.cand("Docs/x.pdf")
+        self.assertEqual(distill.provenance_for(c, {"doc_type": "interview_survey"}), {"kind": "quiz"})
+        self.assertEqual(distill.provenance_for(c, {"doc_type": "reference"}), {"kind": "reference"})
+        self.assertEqual(distill.provenance_for(c, {"doc_type": "template_example"}), {"kind": "reference"})
+        self.assertIsNone(distill.provenance_for(c, {"doc_type": "personal_record"}))
+
+    def test_a_manual_in_the_path_is_reference(self):
+        self.assertEqual(distill.provenance_for(self.cand("Car/Manuale uso.pdf")), {"kind": "reference"})
+
+    def test_other_sources_have_no_path_and_no_guess(self):
+        self.assertIsNone(distill.provenance_for(self.cand("12345", source="paperless")))
+        self.assertEqual(distill.provenance_for(self.cand("12345", source="paperless"), {"doc_type": "reference"}),
+                         {"kind": "reference"})

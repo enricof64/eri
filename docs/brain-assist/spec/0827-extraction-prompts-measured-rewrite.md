@@ -244,3 +244,12 @@ prompts are byte-identical to before. Interaction with `fact_key` supersession: 
 block; «works on» and «owns» facts take a key from the list only when it is exactly the same thing, otherwise null (they accumulate), so
 they never supersede a real single-valued fact. Nothing passes `provenance` yet from the ingest connectors: wiring each connector's project
 or folder to it is the next step. Tests: `mem0-ingest/test_distill_provenance.py`, `brain-assist/tests/test_memory_end.py`.
+
+### 827.10 Where the provenance comes from (2026-12-03, branch `fence-provenance-wire`)
+
+`distill.provenance_for(candidate, cls)` fills `provenance` (§827.9) from what the pipeline already knows: the classifier verdict (`interview_survey` is a
+quiz; `reference` and `template_example` are reference material) and the folder path (only Nextcloud ids are paths): a folder named projects/progetti/projets
+makes the next folder the project (a file directly in it is not a project), a manual in the path is reference material. Nothing is guessed for other
+sources. The facts written for a project carry `metadata.source_project = {name}`, and so do the facts of a project conversation (`memory_end.fact_payload`),
+which is what the personal memory view labels (§53.12). Tests: `mem0-ingest/test_distill_provenance.py`, `brain-assist/tests/test_memory_end.py`.
+
