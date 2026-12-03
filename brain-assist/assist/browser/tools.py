@@ -57,6 +57,9 @@ def _host(url: str) -> str:
 
 
 def _private_read(ctx: ToolContext) -> bool:
+    # Data the turn builder put straight into the user message (no tool call): V4-C1.
+    if getattr(ctx, "has_private_context", False):
+        return True
     for m in ctx.messages or []:
         if m.get("role") != "assistant":
             continue
@@ -114,7 +117,8 @@ async def _tab(ctx: ToolContext, create: bool = True) -> Tuple[Optional[state.Ta
             return None, ""
         r = await client.call("POST", "/sessions", ctx.principal.user_id)
         tab = state.bind(ctx, r["id"])
-    if _private_read(ctx):
+    # Sticky, on EVERY call (V4-C1): once private, a tab stays private for its life.
+    if not tab.private and _private_read(ctx):
         tab.private = True
     return tab, note
 

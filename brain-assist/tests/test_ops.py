@@ -8,6 +8,7 @@ puo' usare lo strumento, l'elenco chiuso dei verbi, i tentativi di iniezione
 la traduzione dei codici d'uscita del broker."""
 import asyncio
 import json
+import os
 
 import pytest
 
@@ -391,3 +392,48 @@ def test_stopped_by_design_service_is_annotated(ssh):
     # the broker's own name is not the stopped service
     ssh.reply = (0, b"hermes-ops ok", b"")
     assert "stopped by design" not in run({"verbo": "logs", "argomento": "hermes-ops"})
+
+
+# ── V2-M5: the whitelists are the install's, empty by default ────────────────
+
+def _fresh_import(code: str, **env):
+    """Run `code` in a fresh interpreter with the OPS_* lists unset (or as given)."""
+    import subprocess
+    import sys
+    base = {k: v for k, v in os.environ.items() if not k.startswith("OPS_") or k in ("OPS_SSH_TARGET",)}
+    base.update(env)
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(here)
+    base["PYTHONPATH"] = os.pathsep.join([root, os.path.join(os.path.dirname(root), "packages")])
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=base,
+                       cwd=os.path.dirname(here), timeout=60)
+    assert r.returncode == 0, r.stderr[-800:]
+    return r.stdout.strip()
+
+
+def test_lists_are_empty_without_configuration_and_the_verbs_refuse():
+    out = _fresh_import(
+        "from assist.tools import ops\nfrom assist import approvals\n"
+        "print(ops.CONTAINERS, ops.SCRIPT_KEYS, ops.LOG_KEYS, ops.HEALTH_KEYS, ops.STOPPED_BY_DESIGN,"
+        " approvals.RESTARTABLE, approvals.MODELS)\n"
+        "for a in ({'verbo':'status','argomento':'litellm'},{'verbo':'read-script','argomento':'backup-check'}):\n"
+        "    try: ops.build_command(a); print('ACCEPTED')\n"
+        "    except ops.OpsArgError as e: print('refused:', e)\n"
+        "for v, a in (('restart','litellm'),('model-load','qwen38-27b'),('compose-up','shop')):\n"
+        "    try: print(approvals.validate(v, a))\n"
+        "    except approvals.ApprovalArgError as e: print('refused:', e)\n"
+        "print(repr(ops.stopped_note('status hermes', 'hermes exited')))")
+    lines = out.splitlines()
+    assert lines[0] == "() () () () () () ()"
+    assert lines[1].startswith("refused: 'status': no container") and lines[2].startswith("refused: 'read-script'")
+    assert lines[3].startswith("refused: nessun container") and lines[4].startswith("refused: nessun modello")
+    assert lines[5] == "('compose-up', 'shop')"          # a compose project is a free name the broker checks
+    assert lines[6] == "''"
+
+
+def test_lists_come_from_the_environment():
+    out = _fresh_import(
+        "from assist.tools import ops\nfrom assist import approvals\n"
+        "print(ops.CONTAINERS, ops.STOPPED_BY_DESIGN, approvals.RESTARTABLE, approvals.MODELS)",
+        OPS_CONTAINERS="a, b ,a", OPS_STOPPED_BY_DESIGN="b", OPS_RESTARTABLE="a", OPS_MODELS="m1,m2")
+    assert out == "('a', 'b') ('b',) ('a',) ('m1', 'm2')"

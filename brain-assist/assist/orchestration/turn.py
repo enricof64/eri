@@ -23,6 +23,7 @@ from ..tools import github as github_tools
 from ..config import settings, tool_packs_mode
 from ..errors import ApiError
 from ..router import think_command
+from ..egress import PUBLIC_TOOLS
 from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
 from .. import livebus
@@ -31,6 +32,7 @@ from .. import context as budget
 from ..tools.brain_tools import fast_lane, fmt_memories, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
 from ..agents import consult as consult_mod
+from ..agents.service import CHANNEL_ONLY
 from .. import desktops
 from .. import share as share_mod
 from ..eval import policy as eval_policy
@@ -229,6 +231,7 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools += [n for n in dict.fromkeys(agent.tools)
                            if n in REGISTRY and n not in CANONICAL and n not in r.server_tools
                            and n != project_folders.TOOL_NAME
+                           and n not in CHANNEL_ONLY        # V2-M4: never offered to an agent, whatever was saved
                            and (allowed_tools is None or n in allowed_tools
                                 # SPEC §157.3: the continuation after an approved
                                 # browser step may read the resulting page
@@ -528,6 +531,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
         try:
             mems = prefetch_safe(await brain_task)       # SPEC §727
             if mems:
+                ctx.has_private_context = True       # audit V4-C1
                 livebus.mem_hit(ctx, mems)          # SPEC §221: ids and scores only
                 # SPEC §163: remembered, not read — a document wins
                 blocks.append("[From the Brain, most relevant memories (may be incomplete "
@@ -544,18 +548,23 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
         timings["tools"].append({**entry, "prefetch": True})
         if ok:
             blocks.append(f"[Already read ({name}):\n{out}]")
+            if name not in PUBLIC_TOOLS:
+                ctx.has_private_context = True       # audit V4-C1
     if know_task is not None:
         kb = await know_task
         if kb:
             blocks.append(kb)
+            ctx.has_private_context = True           # audit V4-C1
     if notes_task is not None:
         nb = await notes_task
         if nb:
             blocks.append(nb)
+            ctx.has_private_context = True
     if proj_task is not None:
         pb = await proj_task
         if pb:
             blocks.append(pb)
+            ctx.has_private_context = True
     if long_cmd:
         blocks.append(longjob.COMMAND_BLOCK)
     elif (longjob.TOOL in r.server_tools and not deep
@@ -615,6 +624,8 @@ async def _compose_message(p: Principal, sess: Session, context: Optional[dict],
     # the content live in THIS turn's message. On the next turn (within the
     # TTL) a line reminds the model that the files are still there.
     file_line = attachments.short_line(files)
+    if files or held:
+        ctx.has_private_context = True               # audit V4-C1: the person's own files
     window, wsrc = await budget.window_for(model)
     if files:
         # SPEC §81: the text budget follows the model's window, and a cut

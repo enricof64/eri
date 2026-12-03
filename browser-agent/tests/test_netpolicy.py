@@ -7,7 +7,8 @@ from browser_agent.netpolicy import Blocked, check_ip, resolve
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    for k in ("BROWSER_ALLOWED_NETWORKS", "BROWSER_ALLOWED_HOSTS", "BROWSER_ALLOWED_PORTS"):
+    for k in ("BROWSER_ALLOWED_NETWORKS", "BROWSER_ALLOWED_HOSTS", "BROWSER_ALLOWED_PORTS",
+              "BROWSER_ALLOWED_PRIVATE_PORTS"):
         monkeypatch.delenv(k, raising=False)
 
 
@@ -28,7 +29,7 @@ def test_public_allowed_on_web_ports_only():
 
 def test_explicit_allowlist(monkeypatch):
     monkeypatch.setenv("BROWSER_ALLOWED_NETWORKS", "192.0.2.0/24")
-    check_ip("192.0.2.7", "nas.home.test", 5000)          # any port once allowed
+    check_ip("192.0.2.7", "nas.home.test", 443)           # the web ports once allowed
     monkeypatch.setenv("BROWSER_ALLOWED_HOSTS", "printer.home.test")
     check_ip("10.1.2.3", "printer.home.test", 80)
     with pytest.raises(Blocked):
@@ -53,3 +54,35 @@ def test_every_resolved_address_must_pass(monkeypatch):
 def test_bad_hosts(host):
     with pytest.raises(Blocked):
         resolve(host, 443)
+
+
+# ── V4-H2: a private allowance opens the web ports, not every service ───────
+
+@pytest.mark.parametrize("port", [22, 5432, 6379, 2375, 8080])
+def test_v4h2_allowed_private_network_is_not_open_on_every_port(monkeypatch, port):
+    monkeypatch.setenv("BROWSER_ALLOWED_NETWORKS", "192.0.2.0/24")
+    monkeypatch.setenv("BROWSER_ALLOWED_HOSTS", "printer.home.test")
+    with pytest.raises(Blocked, match="port"):
+        check_ip("192.0.2.7", "nas.home.test", port)
+    with pytest.raises(Blocked, match="port"):
+        check_ip("10.1.2.3", "printer.home.test", port)
+
+
+def test_v4h2_private_ports_are_configurable_and_per_host(monkeypatch):
+    monkeypatch.setenv("BROWSER_ALLOWED_NETWORKS", "192.0.2.0/24")
+    monkeypatch.setenv("BROWSER_ALLOWED_PRIVATE_PORTS", "443,8096")
+    check_ip("192.0.2.7", "jelly.home.test", 8096)
+    with pytest.raises(Blocked):
+        check_ip("192.0.2.7", "jelly.home.test", 22)
+    monkeypatch.setenv("BROWSER_ALLOWED_HOSTS", "nas.home.test:5000")
+    check_ip("10.1.2.3", "nas.home.test", 5000)
+    with pytest.raises(Blocked):
+        check_ip("10.1.2.3", "nas.home.test", 443)     # the entry pinned ONE port
+    with pytest.raises(Blocked):
+        check_ip("10.1.2.3", "nas.home.test", 22)
+
+
+def test_v4h2_public_ports_unchanged(monkeypatch):
+    monkeypatch.setenv("BROWSER_ALLOWED_PRIVATE_PORTS", "22")
+    with pytest.raises(Blocked, match="BROWSER_ALLOWED_PORTS"):
+        check_ip("93.184.215.14", "www.example.com", 22)

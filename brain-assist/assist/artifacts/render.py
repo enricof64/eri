@@ -21,7 +21,8 @@ Artifacts are untrusted model output. Defences, in layers:
 
 Libraries are vendored in `static/` (MIT, see static/README.md) and INLINED:
 a sandboxed page has an opaque origin, so it could not load them from the
-dashboard with the session cookie anyway — and no CDN is ever contacted.
+dashboard with the session cookie anyway — and no CDN is ever contacted (the
+map viewer's MapLibre included, since the 2026-12 security pass).
 """
 from __future__ import annotations
 
@@ -46,11 +47,13 @@ def _lib(name: str) -> str:
 
 def csp(type_: str, nonce: str, header: bool) -> str:
     script = "'unsafe-inline'" if type_ == "html" else f"'nonce-{nonce}'"
-    # Map: page made only from server data; library from pinned CDN with SRI, network limited to
-    # this server's tile proxy; network blocked on Android viewer, falls back to offline SVG.
+    # Map: page made only from server data; MapLibre is vendored and inlined (no CDN, V2-M3). In the web chat
+    # the tiles arrive through the parent page (postMessage, see mem0-dashboard map-tiles-channel.js), so the
+    # frame needs no network there; `connect-src 'self'` stays only for the Android viewer, whose WebView
+    # fetches the same-path tile request itself. Without either, the offline SVG stays.
     if type_ == "map":
-        script = f"'nonce-{nonce}' https://cdn.jsdelivr.net"
-        style = "'unsafe-inline' https://cdn.jsdelivr.net"
+        script = f"'nonce-{nonce}'"
+        style = "'unsafe-inline'"
         connect = "'self'"
         worker = "blob:"
         img = "data: blob:"
@@ -129,10 +132,9 @@ display:flex;align-items:center;justify-content:center;font:700 12px system-ui,s
 #stops{margin:0;padding:8px 16px 16px 40px;color:var(--muted)}
 """
 
-MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"
-MAPLIBRE_JS_SRI = "sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp"
-MAPLIBRE_CSS = "https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css"
-MAPLIBRE_CSS_SRI = "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"
+# MapLibre GL JS 5.24.0 (BSD-3-Clause), vendored in static/ (maplibre-gl.js/.css, LICENSE.maplibre) and inlined like
+# the other renderers. Its sha384 equals the SRI hash the page used to pin on the CDN (see static/README.md).
+MAP_TILE_PROTOCOL = "map/1"      # postMessage protocol with the web chat (mem0-dashboard/js/chat/map-tiles-channel.js)
 
 MERMAID_CSS = """
 #root{max-width:none;display:flex;justify-content:center}
@@ -371,7 +373,7 @@ window.addEventListener('load',later);setTimeout(later,300);later();}})();"""
 
 # The map viewer (SPEC §102). Data and settings come from two JSON elements;
 # the script draws an offline SVG first, then — where the network is allowed
-# — swaps it for a MapLibre map (pinned CDN build, SRI) on this server's tiles.
+# — swaps it for a MapLibre map (vendored, inlined) on this server's tiles.
 MAP_JS = r"""(function(){
 var NS='http://www.w3.org/2000/svg',m=document.getElementById('map');
 function J(id){try{return JSON.parse(document.getElementById(id).textContent);}catch(e){return null;}}
@@ -398,15 +400,28 @@ S.forEach(function(s,i){var c=[s.lon,s.lat];el('circle',{cx:X(c),cy:Y(c),r:r,fil
   var t=el('text',{x:X(c),y:Y(c),dy:'0.35em','text-anchor':'middle',fill:'#fff','font-size':r*1.2,'font-weight':'700','font-family':'system-ui,sans-serif'});
   t.textContent=String(s.n||i+1);});
 m.appendChild(svg);
-if(!window.fetch||!C.js)return;
-var css=document.createElement('link');css.rel='stylesheet';css.href=C.css;css.integrity=C.css_sri;css.crossOrigin='anonymous';
-document.head.appendChild(css);
-var sc=document.createElement('script');sc.src=C.js;sc.integrity=C.js_sri;sc.crossOrigin='anonymous';sc.nonce=C.nonce;
-sc.onload=function(){try{
+if(typeof maplibregl==='undefined')return;
+try{
   var sources={},layers=[{id:'bg',type:'background',paint:{'background-color':C.bg}}];
   if(C.tiles){
-    sources.b={type:'vector',tiles:[location.protocol+'//'+location.host+'/v1/map/tiles/{z}/{x}/{y}.mvt'],maxzoom:15,
-      attribution:'\u00a9 OpenStreetMap'};
+    // inside the web chat's frame the PARENT fetches the tile (cookie and path of the dashboard) and posts it
+    // back; alone (Android viewer, a direct tab) the page asks this server's own path, as before
+    var bridged=window.parent&&window.parent!==window,pend={},seq=0;
+    var pre=location.pathname.indexOf('/v1/')>0?location.pathname.split('/v1/')[0]:'';
+    if(bridged){
+      window.addEventListener('message',function(e){
+        var d=e.data;if(e.source!==window.parent||!d||d.eri!==C.proto||d.type!=='tile')return;
+        var q=pend[d.id];if(!q)return;delete pend[d.id];clearTimeout(q.t);
+        if(d.status===200&&d.data instanceof ArrayBuffer)q.ok({data:d.data});
+        else if(d.status===204)q.ok({data:new ArrayBuffer(0)});
+        else q.no(new Error('tile '+d.status));});
+      maplibregl.addProtocol('eritile',function(prm){return new Promise(function(ok,no){
+        var m=/^eritile:\/\/t\/(\d+)\/(\d+)\/(\d+)$/.exec(prm.url);if(!m){no(new Error('bad tile'));return;}
+        var id=++seq;pend[id]={ok:ok,no:no,t:setTimeout(function(){delete pend[id];no(new Error('tile timeout'));},10000)};
+        window.parent.postMessage({eri:C.proto,type:'tile',id:id,z:+m[1],x:+m[2],y:+m[3]},'*');});});
+    }
+    sources.b={type:'vector',tiles:[bridged?'eritile://t/{z}/{x}/{y}':location.protocol+'//'+location.host+pre+'/v1/map/tiles/{z}/{x}/{y}.mvt'],maxzoom:15,
+      attribution:'© OpenStreetMap'};
     layers.push({id:'earth',type:'fill',source:'b','source-layer':'earth',paint:{'fill-color':C.earth}},
       {id:'landuse',type:'fill',source:'b','source-layer':'landuse',paint:{'fill-color':C.landuse,'fill-opacity':0.35}},
       {id:'water',type:'fill',source:'b','source-layer':'water',paint:{'fill-color':C.water}},
@@ -426,8 +441,7 @@ sc.onload=function(){try{
     new maplibregl.Marker({element:d}).setLngLat([s.lon,s.lat]).addTo(map);});
   map.on('load',function(){if(svg.parentNode)svg.parentNode.removeChild(svg);});
   map.on('error',function(){if(!map.loaded()&&box.parentNode)box.parentNode.removeChild(box);});
-}catch(e){}};
-document.head.appendChild(sc);
+}catch(e){}
 })();"""
 
 MAP_COLORS = {"light": {"accent": "#2f6fdb", "bg": "#eef0f3", "earth": "#f7f5f0", "water": "#aad3df",
@@ -448,13 +462,13 @@ def _map_page(title: str, theme: str, nonce: str, content: str, lang: str) -> st
         return _page("map", title, theme, nonce, MAP_CSS, body, lang)
     cfg = dict(MAP_COLORS["dark" if theme == "dark" else "light"],
                tiles=bool((os.getenv("MAP_TILES_URL") or "").strip()), nonce=nonce,
-               js=MAPLIBRE_JS, js_sri=MAPLIBRE_JS_SRI, css=MAPLIBRE_CSS, css_sri=MAPLIBRE_CSS_SRI,
-               empty=MAP_EMPTY.get(lang, MAP_EMPTY["en"]))
+               proto=MAP_TILE_PROTOCOL, empty=MAP_EMPTY.get(lang, MAP_EMPTY["en"]))
     body = ('<div id="sum"></div><div id="map"></div><ol id="stops"></ol>'
             f'<script type="application/json" id="artifact-data">{_json_script(data)}</script>'
             f'<script type="application/json" id="map-config">{_json_script(cfg)}</script>'
+            f'<script nonce="{nonce}">{_lib("maplibre-gl.js")}</script>'
             f'<script nonce="{nonce}">{MAP_JS}</script>')
-    return _page("map", title, theme, nonce, MAP_CSS, body, lang)
+    return _page("map", title, theme, nonce, MAP_CSS + _lib("maplibre-gl.css"), body, lang)
 
 
 def _ui_page(title: str, theme: str, nonce: str, content: str, lang: str, shot: bool = False) -> str:

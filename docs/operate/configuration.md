@@ -635,6 +635,9 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where mem0-api, mem0-mcp, mem0-ingest and brain-assist reach the RAG service |
 | `RAG_UPSTREAM` | no | `http://eri-rag-api:8771` | The same, for the dashboard's nginx (`/rag/`) |
 | `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: container name of the RAG service for the ops tools (status, logs, restart) |
+| `OPS_CONTAINERS`, `OPS_LOG_KEYS`, `OPS_SCRIPT_KEYS`, `OPS_HEALTH_KEYS` | no | empty | brain-assist, `stato_server` (read-only ops): comma lists copied from the host broker's whitelists (containers, log keys, readable scripts, health keys). Empty = the tool accepts none of that kind and says so |
+| `OPS_STOPPED_BY_DESIGN` | no | empty | brain-assist: containers that are stopped on purpose; a result naming one carries a note so the stop is not reported as a fault |
+| `OPS_RESTARTABLE`, `OPS_MODELS` | no | empty | brain-assist, `azione_server`: containers the owner may approve a restart of, and llama-swap models they may approve loading/unloading. Empty = no restart / model verb is accepted (a compose project is still a free name the broker checks) |
 | `BRAIN_AGENT_USER` | no | `assistant` | mem0-api: id of the agent scope created on a new install; brain-assist: agent ids hidden from the app's personal views (comma-separated) |
 | `MAIL_AUTOREPLY_<X>` | no | see SPEC §9 | Auto-reply job (`mail-autoreply`); an unset variable falls back to its historical name `MAIL_JARVIS_<X>` |
 | `LLM_MODEL` (host scripts) | yes, for them | (none) | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…); set it in the environment or in the host file, see [host-scripts.md](host-scripts.md) |

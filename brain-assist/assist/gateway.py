@@ -24,7 +24,7 @@ router = APIRouter(prefix="/v1/app")
 
 @router.get("/today")
 async def app_today(user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
-    return await brain.today(p.ensure(user_id))
+    return await brain.today(p.ensure_own(user_id, shared=True))
 
 
 @router.get("/memories")
@@ -148,19 +148,19 @@ async def app_task_update(task_id: str, req: TaskPatch, p: Principal = Depends(r
 async def app_calendar(from_: Optional[str] = Query(None, alias="from"),
                        to: Optional[str] = None, user_id: Optional[str] = None,
                        p: Principal = Depends(require_principal)):
-    return await brain.calendar_events(p.ensure(user_id), from_, to)
+    return await brain.calendar_events(p.ensure_own(user_id, shared=True), from_, to)
 
 
 @router.get("/contacts")
 async def app_contacts(q: str = "", limit: int = Query(50, ge=1, le=100),
                        user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
-    return await brain.contacts(p.ensure(user_id), q, limit)
+    return await brain.contacts(p.ensure_own(user_id, shared=True), q, limit)
 
 
 @router.get("/contacts/{contact_id}")
 async def app_contact(contact_id: int, user_id: Optional[str] = None,
                       p: Principal = Depends(require_principal)):
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id, shared=True)
     return await brain.contact(uid, contact_id,
                                include_sensitive=crm_privacy.sensitive_allowed(p, None, uid))
 

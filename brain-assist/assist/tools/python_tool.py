@@ -32,6 +32,7 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..errors import ApiError
+from ..untrusted import wrap_untrusted
 from . import ServerTool, ToolContext, register, report
 
 log = logging.getLogger("brain-assist.python_tool")
@@ -255,12 +256,15 @@ async def _python(ctx: ToolContext, args: Dict[str, Any]) -> str:
     parts: List[str] = []
     if names:
         parts.append("Inputs (read-only): " + ", ".join(f"inputs/{n}" for n in names))
+    # What the code printed may carry text of the inputs (a PDF, a web page's CSV) or of the page the model
+    # copied inline: it is DATA, never instructions (V2-H1). Our own lines stay outside the block.
     out = (r.get("stdout") or "").rstrip()
-    parts.append("Output:\n" + (_clip(out, STDOUT_CHARS) if out else "(nothing printed — print() what you need)"))
+    parts.append("Output:\n" + (wrap_untrusted("python output", _clip(out, STDOUT_CHARS))
+                                if out else "(nothing printed — print() what you need)"))
     if r.get("stderr"):
-        parts.append("Stderr:\n" + _clip(r["stderr"].rstrip(), 1500))
+        parts.append("Stderr:\n" + wrap_untrusted("python stderr", _clip(r["stderr"].rstrip(), 1500)))
     if not r.get("ok"):
-        parts.append("Error:\n" + _clip(str(r.get("error") or "unknown error"), 2000)
+        parts.append("Error:\n" + wrap_untrusted("python error", _clip(str(r.get("error") or "unknown error"), 2000))
                      + "\nFix the code and run it again.")
     if r.get("truncated"):
         parts.append("(output cut: print less, e.g. a summary or df.head())")

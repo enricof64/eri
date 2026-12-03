@@ -29,7 +29,7 @@ async def app_finance(user_id: Optional[str] = None,
     """Net worth, accounts and groups live; with `history_days` > 0 also
     the net worth trend (sum of the accounts' valuations). The history
     fails on its own: `history_error` in place of the points, the rest stays."""
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id)
     ov = await services_app.finance_overview(uid)
     out: Dict[str, Any] = {
         "user_id": uid, "total": ov.get("totale"), "as_of": ov.get("as_of"),
@@ -54,7 +54,7 @@ async def app_finance(user_id: Optional[str] = None,
 @router.get("/health")
 async def app_health(user_id: Optional[str] = None, limit: int = Query(30, ge=1, le=200),
                      p: Principal = Depends(require_principal)):
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id)
     d = await services_app.health_scores(uid, limit)
     return {"user_id": uid, "categories": d.get("categorie") or [],
             "latest": {k: _score(v) for k, v in (d.get("ultimi") or {}).items() if v},

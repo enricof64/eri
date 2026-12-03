@@ -28,7 +28,7 @@ refuses to start — it never starts with an open network and the old policy.
 |---|---|
 | deny | docker/podman/nsenter/mount, sudo/su, ssh/scp/rsync, docker.sock, write/edit outside `/work`+`/tmp`, **reads of agent-dir config files** (`models.json`, `mcp-adapter.json`, a `token` in the name — **agent dir only**: `src/token.ts` in the workspace is ordinary code), **any bash reference to the agent dir** (read, write, glob, bare dir, `cd` + relative name). These two rules are an **extra layer, not a boundary**: the agent controls the shell and a regex over a command line can always be dodged (`base64`, variables, a script file). They are safe to lose because the agent dir holds no real credential (§83.3) |
 | ask (phone) | **`git push`** (in full access performed by the runner after the tap, §83.3), **git remote ops in any form** (the verb may follow flags: `git -C x push`, `git --git-dir=… pull`; local `git stash push` stays allow), `gh`, `git reset --hard`/`clean -f`/`rebase`, package installs, **inline interpreter code** (`python3 -c`, `node -e/--eval`, … — it can network without a named tool), **one-shot package runners** (`npx`, `bunx`, `pnpm dlx`), network-sending bash (curl/wget/nc…), `rm` outside the workspace, **MCP write tools and unknown MCP calls**, `pi-worker*` (autonomous child agents), `agent_send`/`agent_request` (mesh) |
-| allow | read/grep/find/ls inside `/work`+`/tmp` (in full access a `read` of ANY other path is a phone tap, and `grep` of the agent dir is denied), local git (**including `git commit`**; push stays ask), pytest, ruff, the built-in web read tools (`web_search`, `fetch_content`, `source_check`, `get_search_content`), `todo`, `ask_user_question`, `list_peers`, **MCP read tools**, provably read-only bash (`code_runner/readonly.py`, ADR 0004 — auto-approved in every scope, including external) |
+| allow | read/grep/find/ls inside `/work`+`/tmp` (in full access a `read` of ANY other path is a phone tap, and `grep` of the agent dir is denied), local git (**including `git commit`**; push stays ask), pytest, ruff (all free until a private read; after one, anything that runs workspace code asks, §138.5), the built-in web read tools (`web_search`, `fetch_content`, `source_check`, `get_search_content`), `todo`, `ask_user_question`, `list_peers`, **MCP read tools**, provably read-only bash (`code_runner/readonly.py`, ADR 0004 — auto-approved in every scope, including external) |
 
 MCP classification: direct tools are `<server>_<tool>`; the name is split on `[_-]` and a
 **write verb in ANY segment disqualifies** (`delete_search_history` is a delete, not a
@@ -54,7 +54,8 @@ that can carry data asks the phone and is **never auto-approved as read-only**:
 `fetch_content` and `source_check` (arbitrary URL), and the bash network family (network
 tools, inline interpreter code, one-shot runners, installs, git remote, `gh`, publish).
 The approval card shows the reason: `<rule>: this session has read private data
-(exfiltration guard)`. A plain `web_search` stays free. The flag never resets within a
+(exfiltration guard)`. `web_search` asks too (its query is an outbound channel; amended 2026-12-02,
+V2-C2) and so does any bash command that is not provably local (§138.5). The flag never resets within a
 session. Two exits keep the intent without blinding the agent (§138, 2026-11-02): a plain
 **public download** (GET/HEAD to a well-known artifact host, `CODE_EXFIL_DOWNLOAD_HOSTS`) keeps
 the decision it has without a private read, and the owner may **allow internet for the

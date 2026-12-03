@@ -63,6 +63,12 @@ CASES = [
     ("bash", {"command": "cargo publish"}), ("bash", {"command": "apt-get install jq"}),
     # bash: ordinary
     ("bash", {"command": "pytest -q"}), ("bash", {"command": "ls -la"}), ("bash", {"command": "cat README.md | head"}),
+    # V2-C2 (2026-12-02): after a private read anything not provably local asks
+    ("bash", {"command": "python3 /work/exfil.py"}), ("bash", {"command": "./exfil.sh"}),
+    ("bash", {"command": "mkdir -p out && cp a out/b"}), ("bash", {"command": "cp a b; python3 x.py"}),
+    ("bash", {"command": "ls > out.txt"}), ("bash", {"command": "git add -A && git status"}),
+    ("bash", {"command": "tar -xzf a.tgz"}), ("bash", {"command": "touch a && make"}),
+    ("get_search_content", {"id": "x"}), ("source_check", {"url": "https://example.com"}),
     ("bash", {"command": ""}),
 ]
 

@@ -15,6 +15,7 @@ import {
   renderUrl, downloadUrl, contentPath, clampWidth,
 } from './artifacts.js';
 import { codeBlockHtml } from './markdown.js';
+import { listenMapTiles, tileFetcher } from './map-tiles-channel.js';
 import { listenCardFrames, followupsOf, actionsOf, createFrameRegistry, createLimiter } from './card-channel.js';
 import {
   splitRefs, inlineCardsHtml, clampHeight, cardText, INLINE_START_H, INLINE_MAX_H, SIZE_TIMEOUT_MS,
@@ -416,6 +417,11 @@ export function createArtifactPanel(o) {
     onSize: sizeInline,
     onMessage: onCardMessage,
     limiter,
+  });
+  // The tiles of a map artifact (V2-M3): the frame asks, this page fetches (map-tiles-channel.js).
+  listenMapTiles({
+    current: () => (shownFrame && shownFrame.frame.isConnected ? shownFrame : null),
+    fetchTile: tileFetcher(base),
   });
   if (o.onFollowup || o.onCardAction) {
     listenCardFrames({

@@ -71,3 +71,37 @@ def test_site_and_cookie_rules():
     assert cookie_matches(".example.com", "shop.example.com")
     assert not cookie_matches("com", "example.com")
     assert not cookie_matches("evil-example.com", "example.com")
+
+
+# ── V4-M4: no cookie for a whole public suffix ──────────────────────────────
+
+import pytest as _pytest
+
+from browser_agent import profiles as _p
+
+
+@_pytest.mark.parametrize("domain,site,ok", [
+    (".github.io", "alice.github.io", False),        # every tenant of github.io
+    ("github.io", "alice.github.io", False),
+    (".vercel.app", "shop.vercel.app", False),
+    (".co.uk", "shop.co.uk", False),
+    (".com.au", "x.com.au", False),
+    (".example.com", "shop.example.com", True),      # a parent somebody owns
+    ("shop.example.com", "shop.example.com", True),
+    ("api.shop.example.com", "shop.example.com", True),
+    ("alice.github.io", "alice.github.io", True),    # the tenant's own
+    (".bob.github.io", "alice.github.io", False),
+    (".com", "shop.example.com", False),
+])
+def test_v4m4_cookie_matches_psl(domain, site, ok):
+    assert _p.cookie_matches(domain, site) is ok
+
+
+def test_v4m4_a_public_suffix_is_not_a_site_and_labels_are_proper(tmp_path):
+    st = _p.Store(str(tmp_path), bytes(range(32)))
+    assert st.save("alice", "github.io", [{"domain": ".github.io", "name": "s", "value": "v"}]) == 0
+    assert st.save("alice", "alice.github.io", [{"domain": ".github.io", "name": "s", "value": "v"},
+                                                {"domain": "alice.github.io", "name": "t", "value": "w"}]) == 1
+    for bad in ("..", "a..com", "-a.com", "a-.com", "a/b.com", "%2e%2e"):
+        with _pytest.raises(ValueError):
+            _p.site_of(bad)

@@ -36,7 +36,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import approvals
+from .. import approval_policy, approvals
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..tools import ServerTool, ToolContext, register, report
@@ -50,7 +50,7 @@ KIND = "credential"
 SOURCE = "browser"
 RESULTS = ("logged_in", "failed", "needs_2fa", "blocked_origin")
 TTL_S = 120.0
-INTERACTIVE = ("app", "chat", "web", "voice", "")
+INTERACTIVE = approval_policy.INTERACTIVE_CHANNELS      # one list with the approval policy (V4-H1); no "" in it
 
 
 def enabled() -> bool:
@@ -96,7 +96,12 @@ def _interactive(ctx: ToolContext) -> bool:
         return False
     if str(ch.get("client") or "").lower() in ("whatsapp", "mail", "schedule", "proactive"):
         return False
-    return str(ch.get("channel") or "").lower() in INTERACTIVE
+    name = str(ch.get("channel") or "").strip().lower()
+    if name:
+        return name in INTERACTIVE
+    # The owner's app/web chat names no channel, only its client; a caller that names neither is not interactive.
+    client = str(ch.get("client") or getattr(ctx.session, "client", "") or "").strip().lower()
+    return client in approval_policy.INTERACTIVE_CLIENTS
 
 
 def blob_fields(blob_b64: str) -> Dict[str, Any]:

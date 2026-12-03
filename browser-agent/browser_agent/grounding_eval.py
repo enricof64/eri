@@ -255,6 +255,7 @@ async def run(m: Optional[Manager] = None, base: str = "", dom_only: bool = Fals
         from .proxy import EgressProxy
         srv, base = serve()
         os.environ["BROWSER_ALLOWED_HOSTS"] = "127.0.0.1"
+        os.environ["BROWSER_ALLOWED_PRIVATE_PORTS"] = base.rsplit(":", 1)[1]
         os.environ.setdefault("BROWSER_ACT_TIMEOUT_S", "3")
         proxy = await EgressProxy("127.0.0.1", 0).start()
         m = Manager(proxy.url)

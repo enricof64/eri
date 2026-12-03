@@ -657,3 +657,40 @@ def test_deleting_an_agent_for_good_removes_its_triggers_and_replay_digests(clie
     # another agent's trigger and digests are untouched
     assert triggers.get(hb["id"]) is not None
     assert db.execute("SELECT COUNT(*) FROM agent_hook_seen WHERE hook_id=?", (hb["id"],)).fetchone()[0] == 1
+
+
+def test_webhook_handling_runs_off_the_event_loop(monkeypatch):
+    """V2-M5: `triggers.handle` (SQLite + Fernet) is blocking work: the async route must not run it on the loop."""
+    import threading
+    from assist.agents import triggers_routes
+    seen = {}
+
+    def handle(*a):
+        seen["thread"] = threading.current_thread()
+        time.sleep(0.2)
+        return triggers.Outcome(202, {"status": "queued"})
+
+    class Req:
+        headers = {"content-length": "2"}
+
+        async def stream(self):
+            yield b"{}"
+
+    async def go():
+        ticks = []
+
+        async def ticker():
+            for _ in range(10):
+                ticks.append(time.perf_counter())
+                await asyncio.sleep(0.02)
+        monkeypatch.setattr(triggers, "enabled", lambda: True)
+        monkeypatch.setattr(triggers, "handle", handle)
+        t = asyncio.create_task(ticker())
+        r = await triggers_routes.webhook("hk_0123456789abcdef", Req())
+        await t
+        return r, ticks
+
+    r, ticks = asyncio.run(go())
+    assert r.status_code == 202
+    assert seen["thread"] is not threading.main_thread()
+    assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.15      # the loop kept ticking during the 0.2 s call

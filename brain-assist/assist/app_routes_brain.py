@@ -211,7 +211,7 @@ async def app_birthdays(days: int = Query(30, ge=1, le=366), user_id: Optional[s
                         p: Principal = Depends(require_principal)):
     """Today's birthdays (all contacts) + Monica reminders in the next
     `days` days (where Monica also puts recurring greetings)."""
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id)
     out: Dict[str, Any] = {"user_id": uid}
     try:
         out["today"] = (await brain_app.birthdays_today(uid)).get("birthdays") or []
@@ -241,7 +241,7 @@ async def app_location_points(from_: Optional[str] = Query(None, alias="from"),
 @router.get("/photos/days")
 async def app_photo_days(user_id: Optional[str] = None, limit: int = Query(120, ge=1, le=2000),
                          p: Principal = Depends(require_principal)):
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id)
     d = await brain_app.photo_days(uid)
     return {"user_id": uid, "days": (d.get("days") or [])[:limit]}
 
@@ -249,14 +249,14 @@ async def app_photo_days(user_id: Optional[str] = None, limit: int = Query(120, 
 @router.get("/photos/day/{day}")
 async def app_photos_of_day(day: str, user_id: Optional[str] = None,
                             p: Principal = Depends(require_principal)):
-    uid = p.ensure(user_id)
+    uid = p.ensure_own(user_id)
     return {"user_id": uid, "date": day[:10], "photos": await brain_app.photos_of_day(uid, day)}
 
 
 @router.get("/photos/thumb/{asset_id}")
 async def app_photo_thumb(asset_id: str, size: str = Query("thumbnail", pattern="^(thumbnail|preview)$"),
                           user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
-    data, ctype = await brain_app.photo_thumb(p.ensure(user_id), asset_id, size)
+    data, ctype = await brain_app.photo_thumb(p.ensure_own(user_id), asset_id, size)
     # private: the thumbnail belongs to the profile, no shared cache must keep it
     return Response(content=data, media_type=ctype,
                     headers={"Cache-Control": "private, max-age=86400"})

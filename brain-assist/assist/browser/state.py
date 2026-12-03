@@ -18,6 +18,7 @@ Per tab:
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
@@ -148,6 +149,14 @@ def find(owner: str, bsid: str) -> Optional[Tab]:
 
 def mine(owner: str) -> List[Tab]:
     return [t for t in TABS.values() if t.owner == owner]
+
+
+SITE_RX = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def valid_site(site: str) -> bool:
+    """A site name that can sit in a URL path and in the browser service's store (V4-M4)."""
+    return bool(SITE_RX.match(site or "")) and len(site) <= 253
 
 
 def site_of(host: str) -> str:

@@ -56,6 +56,8 @@ _QUERY_KEYS = {"download", "raw", "id", "export", "confirm", "uuid", "at", "ref"
                "dl", "alt"}
 _QUERY_VALUE_RX = re.compile(r"^[A-Za-z0-9._-]{0,100}$")
 _MAX_URL = 2048
+# a URL path is still a (narrow) data channel to the host: cap it, it is not a barrier
+_MAX_PATH = 300
 
 GUARD_WHY = "this session has read private data (exfiltration guard)"
 
@@ -94,7 +96,7 @@ def public_url(url: str, hosts: Sequence[str]) -> bool:
     if p.scheme != "https" or "@" in p.netloc or port not in (None, 443) or p.fragment:
         return False
     host = (p.hostname or "").lower()
-    if not _host_ok(host, hosts):
+    if not _host_ok(host, hosts) or len(p.path) > _MAX_PATH:
         return False
     for k, prefixes in _PATHS.items():
         if (host == k or host.endswith("." + k)) and not p.path.startswith(prefixes):
@@ -110,34 +112,30 @@ def public_url(url: str, hosts: Sequence[str]) -> bool:
 
 
 # ── commands ───────────────────────────────────────────────────────────────
-# local commands that may be chained around a download (`mkdir -p w && cd w &&
-# curl -LO … && tar xzf …`): none of them reaches the network or runs code
-_LOCAL = {"mkdir", "cd", "ls", "tar", "unzip", "gunzip", "gzip", "xz", "unxz", "bunzip2", "zcat", "sha256sum",
-          "sha1sum", "sha512sum", "md5sum", "mv", "cp", "chmod", "echo", "test", "cat", "head", "tail", "wc",
-          "file", "du", "touch", "ln", "pwd", "true", "stat", "sort", "grep", "jq", "tee", "printf"}
-# what a download may be piped into (its OUTPUT only, never its input)
-_FILTERS = {"tar", "gunzip", "gzip", "xz", "unxz", "zcat", "bunzip2", "sha256sum", "sha1sum", "sha512sum",
-            "md5sum", "head", "tail", "grep", "wc", "jq", "cat", "tee", "sort"}
-_OPS_SEQ = {"&&", ";", "||"}
-# output redirections only (`> file`, `2>/dev/null`, `2>&1`): removed before parsing
-_OUT_REDIR_RX = re.compile(r"(?<![<>&\S])(?:[12]|&)?>>?(?:&[12](?![\w/])|\s*[A-Za-z0-9_./-]+)")
+# A public download is ONE `curl`/`wget`/`git clone` invocation, nothing around
+# it (V2-C2, 2026-12-02): no `&&` `;` `||` chain, no pipe, no subshell, no
+# redirection but to /dev/null. The old «local commands around the download»
+# (`tar`, `unzip`, `cp`, `ln`…) let `tar --checkpoint-action=exec=…` run code
+# for free after a private read. Extracting what was downloaded is a separate
+# command and takes the normal path (`policy`: not provably local -> ask).
+_ALLOWED_REDIR_RX = re.compile(r"\s+(?:2>\s?/dev/null|>\s?/dev/null|2>&1)(?=\s|$)")
 
-_CURL_FLAGS = {"-s", "--silent", "-S", "--show-error", "-L", "--location", "-f", "--fail", "--fail-with-body",
-               "-O", "--remote-name", "-J", "--remote-header-name", "-I", "--head", "-k", "--insecure",
+_CURL_FLAGS = {"-s", "--silent", "-S", "--show-error", "-f", "--fail", "--fail-with-body",
+               "-O", "--remote-name", "-J", "--remote-header-name", "-I", "--head", 
                "-v", "--verbose", "-i", "--include", "-#", "--progress-bar", "--compressed", "--create-dirs",
                "--http1.1", "--http2", "-g", "--globoff", "--remote-name-all", "-N", "--no-buffer",
                "--no-progress-meter", "-4", "-6", "-R", "--remote-time", "--ssl-reqd"}
-_CURL_SHORT = set("sSLfOJIkvi#gNR46")
+_CURL_SHORT = set("sSfOJIvi#gNR46")
 _CURL_VALUE = {"-o", "--output", "--retry", "--retry-delay", "--max-time", "-m", "--connect-timeout",
                "-C", "--continue-at", "--output-dir", "-w", "--write-out", "-X", "--request", "-H", "--header",
-               "--max-redirs", "--retry-max-time", "--limit-rate", "-r", "--range"}
+               "--retry-max-time", "--limit-rate", "-r", "--range"}
 _NUM_RX = re.compile(r"^[0-9]{1,6}(\.[0-9]{1,3})?[kKmMgG]?$")
 _PATH_RX = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_./-]{0,255}$")
 _ACCEPT_RX = re.compile(r"^accept:\s*[a-z0-9.+*/-]{1,100}(\s*,\s*[a-z0-9.+*/-]{1,100}){0,4}$", re.I)
 
 _WGET_FLAGS = {"-q", "--quiet", "-nv", "--no-verbose", "-c", "--continue", "-nc", "--no-clobber", "-N",
                "--timestamping", "--content-disposition", "--show-progress", "-v", "--verbose", "-4", "-6",
-               "--no-check-certificate", "-S", "--server-response", "--spider", "-x", "--force-directories",
+               "-S", "--server-response", "--spider", "-x", "--force-directories",
                "-nd", "--no-directories", "-nH", "--no-host-directories"}
 _WGET_SHORT = set("qcNvS46x")
 _WGET_VALUE = {"-O", "--output-document", "-P", "--directory-prefix", "-t", "--tries", "-T", "--timeout",
@@ -146,7 +144,7 @@ _WGET_VALUE = {"-O", "--output-document", "-P", "--directory-prefix", "-t", "--t
 
 def _value_ok(opt: str, v: str) -> bool:
     if opt in ("-o", "--output", "-O", "--output-document", "-P", "--directory-prefix", "--output-dir"):
-        return v == "-" or bool(_PATH_RX.match(v)) and ".." not in v.split("/")
+        return v == "-" or bool(_PATH_RX.match(v)) and ".." not in v.split("/") and ".git" not in v.split("/")
     if opt in ("-X", "--request"):
         return v.upper() in ("GET", "HEAD")
     if opt in ("-H", "--header"):
@@ -155,6 +153,8 @@ def _value_ok(opt: str, v: str) -> bool:
         return bool(re.match(r"^[A-Za-z0-9_%{}\\ :.-]{1,100}$", v)) and "@" not in v
     if opt in ("-C", "--continue-at"):
         return v == "-" or v.isdigit()
+    if opt == "--max-redirect":
+        return v == "0"
     if opt in ("--progress",):
         return v in ("bar", "dot", "bar:force", "bar:force:noscroll", "dot:mega", "dot:giga")
     if opt in ("-r", "--range"):
@@ -174,6 +174,11 @@ def _download_tool(words: List[str], hosts: Sequence[str]) -> bool:
         flags, short, valued, i = _CURL_FLAGS, _CURL_SHORT, _CURL_VALUE, 2
     else:
         if "--no-config" not in words[1:]:
+            return False
+        # wget follows redirects by default (a 302 from an allowlisted host
+        # may point anywhere): refuse unless they are switched off explicitly
+        if not any(w == "--max-redirect=0" for w in words[1:]) and not any(
+                words[k] == "--max-redirect" and words[k + 1:k + 2] == ["0"] for k in range(1, len(words))):
             return False
         flags, short, valued, i = _WGET_FLAGS | {"--no-config"}, _WGET_SHORT, _WGET_VALUE, 1
     urls = []
@@ -250,6 +255,7 @@ def _git_download(words: List[str], hosts: Sequence[str]) -> bool:
         return False
     # the rest: the target dir, a plain relative name
     return len(pos) <= 2 and all(re.match(r"^[A-Za-z0-9_.][A-Za-z0-9_./-]{0,199}$", x) and ".." not in x
+                                 and ".git" not in x.split("/")
                                  for x in pos[1:])
 
 
@@ -291,38 +297,21 @@ def _network_segment(words: List[str], hosts: Sequence[str]) -> Optional[bool]:
 
 
 def public_download_cmd(cmd: str, hosts: Sequence[str]) -> bool:
-    """A bash command that only downloads from allowlisted public hosts (with
-    local commands chained around it). Any doubt: False."""
+    """A bash command that is exactly ONE download from allowlisted public
+    hosts: a single `curl -q` / `wget --no-config --max-redirect=0` / `git
+    clone` with a strict flag allowlist. No chaining (`&&`, `;`, `||`), no
+    pipe, no subshell, no substitution, no redirection (but to /dev/null).
+    Any doubt: False."""
     c = str(cmd or "")
-    if not hosts or not c.strip() or len(c) > 4000 or "\n" in c or "$" in c or "`" in c or "<" in c:
+    if not hosts or not c.strip() or len(c) > 4000 or any(ch in c for ch in "\n$`<;|(){}\\"):
         return False
-    c = _OUT_REDIR_RX.sub(" ", c)
-    # what is left of `&`, `>`, `(`… unquoted is an operator token, refused below
+    c = _ALLOWED_REDIR_RX.sub(" ", c)
+    # what is left of `&`, `>`… UNQUOTED is its own operator token, so the
+    # one-segment check below refuses it (a quoted `&` of a URL stays a word)
     segs = autorules._segments(c)
-    if not segs:
+    if not segs or len(segs) != 1:
         return False
-    downloads, prev_op, prev_net = 0, None, False
-    for seg in segs:
-        if len(seg) == 1 and seg[0] in _OPS_SEQ | {"|"}:
-            prev_op = seg[0]
-            continue
-        if len(seg) == 1 and all(ch in "();<>|&" for ch in seg[0]):
-            return False                       # `(`, `|&`, `>`… — subshells and the rest
-        net = _network_segment(seg, hosts)
-        if prev_op == "|":
-            # a pipe: only a download's output into a local filter
-            if not prev_net or net is not None or seg[0] not in _FILTERS:
-                return False
-            prev_net = True                    # a chain of filters after a download
-            continue
-        if net is True:
-            downloads += 1
-            prev_net = True
-            continue
-        if net is False or seg[0] not in _LOCAL:
-            return False
-        prev_net = False
-    return downloads > 0 and not (len(segs[-1]) == 1 and segs[-1][0] in _OPS_SEQ | {"|"})
+    return _network_segment(segs[0], hosts) is True
 
 
 def public_download(tool: str, args: Optional[Dict[str, Any]], hosts: Sequence[str]) -> bool:

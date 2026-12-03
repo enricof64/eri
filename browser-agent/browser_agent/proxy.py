@@ -23,8 +23,11 @@ LAN). Run standalone with `python -m browser_agent.proxy`.
 from __future__ import annotations
 
 import asyncio
+import base64
+import hmac
 import logging
 import os
+import sys
 from typing import Optional, Tuple
 from urllib.parse import urlsplit
 
@@ -40,8 +43,11 @@ HOP = {"proxy-connection", "proxy-authorization", "connection", "keep-alive", "t
 
 class EgressProxy:
     def __init__(self, host: str = "127.0.0.1", port: int = 0, *, max_conns: int = 256,
-                 connect_timeout: float = 10.0, idle_timeout: float = 120.0):
+                 connect_timeout: float = 10.0, idle_timeout: float = 120.0, secret: str = ""):
         self.host, self.port = host, port
+        # V4-H2: with a secret, every request must carry `Proxy-Authorization: Basic` with it, so
+        # another container on the same Docker network cannot use this proxy as its own way out.
+        self._secret = (secret or "").encode()
         self.connect_timeout, self.idle_timeout = connect_timeout, idle_timeout
         self._sem = asyncio.Semaphore(max_conns)
         self._server: Optional[asyncio.base_events.Server] = None
@@ -113,6 +119,33 @@ class EgressProxy:
         except Exception:  # noqa: BLE001
             pass
 
+    def _authorized(self, headers: list) -> bool:
+        if not self._secret:
+            return True
+        for h in headers:
+            name, _, val = h.partition(":")
+            if name.strip().lower() != "proxy-authorization":
+                continue
+            scheme, _, cred = val.strip().partition(" ")
+            if scheme.lower() != "basic":
+                return False
+            try:
+                _user, _, pw = base64.b64decode(cred.strip(), validate=True).partition(b":")
+            except ValueError:
+                return False
+            return hmac.compare_digest(pw, self._secret)
+        return False
+
+    async def _challenge(self, writer: asyncio.StreamWriter) -> None:
+        self._refuse("-", "proxy authentication required")
+        writer.write(b"HTTP/1.1 407 Proxy Authentication Required\r\n"
+                     b"Proxy-Authenticate: Basic realm=\"eri-browser\"\r\n"
+                     b"Connection: close\r\nContent-Length: 0\r\n\r\n")
+        try:
+            await writer.drain()
+        except Exception:  # noqa: BLE001
+            pass
+
     async def _open(self, host: str, port: int) -> Tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         ip = await asyncio.to_thread(netpolicy.resolve, host, port)
         return await asyncio.wait_for(asyncio.open_connection(ip, port), self.connect_timeout)
@@ -126,6 +159,9 @@ class EgressProxy:
         if len(parts) != 3:
             return
         method, target, version = parts
+        if not self._authorized(headers):
+            await self._challenge(writer)
+            return
         if method.upper() == "CONNECT":
             host, _, port_s = target.rpartition(":")
             try:
@@ -244,10 +280,33 @@ class EgressProxy:
                     pass
 
 
+def configured_secret() -> str:
+    """BROWSER_PROXY_SECRET, or the first line of the file BROWSER_PROXY_SECRET_FILE."""
+    path = os.getenv("BROWSER_PROXY_SECRET_FILE", "")
+    if path and os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    return os.getenv("BROWSER_PROXY_SECRET", "").strip()
+
+
+def anon_allowed() -> bool:
+    return os.getenv("BROWSER_PROXY_ALLOW_ANON", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 async def _main() -> None:
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    secret = configured_secret()
+    if not secret and not anon_allowed():
+        # Fail closed (V4-H2): listening on every interface with no credential makes the proxy a way
+        # out for any container on its network. The old behaviour stays one explicit variable away.
+        print("browser-egress: BROWSER_PROXY_SECRET is not set. Refusing to start an open proxy. Set the same "
+              "BROWSER_PROXY_SECRET (or _FILE) on browser-agent and browser-egress (openssl rand -hex 32), or, "
+              "knowingly and temporarily, BROWSER_PROXY_ALLOW_ANON=1.", file=sys.stderr, flush=True)
+        raise SystemExit(2)
+    if not secret:
+        log.warning("BROWSER_PROXY_ALLOW_ANON=1: the egress proxy accepts any client on its network")
     p = EgressProxy(os.getenv("BROWSER_PROXY_LISTEN", "0.0.0.0"),
-                    int(os.getenv("BROWSER_PROXY_PORT", "3128")))
+                    int(os.getenv("BROWSER_PROXY_PORT", "3128")), secret=secret)
     await p.start()
     await asyncio.Event().wait()
 

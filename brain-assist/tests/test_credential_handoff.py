@@ -260,6 +260,19 @@ def test_refused_where_nobody_is_watching(env, channel):
     assert env["fb"].requests == 0 and pending() == []
 
 
+def test_v4h1_nameless_caller_is_not_interactive_and_one_list(env):
+    """V4-H1 (2): no channel AND no client = refused; the list is the approval policy's own."""
+    from assist import approval_policy
+    assert cred.INTERACTIVE is approval_policy.INTERACTIVE_CHANNELS and "" not in cred.INTERACTIVE
+    c = open_page(env, ctx(channel={}))
+    assert run(c) == cred.TXT_CHANNEL and env["fb"].requests == 0
+    c = open_page(env, ctx(channel={"channel": ""}, conv="c9"))
+    assert run(c) == cred.TXT_CHANNEL
+    for ok in ({"channel": "app"}, {"client": "chat"}, {"client": "assist"}):
+        assert cred._interactive(ctx(channel=ok)) is True
+    assert cred._interactive(ctx(channel={"channel": "code"})) is False
+
+
 def test_work_space_and_service_tokens_refused(env):
     c = open_page(env)
     c.principal = Principal("alice", ("alice",), "svc", "all", unrestricted=True)

@@ -209,7 +209,8 @@ def test_photo_thumb_rejects_bad_id_and_unconfigured_user(client, fake):
     _immich(fake)
     assert client.get("/v1/app/photos/thumb/..%2F..%2Fadmin", headers=h).status_code in (404, 422)
     r = client.get("/v1/app/photos/thumb/0f0e5c3e-1111-2222-3333-444455556666?user_id=family", headers=h)
-    assert r.status_code == 404 and r.json()["error"]["code"] == "photos.not_configured"
+    # V2-C3: a shared group has no personal Immich; live routes are own-user only
+    assert r.status_code == 403 and r.json()["error"]["code"] == "scope.own_service"
 
 
 def test_photos_of_day_sorted_with_local_day_bounds(client, fake):

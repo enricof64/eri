@@ -7,6 +7,13 @@ documents (PDF, office formats, OpenDocument, RTF), images, plain text/CSV/
 JSON/XML, and ZIP archives whose entries are not programs. Everything else
 (executables, scripts, APKs, disk images, unknown binaries) is refused.
 Size: `BROWSER_DOWNLOAD_MAX_MB` (default 25).
+
+V4-M3 hardening (audit): documents that can carry macros are refused by default
+(legacy OLE2 .doc/.xls/.ppt, OOXML with a `vbaProject.bin`, macro sheets, ActiveX,
+OpenDocument `Basic/` or `Scripts/`; `BROWSER_DOWNLOAD_MACROS=allow` lifts it, and even
+then a legacy file with VBA markers stays refused); HTML/SVG is never served as such
+(it is handed over as plain text); archives are judged on their directory, with bounded
+reads and caps on entries, unpacked size and compression ratio (zip bombs).
 """
 from __future__ import annotations
 
@@ -23,6 +30,18 @@ EXEC_EXT = re.compile(r"\.(exe|dll|msi|scr|com|bat|cmd|ps1|vbs|js|jse|wsf|jar|ap
 
 class Refused(ValueError):
     pass
+
+
+MAX_ENTRIES = 5000
+MAX_UNPACKED = 512 * 1024 * 1024          # declared sum of an archive's entries
+MAX_RATIO = 200                           # declared size / compressed size, per entry above 1 MiB and in total
+CT_MAX = 256 * 1024                       # what is read of [Content_Types].xml
+MACRO_PARTS = re.compile(r"(^|/)(vbaProject\.bin|vbaData\.xml)$|^xl/macrosheets/|^xl/dialogsheets/|"
+                         r"(^|/)activeX/|^(Basic|Scripts)/", re.I)
+
+
+def macros_allowed() -> bool:
+    return os.getenv("BROWSER_DOWNLOAD_MACROS", "refuse").strip().lower() == "allow"
 
 
 def max_bytes() -> int:
@@ -68,13 +87,17 @@ def sniff(raw: bytes, name: str = "") -> Tuple[str, str]:
     if raw[:5] == b"{\\rtf":
         return "application/rtf", "document"
     if raw[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
-        return "application/x-ole-storage", "document"      # .doc/.xls/.ppt
+        # .doc/.xls/.ppt: a compound file whose macros cannot be told apart cheaply
+        if not macros_allowed():
+            raise Refused("legacy Office file (may carry macros); set BROWSER_DOWNLOAD_MACROS=allow to accept")
+        if any(m in raw for m in ("VBA".encode("utf-16-le"), "Macros".encode("utf-16-le"), b"_VBA_PROJECT")):
+            raise Refused("Office file with macros")
+        return "application/x-ole-storage", "document"
     if raw[:4] == b"PK\x03\x04":
         return _zip(raw)
     if _text(raw):
         low = raw[:512].lstrip().lower()
-        if low.startswith(b"<!doctype html") or low.startswith(b"<html"):
-            return "text/html", "text"
+        # HTML/SVG is handed over as plain text, never as something a viewer would render (V4-M3)
         return "text/plain", "text"
     raise Refused("unknown binary type")
 
@@ -83,8 +106,29 @@ def _zip(raw: bytes) -> Tuple[str, str]:
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
         names = z.namelist()
+        infos = z.infolist()
     except zipfile.BadZipFile:
         raise Refused("damaged archive")
+    if len(infos) > MAX_ENTRIES:
+        raise Refused("archive with too many entries")
+    total = 0
+    for i in infos:
+        total += i.file_size
+        if i.file_size > (1 << 20) and i.file_size > MAX_RATIO * max(1, i.compress_size):
+            raise Refused("archive entry with an implausible compression ratio")
+    if total > MAX_UNPACKED or (total > (10 << 20) and total > MAX_RATIO * max(1, len(raw))):
+        raise Refused("archive unpacks to too much data")
+    if not macros_allowed():
+        if any(MACRO_PARTS.search(n) for n in names):
+            raise Refused("Office/OpenDocument file with macros")
+        if "[Content_Types].xml" in names:
+            try:
+                with z.open("[Content_Types].xml") as f:
+                    ct = f.read(CT_MAX)
+            except (KeyError, zipfile.BadZipFile, RuntimeError):
+                ct = b""
+            if b"macroEnabled" in ct or b"vbaProject" in ct:
+                raise Refused("Office file with macros")
     if "AndroidManifest.xml" in names or any(n.startswith("META-INF/MANIFEST.MF") for n in names) \
             and any(n.endswith(".class") for n in names):
         raise Refused("application package")
@@ -98,8 +142,9 @@ def _zip(raw: bytes) -> Tuple[str, str]:
         return "application/zip", "document"
     if "mimetype" in names:
         try:
-            mt = z.read("mimetype")[:100].decode("ascii", "replace").strip()
-        except (KeyError, zipfile.BadZipFile):
+            with z.open("mimetype") as f:               # bounded: an entry is never inflated whole (V4-M3)
+                mt = f.read(100).decode("ascii", "replace").strip()
+        except (KeyError, zipfile.BadZipFile, RuntimeError):
             mt = ""
         if mt.startswith("application/vnd.oasis.opendocument") or mt == "application/epub+zip":
             return mt, "document"
@@ -113,7 +158,9 @@ def safe_name(name: Optional[str], mime: str) -> str:
     n = re.sub(r"[\x00-\x1f\x7f/\\:*?\"<>|]+", "_", os.path.basename(str(name or "")).strip())[:120]
     n = n.lstrip(".") or "download"
     ext = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
-           "image/webp": ".webp", "text/plain": ".txt", "text/html": ".html"}.get(mime)
+           "image/webp": ".webp", "text/plain": ".txt"}.get(mime)
+    if mime == "text/plain" and re.search(r"\.(html?|xhtml|svg|mht|mhtml)$", n, re.I):
+        n = n.rsplit(".", 1)[0] + ".txt"                # never a name a viewer would render (V4-M3)
     if EXEC_EXT.search(n):
         n = n.rsplit(".", 1)[0] + (ext or ".bin")
     if ext and "." not in n:

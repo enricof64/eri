@@ -391,7 +391,7 @@ async def _calendar(ctx: ToolContext, args: Dict[str, Any]) -> str:
         end = (datetime.fromisoformat(start).date() + timedelta(days=1)).isoformat()
     if end <= start:
         end = (datetime.fromisoformat(start).date() + timedelta(days=1)).isoformat()
-    uid = ctx.principal.ensure(args.get("user_id"))
+    uid = ctx.principal.ensure_own(args.get("user_id"), shared=True)
     d = await brain.calendar_events(uid, start, end)
     evs = d.get("events") or []
     report(results=len(evs))

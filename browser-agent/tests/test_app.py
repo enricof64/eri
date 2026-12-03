@@ -131,3 +131,23 @@ def test_act_accepts_a_position_inside_the_element(client):
     for bad in ([1], [1, 2, 3], "x,y"):
         assert client.post("/sessions/s1/act", json={"owner": "alice", "action": "click", "ref": 1,
                                                      "position": bad}, headers=H).status_code == 422
+
+
+def test_v4h1_redaction_is_scoped_to_the_requests_own_session(client):
+    """Alice's live secret must not alter (or withhold) Bob's response: that would be an oracle."""
+    from browser_agent import credentials as cr
+    appmod.STATE["manager"].sessions["s9"] = FakeSession("s9", "bob")
+    cr.SECRETS.add("s1", ["alice-secret-value"])
+    try:
+        mine = client.post("/sessions/s1/navigate", headers=H,
+                           json={"owner": "alice", "url": "https://x.example/?q=alice-secret-value"})
+        assert "alice-secret-value" not in mine.text and "[redacted]" in mine.text
+        bobs = client.post("/sessions/s9/navigate", headers=H,
+                           json={"owner": "bob", "url": "https://x.example/?q=alice-secret-value"})
+        assert bobs.status_code == 200 and "alice-secret-value" in bobs.text and "[redacted]" not in bobs.text
+        # the listing speaks only about the caller's own sessions
+        assert client.get("/sessions", headers=H, params={"owner": "bob"}).status_code == 200
+        # the global registry still scrubs logs
+        assert cr.SECRETS.scrub("x alice-secret-value") == "x [redacted]"
+    finally:
+        cr.SECRETS.drop("s1")

@@ -81,6 +81,22 @@ class Principal:
             raise ApiError(403, "scope.denied", f"user '{u}' is outside this profile's scope")
         return u
 
+    def ensure_own(self, user_id: Optional[str], shared: bool = False) -> str:
+        """Like `ensure`, for LIVE reads of a person's OWN external services
+        (Wealthfolio, Open-Wearables, Immich, Monica, CalDAV...). A `reader`
+        grant gives the grantor's memories and documents, never their
+        personal connectors: only the profile's own user (or empty = self)
+        passes, whatever the token's scope. 403 `scope.own_service` else.
+        Same rule as `app_weather` and `location.guard_app_lookup`.
+        `shared=True` (calendar, contacts, caller id) also admits the shared
+        groups/agents the profile may WRITE (member / owner): a family
+        calendar is a shared resource, a person's is not."""
+        u = self.ensure(user_id)
+        if u != self.user_id and not (shared and u in self.writable_scopes()):
+            raise ApiError(403, "scope.own_service",
+                           f"live data of '{u}' (personal services) is not shared by a read grant")
+        return u
+
     def writable_scopes(self) -> Tuple[str, ...]:
         if self.writable is not None:
             return self.writable

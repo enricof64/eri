@@ -10,7 +10,10 @@ the proxy connects only to an address that passes `check_ip`:
   addresses are judged by the IPv4 address they carry;
 - a private address (LAN, loopback, Docker networks, CGNAT/Tailscale, ULA)
   only when the owner allowed it explicitly: `BROWSER_ALLOWED_NETWORKS`
-  (CIDR list) or `BROWSER_ALLOWED_HOSTS` (host names). Then any port.
+  (CIDR list) or `BROWSER_ALLOWED_HOSTS` (host names), and only on a port of
+  `BROWSER_ALLOWED_PRIVATE_PORTS` (default 80,443; V4-H2): allowing a subnet
+  does not open its SSH, database or Redis. A host entry may carry its own
+  port (`nas.home:5000`), which then replaces that default for that host.
 
 The name is resolved ONCE and the connection goes to the vetted address
 (DNS rebinding cannot redirect it), and every resolved address must pass (a
@@ -21,7 +24,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import socket
-from typing import Callable, List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 ALWAYS_BLOCKED = frozenset({"169.254.169.254", "fd00:ec2::254", "100.100.100.200"})  # privacy-guard: allow (cloud metadata endpoints, refused)
 NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
@@ -46,18 +49,38 @@ def allowed_networks() -> List[ipaddress._BaseNetwork]:
     return out
 
 
+def allowed_host_entries() -> List[Tuple[str, Optional[int]]]:
+    """(name, port or None) of BROWSER_ALLOWED_HOSTS; `name:port` pins that one port."""
+    out: List[Tuple[str, Optional[int]]] = []
+    for raw in _csv("BROWSER_ALLOWED_HOSTS"):
+        h, sep, p = raw.lower().rpartition(":")
+        if sep and p.isdigit() and h and ":" not in h:
+            out.append((h, int(p)))
+        else:
+            out.append((raw.lower(), None))
+    return out
+
+
 def allowed_hosts() -> List[str]:
-    return [h.lower() for h in _csv("BROWSER_ALLOWED_HOSTS")]
+    return [h for h, _ in allowed_host_entries()]
 
 
-def allowed_ports() -> Tuple[int, ...]:
+def _ports(name: str, default: Tuple[int, ...]) -> Tuple[int, ...]:
     out = []
-    for raw in _csv("BROWSER_ALLOWED_PORTS") or ["80", "443"]:
+    for raw in _csv(name) or [str(x) for x in default]:
         try:
             out.append(int(raw))
         except ValueError:
             continue
-    return tuple(out) or (80, 443)
+    return tuple(out) or default
+
+
+def allowed_private_ports() -> Tuple[int, ...]:
+    return _ports("BROWSER_ALLOWED_PRIVATE_PORTS", (80, 443))
+
+
+def allowed_ports() -> Tuple[int, ...]:
+    return _ports("BROWSER_ALLOWED_PORTS", (80, 443))
 
 
 def _default_resolver(host: str, port: int) -> List[str]:
@@ -104,8 +127,14 @@ def check_ip(ip: str, host: str, port: int) -> None:
         if port not in allowed_ports():
             raise Blocked(f"port {port} is not allowed (BROWSER_ALLOWED_PORTS)")
         return
-    if host in allowed_hosts() or any(addr in net for net in allowed_networks()):
-        return
+    named = [pt for h, pt in allowed_host_entries() if h == host]
+    in_net = any(addr in net for net in allowed_networks())
+    if named or in_net:
+        # V4-H2: the allowance names a destination, not every service on it
+        if (named and any(pt == port for pt in named if pt is not None)) or (
+                (in_net or any(pt is None for pt in named)) and port in allowed_private_ports()):
+            return
+        raise Blocked(f"port {port} is not allowed on a private address (BROWSER_ALLOWED_PRIVATE_PORTS)")
     raise Blocked(f"{host} is a private/LAN address: not allowed for the browser "
                   "(BROWSER_ALLOWED_NETWORKS / BROWSER_ALLOWED_HOSTS)")
 

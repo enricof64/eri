@@ -145,9 +145,11 @@ def _agent_dir_ref_rx() -> "re.Pattern[str]":
 WEB_READ_TOOLS = ("web_search", "fetch_content", "source_check", "get_search_content",
                   "todo", "ask_user_question", "list_peers",
                   "board_plan", "board_add", "board_done", "board_block", "board_note", "board_status")
-# Tools that send a request to an ARBITRARY URL (data can ride in it): free
-# until the session reads private data, then a phone tap (SPEC §83.2).
-EGRESS_TOOLS = ("fetch_content", "source_check")
+# Tools whose arguments (a URL, a search query) travel to a third party, so
+# data can ride in them: free until the session reads private data, then a
+# phone tap (SPEC §83.2). `web_search` was missing until 2026-12-02 (V2-C2):
+# its `query` is an outbound channel exactly like a URL.
+EGRESS_TOOLS = ("fetch_content", "source_check", "web_search", "get_search_content")
 # bash `ask` reasons whose command can reach the network
 EGRESS_REASONS = ("network tool", "inline interpreter code", "one-shot package runner",
                   "network/package via python", "package install", "git remote operation",
@@ -205,6 +207,78 @@ class Decision:
 
     def as_dict(self) -> Dict[str, Any]:
         return {"action": self.action, "reason": self.reason, "scope": self.scope}
+
+
+# ── «provably local» bash (exfiltration guard, V2-C2) ─────────────────────
+# After a private read only these run without a tap: commands the read-only
+# classifier proves only read, plus a few plain workspace file operations whose
+# arguments are validated here. Anything else (an interpreter, a script, a
+# build/test tool, `./x`, `env`, `xargs`, `tar`…) executes code the agent
+# wrote and can open a socket: it asks.
+_LOCAL_FLAGS = {"mkdir": "pv", "touch": "", "mv": "fnv", "cp": "fnvpRra", "rm": "rRfv"}
+_SEQ_OPS = {"&&", ";", "||", "|"}
+
+
+def _local_simple(seg: List[str], workspace: str = WORKSPACE) -> bool:
+    from . import readonly
+    if seg[0] in ("git", "cd"):
+        return False                    # `cd .git && cp x config`: hooks/config run code
+    try:
+        if readonly.classify(shlex.join(seg)).readonly:
+            return True
+    except Exception:  # noqa: BLE001 - a classifier bug must fail closed
+        return False
+    prog, args = seg[0], seg[1:]
+    allowed = _LOCAL_FLAGS.get(prog)
+    if allowed is None:                 # not listed (`ln` is deliberately not allowed either)
+        return False
+    if any(".git" in re.split(r"[/]+", a) or a.endswith(".git") or ".." in re.split(r"[/]+", a)
+           for a in args):
+        return False                    # hooks/config of a repository run code: never a plain file op
+    if any(a.startswith("/") and not any(os.path.normpath(a) == r or os.path.normpath(a).startswith(r + "/")
+                                          for r in (workspace, "/tmp")) for a in args if not a.startswith("-")):
+        return False                    # only the workspace and /tmp
+    pos = []
+    for a in args:
+        if a == "--" or (a.startswith("-") and len(a) > 1):
+            if a == "--" or not re.fullmatch(r"-[%s]+" % re.escape(allowed or "!"), a):
+                return False
+        else:
+            pos.append(a)
+    return len(pos) >= (2 if prog in ("mv", "cp") else 1)
+
+
+def local_only(cmd: str, workspace: str = WORKSPACE) -> bool:
+    """Is `cmd` provably local-only (it cannot run workspace code or reach
+    the network)? Conservative: any doubt is False (= ask the phone)."""
+    c = str(cmd or "")
+    if c.strip() and len(c) <= 2000 and not re.search(r"\bgit\b", c):
+        # `git status|diff|log|add` run repository-configured programs (core.fsmonitor,
+        # textconv, filter drivers) that the agent can plant: never «provably local»
+        from . import readonly
+        try:
+            if readonly.classify(c).readonly:
+                return True
+        except Exception:  # noqa: BLE001
+            return False
+    if not c.strip() or len(c) > 2000 or any(ch in c for ch in "\n$`<>\\*?[]{}~!"):
+        return False
+    segs = autorules._segments(c)
+    if not segs:
+        return False
+    expect_cmd = True
+    for seg in segs:
+        if len(seg) == 1 and seg[0] in _SEQ_OPS:
+            if expect_cmd:
+                return False
+            expect_cmd = True
+            continue
+        if len(seg) == 1 and all(ch in "();<>|&" for ch in seg[0]):
+            return False                        # subshell, background, `|&`…
+        if not _local_simple(seg, workspace):
+            return False
+        expect_cmd = False
+    return not expect_cmd
 
 
 class Policy:
@@ -371,6 +445,17 @@ class Policy:
             return d
         if tool == "bash" and d.action == "ask" and d.reason in EGRESS_REASONS:
             return Decision("ask", f"{d.reason}: {why}", EXTERNAL_SCOPE, no_auto=True, runner=d.runner)
+        cmd = str((args or {}).get("command") or "")
+        if tool == "bash" and cmd.strip() and not local_only(cmd, self.workspace):
+            # V2-C2: a regex over bash is not a barrier. The agent can write
+            # `/work/x.py` (write is allowed there) and run it, chain `tar
+            # --checkpoint-action=exec`, … So after a private read ANY command
+            # that is not provably local (read-only, or a plain file op with
+            # validated arguments) asks, whatever the rules above matched.
+            # an ask that was already there keeps its reason but is never auto-approved
+            # (`rm ../x && python3 exfil.py` must not ride a mode's auto category)
+            what = d.reason if d.action == "ask" else "shell command that may reach the network"
+            return Decision("ask", f"{what}: {why}", EXTERNAL_SCOPE, no_auto=True, runner=d.runner)
         return d
 
     # ── decision ────────────────────────────────────────────────────────────

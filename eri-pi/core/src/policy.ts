@@ -92,7 +92,8 @@ const AGENT_READ_SAFE = ["AGENTS.md", "INDEX.md", "SKILL.md"];
 const AGENT_SKILLS_SUBDIR = "eri-skills";
 
 const WEB_READ_TOOLS = ["web_search", "fetch_content", "source_check", "get_search_content", "todo", "ask_user_question", "list_peers", "board_plan", "board_add", "board_done", "board_block", "board_note", "board_status"];
-const EGRESS_TOOLS = ["fetch_content", "source_check"];
+// a search query / URL travels to a third party (V2-C2: web_search was missing)
+const EGRESS_TOOLS = ["fetch_content", "source_check", "web_search", "get_search_content"];
 // `git fetch|pull [options] [remote [branch...]]` and nothing else: the port
 // of code-runner `autorules.git_fetch_only` (no shell syntax, no URL, no
 // transport, only options that change what is fetched or how it is merged)
@@ -107,6 +108,93 @@ const FETCH_VALUE_RX = /^--(depth|deepen|jobs|shallow-since)=[A-Za-z0-9:._-]{1,4
 const FETCH_NAME_RX = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 const FETCH_TAKES_VALUE = new Set(["--jobs", "-j", "--depth", "--deepen", "--shallow-since"]);
 const SHELL_META = new Set(";&|`$()<>\n\\'\"*?[]{}~!#".split(""));
+
+/**
+ * «Provably local» bash for the exfiltration guard (port of code-runner
+ * `policy.local_only`, V2-C2). After a private read only commands the
+ * read-only classifier proves only read, plus plain file operations with
+ * validated arguments, run without a tap; anything that executes workspace code
+ * (an interpreter, a script, a build tool, `./x`, `tar`…) asks.
+ */
+const LOCAL_FLAGS: Record<string, string> = { mkdir: "pv", touch: "", mv: "fnv", cp: "fnvpRra", rm: "rRfv" };
+const SEQ_OPS = new Set(["&&", ";", "||", "|"]);
+const LOCAL_BAD_CHARS = new Set("\n$`<>\\*?[]{}~!".split(""));
+const shQuote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'"'"'`)}'`);
+
+/** `shlex` with `punctuation_chars`: words, and each run of `();<>|&` unquoted as its own token. */
+function shellSegments(s: string): string[][] | null {
+  const toks: string[] = [];
+  let cur = "";
+  let has = false;
+  let punct = "";
+  const flush = () => { if (has) toks.push(cur); cur = ""; has = false; };
+  const flushP = () => { if (punct) toks.push(punct); punct = ""; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "'" || c === '"') {
+      flushP();
+      const j = s.indexOf(c, i + 1);
+      if (j < 0) return null;
+      cur += s.slice(i + 1, j);
+      has = true;
+      i = j;
+    } else if (/\s/.test(c)) {
+      flush(); flushP();
+    } else if ("();<>|&".includes(c)) {
+      flush();
+      punct += c;
+    } else {
+      flushP();
+      cur += c;
+      has = true;
+    }
+  }
+  flush(); flushP();
+  const out: string[][] = [[]];
+  for (const t of toks) {
+    if ([...t].every((ch) => "();<>|&".includes(ch))) out.push([t], []);
+    else out[out.length - 1].push(t);
+  }
+  return out.filter((x) => x.length);
+}
+
+function localSimple(seg: string[], workspace: string): boolean {
+  if (seg[0] === "git" || seg[0] === "cd") return false; // hooks/config of a repository run code
+  if (readonlyCommand(seg.map(shQuote).join(" "))) return true;
+  const prog = seg[0];
+  const args = seg.slice(1);
+  const allowed = LOCAL_FLAGS[prog];
+  if (allowed === undefined) return false;
+  if (args.some((a) => a.split("/").includes(".git") || a.endsWith(".git") || a.split("/").includes(".."))) return false;
+  if (args.some((a) => !a.startsWith("-") && a.startsWith("/") && ![workspace, "/tmp"].some((r) => { const n = posix.normalize(a); return n === r || n.startsWith(r + "/"); }))) return false;
+  const pos: string[] = [];
+  for (const a of args) {
+    if (a === "--" || (a.startsWith("-") && a.length > 1)) {
+      if (a === "--" || allowed === "" || !new RegExp(`^-[${allowed}]+$`).test(a)) return false;
+    } else pos.push(a);
+  }
+  return pos.length >= (prog === "mv" || prog === "cp" ? 2 : 1);
+}
+
+export function localOnly(cmd: string, workspace = "/work"): boolean {
+  const c = String(cmd ?? "");
+  if (c.trim() && c.length <= 2000 && !/\bgit\b/.test(c) && readonlyCommand(c)) return true;
+  if (!c.trim() || c.length > 2000 || [...c].some((ch) => LOCAL_BAD_CHARS.has(ch))) return false;
+  const segs = shellSegments(c);
+  if (!segs || !segs.length) return false;
+  let expectCmd = true;
+  for (const seg of segs) {
+    if (seg.length === 1 && SEQ_OPS.has(seg[0])) {
+      if (expectCmd) return false;
+      expectCmd = true;
+      continue;
+    }
+    if (seg.length === 1 && [...seg[0]].every((ch) => "();<>|&".includes(ch))) return false;
+    if (!localSimple(seg, workspace)) return false;
+    expectCmd = false;
+  }
+  return !expectCmd;
+}
 
 export function gitFetchOnly(cmd: string): boolean {
   if (!cmd || [...cmd].some((c) => SHELL_META.has(c))) return false;
@@ -403,6 +491,10 @@ export class Policy {
       // a plain `git fetch|pull` only downloads: it keeps its normal decision (SPEC §97.2)
       if (tool === "bash" && d.reason === "git remote operation" && gitFetchOnly(String((args ?? {}).command ?? ""))) return d;
       if (tool === "bash" && d.action === "ask" && EGRESS_REASONS.includes(d.reason)) return ask(`${d.reason}: ${why}`, "external", true);
+      const cmd = String((args ?? {}).command ?? "");
+      if (tool === "bash" && cmd.trim() && !localOnly(cmd, this.c.workspace)) {
+        return ask(`${d.action === "ask" ? d.reason : "shell command that may reach the network"}: ${why}`, "external", true);
+      }
     }
     return d;
   }

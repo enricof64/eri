@@ -87,6 +87,7 @@ to it.
 | `mem0-dashboard/vendor/qrcode-generator/` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | © 2009 Kazuhiko Arase (header in the file) |
 | `brain-assist/assist/artifacts/static/mermaid.tiny.js` | [Mermaid](https://mermaid.js.org/) tiny build; bundles DOMPurify (MPL-2.0 or Apache-2.0, used under Apache-2.0), lodash (MIT), d3 (ISC), dagre (MIT), khroma (MIT) and others, whose notices are kept inside the file | 12.1.0 | MIT | © 2014-2022 Knut Sveidqvist (`LICENSE.mermaid`) |
 | `brain-assist/assist/artifacts/static/openui-bundle.min.js`, `openui-styles.css` | [OpenUI](https://github.com/thesysdev/openui) browser bundle (`@openuidev/react-lang` + `@openuidev/react-ui`); bundles React (MIT) and other dependencies whose notices are kept inside the file | 0.2.1 | MIT | © 2011-2024 Thesys Inc. (`LICENSE.openui`) |
+| `brain-assist/assist/artifacts/static/maplibre-gl.js`, `maplibre-gl.css` | [MapLibre GL JS](https://maplibre.org/) | 5.24.0 | BSD-3-Clause | © 2023 MapLibre contributors (`LICENSE.maplibre`) |
 | `brain-assist/assist/artifacts/static/marked.umd.js` | [marked](https://marked.js.org/) | 18.1.0 | MIT (with the BSD-3 notice of the original Markdown by John Gruber) | © 2018+ MarkedJS, © 2011-2018 Christopher Jeffrey (`LICENSE.marked`) |
 | `apps/brain-android/gradle/wrapper/gradle-wrapper.jar`, `gradlew`, `gradlew.bat` | [Gradle](https://gradle.org/) wrapper | — | Apache-2.0 | © 2015-2021 the original authors |
 

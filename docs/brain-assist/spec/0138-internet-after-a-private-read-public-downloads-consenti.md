@@ -36,10 +36,16 @@ What counts as a download (anything else, or any doubt, keeps the guard — fail
   (`[safe]`/`[user]`): an `http.extraHeader` or `url.insteadOf` written by the agent could
   carry data out. `git fetch|pull` of a named remote was already free (§97.2);
 - `fetch_content` of allowlisted URLs with no extra arguments;
-- around it, only local commands (`mkdir`, `cd`, `tar`, `sha256sum`, `mv`, …) chained with
-  `&&`/`;`/`||`, output redirections, and pipes from the download INTO a local filter
-  (`| tar xz`, `| sha256sum`). Refused: `$`/backticks, `<`, input pipes into the network
-  tool, `| sh`, `&`, subshells, interpreters, installs.
+- **exactly ONE invocation** (amended 2026-12-02, V2-C2). Nothing around it: no `&&` `;`
+  `||`, no pipe, no subshell, no `$`/backticks, no redirection other than `2>/dev/null`,
+  `>/dev/null`, `2>&1`. The old «local commands around the download» (`tar`, `unzip`, `cp`,
+  `ln`…) were an RCE-for-free: `curl -q https://github.com/a/b && tar --checkpoint=1
+  --checkpoint-action=exec="python3 exfil.py" …` skipped the phone. Unpacking is a separate
+  command and takes the normal path (§138.5);
+- **no redirects, no TLS bypass**: `curl -L/--location`, `-k/--insecure` and `wget
+  --no-check-certificate` are refused, and `wget` must say `--max-redirect=0` (it follows
+  redirects by default). A release asset that redirects to another host therefore asks (or the
+  agent names the final allowlisted URL itself); the URL path is capped at 300 characters.
 
 Package installs are not downloads: they run the packages' install scripts, which can read
 and send anything, so they keep the guard.
@@ -96,3 +102,48 @@ Code: `code-runner/code_runner/netguard.py`, `sessions.py` (`_guard_on`, `grant_
 `brain-assist/tests/test_code_pr_merge.py`, `mem0-dashboard/tests/steps.test.mjs`,
 `code-activity.test.mjs`, `app-chat/src/test/.../CodeModesTest.kt` (`CodeNetSessionTest`).
 
+
+### 138.5 What the guard guarantees, and what it does NOT (2026-12-02, V2-C2)
+
+An external audit showed three bypasses; all three were reproduced by tests
+(`code-runner/tests/test_exfil_bypass.py`) and fixed.
+
+**After a private read in full access** (the guard is on and the owner has not tapped
+«Consenti per la sessione»):
+
+- **Egress tools ask** (`policy.EGRESS_TOOLS`): `fetch_content`, `source_check`, **`web_search`**
+  (its `query` is an outbound channel, it was wrongly «free») and `get_search_content`. Never
+  auto-approved. Other tools that are not recognised already ask (fail closed).
+- **bash that is not provably local asks** (`policy.local_only`, never auto-approved, whatever
+  mode or earlier rule matched: an existing external ask keeps its reason, plus the guard mark).
+  Free without a tap: commands the read-only classifier proves only read (`ls`, `cat`, `rg`,
+  `grep`, `wc`…, no `git`), plus `mkdir`, `touch`, `mv`, `cp`, `rm` with a flag allowlist, paths
+  only under the workspace and `/tmp`, no `..`, no `.git` component, no glob/`$`/redirection/
+  subshell, chained with `&&` `;` `||` `|`. EVERYTHING that can run code ASKS: `python3 x.py`,
+  `node x.js`, `bash x.sh`, `./x`, `pytest`, `make`, `npm run`, `env`, `xargs`, `tar`, `unzip`, `ln`,
+  `cd` (so `cd .git && cp ../evil config` cannot plant a hook), and **every `git` command**
+  (`status`/`diff`/`log` run repository-configured programs: `core.fsmonitor`, textconv, filter
+  drivers; `commit` runs hooks; a worktree session's `git add/commit` is performed by the runner
+  anyway). This closes «write `/work/exfil.py` (write is allowed there), then run it». The cost is
+  a tap per test run or git command after the session read the brain; «Consenti per la sessione»
+  lifts it. The same rules live in `eri-pi/core/src/policy.ts` (`localOnly`), checked by the
+  shared `golden.jsonl`.
+- Public downloads (§138.1) never write into a `.git` directory (`-o`, `--output-dir`, `-P`, the
+  `git clone` target) and `wget` accepts `--max-redirect=0` only.
+- Denies (docker/sudo/ssh/agent dir) are unchanged.
+
+**What it does NOT guarantee.** It is a policy decision, not isolation: the sandbox still has
+direct Internet in full access. It does not stop (a) anything the owner approves, or the whole
+session once «Consenti per la sessione» is on; (b) data riding in what the guard lets through:
+a public download URL path (capped, not closed), `git clone` of an allowlisted forge, or the
+content of a file the agent writes and the owner later approves a run of; (c) a prompt-injected
+agent that has not read private data yet (the flag is set by the *first* private read, so data
+read earlier from workspace files is not tracked); (d) a bug in the classifiers (they fail
+closed, but they are string parsers: the agent controls the shell).
+
+**The strong option (proposed, not implemented here):** force all sandbox traffic through a
+forward proxy with a per-domain allowlist, as `browser-egress` does, and give the sandbox
+network no other route. Then `local_only` and the regexes become defence in depth instead of
+the barrier. It needs a proxy on the sandbox network, `HTTPS_PROXY` in the sandbox env, and
+the sandbox network `internal` with only the proxy attached; it is a deploy change, not a
+policy one, and is tracked as the follow-up.

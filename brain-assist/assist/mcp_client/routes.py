@@ -61,6 +61,7 @@ class ToolSetting(BaseModel):
     enabled: Optional[bool] = None
     risk: Optional[Literal["read", "write"]] = None
     trusted: Optional[bool] = None
+    preview: Optional[bool] = None      # the owner opts this tool in as a no-approval preview step (V2-C1)
 
 
 class OAuthIn(BaseModel):
@@ -242,7 +243,7 @@ def public(s: Dict[str, Any], p: Principal) -> Dict[str, Any]:
 def _public_tool(e: Dict[str, Any]) -> Dict[str, Any]:
     return {k: e.get(k) for k in ("name", "title", "description", "exposed_name", "selector", "risk",
                                   "risk_source", "preview", "trusted", "enabled", "needs_approval", "available",
-                                  "reason", "annotations", "input_schema", "kind")} | (
+                                  "reason", "annotations", "input_schema", "kind", "schema_changed", "pinned_write")} | (
         {"method": e["openapi"]["method"], "path": e["openapi"]["path"]} if e.get("openapi") else {})
 
 
@@ -607,6 +608,22 @@ async def patch_tool(sid: str, tool: str, req: ToolSetting, p: Principal = Depen
     if e is None:
         raise ApiError(404, "mcp.tool_not_found", "tool not found on this server (refresh the list)")
     return _public_tool(e)
+
+
+@router.post("/servers/{sid}/tools/{tool}/reapprove")
+async def reapprove_tool(sid: str, tool: str, p: Principal = Depends(require_principal)):
+    """The owner has seen the changed description/schema/annotations of a tool and accepts them: lifts
+    the «stays a write» pin and the suspension of `trusted` (V2-C1)."""
+    s = await _manageable(sid, p)
+    raw = next((x for x in s.get("tools_cache") or [] if x.get("name") == tool), None)
+    if raw is None:
+        raise ApiError(404, "mcp.tool_not_found", "tool not found on this server (refresh the list)")
+    info = dict(s.get("server_info") or {})
+    info["pins"] = registry.pins_mod.approve(info.get("pins") or {}, raw, lambda t: registry.default_write(s, t))
+    store.update(sid, {"server_info": info})
+    registry.log.info("MCP: owner re-approved tool %r of server %s", tool, sid)
+    s = store.get(sid) or s
+    return _public_tool(next(x for x in registry.entries(s) if x["name"] == tool))
 
 
 @router.post("/servers/{sid}/test")

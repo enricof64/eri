@@ -320,7 +320,9 @@ def test_private_read_flag_and_exfil_guard():
     # after: fetches and network commands ask, flagged no_auto, reason shown
     d = PFA.decide("fetch_content", {"url": "https://x.test"}, private_read=True)
     assert d.action == "ask" and d.no_auto and "private data" in d.reason and d.scope == "external"
-    assert PFA.decide("web_search", {"query": "x"}, private_read=True).action == "allow"
+    # V2-C2: a search query is an outbound channel too
+    d = PFA.decide("web_search", {"query": "x"}, private_read=True)
+    assert d.action == "ask" and d.no_auto and "private data" in d.reason
     for cmd in ("curl -s https://x.test", "python3 -c 'print(1)'", "npx foo", "pip install x"):
         d = PFA.decide("bash", {"command": cmd}, private_read=True)
         assert d.action == "ask" and d.no_auto and "private data" in d.reason, cmd
@@ -334,7 +336,10 @@ def test_private_read_flag_and_exfil_guard():
         d = PFA.decide("bash", {"command": cmd}, private_read=True)
         assert d.action == "ask" and d.no_auto, cmd
     # ordinary coding stays free, denies stay denies
-    assert PFA.decide("bash", {"command": "pytest -q"}, private_read=True).action == "allow"
+    # running workspace code (pytest, scripts) is not provably local after a private read (V2-C2)
+    d = PFA.decide("bash", {"command": "pytest -q"}, private_read=True)
+    assert d.action == "ask" and d.no_auto and "private data" in d.reason
+    assert PFA.decide("bash", {"command": "ls -la"}, private_read=True).action == "allow"
     assert PFA.decide("bash", {"command": "docker ps"}, private_read=True).action == "deny"
     # the default (internal) regime never applies the guard
     assert P.decide("fetch_content", {"url": "https://x.test"}, private_read=True).action == "allow"

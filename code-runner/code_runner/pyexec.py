@@ -433,6 +433,36 @@ def scratch_dir(s: Settings, scope: str) -> str:
     return os.path.join(scratch_root(s), hashlib.sha256(scope.encode()).hexdigest()[:24])
 
 
+_SEG_BAD = re.compile(r"[^A-Za-z0-9._ -]")
+V2 = "v2~"          # `~` is never in a legacy name (it is not in the allowed set): the prefix tells the formats apart
+SEP = "%2F"         # same for `%`
+
+
+def _segments(rel: str) -> List[str]:
+    return [_SEG_BAD.sub("_", x) for x in rel.split("/") if x not in ("", ".", "..")]
+
+
+def _scratch_name(rel: str) -> str:
+    """On-disk name of a scratch file: `v2~` + the path segments joined by `%2F`. Reversible (a segment
+    never holds `%` or `/`), so `report__2026.csv` stays itself and `a__..__b` cannot become a path."""
+    return (V2 + SEP.join(_segments(rel)))[:200] if _segments(rel) else V2 + "file"
+
+
+def _legacy_name(rel: str) -> str:
+    """The name the previous format gave `rel` (segments joined by `__`): lets a rewrite replace its twin."""
+    return "__".join(_segments(rel))[:200] or "file"
+
+
+def _decode_name(n: str) -> str:
+    """The path inside the working directory for an on-disk scratch name. Legacy names (no `v2~`) used `__`
+    as the separator, so a legacy file with `__` in its own name still reads as a path: nothing in that
+    format tells them apart, and the files expire with the scratch (CODE_PYTHON_SCRATCH_DAYS). Either way
+    a segment is never `.`, `..` or empty."""
+    raw = n[len(V2):].split(SEP) if n.startswith(V2) else n.split("__")
+    parts = [x for x in raw if x not in ("", ".", "..")]
+    return "/".join(parts) or "file"
+
+
 def load_scratch(sdir: str) -> List[Dict[str, str]]:
     """The conversation's earlier outputs (newest first, up to MAX_SCRATCH_BYTES)."""
     try:
@@ -444,20 +474,19 @@ def load_scratch(sdir: str) -> List[Dict[str, str]]:
         p = os.path.join(sdir, n)
         if os.path.isfile(p) and not os.path.islink(p):
             rows.append((os.path.getmtime(p), n, os.path.getsize(p)))
-    out, used = [], 0
+    out, used, seen = [], 0, set()
     for _, n, size in sorted(rows, reverse=True):
+        name = _decode_name(n)
+        if name in seen:                       # the newest file of a path wins (legacy twin of a rewrite)
+            continue
         if used + size > MAX_SCRATCH_BYTES:
             continue
         with open(os.path.join(sdir, n), "rb") as f:
             data = f.read()
         used += len(data)
-        out.append({"name": n.replace("__", "/"), "data": base64.b64encode(data).decode()})
+        seen.add(name)
+        out.append({"name": name, "data": base64.b64encode(data).decode()})
     return out
-
-
-def _scratch_name(rel: str) -> str:
-    parts = [re.sub(r"[^A-Za-z0-9._ -]", "_", x) for x in rel.split("/") if x not in ("", ".", "..")]
-    return "__".join(parts)[:200] or "file"
 
 
 def save_scratch(s: Settings, sdir: str, files: List[Dict[str, Any]]) -> None:
@@ -467,8 +496,15 @@ def save_scratch(s: Settings, sdir: str, files: List[Dict[str, Any]]) -> None:
             data = base64.b64decode(f.get("data") or "")
         except ValueError:
             continue
-        with open(os.path.join(sdir, _scratch_name(str(f.get("name") or ""))), "wb") as fh:
+        rel = str(f.get("name") or "")
+        with open(os.path.join(sdir, _scratch_name(rel)), "wb") as fh:
             fh.write(data)
+        legacy = os.path.join(sdir, _legacy_name(rel))
+        if os.path.isfile(legacy) and not os.path.islink(legacy):
+            try:
+                os.unlink(legacy)              # migrated: one copy, in the new format
+            except OSError:
+                pass
     gc_scratch(s)
 
 

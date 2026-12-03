@@ -26,8 +26,10 @@ from .sessions import Error, Manager
 async def run() -> int:
     srv, base = fixture.serve()
     os.environ["BROWSER_ALLOWED_HOSTS"] = "127.0.0.1"
-    proxy = await EgressProxy("127.0.0.1", 0).start()
-    m = Manager(proxy.url)
+    os.environ["BROWSER_ALLOWED_PRIVATE_PORTS"] = base.rsplit(":", 1)[1]       # V4-H2: the fixture's port
+    secret = "selftest-" + os.urandom(8).hex()                     # exercises Proxy-Authorization in Chromium
+    proxy = await EgressProxy("127.0.0.1", 0, secret=secret).start()
+    m = Manager(proxy.url, proxy_secret=secret)
     m.proxy = proxy
     fails = 0
     t_all = time.perf_counter()
@@ -113,6 +115,7 @@ async def run() -> int:
         # the hostile pages of the visual fallback (SPEC §223), with a mock model
         t0 = time.perf_counter()
         gsrv, gbase = grounding_eval.serve()
+        os.environ["BROWSER_ALLOWED_PRIVATE_PORTS"] += "," + gbase.rstrip("/").rsplit(":", 1)[1]   # V4-H2: the second fixture server listens on its own port
         try:
             step("hostile pages (mock grounding)", await grounding_eval.run(m, gbase, quick=True) == 0, t0)
         finally:

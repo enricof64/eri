@@ -256,3 +256,38 @@ def test_wiki_siyuan_source_defaults_on(client, fake, monkeypatch):
     monkeypatch.delenv("WIKI_SIYUAN_SOURCE", raising=False)
     _siyuan(fake)
     assert client.get("/v1/app/wiki/notebooks", headers=_tok(fake)).json()["notebooks"]
+
+
+# ── V2-C3: a `reader` grant never reaches the grantor's LIVE personal services ──
+LIVE_ROUTES = ["/v1/app/finance", "/v1/app/health", "/v1/app/photos/days",
+               "/v1/app/photos/day/2026-10-05",
+               "/v1/app/photos/thumb/0f0e5c3e-1111-2222-3333-444455556666",
+               "/v1/app/birthdays", "/v1/app/calendar", "/v1/app/contacts",
+               "/v1/app/contacts/1", "/v1/app/today"]
+
+
+@pytest.mark.parametrize("path", LIVE_ROUTES)
+def test_reader_grant_does_not_reach_live_services(client, fake, path):
+    # bob holds a reader grant on alice: alice is in his scope, so `ensure` passes
+    h = _tok(fake, scope="bob+alice", allowed=("bob", "alice"), tok="sbmcp_bob")
+    n = len(fake.calls)
+    r = client.get(path + "?user_id=alice", headers=h)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "scope.own_service"
+    assert len(fake.calls) == n or all("alice" not in str(c.url) for c in fake.calls[n:])
+    # the unfiltered call still addresses bob himself, never alice
+    fake.calls.clear()
+    client.get(path, headers=h)
+    assert all(c.url.params.get("user_id") in (None, "bob") for c in fake.calls
+               if c.url.path.startswith("/v1/") and "user_id" in c.url.params)
+
+
+def test_shared_group_calendar_and_own_calendar_still_work(client, fake):
+    # erin is a member of `family` (default registry): the shared calendar and her own stay reachable
+    fake.routes["GET mem0/v1/calendar/events"] = lambda r: httpx.Response(
+        200, json={"events": [], "user_id": r.url.params["user_id"]})
+    h = _tok(fake)
+    assert client.get("/v1/app/calendar?user_id=family", headers=h).status_code == 200
+    assert client.get("/v1/app/calendar", headers=h).status_code == 200
+    # a reader grant on another person (cleo is in scope) is NOT enough for her live calendar
+    r = client.get("/v1/app/calendar?user_id=cleo", headers=_tok(fake, scope="erin+cleo", allowed=("erin", "cleo"), tok="sbmcp_g"))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "scope.own_service"

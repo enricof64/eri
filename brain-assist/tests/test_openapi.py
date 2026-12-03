@@ -44,6 +44,9 @@ def env(fake, monkeypatch, tmp_path, api_url):
     monkeypatch.setenv("OPS_APPROVALS_STORE", str(tmp_path / "approvals.sqlite"))
     monkeypatch.setenv("OPS_APPROVER_TOKENS", "")
     monkeypatch.setenv("MAIL_OWNERS", "alice")
+    # the fake server is an operator-trusted one: only then its «Step 1»/propose_ wording makes a no-approval
+    # preview step (V2-C1); the untrusted case has its own tests (test_mcp_pins.py)
+    monkeypatch.setenv("MCP_BROKER_TRUSTED", api_url)
     from assist import brain
     brain.reset_cache()
     protocol.reset()

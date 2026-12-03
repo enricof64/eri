@@ -123,3 +123,20 @@ def test_remote_site_templates_build_with_a_bearer_token_and_no_secret_leaks():
         assert "t0k" not in str(templates.public(tp, "en"))
         with pytest.raises(Exception):
             templates.build(tp, {})                              # the token is required
+
+
+@pytest.mark.parametrize("name", ["leave_message", "check_availability", "no_such_tool_at_all"])
+def test_other_cannot_smuggle_a_channel_only_or_unknown_tool(client, fam, servers, name):
+    """V2-M4: `other` was checked with the name regex only: a literal tool name skipped `known_tools`."""
+    r = _mk(client, tool_spec={"other": [name]})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "agents.tool_unknown", r.text
+    # the same names through the other doors were already refused
+    assert _mk(client, tool_spec={"builtin": [name]}).status_code == 422
+    assert _mk(client, tools=[name]).status_code == 422
+
+
+def test_other_still_takes_patterns_and_a_known_literal(client, fam, servers):
+    r = _mk(client, tool_spec={"other": ["weird*", "web_search"]})
+    assert r.status_code == 201, r.text
+    assert set(r.json()["tools"]) == {"weird*", "web_search"}
+

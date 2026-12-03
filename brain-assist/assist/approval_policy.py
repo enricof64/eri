@@ -209,6 +209,10 @@ def _auto_last_hour(owner: str, now: float) -> int:
 # even a `trusted` write (SPEC §26.5, §39): auto is never stronger than trusted.
 # F4 (SPEC §420): an EMPTY channel is not interactive: a caller that names no channel asks.
 INTERACTIVE_CHANNELS = ("app", "chat", "web", "voice")
+# Audit V4-H1: the ONE list (credentials_for_page uses it too). The owner's own app/web chat turns
+# carry no `channel` name, only the declared client: a nameless caller with no such client is
+# not interactive either.
+INTERACTIVE_CLIENTS = ("app", "chat", "assist", "web", "voice")
 
 
 def evaluate(p: Principal, *, kind: str, arg: str, args: Any, channel: Optional[Dict[str, Any]] = None,

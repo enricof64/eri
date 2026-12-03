@@ -23,7 +23,9 @@ A parser miss can do the same with tools offered.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
+import os
 import re
 import uuid
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -33,6 +35,31 @@ MARKERS = ("<tool_call>", "<function=")
 _BLOCK = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
 _FUNC = re.compile(r"<function=([^>\s]+)\s*>(.*?)</function>", re.S)
 _PARAM = re.compile(r"<parameter=([^>\s]+)\s*>(.*?)</parameter>", re.S)
+
+
+def policy() -> str:
+    """`TEXT_TOOL_CALLS`: `local` (default: the models served by our own llama.cpp, whose parser sometimes
+    misses a call), `off`, `all`, or a comma list of model-id globs. A paid/cloud model has a native
+    tool-call API and is never asked to write calls as text (V2-H2)."""
+    return (os.getenv("TEXT_TOOL_CALLS") or "local").strip().lower()
+
+
+def recovery_allowed(model: Optional[str], turn_messages: Iterable[Dict[str, Any]], is_paid: bool = False) -> bool:
+    """May a call found in the model's answer TEXT be executed? Never when this turn's tool results already
+    contain call markup (a page, mail or document quoting a fake `<tool_call>`: the model's answer may only
+    be repeating it), and only for the models the policy names."""
+    for m in turn_messages or ():
+        if isinstance(m, dict) and m.get("role") == "tool" and has_markup(str(m.get("content") or "")):
+            return False
+    p = policy()
+    if p in ("off", "0", "false", "no", "none"):
+        return False
+    if p == "all":
+        return True
+    if p == "local":
+        return not is_paid
+    mid = (model or "").lower()
+    return any(fnmatch.fnmatchcase(mid, g.strip()) for g in p.split(",") if g.strip())
 
 
 def has_markup(text: Optional[str]) -> bool:

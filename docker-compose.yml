@@ -1406,6 +1406,8 @@ services:
     environment:
       BROWSER_AGENT_TOKEN: ${BROWSER_TOKEN:-}
       BROWSER_PROXY: http://browser-egress:3128
+      # Shared with browser-egress (openssl rand -hex 32): the proxy answers 407 to anyone without it.
+      BROWSER_PROXY_SECRET: ${BROWSER_PROXY_SECRET:-}
       BROWSER_PROFILE_KEY: ${BROWSER_PROFILE_KEY:-}
       BROWSER_MAX_SESSIONS: ${BROWSER_MAX_SESSIONS:-6}
       BROWSER_MAX_SESSIONS_PER_OWNER: ${BROWSER_MAX_SESSIONS_PER_OWNER:-2}
@@ -1434,6 +1436,13 @@ services:
       BROWSER_ALLOWED_NETWORKS: ${BROWSER_ALLOWED_NETWORKS:-}
       BROWSER_ALLOWED_HOSTS: ${BROWSER_ALLOWED_HOSTS:-}
       BROWSER_ALLOWED_PORTS: ${BROWSER_ALLOWED_PORTS:-80,443}
+      # Ports open on the private hosts/networks above (default web only; `host:port` entries in
+      # BROWSER_ALLOWED_HOSTS pin one port for that host).
+      BROWSER_ALLOWED_PRIVATE_PORTS: ${BROWSER_ALLOWED_PRIVATE_PORTS:-80,443}
+      # Required: without it browser-egress refuses to start (an open proxy on the network). The same
+      # value as browser-agent's. BROWSER_PROXY_ALLOW_ANON=1 keeps the old open behaviour, knowingly.
+      BROWSER_PROXY_SECRET: ${BROWSER_PROXY_SECRET:-}
+      BROWSER_PROXY_ALLOW_ANON: ${BROWSER_PROXY_ALLOW_ANON:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 3).close()"]
       interval: 60s

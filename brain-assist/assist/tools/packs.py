@@ -218,8 +218,26 @@ _TOOL_PACKS: Dict[str, Dict[str, str]] = {
 # from its name; the tools and packs seen last are kept here (by name) for the
 # text, the index and the validation.
 SERVER_PREFIX = {"mcp__": "mcp-", "oapi__": "api-"}
-_SERVER_TOOLS: Dict[str, ServerTool] = {}
-_SERVER_PACKS: Dict[str, Pack] = {}
+#
+# V2-M2: they used to be module-level dicts written by every turn, so two concurrent turns offering different
+# subsets of the same server (two people, two agents) overwrote each other's index lines and schemas. They now
+# live on the turn's own `Avail` (what `available()`/`split()` return, kept by `TurnPacks.avail`).
+
+
+class Avail(Dict[str, List[str]]):
+    """`{pack: [tools]}` of ONE turn, with the server tools and packs that turn was offered."""
+
+    def __init__(self, *a: Any, **kw: Any) -> None:
+        super().__init__(*a, **kw)
+        self.server_tools: Dict[str, ServerTool] = {}
+        self.server_packs: Dict[str, Pack] = {}
+
+    def like(self) -> "Avail":
+        """An empty Avail that carries this one's server tools and packs."""
+        out = Avail()
+        out.server_tools.update(getattr(self, "server_tools", {}))
+        out.server_packs.update(getattr(self, "server_packs", {}))
+        return out
 # schema line cache: (name, description, hint) -> (parameters, line). A server
 # that sends the same schema with its keys in another order keeps the same
 # bytes (dict equality ignores order), so the pinned block stays cached.
@@ -262,13 +280,13 @@ def pack_id_of(name: str, profile: str = "chat") -> Optional[str]:
     return None
 
 
-def tool(name: str) -> Optional[ServerTool]:
-    """A pack tool's definition: built-in, or the server tool seen last."""
-    return REGISTRY.get(name) or _SERVER_TOOLS.get(name)
+def tool(name: str, avail: Optional[Dict[str, List[str]]] = None) -> Optional[ServerTool]:
+    """A pack tool's definition: built-in, or an MCP/OpenAPI tool this turn (`avail`) was offered."""
+    return REGISTRY.get(name) or getattr(avail, "server_tools", {}).get(name)
 
 
-def pack(pid: str, profile: str = "chat") -> Optional[Pack]:
-    return _table(profile).get(pid) or _SERVER_PACKS.get(pid)
+def pack(pid: str, profile: str = "chat", avail: Optional[Dict[str, List[str]]] = None) -> Optional[Pack]:
+    return _table(profile).get(pid) or getattr(avail, "server_packs", {}).get(pid)
 
 
 def _server_label(t: ServerTool) -> str:
@@ -317,7 +335,7 @@ def preload(text: str, groups: Sequence[str], avail: Optional[Dict[str, List[str
     out = [p.id for p in _table(profile).values()
            if any(g in groups for g in p.rules) or (p.words is not None and p.words.search(t))]
     for pid in avail or {}:
-        sp = _SERVER_PACKS.get(pid)
+        sp = getattr(avail, "server_packs", {}).get(pid)
         if sp is not None and sp.words is not None and sp.words.search(t):
             out.append(pid)
     return out
@@ -437,7 +455,7 @@ def resolve_id(raw: str, avail: Dict[str, List[str]], profile: str = "chat") -> 
         if len(r) >= 3 and (pid.startswith(r) or r.startswith(pid) or r in pid or pid in r):
             return pid
     for pid in avail:
-        sp = pack(pid, profile)
+        sp = pack(pid, profile, avail)
         g = GENEROUS_WORDS.get(pid)
         for rx in (sp.words if sp is not None else None, g):
             if rx is not None and rx.search(r.replace("-", " ")):
@@ -501,8 +519,10 @@ def agent_mode_for(user_id: str, client: str, *, input_kind: str = "text", close
 
 def server_only(avail: Dict[str, List[str]], minimum: int = 0) -> Dict[str, List[str]]:
     """The MCP/OpenAPI packs of `avail` (ids `mcp-…`/`api-…`) with at least `minimum` tools, in their order."""
-    return {pid: ts for pid, ts in avail.items()
-            if pid.startswith(tuple(SERVER_PREFIX.values())) and len(ts) >= minimum}
+    out = avail.like() if isinstance(avail, Avail) else Avail()
+    out.update({pid: ts for pid, ts in avail.items()
+                if pid.startswith(tuple(SERVER_PREFIX.values())) and len(ts) >= minimum})
+    return out
 
 
 def available(names: Iterable[str], servers: Sequence[ServerTool] = (),
@@ -512,7 +532,7 @@ def available(names: Iterable[str], servers: Sequence[ServerTool] = (),
     in their stable order); a pack with none of them is absent. Built-in
     packs first (table order), then one pack per server, by id."""
     have = set(names)
-    out: Dict[str, List[str]] = {}
+    out = Avail()
     table = _table(profile)
     for p in table.values():
         ts = [t for t in p.tools if t in have and t in REGISTRY]
@@ -525,8 +545,8 @@ def available(names: Iterable[str], servers: Sequence[ServerTool] = (),
             by.setdefault(pid, []).append(t)
     for pid in sorted(by):
         for t in by[pid]:
-            _SERVER_TOOLS[t.name] = t
-        _SERVER_PACKS[pid] = _server_pack(pid, by[pid])
+            out.server_tools[t.name] = t
+        out.server_packs[pid] = _server_pack(pid, by[pid])
         out[pid] = [t.name for t in by[pid]]
     return out
 
@@ -537,7 +557,7 @@ def split(avail: Dict[str, List[str]], agent: bool = False) -> Dict[str, List[st
     Off (`AGENT_TOOL_SUBPACKS` for an agent turn, `TOOL_SUBPACKS` for plain ERI) or no data: `avail` as it is."""
     if not sub_mod.on(agent) or not avail:
         return avail
-    out: Dict[str, List[str]] = {}
+    out = avail.like() if isinstance(avail, Avail) else Avail()
     for pid, ts in avail.items():
         gs = sub_mod.groups(pid) if pid.startswith(tuple(SERVER_PREFIX.values())) else ()
         by: Dict[str, List[str]] = {g.id: [] for g in gs}
@@ -547,7 +567,7 @@ def split(avail: Dict[str, List[str]], agent: bool = False) -> Dict[str, List[st
         if not gs or len(by[sub_mod.OTHER]) == len(ts):
             out[pid] = ts                   # no data, or none of the data fits: one pack, as in §745
             continue
-        t0 = tool(ts[0])
+        t0 = tool(ts[0], avail)
         label = (_server_label(t0) if t0 is not None else "") or pid
         idx = {g.id: g.index for g in gs}
         idx[sub_mod.OTHER] = sub_mod.OTHER_INDEX
@@ -558,7 +578,7 @@ def split(avail: Dict[str, List[str]], agent: bool = False) -> Dict[str, List[st
             sid = f"{pid}.{gid}"
             names = [sub_mod.short(n) for n in by[gid]]
             more = ", …" if len(names) > 4 else ""
-            _SERVER_PACKS[sid] = Pack(sid, tuple(by[gid]),
+            out.server_packs[sid] = Pack(sid, tuple(by[gid]),
                                       f"{sid} — «{label}»: {idx[gid]} ({', '.join(names[:4])}{more})",
                                       words=words.get(gid))
             out[sid] = by[gid]
@@ -585,11 +605,11 @@ def index_block(avail: Dict[str, List[str]], mode: str, profile: str = "chat", a
     subs = any("." in pid for pid in avail)
     return "\n".join([INDEX_HEAD.get(mode, INDEX_HEAD["dispatch"])]
                      + ([AGENT_INDEX_NOTE_SUB if subs else AGENT_INDEX_NOTE] if agent else [])
-                     + [f"- {pack(pid, profile).index}" for pid in avail if pack(pid, profile) is not None])
+                     + [f"- {pack(pid, profile, avail).index}" for pid in avail if pack(pid, profile, avail) is not None])
 
 
-def _schema_line(name: str) -> str:
-    t = tool(name)
+def _schema_line(name: str, avail: Optional[Dict[str, List[str]]] = None) -> str:
+    t = tool(name, avail)
     key = (t.name, t.description, t.hint or "")
     hit = _LINES.get(key)
     if hit is not None and hit[0] == t.parameters:
@@ -614,10 +634,10 @@ def text(ids: Sequence[str], avail: Dict[str, List[str]]) -> str:
     hints: List[str] = []
     for pid in ids:
         for n in avail[pid]:
-            if tool(n) is None:
+            if tool(n, avail) is None:
                 continue
-            lines.append(_schema_line(n))
-            h = (tool(n).hint or "").strip()
+            lines.append(_schema_line(n, avail))
+            h = (tool(n, avail).hint or "").strip()
             if h and h not in hints:
                 hints.append(h)
     lines += hints
@@ -682,9 +702,9 @@ def schemas_for(ids: Sequence[str], avail: Dict[str, List[str]],
     out = []
     for pid in ids:
         for n in avail.get(pid) or []:
-            if n not in seen and tool(n) is not None:
+            if n not in seen and tool(n, avail) is not None:
                 seen.add(n)
-                out.append(tool(n).schema())
+                out.append(tool(n, avail).schema())
     return out
 
 
@@ -780,7 +800,7 @@ class TurnPacks:
             if full is None:
                 return name, {}, f'use_tool: unknown tool "{name}". ' + (hint + " " if hint else "") + self._listing()
             name = full
-        schema = tool(name).parameters
+        schema = tool(name, self.avail).parameters
         errs = argcheck.errors(schema, inner)
         if errs:
             return name, inner, (f"use_tool: {name}: {'; '.join(errs)}. Parameters: "
@@ -840,8 +860,8 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
                      + ("use_tool." if pk.mode == "dispatch" else "their names."))
     for i in themed:
         parts.append(f"{i} is split into themes: load the one the request needs (several at once is fine).\n"
-                     + "\n".join(f"- {pack(p, pk.profile).index}" for p in subs_of(pk.avail, i)
-                                  if pack(p, pk.profile) is not None))
+                     + "\n".join(f"- {pack(p, pk.profile, pk.avail).index}" for p in subs_of(pk.avail, i)
+                                  if pack(p, pk.profile, pk.avail) is not None))
     if (unknown or not ids) and not themed:
         parts.append((f"Unknown pack: {', '.join(unknown)}. " if unknown else "No pack named. ")
                      + index_block(pk.avail, pk.mode, pk.profile, pk.agent))

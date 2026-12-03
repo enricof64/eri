@@ -188,4 +188,4 @@ router = APIRouter(prefix="/v1/app/caller")
 @router.get("/lookup")
 async def caller_lookup(number: str = Query(..., min_length=3, max_length=40), refresh: bool = False,
                         user_id: Optional[str] = None, p: Principal = Depends(require_principal)):
-    return await lookup_number(p, p.ensure(user_id), number, refresh)
+    return await lookup_number(p, p.ensure_own(user_id, shared=True), number, refresh)

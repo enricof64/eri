@@ -122,7 +122,7 @@ class Session:
         return self.pages[-1]
 
     def note(self, text: str) -> None:
-        self.events.append(credentials.SECRETS.scrub(text)[:200])
+        self.events.append(credentials.SECRETS.scrub(text, [self.id])[:200])
         del self.events[:-10]
 
     def take_events(self) -> List[str]:
@@ -139,8 +139,9 @@ class Session:
 
 
 class Manager:
-    def __init__(self, proxy_url: str, *, headless: bool = True):
+    def __init__(self, proxy_url: str, *, headless: bool = True, proxy_secret: str = ""):
         self.proxy_url = proxy_url
+        self.proxy_secret = proxy_secret
         self.headless = headless
         self.sessions: Dict[str, Session] = {}
         self._pw = None
@@ -162,7 +163,9 @@ class Manager:
             headless=self.headless, args=args,
             # EVERY request through the proxy, localhost included (`<-loopback>`
             # removes Chromium's implicit loopback bypass)
-            proxy={"server": self.proxy_url, "bypass": "<-loopback>"})
+            proxy={"server": self.proxy_url, "bypass": "<-loopback>",
+                   # V4-H2: Chromium answers the proxy's 407 with these (Basic); the user name is not checked
+                   **({"username": "eri", "password": self.proxy_secret} if self.proxy_secret else {})})
         ver = self._browser.version.split(".")[0]
         self.user_agent = os.getenv("BROWSER_USER_AGENT") or (
             f"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "

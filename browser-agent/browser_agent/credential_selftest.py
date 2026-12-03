@@ -73,7 +73,7 @@ async def _child(work: str, vals: Dict[str, str]) -> int:
     fails = 0
     outputs: List[str] = []
     if os.getenv("ERI_SELFTEST_BREAK_SCRUB") == "1":       # the negative control: a deliberately leaky agent
-        credentials.Secrets.scrub = lambda self, text: text            # type: ignore[assignment]
+        credentials.Secrets.scrub = lambda self, text, sids=None: text            # type: ignore[assignment]
 
     class Rec(logging.Handler):
         def emit(self, rec: logging.LogRecord) -> None:
@@ -95,7 +95,8 @@ async def _child(work: str, vals: Dict[str, str]) -> int:
     site, fsrv = credfixture.serve(vals["username"], vals["password"], vals["totp"])
     cdir = os.path.join(work, "cred")
     os.environ.update({"BROWSER_AGENT_TOKEN": TOKEN, "CREDENTIAL_HANDOFF": "1", "CREDENTIAL_DIR": cdir,
-                       "BROWSER_ALLOWED_HOSTS": "127.0.0.1,localhost", "BROWSER_PROFILES_DIR": os.path.join(work, "profiles"),
+                       "BROWSER_ALLOWED_HOSTS": "127.0.0.1,localhost",
+                       "BROWSER_ALLOWED_PRIVATE_PORTS": str(site.port), "BROWSER_PROFILES_DIR": os.path.join(work, "profiles"),
                        "BROWSER_MAX_SESSIONS_PER_OWNER": "6", "BROWSER_MAX_SESSIONS": "12", "LOG_LEVEL": "DEBUG"})
     cfg = uvicorn.Config(app_mod.app, host="127.0.0.1", port=0, log_level="debug", lifespan="on")
     server = uvicorn.Server(cfg)

@@ -68,21 +68,28 @@ class Secrets:
         pools = [self._by.get(sid, [])] if sid else list(self._by.values())
         return any(x in text for pool in pools for x in pool)
 
-    def scrub(self, text: str) -> str:
-        for pool in self._by.values():
+    def scrub(self, text: str, sids: Optional[Any] = None) -> str:
+        """`sids=None`: every live secret (LOGS only: nobody reads a log as an oracle). A response
+        to a person passes the session ids it may speak about, so Alice's secrets never decide
+        what Bob's response says (V4-H1: a `[redacted]` in Bob's reply would confirm Alice's value)."""
+        pools = self._by.values() if sids is None else [self._by.get(x, []) for x in sids]
+        for pool in pools:
             for x in sorted(pool, key=len, reverse=True):
                 if x in text:
                     text = text.replace(x, "[redacted]")
         return text
 
-    def scrub_obj(self, o: Any) -> Any:
+    def scrub_obj(self, o: Any, sids: Optional[Any] = None) -> Any:
         if isinstance(o, str):
-            return self.scrub(o)
+            return self.scrub(o, sids)
         if isinstance(o, list):
-            return [self.scrub_obj(x) for x in o]
+            return [self.scrub_obj(x, sids) for x in o]
         if isinstance(o, dict):
-            return {k: self.scrub_obj(v) for k, v in o.items()}
+            return {k: self.scrub_obj(v, sids) for k, v in o.items()}
         return o
+
+    def contains_any(self, text: str, sids: Any) -> bool:
+        return any(x in text for sid in sids for x in self._by.get(sid, []))
 
 
 SECRETS = Secrets()
@@ -142,6 +149,7 @@ class Driver:
     # D2: while the form is submitted, no request with a body may go anywhere but the probed target
     async def guard_start(self, origin: str) -> None: return None
     async def guard_stop(self) -> bool: return False            # True = a request was refused
+    async def guard_phase(self, phase: str) -> None: return None  # "fill" (default) -> "submit" (V4-H1)
 
 
 @dataclass
@@ -335,6 +343,11 @@ class CredentialService:
             return "blocked_origin" if gate.get("reason") in ("form", "origin") else self._refuse(str(gate.get("reason") or "gate"))
         guarded = False
         try:
+            # V4-H1: the guard goes up BEFORE the first character is typed: while the values sit
+            # in the DOM a script of the page (XSS, a third-party tag) can read them, and a GET
+            # to another origin is enough to carry them out. The same refusal covers fill and submit.
+            await drv.guard_start(p.origin)
+            guarded = True
             for name in want:
                 if not await drv.fill(name, values[name]):
                     await drv.clear()
@@ -345,8 +358,7 @@ class CredentialService:
             if not await drv.recheck_submit():                  # D2: the target moved after the probe
                 await drv.clear()
                 return "blocked_origin"
-            await drv.guard_start(p.origin)
-            guarded = True
+            await drv.guard_phase("submit")
             await drv.submit(want[-1])
             obs = await drv.observe()
             guarded = False
@@ -364,6 +376,12 @@ class CredentialService:
             finally:
                 pass
             raise
+        finally:
+            if guarded:                                         # an early return left the guard up
+                try:
+                    await drv.guard_stop()
+                except Exception:  # noqa: BLE001
+                    pass
         try:
             if not obs.get("same_origin", True) or obs.get("kept"):      # elsewhere, or the form never went
                 return "failed"
@@ -546,6 +564,32 @@ def _raw_origin(url: str) -> str:
     return f"{u.scheme}://{u.netloc}".lower()
 
 
+def decide_login_request(method: str, url: str, origin: str, target: str, rtype: str, phase: str,
+                         leaks: bool = False) -> str:
+    """What the login window does with one request of the page: "ok" | "block" | "violation".
+    `origin` is the approved origin, `target` the lower-cased `scheme://host/path` the form posts
+    to, `phase` "fill" (values typed, nothing sent yet) or "submit". "violation" aborts the login
+    (a body tried to leave for another target, or a secret is in the URL); "block" refuses the
+    request quietly (a harmless same-origin or third-party ping is not worth failing the login)."""
+    from urllib.parse import urlsplit
+    u = urlsplit(url)
+    if u.scheme in ("data", "blob", "about"):
+        return "ok"                                   # inline, no network
+    same = f"{u.scheme}://{u.netloc}".lower() == origin.lower()
+    full = f"{u.scheme}://{u.netloc}{u.path}".lower()
+    if leaks:
+        return "violation"
+    if method.upper() in ("GET", "HEAD", "OPTIONS"):
+        if same:
+            return "ok"
+        if phase == "submit" and rtype == "Document" and method.upper() == "GET":
+            return "ok"                               # the redirect a login legitimately follows
+        return "block"
+    if full == target:
+        return "ok"
+    return "violation" if (phase == "submit" or not same) else "block"
+
+
 class PwDriver(Driver):
     """The real page: a Playwright page of one browser session (top frame only)."""
 
@@ -591,29 +635,40 @@ class PwDriver(Driver):
         return bool(await self.page.main_frame.evaluate(RECHECK_JS, {"attr": self.attr, "target": self.target}))
 
     async def guard_start(self, origin: str) -> None:
-        """CDP Fetch interception on the page for the submit window. (Playwright's `route` does NOT see
-        the hops of a redirect, so a 307/308 would resend the body unseen: measured, SPEC §232.)"""
-        from urllib.parse import urlsplit
+        """CDP Fetch interception on the page for the whole login window: the typing AND the submit.
+        (Playwright's `route` does NOT see the hops of a redirect, so a 307/308 would resend the body
+        unseen: measured, SPEC §232.) V4-H1: a GET is no longer a free pass. Cross-origin reads are
+        refused (a beacon `new Image().src=…?p=` carries a password as well as a POST does); the only
+        cross-origin request let through is the top-level GET navigation of the submit phase (the
+        redirect to the identity provider a login needs), and never with a secret in its URL."""
         self._viol = False
+        self._phase = "fill"
+        self._guard = decide_login_request
         want = self.target.lower()
+        sid = getattr(self.s, "id", None)
         cdp = await self.page.context.new_cdp_session(self.page)
         self._cdp = cdp
 
         async def paused(ev: Any) -> None:
             req = ev.get("request") or {}
-            u = urlsplit(str(req.get("url") or ""))
-            ok = (str(req.get("method") or "GET").upper() in ("GET", "HEAD", "OPTIONS")
-                  or f"{u.scheme}://{u.netloc}{u.path}".lower() == want)
+            verdict = decide_login_request(
+                str(req.get("method") or "GET"), str(req.get("url") or ""), origin, want,
+                str(ev.get("resourceType") or ""), self._phase,
+                leaks=SECRETS.contains(str(req.get("url") or ""), sid) if SECRETS.has(sid or "") else False)
             try:
-                if ok:
+                if verdict == "ok":
                     await cdp.send("Fetch.continueRequest", {"requestId": ev["requestId"]})
                 else:                              # another origin, another path, a redirect that kept the body
-                    self._viol = True
+                    if verdict == "violation":
+                        self._viol = True
                     await cdp.send("Fetch.failRequest", {"requestId": ev["requestId"], "errorReason": "BlockedByClient"})
             except Exception:  # noqa: BLE001 - the page went away
                 pass
         cdp.on("Fetch.requestPaused", lambda ev: asyncio.ensure_future(paused(ev)))
         await cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Request"}]})
+
+    async def guard_phase(self, phase: str) -> None:
+        self._phase = phase
 
     async def guard_stop(self) -> bool:
         cdp = getattr(self, "_cdp", None)

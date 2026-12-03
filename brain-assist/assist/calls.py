@@ -867,13 +867,13 @@ router = APIRouter(prefix="/v1/calls")
 @caller_router.get("/index")
 async def caller_index(user_id: Optional[str] = None, refresh: bool = False,
                        p: Principal = Depends(require_principal)):
-    return await phone_index(p.ensure(user_id), force=refresh)
+    return await phone_index(p.ensure_own(user_id, shared=True), force=refresh)
 
 
 @caller_router.get("")
 async def caller(number: str = Query(..., min_length=3, max_length=40), user_id: Optional[str] = None,
                  p: Principal = Depends(require_principal)):
-    return await caller_card(p, p.ensure(user_id), number)
+    return await caller_card(p, p.ensure_own(user_id, shared=True), number)
 
 
 class NewContactIn(BaseModel):

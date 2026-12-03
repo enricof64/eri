@@ -44,16 +44,22 @@ STATUSES = ("pending", "approved", "executed", "failed", "denied", "expired", "c
 ID_RX = re.compile(r"^[0-9a-f]{32}$")
 NONCE_RX = re.compile(r"^[0-9a-f]{32}$")
 
-# Allow-lists COPIED from the broker (RESTART_OK, MODELLO_SWAP as of 2026-10-07).
-# The broker stays the authority and revalidates everything after the signature;
-# these only avoid sending the phone a request the broker would refuse anyway.
-# The RAG container has the installation's name (OPS_RAG_CONTAINER, default
-# eri-rag-api): an existing installation pins it to the name it has on the server.
+# Allow-lists COPIED from the broker (the host's `hermes-ops`). They belong to the installation, so they come from
+# the environment and are EMPTY by default (V2-M5): without them `azione_server` offers no container and no model
+# (only a compose project, which the broker checks by name). The broker stays the authority and revalidates
+# everything after the signature; these only avoid sending the phone a request the broker would refuse anyway.
+#   OPS_RESTARTABLE: containers that may be restarted; OPS_MODELS: llama-swap models that may be (un)loaded.
+# The RAG container has the installation's name (OPS_RAG_CONTAINER, default eri-rag-api): it is no longer added by
+# itself, name it in OPS_RESTARTABLE.
 RAG_CONTAINER = (os.getenv("OPS_RAG_CONTAINER") or "eri-rag-api").strip()
-RESTARTABLE = ("llama-swap", "litellm", "mem0-api", "mem0-ingest", RAG_CONTAINER,
-               "paperless-ngx")
-MODELS = ("qwen38-27b", "gemma-4-31b", "qwen36-35b-a3b", "qwen3.6-27b", "gemma-26b-a4b",
-          "paddleocr-vl-1.6", "paddleocr-vl-1.5", "unlimited-ocr", "bge-m3", "bge-m3-cpu")
+
+
+def _env_list(name: str) -> Tuple[str, ...]:
+    return tuple(dict.fromkeys(x.strip() for x in os.getenv(name, "").split(",") if x.strip()))
+
+
+RESTARTABLE = _env_list("OPS_RESTARTABLE")
+MODELS = _env_list("OPS_MODELS")
 PROJECT_RX = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$")   # never an option
 
 
@@ -64,6 +70,7 @@ class Approvable:
     phrase: str           # "ERI asks: <phrase> <arg>?" (shown to the person, Italian)
     done: str             # "Done: <done> <arg>" (shown to the person, Italian)
     timeout_s: float      # longest wait for the execution on the broker
+    free: bool = False    # the argument is a free name (compose project), not one of `choices`
 
 
 # ONLY broker level 1, one allow-listed argument. No pi-session (root by
@@ -73,7 +80,7 @@ VERBS: Dict[str, Approvable] = {
     "restart": Approvable("container", RESTARTABLE, "riavviare", "riavviato", 90.0),
     "model-load": Approvable("modello", MODELS, "caricare il modello", "caricato il modello", 200.0),
     "model-unload": Approvable("modello", MODELS, "scaricare il modello", "scaricato il modello", 80.0),
-    "compose-up": Approvable("progetto", (), "avviare il progetto compose", "avviato il progetto", 320.0),
+    "compose-up": Approvable("progetto", (), "avviare il progetto compose", "avviato il progetto", 320.0, free=True),
 }
 
 
@@ -93,6 +100,8 @@ def validate(verb: str, arg: str) -> Tuple[str, str]:
     if spec.choices:
         if arg not in spec.choices:
             raise ApprovalArgError(f"{spec.arg} non ammesso. Ammessi: {', '.join(spec.choices)}.")
+    elif not spec.free:
+        raise ApprovalArgError(f"nessun {spec.arg} configurato su questo server (liste OPS_*).")
     elif not PROJECT_RX.match(arg) or arg in (".", ".."):
         raise ApprovalArgError(f"nome di {spec.arg} non valido (usa stato_server compose-list).")
     return verb, arg

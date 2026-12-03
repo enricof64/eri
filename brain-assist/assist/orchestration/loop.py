@@ -370,8 +370,16 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             if not calls and toolcall_text.has_markup(content):
                 # A call written as text: run it like a parsed one when the
                 # step offered that tool, never show the markup (2026-10-14).
+                # V2-H2: only for the models the policy names, and never when this turn's tool results carry
+                # the same markup (then it is dropped like on the last step)
+                from .. import model_registry
+                try:
+                    paid = bool(model_registry.is_paid(st.model))
+                except Exception:  # noqa: BLE001 - an unreadable registry means local
+                    paid = False
+                allow = toolcall_text.recovery_allowed(st.model, st.messages[st.user_index + 1:], paid)
                 content, recovered, leaked = toolcall_text.extract(
-                    content, [] if last else (st.tools or []))
+                    content, [] if last or not allow else (st.tools or []))
                 st.timings.setdefault("text_tool_calls", []).extend(leaked)
                 log.warning("llm: passo %d, chiamata scritta come testo (%s): %s", st.step,
                             ",".join(leaked) or "?", "eseguita" if recovered else "scartata")

@@ -585,6 +585,12 @@ def compile_tool_spec(raw: Any, p: Any) -> List[str]:
         n = str(n or "").strip()
         if not TOOL_RE.match(n):
             raise ApiError(422, "agents.tools_invalid", f"invalid tool name: {n[:40]}")
+        # V2-M4: `other` carries patterns and odd server names (the round trip of `derive_tool_spec`); a plain
+        # literal is a built-in tool and goes through the same check as `builtin` (so a tool that exists only
+        # for a channel role, `leave_message`, can never be saved on an agent through this door)
+        literal = not any(ch in n for ch in "*?")
+        if literal and (n in CHANNEL_ONLY or (n not in known and not n.startswith((DEVICE_PREFIX, "mcp__", "oapi__")))):
+            raise ApiError(422, "agents.tool_unknown", f"tool not available to this profile: {n[:40]}")
         out.append(n)
     return list(dict.fromkeys(out))
 

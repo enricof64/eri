@@ -140,6 +140,12 @@ class ToolContext:
     # SPEC §218: what a re-sent turn shares with its first run (the client's turn
     # id). "" = the channel has none (REST, WhatsApp...): a text hash + time bucket.
     idem_scope: str = ""
+    # Audit V4-C1: the turn's own data blocks (Brain memories, prefetched reads, agent
+    # knowledge/notes, project files, attached files) go into the user message with no
+    # tool call, so a scan of `messages` cannot see them. The turn builder sets this
+    # whenever such private data was loaded; it only ever goes False -> True. The browser's
+    # exfiltration guard reads it (assist/browser/tools.py `_private_read`).
+    has_private_context: bool = False
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]

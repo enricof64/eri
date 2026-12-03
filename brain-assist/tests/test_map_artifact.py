@@ -73,9 +73,12 @@ def test_map_render_isochrone_with_tiles(monkeypatch):
         theme="dark"
     )
     assert "new maplibregl.Map" in doc
-    # an opaque-origin sandbox has location.origin == "null": the host is used
-    assert "location.protocol+'//'+location.host+'/v1/map/tiles/{z}/{x}/{y}.mvt'" in doc
-    assert "location.origin" not in doc
+    # an opaque-origin sandbox has location.origin == "null": the host is used, under the path the page was
+    # served from (the web chat serves it below /assist, V2-M3), and inside the chat's frame the parent
+    # fetches the tile and posts it back
+    assert "location.protocol+'//'+location.host+pre+'/v1/map/tiles/{z}/{x}/{y}.mvt'" in doc
+    assert "addProtocol('eritile'" in doc and '"proto": "map/1"' in doc
+    assert "location.origin" not in render.MAP_JS
     assert '"tiles": true' in doc and "#7aa7ff" in doc  # dark accent
 
 
@@ -107,10 +110,11 @@ def test_map_render_script_injection_stops_escaped(monkeypatch):
 
 
 def test_map_csp_for_map_type():
-    """CSP for map type allows nonce'd scripts, jsdelivr, blob workers, self connect."""
+    """CSP for map type allows nonce'd scripts, blob workers, self connect — and no CDN (V2-M3)."""
     policy = render.csp("map", "abc123", header=False)
-    assert "script-src 'nonce-abc123' https://cdn.jsdelivr.net" in policy
-    assert "style-src 'unsafe-inline' https://cdn.jsdelivr.net" in policy
+    assert "script-src 'nonce-abc123';" in policy
+    assert "style-src 'unsafe-inline';" in policy
+    assert "jsdelivr" not in policy
     assert "connect-src 'self'" in policy
     assert "worker-src blob:" in policy
     assert "img-src data: blob:" in policy
@@ -217,3 +221,35 @@ def test_map_tiles_proxy_size_limit(client, monkeypatch):
     assert r.status_code == 502
     error = r.json().get("error", {})
     assert "too_large" in error.get("code", "")
+
+
+def test_map_page_has_no_cdn_and_inlines_the_vendored_maplibre(monkeypatch):
+    """V2-M3: zero third-party requests; the pinned library is inlined, with its licence shipped."""
+    import hashlib
+    import os
+    monkeypatch.setenv("MAP_TILES_URL", "http://tiles:8080/osm/{z}/{x}/{y}.mvt")
+    doc, nonce = render.document({"id": "art_m", "type": "map", "title": "M"},
+                                 {"type": "map", "title": "M", "content": json.dumps(MAP_DATA)}, theme="light")
+    assert "jsdelivr" not in doc and "unpkg" not in doc and "https://" not in doc.split("</style>")[0].split("<style>")[0]
+    assert "MapLibre GL JS" in doc and doc.count(f'<script nonce="{nonce}">') == 2
+    assert ".maplibregl-map" in doc                       # the stylesheet is inlined too
+    # the vendored files are the exact bytes of the build the page used to pin with SRI
+    static = os.path.join(os.path.dirname(render.__file__), "static")
+    import base64
+    for name, sri in (("maplibre-gl.js", "5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp"),
+                      ("maplibre-gl.css", "uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK")):
+        with open(os.path.join(static, name), "rb") as f:
+            assert base64.b64encode(hashlib.sha384(f.read()).digest()).decode().rstrip("=") == sri.rstrip("=")
+    assert os.path.exists(os.path.join(static, "LICENSE.maplibre"))
+
+
+def test_map_script_is_valid_javascript(tmp_path):
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    f = tmp_path / "map.js"
+    f.write_text(render.MAP_JS)
+    r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

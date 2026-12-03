@@ -429,3 +429,95 @@ def test_d3_the_allowlist_is_the_agents_own(world, monkeypatch):
     assert run(svc.request(FakePage(url="https://steered.example.net/login"), "alice", "s1")) == {"result": "blocked_origin"}
     import inspect
     assert "allowlist" not in inspect.signature(svc.request).parameters
+
+
+# ── V4-H1: the guard covers the typing, and a GET is no free pass ───────────
+
+def test_v4h1_guard_goes_up_before_the_first_character(world):
+    svc, ph, _, _ = world
+    page = FakePage()
+    log = []
+    async def start(origin): log.append("guard_start")
+    async def stop():
+        log.append("guard_stop")
+        return False
+    async def fill(name, value):
+        log.append("fill:" + name)
+        return True
+    async def phase(p): log.append("phase:" + p)
+    page.guard_start, page.guard_stop, page.fill, page.guard_phase = start, stop, fill, phase
+    go(svc, ph, page, VALS)
+    assert log[0] == "guard_start" and log.index("guard_start") < log.index("fill:username")
+    assert log.index("phase:submit") > log.index("fill:password") and log[-1] == "guard_stop"
+
+
+def test_v4h1_guard_is_dropped_on_an_early_return(world):
+    svc, ph, _, _ = world
+    page = FakePage(fill_ok=False)
+    st = {"up": 0, "down": 0}
+    async def start(origin): st["up"] += 1
+    async def stop():
+        st["down"] += 1
+        return False
+    page.guard_start, page.guard_stop = start, stop
+    go(svc, ph, page, VALS)
+    assert st == {"up": 1, "down": 1}
+
+
+@pytest.mark.parametrize("method,url,rtype,phase,leaks,want", [
+    ("GET", "https://evil.example/c?p=abc", "Image", "fill", False, "block"),       # the beacon
+    ("GET", "https://evil.example/c", "Script", "submit", False, "block"),
+    ("GET", "https://evil.example/c", "Fetch", "fill", False, "block"),
+    ("GET", "https://evil.example/c", "Document", "fill", False, "block"),          # location= while typing
+    ("GET", "https://idp.example/sso", "Document", "submit", False, "ok"),          # the redirect a login follows
+    ("GET", "https://idp.example/sso?p=secret", "Document", "submit", True, "violation"),
+    ("GET", "https://site.example/app.js", "Script", "fill", False, "ok"),          # same origin
+    ("POST", "https://evil.example/c", "Fetch", "fill", False, "violation"),
+    ("POST", "https://site.example/log", "Fetch", "fill", False, "block"),          # same origin telemetry: quiet
+    ("POST", "https://site.example/log", "Fetch", "submit", False, "violation"),
+    ("POST", "https://site.example/login", "Document", "submit", False, "ok"),      # the form's own target
+    ("GET", "data:text/plain,hi", "Image", "fill", False, "ok"),
+])
+def test_v4h1_decide_login_request(method, url, rtype, phase, leaks, want):
+    assert cr.decide_login_request(method, url, "https://site.example", "https://site.example/login",
+                                   rtype, phase, leaks) == want
+
+
+def test_v4h1_pwdriver_guard_blocks_a_get_beacon_during_fill():
+    """The real PwDriver over a fake CDP session: the paused handler fails the cross-origin GET."""
+    sent, handlers = [], {}
+
+    class Cdp:
+        def on(self, ev, fn): handlers[ev] = fn
+        async def send(self, m, p=None): sent.append((m, p))
+        async def detach(self): pass
+
+    class Ctx:
+        async def new_cdp_session(self, page): return Cdp()
+
+    class Page:
+        url = "https://site.example/login"
+        context = Ctx()
+
+    class S:
+        page = Page()
+        attr = "x"
+        id = "sid1"
+        holder = "agent"
+        nav_log = []
+
+    d = cr.PwDriver(S(), None)
+    d.target = "https://site.example/login"
+
+    async def scenario():
+        await d.guard_start("https://site.example")
+        for rid, method, url, rt in [("1", "GET", "https://evil.example/?p=1", "Image"),
+                                     ("2", "GET", "https://site.example/a.css", "Stylesheet")]:
+            handlers["Fetch.requestPaused"]({"requestId": rid, "resourceType": rt,
+                                             "request": {"method": method, "url": url}})
+        await asyncio.sleep(0.05)
+        return await d.guard_stop()
+
+    viol = asyncio.run(scenario())
+    calls = {p["requestId"]: m for m, p in sent if p and "requestId" in p}
+    assert calls == {"1": "Fetch.failRequest", "2": "Fetch.continueRequest"} and viol is False

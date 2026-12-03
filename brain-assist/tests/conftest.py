@@ -67,6 +67,15 @@ os.environ.update({
 os.environ.update({
     "BRAIN_DEFAULT_USER": "erin", "BRAIN_OWNER_NAME": "Erin",
     "OPS_SSH_TARGET": "root@192.0.2.10",
+    # the whitelists of stato_server / azione_server come from the install (V2-M5, empty by default)
+    "OPS_CONTAINERS": "llama-swap,litellm,mem0-api,eri-rag-api,mem0-ingest,paperless-ngx,immich_server,hermes",
+    "OPS_LOG_KEYS": "syslog,restic,restic-drill,hermes-ops",
+    "OPS_SCRIPT_KEYS": "backup-hetzner,backup-check,backup-drill,hermes-config-check,graph-update,second-brain-cron",
+    "OPS_HEALTH_KEYS": "litellm,llama-swap,mem0-api,rag,healthchecks,hermes",
+    "OPS_STOPPED_BY_DESIGN": "hermes",
+    "OPS_RESTARTABLE": "llama-swap,litellm,mem0-api,mem0-ingest,eri-rag-api,paperless-ngx",
+    "OPS_MODELS": "qwen38-27b,gemma-4-31b,qwen36-35b-a3b,qwen3.6-27b,gemma-26b-a4b,paddleocr-vl-1.6,"
+                  "paddleocr-vl-1.5,unlimited-ocr,bge-m3,bge-m3-cpu",
     "WEATHER_HOME_NAME": "Springfield", "WEATHER_HOME_LAT": "48.90", "WEATHER_HOME_LON": "2.31",
 })
 # P9: archivi su disco in una cartella temporanea (mai /data), worker dei

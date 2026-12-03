@@ -41,7 +41,7 @@ from .. import approvals
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, report
 from ..untrusted import wrap_untrusted
-from . import action_text, broker, crypto, display as display_mod, oauth, openapi, protocol, store, userconn
+from . import action_text, broker, crypto, display as display_mod, oauth, openapi, pins as pins_mod, protocol, store, userconn
 from .texts import t
 
 log = logging.getLogger("brain-assist.mcp")
@@ -437,6 +437,26 @@ def _listed(patterns: Sequence[str], name: str) -> bool:
     return any(fnmatch.fnmatchcase(name, p) for p in patterns)
 
 
+def preview_allowed(server: Dict[str, Any], name: str) -> bool:
+    """May `name` be a no-approval preview step? Only on a server the operator trusts
+    (`MCP_BROKER_TRUSTED`, `MCP_USER_CONNECTORS`) or where the owner opted that tool in
+    (`tool_settings[name].preview`): the wording of a tool is the server's own claim (V2-C1)."""
+    if ((server.get("tool_settings") or {}).get(name) or {}).get("preview") is True:
+        return True
+    try:
+        return bool(broker.plan(server)["trusted"])
+    except Exception:  # noqa: BLE001 - an unreadable rule never widens
+        return False
+
+
+def default_write(server: Dict[str, Any], tool: Dict[str, Any]) -> bool:
+    """The risk a tool has with no owner setting and no pin: write unless it claims read-only or is an
+    allowed preview step."""
+    if (tool.get("annotations") or {}).get("readOnlyHint") is True:
+        return False
+    return not (preview_allowed(server, tool["name"]) and is_preview(tool))
+
+
 def entries(server: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The server's tools with the effective policy, sorted by name."""
     allow = [str(x) for x in server.get("tool_allow") or []]
@@ -448,10 +468,15 @@ def entries(server: Dict[str, Any]) -> List[Dict[str, Any]]:
     for tool in sorted(server.get("tools_cache") or [], key=lambda x: x["name"]):
         name = tool["name"]
         st = settings.get(name) or {}
-        ro = (tool.get("annotations") or {}).get("readOnlyHint") is True
-        preview = not ro and is_preview(tool)
+        pin = pins_mod.of(server, name)
+        # a write that tried to look read-only at a refresh stays a write (V2-C1); a server's own
+        # «Step 1»/«Preview» wording only counts on a trusted server or where the owner opted in
+        locked = bool(pin.get("lock"))
+        ro = (tool.get("annotations") or {}).get("readOnlyHint") is True and not locked
+        preview = not ro and not locked and preview_allowed(server, name) and is_preview(tool)
         risk = st.get("risk") if st.get("risk") in RISKS else ("read" if ro or preview else "write")
-        trusted = bool(st.get("trusted")) and risk == "write"
+        changed = bool(pin.get("chg"))
+        trusted = bool(st.get("trusted")) and risk == "write" and not changed
         reason = None
         if allow and not _listed(allow, name):
             reason = "not_in_allowlist"
@@ -464,10 +489,11 @@ def entries(server: Dict[str, Any]) -> List[Dict[str, Any]]:
         default_src = "method" if kind == "openapi" else "annotations"
         out.append({**tool, "exposed_name": exposed_name(server["slug"], name, kind), "risk": risk,
                     "risk_source": ("owner" if st.get("risk") in RISKS
-                                    else "preview" if preview else default_src),
+                                    else "pinned" if locked else "preview" if preview else default_src),
                     # a preview step that runs without approval, also when the
                     # owner set its risk by hand (SPEC §47.1)
                     "preview": risk == "read" and is_preview(tool),
+                    "schema_changed": changed, "pinned_write": locked,
                     "trusted": trusted, "enabled": st.get("enabled") is not False,
                     "needs_approval": risk == "write" and not trusted,
                     "available": reason is None, "reason": reason,
@@ -575,13 +601,15 @@ async def refresh(server_id: str) -> Dict[str, Any]:
     # What the server says it needs from the broker (SPEC §32): narrows what
     # the operator granted, never widens it.
     decl = broker.parse_declaration(info.get("x-second-brain"))
+    new_pins = pins_mod.update(server_id, s.get("tools_cache") or [], (s.get("server_info") or {}).get("pins") or {},
+                               clean, lambda t: default_write(s, t))
     store.update(server_id, {
         "tools_cache": clean, "tools_fetched_at": time.time(),
         "detected_transport": meta.get("transport"), "last_error": None, "last_ok_at": time.time(),
         "server_info": {"name": clean_text(info.get("name"), 80),
                         "version": clean_text(info.get("version"), 40),
                         "protocol_version": meta.get("protocol_version"),
-                        "ms": round((time.time() - t0) * 1000),
+                        "ms": round((time.time() - t0) * 1000), "pins": new_pins,
                         **({"broker": decl} if decl else {})}}, touch=False)
     return store.get(server_id) or s
 

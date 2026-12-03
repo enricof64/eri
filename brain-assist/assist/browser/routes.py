@@ -20,6 +20,7 @@ the history; the model learns only that the person handed the browser back.
 from __future__ import annotations
 
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
@@ -131,7 +132,7 @@ async def save_login(sid: str, req: LoginIn, p: Principal = Depends(require_prin
     from urllib.parse import urlsplit
     tab = _tab(p, sid)
     site = state.site_of(req.site or urlsplit(tab.url).hostname or "")
-    if not site:
+    if not site or not state.valid_site(site):
         raise ApiError(422, "browser.site", "no site to save")
     try:
         r = await client.call("POST", f"/sessions/{tab.bsid}/login/save", tab.owner, {"site": site})
@@ -161,7 +162,10 @@ async def logins(p: Principal = Depends(require_principal)):
 
 @router.delete("/logins/{site}")
 async def delete_login(site: str, p: Principal = Depends(require_principal)):
+    clean = state.site_of(site)
+    if not state.valid_site(clean):            # V4-M4: `..`, `a/b`, `%2e%2e` never reach the browser service's path
+        raise ApiError(422, "browser.site", "invalid site")
     try:
-        return await client.call("DELETE", f"/logins/{state.site_of(site)}", _owner(p))
+        return await client.call("DELETE", f"/logins/{quote(clean, safe='')}", _owner(p))
     except BrowserError as e:
         raise _api(e)

@@ -55,25 +55,30 @@ DEFAULT_KNOWN_HOSTS = "/config/ssh/known_hosts"
 # (`OPS_SSH_TARGET`, e.g. root@192.0.2.10). Without it, the tool is not registered.
 DEFAULT_TARGET = ""
 
-# Whitelists COPIED from the broker (/usr/local/bin/hermes-ops, 2026-10-07).
-# The broker remains the authority (it revalidates everything); these serve to refuse
-# BEFORE, without an SSH round trip and without a RIFIUTATO (REFUSED) line in the
-# audit, and to tell the model which values exist. If the broker adds any, they must be added here.
+# Whitelists COPIED from the broker (the host's `hermes-ops`): they belong to the installation, so they come from
+# the environment and are EMPTY by default (V2-M5): on an install that sets none of them, `stato_server` accepts
+# no container, log, script or health key and says so. The broker remains the authority (it revalidates
+# everything); these serve to refuse BEFORE, without an SSH round trip and without a REFUSED line in the audit,
+# and to tell the model which values exist. If the broker adds any, add them to the variable.
+#   OPS_CONTAINERS, OPS_LOG_KEYS, OPS_SCRIPT_KEYS, OPS_HEALTH_KEYS, OPS_STOPPED_BY_DESIGN: comma lists.
 # The RAG container has the installation's name: OPS_RAG_CONTAINER (like approvals.py).
+def env_list(name: str) -> Tuple[str, ...]:
+    return tuple(dict.fromkeys(x.strip() for x in os.getenv(name, "").split(",") if x.strip()))
+
+
 RAG_CONTAINER = (os.getenv("OPS_RAG_CONTAINER") or "eri-rag-api").strip()
-CONTAINERS = ("llama-swap", "litellm", "mem0-api", RAG_CONTAINER, "mem0-ingest",
-              "paperless-ngx", "immich_server", "hermes")
-LOG_KEYS = ("syslog", "restic", "restic-drill", "hermes-ops")
-SCRIPT_KEYS = ("backup-hetzner", "backup-check", "backup-drill", "hermes-config-check",
-               "graph-update", "second-brain-cron")
-HEALTH_KEYS = ("litellm", "llama-swap", "mem0-api", "rag", "healthchecks", "hermes")
+CONTAINERS = env_list("OPS_CONTAINERS")
+LOG_KEYS = env_list("OPS_LOG_KEYS")
+SCRIPT_KEYS = env_list("OPS_SCRIPT_KEYS")
+HEALTH_KEYS = env_list("OPS_HEALTH_KEYS")
 # SPEC §114: still in the broker's lists (and so still checkable), but stopped
 # on purpose (Hermes, decommissioned 2026-10-08: brain-assist replaced it). A
 # result that names one says so, so "exited"/"down" is not reported as a fault.
-STOPPED_BY_DESIGN = ("hermes",)
+STOPPED_BY_DESIGN = env_list("OPS_STOPPED_BY_DESIGN")
 STOPPED_NOTE = ("Note: {names} is stopped by design (decommissioned, replaced by ERI): its "
                 "stopped/down state is expected, not a fault; mention it only if asked.")
-_STOPPED_RX = re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, STOPPED_BY_DESIGN)) + r")(?![\w-])")
+_STOPPED_RX = (re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, STOPPED_BY_DESIGN)) + r")(?![\w-])")
+               if STOPPED_BY_DESIGN else None)
 PROJECT_RX = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 TOKEN_RX = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -85,6 +90,7 @@ class Verb:
     lines_default: int = 0   # > 0: accetta `righe` (log)
     lines_max: int = 0
     tail: bool = False       # troncando, tieni la FINE (righe recenti)
+    free: bool = False       # the argument is a free name (compose project), not one of `choices`
 
 
 # ONLY level-0 verbs of the broker. pi-list excluded (the agent does not need it).
@@ -105,7 +111,7 @@ VERBS: Dict[str, Verb] = {
     "ports": Verb(),
     "cron-list": Verb(),
     "compose-list": Verb(),
-    "compose-show": Verb("progetto"),
+    "compose-show": Verb("progetto", free=True),
     "read-script": Verb("script", SCRIPT_KEYS),
 }
 
@@ -175,6 +181,8 @@ def build_command(args: Dict[str, Any]) -> Tuple[str, Verb]:
         if spec.choices:
             if arg not in spec.choices:
                 raise OpsArgError(f"{spec.arg} not allowed. Allowed: {', '.join(spec.choices)}.")
+        elif not spec.free:
+            raise OpsArgError(f"'{verb}': no {spec.arg} is configured on this server (OPS_* lists).")
         elif not PROJECT_RX.match(arg) or arg in (".", "..") or arg.startswith("-"):
             raise OpsArgError(f"invalid {spec.arg} name (use compose-list for the names).")
         parts.append(arg)
@@ -317,6 +325,8 @@ def explain(rc: int, out: bytes, err: bytes, command: str, spec: Verb) -> Tuple[
 def stopped_note(command: str, body: str) -> str:
     """SPEC §114: the line saying that a service named in the result is
     stopped by design ("" when none is)."""
+    if _STOPPED_RX is None:
+        return ""
     names = sorted(set(_STOPPED_RX.findall(command + "\n" + body)))
     return ("\n" + STOPPED_NOTE.format(names=", ".join(names))) if names else ""
 

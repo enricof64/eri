@@ -11,6 +11,7 @@ Both answer 404 while `AGENT_TRIGGERS_ENABLED` is off.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -117,5 +118,7 @@ async def webhook(hook_id: str, request: Request):
             return JSONResponse({"error": {"code": "triggers.too_large", "message": "the body is too large"}},
                                 status_code=413)
     raw = bytes(buf)
-    out = triggers.handle(hook_id, request.headers.get("x-timestamp", ""), request.headers.get("x-signature", ""), raw)
+    # SQLite and Fernet: off the event loop (V2-M5), a flood of signed calls must not stall every other request
+    out = await asyncio.to_thread(triggers.handle, hook_id, request.headers.get("x-timestamp", ""),
+                                  request.headers.get("x-signature", ""), raw)
     return JSONResponse(out.body, status_code=out.status)

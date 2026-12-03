@@ -17,6 +17,8 @@ import hmac
 import json
 import logging
 import os
+import re
+import secrets
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
 
@@ -66,10 +68,17 @@ async def lifespan(app: FastAPI):
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
     proxy_url = os.getenv("BROWSER_PROXY", "").strip()
     proxy = None
+    secret = ""
     if not proxy_url:
-        proxy = await EgressProxy("127.0.0.1", 0).start()
+        secret = secrets.token_urlsafe(24)                 # in-process: a per-start credential, never stored
+        proxy = await EgressProxy("127.0.0.1", 0, secret=secret).start()
         proxy_url = proxy.url
-    m = Manager(proxy_url, headless=os.getenv("BROWSER_HEADLESS", "1") != "0")
+    else:
+        secret = _secret("BROWSER_PROXY_SECRET")           # the egress container's own (V4-H2)
+        if not secret:
+            log.warning("BROWSER_PROXY_SECRET is not set: browser-egress will refuse an unauthenticated client "
+                        "(or, with BROWSER_PROXY_ALLOW_ANON=1, accept any container on its network)")
+    m = Manager(proxy_url, headless=os.getenv("BROWSER_HEADLESS", "1") != "0", proxy_secret=secret)
     m.proxy = proxy
     if credentials.flag():
         _harden()
@@ -88,15 +97,38 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="ERI browser", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+_SID_PATH = re.compile(r"^/sessions/([^/]+)")
+
+
+def _response_sids(request: Request) -> List[str]:
+    """The sessions a response may speak about, and so the only secrets it is scrubbed with (V4-H1):
+    the session in the path, or, for the listing, the sessions of the owner it names. Anything else
+    (health, saved logins) carries no page content. The global registry is for logs only."""
+    m = _SID_PATH.match(request.url.path)
+    if m:
+        return [m.group(1)]
+    if request.url.path == "/sessions" and request.method == "GET":
+        try:
+            return [str(x.get("id")) for x in mgr().list(request.query_params.get("owner", ""))]
+        except Exception:  # noqa: BLE001 - a bad owner answers 4xx by itself
+            return []
+    return []
+
+
 @app.middleware("http")
 async def _redact(request: Request, call_next):
-    """The one choke point of what leaves toward brain-assist (SPEC §232): while any filled
-    value is alive, it is replaced in every text body, and a header carrying it is refused."""
+    """The one choke point of what leaves toward brain-assist (SPEC §232): while a filled value of
+    THIS request's session is alive, it is replaced in every text body, and a header carrying it
+    is refused. Scoped to the request's own session: another person's secrets neither alter nor
+    withhold this response (a cross-user oracle otherwise)."""
     resp = await call_next(request)
     if not credentials.SECRETS.active():
         return resp
+    sids = _response_sids(request)
+    if not sids:
+        return resp
     for k, v in resp.headers.items():
-        if credentials.SECRETS.contains(v):
+        if credentials.SECRETS.contains_any(v, sids):
             return JSONResponse({"error": {"code": "redacted", "message": "withheld"}}, status_code=409)
     ctype = resp.headers.get("content-type", "")
     if not (ctype.startswith("application/json") or ctype.startswith("text/")):
@@ -107,7 +139,7 @@ async def _redact(request: Request, call_next):
     except UnicodeDecodeError:
         return JSONResponse({"error": {"code": "redacted", "message": "withheld"}}, status_code=409)
     headers = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-length",)}
-    return Response(credentials.SECRETS.scrub(text).encode(), status_code=resp.status_code, headers=headers,
+    return Response(credentials.SECRETS.scrub(text, sids).encode(), status_code=resp.status_code, headers=headers,
                     media_type=None)
 
 

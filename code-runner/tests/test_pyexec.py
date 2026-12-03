@@ -187,11 +187,41 @@ def test_scratch_round_trip_and_expiry(tmp_path):
     assert d != pyexec.scratch_dir(s, "bob:conv-1")
     pyexec.save_scratch(s, d, [{"name": "out/a.csv", "data": _b64(b"a\n1\n")},
                                {"name": "../../etc/x", "data": _b64(b"no")}])
-    assert sorted(os.listdir(d)) == ["etc__x", "out__a.csv"]
+    assert sorted(os.listdir(d)) == ["v2~etc%2Fx", "v2~out%2Fa.csv"]
     got = {f["name"]: base64.b64decode(f["data"]) for f in pyexec.load_scratch(d)}
     assert got["out/a.csv"] == b"a\n1\n"
     assert pyexec.gc_scratch(s, now=os.path.getmtime(d) + 2 * 86400) == 1
     assert not os.path.exists(d)
+
+
+def test_scratch_names_round_trip_with_double_underscores(tmp_path):
+    """V2-H1b: `__` inside a name is not a separator, and `a__..__b` is not a path."""
+    s = _settings(tmp_path)
+    d = pyexec.scratch_dir(s, "alice:conv-2")
+    names = ["report__2026.csv", "a__..__b", "dir/sub__x/y__z.txt", "100%/x.csv"]
+    pyexec.save_scratch(s, d, [{"name": n, "data": _b64(n.encode())} for n in names])
+    got = {f["name"]: base64.b64decode(f["data"]).decode() for f in pyexec.load_scratch(d)}
+    assert got["report__2026.csv"] == "report__2026.csv"
+    assert got["a__..__b"] == "a__..__b"
+    assert got["dir/sub__x/y__z.txt"] == "dir/sub__x/y__z.txt"
+    assert got["100_/x.csv"] == "100%/x.csv"            # `%` is sanitised like any odd character
+    assert not any(".." in n.split("/") for n in got)
+
+
+def test_legacy_scratch_still_reads_and_a_rewrite_replaces_it(tmp_path):
+    s = _settings(tmp_path)
+    d = pyexec.scratch_dir(s, "alice:conv-3")
+    os.makedirs(d)
+    for n, body in (("out__a.csv", b"old"), ("x__..__evil", b"e"), ("plain.txt", b"p")):
+        with open(os.path.join(d, n), "wb") as f:
+            f.write(body)
+    got = {f["name"]: base64.b64decode(f["data"]) for f in pyexec.load_scratch(d)}
+    assert got["out/a.csv"] == b"old" and got["plain.txt"] == b"p"
+    assert got["x/evil"] == b"e"                         # a `..` segment is dropped, never followed
+    pyexec.save_scratch(s, d, [{"name": "out/a.csv", "data": _b64(b"new")}])
+    assert "out__a.csv" not in os.listdir(d)
+    got = {f["name"]: base64.b64decode(f["data"]) for f in pyexec.load_scratch(d)}
+    assert got["out/a.csv"] == b"new"
 
 
 def test_clean_job():
