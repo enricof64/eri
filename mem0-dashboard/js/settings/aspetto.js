@@ -3,6 +3,7 @@
 import { escHtml } from '../ui.js';
 import { mountLanguagePicker, t } from '../i18n.js';
 import { S, sect } from './core.js';
+import { renderTodayWidgets } from './today-widgets.js';
 
 // ── 6. Aspetto ───────────────────────────────────────────────────────────────
 // Theme, accent, density, typography and language. Five personal preferences:
@@ -94,7 +95,10 @@ export function renderAspetto(body) {
       <div class="asp-group">
         <button class="btn btn-sm" data-action="asp-reset">${escHtml(t('tab.sistema.asp.reset'))}</button>
         <div class="settings-note">${escHtml(t('tab.sistema.asp.reset_note'))}</div>
-      </div>`)}`;
+      </div>`)}<div data-today-widgets></div>`;
+
+  // SPEC §835: which widgets Today shows (per person, drawn on its own so a slow prefs call never delays the rest)
+  renderTodayWidgets(body.querySelector('[data-today-widgets]'));
 
   // The language picker is the SAME as the sidebar's (js/i18n.js): it mounts a
   // <select> that reloads the page on change. Rewriting one here would mean two

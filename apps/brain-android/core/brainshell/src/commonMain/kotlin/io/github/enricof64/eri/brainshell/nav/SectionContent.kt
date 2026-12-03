@@ -28,6 +28,7 @@ class SectionScreens(
     val graph: (@Composable () -> Unit)? = null,
     val system: (@Composable () -> Unit)? = null,
     val spaces: (@Composable () -> Unit)? = null,
+    val projects: (@Composable () -> Unit)? = null,
 ) {
     /** The screen of [section], or null: the one `when` over [AppSection], so a new section cannot be forgotten by one platform. */
     fun of(section: AppSection): (@Composable () -> Unit)? = when (section) {
@@ -47,6 +48,7 @@ class SectionScreens(
         AppSection.GRAFO -> graph
         AppSection.SISTEMA -> system
         AppSection.SPAZI -> spaces
+        AppSection.PROGETTI -> projects
         AppSection.OGGI, AppSection.ERI -> null
     }
 }

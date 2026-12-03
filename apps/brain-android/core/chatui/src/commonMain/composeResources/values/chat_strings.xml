@@ -320,7 +320,7 @@
     <string name="new_project_link_connection">Link to %1$s</string>
     <string name="new_project_not_linked">%1$s is not linked to %2$s</string>
     <string name="new_project_open_session_button">Open session</string>
-    <string name="new_project_open_work">Open in ERI Work</string>
+    <string name="new_project_open_work">Open the project page</string>
     <string name="new_project_retry">Retry</string>
     <string name="new_project_space">Where</string>
     <string name="new_project_space_personal">Personal</string>
@@ -528,10 +528,10 @@
     <string name="voice_chat_thinking">Thinking…</string>
     <string name="voice_input">Dictate</string>
     <string name="work_project_brain_missing">ERI Brain is not installed.</string>
-    <string name="work_project_managed">Managed by ERI Work: links are changed there</string>
-    <string name="work_project_not_linked">This project is not linked to ERI Work.</string>
-    <string name="work_project_open_in_work">Open in ERI Work</string>
-    <string name="work_project_settings_read_only">Name and colour are changed in ERI Work.</string>
+    <string name="work_project_managed">Managed in ERI Brain: links are changed there</string>
+    <string name="work_project_not_linked">This project has no project page in ERI Brain yet.</string>
+    <string name="work_project_open_in_work">Open in ERI Brain</string>
+    <string name="work_project_settings_read_only">Name and colour are changed in ERI Brain.</string>
     <string name="archive">Archive</string>
     <string name="category_api">API</string>
     <string name="category_assistant">Assistant</string>

@@ -47,10 +47,7 @@
       "sheet_work": "{name} space"
     },
     "lens": {
-      "label": "Work mode",
-      "on": "Work mode on",
-      "archive": "Archive: {name}",
-      "exit": "Leave Work mode"
+      "archive": "Archive: {name}"
     }
   },
   "lang": {
@@ -111,10 +108,10 @@
       "accessi": "Memory access",
       "gestisci": "Manage users",
       "eri": "ERI",
-      "lavoro": "Today",
+      "lavoro": "Overview",
       "progetti": "Projects",
       "ticket": "Tickets",
-      "altro": "More",
+      "altro": "Manage",
       "lavagna-agente": "Agent board"
     },
     "ask_the_brain": "Ask the brain…",
@@ -125,7 +122,6 @@
       "persone": "People and places",
       "vita": "Life",
       "sistema": "Agents and system",
-      "lavoro": "Work",
       "progetti": "Projects"
     },
     "talk_to_assistant": "Talk to the assistant"
@@ -756,8 +752,6 @@
         "projects_space_label": "Space for new projects",
         "projects_space_auto": "Automatic (where your projects are)",
         "projects_space_personal": "Personal",
-        "work_mode_label": "Work mode at start",
-        "work_mode_note": "Applies on devices where you have not turned it on or off yourself yet: there the device's choice stays.",
         "feedback_project_label": "Project for «Not right» reports",
         "feedback_project_none": "None (diagnosis only)",
         "sampling_chat_label": "Local model style in chat",
@@ -6479,7 +6473,7 @@
       }
     },
     "lavoro": {
-      "title": "Your work today",
+      "title": "Your projects today",
       "brief_title": "Work brief",
       "brief_none": "Nothing assigned to you in this space.",
       "brief_error": "The work summary is not available: {message}",
@@ -6915,7 +6909,7 @@
         "agents": "Agents and approvals",
         "settings": "Work settings"
       },
-      "title": "More",
+      "title": "Manage projects",
       "connections": "Connections",
       "connections_none": "No connection linked to this space",
       "connections_unknown": "Only ERI Code users see the connections.",
@@ -8178,5 +8172,34 @@
   "tab.sistema.paid.allproj.bulk_on": "Use all my keys in all projects",
   "tab.sistema.paid.allproj.bulk_off": "Remove from all projects",
   "tab.sistema.paid.allproj.err.admin_only": "Only an administrator extends a key to all projects, from the dashboard login.",
-  "tab.sistema.paid.allproj.err.personal_only": "A work space's key already belongs to the space."
+  "tab.sistema.paid.allproj.err.personal_only": "A work space's key already belongs to the space.",
+  "tab.oggi.card_projects_overview": "Projects overview",
+  "tab.oggi.projects_none": "No projects to show yet.",
+  "tab.oggi.projects_quiet": "nothing assigned to you",
+  "tab.oggi.projects_assigned": "{count} assigned",
+  "tab.oggi.projects_urgent": "{count} urgent",
+  "tab.oggi.projects_due": "{count} due soon",
+  "tab.oggi.projects_review": "{count} in review",
+  "tab.oggi.projects_status_active": "Active",
+  "tab.oggi.projects_status_paused": "Paused",
+  "tab.sistema.today.title": "Today",
+  "tab.sistema.today.intro": "Choose which widgets appear on Today and in which order. Only you see this choice.",
+  "tab.sistema.today.error": "Could not load the Today widgets: {message}",
+  "tab.sistema.today.up": "Move {name} up",
+  "tab.sistema.today.down": "Move {name} down",
+  "tab.sistema.today.show": "Show {name}",
+  "tab.sistema.today.hide": "Hide {name}",
+  "tab.sistema.today.reset": "Back to the default set",
+  "tab.sistema.today.saved": "Today updated",
+  "tab.sistema.today.widget.kpi": "Numbers (memories, documents, tasks, history)",
+  "tab.sistema.today.widget.brief": "ERI's brief",
+  "tab.sistema.today.widget.agenda": "Agenda",
+  "tab.sistema.today.widget.task": "Tasks",
+  "tab.sistema.today.widget.people": "People",
+  "tab.sistema.today.widget.health": "System health",
+  "tab.sistema.today.widget.ingest": "Recent ingest",
+  "tab.sistema.today.widget.journal": "Latest journal",
+  "tab.sistema.today.widget.projects_overview": "Projects overview",
+  "tab.oggi.projects_count_one": "{count} project",
+  "tab.oggi.projects_count_other": "{count} projects"
 }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 enum class ShellTab { TODAY, AGENDA, CHAT, MEMORIES, MORE }
 
 /** What «Altro» opens (each has a back arrow to where it was opened from). Only what the iOS app really has. */
-enum class MoreSection { NOTIFICATIONS, HEALTH, FINANCE, JOURNAL, NEWS, CONTACTS, WIKI, GRAPH, CALLS, FILES, SYSTEM, SETTINGS }
+enum class MoreSection { PROJECTS, NOTIFICATIONS, HEALTH, FINANCE, JOURNAL, NEWS, CONTACTS, WIKI, GRAPH, CALLS, FILES, SYSTEM, SETTINGS }
 
 /**
  * Where the shell is and what it was asked to open. The chat requests are one-shot: the chat tab acts on them and
@@ -83,7 +83,7 @@ class ShellRouter {
                 // approvals are cards of the notification archive on iOS (Android opens its own screen for one)
                 is BrainRoute.Approvals -> cur.open(MoreSection.NOTIFICATIONS)
                 is BrainRoute.Profiles -> cur.open(MoreSection.SETTINGS)
-                // SPEC 681.10: the Lavoro lens opens it (it turns the lens on when the space is one of the person's); the tab is where we were
+                // SPEC 681.10, 834: Progetti opens it (the shell checks the space is one of the person's); the tab is where we were
                 is BrainRoute.WorkTicket -> cur.copy(workLink = WorkLink(route.spaceId, ticketId = route.ticketId, seq = ++workSeq))
                 is BrainRoute.WorkProject -> cur.copy(workLink = WorkLink(route.spaceId, projectId = route.projectId, seq = ++workSeq))
                 is BrainRoute.AddProfile -> when (val p = route.parse) {

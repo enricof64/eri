@@ -3,31 +3,25 @@ package io.github.enricof64.eri.brainshell.work
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.brainshell.spaces.rememberSpaces
-import io.github.enricof64.eri.brainshell.spaces.rememberWorkLens
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.BrainServices
-import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.ProfileStore
 import io.github.enricof64.eri.shared.sections.SectionsRepository
-import io.github.enricof64.eri.shared.spaces.ShellKind
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.spaces.SpaceStore
-import io.github.enricof64.eri.shared.spaces.WorkLensStore
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * What ERI Brain on iOS gives the shell to draw the Lavoro lens (SPEC 681): the [BrainServices] the shared work screens ask
+ * What ERI Brain on iOS gives the shell to draw Progetti (SPEC 681, 834): the [BrainServices] the shared work screens ask
  * for (Android's `AppContainer` is the other implementation) and the [host] for what only the platform can do.
- * Null in [io.github.enricof64.eri.brainshell.BrainShellEnv] = no lens: the app is the personal shell, as before.
+ * Null in [io.github.enricof64.eri.brainshell.BrainShellEnv] = no Progetti section: the app is the shell as before.
  */
 class WorkEnv(
     val services: BrainServices,
     val host: WorkHost = NoWorkHost,
-    /** DEBUG SEAM: the tab the lens opens on (`today`, `projects`, `tickets`, `eri`, `more`) and a ticket to open at once. */
+    /** DEBUG SEAM: the tab Progetti opens on (`today`, `projects`, `tickets`, `more`) and a ticket to open at once. */
     val devTab: String? = null,
     val devTicket: String? = null,
     /** DEBUG SEAM: `<project id>` or `<project id>:<tab>` (tab = a [ProjectTab] name, any case) to open at once. */
@@ -45,42 +39,29 @@ class WorkEnv(
 class SharedBrainServices(
     override val profiles: ProfileStore,
     override val spaces: SpaceStore,
-    override val workLens: WorkLensStore,
     override val http: HttpClient,
     override val repository: BrainRepository,
     override val sections: SectionsRepository,
     override val appScope: CoroutineScope,
 ) : BrainServices
 
-/** Whether the Lavoro shell replaces the personal one: «Modalità Lavoro» on AND a work space (SPEC §131). */
-@Composable
-fun rememberWorkShellOn(app: BrainServices): Boolean {
-    val spaces = rememberSpaces(app)
-    val lens = rememberWorkLens(app, spaces)
-    return ShellKind.of(spaces, lens) == ShellKind.WORK
-}
-
 /**
- * The Lavoro shell inside ERI Brain on iOS: Oggi · Progetti · ERI · Ticket · Altro over every work space of the person.
- * [orb] is the shell's orb; [section] draws a personal section opened from «Altro».
+ * Progetti inside ERI Brain on iOS (SPEC 834): Panoramica · Progetti · Ticket · Gestione over every work space of the person,
+ * a section of «Altro», not a separate shell.
  */
 @Composable
-fun WorkLensScreen(
+fun ProjectsScreen(
     env: WorkEnv,
-    profile: Profile?,
-    onProfileClick: () -> Unit,
     ticketRequest: WorkTicketRequest? = null,
     projectRequest: WorkProjectRequest? = null,
-    section: @Composable (AppSection, Modifier) -> Unit = { _, _ -> },
     screens: WorkScreens = WorkScreens(),
-    orb: @Composable (onTap: () -> Unit) -> Unit,
 ) {
     val app = env.services
     val spaces = rememberSpaces(app)
     CompositionLocalProvider(LocalWorkHost provides env.host) {
         WorkShell(
-            app, SpaceRules.workSpaces(spaces), profile, onProfileClick, ticketRequest ?: env.devTicket?.let { WorkTicketRequest(it) }, projectRequest ?: devProject(env.devProject),
-            sectionContent = section, screens = screens, initialTab = devTab(env.devTab), orb = orb,
+            app, SpaceRules.workSpaces(spaces), ticketRequest ?: env.devTicket?.let { WorkTicketRequest(it) }, projectRequest ?: devProject(env.devProject),
+            screens = screens, initialTab = devTab(env.devTab),
         )
     }
 }
@@ -89,7 +70,6 @@ fun WorkLensScreen(
 internal fun devTab(name: String?): WorkTab = when (name?.lowercase()) {
     "projects", "progetti" -> WorkTab.PROGETTI
     "tickets", "ticket" -> WorkTab.TICKET
-    "eri" -> WorkTab.ERI
     "more", "altro" -> WorkTab.ALTRO
     else -> WorkTab.OGGI
 }
@@ -102,21 +82,15 @@ internal fun devProject(spec: String?): WorkProjectRequest? {
 }
 
 /**
- * «Altro» of the Lavoro lens with the personal screens drawn by the shared code (SPEC 681.9): the grid of sections, the space's
- * «Memorie» and «Diario» (a backend that names the space, [RepositorySectionsBackend] with `space`), and its members and settings
- * (Sistema → Spazi opened on the space). [onSettings] is the grid's Settings tile. Android has its own in `androidWorkScreens`.
+ * «Gestione» of Progetti with the screens drawn by the shared code (SPEC 681.9): the space's «Memorie» and «Diario» (a backend
+ * that names the space, [RepositorySectionsBackend] with `space`), and its members and settings (Sistema → Spazi opened on the
+ * space). Android has its own in `androidWorkScreens`.
  */
 fun sharedWorkScreens(
     app: BrainServices,
     today: () -> String,
     recorder: io.github.enricof64.eri.brainshell.sections.JournalRecorder?,
-    onSettings: () -> Unit,
 ): WorkScreens = WorkScreens(
-    more = { onPick ->
-        io.github.enricof64.eri.brainshell.nav.AltroGrid(
-            sections = io.github.enricof64.eri.brainshell.sections.IOS_SECTIONS.keys, unread = 0, onPick = onPick, onSettings = onSettings,
-        )
-    },
     memories = { space ->
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val loaders = androidx.compose.runtime.remember(space) {
@@ -148,19 +122,12 @@ fun sharedWorkScreens(
 )
 
 /**
- * A work link names [target] (a space id, or null): the lens goes on when it is a space of the person's (the list is read again
- * once when the id is unknown), stays as it is for a personal or no space. False = a space the person does not have (SPEC §131,
- * the rule of Android's `MainActivity.openInLens`: [io.github.enricof64.eri.shared.spaces.WorkLens.forLink]).
+ * A work link names [target] (a space id, or null): Progetti opens when it is a space of the person's (the list is read again
+ * once when the id is unknown). False = a space the person does not have (SPEC §131, the rule of
+ * [io.github.enricof64.eri.shared.spaces.ProjectsAccess.forLink]).
  */
 suspend fun openWorkLink(app: BrainServices, profileId: String, target: String?): Boolean {
     if (target != null && app.spaces.snapshot(profileId).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
     val snap = app.spaces.snapshot(profileId)
-    return when (io.github.enricof64.eri.shared.spaces.WorkLens.forLink(target, snap)) {
-        io.github.enricof64.eri.shared.spaces.WorkLens.Link.UNAVAILABLE -> false
-        io.github.enricof64.eri.shared.spaces.WorkLens.Link.ON -> { app.workLens.set(profileId, true); true }
-        io.github.enricof64.eri.shared.spaces.WorkLens.Link.KEEP -> {
-            if (io.github.enricof64.eri.shared.spaces.WorkLens.available(snap)) app.workLens.set(profileId, true)
-            true
-        }
-    }
+    return io.github.enricof64.eri.shared.spaces.ProjectsAccess.forLink(target, snap) == io.github.enricof64.eri.shared.spaces.ProjectsAccess.Link.OPEN
 }

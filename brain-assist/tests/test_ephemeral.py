@@ -31,11 +31,16 @@ def _spy() -> str:
     return "zq" + uuid.uuid4().hex[:14]
 
 
-def _files(root: str) -> dict:
+def _files(root: str, sidecars: bool = True) -> dict:
+    """Every file under `root` with its size. `sidecars=False` leaves out the -wal/-shm/-journal files of a sqlite store:
+    a background worker (follow-ups, timers) may open an EXISTING store between two samples and create them. The sweep
+    for the spy text keeps them (WAL frames hold data), only the «which files exist» comparison ignores them."""
     out = {}
     for d, _, names in os.walk(root):
         for n in names:
             p = os.path.join(d, n)
+            if not sidecars and n.endswith(("-wal", "-shm", "-journal")):
+                continue
             try:
                 out[p] = os.path.getsize(p)
             except OSError:
@@ -122,7 +127,7 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
         fake.llm_reply("warm")
         _turn(ws, "warm up")
     ws, hello = _open(client, fake)
-    before_files = _files(STORES)
+    before_files = _files(STORES, sidecars=False)
     before_conv = _count("SELECT count(*) FROM conversations")
     before_msgs = _count("SELECT count(*) FROM messages")
     with ws:
@@ -146,7 +151,7 @@ def test_pollution_sweep_ephemeral_leaves_nothing_and_the_control_leaves_the_spy
                                                            "journal_note", "timer"}
     # the sweep: every store, every byte, every log record
     assert _sweep([STORES], [spy_e]) == []
-    assert _files(STORES).keys() == before_files.keys(), set(_files(STORES)) ^ set(before_files)
+    assert _files(STORES, sidecars=False).keys() == before_files.keys(), set(_files(STORES, sidecars=False)) ^ set(before_files)
     assert _count("SELECT count(*) FROM conversations") == before_conv
     assert _count("SELECT count(*) FROM messages") == before_msgs
     assert _count("SELECT count(*) FROM memory_episodes") == 0

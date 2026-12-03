@@ -54,16 +54,16 @@ test('classifyError: off and refused are silent, everything else is an error', (
 
 test('shell: flag off = the personal shell exactly as before; on = one entry right after Oggi, in the menu and the sheet', () => {
   const ids = g => g.flatMap(x => x.items.map(i => i.id));
-  assert.equal(SM.navGroups(false, false, false), SM.NAV);                       // the same array: nothing changed
-  assert.equal(ids(SM.navGroups(false, false)).includes('serve-a-te'), false);
-  const on = SM.navGroups(false, false, true);
+  assert.equal(SM.navGroups(false), SM.NAV);                       // the same array: nothing changed
+  assert.equal(ids(SM.navGroups(false)).includes('serve-a-te'), false);
+  const on = SM.navGroups(false, true);
   assert.deepEqual(ids(on).slice(0, 3), ['oggi', 'serve-a-te', 'chat']);
   assert.equal(ids(on).filter(x => x === 'serve-a-te').length, 1);
-  assert.equal(ids(SM.navGroups(false, true, true)).filter(x => x === 'serve-a-te').length, 1);
+  assert.equal(ids(SM.navGroups(true, true)).filter(x => x === 'serve-a-te').length, 1);
   assert.equal(SM.NAV[0].items.some(i => i.id === 'serve-a-te'), false);           // the static list never gains it
-  assert.equal(SM.sheetItems(false, false).some(x => x.id === 'serve-a-te'), false);
-  assert.equal(SM.sheetItems(false, false, true)[0].id, 'serve-a-te');
-  assert.equal(SM.sheetItems(true, true, true)[0].id, 'serve-a-te');
+  assert.equal(SM.sheetItems(false).some(x => x.id === 'serve-a-te'), false);
+  assert.equal(SM.sheetItems(false, true)[0].id, 'serve-a-te');
+  assert.equal(SM.sheetItems(true, true)[0].id, 'serve-a-te');
   assert.equal(SM.tabAllowed('serve-a-te'), true);
   assert.equal(SM.tabDef('serve-a-te').icon, 'notifications');
   assert.match(SM.NEEDS_YOU_ITEM.icon, /^[a-z0-9_]+$/);

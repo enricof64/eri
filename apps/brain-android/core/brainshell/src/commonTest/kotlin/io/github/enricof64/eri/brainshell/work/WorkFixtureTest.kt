@@ -10,7 +10,6 @@ import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.sections.SectionsRepository
 import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.shared.spaces.SpaceStore
-import io.github.enricof64.eri.shared.spaces.WorkLensStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,11 +37,11 @@ class WorkFixtureTest {
         profiles.save(Profile("p1", "Dev", "https://work-fixture.example", userId = WorkFixture.USER), "fixture")
         val spaces = SpaceStore(kv, profiles)
         val http = brainHttpClient(WorkFixture.engine())
-        return SharedBrainServices(profiles, spaces, WorkLensStore(kv), http, BrainRepository(profiles, http, spaces),
+        return SharedBrainServices(profiles, spaces, http, BrainRepository(profiles, http, spaces),
             SectionsRepository(profiles, http), CoroutineScope(Job()))
     }
 
-    @Test fun spacesAndTheLensComeFromTheFixture() = runTest {
+    @Test fun spacesComeFromTheFixture() = runTest {
         val s = services()
         val snap = assertNotNull(s.repository.refreshSpaces())
         assertEquals(listOf(WorkFixture.WS, WorkFixture.WS2), SpaceRules.workSpaces(snap).map { it.id })

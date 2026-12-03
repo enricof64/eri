@@ -46,9 +46,16 @@ import { t, n, d } from '../i18n.js';
 import { state, showTab, brainStats, brainHealth, brainToday } from '../app.js';
 import { mountWelcome } from '../welcome.js';
 import * as LiveMini from './live-mini.js';
+import { assist } from '../chat/client.js';
+import { layoutToday, projectRows, resolveWidgets, TODAY_DEFAULT } from './today-widgets-model.js';
+import { workSpaces } from '../space-state.js';
+import * as W from '../work/api.js';
 
 let root;
 let liveMini = null;   // the Home's small live-brain card (SPEC 221.10)
+// SPEC §835: the widgets this person enabled on Today, in order (the default set until they choose).
+let widgets = [...TODAY_DEFAULT];
+const on = id => widgets.includes(id);
 
 // The cards of the left and right column, in the spec's order. The
 // table serves two purposes: building the headers without repeating the markup, and
@@ -63,13 +70,21 @@ const CARDS = [
   { id: 'health',  icon: 'monitor_heart',  go: 'sistema' },
   { id: 'ingest',  icon: 'download',       go: 'sistema' },
   { id: 'journal', icon: 'menu_book',      go: 'journal' },
+  { id: 'projects_overview', icon: 'folder', go: 'progetti' },   // SPEC §835: off by default
 ];
 // The brief's prompt chips: PROMPTS for ERI, not facts about the world.
 const BRIEF_PROMPTS = ['open_threads', 'week', 'today'];
 const TODAY_CARDS = ['agenda', 'task', 'people', 'journal'];
 
+/** The person's widget list (chat/app prefs); any failure leaves the default set, so Today never breaks on it. */
+async function loadWidgets() {
+  try { widgets = resolveWidgets((await assist('/v1/app/chat/prefs')).today_widgets); } catch { widgets = [...TODAY_DEFAULT]; }
+}
+
 export async function init(el) {
   root = el;
+  await loadWidgets();
+  const kpiHtml = on('kpi') ? '<div class="kpi-row" id="oggi-kpi">' + spinner() + '</div>' : '';
   el.innerHTML = `
     <section class="oggi" aria-label="${escHtml(t('topbar.oggi.title'))}">
       <header class="oggi-head">
@@ -104,7 +119,7 @@ export async function init(el) {
         <button class="askbar-go" type="submit">${escHtml(t('tab.oggi.ask_send'))}${icon('arrow_forward', { size: 18 })}</button>
       </form>
 
-      <div class="kpi-row" id="oggi-kpi">${spinner()}</div>
+      ${kpiHtml}
 
       <div class="oggi-cols"></div>
 
@@ -116,27 +131,41 @@ export async function init(el) {
   // itself, so it is not a value to escape; doing so would destroy it. The
   // concatenation expresses this difference in a way verifiable by eye, without
   // widening the linter's exception list for our own convenience.
-  root.querySelector('.oggi-cols').innerHTML =
-      '<div class="oggi-col">' + briefCard() + card('agenda')
-    +   '<div class="oggi-pair">' + card('task') + card('people') + '</div>'
-    + '</div>'
-    + '<div class="oggi-col">'
-    +   liveCard() + card('health') + card('ingest') + card('journal')
-    + '</div>';
+  root.querySelector('.oggi-cols').innerHTML = withLive(columnsHtml(layoutToday(widgets).columns));
   liveMini?.destroy();
-  liveMini = LiveMini.mount(el.querySelector('#w-live'));
+  liveMini = null;
+  const liveEl = el.querySelector('#w-live');
+  if (liveEl) liveMini = LiveMini.mount(liveEl);
   el.addEventListener('click', handleClick);
   el.querySelector('#oggi-ask').addEventListener('submit', e => {
     e.preventDefault();
     ask(el.querySelector('#oggi-ask-input').value);
   });
   // The Insight card has no fetch: its state is known statically.
-  renderInsight();
+  if (on('brief')) renderInsight();
   // First-run welcome (#381): not awaited, the cards below do not wait for it.
   mountWelcome(el.querySelector('#oggi-welcome'), {
     user: state.user, health: () => brainHealth(), go: openSettings,
   }).catch(() => { /* no welcome: the page works without it */ });
   await load();
+}
+
+/** One widget's markup (cards are built by concatenation: see the note in init()). */
+function widgetHtml(id) {
+  return id === 'brief' ? briefCard() : card(id);
+}
+
+/** The two columns of a layout: a column holds ids and `[task, people]` pairs sharing a row. */
+function columnsHtml(columns) {
+  return columns.map(col => '<div class="oggi-col">' + col.map(item => Array.isArray(item)
+    ? '<div class="oggi-pair">' + item.map(widgetHtml).join('') + '</div>' : widgetHtml(item)).join('') + '</div>').join('');
+}
+
+/** The small live-brain card (SPEC 221.10) heads the right column, as before widgets were configurable. */
+function withLive(html) {
+  const tag = '<div class="oggi-col">';
+  const i = html.indexOf(tag, tag.length);
+  return i < 0 ? html : html.slice(0, i + tag.length) + liveCard() + html.slice(i + tag.length);
 }
 
 /** Open Settings on one section (welcome's «Next steps»). */
@@ -244,7 +273,9 @@ function greetingHtml() {
 // /v1/stats scans two large tables) must not hold back the other cards, and
 // one that fails must not interrupt the loading of the others.
 async function load(force = false) {
-  await Promise.allSettled([loadToday(force), loadKpi(), loadHealth(), loadIngest(), loadInsight()]);
+  const jobs = [[TODAY_CARDS.some(on), loadToday], [on('kpi'), loadKpi], [on('health'), loadHealth],
+    [on('ingest'), loadIngest], [on('brief'), loadInsight], [on('projects_overview'), loadProjects]];
+  await Promise.allSettled(jobs.filter(([wanted]) => wanted).map(([, fn]) => fn(force)));
 }
 
 async function loadToday(force) {
@@ -252,12 +283,12 @@ async function loadToday(force) {
   try {
     dd = await brainToday(state.user, force);
   } catch (e) {
-    for (const id of TODAY_CARDS) fail(id, e);
+    for (const id of TODAY_CARDS.filter(on)) fail(id, e);
     return;
   }
   // Each renderer is wrapped on its own: an unexpected field in `events` must
   // not leave tasks, people and journal empty too.
-  const safe = (id, fn) => { try { fn(); } catch (e) { fail(id, e); } };
+  const safe = (id, fn) => { if (!on(id)) return; try { fn(); } catch (e) { fail(id, e); } };
   safe('agenda', () => renderAgenda(dd.events));
   safe('task', () => renderTasks(dd.tasks));
   safe('people', () => renderPeople(dd.birthdays, dd.reminders));
@@ -271,6 +302,43 @@ async function loadKpi() {
   } catch (e) {
     el.innerHTML = empty(t('tab.oggi.card_error', { message: e.message }));
   }
+}
+
+/**
+ * «Projects overview» (SPEC §835): the projects the person works on and their state. One /v1/me/work call
+ * (their open tickets per project) plus each work space's project list; no work space = an honest empty card.
+ */
+async function loadProjects() {
+  try {
+    const spaces = workSpaces().map(sp => ({ id: sp.id, name: sp.name }));
+    if (!spaces.length) { renderProjects({ rows: [], truncated: false }, 0); return; }
+    const [work, lists] = await Promise.all([W.meWork().catch(() => null),
+      Promise.all(spaces.map(sp => W.projects(sp.id).catch(() => [])))]);
+    const bySpace = {};
+    spaces.forEach((sp, i) => { bySpace[sp.id] = lists[i]; });
+    renderProjects(projectRows(work, bySpace, spaces), spaces.length);
+  } catch (e) { fail('projects_overview', e); }
+}
+
+function renderProjects(res, spaceCount) {
+  const el = body('projects_overview');
+  if (!el) return;
+  setMeta('projects_overview', res.rows.length ? t('tab.oggi.projects_count', { count: res.rows.length }) : '');
+  if (!res.rows.length) { el.innerHTML = empty(t('tab.oggi.projects_none')); return; }
+  el.innerHTML = res.rows.map(r => {
+    const bits = [];
+    if (r.assigned) bits.push(t('tab.oggi.projects_assigned', { count: r.assigned }));
+    if (r.urgent) bits.push(t('tab.oggi.projects_urgent', { count: r.urgent }));
+    if (r.dueSoon) bits.push(t('tab.oggi.projects_due', { count: r.dueSoon }));
+    if (r.inReview) bits.push(t('tab.oggi.projects_review', { count: r.inReview }));
+    const where = spaceCount > 1 && r.space ? r.space + ' · ' : '';
+    const detail = where + (bits.length ? bits.join(' · ') : t('tab.oggi.projects_quiet'));
+    return `<div class="ig">
+      <span class="ig-n">${escHtml(r.name)}</span>
+      <span class="ig-d" data-tone="${escHtml(r.status === 'active' ? 'add' : 'none')}">${escHtml(t(`tab.oggi.projects_status_${r.status}`, null, r.status))}</span>
+      <span class="ig-t">${escHtml(detail)}</span>
+    </div>`;
+  }).join('');
 }
 
 async function loadHealth() {

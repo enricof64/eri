@@ -108,8 +108,7 @@ class ShellSlots(
  *   and Back returns where it was opened from ([ShellNav]).
  * - Medium/large (≥ 600 dp, foldable open): the same 5 destinations in a rail; ≥ 900 dp on Oggi, Oggi and ERI side by side.
  *
- * [banner] sits above the content on the phone (Android: push notifications are off); [lensToggle] is in Oggi's top bar
- * («Modalità Lavoro», nothing without a work space). [initials] are the profile's (already cut to two letters).
+ * [banner] sits above the content on the phone (Android: push notifications are off); [initials] are the profile's (already cut to two letters).
  */
 @Composable
 fun ShellFrame(
@@ -123,7 +122,6 @@ fun ShellFrame(
     onTalk: () -> Unit,
     slots: ShellSlots,
     banner: (@Composable () -> Unit)? = null,
-    lensToggle: @Composable () -> Unit = {},
     /** Phone: false hides the bar (iOS: while the keyboard is up; the content then keeps the whole height). */
     barVisible: Boolean = true,
     /**
@@ -149,7 +147,7 @@ fun ShellFrame(
                 val content = Modifier.weight(1f).fillMaxHeight()
                 if (width >= 900.dp && nav.tab == ShellTab.OGGI && nav.sub == null) {
                     Column(content.statusBarsPadding()) {
-                        ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) }, lensToggle = lensToggle)
+                        ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) })
                         Row(Modifier.fillMaxSize()) {
                             slots.today(Modifier.weight(1.15f).fillMaxHeight(), null)
                             VerticalDivider(color = BrainTheme.colors.line)
@@ -160,7 +158,7 @@ fun ShellFrame(
                     }
                 } else {
                     Box(content.statusBarsPadding().navigationBarsPadding()) {
-                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back, contentOverride, topBarStart, topBarEnd)
+                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, back, contentOverride, topBarStart, topBarEnd)
                     }
                 }
             }
@@ -180,7 +178,7 @@ fun ShellFrame(
                 Column(Modifier.fillMaxSize().then(top).padding(bottom = bottom).then(consume)) {
                     banner?.invoke()
                     Box(Modifier.fillMaxSize()) {
-                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, lensToggle, back, contentOverride, topBarStart, topBarEnd)
+                        ShellContent(nav, slots, initials, unread, visuals, tod, onProfileClick, openSection, back, contentOverride, topBarStart, topBarEnd)
                     }
                 }
                 if (barVisible) BrainNavBar(
@@ -234,7 +232,6 @@ private fun ShellContent(
     tod: TimeOfDay,
     onProfileClick: () -> Unit,
     openSection: (AppSection) -> Unit,
-    lensToggle: @Composable () -> Unit,
     onBack: () -> Unit,
     override: (@Composable (modifier: Modifier) -> Unit)? = null,
     topBarStart: Dp = 20.dp,
@@ -261,7 +258,7 @@ private fun ShellContent(
             }
             // the top bar scrolls with Oggi, over its time-of-day halo
             st.tab == ShellTab.OGGI -> slots.today(Modifier.fillMaxSize()) {
-                ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) }, lensToggle = lensToggle, start = topBarStart, end = topBarEnd)
+                ShellTopBar(initials, unread, visuals, tod, onProfileClick, onInbox = { openSection(AppSection.NOTIFICHE) }, start = topBarStart, end = topBarEnd)
             }
             st.tab == ShellTab.ERI -> slots.eri(Modifier.fillMaxSize())
             st.tab == ShellTab.AGENDA -> slots.section(AppSection.CALENDARIO, Modifier.fillMaxSize())
@@ -282,8 +279,7 @@ fun ShellBackRow(onBack: () -> Unit) {
 }
 
 /**
- * Oggi's top bar: 28 dp orb (no halo, time-of-day bias), «ERI Brain», [lensToggle] (SPEC §131: «Modalità Lavoro», where the space
- * switcher was), the bell with the unread badge, the avatar (profiles and settings). [start] and [end] are its side padding.
+ * Oggi's top bar: 28 dp orb (no halo, time-of-day bias), «ERI Brain», the bell with the unread badge, the avatar (profiles and settings). [start] and [end] are its side padding.
  */
 @Composable
 fun ShellTopBar(
@@ -293,7 +289,6 @@ fun ShellTopBar(
     tod: TimeOfDay,
     onProfileClick: () -> Unit,
     onInbox: () -> Unit,
-    lensToggle: @Composable () -> Unit = {},
     start: Dp = 20.dp,
     end: Dp = 14.dp,
 ) {
@@ -308,7 +303,6 @@ fun ShellTopBar(
         VoiceOrb(visuals, size = 28.dp, style = OrbStyle.TopBar.copy(bias = tod.bias))
         Text(stringResource(Res.string.shell_app_name), style = BrainType.cardTitle.copy(fontSize = BrainType.body.fontSize, letterSpacing = BrainType.cardTitle.letterSpacing), color = c.t1,
             maxLines = 1, modifier = Modifier.weight(1f))
-        lensToggle()
         // Campanella: le notifiche ricevute (archivio), con le non lette.
         Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onInbox).semantics { contentDescription = notifLabel }, contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Notifications, null, tint = c.t1, modifier = Modifier.size(22.dp))

@@ -13,9 +13,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * SPEC §77, §131: the Lavoro shell appears ONLY with «Modalità Lavoro» on and a
- * work space; the personal shell (its five slots, its navigation rules —
- * ShellNavTest) is the one of before. Fictional data only.
+ * SPEC §77, §131, 834: Progetti (projects, tickets, administration) opens in the space of what it shows; its Back rules and
+ * the merge of the lists over every work space. There is no separate shell any more. Fictional data only.
  */
 class WorkShellTest {
     private val work = "ws_01HZY3K4M5N6P7Q8R9S0T1V2W3"

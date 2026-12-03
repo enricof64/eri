@@ -46,101 +46,33 @@ import io.github.enricof64.eri.ui.theme.Space as Gap
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.brainshell.resources.Res
 import io.github.enricof64.eri.brainshell.resources.*
-import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.chat.ui.rememberToast
 
 /**
- * ERI in Lavoro (mockup «ERI»): pick the project, shared or private, write;
- * the conversation continues in ERI Chat inside the work space (the turn,
- * its memory and its tools are the space's, SPEC §53). The project's recent
- * chats are one tap away.
- */
-@Composable
-fun WorkEri(vm: WorkViewModel, ui: WorkUi, space: Space) {
-    val c = BrainTheme.colors
-    val host = LocalWorkHost.current
-    val toast = rememberToast()
-    val projects = ui.projects.data.orEmpty()
-    var pid by rememberSaveable(space.id) { mutableStateOf(projects.firstOrNull()?.id) }
-    LaunchedEffect(projects) { if (pid == null || projects.none { it.id == pid }) pid = projects.firstOrNull()?.id }
-    LaunchedEffect(pid) { pid?.let { if (ui.hubs[it] == null) vm.openProject(it) } }
-    var shared by rememberSaveable { mutableStateOf(0) }
-    var text by rememberSaveable { mutableStateOf("") }
-    val missing = stringResource(Res.string.work_chat_app_missing)
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = Gap.margin, end = Gap.margin, top = 8.dp, bottom = Gap.xxl),
-        verticalArrangement = Arrangement.spacedBy(Gap.cardGap),
-    ) {
-        item {
-            BrainCard {
-                Overline(stringResource(Res.string.work_f_project))
-                Spacer(Modifier.height(6.dp))
-                if (projects.isEmpty()) Text(stringResource(Res.string.work_projects_none), style = BrainType.bodySmall, color = c.t2)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    projects.forEach { p -> BrainChip(p.name, p.id == pid, { pid = p.id }, Modifier.heightIn(min = 44.dp).padding(vertical = 6.dp)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                BrainSegmented(listOf(stringResource(Res.string.work_shared), stringResource(Res.string.work_private)), shared, { shared = it })
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 2, label = { Text(stringResource(Res.string.work_eri_compose, space.name)) })
-                Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(Res.string.work_eri_send), {
-                    val ok = host.newChat(space.id, pid, if (shared == 0) "project" else "private", text.trim())
-                    if (ok) text = "" else toast(missing, false)
-                }, enabled = pid != null, height = 44.dp, modifier = Modifier.fillMaxWidth())
-            }
-        }
-        val chats = pid?.let { ui.hubs[it]?.data?.sections?.chats?.conversations }.orEmpty()
-        if (chats.isNotEmpty()) item {
-            LabeledCard(stringResource(Res.string.work_recent_chats)) {
-                chats.take(6).forEach { ch ->
-                    LinkRow(ch.title.ifBlank { "…" }, if (ch.visibility == "private") stringResource(Res.string.work_private) else stringResource(Res.string.work_shared), c.lilac) {
-                        if (!host.openChat(ch.id, space.id)) toast(missing, false)
-                    }
-                }
-            }
-        }
-        item { Text(stringResource(Res.string.work_eri_scope_hint, space.name), style = BrainType.meta, color = c.t3) }
-    }
-}
-
-/**
- * The personal screens Lavoro's «Altro» opens, which the platform draws (SPEC 620): the sections' grid, the space's memories and
+ * The screens the project administration («Gestione») opens, which the platform draws (SPEC 620): the space's memories and
  * journal, its members and settings (Sistema → Spazi on this space). Null = the platform has none and the row is not offered.
  */
 class WorkScreens(
-    val more: (@Composable (onPick: (AppSection) -> Unit) -> Unit)? = null,
     val memories: (@Composable (spaceId: String) -> Unit)? = null,
     val journal: (@Composable (spaceId: String) -> Unit)? = null,
     val members: (@Composable (spaceId: String) -> Unit)? = null,
 )
 
-private enum class MoreSub { MEMBERS, MEMORIES, JOURNAL, SECTIONS }
+private enum class MoreSub { MEMBERS, MEMORIES, JOURNAL }
 
 /**
- * Altro in Lavoro: members and invitations, the space's connections and agents
+ * Gestione of the projects (SPEC 834; it was «Altro» of the Work shell): members and invitations, the space's connections and agents
  * (read-only, from /v1/integrations and /v1/agents in the space, with links to
  * the web where they are configured), each project's tracker and webhook,
- * linked folders, the calendar layer, Lavoro settings; the space's memories and
- * journal (SPEC §131: this view names its space, nothing global does), the
- * personal sections ([onSection]) and «Torna a Personale» (the lens off, [onPersonal]).
+ * linked folders, the calendar layer, the space's settings; the space's memories and
+ * journal (SPEC §131: this view names its space, nothing global does).
  */
 @Composable
-fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, screens: WorkScreens, onSection: (AppSection) -> Unit, onPersonal: () -> Unit) {
+fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, screens: WorkScreens) {
     val c = BrainTheme.colors
     val host = LocalWorkHost.current
     var sub by rememberSaveable { mutableStateOf<MoreSub?>(null) }
     LaunchedEffect(space.id) { vm.loadAltro() }
-    if (sub == MoreSub.SECTIONS) {
-        Column(Modifier.fillMaxSize()) {
-            IconButton(onClick = { sub = null }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.work_back), tint = c.t1)
-            }
-            Column(Modifier.weight(1f)) { screens.more?.invoke { sub = null; onSection(it) } }
-        }
-        return
-    }
     if (sub == MoreSub.MEMORIES || sub == MoreSub.JOURNAL) {
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = { sub = null }) {
@@ -287,15 +219,6 @@ fun WorkMore(vm: WorkViewModel, ui: WorkUi, space: Space, screens: WorkScreens, 
             BrainCard(onClick = { sub = MoreSub.MEMBERS }) {
                 MoreRow(stringResource(Res.string.work_more_settings), stringResource(Res.string.work_more_settings_hint))
             }
-        }
-        // SPEC §131: no section disappears in Lavoro — the personal ones open here
-        if (screens.more != null) item {
-            BrainCard(onClick = { sub = MoreSub.SECTIONS }) {
-                MoreRow(stringResource(Res.string.work_more_personal), stringResource(Res.string.work_more_personal_hint))
-            }
-        }
-        item {
-            BrainButton(stringResource(Res.string.space_back_to_personal), onPersonal, height = 48.dp, modifier = Modifier.fillMaxWidth())
         }
     }
 }

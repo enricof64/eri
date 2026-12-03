@@ -364,7 +364,6 @@ object TicketFiles {
 
 /** The personal screens Lavoro's «Altro» opens (SPEC §131: no section disappears in Lavoro), Android's own ones. */
 fun androidWorkScreens(app: BrainServices) = io.github.enricof64.eri.brainshell.work.WorkScreens(
-    more = { onPick -> io.github.enricof64.eri.ui.sections.MoreScreen(onPick = onPick) },
     memories = { space -> io.github.enricof64.eri.ui.sections.MemoriesScreen(space = space) },
     journal = { space -> io.github.enricof64.eri.ui.sections.JournalScreen(space = space) },
     // Sistema → Spazi, opened on this space: members, invitations, projects, connections, settings

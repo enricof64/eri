@@ -112,6 +112,8 @@
     <string name="section_notifications_blurb">ERI alerts and briefs</string>
     <string name="section_oggi">Today</string>
     <string name="section_oggi_blurb">Your day</string>
+    <string name="section_projects">Projects</string>
+    <string name="section_projects_blurb">Projects, tickets, code and maps</string>
     <string name="section_spaces">Spaces</string>
     <string name="section_spaces_blurb">Personal and work</string>
     <string name="section_system">System</string>

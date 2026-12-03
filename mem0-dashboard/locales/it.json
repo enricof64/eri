@@ -47,10 +47,7 @@
       "sheet_work": "Spazio {name}"
     },
     "lens": {
-      "label": "Modalità Lavoro",
-      "on": "Modalità Lavoro attiva",
-      "archive": "Archivio: {name}",
-      "exit": "Esci dalla Modalità Lavoro"
+      "archive": "Archivio: {name}"
     }
   },
   "lang": {
@@ -111,10 +108,10 @@
       "accessi": "Accessi alle memorie",
       "gestisci": "Gestisci utenti",
       "eri": "ERI",
-      "lavoro": "Oggi",
+      "lavoro": "Panoramica",
       "progetti": "Progetti",
       "ticket": "Ticket",
-      "altro": "Altro",
+      "altro": "Gestione",
       "lavagna-agente": "Lavagna agente"
     },
     "ask_the_brain": "Chiedi al brain…",
@@ -125,7 +122,6 @@
       "persone": "Persone e luoghi",
       "vita": "Vita",
       "sistema": "Agenti e sistema",
-      "lavoro": "Lavoro",
       "progetti": "Progetti"
     },
     "talk_to_assistant": "Parla con l'assistente"
@@ -763,8 +759,6 @@
         "projects_space_label": "Spazio dei nuovi progetti",
         "projects_space_auto": "Automatico (dove sono i tuoi progetti)",
         "projects_space_personal": "Personale",
-        "work_mode_label": "Modalità Lavoro all'avvio",
-        "work_mode_note": "Vale sui dispositivi dove non l'hai ancora accesa o spenta a mano: lì resta la scelta del dispositivo.",
         "feedback_project_label": "Progetto per le segnalazioni «Non va»",
         "feedback_project_none": "Nessuno (solo diagnosi)",
         "sampling_chat_label": "Stile del modello locale in chat",
@@ -6564,7 +6558,7 @@
       }
     },
     "lavoro": {
-      "title": "Il tuo lavoro di oggi",
+      "title": "I tuoi progetti oggi",
       "brief_title": "Brief di lavoro",
       "brief_none": "Niente assegnato a te in questo spazio.",
       "brief_error": "Il riepilogo del lavoro non è disponibile: {message}",
@@ -7014,7 +7008,7 @@
         "agents": "Agenti e approvazioni",
         "settings": "Impostazioni di Lavoro"
       },
-      "title": "Altro",
+      "title": "Gestione progetti",
       "connections": "Connessioni",
       "connections_none": "Nessuna connessione collegata a questo spazio",
       "connections_unknown": "Le connessioni le vede chi usa ERI Code.",
@@ -8291,5 +8285,35 @@
   "tab.sistema.paid.allproj.bulk_on": "Usa tutte le mie chiavi in tutti i progetti",
   "tab.sistema.paid.allproj.bulk_off": "Togli da tutti i progetti",
   "tab.sistema.paid.allproj.err.admin_only": "Solo un amministratore estende una chiave a tutti i progetti, dall'accesso alla dashboard.",
-  "tab.sistema.paid.allproj.err.personal_only": "La chiave di uno spazio di lavoro è già dello spazio."
+  "tab.sistema.paid.allproj.err.personal_only": "La chiave di uno spazio di lavoro è già dello spazio.",
+  "tab.oggi.card_projects_overview": "Panoramica progetti",
+  "tab.oggi.projects_none": "Nessun progetto da mostrare per ora.",
+  "tab.oggi.projects_quiet": "nulla assegnato a te",
+  "tab.oggi.projects_assigned": "{count} assegnati",
+  "tab.oggi.projects_urgent": "{count} urgenti",
+  "tab.oggi.projects_due": "{count} in scadenza",
+  "tab.oggi.projects_review": "{count} in revisione",
+  "tab.oggi.projects_status_active": "Attivo",
+  "tab.oggi.projects_status_paused": "In pausa",
+  "tab.sistema.today.title": "Oggi",
+  "tab.sistema.today.intro": "Scegli quali widget compaiono in Oggi e in che ordine. La scelta la vedi solo tu.",
+  "tab.sistema.today.error": "Impossibile caricare i widget di Oggi: {message}",
+  "tab.sistema.today.up": "Sposta {name} su",
+  "tab.sistema.today.down": "Sposta {name} giù",
+  "tab.sistema.today.show": "Mostra {name}",
+  "tab.sistema.today.hide": "Nascondi {name}",
+  "tab.sistema.today.reset": "Torna all'insieme predefinito",
+  "tab.sistema.today.saved": "Oggi aggiornato",
+  "tab.sistema.today.widget.kpi": "Numeri (memorie, documenti, task, storico)",
+  "tab.sistema.today.widget.brief": "Il brief di ERI",
+  "tab.sistema.today.widget.agenda": "Agenda",
+  "tab.sistema.today.widget.task": "Task",
+  "tab.sistema.today.widget.people": "Persone",
+  "tab.sistema.today.widget.health": "Salute del sistema",
+  "tab.sistema.today.widget.ingest": "Ultimi ingest",
+  "tab.sistema.today.widget.journal": "Ultimo diario",
+  "tab.sistema.today.widget.projects_overview": "Panoramica progetti",
+  "tab.oggi.projects_count_one": "{count} progetto",
+  "tab.oggi.projects_count_other": "{count} progetti",
+  "tab.oggi.projects_count_many": "{count} progetti"
 }

@@ -18,31 +18,31 @@ const PERSONAL = {
 };
 
 test('personal sidebar: every group and section, in order (without work spaces)', () => {
-  const got = Object.fromEntries(SM.navGroups(false, false).map(g => [g.group, g.items.map(x => x.id)]));
+  const got = Object.fromEntries(SM.navGroups(false).map(g => [g.group, g.items.map(x => x.id)]));
   assert.deepEqual(got, PERSONAL);
   for (const x of SM.TABS) assert.match(x.icon, /^[a-z0-9_]+$/, x.id);
 });
 
 test('personal sidebar with work spaces: projects come first', () => {
-  const got = SM.navGroups(false, true);
+  const got = SM.navGroups(true);
   assert.equal(got[0].group, 'progetti');
-  assert.deepEqual(got[0].items, [{ id: 'progetti', icon: 'folder', space: true, work: true }]);
+  assert.deepEqual(got[0].items.map(x => x.id), ['progetti', 'ticket', 'lavagna-agente', 'lavoro', 'altro']);
   assert.equal(got.length, Object.keys(PERSONAL).length + 1);
   const remaining = Object.fromEntries(got.slice(1).map(g => [g.group, g.items.map(x => x.id)]));
   assert.deepEqual(remaining, PERSONAL);
 });
 
 test('personal mobile bar without work spaces: Oggi · Cerca · ERI · Memorie · Altro; the sheet has the rest', () => {
-  assert.deepEqual(SM.bottomItems(false, false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
-  const sheet = SM.sheetItems(false, false).map(x => x.id);
+  assert.deepEqual(SM.bottomItems(false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
+  const sheet = SM.sheetItems(false).map(x => x.id);
   assert.ok(!sheet.includes('oggi') && !sheet.includes('cerca') && !sheet.includes('memorie'));
   const all = Object.values(PERSONAL).flat().filter(id => !['oggi', 'cerca', 'memorie'].includes(id));
   assert.deepEqual(sheet, all);
 });
 
 test('personal mobile bar with work spaces: Oggi · Progetti · ERI · Memorie · Altro; the sheet has Cerca', () => {
-  assert.deepEqual(SM.bottomItems(false, true).map(x => x.id || x.action), ['oggi', 'progetti', 'eri', 'memorie', 'more']);
-  const sheet = SM.sheetItems(false, true).map(x => x.id);
+  assert.deepEqual(SM.bottomItems(true).map(x => x.id || x.action), ['oggi', 'progetti', 'eri', 'memorie', 'more']);
+  const sheet = SM.sheetItems(true).map(x => x.id);
   assert.ok(sheet.includes('cerca') && !sheet.includes('progetti') && !sheet.includes('oggi') && !sheet.includes('memorie'));
 });
 
@@ -66,26 +66,23 @@ test('progetti is reachable only when there are work spaces', () => {
   assert.equal(SM.tabAllowed('lavoro', false), false);
 });
 
-test('Modalità Lavoro: the work navigation first, every personal section still there (SPEC §131)', () => {
-  const groups = SM.navGroups(true, true);
-  assert.equal(groups[0].group, 'lavoro');
+test('with a project space every personal section is still there, in order, and no mode toggle exists (SPEC §834)', () => {
+  const groups = SM.navGroups(true);
+  assert.equal(groups[0].group, 'progetti');
   const ids = groups.flatMap(g => g.items.map(x => x.id));
   for (const id of Object.values(PERSONAL).flat()) assert.ok(ids.includes(id), id);
   for (const id of ids) assert.equal(SM.tabAllowed(id, true), true, id);
-  // the personal groups keep their order, minus what the work navigation shows
-  const rest = groups.slice(2).map(g => g.group);
-  assert.deepEqual(rest, ['giornata', 'conoscenza', 'persone', 'vita', 'sistema']);
-  // the sheet of a person with work spaces offers the toggle, lens or not
-  for (const lens of [false, true]) assert.ok(SM.sheetItems(lens, true).some(x => x.action === 'work-mode'));
-  assert.ok(!SM.sheetItems(false, false).some(x => x.action));
+  assert.deepEqual(groups.slice(1).map(g => g.group), ['giornata', 'conoscenza', 'persone', 'vita', 'sistema']);
+  assert.ok(!SM.sheetItems(true).some(x => x.action));
+  assert.ok(!SM.sheetItems(false).some(x => x.action));
   // the archive chips can offer a work space only in the sections that read one
   assert.deepEqual(SM.ARCHIVE_TABS, ['cerca', 'memorie', 'rag', 'journal', 'sessioni']);
 });
 
-test('the shell markup: segmented space switch, LAVORO pill and mobile pill hidden by default', () => {
+test('the shell markup: no Work toggle and no LAVORO pill (SPEC §834)', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="space-switch" class="space-seg"[^>]*hidden/);
-  assert.match(html, /id="space-badge" class="work-pill" hidden/);
+  assert.doesNotMatch(html, /space-switch|space-badge|work-pill/);
+  assert.doesNotMatch(readFileSync(new URL('../chat.html', import.meta.url), 'utf8'), /space-switch|space-badge|work-pill/);
   assert.match(html, /id="mh-space"[^>]*hidden/);
   // No more logo text and voice FAB in the mobile header / bar (handoff PWA).
   assert.doesNotMatch(html, /logo-s|fab-voice/);
@@ -126,15 +123,16 @@ test('user switch: hidden on the chat and with one choice', () => {
   for (const id of SM.OWN_IDENTITY_TABS) assert.ok(SM.tabDef(id), id);
 });
 
-test('app.js: no space is entered — no «Tutte le sezioni», a «Modalità Lavoro» toggle instead', () => {
+test('app.js: no space is entered — no «Tutte le sezioni», no «Modalità Lavoro» toggle', () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /space-next|space-personal|back_personal|switchTo|workSpace\(/);
-  assert.match(app, /data-action="work-mode"/);
+  assert.doesNotMatch(app, /data-action="work-mode"/);
   const altro = readFileSync(new URL('../js/tabs/altro.js', import.meta.url), 'utf8');
   assert.doesNotMatch(altro, /back_personal|switchTo/);
   for (const lang of ['it', 'en']) {
     const loc = JSON.parse(readFileSync(new URL(`../locales/${lang}.json`, import.meta.url), 'utf8'));
     assert.equal(loc.app.space.back_personal, undefined, lang);
-    assert.ok(loc.app.lens.label, lang);
+    assert.equal(loc.app.lens.label, undefined, lang);
+    assert.equal(loc.tab.sistema.chatprefs.work_mode_label, undefined, lang);
   }
 });

@@ -18,15 +18,15 @@ const REGISTRY = {
 
 test('normalizePrefs: defaults and tolerance', () => {
   const p1 = PM.normalizePrefs(null);
-  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p2 = PM.normalizePrefs({});
-  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', workMode: false, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high', work_mode: true });
-  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', workMode: true, feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
-  // «Modalità Lavoro» at start (SPEC §131): only a real true turns it on
-  assert.equal(PM.normalizePrefs({ work_mode: 'yes' }).workMode, false);
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  // «Modalità Lavoro» is retired (SPEC §834): an old server value is ignored, never surfaced
+  assert.equal('workMode' in PM.normalizePrefs({ work_mode: true }), false);
 
   // null reasoning_level and default_model → ''
   const p4 = PM.normalizePrefs({ reasoning_level: null, default_model: null });
@@ -109,7 +109,7 @@ test('prefsPatch: each field', () => {
   assert.deepEqual(PM.prefsPatch('reasoning_level', ''), { reasoning_level: '' });
   assert.deepEqual(PM.prefsPatch('default_model', 'eri-high'), { default_model: 'eri-high' });
   assert.deepEqual(PM.prefsPatch('default_model', ''), { default_model: '' });
-  assert.deepEqual(PM.prefsPatch('work_mode', true), { work_mode: true });
+  assert.deepEqual(PM.prefsPatch('work_mode', true), {});   // the web no longer writes it
   assert.deepEqual(PM.prefsPatch('feedback_project', ''), { feedback_project: '' });
   assert.deepEqual(PM.prefsPatch('unknown', 'value'), {});
 });
@@ -123,11 +123,10 @@ test('projects_space: normalized, patched, and its menu only with a work space',
     { id: 'ws_A', kind: 'work', name: 'Progetti' }]).map(c => c.id), ['', 'personal', 'ws_A']);
 });
 
-test('Impostazioni → Chat: «Modalità Lavoro all\'avvio» only for a person with a work space', async () => {
-  const { readFileSync } = await import('node:fs');
+test('Impostazioni → Chat has no «Modalità Lavoro all\'avvio» row any more (SPEC §834)', async () => {
   const { settingsSource } = await import('./_settings-src.mjs');
   const src = settingsSource();
-  assert.match(src, /hasWorkSpaces\(\) \? check\('work_mode', t\('tab\.sistema\.chatprefs\.work_mode_label'\), prefs\.workMode\)/);
+  assert.doesNotMatch(src, /work_mode/);
 });
 
 test('modelChoices: where each model runs (SPEC §197): API for a cloud or paid one, the owner\'s server otherwise', () => {

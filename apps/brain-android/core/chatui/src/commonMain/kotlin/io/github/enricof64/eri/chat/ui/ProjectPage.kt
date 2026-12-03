@@ -321,7 +321,7 @@ fun ProjectPageLayout(
                 }
             }
             actions.onOpenInWork?.let { open ->
-                // the Work space of a project: the same page, more rows (SPEC §809); the board itself lives in ERI Work
+                // the project in ERI Brain (Progetti, SPEC 834): the same page, more rows (SPEC §809); the board itself lives there
                 item("work") {
                     ProjectRow(stringResource(Res.string.project_page_work), stringResource(Res.string.project_page_work_sub),
                         Modifier.padding(horizontal = Space.gutter, vertical = Space.sm), open)

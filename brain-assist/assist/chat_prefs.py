@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
-Seven fields: `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, yes —
+Fields (§835 adds `today_widgets`, the widgets of «Oggi»; the language policy adds `content_language`): `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, yes —
 «Pensiero» starts on in new chats, at the model's recommended level — default yes since SPEC §831; a stored choice, yes or no, is kept), `reasoning_level` (str|None, None — default reasoning level,
 None means the model's default), `default_model` (str|None, None — default chat model, None means
 automatic/server default), `projects_space` (str|None, None — where «Nuovo progetto» creates a
 project: `personal`, a work space id, or None = automatic, SPEC §126), `work_mode` (bool, no —
-«Modalità Lavoro» on a device that has no choice of its own yet, SPEC §131), `feedback_project`
+kept for the apps installed before «Modalità Lavoro» was retired, SPEC §834: still accepted and
+returned, no current client reads or writes it), `feedback_project`
 (str|None, None — the work project where a «Non va» report becomes a ticket, `ws_…/<project id>`,
 SPEC §152), `content_language` (it|en|fr|None — the language of what ERI writes FOR the person: notes in
 contacts, briefs, digests, notifications, call summaries; not the language they type; `lang.person_language`).
@@ -20,10 +21,10 @@ import asyncio
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from . import lang, sampling
 from .auth import Principal, require_principal
@@ -44,9 +45,15 @@ DEFAULTS: Dict[str, Any] = {
     "animations": "playful",   # SPEC §312: progress-list animations: playful | calm | off
     "pinned_models": None,     # SPEC §73.3: the person's pinned cloud models, in order; None = never customised
     "content_language": None,  # SPEC §Language policy: language of what ERI WRITES for this person (it|en|fr); None = not chosen yet
+    "today_widgets": None,     # SPEC §835: the widgets of «Oggi», enabled and in order; None = the default set
 }
+MAX_TODAY_WIDGETS_IN = 24
 ANIMATIONS = ("playful", "calm", "off")
 MAX_PINS = 40
+# SPEC §835: the registry of the widgets of «Oggi». The order here is the default order and, for the widgets
+# that are off, the order they are offered in. A client shows the ids it supports and ignores the others.
+TODAY_WIDGETS = ("kpi", "brief", "agenda", "task", "people", "health", "ingest", "journal", "projects_overview")
+TODAY_DEFAULT = ("kpi", "brief", "agenda", "task", "people", "health", "ingest", "journal")   # what Today showed before
 
 _LOCK = asyncio.Lock()
 
@@ -99,6 +106,16 @@ def content_language(user_id: str) -> Optional[str]:
     return v if v in lang.SUPPORTED else None
 
 
+def clean_widgets(ids: Any) -> list:
+    """A widget list as stored: known ids only (unknown ones are ignored, so a newer client never breaks an older
+    server), no repeats, the person's order. [] is valid: «show none»."""
+    out: list = []
+    for i in ids if isinstance(ids, list) else []:
+        if isinstance(i, str) and i in TODAY_WIDGETS and i not in out:
+            out.append(i)
+    return out
+
+
 def get(user_id: str) -> Dict[str, Any]:
     """The effective preferences (defaults + the person's choices)."""
     raw = (_load().get("users") or {}).get(user_id) or {}
@@ -126,6 +143,8 @@ def get(user_id: str) -> Dict[str, Any]:
         out["pinned_models"] = clean_pins(raw["pinned_models"])
     if raw.get("content_language") in lang.SUPPORTED:
         out["content_language"] = raw["content_language"]
+    if isinstance(raw.get("today_widgets"), list):
+        out["today_widgets"] = clean_widgets(raw["today_widgets"])
     if raw.get("animations") in ANIMATIONS:
         out["animations"] = raw["animations"]
     if not out.get("default_model"):
@@ -152,6 +171,8 @@ async def put(
     animations: Optional[str] = None,
     pinned_models: Optional[list] = None,
     content_language: Optional[str] = None,
+    today_widgets: Optional[list] = None,
+    reset_today_widgets: bool = False,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -206,6 +227,10 @@ async def put(
                 mine["content_language"] = code
         if pinned_models is not None:           # [] = «no pins» on purpose; never customised = the key is absent
             mine["pinned_models"] = clean_pins(pinned_models)
+        if reset_today_widgets:                  # back to the default set (the key is removed)
+            mine.pop("today_widgets", None)
+        elif today_widgets is not None:         # [] = «no widgets» on purpose
+            mine["today_widgets"] = clean_widgets(today_widgets)
         _save(data)
     return get(user_id)
 
@@ -230,6 +255,9 @@ class PrefsIn(BaseModel):
     pinned_models: Optional[List[str]] = Field(None, max_length=MAX_PINS)
     # language ERI writes in for this person; a BCP-47-ish tag («fr», «fr-FR», «fr_CA»), «» clears; unsupported -> 422
     content_language: Optional[str] = Field(None, max_length=12, pattern=r"^([A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?)?$")
+    # SPEC §835: unknown ids are dropped, not refused; the length bound is on the raw list
+    today_widgets: Optional[List[Annotated[str, StringConstraints(max_length=40)]]] = Field(None, max_length=MAX_TODAY_WIDGETS_IN)
+    reset_today_widgets: bool = False
 
 
 @router.get("/prefs")
@@ -256,6 +284,8 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.animations,
         req.pinned_models,
         req.content_language,
+        req.today_widgets,
+        req.reset_today_widgets,
     )
 
 

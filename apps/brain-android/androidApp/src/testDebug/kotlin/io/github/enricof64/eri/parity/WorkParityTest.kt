@@ -45,7 +45,6 @@ import io.github.enricof64.eri.brainshell.work.Part
 import io.github.enricof64.eri.brainshell.work.ProjectPage
 import io.github.enricof64.eri.brainshell.work.ProjectTab
 import io.github.enricof64.eri.brainshell.work.TicketSheet
-import io.github.enricof64.eri.brainshell.work.WorkEri
 import io.github.enricof64.eri.brainshell.work.WorkMore
 import io.github.enricof64.eri.brainshell.work.WorkProjects
 import io.github.enricof64.eri.brainshell.work.WorkShell
@@ -188,14 +187,13 @@ abstract class WorkParityBase(private val lang: String, private val dark: Boolea
 
     @Test fun shell() = shoot("work-shell") { _, _ ->
         val app0 = androidx.compose.ui.platform.LocalContext.current.container
-        WorkShell(androidx.compose.ui.platform.LocalContext.current.container, listOf(WorkFx.space, WorkFx.space2), Profile("sample", "Dev"), onProfileClick = {}, screens = androidWorkScreens(androidx.compose.ui.platform.LocalContext.current.container),
-            viewModelFor = { id -> viewModel(key = "work-$id") { WorkViewModel(app0, id) } }) { _ -> Box(Modifier.size(84.dp)) }
+        WorkShell(app0, listOf(WorkFx.space, WorkFx.space2), screens = androidWorkScreens(app0),
+            viewModelFor = { id -> viewModel(key = "work-$id") { WorkViewModel(app0, id) } })
     }
     @Test fun today() = shoot("work-today") { vm, ui -> WorkToday(vm, ui, WorkFx.space, onTicket = {}, onEri = {}, onProject = {}) }
     @Test fun projects() = shoot("work-projects") { vm, ui -> WorkProjects(vm, ui, WorkFx.space, onOpen = {}) }
     @Test fun tickets() = shoot("work-tickets") { vm, ui -> WorkTickets(vm, ui, WorkFx.space, onTicket = {}) }
-    @Test fun eri() = shoot("work-eri") { vm, ui -> WorkEri(vm, ui, WorkFx.space) }
-    @Test fun more() = shoot("work-more") { vm, ui -> WorkMore(vm, ui, WorkFx.space, androidWorkScreens(androidx.compose.ui.platform.LocalContext.current.container), onSection = {}, onPersonal = {}) }
+    @Test fun more() = shoot("work-more") { vm, ui -> WorkMore(vm, ui, WorkFx.space, androidWorkScreens(androidx.compose.ui.platform.LocalContext.current.container)) }
     @Test fun overview() = page("work-project-overview", ProjectTab.PANORAMICA)
     @Test fun projectTickets() = page("work-project-tickets", ProjectTab.TICKET)
     @Test fun code() = page("work-project-code", ProjectTab.CODICE)

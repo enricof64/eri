@@ -54,32 +54,27 @@ export const NAV = [
 ];
 
 /**
- * The «Lavoro» shell (work spaces, Phase 2 web): Oggi Lavoro, Progetti (with
- * the project page), Ticket, Chat, Altro — the approved information
- * architecture — then the sections that can read a work space's archive.
- * `work: true` marks the sections that exist only with work spaces.
- * «Modalità Lavoro» puts it first (SPEC §131); it never hides the rest.
+ * The project sections: Progetti (with the project page), the overview, Ticket
+ * and the project administration (members, forges, accounts, folders, agents,
+ * settings). They exist only for a person who has a project space
+ * (`work: true`) and sit in the normal sidebar as one group, «Progetti»: there is
+ * no separate «Lavoro» world or switch (SPEC §834). The ids stay what they were
+ * (they key `sb-tab`, `./tabs/<id>.js` and `nav.tab.<id>`).
  */
-export const WORK_NAV = [
-  { group: 'lavoro', items: [
-    { id: 'lavoro',   icon: 'wb_sunny', space: true, work: true },
-    { id: 'progetti', icon: 'folder', space: true, work: true },
-    { id: 'ticket',   icon: 'task_alt', space: true, work: true },
-    { id: 'chat',     icon: 'forum', space: true },
-    { id: 'altro',    icon: 'grid_view', space: true, work: true },
-  ]},
-  { group: 'conoscenza', items: [
-    { id: 'cerca',    icon: 'search', space: true },
-    { id: 'memorie',  icon: 'neurology', space: true },
-    { id: 'rag',      icon: 'description', space: true },
-    { id: 'journal',  icon: 'menu_book', space: true },
-    { id: 'sessioni', icon: 'terminal', space: true },
-  ]},
-];
+export const PROJECTS_GROUP = { group: 'progetti', items: [
+  { id: 'progetti', icon: 'folder', space: true, work: true },
+  // every open ticket across the projects
+  { id: 'ticket',   icon: 'task_alt', space: true, work: true },
+  // what the agents are working on (SPEC §427); also reached by a board link, so it stays in HIDDEN_TABS (always allowed)
+  { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true },
+  // the day across projects, until it becomes a widget of the customizable Today (follow-up, SPEC §834)
+  { id: 'lavoro',   icon: 'wb_sunny', space: true, work: true },
+  { id: 'altro',    icon: 'grid_view', space: true, work: true },
+] };
 
 /** Flat list, for everything that reasons on «the sections» (personal). */
 export const TABS = NAV.flatMap(g => g.items);
-const WORK_TABS = WORK_NAV.flatMap(g => g.items);
+const WORK_TABS = PROJECTS_GROUP.items;
 
 /**
  * Sections that are not in the menus: «eri» is the mobile conversation (the
@@ -154,7 +149,7 @@ export function allowedScopeUser(stored, users, selfId) {
  * (SPEC §56.2): there the archive chips also offer the work spaces, an
  * explicit choice inside the section (SPEC §131).
  */
-export const ARCHIVE_TABS = WORK_NAV.find(g => g.group === 'conoscenza').items.map(x => x.id);
+export const ARCHIVE_TABS = ['cerca', 'memorie', 'rag', 'journal', 'sessioni'];
 
 /**
  * Sections merged into others by the redesign: an old link or a stored
@@ -168,27 +163,18 @@ export const ALIASES = { agentmem: 'sistema', voce: 'journal', accessi: 'sistema
 export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
 
 /**
- * The sidebar groups. `lens` = «Modalità Lavoro» (SPEC §131): the work
- * navigation first, then every personal group without the sections it
- * already shows — nothing disappears. Without the lens and with work spaces,
- * projects come first as the entry point (SPEC §95.7).
+ * The sidebar groups. A person who has a project space gets the «Progetti»
+ * group first, as the entry point (SPEC §95.7); everyone else the personal
+ * navigation only. There is no lens: nothing is hidden or reordered by a mode.
  */
-export function navGroups(lens, hasWork = false, needsYou = false) {
-  if (lens && hasWork) return [...WORK_NAV, ...personalRest()];
+export function navGroups(hasWork = false, needsYou = false) {
   return withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou);
 }
 
-/** The personal groups minus the sections of the work navigation. */
-function personalRest() {
-  const shown = new Set(WORK_TABS.map(x => x.id));
-  return NAV.map(g => ({ group: g.group, items: g.items.filter(x => !shown.has(x.id)) }))
-    .filter(g => g.items.length);
-}
-
 /**
- * Is a section reachable? Every personal one always; the work sections
- * (Oggi Lavoro, Progetti, Ticket, Altro) whenever the person has a work space,
- * with or without the lens — a link from a project page must not bounce.
+ * Is a section reachable? Every personal one always; the project sections
+ * (Progetti, Panoramica, Ticket, Gestione) whenever the person has a project
+ * space — a link from a project page must not bounce.
  */
 export function tabAllowed(id, hasWork = false) {
   if (HIDDEN_TABS.some(x => x.id === id)) return true;
@@ -196,18 +182,9 @@ export function tabAllowed(id, hasWork = false) {
   return hasWork && WORK_TABS.some(x => x.id === id);
 }
 
-/**
- * A Progetti group that appears in Personal when there are work spaces.
- * Entry point to work spaces (SPEC §95.7).
- */
-export const PROJECTS_GROUP = { group: 'progetti', items: [{ id: 'progetti', icon: 'folder', space: true, work: true }] };
-
-/**
- * Where a section that does not exist lands (handoff §5): Oggi Lavoro with
- * «Modalità Lavoro», Oggi otherwise.
- */
-export function landing(lens) {
-  return lens ? 'lavoro' : 'oggi';
+/** Where a section that does not exist lands (handoff §5): Oggi. */
+export function landing() {
+  return 'oggi';
 }
 
 /**
@@ -221,21 +198,11 @@ export const BOTTOM_PERSONAL = [
   { id: 'memorie', icon: 'neurology' },
   { action: 'more', icon: 'grid_view' },
 ];
-export const BOTTOM_WORK = [
-  { id: 'lavoro', icon: 'wb_sunny' },
-  { id: 'progetti', icon: 'folder' },
-  { action: 'eri' },
-  { id: 'ticket', icon: 'task_alt' },
-  { action: 'more', icon: 'grid_view' },
-];
-
 /**
- * The mobile bottom bar. With «Modalità Lavoro», the work bar. Without it and
- * with work spaces, Progetti replaces Cerca (entry point to projects); the
- * sheet has Cerca instead.
+ * The mobile bottom bar. With a project space, Progetti replaces Cerca (entry
+ * point to projects); the sheet has Cerca instead.
  */
-export function bottomItems(lens, hasWork = false) {
-  if (lens && hasWork) return BOTTOM_WORK;
+export function bottomItems(hasWork = false) {
   if (hasWork)
     return [
       { id: 'oggi', icon: 'wb_sunny' },
@@ -248,9 +215,10 @@ export function bottomItems(lens, hasWork = false) {
 }
 
 /**
- * Lavoro's «Altro» (desktop page sections, mobile sheet tiles): members and
- * invitations, GitHub/Forgejo, linked accounts, linked folders, agents and
- * approvals, Lavoro settings. `section` keys js/tabs/altro.js.
+ * The administration sections of the project area (desktop page sections of
+ * `altro`, mobile sheet tiles): members and invitations, GitHub/Forgejo,
+ * linked accounts, linked folders, agents and approvals, settings.
+ * `section` keys js/tabs/altro.js.
  */
 export const WORK_MORE = [
   { section: 'members',  icon: 'group' },
@@ -262,26 +230,17 @@ export const WORK_MORE = [
 ];
 
 /**
- * The «Altro» sheet: every section that is not in the bar, then — with work
- * spaces — the «Modalità Lavoro» toggle. With the lens: Lavoro's Altro
- * sections, the other work sections, then every personal section (SPEC §131:
- * nothing disappears). Without it and with work spaces, the bar has Progetti
- * instead of Cerca, so Cerca moves to the sheet.
+ * The «Altro» sheet: every section that is not in the bar; with a project
+ * space also the overview, Ticket and the project administration tiles (the
+ * bar has Progetti instead of Cerca, so Cerca moves here too).
  */
-export function sheetItems(lens, hasWork = false, needsYou = false) {
-  const inBar = new Set(bottomItems(lens, hasWork).map(x => x.id).filter(Boolean));
-  const toggle = hasWork ? [{ action: 'work-mode', icon: 'work' }] : [];
+export function sheetItems(hasWork = false, needsYou = false) {
+  const inBar = new Set(bottomItems(hasWork).map(x => x.id).filter(Boolean));
   const ny = needsYou ? [NEEDS_YOU_ITEM] : [];
-  if (!(lens && hasWork)) return [...ny, ...TABS.filter(x => !inBar.has(x.id)), ...toggle];
-  const work = WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro');
-  const listed = new Set([...inBar, ...work.map(x => x.id)]);
-  return [
-    ...ny,
-    ...WORK_MORE.map(x => ({ id: 'altro', ...x })),
-    ...work,
-    ...TABS.filter(x => !listed.has(x.id)),
-    ...toggle,
-  ];
+  const projects = hasWork
+    ? [...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'), ...WORK_MORE.map(x => ({ id: 'altro', ...x }))]
+    : [];
+  return [...ny, ...TABS.filter(x => !inBar.has(x.id)), ...projects];
 }
 
 /** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts). Anything else: ''. */

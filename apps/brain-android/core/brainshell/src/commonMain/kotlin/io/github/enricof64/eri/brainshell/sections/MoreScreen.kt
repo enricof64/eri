@@ -8,12 +8,12 @@ import io.github.enricof64.eri.brainshell.nav.AppSection
 
 /**
  * «Altro» on iOS: the grid of [AltroGrid] (the one Android draws, SPEC 605) over the sections the iOS app has. Task is ERI Task, Map
- * and Work are not ported (News is, SPEC §472: read only). [unread] is the badge of the Notifiche tile.
+ * is not ported (News is, SPEC §472: read only); Progetti (SPEC 834) only where the app has it and the person a work space. [unread] is the badge of the Notifiche tile.
  */
 @Composable
-fun MoreScreen(unread: Int, onPick: (MoreSection) -> Unit) {
+fun MoreScreen(unread: Int, showProjects: Boolean = false, onPick: (MoreSection) -> Unit) {
     AltroGrid(
-        sections = IOS_SECTIONS.keys, unread = unread,
+        sections = IOS_SECTIONS.keys.filter { it != AppSection.PROGETTI || showProjects }, unread = unread,
         onPick = { s -> IOS_SECTIONS[s]?.let(onPick) },
         onSettings = { onPick(MoreSection.SETTINGS) },
     )
@@ -21,6 +21,7 @@ fun MoreScreen(unread: Int, onPick: (MoreSection) -> Unit) {
 
 /** The sections of «Altro» the iOS app has, and the destination each one opens (Settings is a tile of its own). */
 internal val IOS_SECTIONS: Map<AppSection, MoreSection> = mapOf(
+    AppSection.PROGETTI to MoreSection.PROJECTS,
     AppSection.NOTIFICHE to MoreSection.NOTIFICATIONS,
     AppSection.SALUTE to MoreSection.HEALTH,
     AppSection.FINANZA to MoreSection.FINANCE,

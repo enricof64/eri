@@ -277,7 +277,7 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
                    _differs(k, fields[k], pr)]
         if changed:
             raise ApiError(403, "history.project_managed",
-                           "this chat folder follows its ERI Work project: change it there")
+                           "this chat folder follows its project: change it there")
         for k in work_folders.MANAGED_FIELDS:
             fields.pop(k, None)
     if (pr.get("kind") or "user") != "user" and "instructions" in fields:
@@ -328,7 +328,7 @@ async def delete_project(pid: str, delete_conversations: bool = False,
     _forbid_delete(pr["owner"], acc)        # a work folder: owners/admins of the space
     if work_folders.managed(pr):
         raise ApiError(403, "history.project_managed",
-                       "this chat folder follows its ERI Work project: archive or delete the project")
+                       "this chat folder follows its project: archive or delete the project")
     if (pr.get("kind") or "user") != "user":
         raise ApiError(409, "history.system_project", "system projects cannot be deleted")
     # SPEC §74: its chats go to the trash (unfiled when restored)

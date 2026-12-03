@@ -112,6 +112,8 @@
     <string name="section_notifications_blurb">Avvisi e brief di ERI</string>
     <string name="section_oggi">Oggi</string>
     <string name="section_oggi_blurb">La giornata</string>
+    <string name="section_projects">Progetti</string>
+    <string name="section_projects_blurb">Progetti, ticket, codice e mappe</string>
     <string name="section_spaces">Spazi</string>
     <string name="section_spaces_blurb">Personale e lavoro</string>
     <string name="section_system">Sistema</string>

@@ -41,7 +41,7 @@ import org.jetbrains.compose.resources.stringResource
  * «Altro» (SPEC 605), the same grid on Android and iOS: «Il tuo Brain», the sections outside the bar in the three groups of
  * [SectionGroup] (in [ALTRO_ORDER]), tiles in two columns, the filter on top. [sections] is what the platform has and offers
  * (the ones in the bar never show); [unread] is the badge of the Notifiche tile; [onSettings] adds the «Impostazioni» tile to
- * Sistema (null = no such tile); [header] sits under the subtitle (Android: the Work lens toggle).
+ * Sistema (null = no such tile); [header] sits under the subtitle (nothing today).
  */
 @Composable
 fun AltroGrid(

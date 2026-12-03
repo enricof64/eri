@@ -21,8 +21,6 @@
     <string name="channel_should_popup">should pop up</string>
     <!-- Spaces (SPEC §56) -->
     <string name="space_unavailable">That space is not available on this profile.</string>
-    <!-- Lavoro shell (SPEC §77) -->
-    <string name="work_launcher_label">ERI Work</string>
     <!-- Markdown rendering in ticket descriptions and comments -->
     <!-- ticket attachments and sheet (SPEC §84) -->
     <!-- SPEC §85: ERI on a ticket -->

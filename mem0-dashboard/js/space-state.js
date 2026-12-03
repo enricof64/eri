@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * The person's spaces and «Modalità Lavoro» (SPEC §56, §128, §131).
+ * The person's spaces (SPEC §56, §128, §131; the «Modalità Lavoro» lens was retired by §834).
  *
  * A LEAF module, like i18n.js: api.js and chat/client.js read from here, and
  * js/spaces.js imports api.js — anything imported here would close that circle.
@@ -13,10 +13,8 @@
  *   of a request comes from what it is about — the open conversation, the
  *   project, the ticket, the archive a section reads (`scopeHeaders`) — or the
  *   server derives it (SPEC §128).
- * - «Modalità Lavoro» is a lens on the shell, per device (localStorage
- *   `sb-work-mode`): on, the work navigation comes first; off, the personal
- *   one. A device with no choice yet follows the person's `work_mode` chat
- *   preference (set on the web, Impostazioni → Chat).
+ * - There is no «Modalità Lavoro» (SPEC §834): the projects are a normal section
+ *   of the shell. The device's old `sb-work-mode` is cleared at boot.
  * - `X-Brain-Space` is a SELECTOR the server verifies against the person's
  *   memberships (SPEC §50.1); nothing here grants anything.
  */
@@ -28,7 +26,6 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 
 let list = [];          // the person's spaces, as GET /v1/spaces lists them
 let enabled = false;
-let lens = false;       // «Modalità Lavoro» on this device, for this visit
 
 export const isWorkId = id => WORK_ID.test(String(id || ''));
 export const isSpaceId = id => isWorkId(id) || PERSONAL_ID.test(String(id || ''));
@@ -48,7 +45,7 @@ export function workSpacesOf(d) {
 
 /**
  * Are there work spaces? Spaces on, and at least one work space. Decides
- * whether Progetti and «Modalità Lavoro» exist at all (SPEC §95.7, §131).
+ * whether the project sections exist at all (SPEC §95.7).
  */
 export function hasWorkSpaces() {
   return enabled && list.length > 1 && list.some(s => s && s.kind === 'work');
@@ -127,45 +124,24 @@ export function setPageSpace(id) { pageSpace = isWorkId(id) ? id : ''; }
 
 /**
  * The work space the person is looking at, pure: the page's space when it is
- * one of theirs; else, with «Modalità Lavoro», the first (or only) work
- * space; else null (personal).
+ * one of theirs; else null (personal).
  */
-export function lookingAt({ page = '', lens = false, works = [] } = {}) {
+export function lookingAt({ page = '', works = [] } = {}) {
   const list = (works || []).filter(s => s && s.kind === 'work' && isWorkId(s.id));
-  return list.find(s => s.id === page) || (lens ? list[0] || null : null);
+  return list.find(s => s.id === page) || null;
 }
 
 /** `lookingAt` with the dashboard's state right now. */
 export function lookingAtNow() {
-  return lookingAt({ page: pageSpace, lens: workMode(), works: workSpaces() });
+  return lookingAt({ page: pageSpace, works: workSpaces() });
 }
 
-// ── «Modalità Lavoro» (SPEC §131) ───────────────────────────────────────────
-
-/** The device's own choice: true, false, or null (none yet). */
-export function readLens() {
-  try {
-    const v = localStorage.getItem(LENS_KEY);
-    return v === '1' ? true : v === '0' ? false : null;
-  } catch { return null; }
-}
+// ── the retired «Modalità Lavoro» (SPEC §834) ───────────────────────────────
 
 /**
- * Is the lens on? Only with a work space; the device's choice wins, else the
- * person's `work_mode` preference (off by default).
+ * Drops what the retired lens left on this device (`sb-work-mode`), so an
+ * old «Work mode on» can neither be read by anything nor linger in storage.
  */
-export function lensOn(stored, pref, hasWork) {
-  if (!hasWork) return false;
-  return stored === null || stored === undefined ? pref === true : stored === true;
+export function clearLegacyLens() {
+  try { localStorage.removeItem(LENS_KEY); } catch { /* private mode: nothing was stored */ }
 }
-
-/** Applies the lens for this visit; `remember` also stores it on the device. */
-export function setLens(on, { remember = false } = {}) {
-  lens = !!on;
-  if (remember) {
-    try { localStorage.setItem(LENS_KEY, lens ? '1' : '0'); } catch { /* private mode: lasts the page */ }
-  }
-}
-
-/** «Modalità Lavoro» right now (never without a work space). */
-export function workMode() { return lens && hasWorkSpaces(); }

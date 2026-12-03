@@ -305,7 +305,7 @@ fun ChatHome(
         }
         onProjectsRequestHandled()
     }
-    // SPEC §98: a work project's «Apri in ERI Work» (ERI Brain, else the dashboard)
+    // SPEC §98, 834: a work project's «Apri in ERI Brain» (Progetti; else the dashboard)
     val notLinkedText = stringResource(Res.string.work_project_not_linked)
     val brainMissingText = stringResource(Res.string.work_project_brain_missing)
     hs.convert?.let { c ->

@@ -8,57 +8,87 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as SM from '../js/shell-model.js';
 import * as M from '../js/work/model.js';
 
-test('Modalità Lavoro: Oggi · Progetti · Ticket · Chat · Altro, the space-aware sections, then every personal one', () => {
-  const groups = SM.navGroups(true, true).map(g => [g.group, g.items.map(x => x.id)]);
-  assert.deepEqual(groups.slice(0, 2), [
-    ['lavoro', ['lavoro', 'progetti', 'ticket', 'chat', 'altro']],
-    ['conoscenza', ['cerca', 'memorie', 'rag', 'journal', 'sessioni']],
-  ]);
-  for (const g of SM.navGroups(true, true).slice(0, 2)) for (const x of g.items) assert.equal(x.space, true, x.id);
-  // nothing disappears: every personal section follows, once
-  const ids = groups.flatMap(([, items]) => items);
+const PROJECT_SECTIONS = ['progetti', 'ticket', 'lavagna-agente', 'lavoro', 'altro'];
+
+test('SPEC §834: no work mode — a person with a project space gets one normal «Progetti» group with every project section', () => {
+  const groups = SM.navGroups(true);
+  assert.equal(groups[0].group, 'progetti');
+  assert.deepEqual(groups[0].items.map(x => x.id), PROJECT_SECTIONS);
+  for (const x of groups[0].items) assert.equal(x.space, true, x.id);
+  // the personal navigation is intact after it, once each
+  const ids = groups.flatMap(g => g.items.map(x => x.id));
   for (const x of SM.TABS) assert.ok(ids.includes(x.id), x.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(SM.bottomItems(true, true).map(x => x.id || x.action), ['lavoro', 'progetti', 'eri', 'ticket', 'more']);
-  // no work space: the lens does nothing
-  assert.deepEqual(SM.navGroups(true, false), SM.navGroups(false, false));
-  assert.deepEqual(SM.bottomItems(true, false), SM.bottomItems(false, false));
+  // nothing of the retired lens is left in the model
+  for (const name of ['WORK_NAV', 'BOTTOM_WORK']) assert.equal(SM[name], undefined, name);
+  // no project space: nothing changes
+  assert.deepEqual(SM.navGroups(false), SM.NAV);
+  assert.deepEqual(SM.bottomItems(false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
 });
 
-test('no section is redirected away; work sections need a work space; landing follows the lens', () => {
+test('no section is redirected away; project sections need a project space; landing is always Oggi', () => {
   // every personal section, with or without work spaces
   for (const id of ['oggi', 'calendario', 'task', 'crm', 'finanza', 'salute', 'grafo', 'wiki', 'sistema'])
     for (const hw of [false, true]) assert.equal(SM.tabAllowed(id, hw), true, id);
   assert.equal(SM.tabAllowed('nope', true), false);
-  // work-only sections: with a work space (lens or not), never without
-  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) {
+  for (const id of PROJECT_SECTIONS) {
     assert.equal(SM.tabAllowed(id, true), true, id);
-    assert.equal(SM.tabAllowed(id, false), false, id);
+    // the agent board keeps its address (a board link) whatever the person has
+    assert.equal(SM.tabAllowed(id, false), id === 'lavagna-agente', id);
   }
-  assert.equal(SM.landing(true), 'lavoro');
-  assert.equal(SM.landing(false), 'oggi');
+  assert.equal(SM.landing(), 'oggi');
   // ERI (mobile) everywhere
   assert.equal(SM.tabAllowed('eri', true), true);
   assert.equal(SM.tabAllowed('eri', false), true);
 });
 
-test('the personal shell does not change when Lavoro exists', () => {
+test('the personal shell does not change when there is no project space', () => {
   const personal = SM.navGroups(false).flatMap(g => g.items.map(x => x.id));
-  for (const id of ['lavoro', 'progetti', 'ticket', 'altro']) assert.ok(!personal.includes(id), id);
+  for (const id of PROJECT_SECTIONS) assert.ok(!personal.includes(id), id);
   assert.deepEqual(SM.bottomItems(false).map(x => x.id || x.action), ['oggi', 'cerca', 'eri', 'memorie', 'more']);
   assert.ok(SM.sheetItems(false).every(x => x.id && !x.section && !x.action));
 });
 
-test("Modalità Lavoro's sheet: Lavoro's Altro sections, the work sections, every personal one, the lens toggle", () => {
-  const items = SM.sheetItems(true, true);
-  assert.deepEqual(items.filter(x => x.section).map(x => x.section),
+test('every feature that lived only in the Work lens is reachable from the normal shell (sidebar, bar or sheet)', () => {
+  // desktop: the sidebar group lists the sections that hold them
+  const sidebar = SM.navGroups(true).flatMap(g => g.items.map(x => x.id));
+  for (const id of PROJECT_SECTIONS) assert.ok(sidebar.includes(id), `sidebar: ${id}`);
+  // mobile: Progetti is in the bar; the sheet has the rest and every administration section
+  const bar = SM.bottomItems(true).map(x => x.id).filter(Boolean);
+  assert.ok(bar.includes('progetti'));
+  const sheet = SM.sheetItems(true);
+  const reachable = new Set([...bar, ...sheet.map(x => x.id)]);
+  for (const id of PROJECT_SECTIONS) assert.ok(reachable.has(id), `mobile: ${id}`);
+  assert.deepEqual(sheet.filter(x => x.section).map(x => x.section),
     ['members', 'forges', 'accounts', 'folders', 'agents', 'settings']);
-  const tabs = items.filter(x => !x.section && !x.action).map(x => x.id);
-  assert.deepEqual(tabs.slice(0, 6), ['chat', 'cerca', 'memorie', 'rag', 'journal', 'sessioni']);
-  const inBar = SM.bottomItems(true, true).map(x => x.id).filter(Boolean);
-  for (const x of SM.TABS) assert.ok(tabs.includes(x.id) || inBar.includes(x.id), x.id);
-  assert.equal(items[items.length - 1].action, 'work-mode');
-  assert.ok(!items.some(x => x.action === 'personal'), 'no «Tutte le sezioni»');
+  assert.ok(sheet.filter(x => x.section).every(x => x.id === 'altro'), 'tiles open the administration page');
+  // every personal section stays reachable too, once
+  const tabs = sheet.filter(x => !x.section).map(x => x.id);
+  for (const x of SM.TABS) assert.ok(tabs.includes(x.id) || bar.includes(x.id), x.id);
+  assert.equal(new Set(tabs).size, tabs.length);
+  // no toggle, no «Tutte le sezioni»
+  assert.ok(!sheet.some(x => x.action));
+  // the page that holds the administration sections knows each of them
+  for (const x of SM.WORK_MORE) assert.ok(readFileSync(new URL('../js/tabs/altro.js', import.meta.url), 'utf8').includes(`${x.section}`), x.section);
+});
+
+test('old links and stored state degrade gracefully (no stranded person)', () => {
+  // an old `sb-tab` of a project section without a project space lands on Oggi, not on a dead page
+  for (const id of PROJECT_SECTIONS.filter(x => x !== 'lavagna-agente')) {
+    const id2 = SM.tabAllowed(SM.ALIASES[id] || id, false) ? id : SM.landing();
+    assert.equal(id2, 'oggi', id);
+  }
+  // with one, the same section is simply shown (the saved tab is not rewritten)
+  for (const id of PROJECT_SECTIONS) assert.equal(SM.tabAllowed(id, true), true, id);
+  // the stored «Work mode on» of a device is dropped at boot, and nothing in the code reads it back
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /SS\.clearLegacyLens\(\)/);
+  for (const f of ['app.js', 'spaces.js', 'chat-page.js', 'shell-model.js', 'dock.js', 'search-palette.js']) {
+    const src = readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /readLens|lensOn\(|setLens|workMode\(|toggleWorkMode|data-action="work-mode"/, f);
+  }
+  // the person's old `work_mode` preference is not read by the web
+  assert.doesNotMatch(app, /\.workMode\b/);
 });
 
 test('due dates: overdue, today, tomorrow, this week, later', () => {

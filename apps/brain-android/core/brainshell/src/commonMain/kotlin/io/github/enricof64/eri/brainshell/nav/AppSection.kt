@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Map
@@ -66,13 +67,15 @@ enum class AppSection(
     WIKI(Res.string.section_wiki, Icons.AutoMirrored.Rounded.MenuBook, false, Res.string.section_wiki_blurb, SectionGroup.CONOSCENZA),
     GRAFO(Res.string.section_graph, Icons.Rounded.Hub, false, Res.string.section_graph_blurb, SectionGroup.CONOSCENZA),
     SISTEMA(Res.string.section_system, Icons.Rounded.Memory, false, Res.string.section_system_blurb, SectionGroup.SISTEMA),
+    /** SPEC 834: projects, tickets and their administration (it was the body of the «Lavoro» shell); shown only with a work space. */
+    PROGETTI(Res.string.section_projects, Icons.Rounded.FolderOpen, false, Res.string.section_projects_blurb, SectionGroup.OGGI),
     /** SPEC §56: Personale e spazi di lavoro; shown only when the server has spaces on. */
     SPAZI(Res.string.section_spaces, Icons.Rounded.Workspaces, false, Res.string.section_spaces_blurb, SectionGroup.SISTEMA),
 }
 
 /** Order of the «Altro» tiles: the design's first (Notifiche, Salute, Finanza…), then ours. */
 val ALTRO_ORDER = listOf(
-    AppSection.NOTIFICHE, AppSection.SALUTE, AppSection.FINANZA, AppSection.TASK, AppSection.DIARIO, AppSection.NEWS,
+    AppSection.NOTIFICHE, AppSection.PROGETTI, AppSection.SALUTE, AppSection.FINANZA, AppSection.TASK, AppSection.DIARIO, AppSection.NEWS,
     AppSection.CONTATTI, AppSection.GRAFO, AppSection.WIKI, AppSection.CHIAMATE, AppSection.DOCUMENTI, AppSection.MAPPA,
     AppSection.SPAZI, AppSection.SISTEMA,
 )

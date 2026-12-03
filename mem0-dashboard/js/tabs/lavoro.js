@@ -42,7 +42,7 @@ export async function refresh() {
   const all = workSpaces();
   if (!root || !all.length) return;
   // Oggi Lavoro is a work page: «Chiedi a ERI» asks in the first (or only)
-  // work space, lens or not (SPEC §131).
+  // work space (SPEC §131).
   setPageSpace(all[0].id);
   ctx = { bySid: {}, chips: {} };
   const dateLine = fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });

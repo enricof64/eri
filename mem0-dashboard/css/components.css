@@ -2364,19 +2364,6 @@ html[data-theme="dark"] .mappa-canvas--vector .leaflet-tile { filter: none; }
 }
 [data-space-kind="personal"] .space-dot,
 .space-pill[data-kind="personal"] .space-dot { background: var(--lilac); }
-/* The active work space in the top bar: an amber «LAVORO» pill with a dot.
- * The redesign has no coloured frame around the page (handoff §5). */
-.work-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 20px; padding: 0 8px; margin-left: 8px;
-  border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--amber) 16%, transparent);
-  color: var(--amber);
-  font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: .04em;
-  text-transform: uppercase; vertical-align: middle; white-space: nowrap;
-}
-.work-pill::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
-.work-pill[hidden] { display: none; }
 .space-tag {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 10.5px;

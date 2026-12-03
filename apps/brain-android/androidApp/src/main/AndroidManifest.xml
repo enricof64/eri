@@ -144,21 +144,6 @@
             </intent-filter>
         </activity>
 
-        <!-- «ERI Work» (SPEC §77): a second launcher icon that opens Second Brain in the
-             last work space used (ui/work/WorkLauncher). Same activity, own label and lilac icon. -->
-        <activity-alias
-            android:name=".WorkLauncher"
-            android:targetActivity=".MainActivity"
-            android:exported="true"
-            android:label="@string/work_launcher_label"
-            android:icon="@mipmap/ic_work_launcher"
-            android:roundIcon="@mipmap/ic_work_launcher_round">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
         <!-- ── Notifiche UnifiedPush: riceve endpoint e messaggi dal connector ── -->
         <service
             android:name=".push.BrainPushService"

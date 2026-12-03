@@ -7,12 +7,12 @@
  * above all, WITHOUT js/app.js: that module boots the whole dashboard the
  * moment it is imported (tests/chat-page.test.mjs keeps it out of the import
  * closure). What app.js did for the chat tab, in the three things the chat
- * needs: translations, the person's spaces («Modalità Lavoro»), and the few
+ * needs: translations, the person's spaces, and the few
  * document-level actions. Auth is the dashboard's: same origin, same cookie.
  */
 import { applyStatic } from './i18n.js';
 import * as SS from './space-state.js';
-import { initSpaces, toggleWorkMode, render as renderSpaces } from './spaces.js';
+import { initSpaces, render as renderSpaces } from './spaces.js';
 import { DASHBOARD_WINDOW, linkTarget, dashboardHref, dashboardOrigin, APPS, appHref } from './chat-page-model.js';
 import { escHtml } from './ui.js';
 import { t } from './i18n.js';
@@ -105,7 +105,6 @@ document.addEventListener('click', e => {
   toggleApps(false); // anywhere else, or a link inside the menu (it navigates by itself): close
   if (e.target.closest('[data-action="theme-toggle"]')) return applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
   if (e.target.closest('[data-action="open-dashboard"]')) return openDashboard('/');
-  if (e.target.closest('[data-action="work-mode"]')) return toggleWorkMode();
   // A link into the dashboard shell opens the dashboard window, not this one.
   const a = e.target.closest('a[href]');
   if (a && linkTarget({ href: a.getAttribute('href'), target: a.target, download: a.hasAttribute('download') },
@@ -128,8 +127,7 @@ webpush.syncQuietly();     // silent upkeep for a device that already turned it 
 (async () => {
   try {
     await initSpaces(() => mount());
-    // The lens is the device's choice (shared with the dashboard, same origin).
-    SS.setLens(SS.lensOn(SS.readLens(), false, SS.hasWorkSpaces()));
+    SS.clearLegacyLens();   // the retired «Modalità Lavoro» (SPEC §834): drop what an old load left
     renderSpaces();
     await mount();
     renderThemeToggle();    // the labels need the translations

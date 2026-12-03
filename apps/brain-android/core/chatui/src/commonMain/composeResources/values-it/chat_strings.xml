@@ -320,7 +320,7 @@
     <string name="new_project_link_connection">Collega a %1$s</string>
     <string name="new_project_not_linked">%1$s non è collegata a %2$s</string>
     <string name="new_project_open_session_button">Apri sessione</string>
-    <string name="new_project_open_work">Apri in ERI Work</string>
+    <string name="new_project_open_work">Apri la pagina del progetto</string>
     <string name="new_project_retry">Riprova</string>
     <string name="new_project_space">Dove</string>
     <string name="new_project_space_personal">Personale</string>
@@ -528,10 +528,10 @@
     <string name="voice_chat_thinking">Ci penso…</string>
     <string name="voice_input">Detta</string>
     <string name="work_project_brain_missing">ERI Brain non è installato.</string>
-    <string name="work_project_managed">Gestito da ERI Work: i collegamenti si cambiano lì</string>
-    <string name="work_project_not_linked">Questo progetto non è collegato a ERI Work.</string>
-    <string name="work_project_open_in_work">Apri in ERI Work</string>
-    <string name="work_project_settings_read_only">Nome e colore si cambiano in ERI Work.</string>
+    <string name="work_project_managed">Gestito in ERI Brain: i collegamenti si cambiano lì</string>
+    <string name="work_project_not_linked">Questo progetto non ha ancora una pagina in ERI Brain.</string>
+    <string name="work_project_open_in_work">Apri in ERI Brain</string>
+    <string name="work_project_settings_read_only">Nome e colore si cambiano in ERI Brain.</string>
     <string name="archive">Archivia</string>
     <string name="category_api">API</string>
     <string name="category_assistant">Assistente</string>

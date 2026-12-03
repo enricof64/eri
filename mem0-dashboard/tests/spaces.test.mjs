@@ -56,42 +56,26 @@ function fakeStorage({ fail = false } = {}) {
     removeItem: guard(k => m.delete(k)) };
 }
 
-test('«Modalità Lavoro»: per device, else the work_mode preference, never without a work space', () => {
-  // the device's choice wins; no choice → the person's preference
-  assert.equal(SS.lensOn(null, true, true), true);
-  assert.equal(SS.lensOn(null, false, true), false);
-  assert.equal(SS.lensOn(undefined, undefined, true), false);       // default off
-  assert.equal(SS.lensOn(false, true, true), false);
-  assert.equal(SS.lensOn(true, false, true), true);
-  assert.equal(SS.lensOn(true, true, false), false);                // no work space: never
+test('«Modalità Lavoro» is retired (SPEC §834): the old device choice is cleared, nothing reads it back', () => {
   const st = fakeStorage();
   globalThis.localStorage = st;
-  assert.equal(SS.readLens(), null);
+  st.map.set('sb-work-mode', '1');                                   // an old «Work mode on»
+  st.map.set('sb-tab', 'lavoro');                                    // what that lens landed on
   SS.setSpaces(on(P, W));
-  SS.setLens(true);                                                 // this visit only
-  assert.equal(SS.workMode(), true);
-  assert.equal(st.map.size, 0);
-  SS.setLens(false, { remember: true });
-  assert.equal(st.map.get('sb-work-mode'), '0');
-  assert.equal(SS.readLens(), false);
-  SS.setLens(true, { remember: true });
-  assert.equal(SS.readLens(), true);
+  SS.clearLegacyLens();
+  assert.equal(st.map.has('sb-work-mode'), false);
+  assert.equal(st.map.get('sb-tab'), 'lavoro', 'the saved section stays: it is a normal Progetti section now');
+  for (const gone of ['lensOn', 'readLens', 'setLens', 'workMode']) assert.equal(SS[gone], undefined, gone);
   // nothing remembers a space
   assert.ok(![...st.map.keys()].includes('sb-space'));
-  // spaces turned off on the server: no lens
-  SS.setSpaces({ enabled: false, spaces: [P, W] });
-  assert.equal(SS.workMode(), false);
   // private mode: every access throws, nothing breaks
   globalThis.localStorage = fakeStorage({ fail: true });
-  assert.equal(SS.readLens(), null);
-  assert.doesNotThrow(() => SS.setLens(true, { remember: true }));
-  SS.setLens(false);
+  assert.doesNotThrow(() => SS.clearLegacyLens());
   delete globalThis.localStorage;
 });
 
 test('X-Brain-Space comes from what a request is about, never from a remembered space', () => {
   SS.setSpaces(on(P, W));
-  SS.setLens(true);
   // the archive a request names: user_id in its query or body
   assert.equal(SS.requestArchive('/v1/memories/?user_id=w-7k2m9q4z&x=1'), 'w-7k2m9q4z');
   assert.equal(SS.requestArchive('/v1/memories/search/', { user_id: 'alice' }), 'alice');
@@ -106,7 +90,6 @@ test('X-Brain-Space comes from what a request is about, never from a remembered 
   // spaces off on the server: no work scope is known any more
   SS.setSpaces({ enabled: false, spaces: [P, W] });
   assert.deepEqual(SS.scopeHeaders('w-7k2m9q4z'), {});
-  SS.setLens(false);
   // api() takes its header only from the request (no global one)
   const apiSrc = readFileSync(new URL('../js/api.js', import.meta.url), 'utf8');
   assert.match(apiSrc, /scopeHeaders\(archive \|\| requestArchive\(path, body\)\)/);
@@ -128,7 +111,6 @@ test('the transport sends a space only when the call names one', async () => {
   };
   const { assist, ChatSocket } = await import('../js/chat/client.js');
   SS.setSpaces(on(P, W));
-  SS.setLens(true);                                   // the lens is the shell, not a header
   await assist('/v1/history/conversations');
   assert.equal(seen.at(-1).headers['X-Brain-Space'], undefined);
   await assist('/v1/history/conversations', { body: { project_id: 'f1' }, spaceId: WS });
@@ -142,7 +124,6 @@ test('the transport sends a space only when the call names one', async () => {
   assert.equal(new ChatSocket({ onMessage() {}, space: () => WS }).wantSpace(), WS);
   assert.equal(new ChatSocket({ onMessage() {}, space: () => 'ws_bad' }).wantSpace(), '');
   assert.equal(new ChatSocket({ onMessage() {} }).wantSpace(), '');
-  SS.setLens(false);
 });
 
 test('new work chat: the projects, the folder already made, the last one used', () => {
@@ -252,12 +233,10 @@ test('nginx lets the dashboard link a forge connection to a work space, nothing 
     '/assist/v1/app/spaces']) assert.ok(!re.test(no), no);
 });
 
-test('the shell carries the switcher, hidden until the server says otherwise', () => {
+test('the shell carries no space switcher and no LAVORO pill (SPEC §834)', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  // Desktop: the segmented control and the «LAVORO» pill; mobile: the space
-  // pill of the header (redesign 2026-10).
-  for (const id of ['space-switch', 'mh-space', 'space-badge'])
-    assert.match(html, new RegExp(`id="${id}"[^>]*hidden`), id);
+  for (const id of ['space-switch', 'space-badge']) assert.doesNotMatch(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /id="mh-space"[^>]*hidden/);
 });
 
 test('nginx: a location regex with { or } is quoted, or nginx refuses the whole config', () => {
@@ -297,31 +276,25 @@ test('nginx: Lavoro reaches the hub, tracker, attachments and policy of a work s
     assert.ok(!re.test('/assist/v1' + no), no);
 });
 
-test('lookingAt: the page\'s work space, else the lens\'s first, else personal; nothing stored', () => {
+test('lookingAt: the page\'s work space, else personal; nothing stored', () => {
   const W2 = { id: WS2, kind: 'work', name: 'Beta', scope_id: 'w-beta' };
   const works = [W, W2];
-  assert.equal(SS.lookingAt({ page: WS2, lens: false, works }), W2);       // the project / conversation on screen
-  assert.equal(SS.lookingAt({ page: WS2, lens: true, works }), W2);
-  assert.equal(SS.lookingAt({ page: '', lens: true, works }), W);          // lens: the first
-  assert.equal(SS.lookingAt({ page: '', lens: true, works: [W2] }), W2);   // the only one
-  assert.equal(SS.lookingAt({ page: '', lens: false, works }), null);      // personal
-  assert.equal(SS.lookingAt({ page: 'ws_01JZZZZZZZZZZZZZZZZZZZZZZZ', lens: false, works }), null);  // not theirs
-  assert.equal(SS.lookingAt({ page: WS, lens: true, works: [P] }), null);  // no work space
+  assert.equal(SS.lookingAt({ page: WS2, works }), W2);       // the project / conversation on screen
+  assert.equal(SS.lookingAt({ page: '', works }), null);      // personal: no mode picks the first any more
+  assert.equal(SS.lookingAt({ page: 'ws_01JZZZZZZZZZZZZZZZZZZZZZZZ', works }), null);  // not theirs
+  assert.equal(SS.lookingAt({ page: WS, works: [P] }), null);  // no work space
   assert.equal(SS.lookingAt(), null);
   // with the dashboard's state: the page says it, the shell clears it
   const st = new Map();
   globalThis.localStorage = { getItem: k => st.get(k) ?? null, setItem: (k, v) => st.set(k, v), removeItem: k => st.delete(k) };
   SS.setSpaces(on(P, W, W2));
-  SS.setLens(false);
   assert.equal(SS.lookingAtNow(), null);
   SS.setPageSpace(WS2);
   assert.equal(SS.lookingAtNow(), W2);
   SS.setPageSpace('');
-  SS.setLens(true);
-  assert.equal(SS.lookingAtNow(), W);
+  assert.equal(SS.lookingAtNow(), null);
   SS.setPageSpace('ws_<script>');
-  assert.equal(SS.lookingAtNow(), W);
-  SS.setLens(false);
+  assert.equal(SS.lookingAtNow(), null);
   assert.equal(st.size, 0);
   delete globalThis.localStorage;
   // the dock, the voice chat and the palette follow it, with the work starters back

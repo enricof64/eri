@@ -6,7 +6,6 @@ import { api, errMessage } from '../api.js';
 import { escHtml, toast } from '../ui.js';
 import { menuHtml } from '../chat/model-menu.js';
 import { t, lang as uiLang } from '../i18n.js';
-import { hasWorkSpaces } from '../space-state.js';
 import { effectivePins, movePin, togglePin } from '../chat/model-pins.js';
 import { CONTENT_LANGUAGES, effectiveContentLanguage, levelChoices, modelChoices, normalizePrefs, prefsPatch, projectsSpaceChoices, samplingChoices } from '../tabs/chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
@@ -114,11 +113,7 @@ export async function renderChatPrefs(body) {
       prefs.feedbackProject === c.id)).join('') : '';
   const checks = check('show_thinking', t('tab.sistema.chatprefs.thinking_label'), prefs.showThinking)
     + check('ironic_tone', t('tab.sistema.chatprefs.ironic_label'), prefs.ironicTone)
-    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault)
-    // SPEC §131: «Modalità Lavoro» at start, for a device with no choice of its
-    // own yet — only for a person with a work space
-    + (hasWorkSpaces() ? check('work_mode', t('tab.sistema.chatprefs.work_mode_label'), prefs.workMode)
-      + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.work_mode_note'))}</div>` : '');
+    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault);
   const select = (id, field, label, opts) => `
     <div class="settings-row settings-row--center">
       <label class="settings-key settings-key--auto" for="${escHtml(id)}">${escHtml(label)}</label>

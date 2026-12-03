@@ -21,7 +21,7 @@ def test_defaults_have_all_ten(client, users):
         "show_thinking": True, "ironic_tone": False, "reasoning_default": True,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
         "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful",
-        "pinned_models": None, "content_language": None}
+        "pinned_models": None, "content_language": None, "today_widgets": None}
 
 
 def test_sampling_prefs_set_clear_and_reject(client, users):
@@ -139,3 +139,22 @@ def test_person_language_helper_and_fallback(client, users, monkeypatch):
     assert lang.person_language(type("P", (), {"user_id": "alice"})()) == "fr"   # a Principal works too
     assert lang.localize_for("write in <<language>>", "alice") == "write in French"
     assert lang.person_language("nobody-here") == "it" and lang.person_language("") == "it"
+
+
+def test_today_widgets_default_set_validate_and_reset(client, users):
+    """SPEC §835: never customised = null; unknown ids ignored, no repeats, order kept, [] kept; per person."""
+    assert client.get(URL, headers=A).json()["today_widgets"] is None
+    r = client.put(URL, json={"today_widgets": ["journal", "nope", "agenda", "journal", "projects_overview"]}, headers=A)
+    assert r.json()["today_widgets"] == ["journal", "agenda", "projects_overview"]
+    assert client.get(URL, headers=B).json()["today_widgets"] is None
+    assert client.put(URL, json={"ironic_tone": True}, headers=A).json()["today_widgets"] == ["journal", "agenda", "projects_overview"]
+    assert client.put(URL, json={"today_widgets": []}, headers=A).json()["today_widgets"] == []
+    assert client.put(URL, json={"reset_today_widgets": True}, headers=A).json()["today_widgets"] is None
+
+
+def test_today_widgets_bounds(client, users):
+    assert client.put(URL, json={"today_widgets": ["agenda"] * 25}, headers=A).status_code == 422
+    assert client.put(URL, json={"today_widgets": ["x" * 41]}, headers=A).status_code == 422
+    from assist import chat_prefs
+    assert set(chat_prefs.TODAY_DEFAULT) < set(chat_prefs.TODAY_WIDGETS)
+    assert chat_prefs.TODAY_WIDGETS[-1] == "projects_overview" and "projects_overview" not in chat_prefs.TODAY_DEFAULT

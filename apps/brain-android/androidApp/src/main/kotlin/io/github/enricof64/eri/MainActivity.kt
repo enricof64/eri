@@ -60,17 +60,9 @@ class MainActivity : ComponentActivity() {
     /** Deep link `brain://…` arrivati da notifiche, QR o altre app (SPEC §4.A). */
     private val pendingNav = MutableStateFlow<PendingNav?>(null)
 
-    /**
-     * Launcher icon tapped (SPEC §77, §131): «ERI Work» turns «Modalità Lavoro» on — also
-     * when the activity is already running (singleTask → onNewIntent).
-     */
-    private val launcherEntry = MutableStateFlow<Pair<io.github.enricof64.eri.ui.work.WorkLauncher.Entry, Long>?>(null)
-
     private fun takeIntent(intent: Intent?) {
         // Back from «Accedi con <provider>»: the onboarding finishes it (SPEC §94.6).
         if (io.github.enricof64.eri.ui.oidc.OidcRedirects.offer(intent?.dataString)) return
-        val entry = io.github.enricof64.eri.ui.work.WorkLauncher.entryOf(intent)
-        if (entry != io.github.enricof64.eri.ui.work.WorkLauncher.Entry.NONE) launcherEntry.value = entry to System.nanoTime()
         val fromNotification = intent?.getStringExtra(io.github.enricof64.eri.inbox.Inbox.EXTRA_NOTIFICATION_ID)
         BrainRoute.parse(intent?.dataString)?.let {
             // SPEC §54.6: `?space=` — the space of the link's target (SPEC §131: never a remembered one)
@@ -140,24 +132,6 @@ class MainActivity : ComponentActivity() {
                     var tabRequest by remember { mutableStateOf<TabRequest?>(null) }
                     var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
                     var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
-                    val launched by launcherEntry.collectAsStateWithLifecycle()
-                    LaunchedEffect(launched, profiles.active?.id) {
-                        val pid = profiles.active?.id ?: return@LaunchedEffect
-                        val entry = launched?.first ?: return@LaunchedEffect
-                        launcherEntry.value = null
-                        when (entry) {
-                            // «ERI Work» icon: the lens on (with a work space; else it is just Second Brain)
-                            io.github.enricof64.eri.ui.work.WorkLauncher.Entry.WORK -> {
-                                runCatching { app.repository.refreshSpaces() }
-                                if (io.github.enricof64.eri.shared.spaces.WorkLens.available(app.spaces.snapshot(pid))) app.workLens.set(pid, true)
-                                sheet = false
-                            }
-                            // «ERI Brain» icon: the lens as this device has it (SPEC §131: the switch,
-                            // or the person's `work_mode` until the device chooses)
-                            io.github.enricof64.eri.ui.work.WorkLauncher.Entry.PERSONAL,
-                            io.github.enricof64.eri.ui.work.WorkLauncher.Entry.NONE -> Unit
-                        }
-                    }
                     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
                     val nav by pendingNav.collectAsStateWithLifecycle()
 
@@ -173,21 +147,16 @@ class MainActivity : ComponentActivity() {
                         val n = nav ?: return@LaunchedEffect
                         val pid = profiles.active?.id
                         /**
-                         * SPEC §131: a work ticket or project opens in the Lavoro shell, in ITS space
-                         * ([target]); the lens goes on, no space is remembered. False = refused (a
-                         * space the person does not have) or no profile.
+                         * SPEC §131, 834: a work ticket or project opens in Progetti, in ITS space ([target]); no space is
+                         * remembered. False = refused (a space the person does not have, or no work space) or no profile.
                          */
-                        suspend fun openInLens(target: String?): Boolean {
+                        suspend fun openInProjects(target: String?): Boolean {
                             if (pid == null) return false
                             if (target != null && app.spaces.snapshot(pid).spaces.none { it.id == target }) runCatching { app.repository.refreshSpaces() }
                             val snap = app.spaces.snapshot(pid)
-                            return when (io.github.enricof64.eri.shared.spaces.WorkLens.forLink(target, snap)) {
-                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.UNAVAILABLE -> { toast(getString(R.string.space_unavailable)); false }
-                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.ON -> { app.workLens.set(pid, true); true }
-                                io.github.enricof64.eri.shared.spaces.WorkLens.Link.KEEP -> {
-                                    if (io.github.enricof64.eri.shared.spaces.WorkLens.available(snap)) app.workLens.set(pid, true)
-                                    true
-                                }
+                            return when (io.github.enricof64.eri.shared.spaces.ProjectsAccess.forLink(target, snap)) {
+                                io.github.enricof64.eri.shared.spaces.ProjectsAccess.Link.UNAVAILABLE -> { toast(getString(R.string.space_unavailable)); false }
+                                io.github.enricof64.eri.shared.spaces.ProjectsAccess.Link.OPEN -> true
                             }
                         }
                         when (val r = n.route) {
@@ -215,17 +184,17 @@ class MainActivity : ComponentActivity() {
                                 else io.github.enricof64.eri.brainshell.nav.SectionNav.open(io.github.enricof64.eri.brainshell.nav.SectionNav.Request(io.github.enricof64.eri.brainshell.nav.AppSection.NOTIFICHE))
                             }
                             is BrainRoute.AddProfile -> acceptInvite(r.parse)
-                            // SPEC §77: a work ticket (notification, ERI Task) opens in the Lavoro shell of its space
+                            // SPEC §77: a work ticket (notification, ERI Task) opens in Progetti, in its space
                             is BrainRoute.WorkTicket -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (openInLens(target)) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(r.ticketId, target)
+                                if (openInProjects(target)) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(r.ticketId, target)
                             }
-                            // A work project from a deep link opens in the Lavoro shell of its space
+                            // A work project from a deep link opens in Progetti, in its space
                             is BrainRoute.WorkProject -> {
                                 sheet = false
                                 val target = r.spaceId ?: n.space?.takeIf(io.github.enricof64.eri.shared.spaces.SpaceRules::isWorkId)
-                                if (openInLens(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target)
+                                if (openInProjects(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target)
                             }
                             // SPEC §809.5: a project by its one id; the wiki/chat section opens the matching tab of the project page
                             is BrainRoute.Project -> {
@@ -236,7 +205,7 @@ class MainActivity : ComponentActivity() {
                                     "chats" -> io.github.enricof64.eri.brainshell.work.ProjectTab.CHAT
                                     else -> io.github.enricof64.eri.brainshell.work.ProjectTab.PANORAMICA
                                 }
-                                if (openInLens(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target, tab = tab)
+                                if (openInProjects(target)) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(r.projectId, target, tab = tab)
                             }
                             // ERI Code lives in the chat app («Code»): the end-of-run notification lands there
                             is BrainRoute.Code -> if (!io.github.enricof64.eri.chat.ChatHandoff.openCode(this@MainActivity, r.sessionId, n.space)) {

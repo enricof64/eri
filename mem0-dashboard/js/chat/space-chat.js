@@ -100,7 +100,7 @@ export function spaceLabel(spaceName, projectName, showSpace = true) {
 /**
  * The chat's Projects list is ONE list (SPEC §290), as on the phone: with a work space the folders of every
  * space come from `/v1/history/spaces/projects` (no space header, whatever the lens or the open view);
- * otherwise the personal list. «Modalità Lavoro» never changes it.
+ * otherwise the personal list. There is no mode that changes it (SPEC §834).
  */
 export function projectsListPath(hasWork, scope = 'all') {
   return hasWork ? '/v1/history/spaces/projects?archived=false'

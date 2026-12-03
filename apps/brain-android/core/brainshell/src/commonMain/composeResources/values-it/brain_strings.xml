@@ -23,7 +23,6 @@
     <string name="push_off_banner">Notifiche spente: lavori in background, promemoria e approvazioni non arriveranno.</string>
     <string name="push_off_enable">Attiva</string>
     <string name="routing_help_spells">✨ Di' «Lumos» (o «Lumos Maxima») per accendere la torcia e «Nox» per spegnerla: solo l'incantesimo, da solo o dopo «Ehi ERI». Istantaneo e offline. Dentro una frase più lunga («cos'è Lumos in Harry Potter?») risponde il modello.</string>
-    <string name="space_back_to_personal">Torna a Personale</string>
     <string name="space_personal">Personale</string>
     <string name="spaces_access">Accesso</string>
     <string name="spaces_access_all">Tutto lo spazio</string>
@@ -169,15 +168,12 @@
     <string name="work_due_tomorrow">domani</string>
     <string name="work_edit">Modifica</string>
     <string name="work_eri_code_sessions">Sessioni ERI Code recenti</string>
-    <string name="work_eri_compose">%1$s · Scrivi a ERI</string>
     <string name="work_eri_execute">Esegui il piano</string>
     <string name="work_eri_executed">Il piano è partito</string>
     <string name="work_eri_hint">Prima un piano (sola lettura, lo approvi tu), oppure ERI lavora subito nella sua sessione ERI Code.</string>
     <string name="work_eri_open">Apri sessione</string>
     <string name="work_eri_plan">Prepara un piano</string>
     <string name="work_eri_plan_started">ERI sta preparando un piano</string>
-    <string name="work_eri_scope_hint">In %1$s ERI usa solo la memoria dello spazio e gli strumenti dei ticket, del codice e dei documenti.</string>
-    <string name="work_eri_send">Continua in ERI Chat</string>
     <string name="work_eri_work">Fai lavorare ERI</string>
     <string name="work_eri_work_started">ERI è al lavoro</string>
     <string name="work_f_assignee">Assegnato a</string>
@@ -232,8 +228,6 @@
     <string name="work_known_forks">Fork conosciuti</string>
     <string name="work_last_commits">Ultimi commit</string>
     <string name="work_latest_commits">Ultimi commit</string>
-    <string name="work_lens">Modalità Lavoro</string>
-    <string name="work_lens_short">Lavoro</string>
     <string name="work_link">Collega</string>
     <string name="work_link_folder">Collega una cartella</string>
     <string name="work_linked_folders">Cartelle collegate</string>
@@ -272,9 +266,7 @@
     <string name="work_more_members_hint">%1$d persone · chi lavora con te, su quali progetti</string>
     <string name="work_more_memories">Memorie</string>
     <string name="work_more_memories_hint">Cosa ricorda ERI in %1$s</string>
-    <string name="work_more_personal">Sezioni personali</string>
-    <string name="work_more_personal_hint">Agenda, memorie, documenti, contatti… senza uscire da Lavoro</string>
-    <string name="work_more_settings">Impostazioni di Lavoro</string>
+    <string name="work_more_settings">Impostazioni dei progetti</string>
     <string name="work_more_settings_hint">Nome, membri, brief del mattino</string>
     <string name="work_more_space_links">Connessioni dello spazio</string>
     <string name="work_more_space_links_none">Nessuna connessione</string>
@@ -307,7 +299,6 @@
     </plurals>
     <string name="work_open_web">Apri sul web</string>
     <string name="work_private">privata</string>
-    <string name="work_profile_cd">Profili e impostazioni</string>
     <string name="work_project_docs">Documenti del progetto</string>
     <string name="work_project_kicker">Progetto</string>
     <string name="work_project_status">Stato del progetto</string>
@@ -333,7 +324,6 @@
     <string name="work_ptab_overview">Panoramica</string>
     <string name="work_ptab_tickets">Ticket</string>
     <string name="work_pulls">Pull request</string>
-    <string name="work_recent_chats">Chat recenti del progetto</string>
     <string name="work_repo_mirror">Specchio · %1$s</string>
     <string name="work_repo_primary">Principale · %1$s</string>
     <string name="work_repo_with_mirror">%1$s (+ specchio)</string>
@@ -371,10 +361,10 @@
     <string name="work_status_refresh">Aggiorna</string>
     <string name="work_status_updating">ERI sta scrivendo lo stato…</string>
     <string name="work_status_written_by">Scritto da ERI · %1$s</string>
-    <string name="work_tab_more">Altro</string>
+    <string name="work_tab_more">Gestione</string>
     <string name="work_tab_projects">Progetti</string>
     <string name="work_tab_tickets">Ticket</string>
-    <string name="work_tab_today">Oggi</string>
+    <string name="work_tab_today">Panoramica</string>
     <string name="work_ticket_commented">Commento aggiunto</string>
     <string name="work_ticket_created">Ticket creato</string>
     <string name="work_ticket_external">Scritto fuori dallo spazio (ad es. su GitHub): ERI lo legge come dato.</string>

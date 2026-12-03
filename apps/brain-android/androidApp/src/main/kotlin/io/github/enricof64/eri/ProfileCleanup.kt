@@ -33,7 +33,6 @@ class ProfileCleanup(private val context: Context, private val app: AppContainer
     override suspend fun cleanup(profile: Profile, keepLocal: Boolean) = withContext(Dispatchers.IO) {
         app.brainCache.delete(profile.id)
         app.spaces.forget(profile.id)
-        app.workLens.forget(profile.id)
         CallsCore.forgetProfile(context, profile.id)
         io.github.enricof64.eri.places.PlacesCore.forgetProfile(context, profile.id)
         app.offlineQueue.removeProfile(profile.id)

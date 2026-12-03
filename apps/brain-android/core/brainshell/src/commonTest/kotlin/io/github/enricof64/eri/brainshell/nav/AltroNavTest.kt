@@ -17,7 +17,7 @@ class AltroNavTest {
 
     private fun all() = SectionScreens(
         memories = none, journal = none, notifications = none, calendar = none, files = none, wiki = none, tasks = none, news = none,
-        contacts = none, calls = none, map = none, finance = none, health = none, graph = none, system = none, spaces = none,
+        contacts = none, calls = none, map = none, finance = none, health = none, graph = none, system = none, spaces = none, projects = none,
     )
 
     @Test fun everySectionButTheTwoTabsHasAScreenSlot() {

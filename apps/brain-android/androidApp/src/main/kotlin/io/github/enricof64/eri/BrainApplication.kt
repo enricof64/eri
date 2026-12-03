@@ -41,12 +41,10 @@ class AppContainer(context: Context) : BrainServices {
     /**
      * SPEC §56: the spaces of each profile. SPEC §131: Second Brain has no active space
      * and the client adds no `X-Brain-Space` by itself: each work call names its space
-     * (the Lavoro shell's [io.github.enricof64.eri.shared.net.WorkApi], the work memory
+     * (Progetti's [io.github.enricof64.eri.shared.net.WorkApi], the work memory
      * and journal view), every other request is personal.
      */
     override val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(PrefsKeyValueStorage(context), profiles)
-    /** «Modalità Lavoro» per profile on this device (SPEC §131). */
-    override val workLens = io.github.enricof64.eri.shared.spaces.WorkLensStore(PrefsKeyValueStorage(context))
     override val http = brainHttpClient()
     override val repository = BrainRepository(profiles, http, spaces)
     /** The sections' client, one per container. */

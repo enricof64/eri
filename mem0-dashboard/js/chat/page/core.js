@@ -136,8 +136,7 @@ export const setSocket = v => { socket = v; };
 
 // ── the space this view shows (SPEC §131) ───────────────────────────────────
 // There is no active space. The chat shows ONE space at a time — the space of
-// what is open: a project's chat opened from its page (or a link), or, with
-// «Modalità Lavoro», the first (or only) work space. It is never stored; every
+// what is open: a project's chat opened from its page (or a link). It is never stored; every
 // request and the socket's hello name it, and a personal view names nothing.
 export let chatSpace = null;
 export const setChatSpace = v => { chatSpace = v; };
@@ -149,13 +148,11 @@ export const assist = (path, o = {}) => rawAssist(path, o.space === false || o.s
 
 /**
  * The space to show for what is being opened: what names a space opens in it
- * (a project page passes its own, `''` = personal); otherwise the lens —
- * on, the space already shown or the first work space; off, personal.
+ * (a project page passes its own, `''` = personal); otherwise the space already shown.
  */
 export function wantedSpace(w) {
   if (w && 'space' in w) return spaceById(w.space);
   if (w) return null;
-  // «Modalità Lavoro» is a lens of the dashboard only: it never picks the chat's space (SPEC §290).
   return spaceById(viewSpaceId());
 }
 export let art = null;                    // artifacts panel bound to the current DOM

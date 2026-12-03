@@ -200,7 +200,7 @@ class BrainShellEnv(
     val journalRecorder: io.github.enricof64.eri.brainshell.sections.JournalRecorder? = null,
     /** The phone's notification centre for the Agenda reminders (SPEC §472); null = no such card in Settings. */
     val agendaReminderPlatform: io.github.enricof64.eri.brainshell.sections.AgendaReminderPlatform? = null,
-    /** SPEC 681: the Lavoro lens («Modalità Lavoro»: tickets, projects of the work spaces). Null = no lens, the personal shell only. */
+    /** SPEC 681, 834: Progetti (projects and tickets of the work spaces), a section of «Altro». Null = the app has none. */
     val work: io.github.enricof64.eri.brainshell.work.WorkEnv? = null,
 )
 
@@ -326,6 +326,82 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     WithTokenBanner(account) {
         // the keyboard owns the bottom of the screen while the person types: the bar goes away, the content keeps the whole height
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        // SPEC 834: Progetti (projects, tickets, their administration) is a section of «Altro», not a shell of its own.
+        // Its chats and ERI Code sessions are the chat tab of this app.
+        val workEnv = env.work
+        val pendingWorkCode = remember { mutableStateOf<String?>(null) }
+        // SPEC 681.11: «open this ERI Code session» asked by Progetti is applied when the chat tab's Code area has registered its hook
+        LaunchedEffect(pendingWorkCode.value, state.tab) {
+            val id = pendingWorkCode.value ?: return@LaunchedEffect
+            if (state.tab != ShellTab.CHAT) return@LaunchedEffect
+            var waited = 0
+            while (chat.codeHook == null && waited < 3000) { kotlinx.coroutines.delay(50); waited += 50 }
+            chat.codeHook?.invoke(id)
+            pendingWorkCode.value = null
+        }
+        // SPEC 681.10: a work ticket / project from a link or a push opens Progetti, in its own space
+        var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
+        var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
+        val spaceUnavailable = stringResource(Res.string.shell_link_invalid)
+        LaunchedEffect(state.workLink) {
+            val link = state.workLink ?: return@LaunchedEffect
+            router.workLinkHandled()
+            val svc = workEnv?.services ?: return@LaunchedEffect          // no Progetti on this build: the link is spent
+            val pid = svc.profiles.state.value.active?.id ?: return@LaunchedEffect
+            val ok = io.github.enricof64.eri.brainshell.work.openWorkLink(svc, pid, link.spaceId)
+            if (!ok) { toast(spaceUnavailable); return@LaunchedEffect }
+            if (link.ticketId != null) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(link.ticketId, link.spaceId)
+            else if (link.projectId != null) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(link.projectId, link.spaceId)
+            router.open(MoreSection.PROJECTS)
+        }
+        val projectsOffered = workEnv != null && io.github.enricof64.eri.shared.spaces.ProjectsAccess.available(
+            io.github.enricof64.eri.brainshell.spaces.rememberSpaces(workEnv.services),
+        )
+        val bridge = remember(chat, router) {
+            object : io.github.enricof64.eri.brainshell.work.WorkChatBridge {
+                override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean {
+                    if (projectId == null) { router.select(ShellTab.CHAT); chat.newChat(); return true }
+                    scope.launch {
+                        // the project's chat folder the list already holds: the plain-folder path, no spaces round trip
+                        val known = chat.history.state.value.projects.firstOrNull { it.brainProjectId == projectId }
+                        val err = if (known != null) chat.startChatInFolder(spaceId, known, private = visibility == "private")
+                        else {
+                            val name = try { env.repository.spacesApi().projects(spaceId).firstOrNull { it.id == projectId }?.name } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }.orEmpty()
+                            chat.startWorkChat(spaceId, io.github.enricof64.eri.shared.spaces.SpaceProject(id = projectId, name = name), private = visibility == "private")
+                        }
+                        if (err != null) { toast(err); return@launch }
+                        draft?.takeIf { it.isNotBlank() }?.let { chat.conv.setDraft(it) }
+                        router.select(ShellTab.CHAT)
+                    }
+                    return true
+                }
+
+                override fun openChat(conversationId: String, spaceId: String?): Boolean {
+                    if (spaceId != null) chat.openInSpace(conversationId, spaceId) else chat.open(conversationId)
+                    router.select(ShellTab.CHAT)
+                    return true
+                }
+
+                // a session: the chat tab's Code area opens it (its `codeHook`); the project's own Code page waits for the chat's ERI Code rework
+                override fun openCode(spaceId: String, projectId: String, sessionId: String?): Boolean {
+                    if (sessionId.isNullOrBlank()) return false
+                    pendingWorkCode.value = sessionId; router.select(ShellTab.CHAT)
+                    return true
+                }
+            }
+        }
+        val projectsEnv = remember(workEnv, bridge) {
+            workEnv?.let {
+                io.github.enricof64.eri.brainshell.work.WorkEnv(
+                    it.services, io.github.enricof64.eri.brainshell.work.BridgedWorkHost(it.host, bridge),
+                    it.devTab, it.devTicket, it.devProject, it.devChat, it.devProfile,
+                )
+            }
+        }
+        LaunchedEffect(bridge) {
+            // DEBUG SEAM (`-eriDevWorkChat`): the same call a tap on «New chat» makes
+            workEnv?.devChat?.split(':', limit = 3)?.takeIf { it.size == 3 }?.let { (pr, vis, text) -> bridge.newChat(io.github.enricof64.eri.brainshell.work.WorkFixture.WS, pr, vis, text) }
+        }
         val sectionContent: @Composable (AppSection, Modifier) -> Unit = { section, modifier ->
             Box(modifier) {
                 when (section) {
@@ -355,6 +431,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                             )
                         },
                         health = { HealthScreen(sections.health) },
+                        projects = {
+                            projectsEnv?.let {
+                                io.github.enricof64.eri.brainshell.work.ProjectsScreen(
+                                    it, workTicket, workProject,
+                                    screens = io.github.enricof64.eri.brainshell.work.sharedWorkScreens(it.services, env.today, env.journalRecorder),
+                                )
+                            }
+                        },
                         finance = { FinanceScreen(sections.finance) },
                         contacts = { ContactsScreen(sections.contacts) },
                         wiki = { WikiScreen(sections.wiki) },
@@ -365,102 +449,6 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     ), Modifier.fillMaxSize())
                 }
             }
-        }
-        // SPEC 681: «Modalità Lavoro» on and a work space → the Lavoro shell instead of the personal one (the state above is kept)
-        val workEnv = env.work
-        val pendingWorkCode = remember { mutableStateOf<String?>(null) }
-        // SPEC 681.11: «open this ERI Code session» asked by Work is applied when the chat tab's Code area has registered its hook
-        LaunchedEffect(pendingWorkCode.value, state.tab) {
-            val id = pendingWorkCode.value ?: return@LaunchedEffect
-            if (state.tab != ShellTab.CHAT) return@LaunchedEffect
-            var waited = 0
-            while (chat.codeHook == null && waited < 3000) { kotlinx.coroutines.delay(50); waited += 50 }
-            chat.codeHook?.invoke(id)
-            pendingWorkCode.value = null
-        }
-        // SPEC 681.10: a work ticket / project from a link or a push: the lens goes on for a space of the person's, then the shell opens it
-        var workTicket by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkTicketRequest?>(null) }
-        var workProject by remember { mutableStateOf<io.github.enricof64.eri.brainshell.work.WorkProjectRequest?>(null) }
-        val spaceUnavailable = stringResource(Res.string.shell_link_invalid)
-        LaunchedEffect(state.workLink) {
-            val link = state.workLink ?: return@LaunchedEffect
-            router.workLinkHandled()
-            val svc = workEnv?.services ?: return@LaunchedEffect          // no lens on this build: the link is spent
-            val pid = svc.profiles.state.value.active?.id ?: return@LaunchedEffect
-            val ok = io.github.enricof64.eri.brainshell.work.openWorkLink(svc, pid, link.spaceId)
-            if (!ok) { toast(spaceUnavailable); return@LaunchedEffect }
-            if (link.ticketId != null) workTicket = io.github.enricof64.eri.brainshell.work.WorkTicketRequest(link.ticketId, link.spaceId)
-            else if (link.projectId != null) workProject = io.github.enricof64.eri.brainshell.work.WorkProjectRequest(link.projectId, link.spaceId)
-        }
-        if (workEnv != null && io.github.enricof64.eri.brainshell.work.rememberWorkShellOn(workEnv.services)) {
-            val profile = env.repository.profiles.state.collectAsState().value.active
-            // SPEC 681.11: Work's chats and Code sessions are the chat tab of this app: the lens goes off, the chat tab opens on it
-            val leaveLens = { profile?.id?.let { workEnv.services.workLens.set(it, false) }; Unit }
-            val bridge = remember(chat, workEnv, router) {
-                object : io.github.enricof64.eri.brainshell.work.WorkChatBridge {
-                    override fun newChat(spaceId: String, projectId: String?, visibility: String, draft: String?): Boolean {
-                        if (projectId == null) return false
-                        scope.launch {
-                            // the project's chat folder the list already holds: the plain-folder path, no spaces round trip
-                            val known = chat.history.state.value.projects.firstOrNull { it.brainProjectId == projectId }
-                            val err = if (known != null) chat.startChatInFolder(spaceId, known, private = visibility == "private")
-                            else {
-                                val name = try { env.repository.spacesApi().projects(spaceId).firstOrNull { it.id == projectId }?.name } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }.orEmpty()
-                                chat.startWorkChat(spaceId, io.github.enricof64.eri.shared.spaces.SpaceProject(id = projectId, name = name), private = visibility == "private")
-                            }
-                            if (err != null) { toast(err); return@launch }
-                            draft?.takeIf { it.isNotBlank() }?.let { chat.conv.setDraft(it) }
-                            leaveLens(); router.select(ShellTab.CHAT)
-                        }
-                        return true
-                    }
-
-                    override fun openChat(conversationId: String, spaceId: String?): Boolean {
-                        if (spaceId != null) chat.openInSpace(conversationId, spaceId) else chat.open(conversationId)
-                        leaveLens(); router.select(ShellTab.CHAT)
-                        return true
-                    }
-
-                    // a session: the chat tab's Code area opens it (its `codeHook`); the project's own Code page waits for the chat's ERI Code rework
-                    override fun openCode(spaceId: String, projectId: String, sessionId: String?): Boolean {
-                        if (sessionId.isNullOrBlank()) return false
-                        pendingWorkCode.value = sessionId; leaveLens(); router.select(ShellTab.CHAT)
-                        return true
-                    }
-                }
-            }
-            val lensEnv = remember(workEnv, bridge) {
-                io.github.enricof64.eri.brainshell.work.WorkEnv(
-                    workEnv.services, io.github.enricof64.eri.brainshell.work.BridgedWorkHost(workEnv.host, bridge),
-                    workEnv.devTab, workEnv.devTicket, workEnv.devProject, workEnv.devChat, workEnv.devProfile,
-                )
-            }
-            var showProfile by remember { mutableStateOf(workEnv.devProfile) }
-            LaunchedEffect(bridge) {
-                // DEBUG SEAM (`-eriDevWorkChat`): the same call a tap on «New chat» makes
-                workEnv.devChat?.split(':', limit = 3)?.takeIf { it.size == 3 }?.let { (pr, vis, text) -> bridge.newChat(io.github.enricof64.eri.brainshell.work.WorkFixture.WS, pr, vis, text) }
-            }
-            Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
-                io.github.enricof64.eri.brainshell.work.WorkLensScreen(
-                    lensEnv, profile,
-                    // SPEC 681.11: the avatar opens the profile page (Settings: account, token, profiles, theme) over the lens, as Android's profile sheet
-                    onProfileClick = { showProfile = true },
-                    ticketRequest = workTicket, projectRequest = workProject,
-                    section = sectionContent,
-                    screens = io.github.enricof64.eri.brainshell.work.sharedWorkScreens(workEnv.services, env.today, env.journalRecorder, onSettings = { showProfile = true }),
-                    orb = { onTap -> ShellOrb(visuals, tod, size = 84, onTap = onTap, onLongPress = onTap) },
-                )
-                if (showProfile) androidx.compose.ui.window.Dialog(
-                    onDismissRequest = { showProfile = false },
-                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-                ) {
-                    Column(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
-                        ShellBackRow(onBack = { showProfile = false })
-                        Box(Modifier.weight(1f)) { Settings(env, router, account, theme, onTheme, backend, agendaReminders) }
-                    }
-                }
-            }
-            return@WithTokenBanner
         }
         Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
             // SPEC 622: the frame of Android's shell (bar, rail on an iPad, back row, transitions) with iOS' slots
@@ -476,7 +464,6 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                 onTalk = { if (voiceHost != null) voiceHost.start(null) else router.select(ShellTab.CHAT) },
                 barVisible = !imeVisible,
                 platformInsets = true,
-                lensToggle = { workEnv?.let { io.github.enricof64.eri.brainshell.spaces.WorkLensToggle(it.services) } },
                 topBarStart = 4.dp,
                 topBarEnd = 0.dp,
                 contentOverride = if (state.sub == MoreSection.SETTINGS) {
@@ -495,7 +482,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     },
                     eri = { modifier -> Box(modifier) { if (full != null) ChatFull(chat, chatBackend, env.repository, env.hello, full) else ChatRoot(chat) } },
                     section = sectionContent,
-                    more = { _ -> MoreScreen(unread) { router.open(it) } },
+                    more = { _ -> MoreScreen(unread, showProjects = projectsOffered) { router.open(it) } },
                 ),
             )
             // the voice conversation covers everything (bar included) until it is ended

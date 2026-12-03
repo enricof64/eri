@@ -51,11 +51,6 @@
     <span class="brand-text">ERI Brain<span data-i18n="app.brand_subtitle">MEMORY LAYER</span></span>
   </div>
 
-  <!-- «Modalità Lavoro» (SPEC §131): the lens toggle drawn by js/spaces.js.
-       Hidden unless the server has spaces on and the person has a work
-       space: for everybody else the dashboard is unchanged. -->
-  <div id="space-switch" class="space-seg" role="group" data-i18n-attrs="aria-label=app.space.label" hidden></div>
-
   <!-- Opens the ⌘K palette (js/search-palette.js), not the Cerca section. -->
   <button id="nav-search" type="button" data-action="search-palette">
     <span class="ms" aria-hidden="true">search</span>
@@ -94,7 +89,7 @@
 <div id="center">
   <header id="topbar">
     <div class="topbar-head">
-      <h1 class="topbar-title"><span id="topbar-title"></span><!-- The active work space (SPEC §56): an amber «LAVORO» pill, no frame. --><span id="space-badge" class="work-pill" hidden></span></h1>
+      <h1 class="topbar-title"><span id="topbar-title"></span></h1>
       <div id="topbar-sub"></div>
     </div>
     <!-- Services pill: js/app.js:renderStatusPill from GET /v1/health/services.

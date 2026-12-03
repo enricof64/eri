@@ -5,7 +5,7 @@
  */
 
 #topbar, #nav-search, #sidebar,
-#dock, #dock-btn, #space-switch, #space-badge { display: none; }
+#dock, #dock-btn { display: none; }
 #center { display: block; }
 
 /* ── header ──────────────────────────────────────────────────────────────── */

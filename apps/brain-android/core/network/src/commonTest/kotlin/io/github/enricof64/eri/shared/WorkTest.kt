@@ -122,7 +122,7 @@ class WorkTest {
     }
 
     @Test
-    fun workProjectLinks() {
+    fun workProjectsAccess() {
         val pr = "pr_01JAAAAAAAAAAAAAAAAAAAAAAA"
         assertEquals(BrainRoute.WorkProject(ws, pr), BrainRoute.parse("brain://work/$ws/projects/$pr"))
         assertEquals(BrainRoute.WorkProject(ws, pr), BrainRoute.parse("brain://work/projects/$pr?space=$ws"))

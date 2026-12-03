@@ -1,45 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.brainshell.spaces
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.shared.BrainServices
+import io.github.enricof64.eri.shared.spaces.ProjectsAccess
 import io.github.enricof64.eri.shared.spaces.SpaceSnapshot
-import io.github.enricof64.eri.shared.spaces.WorkLens
-import io.github.enricof64.eri.ui.theme.BrainTheme
-import io.github.enricof64.eri.ui.theme.BrainType
-import org.jetbrains.compose.resources.stringResource
-import io.github.enricof64.eri.brainshell.resources.Res
-import io.github.enricof64.eri.brainshell.resources.*
 
 /**
- * Second Brain and spaces (SPEC §56, §131). There is no active space: the
- * personal shell is personal, the Lavoro shell («Modalità Lavoro») reads every
- * work space and names the space of each project, ticket or view it opens.
+ * Second Brain and spaces (SPEC §56, §131, 834). There is no active space and no mode: Progetti reads every work space and
+ * names the space of each project, ticket or view it opens.
  */
 object SecondBrainSpaces {
-    /** Whether [section] is offered: «Spazi» needs the server's spaces; every other section always. */
-    fun offered(section: AppSection, snapshot: SpaceSnapshot): Boolean =
-        section != AppSection.SPAZI || snapshot.enabled
+    /** Whether [section] is offered: «Spazi» needs the server's spaces, «Progetti» a work space; every other section always. */
+    fun offered(section: AppSection, snapshot: SpaceSnapshot): Boolean = when (section) {
+        AppSection.SPAZI -> snapshot.enabled
+        AppSection.PROGETTI -> ProjectsAccess.available(snapshot)
+        else -> true
+    }
 }
 
 /** The active profile's spaces, refreshed from the server when the profile changes. */
@@ -50,46 +31,4 @@ fun rememberSpaces(app: BrainServices): SpaceSnapshot {
     val pid = profiles.active?.id
     LaunchedEffect(pid) { if (pid != null) runCatching { app.repository.refreshSpaces() } }
     return pid?.let { all[it] } ?: SpaceSnapshot()
-}
-
-/**
- * «Modalità Lavoro» of the active profile on this device (SPEC §131). While the
- * device has no choice of its own, the person's `work_mode` (chat prefs, set on
- * the web) is the default.
- */
-@Composable
-fun rememberWorkLens(app: BrainServices, snap: SpaceSnapshot): Boolean {
-    val profiles by app.profiles.state.collectAsStateWithLifecycle()
-    val all by app.workLens.state.collectAsStateWithLifecycle()
-    val pid = profiles.active?.id
-    val available = WorkLens.available(snap)
-    LaunchedEffect(pid, available) {
-        if (pid != null && available && !app.workLens.hasChoice(pid)) {
-            runCatching { app.repository.history().chatPrefs() }.getOrNull()?.let { app.workLens.setDefault(pid, it.workMode) }
-        }
-    }
-    return pid != null && all[pid] == true
-}
-
-/** The «Modalità Lavoro» switch, where the space switcher was: shown only with at least one work space. */
-@Composable
-fun WorkLensToggle(app: BrainServices, modifier: Modifier = Modifier) {
-    val snap = rememberSpaces(app)
-    if (!WorkLens.available(snap)) return
-    val profiles by app.profiles.state.collectAsStateWithLifecycle()
-    val all by app.workLens.state.collectAsStateWithLifecycle()
-    val pid = profiles.active?.id ?: return
-    val on = all[pid] == true
-    val cd = stringResource(Res.string.work_lens)
-    Row(
-        modifier.heightIn(min = 44.dp).clip(CircleShape)
-            .toggleable(value = on, role = Role.Switch) { app.workLens.set(pid, it) }
-            .semantics { contentDescription = cd }
-            .padding(start = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(stringResource(Res.string.work_lens_short), style = BrainType.label, color = BrainTheme.colors.t1)
-        Switch(checked = on, onCheckedChange = null, modifier = Modifier.scale(0.75f))
-    }
 }

@@ -22,7 +22,7 @@
 **Coding**
 - **ERI Code** in the apps and web; **QuERI**, the `eri` command line (`0.5.0`): sub-agents in separate git worktrees, models by role, ACP for editors, hooks with folder trust, local-model and own-key sources that need no ERI server (SPEC 668-670, 675, 776, 777, 780, 782, 786).
 - **Remote control of a QuERI session**: the server side and the CLI side are merged (SPEC 771, phases 1a and 1b); off by default (`CODE_CLI_REMOTE`).
-- **Kanban**: the project board on work tickets in ERI Work and ERI Task (SPEC 778).
+- **Kanban**: the project board on work tickets in ERI Brain's Progetti and ERI Task (SPEC 778).
 
 **Project**
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.

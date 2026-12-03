@@ -42,12 +42,12 @@ sealed interface BrainRoute {
     data class Code(val sessionId: String?) : BrainRoute
     /**
      * A work ticket (SPEC §59.3, §71.2): `brain://work/<space>/tickets/<id>`, or
-     * `brain://work/tickets/<id>?space=<space>`; opened by the Lavoro shell.
+     * `brain://work/tickets/<id>?space=<space>`; opened by Progetti (SPEC 834).
      */
     data class WorkTicket(val spaceId: String?, val ticketId: String) : BrainRoute
     /**
      * A work project (SPEC §62): `brain://work/<space>/projects/<id>`, or
-     * `brain://work/projects/<id>?space=<space>`; opened by the Lavoro shell.
+     * `brain://work/projects/<id>?space=<space>`; opened by Progetti (SPEC 834).
      */
     data class WorkProject(val spaceId: String?, val projectId: String) : BrainRoute
     /**

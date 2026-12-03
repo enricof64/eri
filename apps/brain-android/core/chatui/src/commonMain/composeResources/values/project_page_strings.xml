@@ -31,8 +31,8 @@
     <string name="project_page_private">Private</string>
     <string name="project_page_shared_with">Shared with %1$s</string>
     <string name="projects_no_match">No project matches your search.</string>
-    <string name="project_page_work">Work</string>
-    <string name="project_page_work_sub">Board, tickets, code and maps in ERI Work</string>
+    <string name="project_page_work">Project in ERI Brain</string>
+    <string name="project_page_work_sub">Board, tickets, code and maps</string>
     <string name="project_page_connections">Connections</string>
     <string name="project_page_work_settings">Project settings</string>
     <string name="project_row_work">Work</string>

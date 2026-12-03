@@ -23,7 +23,6 @@
     <string name="push_off_banner">Notifications off: background jobs, reminders and approvals won't arrive.</string>
     <string name="push_off_enable">Enable</string>
     <string name="routing_help_spells">✨ Say “Lumos” (or “Lumos Maxima”) to turn on the flashlight and “Nox” to turn it off: just the spell, alone or after “Hey ERI”. Instant and offline. Inside a longer sentence (“what is Lumos in Harry Potter?”) it goes to the model.</string>
-    <string name="space_back_to_personal">Back to Personal</string>
     <string name="space_personal">Personal</string>
     <string name="spaces_access">Access</string>
     <string name="spaces_access_all">The whole space</string>
@@ -169,15 +168,12 @@
     <string name="work_due_tomorrow">tomorrow</string>
     <string name="work_edit">Edit</string>
     <string name="work_eri_code_sessions">Recent ERI Code sessions</string>
-    <string name="work_eri_compose">%1$s · Write to ERI</string>
     <string name="work_eri_execute">Run the plan</string>
     <string name="work_eri_executed">The plan is running</string>
     <string name="work_eri_hint">A plan first (read-only, you approve it), or ERI works right away in its ERI Code session.</string>
     <string name="work_eri_open">Open session</string>
     <string name="work_eri_plan">Prepare a plan</string>
     <string name="work_eri_plan_started">ERI is preparing a plan</string>
-    <string name="work_eri_scope_hint">In %1$s ERI uses only the space's memory and the tools of its tickets, code and documents.</string>
-    <string name="work_eri_send">Continue in ERI Chat</string>
     <string name="work_eri_work">Let ERI work on it</string>
     <string name="work_eri_work_started">ERI is on it</string>
     <string name="work_f_assignee">Assignee</string>
@@ -232,8 +228,6 @@
     <string name="work_known_forks">Known forks</string>
     <string name="work_last_commits">Last commits</string>
     <string name="work_latest_commits">Latest commits</string>
-    <string name="work_lens">Work mode</string>
-    <string name="work_lens_short">Work</string>
     <string name="work_link">Link</string>
     <string name="work_link_folder">Link a folder</string>
     <string name="work_linked_folders">Linked folders</string>
@@ -272,9 +266,7 @@
     <string name="work_more_members_hint">%1$d people · who works with you, on which projects</string>
     <string name="work_more_memories">Memories</string>
     <string name="work_more_memories_hint">What ERI remembers in %1$s</string>
-    <string name="work_more_personal">Personal sections</string>
-    <string name="work_more_personal_hint">Agenda, memories, documents, contacts… without leaving Work</string>
-    <string name="work_more_settings">Lavoro settings</string>
+    <string name="work_more_settings">Project settings</string>
     <string name="work_more_settings_hint">Name, members, morning brief</string>
     <string name="work_more_space_links">Space connections</string>
     <string name="work_more_space_links_none">No connection</string>
@@ -307,7 +299,6 @@
     </plurals>
     <string name="work_open_web">Open on the web</string>
     <string name="work_private">private</string>
-    <string name="work_profile_cd">Profiles and settings</string>
     <string name="work_project_docs">Project documents</string>
     <string name="work_project_kicker">Project</string>
     <string name="work_project_status">Project status</string>
@@ -333,7 +324,6 @@
     <string name="work_ptab_overview">Overview</string>
     <string name="work_ptab_tickets">Tickets</string>
     <string name="work_pulls">Pull requests</string>
-    <string name="work_recent_chats">Recent chats of the project</string>
     <string name="work_repo_mirror">Mirror · %1$s</string>
     <string name="work_repo_primary">Primary · %1$s</string>
     <string name="work_repo_with_mirror">%1$s (+ mirror)</string>
@@ -371,10 +361,10 @@
     <string name="work_status_refresh">Refresh</string>
     <string name="work_status_updating">ERI is writing the status…</string>
     <string name="work_status_written_by">Written by ERI · %1$s</string>
-    <string name="work_tab_more">More</string>
+    <string name="work_tab_more">Manage</string>
     <string name="work_tab_projects">Projects</string>
     <string name="work_tab_tickets">Tickets</string>
-    <string name="work_tab_today">Today</string>
+    <string name="work_tab_today">Overview</string>
     <string name="work_ticket_commented">Comment added</string>
     <string name="work_ticket_created">Ticket created</string>
     <string name="work_ticket_external">Written outside the space (e.g. on GitHub): ERI reads it as data.</string>

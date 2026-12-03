@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
 import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
 import * as SS from './space-state.js';
-import { initSpaces, spaceName, toggleWorkMode, render as renderSpaces } from './spaces.js';
+import { initSpaces, spaceName, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
 import * as M from './work/model.js';
 import { isWikiSectionHash } from './tabs/wiki-host-model.js';
@@ -25,16 +25,16 @@ export const state = {
   primary: '',
   // A Wiki deep link (`#wiki/<id>`) opens the Wiki, whatever was open last.
   tab: isWikiSectionHash(location.hash) ? 'wiki' : (localStorage.getItem('sb-tab') || null),
-  // The section a page should open on (Lavoro's Altro), set by a tile/link,
+  // The section a page should open on (the project administration), set by a tile/link,
   // and the work space it is about (a project page's «Gestisci»): one visit.
   section: '',
   sectionSpace: '',
 };
 
 // The sections, the sidebar groups, the mobile bar and the «Altro» sheet live
-// in js/shell-model.js (pure, tested). «Modalità Lavoro» (SPEC §131) puts the
-// work navigation first and hides nothing; without it, and with spaces off,
-// the menu is the usual one.
+// in js/shell-model.js (pure, tested). With a project space the sidebar has a
+// «Progetti» group first (SPEC §834: no work mode); with spaces off the menu is
+// the usual one.
 const tabDef = SM.tabDef;
 // The archive of a workspace (SPEC §56.2) is chosen INSIDE the sections that
 // know how to read it (Memories, Documents, Journal, Sessions, Search: the
@@ -280,9 +280,9 @@ export async function showTab(id) {
   // An old id of a settings page opens Impostazioni on that sub-section.
   if (SM.SETTINGS_ALIASES[id]) { try { localStorage.setItem('sb-set-section', SM.SETTINGS_ALIASES[id]); } catch { /* private mode */ } }
   id = SM.ALIASES[id] || id;
-  // A section that does not exist lands on its «Oggi» (Oggi Lavoro with
-  // «Modalità Lavoro»): handoff §5, approved Lavoro shell.
-  if (!SM.tabAllowed(id, SS.hasWorkSpaces())) id = SM.landing(SS.workMode());
+  // A section that does not exist lands on Oggi (handoff §5). The project sections of a
+  // person with no project space (an old `sb-tab` of lavoro / ticket / altro) land there too.
+  if (!SM.tabAllowed(id, SS.hasWorkSpaces())) id = SM.landing();
   // «eri» is the mobile conversation: on a desktop screen the dock does it.
   if ((tabDef(id) || {}).mobileOnly && matchMedia('(min-width: 900px)').matches) {
     import('./dock.js').then(m => m.toggleDock(true));
@@ -353,41 +353,15 @@ export async function showTab(id) {
   if (id === 'oggi') updateBadges();
 }
 
-/**
- * The work archive the sections start on: with «Modalità Lavoro», the first
- * (or only) work space's; without it, the person's own.
- */
+/** The sections start on the person's own archive; a work space's archive is an explicit chip. */
 function defaultArchive() {
-  workArchive = SS.workMode() ? ((SS.workSpaces().find(s => s.scope_id) || {}).id || '') : '';
-}
-
-/** «Modalità Lavoro» was turned on or off (SPEC §131): the shell, not the data. */
-async function onLensChange() {
-  defaultArchive();
-  renderNavs();
-  // On: the work home. Off: stay, unless on a section that only the work
-  // navigation lists (it stays reachable from Progetti).
-  const workOnly = ['lavoro', 'ticket', 'altro'];
-  await showTab(SS.workMode() ? 'lavoro' : (workOnly.includes(state.tab) ? 'oggi' : state.tab || 'oggi'));
-}
-
-// «Modalità Lavoro» on the desktop sidebar too (SPEC §131.1): the mobile sheet
-// had the only toggle, so on a wide screen the lens could not be left.
-function navLensToggle(lens) {
-  return `
-    <div class="nav-group nav-group--lens">
-      <button type="button" data-action="work-mode" class="nav-item${lens ? ' active' : ''}" aria-pressed="${String(lens)}">
-        ${icon(lens ? 'logout' : 'work', { cls: 'nav-icon' })}
-        <span class="nav-label">${escHtml(lens ? t('app.lens.exit') : t('app.lens.label'))}</span>
-      </button>
-    </div>`;
+  workArchive = '';
 }
 
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
-  const lens = SS.workMode();
   const hw = SS.hasWorkSpaces();
-  const html = SM.navGroups(lens, hw, needsYouOn).map(g => `
+  const html = SM.navGroups(hw, needsYouOn).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -397,7 +371,7 @@ function renderNavs() {
           ${x.beta ? `<span class="nav-beta">${escHtml(t('nav.beta'))}</span>` : ''}
           <span class="nav-badge" data-badge-tab="${escHtml(x.id)}" hidden></span>
         </button>`).join('')}
-    </div>`).join('') + (hw ? navLensToggle(lens) : '');
+    </div>`).join('');
   document.getElementById('nav-desktop').innerHTML = html;
   renderBottomNav(hw);
   renderSheet(hw);
@@ -425,7 +399,7 @@ function mountOrbs() {
 function renderBottomNav(hasWork = false) {
   const el = document.getElementById('bottom-nav');
   if (!el) return;
-  el.innerHTML = SM.bottomItems(SS.workMode(), hasWork).map(x => {
+  el.innerHTML = SM.bottomItems(hasWork).map(x => {
     if (x.action === 'eri')
       return `<button type="button" class="bn-orb" data-action="eri-mobile" aria-label="${escHtml(t('nav.talk_to_assistant'))}">
         <span class="bn-orb-mark" data-orb="nav" aria-hidden="true"></span></button>`;
@@ -438,18 +412,17 @@ function renderBottomNav(hasWork = false) {
   }).join('');
 }
 
-// The sheet: the lens it shows, the archive chips (they were in the old
+// The sheet: the archive chips (they were in the old
 // mobile header), a 4-column grid of the other sections, the language.
 function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
-  const lens = SS.workMode();
-  const tilesHtml = SM.sheetItems(lens, hasWork, needsYouOn).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(hasWork, needsYouOn).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
       <h2 class="sheet-title">${escHtml(t('nav.more'))}</h2>
-      <span class="sheet-space">${escHtml(lens ? t('app.lens.on') : t('app.space.sheet_personal'))}</span>
+      <span class="sheet-space">${escHtml(t('app.space.sheet_personal'))}</span>
     </div>
     <div id="user-switch-m" class="user-switch user-switch--sheet" role="group" aria-label="${escHtml(t('app.active_user'))}"></div>
     <div class="sheet-grid">${tilesHtml}</div>
@@ -458,14 +431,8 @@ function renderSheet(hasWork = false) {
   renderUserSwitch();
 }
 
-// A tile of the sheet: a section, a section of Lavoro's Altro, or the
-// «Modalità Lavoro» toggle.
+// A tile of the sheet: a section, or a section of the project administration.
 function sheetTile(x) {
-  if (x.action === 'work-mode') {
-    const on = SS.workMode();
-    return `<button type="button" class="sheet-tile${on ? ' active' : ''}" data-action="work-mode" aria-pressed="${String(on)}">
-      ${icon(x.icon, { cls: 'sheet-tile-icon' })}<span class="sheet-tile-label">${escHtml(t('app.lens.label'))}</span></button>`;
-  }
   if (x.section)
     return `<button type="button" class="sheet-tile" data-tab="altro" data-section="${escHtml(x.section)}">
       ${icon(x.icon, { cls: 'sheet-tile-icon' })}<span class="sheet-tile-label">${escHtml(t(`tab.altro.section.${x.section}`))}</span></button>`;
@@ -676,15 +643,11 @@ document.addEventListener('click', e => {
     return showTab('eri');
   if (e.target.closest('[data-action="dock-toggle"]'))
     return import('./dock.js').then(m => m.toggleDock());
-  if (e.target.closest('[data-action="work-mode"]')) {
-    toggleMoreSheet(false);
-    return toggleWorkMode();
-  }
   const archBtn = e.target.closest('[data-archive-space]');
   if (archBtn) return setArchiveSpace(archBtn.dataset.archiveSpace);
   const tabBtn = e.target.closest('[data-tab]');
   if (tabBtn) {
-    // A section inside a page (Lavoro's Altro): the page reads it on init.
+    // A section inside a page (the project administration): the page reads it on init.
     state.section = tabBtn.dataset.section || '';
     return showTab(tabBtn.dataset.tab);
   }
@@ -772,30 +735,28 @@ import('./assistant.js').then(m => m.assistantName()).then(name => {
   if (el) el.textContent = name;
 }).catch(() => {});
 /**
- * «Modalità Lavoro» at start (SPEC §131): the device's choice, else the
- * person's `work_mode` chat preference (web-first default, Impostazioni →
- * Chat). A deep link to a work project turns it on for this visit only.
+ * Start-up of the shell for the project spaces. There is no «Modalità Lavoro»
+ * any more (SPEC §834): a device's old choice (`sb-work-mode`) is dropped and
+ * nothing reads the person's `work_mode` preference, so nobody lands in a mode
+ * that no longer exists. A deep link to a project still opens Progetti.
  */
-async function startLens(linked) {
-  const hw = SS.hasWorkSpaces();
-  const stored = SS.readLens();
-  let pref = false;
-  if (hw && stored === null) {
-    try {
-      const [{ assist }, { normalizePrefs }] = await Promise.all([import('./chat/client.js'), import('./tabs/chat-prefs-model.js')]);
-      pref = normalizePrefs(await assist('/v1/app/chat/prefs')).workMode;
-    } catch { /* no preference: off */ }
-  }
-  SS.setLens(SS.lensOn(stored, pref, hw) || !!(linked && hw));
+function startSpaces() {
+  SS.clearLegacyLens();
   defaultArchive();
   renderSpaces();
 }
 
-let linkedProject = false;
+/** The person's spaces changed (Impostazioni → Spazi): the menus follow, and a project section with no project space is left. */
+async function onSpacesChange() {
+  defaultArchive();
+  renderNavs();
+  if (!SM.tabAllowed(state.tab, SS.hasWorkSpaces())) await showTab(SM.landing());
+}
+
 // «Configure as» (SPEC 321): the banner is drawn before anything else, from the server's word.
 import('./impersonation.js').then(m => m.initImpersonation()).catch(() => {});
 loadUsers()
-  // The spaces before the first tab: «Modalità Lavoro» decides the menu
+  // The spaces before the first tab: the project spaces decide the menu
   // entries. With spaces turned off nothing changes (SPEC §56).
   .then(() => {
     // The link to a project (`?space=…&project=…`, from ERI Chat) is read before
@@ -804,7 +765,6 @@ loadUsers()
     if (link) {
       try {
         localStorage.setItem('sb-work-project', JSON.stringify({ sid: link.sid, pid: link.pid, tab: 'panoramica' }));
-        linkedProject = true;
         state.tab = 'progetti';
         localStorage.setItem('sb-tab', 'progetti');
         // Remove the project parameter from the URL, keep space for initSpaces
@@ -814,9 +774,9 @@ loadUsers()
       } catch { /* private mode */ }
     }
   })
-  .then(() => initSpaces(() => onLensChange()))
-  .then(linked => startLens(linkedProject ? linked : null))
-  .then(() => { renderNavs(); return showTab(state.tab || SM.landing(SS.workMode())); })
+  .then(() => initSpaces(() => onSpacesChange()))
+  .then(() => startSpaces())
+  .then(() => { renderNavs(); return showTab(state.tab || SM.landing()); })
   .then(() => updateBadges())
   // The two shared fetches, after loadUsers because /v1/stats is per user. They are
   // hooked here and not inside showTab for the tab that opens first:

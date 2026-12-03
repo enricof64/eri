@@ -3,15 +3,12 @@ package io.github.enricof64.eri.ui.sections
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.brainshell.nav.AltroGrid
 import io.github.enricof64.eri.brainshell.nav.AppSection
 import io.github.enricof64.eri.brainshell.nav.SectionContent as SharedSectionContent
 import io.github.enricof64.eri.brainshell.nav.SectionScreens
 import io.github.enricof64.eri.brainshell.spaces.SecondBrainSpaces
-import io.github.enricof64.eri.brainshell.spaces.WorkLensToggle
 import io.github.enricof64.eri.brainshell.spaces.rememberSpaces
 import io.github.enricof64.eri.container
 
@@ -36,6 +33,7 @@ private val androidScreens = SectionScreens(
     graph = { GraphScreen() },
     system = { SystemScreen() },
     spaces = { io.github.enricof64.eri.ui.spaces.SpacesScreen() },
+    projects = { io.github.enricof64.eri.ui.work.ProjectsScreen() },
 )
 
 /** Il contenuto di una sezione "nuova" (non OGGI/ERI). */
@@ -53,6 +51,5 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
     val spaces = rememberSpaces(app)
     AltroGrid(
         sections = AppSection.entries.filter { SecondBrainSpaces.offered(it, spaces) }, unread = unread, onPick = onPick, onSettings = onSettings,
-        header = { WorkLensToggle(app, Modifier.padding(top = 6.dp)) },
     )
 }

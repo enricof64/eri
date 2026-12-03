@@ -58,7 +58,7 @@ fun MainViewController(): UIViewController {
     // sees every authenticated answer: a 401 to the active token shows «change token»
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     val http = if (dev?.workFixture == true) brainHttpClient(io.github.enricof64.eri.brainshell.work.WorkFixture.engine()) else brainHttpClient(observer = session::observe)
-    // SPEC 681: the spaces of each profile (the Lavoro lens reads them); the repository only reads them, it adds no header by itself (§131)
+    // SPEC 681: the spaces of each profile (Progetti reads them); the repository only reads them, it adds no header by itself (§131)
     val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(UserDefaultsKeyValueStorage(), profiles)
     val repository = BrainRepository(profiles, http, spaces)
     // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
@@ -84,17 +84,17 @@ fun MainViewController(): UIViewController {
     // the phone's timer (a local notification) and location for the server's `device_action` (SPEC §400), as in ERI Chat
     val deviceTools = io.github.enricof64.eri.chatui.ios.phone.IosPhoneTools()
     val workServices = io.github.enricof64.eri.brainshell.work.SharedBrainServices(
-        profiles, spaces, io.github.enricof64.eri.shared.spaces.WorkLensStore(UserDefaultsKeyValueStorage()), http, repository,
+        profiles, spaces, http, repository,
         io.github.enricof64.eri.shared.sections.SectionsRepository(profiles, http), CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
     val env = BrainShellEnv(
         repository = repository,
-        // a fixture run has no server to list work spaces: the personal shell only
+        // a fixture run has no server to list work spaces: no Progetti section
         work = if (dev?.fixture == true) null else io.github.enricof64.eri.brainshell.work.WorkEnv(workServices, IosWorkHost(repository), devTab = dev?.workTab, devTicket = dev?.workTicket, devProject = dev?.workProject, devChat = dev?.workChat, devProfile = dev?.workProfile == true),
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),
-        devPrepare = { dev?.seed(profiles); if (dev?.workFixture == true) profiles.state.value.active?.let { workServices.workLens.set(it.id, true) }; dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) }; dev?.link?.let { router.onLink(it) } },
+        devPrepare = { dev?.seed(profiles); if (dev?.workFixture == true) router.open(MoreSection.PROJECTS); dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) }; dev?.link?.let { router.onLink(it) } },
         today = ::iosToday,
         // DEBUG SEAM `-eriDevMemory <id>` (fixture ids m1..m4): opens that memory in Memorie, with `-eriDevTab memories`
         devOpenMemory = if (dev != null) platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("eriDevMemory")?.takeIf { it.isNotBlank() } else null,

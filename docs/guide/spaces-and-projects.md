@@ -13,8 +13,10 @@ place where your projects live:
   already holds most of your projects. Change it in Impostazioni → Chat → *Spazio dei nuovi progetti*.
 - **Progetti** lists every project, of every space. A label tells the spaces apart only when you have
   more than one.
-- **Modalità Lavoro** (a toggle on each device; its default is in Impostazioni → Chat) shows the work
-  home, your tickets and CI across all projects. It hides nothing personal.
+- There is no «work mode» and no separate Work app: **Progetti** is a normal section. With a work
+  space you also get *Panoramica* (your day across projects: tickets assigned to you, pull requests to
+  review), *Ticket* (every open ticket) and *Gestione* (members and invitations, GitHub or Forgejo
+  connections, linked folders, agents, space settings), next to everything personal.
 - ERI keeps a work space apart from your private life even when you are its only member: in a work
   chat it does not read your mail, calendar, contacts or personal memories.
 

@@ -35,8 +35,6 @@ body {
   color: var(--t3);
 }
 
-#space-switch { margin: 0 14px 10px; }
-#space-switch[hidden] { display: none; }
 
 #nav-search {
   display: flex; align-items: center; gap: 8px;

@@ -138,7 +138,7 @@ function systemPrompt() {
 }
 
 // The dock acts in the space the person is looking at (SPEC §131): the page's
-// work space, else the lens's, else personal — and offers its starters.
+// work space, else personal — and offers its starters.
 function starters() {
   return lookingAtNow() ? STARTERS_WORK : STARTERS;
 }
