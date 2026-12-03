@@ -401,6 +401,42 @@ Conversation:
 {conversation}
 """
 
+# Source nature (fence-removal plan): a conversation held inside a project is about that project. Without a project the prompt is
+# unchanged (the language tests pin PROMPT byte for byte, so the note is inserted after formatting).
+_PROJECT_NOTE = ("SOURCE NATURE: this conversation took place inside {kind} named «{name}». Keep at most two facts about it: "
+                 "that {who} works on it and what it is for. Never keep purely technical content of the project (stack, files, "
+                 "versions, settings, steps): it stays in the project. Facts about {who} themselves, said in the first "
+                 "person, follow the normal rules.\n")
+
+
+def source_note(who: str, project: Optional[Dict[str, Any]]) -> str:
+    """The SOURCE NATURE line for a conversation of a project (`{"name", "shared"}`), else an empty string."""
+    name = " ".join(str((project or {}).get("name") or "").split())[:120]
+    if not name:
+        return ""
+    kind = "a shared project" if (project or {}).get("shared") else "a personal project"
+    return _PROJECT_NOTE.format(kind=kind, name=name, who=who)
+
+
+def with_source_note(prompt: str, note: str) -> str:
+    """The SOURCE NATURE line goes right before the «summary» rules; no note, the prompt is returned as it is."""
+    marker = '\n"summary" is an EMPTY'
+    return prompt.replace(marker, "\n" + note.rstrip("\n") + marker, 1) if note and marker in prompt else prompt
+
+
+def _project_of_episode(row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    conv = history.conversation_row(row.get("conversation_id") or "") or {}
+    pid = conv.get("project_id")
+    if not pid:
+        return None
+    try:
+        pr = history.store().get_project(pid) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    # a project of a work space may have other readers: say «shared» unless it is a plain personal folder
+    return {"name": pr.get("name") or "", "shared": bool(pr.get("space_id"))}
+
+
 # SPEC §163: a number the assistant wrote and the person never did. Wrong
 # memories were born this way (an amount misread from a contract, a duration
 # that was really the instalments left): the end-of-conversation extraction
@@ -711,6 +747,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         keys=("Keys already in use: " + ", ".join(keys[:60]) + "\n") if keys else "",
         already=("Already saved during the conversation (do NOT repeat them): "
                  + "; ".join(remembered) + "\n") if remembered else "")
+    prompt = with_source_note(prompt, source_note(who, _project_of_episode(row)))
     # End-of-session memory extraction goes through the background lane (2026-10-25).
     with llm.background():
         out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],

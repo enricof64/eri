@@ -231,3 +231,16 @@ owner rule, spelling folding inside one note). What is left is across notes, and
    nothing here rewrites `mem_graph_cache`.
 Not implemented in this PR; it needs a review UI (the Graph tab is in #1002/#1006) and a decision on who confirms merges.
 
+
+### 827.9 Source nature in the extraction prompts (2026-12-03, branch `fence-provenance`)
+
+Owner decision 03/12 (removing the work/personal fence): what is worth remembering depends on where the text comes from.
+`render_extract_prompt` (v6 and v7) and `render_weekly_prompt` take an optional `provenance` (`{kind: project|reference|quiz|personal_record,
+project, shared}`); a candidate may carry it as `candidate["provenance"]`. The prompt then adds a SOURCE NATURE block before the key block: a
+manual or other reference material yields nothing except, at most, that the person owns the subject; a quiz or exercise sheet yields nothing
+from its questions or options; a project yields at most that the person works on it and what it is for, never its technical content.
+The conversation prompt of §163 gets the same rule through `source_note` when the conversation lives in a project. Without provenance both
+prompts are byte-identical to before. Interaction with `fact_key` supersession: the key block is untouched and comes after the SOURCE NATURE
+block; «works on» and «owns» facts take a key from the list only when it is exactly the same thing, otherwise null (they accumulate), so
+they never supersede a real single-valued fact. Nothing passes `provenance` yet from the ingest connectors: wiring each connector's project
+or folder to it is the next step. Tests: `mem0-ingest/test_distill_provenance.py`, `brain-assist/tests/test_memory_end.py`.

@@ -163,6 +163,36 @@ Owner: {user}
 {text}
 =====DOCUMENT-END=====
 """
+# Source nature (fence-removal plan, owner decision 03/12): what is worth remembering depends on WHERE the text comes from. A car
+# manual or a quiz sheet is about the subject, not about the person who owns the folder; a project is worth one line («works on it, and
+# what it is for»), never its technical content. Given only when the caller knows the nature; without it the prompts are unchanged.
+PROVENANCE_KINDS = ("project", "reference", "quiz", "personal_record")
+_PROVENANCE_HEAD = """SOURCE NATURE: {nature}
+Decide what is worth keeping from where the text comes from:
+- Reference or learning material (a product or car manual, a datasheet, a course text, documentation, a template): it is about its subject, not about {user}. Extract nothing from its content. At most ONE fact that {user} owns or uses the subject (for example which car), and only if the text itself shows that it is theirs.
+- A quiz, exam or exercise sheet: questions, answer options and example sentences are not facts about {user}. Extract nothing from them; at most that {user} studies or takes that course, when the document states it.
+- A project (material {user} is working on): keep at most two facts, that {user} works on the project and what the project is for. Never keep purely technical content of the project (stack, files, versions, settings, API shapes, steps): it stays in the project.
+- A personal record addressed to or written by {user}: the normal rules.
+Never invent a `fact_key` for «works on» or «owns» facts: use one from the list below if it is exactly the same thing, otherwise null.
+
+"""
+
+
+def provenance_block(provenance, user: str) -> str:
+    """The SOURCE NATURE block for a caller that knows where the text comes from: `{"kind": project|reference|quiz|personal_record,
+    "project": "<name>", "shared": bool}`. Empty string for no provenance or an unknown kind (the prompt stays as it was)."""
+    if not isinstance(provenance, dict) or provenance.get("kind") not in PROVENANCE_KINDS:
+        return ""
+    kind = provenance["kind"]
+    name = fence.clean_line(str(provenance.get("project") or ""))[:120]
+    if name:
+        where = ("a shared project" if provenance.get("shared") else "a personal project")
+        nature = f"this text belongs to {where} named «{name}»; its type is {kind.replace('_', ' ')}."
+    else:
+        nature = f"its type is {kind.replace('_', ' ')}."
+    return _PROVENANCE_HEAD.format(nature=nature, user=user)
+
+
 #: which extraction prompt runs (`v6` = default, `v7` = opt-in: `DISTILL_EXTRACT_PROMPT=v7`); the eval harness passes it explicitly
 EXTRACT_PROMPT = os.getenv("DISTILL_EXTRACT_PROMPT", "v6")
 EXTRACT_VARIANTS = {"strict": _VARIANT_STRICT, "recall": _VARIANT_RECALL}
@@ -171,7 +201,7 @@ EXTRACT_VARIANT = os.getenv("DISTILL_EXTRACT_VARIANT", "recall")
 
 def render_extract_prompt(user_id: str, source: str, title: str, source_date, text: str, known_keys_block: str = "(none yet)",
                           doc_type: str = "personal_record", decision: str = "extract", variant: str = "",
-                          doc_subject: str = "owner", prompt_version: str = "") -> str:
+                          doc_subject: str = "owner", prompt_version: str = "", provenance=None) -> str:
     """The v6 extraction prompt (per-fact subject, speech act and verbatim evidence). The key policy block is the one of the weekly
     prompt, unchanged, so supersession keeps working."""
     text, title = fence.fence_document(text), fence.clean_line(title)       # V5-M4: the document is data
@@ -183,6 +213,7 @@ def render_extract_prompt(user_id: str, source: str, title: str, source_date, te
     v7 = (prompt_version or EXTRACT_PROMPT) == "v7"
     head = (_EXTRACT_HEAD_V7 if v7 else _EXTRACT_HEAD).format(user=user, scope=scope, doc_type=doc_type.replace("_", " "), mode_note=mode_note,
                                 variant_rules=EXTRACT_VARIANTS.get(variant or EXTRACT_VARIANT, _VARIANT_RECALL).format(user=user))
+    head += provenance_block(provenance, user)
     key = _KEY_BLOCK.format(known_keys=known_keys_block, key_policy_rules=fact_classes.render_prompt_rules(),
                             key_vocabulary=fact_classes.render_prompt_vocabulary())
     if v7:
@@ -192,12 +223,17 @@ def render_extract_prompt(user_id: str, source: str, title: str, source_date, te
 
 
 def render_weekly_prompt(user_id: str, source: str, title: str, source_date, text: str,
-                         known_keys_block: str = "(none yet)") -> str:
+                         known_keys_block: str = "(none yet)", provenance=None) -> str:
     """The extraction prompt exactly as the weekly distiller sends it (the evaluation harness in `eval/` calls this
     too, so it measures the prompt that really runs and cannot drift from it)."""
     text, title = fence.fence_document(text), fence.clean_line(title)       # V5-M4: the document is data
-    return DISTILL_WEEKLY_PROMPT.format(
-        user="the household" if user_id == SHARED_SCOPE else user_id.title(),
+    who = "the household" if user_id == SHARED_SCOPE else user_id.title()
+    template = DISTILL_WEEKLY_PROMPT
+    pb = provenance_block(provenance, who)
+    if pb:
+        template = template.replace("NEVER extract a one-off amount.", pb.replace("{", "{{").replace("}", "}}") + "NEVER extract a one-off amount.", 1)
+    return template.format(
+        user=who,
         source=source, title=title, known_keys=known_keys_block,
         key_policy_rules=fact_classes.render_prompt_rules(),
         key_vocabulary=fact_classes.render_prompt_vocabulary(),
@@ -416,7 +452,8 @@ async def run_weekly_distill():
                     v6 = True
                     prompt = render_extract_prompt(candidate["user_id"], candidate["source"], candidate["title"],
                                                    candidate.get("source_date"), text, known_keys_block,
-                                                   doc_type=cls["doc_type"], decision=cls["decision"], doc_subject=cls["subject"])
+                                                   doc_type=cls["doc_type"], decision=cls["decision"], doc_subject=cls["subject"],
+                                                   provenance=candidate.get("provenance"))
                     out = await _extraction_llm(prompt)
                     g = admit.gate(_parse_facts(out), text, cls["decision"], cls["doc_type"])
                     facts, proposals = g.admitted, g.proposals
@@ -424,7 +461,8 @@ async def run_weekly_distill():
                         log.info(f"Distill gate '{candidate['title']}': dropped {dict(g.dropped)}")   # reasons and counts only
                 else:
                     prompt = render_weekly_prompt(candidate["user_id"], candidate["source"], candidate["title"],
-                                                  candidate.get("source_date"), text, known_keys_block)
+                                                  candidate.get("source_date"), text, known_keys_block,
+                                                  provenance=candidate.get("provenance"))
                     out = await _extraction_llm(prompt)
                     facts=_parse_facts(out)
                 if proposals:
