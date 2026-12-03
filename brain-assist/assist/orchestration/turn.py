@@ -475,6 +475,10 @@ def _tool_context(p: Principal, sess: Session, text: str, turn_id: str, channel:
     elif ephemeral.active(channel) and not channel.get("consult"):
         # SPEC §713.5: artifacts need a conversation to belong to: a made-up id the in-memory artifact store alone knows
         ctx.conversation = {"id": "eph-" + sess.id, "owner": p.user_id}
+    if binding is not None and getattr(p, "space", None) is not None:
+        # fence-removal plan: a conversation that already used the person's data stays tainted
+        ctx.tainted = bool(((history.conversation_row(binding.conversation_id) or {}).get("meta") or {})
+                           .get("personal_data"))
     ctx.emit = on_event
     ctx.project = proj
     if sources.enabled_for(history.channel_of(sess, channel)):

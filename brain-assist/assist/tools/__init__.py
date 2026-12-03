@@ -121,6 +121,9 @@ class ToolContext:
     image_mode: bool = False
     image_model: str = ""
     image_called: bool = False       # the server's own call was made: the model gets no second one
+    # Fence-removal plan: a tool of this turn read the person's own data (see spaces.runs_as_person): from now
+    # on nothing that persists into the project may run (spaces.TAINT_DENIED) and the chat is private.
+    tainted: bool = False
     # #354: could THIS turn call a tool (offered, allowed by the agent and the
     # space)? Set by the orchestrator; an OpenUI card may only carry actions
     # for such tools. None outside a turn = no.

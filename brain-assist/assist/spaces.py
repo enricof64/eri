@@ -319,6 +319,42 @@ def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False
     return name in (SPACE_DEVICE_TOOLS if device else SPACE_TOOLS)
 
 
+#: Fence-removal plan, step 4: personal-data tools that may run in an UNSHARED project, read-only. Everything
+#: else of the person's (mail_send, home_control, camera, calendar/task writes, phone actions) stays closed.
+PERSONAL_READ_TOOLS = frozenset({"calendar_list", "calendar_free", "check_availability", "contact_info", "home_state",
+                                 "location", "mail_search", "mail_read", "mail_accounts", "task_list", "agenda_brief"})
+#: What a turn must NOT do once it has read personal data: anything that persists into the project (memory,
+#: journal, artifacts, files, skills, tickets, later jobs). The conversation is private from then on.
+TAINT_DENIED = frozenset({"remember", "journal_note", "artifact", "convert_file", "create_office_file", "save_skill",
+                          "delegate_task", "follow_up", "deep_research", "piano_lavoro", "ticket_create",
+                          "ticket_update", "ticket_comment", "code_task", "wiki_create", "wiki_update",
+                          "project_diagram"})
+
+
+def personal_tools_mode() -> str:
+    """`SPACE_PERSONAL_TOOLS`: `off` (default) = the closed list; `read` = PERSONAL_READ_TOOLS in an unshared project."""
+    v = (os.environ.get("SPACE_PERSONAL_TOOLS") or "off").strip().lower()
+    return v if v in ("off", "read") else "off"
+
+
+def runs_as_person(p: Any, name: str, project_id: Optional[str] = None) -> bool:
+    """Does this call of a work-space turn run as the PERSON (their own data) instead of as the space? Only a
+    read-only personal tool, only in an unshared project, only with the flag on, never for a stored principal."""
+    return (personal_tools_mode() == "read" and getattr(p, "space", None) is not None
+            and name in PERSONAL_READ_TOOLS and not is_shared(p, project_id))
+
+
+def person_view(p: Any) -> Any:
+    """The principal of the PERSON behind a work-space turn: their own scope, no space. Personal tools read
+    `principal.user_id`; in a work turn that is the space's scope, so they must run with this instead."""
+    sp = getattr(p, "space", None)
+    if sp is None:
+        return p
+    who = person(p)
+    return replace(p, user_id=who, scopes=(who,), declared_scope=who, writable=None, speaker="", space=None,
+                   unrestricted=False, display_name=who)
+
+
 def is_shared(p: Any, project_id: Optional[str] = None) -> bool:
     """May somebody other than the person read what this turn produces?
 

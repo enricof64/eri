@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1468 names: A=571, B=211, C=646, D=1, E=39 (class E is not listed below).
+1469 names: A=571, B=212, C=646, D=1, E=39 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -786,6 +786,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SKILLS_LEARN_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `SMS_REPLY_ENABLED` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `SPACES_ENABLED` | brain-assist, brain_core | `0` | example (commented), configuration | Settings > Features (rows driven by features.py) |
+| `SPACE_PERSONAL_TOOLS` | brain-assist |  | - | System > Instance |
 | `STT_MODEL` | brain_core, install/scripts | `whisper-1` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `STT_MODEL_OVERRIDE` | brain-assist | `deepdml/faster-whisper-large-v3-turbo-ct2` | - | Settings > Models (model registry) / Instance settings |
 | `SUPERSESSION_REPORT_DAYS` | install/scripts | `7` | - | System > Instance > Retention |

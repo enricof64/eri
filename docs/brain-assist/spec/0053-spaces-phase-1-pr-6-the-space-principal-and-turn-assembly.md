@@ -141,3 +141,20 @@ before. Default: only what comes after.
 - Web (Impostazioni > Spazi, invite row): a «Share earlier chats too» checkbox, off by default, with a hint that says so.
 - **Not covered yet:** memories of the project's `w-` scope and its documents/tickets are not cut by date; the dialog text speaks of chats
   only. Tests: `brain-assist/tests/test_history_share_cutoff.py`, `mem0-api/tests/test_spaces_api.py`, `mem0-dashboard/tests/spaces.test.mjs`.
+
+### 53.8 A personal tool runs as the person, and taints the turn (2026-12-03, branch `fence-person-view`)
+
+Step 4 of the fence-removal plan. Machinery only: `tool_allowed` still refuses personal tools in every work-space turn and
+`SPACE_PERSONAL_TOOLS` is `off` by default, so nothing changes until the gate flip (§53.9).
+
+- `spaces.person_view(p)`: the person's own principal (their scope, no space). Personal tools read `principal.user_id`, which in a work turn
+  is the space's scope, so they must run with this.
+- `spaces.runs_as_person(p, name, project_id)`: true only with `SPACE_PERSONAL_TOOLS=read`, for a name in `PERSONAL_READ_TOOLS`
+  (calendar, contacts, home state, location, mail search/read, tasks list, agenda brief: read-only), in a project `is_shared` says is
+  not shared. Sends, home control, camera, calendar/task writes and phone actions are never in the list.
+- `tooling._exec_tool` runs such a call with a COPY of the context carrying the person's principal (parallel calls of the step keep the
+  space's), writes back what the handler assigned, sets `ctx.tainted`, and makes the conversation `private` with `meta.personal_data`.
+- Once tainted, a work-space turn refuses `spaces.TAINT_DENIED` (remember, journal_note, artifact, files, skills, tickets, later jobs,
+  code tasks): nothing persists into the project. A later turn of the same conversation starts tainted (`turn._tool_context`). End-of-
+  conversation memory already skips private work chats (§54.4).
+- Tests: `brain-assist/tests/test_spaces_person_view.py`.

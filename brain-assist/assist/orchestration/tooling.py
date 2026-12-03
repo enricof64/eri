@@ -4,12 +4,13 @@ round trips, idempotency settlement and the per-turn tool visibility checks."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from .. import agents, idempotency, livebus, steps, toollog, undo_log
+from .. import agents, history, idempotency, livebus, steps, toollog, undo_log
 from .. import spaces as spaces_mod
 from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
@@ -254,6 +255,52 @@ def short_name(extra: Dict[str, Any], name: str) -> Optional[str]:
     return hit[0] if len(hit) == 1 else None
 
 
+async def _person_ctx(ctx: ToolContext, name: str) -> tuple:
+    """`(ctx to run the handler with, snapshot)`. A personal read-only tool of an unshared project runs with the
+    PERSON's principal (a copy of the context: parallel calls of the step keep the space's), and the turn becomes
+    tainted: its conversation turns private from now on. Everything else runs with `ctx` itself."""
+    if not spaces_mod.runs_as_person(ctx.principal, name):
+        return ctx, None
+    pid = _brain_project_of(ctx)
+    if not spaces_mod.runs_as_person(ctx.principal, name, pid):
+        return ctx, None
+    ctx.tainted = True
+    await _make_private(ctx)
+    snap = {f.name: getattr(ctx, f.name) for f in dataclasses.fields(ctx)}
+    return dataclasses.replace(ctx, principal=spaces_mod.person_view(ctx.principal)), snap
+
+
+def _brain_project_of(ctx: ToolContext) -> Optional[str]:
+    """The brain project id of the turn's conversation (None = no project: the whole space decides)."""
+    try:
+        conv = history.conversation_row((ctx.conversation or {}).get("id") or "") or {}
+        return (history.store().get_project(conv["project_id"]) or {}).get("brain_project_id") if conv.get("project_id") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _write_back(ctx: ToolContext, run_ctx: ToolContext, snap: Optional[dict]) -> None:
+    """What the handler assigned to its copy of the context (confirm card, ask, hint...) goes back to the turn's."""
+    for f in dataclasses.fields(ctx):
+        if f.name != "principal" and snap is not None and getattr(run_ctx, f.name) is not snap[f.name]:
+            setattr(ctx, f.name, getattr(run_ctx, f.name))
+
+
+async def _make_private(ctx: ToolContext) -> None:
+    """The conversation holds personal data from now on: private to its author, and marked, so a later turn starts
+    tainted (`turn._tool_context`). Best effort on the store; the flag on the context already protects this turn."""
+    cid = (ctx.conversation or {}).get("id")
+    if not cid:
+        return
+    try:
+        conv = history.conversation_row(cid) or {}
+        meta = dict(conv.get("meta") or {})
+        meta["personal_data"] = True
+        history.store().update_conversation(cid, {"visibility": "private", "meta": meta})
+    except Exception:  # noqa: BLE001
+        log.exception("could not mark the conversation private")
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
@@ -292,6 +339,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
     # any await, so parallel calls of a step are ordered deterministically). A repeat of a
     # call that already happened is answered, never executed.
+    if ctx.tainted and ctx.principal.space is not None and name in spaces_mod.TAINT_DENIED:
+        # fence-removal plan: personal data was read in this conversation; nothing may persist into the project now
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "tainted-denied", None, None, 0, False,
+                             "tainted.denied")
+        return (call.get("id") or "", name, f"{name}: not available in this conversation any more, because it used "
+                "the person's private data. Answer in the chat only; do not save it to the project.", False, 0, entry)
     plan = idempotency.Plan() if tool is None else idempotency.plan_for(ctx, tool, name, args)
     if plan.key:
         got = await idempotency.acquire(plan.key, name, plan.lease_s, plan.alt)
@@ -324,7 +377,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
             if fx is not None:
                 out, ok, err = fx          # SPEC §735: the case decides what the server tool answers
             else:
-                out, ok = await asyncio.wait_for(tool.handler(ctx, args), timeout=timeout), True
+                run_ctx, snap = await _person_ctx(ctx, name)
+                try:
+                    out, ok = await asyncio.wait_for(tool.handler(run_ctx, args), timeout=timeout), True
+                finally:
+                    if run_ctx is not ctx:
+                        _write_back(ctx, run_ctx, snap)
         except here_mod.WaitingForPhone:
             # SPEC §40: the tool needs the phone's position. The orchestrator
             # asks the phone (`_device_requests`) and runs this call again
