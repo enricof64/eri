@@ -6,7 +6,7 @@
 
 **Apps**
 - **Android**: ERI Brain, Chat, Note, Task, Message and Phone, released as `v1.0.N` (latest `v1.0.109`). Work (a «lens» on projects, the code sessions and the board) lives inside Brain.
-- **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They have been built and run **on the simulator** (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
+- **iOS**: ERI Brain, Chat, Note and Task, written in the shared Kotlin core with Swift hosts. They run on the simulator and, since 2026-12-03, in internal TestFlight testing on physical devices; not on the App Store yet (`docs/dev/ios-mac-verification.md`); one sign-in for the four apps through a shared Keychain group (SPEC 770), push through APNs (`docs/operate/apns-setup.md`), App Shortcuts, widgets, TestFlight tooling (`docs/dev/testflight.md`). No App Store release is recorded in the repository; the TestFlight upload script refuses to run without the owner's explicit go for each build.
 - **Desktop** (Tauri): Chat, Brain, Note and Task `0.2.2`, a GitHub **pre-release**. Native notifications, automatic updates, Keychain / Credential Manager, an offline read-only copy, Handoff and Spotlight, computer control with approvals and a STOP button (SPEC 761-766, 673-680). Developer ID signing and notarization are secret-driven (SPEC 762): without the secrets the build is unsigned.
 - **ERI Message** (messaging, Matrix based) with calendar, task and contact cards, Instagram as a source, and a generic bridge proxy (SPEC 362, 706-708, 719-721).
 - **Notifications**: one owner app per event, one exit, private lock screen (SPEC 769); deduplication, synced dismiss and a digest (SPEC 775).
@@ -26,6 +26,7 @@
 
 **Project**
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
+- A light CLA, signed with a pull-request comment and checked in CI, next to the DCO (ADR 0010).
 - English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341).
 - A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is still **private**.
 
@@ -53,6 +54,7 @@
 - **Undo log**: `UNDO_LOG` is off by default; turn it on for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
 - **A first real baseline of the model eval** on the model that serves the install, and again before any model or prompt change (`docs/dev/eval-ab.md`). It needs the GPU free, so it is a scheduled night, not a CI job.
 - **iOS**: a TestFlight round on real devices, then the store; Live Activity and controls are not done (widgets and App Shortcuts are).
+- **Editions** (decided 2026-12-03): ERI Brain stays a standalone product; a Team edition comes later as a separate product, not a toggle. The work/personal fence in the apps is being removed.
 - **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
 - **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): the web UI footer link for the AGPL source offer (the API and CLI offer is done), REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
 

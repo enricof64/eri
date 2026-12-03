@@ -62,13 +62,13 @@ signed yet** (macOS: System Settings → Privacy & Security → Open Anyway; Win
 SmartScreen → Run anyway). The passkey sign-in has been exercised on the server
 side but not yet end-to-end on every platform.
 
-### iOS *(in progress, simulator only)*
+### iOS *(internal TestFlight testing)*
 
 An iOS app family on the same Kotlin Multiplatform core and Compose
 Multiplatform UI as Android, to share as much code as possible: **ERI Chat** runs
 on the simulator today, with the shared voice orb, the onboarding, the chat
 screen and the voice path (`AVAudioEngine`); a shared SQLite store for Notes,
 Tasks and Messaggi is merged, and **ERI Note**, **ERI Task** and **ERI Brain** are
-next. Not yet run on a physical iPhone, no store build, no push notifications
+next. Internal TestFlight testing on physical devices has started; no App Store release yet, no push notifications
 (the plan, pull-first and then direct APNs, is in
 [`docs/design/2026-11-15-ios-push-and-background-sync.md`](../docs/design/2026-11-15-ios-push-and-background-sync.md)).

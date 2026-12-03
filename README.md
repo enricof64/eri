@@ -45,7 +45,7 @@ gets an assistant that only ever touches *their* accounts.
   <br><sub><b>Live Brain View</b> (opt-in, owner-only): the graph lights up with the memories the assistant recalls. Synthetic demo data.</sub>
 </p>
 
-## What you can do in 30 seconds
+## What it does in daily use
 
 - **Ask your documents.** «What does the boiler contract say about cancellation?» Hybrid search over your files and scans, answered with numbered citations.
 - **Let it remember.** «Remember that Sam is allergic to peanuts.» Short durable facts, per person, searchable later by any client.
@@ -61,7 +61,18 @@ gets an assistant that only ever touches *their* accounts.
 - **You own the data.** PostgreSQL in your Docker volumes, and a plain Markdown mirror of every document, so the corpus stays portable.
 - **Per-person privacy.** A new user sees only themselves; sharing is an explicit grant. Agents act with the caller's own credentials, never a service account ([Privacy and security](docs/privacy-and-security.md)).
 - **One-file connectors.** A connector is a single Python file; the pipeline does the rest ([catalog](packages/brain_core/connectors/README.md)).
+- **Safe by design.** The design assumes something will go wrong: anything that writes or sends (mail, calendar, files, server actions) waits for your approval; connector secrets are encrypted per user at rest; and what comes from outside (web pages, mail, tool results) reaches the model as data to read, never as instructions ([Privacy and security](docs/privacy-and-security.md)).
 - **No lock-in.** AGPL-3.0, standard Docker Compose, standard MCP, your model, your storage.
+
+## Why it works well with local models
+
+- **Any OpenAI-compatible endpoint**: llama.cpp, llama-swap, Ollama, vLLM or a paid API; [`docs/install/models.md`](docs/install/models.md) sizes the hardware.
+- **Tool packs** (`AGENT_TOOL_PACKS`, off by default): a scoped agent's big connector is loaded on demand instead of declaring all its schemas, which saves thousands of tokens per turn (SPEC 745).
+- **Cache discipline**: the tool block is byte-identical between turns, the system prompt carries no date or time (they travel in the turn's context block) and its blocks come in a fixed order with the persona last, so llama.cpp reuses the prompt cache (SPEC 17.3, 114).
+- **Less work for the model**: counting documents is an exact count over the index, not an estimate from search hits (SPEC 118).
+- **Cloud only on your click**: when the local GPU is busy, the assistant shows a card offering an API model; nothing is sent off the machine unless you choose it (SPEC 198).
+- **Measure before you switch**: a fixed synthetic set compares two models or two prompts ([model A/B eval](docs/dev/eval-ab.md)).
+- **Offline phone mode** exists, but is experimental (see the status table).
 
 ## Quickstart
 
@@ -79,7 +90,7 @@ cp .env.essential .env        # fill the three model lines
 LLM_BASE_URL=
 LLM_API_KEY=
 LLM_MODEL=
-EMBED_MODEL=bge-m3
+EMBED_MODEL=bge-m3           # must output 1024 dimensions
 BRAIN_DEFAULT_USER=
 BRAIN_PRIMARY_NAME=
 BRAIN_PRIMARY_EMAIL=
@@ -94,8 +105,8 @@ and trigger the first ingest. No services to connect? The
 [`local_folder`](packages/brain_core/connectors/local_folder.py) connector indexes a plain folder
 ([Obsidian, Logseq, a NAS share](docs/install/quickstart.md#index-a-folder-of-notes-obsidian-logseq-nas)).
 
-Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; seven or
-eight containers), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
+Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; eight
+containers), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
 file conversion), `--profile custom` with `--with-search --with-calendar --with-convert --with-rerank`,
 and `--with-models` to run local models (hardware tiers in [docs/install/models.md](docs/install/models.md)).
 The reranker is optional and large (about 5 GB image, amd64 only, about 2 GB of weights at first
@@ -119,7 +130,8 @@ modules*) or an optional compose profile. Settings → Features shows what each 
 
 | Area | Status | Needs |
 |---|---|---|
-| Chat, memories, journal, documents (hybrid RAG), MCP server, dashboard, Android apps | **Stable** | essential |
+| Chat, memories, journal, documents (hybrid RAG), MCP server, dashboard | **Stable** | essential |
+| Android apps (core) | **Stable** | essential; many app features have only run on an emulator (see Status). iOS: see Apps and clients |
 | Tasks (ERI Task) | Stable | CalDAV: the bundled `calendar` profile, Nextcloud or any CalDAV server. A person who already runs Vikunja can use it instead (optional, per person) |
 | Calendar, files, notes, scans, photos, contacts, mail, home | Stable | the matching [connector](packages/brain_core/connectors/README.md) (Nextcloud, Paperless-ngx, Immich, Monica, IMAP/SMTP, Home Assistant…) |
 | Web search, file conversion, reranking, WhatsApp, sign-in for several people | Stable | profiles `search`, `convert`, `rerank`, `whatsapp`, `auth` (any OIDC provider) |
@@ -138,7 +150,7 @@ with every provider and the stable/experimental policy: [What ERI can do](docs/g
 |---|---|
 | **ERI Chat**, **ERI Brain**, **ERI Note**, **ERI Task** (Android) | CI-built and signed; install from [GitHub Releases](https://github.com/enricof64/eri/releases) with [Obtainium](https://github.com/ImranR98/Obtainium) |
 | Desktop (macOS, Windows): **ERI Chat**, **ERI Brain**, **ERI Note**, **ERI Task** | unsigned pre-releases, four native shells around the web clients your server already serves ([`apps/eri-desktop`](apps/eri-desktop/README.md)) |
-| iOS | in progress, simulator only |
+| iOS apps | in internal TestFlight testing on physical devices; not on the App Store yet |
 | `eri` CLI, MCP clients (Claude Code, Cursor…) | endpoints `:8767/mcp` (personal) and `:8768/mcp` (coding), bearer token from the dashboard |
 
 Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentication.md#connecting-an-ai-client).
@@ -158,6 +170,8 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 
 ## Status, credits, licence
 
+Built for my own daily use and shared as-is under AGPL-3.0. It is actively maintained as long as I rely on it every day, but it is a side project with no support SLA: if you need a feature or a connector, PRs are welcome. For company deployments or dedicated setup help, feel free to reach out.
+
 A working system that runs daily for a small household against a real corpus, now being extracted
 into something anyone can install. The memory layer (APIs, ingest, MCP, dashboard) is the most mature
 part; the assistant runtime moves fast; many app features have only run on an emulator. Expect rough
@@ -172,4 +186,4 @@ version for others over a network, offer them your source
 ([plain-language note](docs/legal/licensing-notes.md)). Earlier releases stay MIT for whoever has them
 ([text](LICENSES/MIT-pre-agpl.txt)); commercial licences may be available
 ([request](https://github.com/enricof64/eri/issues/new?template=commercial-licence.yml)).
-Contributions: sign off your commits (`git commit -s`), see [CONTRIBUTING.md](CONTRIBUTING.md) and [DCO](DCO).
+Contributions: sign off your commits (`git commit -s`, [DCO](DCO)) and, if you are not the owner, agree once to the light [CLA](docs/legal/CLA.md) with a comment on your pull request; you keep your copyright and the code stays AGPL-3.0-only. See [CONTRIBUTING.md](CONTRIBUTING.md).
