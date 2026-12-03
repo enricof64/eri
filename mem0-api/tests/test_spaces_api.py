@@ -486,11 +486,12 @@ def test_member_code_flag(world):
     c = _client(world)
     reg, store = world
     ws = c.post("/v1/spaces", json={"name": "Lavoro"}, headers=hx.H("alice")).json()["id"]
-    r = c.post(f"/v1/spaces/{ws}/members", headers=hx.H("alice"), json={"user_id": "bob"})
+    r = c.post(f"/v1/spaces/{ws}/members", headers=hx.H("alice"), json={"user_id": "bob", "share_history": True})
     assert r.status_code == 201 and r.json()["code"] is False
     r = c.post(f"/v1/spaces/{ws}/members", headers=hx.H("alice"),
-               json={"user_id": "carol", "code": True})
-    assert r.json()["code"] is True and store.member(ws, "carol")["limits"] == {"code": True}
+               json={"user_id": "carol", "code": True, "share_history": True})
+    assert r.json()["code"] is True
+    assert store.member(ws, "carol")["limits"] == {"code": True}
     # a member cannot give it to themselves; an owner/admin can, and take it back
     assert c.patch(f"/v1/spaces/{ws}/members/bob", headers=hx.H("bob"),
                    json={"code": True}).status_code == 403
@@ -632,3 +633,35 @@ def test_internal_context_says_whether_the_space_is_shared(client, monkeypatch):
     store.members_[ws]["dave"] = {"user_id": "dave", "role": "member", "project_scope": "all"}
     d = ctx()
     assert d["shared"] is True and d["private_project_ids"] == []
+
+# ── SPEC 53.7: an invitation shares what comes after, or the full history ────
+
+def test_invitation_history_default_is_after_only(world):
+    c = _client(world)
+    reg, store = world
+    ws = c.post("/v1/spaces", json={"name": "Orto"}, headers=hx.H("alice")).json()["id"]
+    r = c.post(f"/v1/spaces/{ws}/members", headers=hx.H("alice"), json={"user_id": "bob"})
+    assert r.status_code == 201 and list(r.json()["history_from"]) == ["*"]
+    r = c.post(f"/v1/spaces/{ws}/members", headers=hx.H("alice"), json={"user_id": "carol", "share_history": True})
+    assert r.status_code == 201 and r.json()["history_from"] == {}
+    assert "history_from" not in store.member(ws, "carol")["limits"]
+
+
+def test_project_share_history_per_project_and_never_moved_later(world):
+    c = _client(world)
+    reg, store = world
+    ws = c.post("/v1/spaces", json={"name": "Orto"}, headers=hx.H("alice")).json()["id"]
+    p1, p2 = "pr_01JAAAAAAAAAAAAAAAAAAAAAA1", "pr_01JAAAAAAAAAAAAAAAAAAAAAA2"
+    store.add_project(ws, p1, "a")
+    store.add_project(ws, p2, "b")
+    put = lambda pid, **b: c.put(f"/v1/spaces/{ws}/projects/{pid}/members/bob", headers=hx.H("alice"),
+                                 json={"role": "member", "join": True, **b})
+    assert put(p1).status_code == 200
+    first = store.member(ws, "bob")["limits"]["history_from"]
+    assert list(first) == [p1]
+    assert put(p2, share_history=True).status_code == 200      # project 2: full history, project 1 untouched
+    assert store.member(ws, "bob")["limits"]["history_from"] == first
+    assert put(p1).status_code == 200                          # sharing again never moves the cutoff later
+    assert store.member(ws, "bob")["limits"]["history_from"] == first
+    assert put(p1, share_history=True).status_code == 200      # explicit full history lifts it
+    assert "history_from" not in store.member(ws, "bob")["limits"]

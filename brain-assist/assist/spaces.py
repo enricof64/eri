@@ -136,6 +136,9 @@ class SpaceContext:
     # `private_project_ids` = the projects KNOWN to have no other reader.
     shared: bool = True
     private_project_ids: Tuple[str, ...] = ()
+    # SPEC §53.7: «*» (whole space) or a project id -> epoch seconds; chats older than this
+    # are not shared with the member (absent = the full history was shared)
+    history_from: Dict[str, float] = field(default_factory=dict)
 
     def as_dict(self) -> Dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": self.name, "role": self.role}
@@ -235,6 +238,20 @@ async def _context(space_id: str, user_id: str) -> Dict[str, Any]:
     return d
 
 
+def _epochs(raw: Any) -> Dict[str, float]:
+    """`{key: ISO time}` of mem0-api -> `{key: epoch}`. An unreadable value becomes «now + a day»
+    (fail-closed: nothing older is shown) rather than being dropped (which would share everything)."""
+    from datetime import datetime, timezone
+    out: Dict[str, float] = {}
+    for k, v in (raw or {}).items() if isinstance(raw, dict) else ():
+        try:
+            dt = datetime.fromisoformat(str(v))
+            out[str(k)] = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
+        except ValueError:
+            out[str(k)] = time.time() + 86400
+    return out
+
+
 def space_principal(p: Any, d: Dict[str, Any]) -> Any:
     """The principal of a work-space turn (see the module docstring)."""
     s = d["space"]
@@ -251,7 +268,8 @@ def space_principal(p: Any, d: Dict[str, Any]) -> Any:
                        code_project_ids=tuple(d.get("code_project_ids") or ()),
                        # an older mem0-api without `shared`: shared (fail-closed)
                        shared=d.get("shared") is not False,
-                       private_project_ids=tuple(d.get("private_project_ids") or ()))
+                       private_project_ids=tuple(d.get("private_project_ids") or ()),
+                       history_from=_epochs(d.get("history_from")))
     _learn(ctx)
     readable = tuple(x for x in d.get("readable") or () if x)
     writable = tuple(x for x in d.get("writable") or () if x in readable)

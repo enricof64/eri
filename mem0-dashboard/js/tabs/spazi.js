@@ -203,8 +203,9 @@ function membersHtml(space, members, projects, people) {
           <option value="all">${escHtml(t('tab.sistema.spazi.scope_all'))}</option>
           <option value="selected">${escHtml(t('tab.sistema.spazi.scope_selected'))}</option></select>
         <label class="set-check"><input type="checkbox" name="code"> ${escHtml(t('tab.sistema.spazi.code'))}</label>
+        <label class="set-check" title="${escHtml(t('tab.sistema.spazi.share_history_hint'))}"><input type="checkbox" name="history"> ${escHtml(t('tab.sistema.spazi.share_history'))}</label>
         <button class="btn btn-primary btn-sm" data-sp-act="invite">${escHtml(t('tab.sistema.spazi.invite_btn'))}</button>
-      </div>` + projectChecks('projects', projects, new Set(), false) + note(t('tab.sistema.spazi.invite_hint')) + '</div>'
+      </div>` + projectChecks('projects', projects, new Set(), false) + note(t('tab.sistema.spazi.invite_hint')) + note(t('tab.sistema.spazi.share_history_hint')) + '</div>'
     : note(t('tab.sistema.spazi.no_candidates'));
   return rows + invite + note(t('tab.sistema.spazi.guests_later'));
 }
@@ -417,7 +418,7 @@ async function onClick(e) {
       const body = M.inviteBody({ userId: box.querySelector('[name="user"]').value,
         role: box.querySelector('[name="role"]').value, scope: box.querySelector('[name="scope"]').value,
         projects: [...box.querySelectorAll('[name="projects"]:checked')].map(x => x.value),
-        code: box.querySelector('[name="code"]').checked });
+        code: box.querySelector('[name="code"]').checked, history: box.querySelector('[name="history"]')?.checked });
       if (!M.inviteValid(body)) { toast(t('tab.sistema.spazi.pick_projects')); return; }
       await api(`/v1/spaces/${enc(sid)}/members`, { body, space: false });
       toast(t('tab.sistema.spazi.invited'));

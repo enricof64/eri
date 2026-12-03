@@ -30,11 +30,12 @@ export function sortSpaces(list) {
  * The body of an invitation. `projects` only with `selected`; owners/admins
  * have ERI Code by role, so `code` is sent for members only.
  */
-export function inviteBody({ userId, role, scope, projects, code }) {
+export function inviteBody({ userId, role, scope, projects, code, history }) {
   const body = { user_id: String(userId || '').trim(), role: WORK_ROLES.includes(role) ? role : 'member',
     project_scope: scope === 'selected' ? 'selected' : 'all' };
   if (body.project_scope === 'selected') body.projects = Array.from(new Set(projects || []));
   if (body.role === 'member' && code) body.code = true;
+  if (history) body.share_history = true;        // SPEC §53.7: absent = only what comes after
   return body;
 }
 

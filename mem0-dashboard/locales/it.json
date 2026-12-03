@@ -1295,6 +1295,8 @@
         "person": "Persona",
         "invite_btn": "Invita",
         "invite_hint": "Con «Alcuni progetti» vede solo i progetti che spunti. Proprietari e amministratori hanno sempre ERI Code; un membro lo ha con la casella.",
+        "share_history": "Condividi anche le chat precedenti",
+        "share_history_hint": "Spento di default: la persona vede le chat del progetto create dopo l'invito, e le proprie. Spuntalo per condividere anche le chat già esistenti.",
         "invited": "Invitato",
         "no_candidates": "Tutti quelli che hanno un account su questo server sono già membri.",
         "guests_later": "Gli ospiti (persone esterne con un account ristretto e dei limiti) arrivano in una versione successiva.",

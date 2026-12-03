@@ -715,6 +715,9 @@ class MemberBody(BaseModel):
     projects: Optional[Any] = None
     #: SPEC §55: a member may use ERI Code in the space (owners/admins by role)
     code: bool = False
+    #: SPEC §53.7: share the chats created BEFORE this invitation too. Default false:
+    #: the new member sees what comes after.
+    share_history: bool = False
 
 
 class MemberPatch(BaseModel):
@@ -730,10 +733,32 @@ class ProjectMemberBody(BaseModel):
     #: project-scoped member (project_scope=selected) of THIS project only and see
     #: nothing else of the space. Never widens an existing membership.
     join: bool = False
+    #: SPEC §53.7: share the project's earlier chats too (default false: only what comes after)
+    share_history: bool = False
 
 
 class SpacesSettingsPatch(BaseModel):
     admin_read_all: bool
+
+
+def _set_history(store, space_id: str, uid: str, keys, share: bool) -> None:
+    """SPEC §53.7: from when a member reads the chats of `keys` («*» = the whole space, or
+    project ids). `share` = the full history: no cutoff. Otherwise the cutoff is now, and
+    an earlier cutoff is never moved later (nothing is ever widened by a second share)."""
+    cur = store.member(space_id, uid) or {}
+    limits = dict(cur.get("limits") or {})
+    hist = dict(limits.get("history_from") or {})
+    now = datetime.now(timezone.utc).isoformat()
+    for k in keys:
+        if share:
+            hist.pop(k, None)
+        else:
+            hist.setdefault(k, now)
+    if hist:
+        limits["history_from"] = hist
+    else:
+        limits.pop("history_from", None)
+    store.set_member_limits(space_id, uid, limits)
 
 
 # ── The router ───────────────────────────────────────────────────────────────
@@ -978,7 +1003,9 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
                        created_at=m.get("created_at"), expires_at=_iso(m.get("expires_at")),
                        # SPEC §55: ERI Code in this space (owners/admins by role)
                        code=m["role"] in (sp.ROLE_OWNER, sp.ROLE_ADMIN)
-                       or bool((m.get("limits") or {}).get("code")))
+                       or bool((m.get("limits") or {}).get("code")),
+                       # SPEC §53.7: «*» or project id -> ISO time before which earlier chats are not shared
+                       history_from=dict((m.get("limits") or {}).get("history_from") or {}))
         return out
 
     def set_code(space_id: str, uid: str, cur: Optional[Mapping[str, Any]], flag: bool) -> None:
@@ -1077,9 +1104,10 @@ def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:
                                   projects if scope == sp.PROJECT_SCOPE_SELECTED else {})
         if req.code:
             set_code(s["id"], uid, get_store().member(s["id"], uid), True)
+        _set_history(get_store(), s["id"], uid, ["*"] if scope == sp.PROJECT_SCOPE_ALL else sorted(projects), req.share_history)
         refresh()
         audit(s["id"], act, action, uid, role=role, project_scope=scope, projects=sorted(projects),
-              **({"code": True} if req.code else {}))
+              share_history=bool(req.share_history), **({"code": True} if req.code else {}))
         return member_view(get_store().member(s["id"], uid) or
                            {"user_id": uid, "role": role, "project_scope": scope}, True)
 
@@ -1196,9 +1224,11 @@ def _register_project_members(router: APIRouter, ns: SimpleNamespace) -> None:
                        "this member already has every project (project_scope=all)")
         else:
             get_store().set_project_member(pid, uid, role)
+        if joined or not cur or cur.get("project_scope") == sp.PROJECT_SCOPE_SELECTED:
+            _set_history(get_store(), s["id"], uid, [pid], req.share_history)
         refresh()
         audit(s["id"], act, "project_member.set", uid, project=pid, role=role,
-              **({"joined": True} if joined else {}))
+              share_history=bool(req.share_history), **({"joined": True} if joined else {}))
         return {"status": "set", "project_id": pid, "user_id": uid, "role": role, "joined": joined}
 
     @router.delete("/v1/spaces/{space_id}/projects/{project_id}/members/{user_id}")
@@ -1430,7 +1460,9 @@ def _register_internal(router: APIRouter, ns: SimpleNamespace) -> None:
                                       if not sp.other_readers(everyone, uid, pid))
             except Exception:
                 shared, private_pids = True, []
+            hist = dict(((m_row or {}).get("limits") or {}).get("history_from") or {})
             return {"personal": False,
+                    "history_from": hist,
                     "shared": shared, "private_project_ids": private_pids,
                     "space": {"id": ctx.id, "kind": ctx.kind, "scope_id": ctx.scope_id,
                               "agent_scope": ctx.agent_scope, "name": s.get("name") or "",

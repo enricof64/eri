@@ -191,6 +191,12 @@ test('Spazi: roles an owner and an admin may give', () => {
   assert.equal(M.canManage({ kind: 'work', role: 'member' }), false);
 });
 
+test('Spazi: an invitation shares only what comes after unless the full history is ticked (SPEC 53.7)', () => {
+  assert.equal('share_history' in M.inviteBody({ userId: 'bob', scope: 'all' }), false);
+  assert.equal(M.inviteBody({ userId: 'bob', scope: 'all', history: true }).share_history, true);
+  assert.equal('share_history' in M.inviteBody({ userId: 'bob', scope: 'all', history: false }), false);
+});
+
 test('Spazi: invitations', () => {
   const b = M.inviteBody({ userId: ' bob ', role: 'member', scope: 'selected', projects: ['pr_a', 'pr_a'], code: true });
   assert.deepEqual(b, { user_id: 'bob', role: 'member', project_scope: 'selected', projects: ['pr_a'], code: true });

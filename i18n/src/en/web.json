@@ -1026,6 +1026,8 @@
   "tab.sistema.spazi.person": "Person",
   "tab.sistema.spazi.invite_btn": "Invite",
   "tab.sistema.spazi.invite_hint": "With “Some projects” they see only the projects you tick. Owners and admins always have ERI Code; a member gets it with the box.",
+  "tab.sistema.spazi.share_history": "Share earlier chats too",
+  "tab.sistema.spazi.share_history_hint": "Off by default: the person sees the project chats created after the invitation, and their own. Tick it to share the chats that already exist.",
   "tab.sistema.spazi.invited": "Invited",
   "tab.sistema.spazi.no_candidates": "Everyone with an account on this server is already a member.",
   "tab.sistema.spazi.guests_later": "Guests (external people with a restricted account and limits) arrive in a later version.",

@@ -124,3 +124,20 @@ First step of removing the work/personal fence (plan: «projects are the only bo
 - Nothing consults `is_shared` yet: the closed list `SPACE_TOOLS` still applies to every work-space turn. The privacy tests that
   the later steps must keep green are `brain-assist/tests/test_spaces_sharing_gate.py`.
 
+
+### 53.7 An invitation shares what comes after, or the full history (2026-12-03, branch `fence-share-history`)
+
+Owner decision 03/12: when a project that was solo is shared, the owner chooses whether the new person also gets what was created
+before. Default: only what comes after.
+
+- mem0-api: `POST /v1/spaces/{id}/members` and `PUT /v1/spaces/{id}/projects/{pid}/members/{uid}` accept `share_history` (default
+  `false`). The cutoff is stored in the membership's `limits.history_from`: `{"*": ISO time}` for a whole-space member, `{<project id>:
+  ISO time}` per project for a project-scoped one. `share_history: true` writes none (full history). A second share never moves an
+  earlier cutoff later; sharing a project with the full history lifts only that project's cutoff. The member view (full) returns
+  `history_from`, and the internal space context returns it for the caller. No migration (`limits` is jsonb).
+- brain-assist: `SpaceContext.history_from` (epoch seconds; an unreadable value becomes «tomorrow», fail-closed) feeds `history.Access`.
+  `vis_sql` and `sees` hide `project`-visibility chats of the space created before the cutoff, except the member's own. Owners/admins and
+  members with no cutoff are unaffected; personal chats are never in scope.
+- Web (Impostazioni > Spazi, invite row): a «Share earlier chats too» checkbox, off by default, with a hint that says so.
+- **Not covered yet:** memories of the project's `w-` scope and its documents/tickets are not cut by date; the dialog text speaks of chats
+  only. Tests: `brain-assist/tests/test_history_share_cutoff.py`, `mem0-api/tests/test_spaces_api.py`, `mem0-dashboard/tests/spaces.test.mjs`.

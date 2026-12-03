@@ -164,6 +164,9 @@ class Access:
     # SPEC §805: {folder id: role} of the shared chat folders the person is an
     # active member of (personal space only; empty with SHARED_FOLDERS off)
     shared_folders: Mapping[str, str] = field(default_factory=dict)
+    # SPEC §53.7: «*» (whole space) or a brain project id -> epoch seconds before which
+    # the project's chats are not shared with this member (absent = full history)
+    history_from: Mapping[str, float] = field(default_factory=dict)
 
     @property
     def viewer(self) -> str:
@@ -186,6 +189,15 @@ class Access:
                 "SELECT id FROM projects WHERE owner=? AND brain_project_id IN "
                 f"({','.join('?' * len(self.projects)) or 'NULL'})",
                 (self.user_id, *self.projects))] if self.projects else []
+        if self.history_from:
+            folders: Dict[str, float] = {}
+            pids = [k for k in self.history_from if k != "*"]
+            if pids:
+                for r in store().execute(
+                        "SELECT id, brain_project_id FROM projects WHERE owner=? AND brain_project_id IN "
+                        f"({','.join('?' * len(pids))})", (self.user_id, *pids)):
+                    folders[r["id"]] = self.history_from[r["brain_project_id"]]
+            out["history"] = {"default": self.history_from.get("*"), "folders": folders}
         return out
 
     @property
@@ -224,7 +236,7 @@ def _access_from(p: Any, reg: Dict[str, Any]) -> Access:
         # SPEC §54.2: the work scope owns; the person sees per the space rules
         return Access(p.user_id, (), False, space_id=sp.id,
                       person=getattr(p, "speaker", "") or p.user_id, manager=sp.manager,
-                      projects=sp.project_ids)
+                      projects=sp.project_ids, history_from=dict(sp.history_from))
     return Access(p.user_id, tuple(dict.fromkeys(groups)), authz.is_admin_user(p.user_id, reg),
                   shared_folders=shared_folders.reach(p.user_id))
 
@@ -291,6 +303,13 @@ def sees(conv: Optional[Dict[str, Any]], acc: Access) -> bool:
         return False
     if conv.get("visibility") == "private":
         return conv.get("author") == acc.viewer
+    if acc.history_from and conv.get("author") != acc.viewer:
+        # SPEC §53.7: chats created before this member's invitation are not theirs to read
+        bp = (store().get_project(conv["project_id"]) or {}).get("brain_project_id") if conv.get("project_id") else None
+        cut = acc.history_from.get(bp) if bp else None
+        cut = acc.history_from.get("*") if cut is None else cut
+        if cut is not None and float(conv.get("created_at") or 0) < cut:
+            return False
     if acc.projects is not None:
         pid = conv.get("project_id")
         return bool(pid) and folder_visible(store().get_project(pid), acc)

@@ -115,6 +115,18 @@ def vis_sql(vis: Optional[Dict[str, Any]], a: str = "c") -> tuple:
         shared += (f" AND {a}.project_id IN ({','.join('?' * len(folders))})" if folders
                    else " AND 0")
         args.extend(folders)
+    h = vis.get("history")
+    if h:
+        # SPEC §53.7: a member invited without the full history reads the chats created
+        # after the invitation (their own chats always); the cutoff is per project folder
+        # or space-wide («default»)
+        me = vis.get("viewer") or ""
+        if h.get("default") is not None:
+            shared += f" AND ({a}.created_at >= ? OR {a}.author=?)"
+            args.extend([h["default"], me])
+        for fid, ts in sorted((h.get("folders") or {}).items()):
+            shared += f" AND NOT ({a}.project_id=? AND {a}.created_at < ? AND COALESCE({a}.author,'')<>?)"
+            args.extend([fid, ts, me])
     return (f"({a}.space_id IS NULL OR {a}.space_id=?) AND "
             f"(({a}.visibility='private' AND {a}.author=?) OR ({shared}))", args)
 
