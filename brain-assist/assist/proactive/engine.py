@@ -39,6 +39,7 @@ from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import prefs as prefs_mod
 from . import funnel, handoff, rules, store
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.proactive")
 
@@ -119,7 +120,7 @@ async def _llm(messages: List[dict], max_tokens: int,
         out = await job_models.chat("proactive", model(), messages, max_tokens, 120,
                                     response_format=response_format)
     msg = out.get("message") or {}
-    return (msg.get("content") or msg.get("reasoning_content") or ""), (out.get("usage") or {})
+    return completion_text(msg), (out.get("usage") or {})
 
 
 def _json(text: str) -> Optional[Any]:

@@ -53,7 +53,7 @@ def test_a_choice_replaces_model_and_thinking_and_the_thought_is_never_the_answe
     assert b["chat_template_kwargs"] == {"enable_thinking": True, "reasoning_effort": "high"} and posted[0]["timeout"] == 300
 
 
-def test_alias_gate_with_thinking_on_ignores_reasoning_content(monkeypatch):
+def test_alias_gate_ignores_reasoning_content(monkeypatch):
     def post(url, headers=None, json=None, timeout=None):
         return type("R", (), {"raise_for_status": lambda s: None,
                               "json": lambda s: {"choices": [{"message": {"content": "", "reasoning_content": "1: SAME"}}]}})()
@@ -62,4 +62,5 @@ def test_alias_gate_with_thinking_on_ignores_reasoning_content(monkeypatch):
     monkeypatch.setattr(graph, "job_choice", lambda job: jm.Choice("c", {}, 8192, True, "stored"))
     assert graph._confirm_aliases_llm([("Maria", "Maria Rossi")]) == []          # thinking on: content only
     monkeypatch.setattr(graph, "job_choice", lambda job: jm.Choice())
-    assert graph._confirm_aliases_llm([("Maria", "Maria Rossi")]) == [("Maria", "Maria Rossi")]   # as before
+    # the thought is never the answer, with or without a stored choice (brain_core.llm_text.completion_text)
+    assert graph._confirm_aliases_llm([("Maria", "Maria Rossi")]) == []

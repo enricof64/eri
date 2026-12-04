@@ -21,7 +21,7 @@ editable confirmation; only then the event is created. Never created without tha
   Sources today: infra, mail, documents, calendar (conflicts only). **No `messages` source.**
 - **Matrix ingestion**: brain-assist reads Matrix only on request (`messaging.py`, SPEC §190) with ITS OWN account
   and ONE configured owner mxid (`MATRIX_MONICA_OWNER_MXID`): it is the owner's inbox only. A second person
-  (Chiara) has no server-side Matrix path. The app, instead, uploads the open conversation's recent messages to
+  (the second household member) has no server-side Matrix path. The app, instead, uploads the open conversation's recent messages to
   `/v1/messaging/chat-summary|chat-ask|chat-draft-reply` (`ChatMessageIn`), authenticated as the person.
 - **How Messaggi shows ERI output**: `ConversationScreen` has a plain-text `banner` slot (used for the edit-mode
   hint) and the assist cards (`ChatAssistSummaryCard`, `ChatAssistPanel`) in the normal layout flow. No
@@ -136,7 +136,7 @@ calls, budget exhausted. Android unit tests for the card state machine.
 3. Shared/family calendar events: shown as information only (proposed) or counted as busy?
 4. The phone's work calendar (Exchange/Outlook) is only a short-lived cache (`agenda/phone.py`), so free/busy
    cannot see it today. Acceptable for v1? (The card would say «agenda del telefono non controllata».)
-5. Chiara: no server-side Matrix; she gets the card only for messages her own app uploads, after she turns the
+5. The second household member: no server-side Matrix; she gets the card only for messages her own app uploads, after she turns the
    switch on herself.
 
 ## Not verified

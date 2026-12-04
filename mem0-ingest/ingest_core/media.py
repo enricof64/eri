@@ -22,6 +22,7 @@ from ingest_core.files import (
     _file_ext,
     _guess_mime,
 )
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("ingest")
 
@@ -133,7 +134,7 @@ async def _describe_video_frames(frame_paths: list[str], fname: str) -> str:
                 })
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
-            return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            return completion_text(msg).strip()
     except Exception as e:
         log.warning(f"Video frame analysis failed for '{fname}': {e}")
         return ""

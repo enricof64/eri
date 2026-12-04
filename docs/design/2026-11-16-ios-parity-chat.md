@@ -59,7 +59,7 @@ Important detail: the server calls for almost everything below (`switchBranch`, 
 |---|---|---|---|---|---|---|
 | 1 | **Edit a sent message** (and re-run from it) | **missing**: `UserBubble` in `S ChatScreens.kt` has no actions; no `edit` in `ChatController.kt`. The reducer already supports cutting the branch (`S conversation/ConversationModel.kt`) | `ui/MessageItem.kt` (`action_edit`), `ConversationViewModel.kt`, composer "editing message" state in `ui/Composer.kt` | M | common | **P1** |
 | 2 | **Branches** (sibling switcher after edit/regenerate) | **partial**: `siblings` is parsed into `UiMessage` (`ConversationModel.kt:43,214`) but nothing draws or switches it, so regenerate silently hides the old answer | `ui/MessageItem.kt` (`branch_previous/next`), `ConversationViewModel.switchBranch`; API `HistoryApi.switchBranch` (shared) | S | common | **P1** (without it, edit and regenerate feel lossy) |
-| 3 | **Read aloud** on an answer | **missing** (no `read_aloud` string or action) | `ui/MessageItem.kt` (`action_read_aloud`), `voice/ChatVoice.kt` | S-M | Swift (`AVSpeechSynthesizer` or server TTS; `iosMain`) | **P1** (Chiara used ChatGPT's read aloud; on iPhone it is a headline feature) |
+| 3 | **Read aloud** on an answer | **missing** (no `read_aloud` string or action) | `ui/MessageItem.kt` (`action_read_aloud`), `voice/ChatVoice.kt` | S-M | Swift (`AVSpeechSynthesizer` or server TTS; `iosMain`) | **P1** (a household member used ChatGPT's read aloud; on iPhone it is a headline feature) |
 | 4 | **Copy / edit actions on the user's own message** and long-press menu | **missing**: only assistant answers have actions | `ui/MessageItem.kt` | S | common | P1 (bundle with #1) |
 | 5 | **Settings page** (chat defaults: default model, thinking, level, tone; links; server functions; notifications; appearance) | **missing**: `ChatBackend.chatPrefs()` is read but cannot be edited on the phone; only the account card exists (#425) | `ui/SettingsUi.kt`, `settings/ChatSettings*.kt` | M | common | P1 for the minimal part (default model, thinking, language/appearance, sign-out, switch profile); P3 for the rest |
 | 6 | **Push notifications** (answer finished, schedule result, approval needed) | **missing**: no push code; `Info.plist` has no background modes. Blocked on the Apple account, not on the code design (see `2026-11-15-ios-push-and-background-sync.md`: no push entitlement on the free account, local notifications only) | `push/ChatNotifier.kt`, `ChatPushService.kt` (UnifiedPush/ntfy) | L (M with local notifications only) | Swift (APNs or local notifications) | **P1 once the paid account exists**; until then: **blocked** |
@@ -88,7 +88,7 @@ Important detail: the server calls for almost everything below (`switchBranch`, 
 | 29 | **Side-button Assist / default assistant** | **impossible**: iOS has no replaceable system assistant (Siri/App Intents only, via #28) | `androidApp` (Assist role) | n/a | | n/a |
 | 30 | ERI Orb v2, haptics | out of scope: owned by the Brain agent, do not edit | `:core:designsystem` | wait | | n/a |
 
-### Recommended order for Chiara
+### Recommended order for the iPhone user
 
 P1 first: **1+4** (edit and copy on user messages), **2** (branch switcher), **3** (read aloud), **5-minimal** (settings: default
 model, thinking, sign-out), then **6** when the paid Apple account is in place. Then P2 by value: **11** (trash/archived, safety net),

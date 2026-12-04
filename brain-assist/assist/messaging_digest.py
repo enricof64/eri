@@ -58,6 +58,7 @@ from . import datadir, llm
 from .lang import localize, person_language
 from .errors import ApiError
 from .untrusted import wrap_untrusted
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.messaging_digest")
 
@@ -310,7 +311,7 @@ async def _extract(contact_name: str, transcript: str, model: str, last_message_
         log.warning("messaging_digest: extraction call failed (%s)", e.code)
         return None
     msg = r.get("message") or {}
-    return parse(msg.get("content") or "") or parse(msg.get("reasoning_content") or "")
+    return parse(completion_text(msg))
 
 
 async def digest_for(room_id: str, user_id: str, last_event_id: str, contact_name: str,

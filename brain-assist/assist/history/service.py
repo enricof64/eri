@@ -52,6 +52,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..lang import default_lang
 from .store import CATEGORIES, HistoryStore, Reach, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.history")
 
@@ -1089,12 +1090,7 @@ def _render(msgs: List[Dict[str, Any]], chars: int) -> str:
 
 
 def _llm_text(out: Dict[str, Any]) -> str:
-    msg = out.get("message") or {}
-    for k in ("content", "reasoning_content"):
-        v = msg.get(k)
-        if isinstance(v, str) and v.strip():
-            return v.strip()
-    return ""
+    return completion_text(out.get("message")).strip()
 
 
 def clean_title(raw: str) -> str:

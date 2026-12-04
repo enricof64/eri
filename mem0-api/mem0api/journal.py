@@ -12,6 +12,7 @@ from .store import get_pg_conn, memory
 from .identity import _project_visible, norm_user, require_writable_user
 from .llm import _extract_json, job_choice, llm_conf
 from .models import JournalRequest
+from brain_core.llm_text import completion_text
 
 router = APIRouter()
 
@@ -134,7 +135,7 @@ def _diary_analyze(transcript: str) -> dict:
             timeout=300 if choice.max_tokens_floor else 90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-        return _extract_json(msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "")
+        return _extract_json(completion_text(msg))
     except Exception as e:
         print(f"diary analyze failed: {type(e).__name__}: {e}")
         return {}

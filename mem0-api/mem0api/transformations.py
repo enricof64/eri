@@ -9,6 +9,7 @@ from .config import RAG_API, _REST_H
 from .store import get_pg_conn
 from .identity import require_owner
 from .llm import llm_conf
+from brain_core.llm_text import completion_text
 
 router = APIRouter()
 
@@ -189,9 +190,8 @@ async def apply_transformation(slug: str, doc_id: str, rifai: bool = False):
         if resp.status_code != 200:
             raise HTTPException(502, f"il modello ha risposto {resp.status_code}: {resp.text[:200]}")
         msg = resp.json()["choices"][0]["message"]
-        # Reasoning models put the text in reasoning_content when
-        # content is empty: without this fallback the result disappears silently.
-        out = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+        # The thought (reasoning_content) is never the result: an empty content is an empty result.
+        out = completion_text(msg).strip()
     except HTTPException:
         raise
     except Exception as e:

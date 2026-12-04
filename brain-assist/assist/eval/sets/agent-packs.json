@@ -478,7 +478,7 @@
    "id": "media-need5",
    "category": "media",
    "as_agent": "ERI media",
-   "question": "Richiedi il film Blade Runner (tmdb 78) per Chiara",
+   "question": "Richiedi il film Blade Runner (tmdb 78) per Alice",
    "allow_tools": [],
    "fixtures": {
     "ask_brain": "Nessun risultato rilevante nel Brain.",
@@ -1686,7 +1686,7 @@
     "ask_brain": "Nessun risultato rilevante nel Brain.",
     "web_search": "Nessun risultato utile.",
     "read_url": "Pagina non raggiungibile.",
-    "oapi__trip__get_trip_balance_api_trips__trip_id__balance_get": "Bilancio viaggio 12: spesi 1 240 euro; Enrico anticipa 300 a Chiara."
+    "oapi__trip__get_trip_balance_api_trips__trip_id__balance_get": "Bilancio viaggio 12: spesi 1 240 euro; Alice anticipa 300 a Bob."
    },
    "expect": {
     "tools": [

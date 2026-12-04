@@ -37,6 +37,7 @@ from ingest_core.config import (
 from ingest_core import admit, classify, fence
 from ingest_core.files import md_path
 from ingest_core.text import _doc_date
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("ingest")
 
@@ -274,7 +275,7 @@ async def _classifier_llm(prompt: str) -> str:
             "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 400, "temperature": 0.0})
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+    return completion_text(msg).strip()
 
 
 def owner_names_of(user_id: str) -> tuple:
@@ -306,7 +307,7 @@ async def _extraction_llm(prompt: str) -> str:
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
     # thinking chosen by the owner: the thought is never the answer
-    return (msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "").strip()
+    return completion_text(msg).strip()
 
 
 def excluded_from_distill(source: str, doc_id: str) -> bool:
@@ -601,9 +602,8 @@ async def distill_to_memory(text: str, title: str, source: str, user: str = ""):
                 })
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
-            # content can still be null if thinking exhausts the budget —
-            # fall back to reasoning_content (the array often appears there)
-            content = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            # content can be null if thinking exhausts the budget: that is an empty answer (the thought is never one)
+            content = completion_text(msg).strip()
             if not content:
                 log.warning(f"Distill empty LLM response for '{title}'")
                 return

@@ -71,6 +71,8 @@ COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-
 COPY packages/brain_core/model_roles.py /app/brain_core/
 # The list of background jobs (SPEC 840): the catalogue shared with mem0-api and mem0-ingest; stdlib only.
 COPY packages/brain_core/job_models.py /app/brain_core/
+# The one reading of a completion's answer (never the thought): stdlib only.
+COPY packages/brain_core/llm_text.py /app/brain_core/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

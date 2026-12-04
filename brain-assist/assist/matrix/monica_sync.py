@@ -56,6 +56,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import client as mx
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.matrix.monica_sync")
 
@@ -565,7 +566,7 @@ async def classify_batch(contact_name: str, batch_text: str, lang: Optional[str]
         log.warning("matrix-monica: classification call failed (%s)", e.code)
         return []
     msg = r.get("message") or {}
-    content = msg.get("content") or msg.get("reasoning_content") or ""
+    content = completion_text(msg)
     return _parse_facts(content)
 
 

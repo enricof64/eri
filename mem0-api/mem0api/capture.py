@@ -34,6 +34,7 @@ from .llm import _extract_json, batch_role, job_choice, llm_conf
 from .models import SessionRequest
 from .sessions import record_session
 from .store import get_pg_conn, memory
+from brain_core.llm_text import completion_text
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -466,7 +467,7 @@ def _llm_call(prompt: str, base: str, key: str, model: str) -> str:
                                                int(os.getenv("BATCH_TIMEOUT_S", "0") or 0))) as resp:
         msg = json.load(resp)["choices"][0]["message"]
     # thinking on (the owner's choice): the thought is never the summary
-    return msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or ""
+    return completion_text(msg)
 
 
 def _load_events(user: str, session_id: str, limit: int = 400) -> list:

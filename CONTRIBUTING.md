@@ -84,22 +84,18 @@ directly. How it works, in short:
 
 ## Tests
 
-The shared library has offline suites — no network, no database, no containers:
+Every suite is offline: no network, no database, no containers, no real data.
+CI runs about a dozen of them (brain_core, mem0-api, mem0-ingest, brain-assist,
+code-runner, the repo-level `tests/`, the dashboard's JS tests, Go, Kotlin ...).
+The full list with the exact command of each is in
+[docs/dev/testing-and-ci.md](docs/dev/testing-and-ci.md). The short version:
 
 ```bash
-python3 -m pytest packages/brain_core/auth/test_auth.py -q
-python3 -m pytest packages/brain_core/scopes/test_scopes.py -q
-python3 packages/brain_core/connectors/test_registry.py
-```
-
-The two services with the most moving parts have one too. They stub the
-network at the module boundary — a `httpx` that raises on any call, a fake
-WebDAV server, a `psycopg2` that answers by inspecting the SQL — so they run
-anywhere, in under a second:
-
-```bash
-python3 -m pytest mem0-ingest -q                       # the ingest pipeline
-python3 -m pytest eri-rag-api/test_search.py -q    # chunking, RRF, reranking
+scripts/precheck.sh                 # the checks your diff can turn red, offline, in seconds
+cd packages && python3 -m pytest brain_core -q
+cd mem0-api && python3 -m pytest tests -q
+cd brain-assist && python3 -m pytest tests -q
+cd tests && PYTHONPATH=$PWD/../shared python3 -m pytest . -q
 ```
 
 Anything new should be testable the same way. If a test needs a live service to

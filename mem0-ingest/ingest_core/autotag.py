@@ -12,6 +12,7 @@ import httpx
 from brain_core import job_models
 
 from ingest_core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, assert_private_model
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("ingest")
 
@@ -85,7 +86,7 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
                 }))
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
-            content = (msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "").strip()
+            content = completion_text(msg).strip()
             if not content:
                 log.warning(f"auto_tag empty LLM response for '{title}'")
                 return [], ""

@@ -395,6 +395,11 @@ app.include_router(code_mod.project_artifacts.router)  # a project's artifacts f
 app.include_router(code_mod.browse.router)  # read-only file browser of projects and sessions (SPEC §147)
 app.include_router(needs_you_router)  # «Serve a te»: the person's one card, off unless NEEDS_YOU_ENABLED (SPEC §421)
 
+# Add-on packages (ERI_EXTENSIONS, default none): each registers its own routers here, without editing this file.
+from .extensions import load_extensions  # noqa: E402
+
+load_extensions(app)
+
 
 @app.exception_handler(StarletteHTTPException)
 async def _http_exc(request: Request, exc: StarletteHTTPException):

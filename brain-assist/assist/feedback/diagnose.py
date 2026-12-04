@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from ..lang import localize
 from ..untrusted import wrap_untrusted
+from brain_core.llm_text import completion_text
 
 CATEGORIES = ("retrieval", "tool_error", "timeout", "reasoning", "prompt", "ux", "data")
 SEVERITIES = ("low", "medium", "high")
@@ -136,7 +137,7 @@ async def run(trace: Dict[str, Any]) -> Dict[str, Any]:
         out = await llm.chat(messages(trace), None, model(), max_tokens=4000, timeout=timeout_s(),
                              response_format=schema())
     msg = out.get("message") or {}
-    verdict = parse(msg.get("content") or "") or parse(msg.get("reasoning_content") or "")
+    verdict = parse(completion_text(msg))
     if verdict is None:
         raise ApiError(502, "feedback.unparsable", "the diagnosis returned no usable verdict")
     verdict["model"] = model()

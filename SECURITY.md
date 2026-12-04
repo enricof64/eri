@@ -2,8 +2,9 @@
 
 ## Supported versions
 
-The project has no tagged release yet. Only `main` is supported: security
-fixes land there.
+Releases are tagged `vMAJOR.MINOR.PATCH` (see the GitHub Releases page). Only
+the latest release and `main` are supported: security fixes land on `main`
+first and ship in the next release. Older tags do not get backports.
 
 ## Reporting a vulnerability
 

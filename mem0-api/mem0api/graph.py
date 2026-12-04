@@ -24,6 +24,7 @@ from .llm import _extract_json, assert_private_ok, job_choice, llm_conf
 from .models import extract_entities
 from . import graph_exclusions as _gx
 from . import graph_wiki as _gw
+from brain_core.llm_text import completion_text
 
 router = APIRouter()
 
@@ -135,7 +136,7 @@ def _llm_extract_graph_or_none(text: str, owner: str = "") -> Optional[dict]:
             timeout=300 if choice.max_tokens_floor else 90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-        data = _extract_json(msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "")
+        data = _extract_json(completion_text(msg))
     except Exception as e:
         print(f"graph extract failed: {type(e).__name__}: {e}")
         return None
@@ -428,7 +429,7 @@ def _confirm_aliases_llm(pairs: List[tuple]) -> List[tuple]:
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
         # with thinking on, `reasoning_content` is the thought (it says SAME and DIFFERENT while it deliberates): never an answer
-        text = msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or ""
+        text = completion_text(msg)
     except Exception as e:
         print(f"alias LLM gate failed ({e}); no merges this run")
         return []

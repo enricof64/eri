@@ -38,6 +38,7 @@ from zoneinfo import ZoneInfo
 from . import collect, evalcases, store
 from .. import job_models
 from ..lang import localize
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.selfreview")
 
@@ -240,7 +241,7 @@ async def summarize(clusters: List[Dict[str, Any]]) -> Tuple[Dict[str, Dict[str,
         log.warning("self-review: summary call failed (%s): texts from the evidence", e.code)
         return {}, {"error": e.code, "model": model()}
     msg = out.get("message") or {}
-    d = _parse(msg.get("content") or "") or _parse(msg.get("reasoning_content") or "") or {}
+    d = _parse(completion_text(msg)) or {}
     keys = {c["key"] for c in clusters}
     res: Dict[str, Dict[str, str]] = {}
     for p in d.get("problems") or []:

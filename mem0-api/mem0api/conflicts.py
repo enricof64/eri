@@ -28,6 +28,7 @@ import traceback
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from brain_core.llm_text import completion_text
 
 ENABLED = os.getenv("MEMORY_CONFLICT_CHECK", "1") != "0"
 LLM_DAILY = int(os.getenv("MEMORY_CONFLICT_LLM_DAILY", "30") or 0)
@@ -357,7 +358,7 @@ async def _drain(persist) -> None:
                                        "messages": [{"role": "user", "content": body}]})
                 r.raise_for_status()
                 msg = (r.json().get("choices") or [{}])[0].get("message") or {}
-            res = _extract_json(msg.get("content") or msg.get("reasoning_content") or "")
+            res = _extract_json(completion_text(msg))
         except Exception:
             print("memory conflict LLM failed:\n" + traceback.format_exc())
             continue

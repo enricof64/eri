@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1475 names: A=579, B=207, C=649, D=1, E=39 (class E is not listed below).
+1477 names: A=579, B=207, C=649, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 

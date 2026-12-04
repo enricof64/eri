@@ -111,3 +111,47 @@ def test_owner_gate_refuses_another_person(client, monkeypatch):
     r = _rpc(client, "tools/call", {"name": "recall_coding_sessions", "arguments": {}}, rid=4)
     res = r.json()["result"]
     assert r.status_code == 200 and res.get("isError") and "restricted" in res["content"][0]["text"], r.text
+
+
+# ── contract of the tool list: what every external client depends on ────────────────────────────
+
+SNAPSHOT = os.path.join(HERE, "tool_names.snapshot.txt")
+
+
+def _tools(client):
+    _init(client)
+    r = _rpc(client, "tools/list", rid=20)
+    assert r.status_code == 200, r.text
+    return r.json()["result"]["tools"]
+
+
+def test_every_tool_is_described_and_has_an_object_schema(client):
+    for t in _tools(client):
+        assert len((t.get("description") or "").strip()) >= 20, f"{t['name']}: the model sees no description"
+        schema = t.get("inputSchema") or {}
+        assert schema.get("type") == "object", t["name"]
+        assert set(schema.get("required", [])) <= set(schema.get("properties", {})), t["name"]
+
+
+def test_no_tool_disappeared(client):
+    """Clients pin tool names in their prompts and allow-lists. A removal or rename must be deliberate:
+    regenerate with UPDATE_TOOL_SNAPSHOT=1 after updating the clients and docs."""
+    names = sorted(t["name"] for t in _tools(client))
+    if os.environ.get("UPDATE_TOOL_SNAPSHOT") == "1":
+        with open(SNAPSHOT, "w", encoding="utf-8") as f:
+            f.write("\n".join(names) + "\n")
+    with open(SNAPSHOT, encoding="utf-8") as f:
+        want = {ln.strip() for ln in f if ln.strip()}
+    assert want and not (want - set(names)), f"tools removed or renamed: {sorted(want - set(names))}"
+
+
+def test_unknown_tool_and_missing_arguments_are_errors_not_crashes(client):
+    _init(client)
+    r = _rpc(client, "tools/call", {"name": "no_such_tool", "arguments": {}}, rid=21)
+    body = r.json()
+    assert r.status_code == 200 and (body.get("error") or body["result"].get("isError")), r.text
+    required = next((t for t in _tools(client) if t["inputSchema"].get("required")), None)
+    assert required is not None
+    r = _rpc(client, "tools/call", {"name": required["name"], "arguments": {}}, rid=22)
+    body = r.json()
+    assert r.status_code == 200 and (body.get("error") or body["result"].get("isError")), r.text

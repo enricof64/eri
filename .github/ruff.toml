@@ -1,46 +1,49 @@
-# Configurazione ruff per la CI.
+# Ruff configuration for CI.
 #
-# Perché è così corta: questo codice non è mai passato da un linter. Un ruff
-# aggressivo produce 1.559 segnalazioni (misurate: E501 762, UP006 131,
-# UP045 117, B008 60, I001 55 …), quasi tutte questioni di stile su codice che
-# funziona in produzione da mesi. Un cancello che è rosso sempre non è un
-# cancello: si impara a ignorarlo e smette di proteggere.
+# Why it is short: this code has never been through a linter. An aggressive ruff
+# produces 1,559 findings (measured: E501 762, UP006 131, UP045 117, B008 60,
+# I001 55 ...), almost all of them style on code that has run in production for
+# months. A gate that is always red is not a gate: people learn to ignore it
+# and it stops protecting anything.
 #
-# Le regole selezionate qui sotto sono quelle che segnalano un *bug*, non un
-# gusto: nomi non definiti, confronti sbagliati, format string rotte, funzioni
-# ridefinite. Sul codice attuale sono tutte verdi tranne una (vedi
-# per-file-ignores in fondo), quindi il primo rosso che vedrai sarà una
-# regressione vera introdotta dalla PR.
+# The rules selected below are the ones that point at a *bug*, not at taste:
+# undefined names, wrong comparisons, broken format strings, redefined
+# functions. On the current code they are all green, so the first red you see
+# is a real regression introduced by the PR.
 #
-# Per irrigidirlo in seguito, la scaletta consigliata è: prima `--fix` di
-# F401/F841 (le uniche automatiche e innocue), poi "I" (import ordinati) su
-# tutto il repo in un commit dedicato, poi "UP" e infine "E501" con
-# line-length alto. Non aggiungere regole di stile senza fare prima il commit
-# di riallineamento, altrimenti ogni PR nasce rossa per colpa del passato.
+# To tighten it later, the suggested ladder is: first `--fix` for F401/F841
+# (the only automatic and harmless ones), then "I" (sorted imports) over the
+# whole repo in a dedicated commit, then "UP", and finally "E501" with a high
+# line length. Do not add style rules without first making the realignment
+# commit, otherwise every PR is born red because of the past.
+#
+# `target-version` is deliberately below the runtime (Python 3.14): raising it
+# makes ruff apply syntax rules for newer versions; do it together with a
+# realignment commit.
 
 target-version = "py311"
 line-length = 120
 
 [lint]
-# Nessun `ignore`: si seleziona poco e si prende tutto quello che si seleziona.
+# No `ignore`: select little and take everything that is selected.
 select = [
-    "E9",     # E901/E902 — errori di sintassi e di I/O: il file non compila
-    "E711",   # confronto con None via == invece di is
-    "E712",   # confronto con True/False via ==
-    "E713",   # `not x in y` invece di `x not in y`
-    "E714",   # `not x is y` invece di `x is not y`
-    "F63",    # confronti sempre falsi/veri, `assert (a, b)` sempre vero
-    "F632",   # `is` usato con un literal: funziona per caso, poi smette
-    "F7",     # break/continue fuori da un loop, `return` fuori da funzione
-    "F82",    # nome non definito — il classico NameError a runtime
-    "F811",   # funzione/variabile ridefinita: in un server.py da 3.000 righe
-              # due endpoint con lo stesso nome sono silenziosi e letali
-    "F502",   # % format con dict al posto di tupla
-    "F506",   # % format con argomenti posizionali e nominati mescolati
-    "F522",   # .format() con chiavi mai usate
-    "F524",   # .format() con argomenti mancanti
-    "F525",   # .format() posizionali e automatici mescolati
-    "F901",   # `raise NotImplemented` invece di NotImplementedError
-    "PLE",    # categoria "error" di pylint: argomenti sbagliati, yield fuori
-              # posto, confronti impossibili
+    "E9",     # E901/E902 — syntax and I/O errors: the file does not compile
+    "E711",   # comparison with None via == instead of is
+    "E712",   # comparison with True/False via ==
+    "E713",   # `not x in y` instead of `x not in y`
+    "E714",   # `not x is y` instead of `x is not y`
+    "F63",    # always-false/true comparisons, `assert (a, b)` always true
+    "F632",   # `is` used with a literal: works by accident, then stops
+    "F7",     # break/continue outside a loop, `return` outside a function
+    "F82",    # undefined name: the classic NameError at run time
+    "F811",   # function/variable redefined: in a 3,000-line server.py
+              # two endpoints with the same name are silent and deadly
+    "F502",   # % format with a dict instead of a tuple
+    "F506",   # % format with positional and named arguments mixed
+    "F522",   # .format() with keys never used
+    "F524",   # .format() with missing arguments
+    "F525",   # .format() with positional and automatic fields mixed
+    "F901",   # `raise NotImplemented` instead of NotImplementedError
+    "PLE",    # pylint "error" category: wrong arguments, misplaced yield,
+              # impossible comparisons
 ]

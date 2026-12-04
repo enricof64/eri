@@ -82,6 +82,7 @@ from .skills import learn
 from .config import settings
 from .errors import ApiError
 from .history import service as history
+from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.memory_end")
 
@@ -489,11 +490,8 @@ def render(turns: List[Dict[str, Any]], who: str = "utente") -> str:
 
 
 def _pick_content(message: Dict[str, Any]) -> str:
-    for k in ("content", "reasoning_content"):
-        v = message.get(k)
-        if isinstance(v, str) and v.strip():
-            return v
-    return ""
+    v = completion_text(message)
+    return v if v.strip() else ""
 
 
 def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
