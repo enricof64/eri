@@ -9,6 +9,7 @@ import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.PaidAmount
 import io.github.enricof64.eri.shared.history.PaidUsage
+import io.github.enricof64.eri.shared.history.StyleOption
 import io.github.enricof64.eri.shared.history.location
 
 /** Where the chat's model selector reads its models and what a conversation cost (ERI Code P3, contract §6). */
@@ -127,6 +128,10 @@ data class ThinkingUi(
      * replaced. The composer says so once, instead of quietly showing another level.
      */
     val replacedChoice: String? = null,
+    /** SPEC §842: the Style stops the answering model offers, in the server's order; empty = no slider (not adjustable). */
+    val styleOptions: List<StyleOption> = emptyList(),
+    /** SPEC §842: the stop in force (the chat's own, else the model's default one); null when [styleOptions] is empty. */
+    val style: Int? = null,
 ) {
     /** The next message reasons. */
     val on: Boolean get() = option != null && option != ModelThinking.OFF
@@ -238,6 +243,27 @@ object ChatModels {
         }
         return ThinkingUi(shown = true, levels = c.reasoningLevels, level = lv,
             options = c.options, option = option(c, reasoning, chosenLevel), recommended = recommended(c), replacedChoice = replaced)
+    }
+
+    /** SPEC §842: the registry row of whoever answers the next turn (the pick, else the default model); null = unknown. */
+    fun answeringModel(state: ModelChoiceState): CodeModelInfo? {
+        val sel = state.selected?.takeUnless { it == PHONE }
+        return if (sel != null) state.models.firstOrNull { it.id == sel } else state.defaultModel
+    }
+
+    /**
+     * SPEC §842: adds the Style slider to [ui] when the answering model is adjustable for the reasoning state in force
+     * (the server's `style_adjustable` with reasoning off, `style_adjustable_thinking` with it on). [chosen] is the chat's
+     * own stop (null = none): a stop the model does not list is its default one. The phone's model has no slider.
+     */
+    fun withStyle(ui: ThinkingUi, state: ModelChoiceState, chosen: Int?): ThinkingUi {
+        if (state.phoneSelected) return ui
+        val m = answeringModel(state) ?: return ui
+        val shown = if (ui.on) m.styleAdjustableThinking else m.styleAdjustable
+        if (!shown || m.styleOptions.isEmpty()) return ui
+        val own = chosen?.takeIf { c -> m.styleOptions.any { it.id == c } }
+        val start = (m.styleOptions.firstOrNull { it.isDefault } ?: m.styleOptions.first()).id
+        return ui.copy(styleOptions = m.styleOptions, style = own ?: start)
     }
 
     /** SPEC §722: the level the picker calls «Recommended». */

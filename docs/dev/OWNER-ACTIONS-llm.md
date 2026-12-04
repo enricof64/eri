@@ -19,8 +19,10 @@ them. Nothing here is urgent for Qwen3.8; the first block is the gate before Qwe
    `legal_kwargs` cannot see what LiteLLM adds.
 4. **Template order.** `curl <llama-swap>/props` and check whether the Qwen4 template renders `reasoning_effort` before or
    after `# Tools` (the cache prefix depends on it; `prefix_stable` in the trace measures it afterwards).
-5. **Sampling.** `llm._payload` forces 0.6 / 0.95 for any local thinking model (Qwen3.x vendor values). Read the Qwen4 model
-   card for its own values and run `scripts/eval/run.py --repeat 3` before the switch.
+5. **Sampling.** Since SPEC §842 the temperature of a chat request is the model's own setting (Settings > Models >
+   Sampling: vendor figure next to ours, 0.8 thinking / 0.6 not by default), sent explicitly. `llm._payload` still sets
+   `top_p` 0.95 for a local thinking model; read the Qwen4 model card for its `top_p`/`top_k` and run
+   `scripts/eval/run.py --repeat 3` before the switch. See `OWNER-ACTIONS-sampling.md`.
 6. **A/B under the real prompt.** `python -m assist.eval dump-prompt --out /tmp/p` in the brain-assist container, then
    `scripts/eval/run.py run ... --system-file /tmp/p/system.txt --extra-tools-file /tmp/p/tools.json` for the old and the new
    model, then `compare`. Then `python -m assist.eval run --set smoke|memory|safety|core|audit-llm --repeat 3 --pass-at 2`.

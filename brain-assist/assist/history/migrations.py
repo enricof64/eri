@@ -347,6 +347,10 @@ CREATE TABLE crm_fact_state (
 );
 CREATE INDEX ix_crm_fact_note ON crm_fact_state(user_id, note_id);
 """),
+    (18, "project_default_style", """
+-- SPEC §842: the «Style» stop (-2..+2) new chats of the project start at. NULL = none (stop 0, or the model's).
+ALTER TABLE projects ADD COLUMN default_style INTEGER;
+"""),
 ]
 
 

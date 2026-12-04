@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import uuid
 from dataclasses import replace
@@ -40,6 +41,7 @@ from .. import ephemeral
 from ..builder import turnguard
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
+log = logging.getLogger("brain-assist.turn")
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
 from .continuation import _run_guarded, note_interrupted
 from .state import DeltaCb, Session, StatusCb, TurnResult, TurnState, _device_schema, _drain_inbox, _ironic
@@ -748,6 +750,39 @@ async def _build_state(tools: List[Any], model: Optional[str], r: Any, ctx: Tool
     return st
 
 
+def _resolve_style(binding: Any, requested: Any) -> Optional[int]:
+    """SPEC §842: the Style stop of the turn. The one the client sent (it is then kept on the chat, so another device
+    and a regeneration see it), else the chat's own, else its project's default; None = none = stop 0. Junk is 0."""
+    from .. import model_sampling
+    if binding is None:
+        return model_sampling.stop(requested) if requested is not None else None
+    meta = binding.meta if isinstance(binding.meta, dict) else {}
+    if requested is not None:
+        n = model_sampling.stop(requested)
+        try:
+            binding.meta = {**meta, "style": n}              # a NEW chat is created with it
+            if not binding.new:
+                store = history.store()
+                conv = store.get_conversation(binding.conversation_id)
+                if conv is not None and (conv.get("meta") or {}).get("style") != n:
+                    store.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "style": n}})
+        except Exception:  # noqa: BLE001 - not kept: this turn still uses it
+            log.warning("style not stored on the conversation", exc_info=True)
+        return n
+    try:
+        if not binding.new:
+            conv = history.store().get_conversation(binding.conversation_id) or {}
+            if isinstance((conv.get("meta") or {}).get("style"), int):
+                return model_sampling.stop(conv["meta"]["style"])
+        if binding.project_id:
+            ds = (history.store().get_project(binding.project_id) or {}).get("default_style")
+            if isinstance(ds, int):
+                return model_sampling.stop(ds)
+    except Exception:  # noqa: BLE001 - an unreadable store: the model's default
+        log.warning("style not read", exc_info=True)
+    return None
+
+
 def _finish_state(st: TurnState, sess: Session, speaker: Principal, ctx: ToolContext, tools: List[Any], window: int,
                   wsrc: Any, timings: Dict[str, Any], client: str, input_kind: str, pk: Any, pin_at: str,
                   model: Optional[str], busy_wait: bool, consult: bool, channel: Optional[dict]) -> None:
@@ -809,7 +844,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      thinking: Optional[bool] = None,
                      reasoning_level: Optional[str] = None,
                      consult: bool = False,
-                     reply_to: Optional[str] = None) -> TurnResult:
+                     reply_to: Optional[str] = None,
+                     style: Any = None) -> TurnResult:
     """One turn. `reply_to` (SPEC §350): id of the earlier message of this
     conversation the user answers (reply_quote.py). The P9 (channels) parameters:
 
@@ -894,7 +930,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             p, sess, text, context, model, on_delta, on_status, turn_id, t0, extra_timings, image, allowed_tools,
             device_allowed, prompt_variant, channel, files, conversation_id, parent_id, regenerate_of, input_kind,
             client, agent_id, on_event, ask_answer, mode, image_model, agent_draft, agent_servers, deep, thinking,
-            reasoning_level, consult, reply_to, eph)
+            reasoning_level, consult, reply_to, eph, style)
     finally:
         if quiet is not None:
             ephemeral.QUIET.reset(quiet)
@@ -904,7 +940,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
                       allowed_tools, device_allowed, prompt_variant, channel, files, conversation_id, parent_id,
                       regenerate_of, input_kind, client, agent_id, on_event, ask_answer, mode, image_model,
                       agent_draft, agent_servers, deep, thinking, reasoning_level, consult, reply_to,
-                      eph) -> TurnResult:
+                      eph, style=None) -> TurnResult:
     """The body of `start_turn` (the wrapper above only applies the temporary-chat rules, SPEC §713)."""
     s = settings()
     text, answer, long_cmd, deep, asked_think, files, image, shared = _prepare_input(
@@ -997,6 +1033,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
                                 step_log, window, condensed, pinned, pin_at, quote, quote_ext, messages)
         _finish_state(st, sess, speaker, ctx, plan.tools, window, wsrc, timings, client, input_kind,
                       pk, pin_at, model, busy_wait, consult, channel)
+        st.style = _resolve_style(binding, style)
         return await _run_guarded(sess, st, on_delta, on_status)
     except asyncio.CancelledError:
         note_interrupted(st, client=client, sess=sess, binding=binding,

@@ -180,6 +180,9 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             # SPEC §828: the owner's default reasoning for the model (`off` or a level; NULL = the class default,
             # `medium`) and whether it can run WITHOUT reasoning (NULL = what the provider's name tells, `always_reasons`)
             ("paid_models", "default_reasoning", "TEXT"), ("paid_models", "can_disable", "INTEGER"),
+            # SPEC §842: the owner's edits of the model's sampling record (JSON: default_thinking, default_nothink,
+            # adjustable), NULL = the provider rule of `model_sampling`
+            ("paid_models", "sampling", "TEXT"),
             # SPEC §373: where the price comes from. `price_source` = the source of the stored price (NULL =
             # typed/prefilled at creation), `price_updated` = when a source last confirmed it, `price_manual` =
             # the owner set it by hand (the worker never overwrites it), `price_pending` = a change the sanity
@@ -1251,7 +1254,17 @@ def public_model(m: Dict[str, Any]) -> Dict[str, Any]:
     if m.get("id") and zdr_blocked(m["id"]):             # SPEC §374
         out["zdr_blocked"] = True
     out.update(reasoning_settings(m))
+    out["sampling"] = _sampling_view(m)
     return out
+
+
+def _sampling_view(m: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §842: the model's temperature record for its settings page (vendor's figure next to ours, range, adjustable)."""
+    from . import model_sampling
+    try:
+        return model_sampling.settings_view(m.get("id"))
+    except Exception:  # noqa: BLE001 - an unreadable registry: the page shows no section
+        return {}
 
 
 def reasoning_settings(m: Dict[str, Any]) -> Dict[str, Any]:
@@ -1675,6 +1688,9 @@ class ModelPatch(BaseModel):
     # run without reasoning (false hides «off»)
     default_reasoning_level: Optional[str] = Field(None, max_length=8, pattern=r"^(|off|minimal|low|medium|high|xhigh|max)$")
     can_disable_thinking: Optional[bool] = None
+    # SPEC §842: the model's temperature record (default_thinking, default_nothink, adjustable) and its reset
+    sampling: Optional[Dict[str, Any]] = None
+    sampling_reset: Optional[Literal["vendor", "default"]] = None
     label: Optional[str] = Field(None, max_length=60)
     cost: Optional[CostIn] = None
     # SPEC §373: `auto` = back to the live price (drops the manual one); `confirm` / `reject` = the answer to a
@@ -1682,10 +1698,36 @@ class ModelPatch(BaseModel):
     price_action: Optional[Literal["auto", "confirm", "reject"]] = None
 
 
+def _patch_sampling(m: Dict[str, Any], req: "ModelPatch") -> None:
+    """SPEC §842: store the owner's edits of an API model's temperature record (clamped to what the provider accepts)."""
+    from . import model_registry as mr, model_sampling
+    mid = m["id"]
+    cur = mr._json_dict(m.get("sampling"))
+    new: Dict[str, Any] = {} if req.sampling_reset == "default" else dict(cur)
+    try:
+        new.update(model_sampling.clean_patch({k: v for k, v in (req.sampling or {}).items()
+                                               if k in ("default_thinking", "default_nothink", "adjustable")}))
+        unknown = set(req.sampling or {}) - set(model_sampling.FIELDS)
+        if unknown:
+            raise ValueError(f"unknown sampling field {sorted(unknown)[0]!r}")
+    except ValueError as e:
+        raise ApiError(422, "models.sampling", str(e))
+    if req.sampling_reset == "vendor":
+        mr.reset()
+        mod = mr.load().models.get(mid)
+        rec = (model_sampling.record(mid) if mod is not None else {}).get("vendor_recommended")
+        if not rec:
+            raise ApiError(422, "models.sampling", "this provider has no recommended temperature to go back to")
+        new.update(default_thinking=float(rec["thinking"]), default_nothink=float(rec["nothink"]))
+    _q("UPDATE paid_models SET sampling=? WHERE id=?", (json.dumps(new, sort_keys=True) if new else None, mid))
+    mr.reset()
+
+
 @router.patch("/models/{mid:path}")
 async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_principal)):
     if (req.label is None and req.cost is None and req.reasoning is None and req.default_reasoning_level is None
-            and req.can_disable_thinking is None and req.enabled is not None and not _is_web(p)):
+            and req.can_disable_thinking is None and req.sampling is None and req.sampling_reset is None
+            and req.enabled is not None and not _is_web(p)):
         # SPEC §188.3: the apps may switch a model on/off (no key, no price, no label)
         _require_paid(p)
         from . import spaces
@@ -1705,6 +1747,8 @@ async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_
         _q("UPDATE paid_models SET can_disable=? WHERE id=?", (1 if req.can_disable_thinking else 0, mid))
     if req.default_reasoning_level is not None:
         _q("UPDATE paid_models SET default_reasoning=? WHERE id=?", (req.default_reasoning_level or None, mid))
+    if req.sampling is not None or req.sampling_reset is not None:
+        _patch_sampling(m, req)
     if req.cost is not None:
         cost = {**req.cost.model_dump(exclude_none=True), "currency": prov["currency"]}
         # SPEC §373: the owner's price wins over the live one until `price_action: auto`

@@ -98,6 +98,8 @@ class TurnState:
     busy_person: str = ""
     # SPEC §199: the person's sampling profile for the local model (empty = the legacy fixed values)
     sampling: str = ""
+    # SPEC §842: the «Style» stop (-2..+2) of the turn (this request's, else the chat's, else the project's); None = 0
+    style: Optional[int] = None
     # the person has an API model for «Secondo parere»: the loop wrap-up may suggest it
     second_opinion_ok: bool = False
     # SPEC §218: idempotency key of each guarded phone action sent this turn, by action id.

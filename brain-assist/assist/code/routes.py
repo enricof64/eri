@@ -59,8 +59,9 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import approvals, attachments, lifecycle, model_registry
+from .. import approvals, attachments, lifecycle, model_registry, model_sampling
 from ..auth import Principal, require_principal
+from ..config import settings
 from ..errors import ApiError
 from . import cli_sync, forges, graph, work
 from . import service as svc
@@ -89,7 +90,8 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     # (§73.9: not when the administrator extended the person's keys to every project)
     result["space_scoped"] = getattr(p, "space", None) is not None and model_registry.space_note_applies(person, reg)
     if use == "chat":
-        result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
+        result["auto"] = {**model_registry.caps(model_registry.auto_thinking(reg)),
+                          **model_sampling.wire(settings().model_default, reg)}      # SPEC §842: the Style slider
         result["default_model"] = model_registry.default_row(reg)    # §25.4.1
         # the attachment limits of a turn, so the clients check before they copy or send (SPEC §839.5)
         result["attachments"] = {"max_files": attachments.max_count(), "max_bytes": attachments.max_bytes()}

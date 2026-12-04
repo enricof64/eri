@@ -2,7 +2,7 @@
 """Settings → «Local models»: the one list and the per-surface sampling (owner only). See `local_models`.
 
     GET   /v1/models/local                    the models of the ONE configured LLM endpoint (`GET /v1/models`) + stored choices, defaults, sampling, ranges
-    PATCH /v1/models/local/models/{id}        {label?, chat?, code?, queri?, users?, sampling?}
+    PATCH /v1/models/local/models/{id}        {label?, chat?, code?, queri?, users?, sampling?, sampling_model?, sampling_reset?}
     PUT   /v1/models/local/sampling/{surface} {plain?: {...}, think?: {...}}  (empty = back to the defaults)
     PUT   /v1/models/local/defaults           {chat?, code?, queri?}  ('' clears)
 """
@@ -13,7 +13,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import authz, local_models, model_registry
+from . import authz, local_models, model_registry, model_sampling
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -70,7 +70,8 @@ async def _document() -> Dict[str, Any]:
                    local_models.SURFACES},
                "users": (st["models"].get(mid) or {}).get("users") or [],
                **_reasoning_view(mid, m, st),
-               "sampling": (st["models"].get(mid) or {}).get("sampling") or {}}
+               "sampling_params": (st["models"].get(mid) or {}).get("sampling") or {},
+               "sampling": model_sampling.settings_view(mid, reg)}      # SPEC §842: the model's temperature record
         rows.append(row)
     return {"models": rows, "defaults": st["defaults"], "sampling": local_models.sampling_view(),
             "ranges": {k: {"min": v[0], "max": v[1], "integer": v[2]} for k, v in local_models.RANGES.items()},
@@ -93,6 +94,9 @@ class ModelPatch(BaseModel):
     users: Optional[list] = None
     default_reasoning_level: Optional[str] = Field(None, max_length=8)     # SPEC §828: off | a level | "" = class default
     sampling: Optional[Dict[str, Dict[str, Any]]] = None
+    # SPEC §842: the model's temperature record (default_thinking, default_nothink, min, max, adjustable) and its reset
+    sampling_model: Optional[Dict[str, Any]] = None
+    sampling_reset: Optional[str] = Field(None, max_length=8)
 
 
 @router.patch("/models/{mid:path}")

@@ -212,6 +212,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onLoadOlder = host::loadOlder,
             onRetry = host::reload,
             onReasoningOption = conv::setReasoningOption,
+            onStyle = conv::setStyle,
             onDeepSearch = conv::setDeepSearch,
             onImageMode = conv::setImageMode,
             onImageModel = conv::selectImageModel,

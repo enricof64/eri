@@ -604,6 +604,21 @@ object ReasoningLabels {
 }
 
 /**
+ * SPEC §842: one stop of the chat's «Style» slider as the server describes it (`style_options` of a model row): the id
+ * the client sends back (-2..2), its wording by language and whether it is the model's own (neutral) stop. The apps hold
+ * no stop names, no temperature and no step: the server maps the id to a temperature.
+ */
+@Serializable
+data class StyleOption(
+    val id: Int,
+    val label: Map<String, String> = emptyMap(),
+    @SerialName("default") val isDefault: Boolean = false,
+) {
+    /** The label in [language], else English, else the first one the server sent, else the id. */
+    fun labelIn(language: String): String = label[language] ?: label["en"] ?: label.values.firstOrNull() ?: id.toString()
+}
+
+/**
  * Thinking capabilities of a chat model (SPEC §37.3.1): the «Ragiona» toggle and
  * the level chip are offered only when the server says so. Older servers send none.
  */
@@ -694,6 +709,10 @@ data class CodeModelInfo(
     @SerialName("variant_reasoning") val variantReasoning: String? = null,
     /** SPEC §723: one line for the picker, by language (`it`, `en`); empty = none (the row shows tag and price only). */
     val description: Map<String, String> = emptyMap(),
+    /** SPEC §842: the Style slider shows while reasoning is off / on; false and empty = no slider (a fixed temperature). */
+    @SerialName("style_adjustable") val styleAdjustable: Boolean = false,
+    @SerialName("style_adjustable_thinking") val styleAdjustableThinking: Boolean = false,
+    @SerialName("style_options") val styleOptions: List<StyleOption> = emptyList(),
 ) {
     /** The description in [language], else English, else none. */
     fun descriptionIn(language: String): String = description[language] ?: description["en"] ?: ""

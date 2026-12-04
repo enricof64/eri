@@ -26,7 +26,7 @@ import { ICONS as UI } from '../layout.js';
 import { spaceLabels } from './boot.js';
 import { syncTimers } from './cards.js';
 import {
-  alive, art, assist, chatError, dictationRec, projectById, reasonCaps, reasonOption, renderQueued, root, S, setDictationRec,
+  alive, art, assist, chatError, dictationRec, projectById, reasonCaps, reasonOption, styleCaps, styleShown, styleStop, renderQueued, root, S, setDictationRec,
   setRenderQueued, speakerName, viewSpace,
 } from './core.js';
 import { newChat, reloadCurrent } from './data.js';
@@ -306,7 +306,8 @@ function pickerCtx(screen) {
   const opts = S.models || [];
   const caps = reasonCaps();
   const cur = pickOption(opts, S.modelChoice);
-  return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(), stale: staleChoice(caps, S.reason), moreOpen: S.moreModels, lang, t, escHtml, icon,
+  return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(),
+    style: styleShown() ? styleCaps() : null, styleStop: styleStop(), stale: staleChoice(caps, S.reason), moreOpen: S.moreModels, lang, t, escHtml, icon,
     price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed, spaceScoped: S.modelsSpaceScoped, pins: S.chatPrefs.pinnedModels, canPin: true };
 }
 
@@ -324,7 +325,7 @@ function modelPillHtml(ro) {
   const dotCls = reasonOption() === 'off' ? 'chat-pill-dot is-off' : 'chat-pill-dot';
   const ariaMark = mark ? ', ' + escHtml(t('tab.chat.reason_select.pill', { state: mark })) : '';
   const name = cur.auto ? (cur.label || t('tab.chat.models.auto')) : cur.label;
-  const open = S.pickScreen === 'model' || S.pickScreen === 'effort';
+  const open = S.pickScreen === 'model' || S.pickScreen === 'effort' || S.pickScreen === 'style';
   return '<span class="chat-mpick-wrap"><button type="button" class="chat-pill chat-pill--model" data-act="pick-open" aria-haspopup="dialog"'
     + ` aria-expanded="${open ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.models.label'))}: ${escHtml(name)}` + ariaMark + `"${ro ? ' disabled' : ''}>`
     + `<span class="chat-pill-name">${escHtml(name)}</span>${tagHtml(cur.auto ? 'server' : cur.location, { t, escHtml })}`

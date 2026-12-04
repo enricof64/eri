@@ -14,6 +14,7 @@ import { TurnState, setFileLimits, isServerTurn, liveCheck, shownSeq, uniqueById
 import * as studioUi from '../studio-ui.js';
 import { findAgent } from '../agents.js';
 import { DEFAULT, newChatReason, pickReason } from '../reasoning.js';
+import { stopFor } from '../style.js';
 import * as browserUi from '../browser-ui.js';
 import {
   chatModelOptions, pickOption, needsPaidConfirm, rememberConfirmed, paidCost, usageTotal, costPerMtok,
@@ -282,6 +283,7 @@ export async function openConversation(id, { quiet = false } = {}) {
     setCurrent(d);
     loadChatCost(id);
     S.reason = reasonForConversation(d.conversation, S.reasonPrefs, reasoningModel());
+    S.style = stopFor(d.conversation, projectById(d.conversation && d.conversation.project_id));   // SPEC §842
     store.set('sb-chat-conv', id);
     // SPEC §157.6: the browser this conversation drives, if any (no feature = null)
     browserUi.forConversation(id).then(b => {
@@ -526,6 +528,7 @@ export function newChat(projectId = null, { noProject = false, visibility = '' }
   S.projectId = projectId;
   const p = projectId ? projectById(projectId) : null;
   S.pendingAgent = newChatStartAgent(p, S.agents);
+  S.style = stopFor(null, p);       // SPEC §842: a new chat starts at its project's default stop
   store.set('sb-chat-conv', '');
   art?.setConversation(null);
   closeSide();

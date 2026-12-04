@@ -19,7 +19,7 @@ import { newChatAgent } from '../layout.js';
 import { refreshLists } from './boot.js';
 import {
   alive, art, assist, errorText, findMessage, projectById, root, S, setLastEndedTurn, setSocket, socket,
-  speakerName, store, turnReasoning, viewSpace, viewSpaceId,
+  speakerName, store, turnReasoning, turnStyleField, viewSpace, viewSpaceId,
 } from './core.js';
 import {
   loadConversations, loadCounts, loadEarlier, markRead, notePaidTurn, onConversationUpdated, onSocketState,
@@ -416,6 +416,7 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null,
     if (model) turn.model = model;
     if (typeof thinking === 'boolean') turn.thinking = thinking;
     if (level) turn.reasoning_level = level;
+    if (!imageFields.mode) Object.assign(turn, turnStyleField());     // SPEC §842: only the stop's id, never a temperature
     msgs.push(turn);
     await ensureSocket().sendAll(msgs);
   } catch (e) {

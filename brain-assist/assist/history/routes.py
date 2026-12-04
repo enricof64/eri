@@ -27,7 +27,7 @@ from ..errors import ApiError
 from ..project_folders import check_providers, normalize_folders
 from . import move as chat_move
 from . import service as svc
-from .. import shared_folders, spaces, trash, work_folders
+from .. import model_sampling, shared_folders, spaces, trash, work_folders
 
 router = APIRouter(prefix="/v1/history")
 
@@ -182,6 +182,8 @@ class ProjectPatch(BaseModel):
     # SPEC §54.3: link a personal folder to a project of the personal space
     # ("" = unlink); a work folder stays its project's
     brain_project_id: Optional[str] = Field(None, max_length=64)
+    # SPEC §842: the Style stop new chats of the project start at (-2..+2); null = none
+    default_style: Optional[Any] = None
 
 
 def _differs(key: str, value: Any, pr: Dict[str, Any]) -> bool:
@@ -314,8 +316,10 @@ async def patch_project(pid: str, req: ProjectPatch, p: Principal = Depends(requ
         fields["name"] = fields["name"].strip()
     if "default_agent_id" in fields:
         fields["default_agent_id"] = _agent_meta(fields["default_agent_id"], acc)
+    if "default_style" in fields:
+        fields["default_style"] = None if fields["default_style"] in (None, "") else model_sampling.stop(fields["default_style"])
     svc.store().update_project(pid, {k: v for k, v in fields.items() if v is not None or k in
-                                     ("icon", "color", "default_agent_id")})
+                                     ("icon", "color", "default_agent_id", "default_style")})
     return svc.public_project(_project(pid, acc), acc)
 
 
@@ -360,6 +364,8 @@ class ConversationIn(BaseModel):
     # SPEC §54.2, work spaces only: `project` (default in a project: every
     # member of the project reads and continues it) or `private` (its author)
     visibility: Optional[str] = Field(None, pattern="^(private|project)$")
+    # SPEC §842: the Style stop (-2..+2) the chat starts at; absent = the project's default
+    style: Optional[Any] = None
 
 
 class ConversationPatch(BaseModel):
@@ -371,6 +377,8 @@ class ConversationPatch(BaseModel):
     agent_id: Optional[str] = Field(None, max_length=64)    # null = plain ERI (SPEC §17)
     knowledge_folders: Optional[List[Any]] = Field(None, max_length=20)   # [] = unlink all
     visibility: Optional[str] = Field(None, pattern="^(private|project)$")   # work chats only
+    # SPEC §842: this chat's Style stop (-2..+2); null = back to the project's default
+    style: Optional[Any] = None
 
 
 def _agent_meta(agent_id: Optional[str], acc: svc.Access) -> Optional[str]:
@@ -504,7 +512,8 @@ async def create_conversation(req: ConversationIn, p: Principal = Depends(requir
     conv = svc.store().create_conversation(
         owner, "app", title=req.title.strip(), title_source="user" if req.title.strip() else "none",
         project_id=req.project_id, model=req.model,
-        meta={"agent_id": agent_id} if agent_id else None, **work)
+        meta={**({"agent_id": agent_id} if agent_id else {}),
+              **({"style": model_sampling.stop(req.style)} if req.style not in (None, "") else {})} or None, **work)
     if in_shared:
         conv = shared_folders.stamp_new_chat(conv, acc.user_id)
     if folders:
@@ -630,8 +639,15 @@ async def patch_conversation(cid: str, req: ConversationPatch,
             (mine if shared else upd)[k] = 1 if fields[k] else 0
     if fields.get("model"):
         upd["model"] = fields["model"]
+    if "style" in fields:
+        meta = dict(upd.get("meta") or conv.get("meta") or {})
+        if fields["style"] in (None, ""):
+            meta.pop("style", None)
+        else:
+            meta["style"] = model_sampling.stop(fields["style"])
+        upd["meta"] = meta
     if "agent_id" in fields:
-        meta = dict(conv.get("meta") or {})
+        meta = dict(upd.get("meta") or conv.get("meta") or {})
         aid = _agent_meta(fields["agent_id"], acc)
         if aid:
             meta["agent_id"] = aid

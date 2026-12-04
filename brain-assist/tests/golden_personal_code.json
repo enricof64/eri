@@ -245,6 +245,8 @@
     "read_only": false,
     "running": "<ts>",
     "shared": false,
+    "style": null,
+    "style_effective": null,
     "summary": "",
     "title": "Add a clamp() helper",
     "title_source": "first_message",

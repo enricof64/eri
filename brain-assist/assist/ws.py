@@ -552,7 +552,8 @@ class Conn:
                             thinking: Optional[bool] = None,
                             reasoning_level: Optional[str] = None,
                             share: Optional[dict] = None,
-                            reply_to: Optional[str] = None) -> None:
+                            reply_to: Optional[str] = None,
+                            style: Any = None) -> None:
         assert self.p and self.sess
         # SPEC §165: the share mark is THIS turn's, never the connection's context
         turn_ctx = {**self.context, "share": share} if share is not None else (self.context or None)
@@ -580,7 +581,7 @@ class Conn:
                 client=run.client,
                 on_event=run.emit, ask_answer=ask_answer, mode=mode, image_model=image_model,
                 agent_draft=agent_draft,
-                thinking=thinking, reasoning_level=reasoning_level, reply_to=reply_to)
+                thinking=thinking, reasoning_level=reasoning_level, reply_to=reply_to, style=style)
         await self._after(run, res, sp, on_delta, on_status)
 
     async def _after(self, run: "turns.TurnRun", res, sp: Speaker, on_delta, on_status) -> None:
@@ -1069,7 +1070,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                                                            ask_answer=answer, mode=mode,
                                                            image_model=image_model, agent_draft=draft, thinking=thinking,
                                                            reasoning_level=reasoning_level,
-                                                           share=shared, reply_to=reply),
+                                                           share=shared, reply_to=reply, style=msg.get("style")),
                    user_text=text)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
@@ -1145,7 +1146,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                 return
             await conn.run_text_turn(run, turn_id, text, t0, stt_ms, image=img, files=files,
                                      parent_id=parent, model=model, agent_id=agent, thinking=thinking,
-                                     reasoning_level=reasoning_level)
+                                     reasoning_level=reasoning_level, style=msg.get("style"))
         conn.start(turn_id, _voice)
     elif t == "action_result":
         run = conn.run

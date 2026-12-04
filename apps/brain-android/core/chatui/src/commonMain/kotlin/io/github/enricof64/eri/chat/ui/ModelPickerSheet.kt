@@ -56,6 +56,7 @@ import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.ReasoningLabels
 import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
+import io.github.enricof64.eri.shared.history.StyleOption
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
@@ -138,6 +139,10 @@ fun ModelPickerSheet(
     /** SPEC §73.3: the person's pinned cloud models (null = never customised); [onTogglePin] null = no stars (ERI Code). */
     pins: List<String>? = null,
     onTogglePin: ((String) -> Unit)? = null,
+    /** SPEC §842: the Style stops the answering model offers (the server's wording), the one in force and the pick; empty = no slider. */
+    styleOptions: List<StyleOption> = emptyList(),
+    style: Int? = null,
+    onStyle: (Int) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     var screen by remember { mutableStateOf(start) }
@@ -166,6 +171,7 @@ fun ModelPickerSheet(
                         reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended,
                         onEffort = { screen = PickerScreen.EFFORT },
                         onPick = { id -> onSelectModel(id); onDismiss() },
+                        styleOptions = styleOptions, style = style, onStyle = onStyle,
                     )
                     PickerScreen.EFFORT -> EffortScreen(reasoningOptions, reasoningOption, reasoningRecommended, reasoningDetails) { o ->
                         onReasoningOption(o); screen = PickerScreen.MODEL
@@ -249,6 +255,7 @@ private fun ModelScreen(
     models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, empty: PickerEmpty, explainUnavailable: Boolean, lang: String,
     moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, pins: List<String>?, onTogglePin: ((String) -> Unit)?, effortOptions: List<String>?, effort: String?, recommended: String?,
     onEffort: () -> Unit, onPick: (String?) -> Unit,
+    styleOptions: List<StyleOption> = emptyList(), style: Int? = null, onStyle: (Int) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val comma = decimalComma()
@@ -276,6 +283,16 @@ private fun ModelScreen(
                 Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = c.t3)
             }
         }
+    }
+    if (styleOptions.isNotEmpty()) {
+        // SPEC §842: the Style slider, as the server describes it (id + wording); a pick keeps the sheet open
+        GroupLabel(stringResource(Res.string.picker_style))
+        Card {
+            styleOptions.forEachIndexed { i, o ->
+                PickRow(o.labelIn(lang), null, "", null, null, o.id == style, divider = i > 0) { onStyle(o.id) }
+            }
+        }
+        Note(stringResource(Res.string.picker_style_note))
     }
     GroupLabel(stringResource(Res.string.picker_group_local))
     Card {

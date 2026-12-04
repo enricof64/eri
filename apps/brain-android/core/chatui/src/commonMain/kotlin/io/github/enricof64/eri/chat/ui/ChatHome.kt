@@ -885,6 +885,7 @@ fun ChatHome(
                 onLoadOlder = conversation::loadOlder,
                 onRetry = { conversation.reload(); history.refresh() },
                 onReasoningOption = conversation::setReasoningOption,
+                onStyle = conversation::setStyle,
                 onDeepSearch = conversation::setDeepSearch,
                 onImageMode = conversation::setImageMode,
                 onImageModel = conversation::selectImageModel,

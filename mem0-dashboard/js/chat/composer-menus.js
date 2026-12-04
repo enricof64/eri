@@ -10,6 +10,7 @@
  */
 import { tagHtml } from './model-menu.js';
 import { OFF, ON, levelKey, pickLabel, optionHint } from './reasoning.js';
+import { styleText } from './style.js';
 import { effectivePins } from './model-pins.js';
 
 /** What the picker marks «Recommended»: the model's own default (SPEC §828: off or a level, set where the model is
@@ -117,8 +118,9 @@ function headHtml({ title, back, t, escHtml, icon }) {
  * The model picker. `screen`: `model` (the list) or `effort` (the levels) or `second` (the models a second opinion can
  * ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
  */
-export function modelPickerHtml({ screen = 'model', options, current, caps, effort, stale = '', moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
+export function modelPickerHtml({ screen = 'model', options, current, caps, effort, stale = '', style = null, styleStop = null, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
   if (screen === 'effort') return effortHtml({ caps, effort, stale, t, escHtml, icon });
+  if (screen === 'style') return styleHtml({ caps: style, stop: styleStop, t, escHtml, icon });
   if (screen === 'second') {
     const apis = (options || []).filter(o => !o.auto && o.paid && o.available);
     const rowsHtml = apis.map(o => modelRow(o, { current: secondCurrent, lang, t, escHtml, price, icon }).replace('data-act="model-pick"', 'data-act="second-pick"')).join('');
@@ -139,6 +141,11 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
       + `<span class="mpick-k">${escHtml(t('tab.chat.pick.effort'))}</span><span class="mpick-v">`
       + (effort === rec ? `<span class="mpick-rec">${escHtml(t('tab.chat.pick.recommended'))}</span> ` : '')
       + `${escHtml(effortWord(effort, t, caps))}${icon('chevron_right', { size: 18 })}</span></button></div>`;
+  }
+  if (style && style.options.length) {          // SPEC §842: the Style slider, hidden when the model is not adjustable
+    h += '<div class="mpick-card"><button type="button" class="mpick-effort" data-act="style-open">'
+      + `<span class="mpick-k">${escHtml(t('tab.chat.pick.style'))}</span><span class="mpick-v">`
+      + `${escHtml(styleText(style, styleStop))}${icon('chevron_right', { size: 18 })}</span></button></div>`;
   }
   if (g.local.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_local'))}</div><div class="mpick-card" role="listbox">${localHtml}</div>`;
   if (g.main.length || g.more.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_api'))}</div>`;
@@ -172,6 +179,20 @@ function effortHtml({ caps, effort, stale = '', t, escHtml, icon }) {
     + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div>`
     + (stale ? `<p class="mpick-note" role="status">${escHtml(t('tab.chat.pick.effort_stale', { wanted: effortWord(stale, t, caps), used: effortWord(effort, t, caps) }))}</p>` : '')
     + `<p class="mpick-note">${escHtml(t('tab.chat.pick.effort_note'))}</p></div></div>`;
+}
+
+/** The five Style stops of the model, as the server describes them; the one in force is checked. */
+function styleHtml({ caps, stop, t, escHtml, icon }) {
+  const rowsHtml = (caps ? caps.options : []).map(o => {
+    const on = o === stop;
+    return `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="style-pick" data-opt="${escHtml(String(o))}" aria-selected="${on ? 'true' : 'false'}">`
+      + `<span class="mpick-text"><span class="mpick-name">${escHtml(styleText(caps, o))}</span></span>`
+      + `<span class="mpick-chk" aria-hidden="true">${on ? icon('check', { size: 18 }) : ''}</span></button>`;
+  }).join('');
+  const headerHtml = headHtml({ title: t('tab.chat.pick.style'), back: true, t, escHtml, icon });
+  return `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.pick.style'))}">${headerHtml}`
+    + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div>`
+    + `<p class="mpick-note">${escHtml(t('tab.chat.pick.style_note'))}</p></div></div>`;
 }
 
 /** The pill's thinking state, ALWAYS shown for a model that can think: the level alone, «Off» / «Medium»; '' = no choice. */

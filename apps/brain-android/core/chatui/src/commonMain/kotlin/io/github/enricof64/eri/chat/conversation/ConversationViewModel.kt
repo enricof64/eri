@@ -209,6 +209,9 @@ class ConversationViewModel(
     internal val _reasoning = MutableStateFlow(false)
     val reasoning: StateFlow<Boolean> = _reasoning.asStateFlow()
 
+    /** SPEC §842: this chat's Style stop (-2..2) as the person (or the chat, or its project) set it; null = none chosen. */
+    internal val _style = MutableStateFlow<Int?>(null)
+
     internal val _reasoningLevel = MutableStateFlow<String?>(null)
     /** The reasoning level chosen for the open conversation / new chat (null = the model's default). */
     val reasoningLevel: StateFlow<String?> = _reasoningLevel.asStateFlow()
@@ -263,8 +266,8 @@ class ConversationViewModel(
     internal var touchedNewChat = false
 
     /** The «Ragiona» and level chips above the composer (SPEC §37.3.1). */
-    val thinkingUi: StateFlow<ThinkingUi> = combine(_modelChoice, _reasoning, _reasoningLevel) { mc, r, l ->
-        ChatModels.thinkingUi(mc, r, l, reasoningModel)
+    val thinkingUi: StateFlow<ThinkingUi> = combine(_modelChoice, _reasoning, _reasoningLevel, _style) { mc, r, l, st ->
+        ChatModels.withStyle(ChatModels.thinkingUi(mc, r, l, reasoningModel), mc, st)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ThinkingUi())
     /** The phone model's own name, as ERI Brain reports it (for the label stored with its answers). */
     internal var localModelName: String? = null
@@ -395,6 +398,7 @@ class ConversationViewModel(
         if (cur.conversation?.id != id) {
             _reasoning.value = false
             _reasoningLevel.value = null
+            _style.value = null
             _deepSearch.value = false
             _imageMode.update { it.copy(active = false) }
             resetModelChoice()
@@ -494,6 +498,7 @@ class ConversationViewModel(
         _attachments.value = emptyList()
         _reasoning.value = false
         _reasoningLevel.value = null
+        _style.value = null
         _deepSearch.value = false
         _imageMode.update { it.copy(active = false) }
         loadImageModels()      // a space switch starts a new chat: the work space answers «not offered»
@@ -616,6 +621,17 @@ class ConversationViewModel(
         val (on, level) = ChatModels.pick(option)
         setReasoning(on)
         level?.let { setReasoningLevel(it) }
+    }
+
+    /**
+     * SPEC §842: a pick of the Style slider. Only the stop's id is kept and sent; the server maps it to a temperature.
+     * It is stored on the chat (so the next turn, another device and a regeneration use it); a new chat carries it when
+     * it is created.
+     */
+    fun setStyle(stop: Int) {
+        touchedNewChat = true
+        _style.value = stop
+        if (_state.value.conversation?.id?.startsWith(PendingTurn.LOCAL_PREFIX) == false) patch(ConversationPatch(style = stop))
     }
 
     /** Set the reasoning level for this conversation. */

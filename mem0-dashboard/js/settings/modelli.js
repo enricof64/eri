@@ -7,6 +7,7 @@ import { escHtml, spinner, toast } from '../ui.js';
 import { t } from '../i18n.js';
 import { OFF, levelKey, defaultChoices, reasoningCaps, optionText } from '../chat/reasoning.js';
 import { renderJobModels } from './job-models.js';
+import { samplingHtml, mountSampling } from './sampling-ui.js';
 import { getCatalog, sect } from './core.js';
 import { renderSharedConnectors } from './connector-forms.js';
 
@@ -219,11 +220,17 @@ async function renderLocalModels(host) {
       ${LM.MODES.map(mode => `<tr data-mode="${escHtml(mode)}"><td>${escHtml(tt('local_mode_' + mode))}</td>${LM.PARAMS.map(k => {
         const cell = doc.sampling[s][mode];
         const r = doc.ranges[k] || {};
+        // SPEC §842: the Chat temperature is the model's own setting (Sampling, above), not the surface's
+        if (s === 'chat' && k === 'temperature') return `<td class="settings-dim" title="${escHtml(tt('local_chat_temp_note'))}">-</td>`;
         return `<td><input type="text" inputmode="decimal" size="5" data-param="${escHtml(k)}"
           placeholder="${escHtml(String(cell.defaults[k] ?? ''))}" value="${cell.stored[k] == null ? '' : escHtml(String(cell.stored[k]))}"
           title="${escHtml(`${r.min ?? ''} – ${r.max ?? ''}`)}"></td>`;
       }).join('')}</tr>`).join('')}</table>
       <button class="sb-btn" type="button" data-save-sampling="${escHtml(s)}">${escHtml(t('common.save'))}</button></div>`).join('');
+  // SPEC §842: the model's own temperature record (vendor figure next to ours, range, adjustable, reset to vendor)
+  const modelSamplingHtml = doc.models.map(m => ({ m, bodyHtml: samplingHtml(m.id, m.sampling) })).filter(x => x.bodyHtml)
+    .map(({ m, bodyHtml }) => `<div class="settings-subsect"><h4>${escHtml(m.label)}</h4>${bodyHtml}</div>`).join('');
+  const modelSamplingBlockHtml = modelSamplingHtml ? `<h3>${escHtml(t('tab.sistema.models.sampling.title'))}</h3>${modelSamplingHtml}` : '';
   const filterHtml = doc.models.length > 6
     ? `<input type="search" id="local-filter" placeholder="${escHtml(tt('local_search'))}" aria-label="${escHtml(tt('local_search'))}">` : '';
   host.innerHTML = `
@@ -235,6 +242,7 @@ async function renderLocalModels(host) {
       <button class="sb-btn" type="button" id="local-save">${escHtml(t('common.save'))}</button>`
       : `<div class="empty">${escHtml(tt('local_empty'))}</div>`}
     <h3>${escHtml(tt('local_default_title'))}</h3>${defaultsHtml}
+    ${modelSamplingBlockHtml}
     <h3>${escHtml(tt('local_sampling_title'))}</h3><div class="settings-note">${escHtml(tt('local_sampling_note'))}</div>${samplingHtml}`;
 
   const done = async (fn) => {
@@ -309,6 +317,9 @@ async function renderLocalModels(host) {
     const defaults = Object.fromEntries(LM.SURFACES.map(s => [s, host.querySelector(`[data-default="${escHtml(s)}"]`).value]));
     await assist('/v1/models/local/defaults', { method: 'PUT', body: defaults });
   }));
+  mountSampling(host, (id, b) => assist(`/v1/models/local/models/${encodeURIComponent(id).replace(/%2F/g, '/')}`, {
+    method: 'PATCH', body: b.reset ? { sampling_reset: b.reset } : { sampling_model: b.sampling } }),
+  { onError: e => toast(errMessage(e)), onDone: async () => { toast(tt('local_saved')); await renderLocalModels(host); } });
   host.querySelectorAll('[data-save-sampling]').forEach(btn => btn.addEventListener('click', () => done(async () => {
     const s = btn.dataset.saveSampling;
     const values = {};

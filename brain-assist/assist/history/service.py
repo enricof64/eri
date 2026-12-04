@@ -1348,6 +1348,7 @@ def public_project(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str,
            "knowledge_folders": [f for f in (r.get("knowledge_folders") or [])
                                  if isinstance(f, dict)],
            "default_agent_id": r.get("default_agent_id"),
+           "default_style": r.get("default_style"),
            "created_at": r["created_at"], "updated_at": r["updated_at"]}
     # the viewer's own pin (never another member's): the list carries it, a single project is looked up
     # (only when set, so the shape of an unpinned project is unchanged)
@@ -1382,6 +1383,17 @@ def _running(cid: str) -> bool:
     return run is not None and not getattr(run, "finished", False)
 
 
+def _effective_style(r: Dict[str, Any], meta: Dict[str, Any]) -> Optional[int]:
+    """SPEC §842: the Style stop a turn of this chat uses: its own, else its project's default; None = none (stop 0)."""
+    if isinstance(meta.get("style"), int):
+        return meta["style"]
+    pid = r.get("project_id")
+    if not pid:
+        return None
+    d = (store().get_project(pid) or {}).get("default_style")
+    return d if isinstance(d, int) else None
+
+
 def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str, Any]:
     """`pinned`/`archived` must already be the viewer's (see `view`)."""
     meta = r.get("meta") or {}
@@ -1396,6 +1408,8 @@ def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict
            "preview": r.get("preview") or "", "current_message_id": r.get("current_leaf_id"),
            "created_at": r["created_at"], "updated_at": r["updated_at"],
            "deep_link": deep_link(r["id"]), "agent_id": meta.get("agent_id"),
+           "style": meta.get("style") if isinstance(meta.get("style"), int) else None,      # SPEC §842
+           "style_effective": _effective_style(r, meta),
            # folders linked to this conversation only (SPEC §21.11)
            "knowledge_folders": [f for f in (r.get("knowledge_folders") or [])
                                  if isinstance(f, dict)],

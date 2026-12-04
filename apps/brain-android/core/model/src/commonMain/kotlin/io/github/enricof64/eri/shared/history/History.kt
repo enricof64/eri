@@ -224,6 +224,10 @@ data class HistoryConversation(
     val origin: ConversationOrigin? = null,
     /** SPEC §78.4: at least one spoken turn (the pill, the voice chat), whatever channel it started on. */
     val voice: Boolean = false,
+    /** SPEC §842: this chat's own Style stop (-2..2); null = none chosen. */
+    val style: Int? = null,
+    /** SPEC §842: the stop a turn uses: [style], else the project's default; null = the model's own (stop 0). */
+    @SerialName("style_effective") val styleEffective: Int? = null,
 ) {
     val effectiveCategory: ChatCategory
         get() = ChatCategory.fromWire(category) ?: ChatCategory.fromChannel(channel, secretary = contact != null)
@@ -394,6 +398,8 @@ data class ConversationCreate(
     @SerialName("knowledge_folders") val knowledgeFolders: List<KnowledgeFolder>? = null,
     /** Work spaces only (SPEC §54.2): `project` (default in a project) | `private`; null = not sent. */
     val visibility: String? = null,
+    /** SPEC §842: the Style stop (-2..2) the chat starts at; null = the project's default. */
+    val style: Int? = null,
 )
 
 /**
@@ -411,6 +417,8 @@ data class ConversationPatch(
     val agent: AgentTarget? = null,
     /** Folders of this conversation (SPEC §21.11); null = unchanged, empty = unlink all. */
     val knowledgeFolders: List<KnowledgeFolder>? = null,
+    /** SPEC §842: the Style stop (-2..2) of this chat; null = unchanged. */
+    val style: Int? = null,
 )
 
 sealed interface AgentTarget {

@@ -525,6 +525,8 @@ class AssistIn(BaseModel):
     # Thinking controls (SPEC §37.3.1): explicit thinking on/off and reasoning level.
     thinking: Optional[bool] = None
     reasoning_level: Optional[str] = Field(None, max_length=16)
+    # SPEC §842: the «Style» stop (-2..+2); absent = the chat's own, else the project's
+    style: Optional[Any] = None
     # SPEC §713: a temporary chat. The first call (no `session_id`) opens a session that lives in memory only; the
     # next ones name it. Nothing is recorded; `POST /v1/assist/end` or the TTL throws it away.
     ephemeral: bool = False
@@ -636,7 +638,7 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
             reply_to=req.reply_to,
             input_kind="voice" if "stt" in extra else "text", ask_answer=req.ask_answer,
             mode=req.mode, image_model=req.image_model, agent_draft=req.agent_draft, client="api", thinking=req.thinking,
-            reasoning_level=req.reasoning_level)
+            reasoning_level=req.reasoning_level, style=req.style)
     out = res.as_dict()
     if extra.get("transcript"):
         out["transcript"] = extra["transcript"]

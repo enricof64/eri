@@ -10,6 +10,7 @@ import * as AF from '../agent-filter.js';
 import { ArtifactPanelState } from '../artifacts.js';
 import { findAgent } from '../agents.js';
 import * as RS from '../reasoning.js';
+import * as ST from '../style.js';
 import { pickOption, turnModel, parseConfirmed } from '../models.js';
 import { describeChatError, chatErrorLine } from '../errors-model.js';
 import { ICONS as UI, parseSeen, serializeSeen, parseReasonPrefs, readDock, DOCK_KEY } from '../layout.js';
@@ -68,6 +69,7 @@ export const S = {
   pendingFolders: [],              // folders linked to the NEXT new chat (SPEC §21.11)
   // «Reason» toggle of the composer: per conversation, OFF for a new chat
   reason: false,
+  style: null,            // SPEC §842: the chat's Style stop (-2..2); null = none chosen (the project's, else the model's)
   reasonPrefs: parseReasonPrefs(store.get('sb-chat-reason-convs', '')),
   // «Deep Search» toggle (SPEC §29.1): one-shot, never remembered — it turns
   // itself off as soon as the message it was meant for is sent, same as the
@@ -188,6 +190,16 @@ export function turnReasoning() {
   if (caps && !caps.legacy) return { model: turnModel(S.modelChoice, false, ''), ...RS.turnThinking(caps, reasonOption()) };
   return { model: turnModel(S.modelChoice, S.reason, reasoningModel()) };
 }
+/** SPEC §842: the Style slider of whoever answers the next turn (null = it does not apply). */
+export function styleCaps() {
+  const o = pickOption(S.models || [], S.modelChoice);
+  return o && o.style ? o.style : null;
+}
+/** Whether the reasoning option in force is a level (not «off»): the slider's own rule differs with it. */
+const reasoningOn = () => { const o = reasonOption(); return !!o && o !== RS.OFF; };
+export const styleShown = () => ST.styleVisible(styleCaps(), reasoningOn());
+export const styleStop = () => ST.currentStop(styleCaps(), S.style);
+export const turnStyleField = () => ST.turnStyle(styleCaps(), S.style, reasoningOn());
 export const projectById = id => S.projects.find(p => p.id === id) || null;
 const CAT_ICON = c => UI[c === 'chat' ? 'chat' : c] || UI.chat;
 export const currentAgent = () => findAgent(S.agents, S.current?.conv ? S.current.conv.agent_id : S.pendingAgent);

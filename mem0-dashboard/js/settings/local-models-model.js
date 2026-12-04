@@ -22,6 +22,7 @@ export function normalize(raw) {
     reasoningDetail: Array.isArray(m.reasoning_options_detail) ? m.reasoning_options_detail : [],   // the server's own wording (SPEC §839)
     reasoningDefault: String(m.default_reasoning_level || ''),
     reasoningEffective: String(m.effective_reasoning_level || ''),
+    sampling: m.sampling && typeof m.sampling === 'object' ? m.sampling : null,     // SPEC §842: the model's temperature record
   }));
   const samplingRaw = d.sampling && typeof d.sampling === 'object' ? d.sampling : {};
   const sampling = Object.fromEntries(SURFACES.map(s => [s, Object.fromEntries(MODES.map(m => {

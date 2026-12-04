@@ -71,6 +71,7 @@ internal suspend fun ConversationViewModel.load(id: String, restoreReasoning: Bo
 internal fun ConversationViewModel.restoreReasoning(c: HistoryConversation) {
     _reasoning.value = ReasoningToggle.initial(c, reasoningStore.get(c.id), reasoningModel, supported = true)
     _reasoningLevel.value = reasoningStore.level(c.id) ?: chatDefaults?.reasoningLevel
+    _style.value = c.style ?: c.styleEffective          // SPEC §842: the chat's own stop, else its project's default
 }
 
 internal fun ConversationViewModel.applyDefaults() {
@@ -133,9 +134,11 @@ internal suspend fun ConversationViewModel.ensureConversation(): String {
     }
     _state.value.conversation?.let { return it.id }
     val created = source.createConversation(
-        // AGENT_NONE goes as is: "the plain assistant, not the project's default"
-        newChatRequest(_state.value),
+        // AGENT_NONE goes as is: "the plain assistant, not the project's default"; a Style stop picked before the
+        // first message goes with it (SPEC §842), else the server starts the chat at its project's default
+        newChatRequest(_state.value).let { r -> _style.value?.let { r.copy(style = it) } ?: r },
     )
+    _style.value = created.style ?: created.styleEffective
     _state.update { it.copy(conversation = created, newChatProjectId = null, newChatFolders = emptyList()) }
     // the toggle chosen before the first message belongs to the new chat
     reasoningStore.set(created.id, _reasoning.value)

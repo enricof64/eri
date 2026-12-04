@@ -336,9 +336,15 @@ export function bind() {
         if (S.secondArmed) { S.deepResearch = false; S.imageMode = false; }
         renderComposer(); root.querySelector('.chat-input')?.focus(); break;
       case 'second-off': S.secondArmed = ''; renderComposer(); break;
-      case 'pick-open': S.pickScreen = S.pickScreen === 'model' || S.pickScreen === 'effort' ? '' : 'model'; S.plusMenu = false; renderComposer(); break;
+      case 'pick-open': S.pickScreen = S.pickScreen === 'model' || S.pickScreen === 'effort' || S.pickScreen === 'style' ? '' : 'model'; S.plusMenu = false; renderComposer(); break;
       case 'model-more': S.moreModels = !S.moreModels; renderComposer(); break;
       case 'effort-open': S.pickScreen = 'effort'; renderComposer(); break;
+      case 'style-open': S.pickScreen = 'style'; renderComposer(); break;
+      case 'style-pick': {      // SPEC §842: the stop's id only; kept on the chat so another device and a regeneration see it
+        const n = Number(x.closest('[data-opt]')?.dataset.opt);
+        if (Number.isInteger(n)) { S.style = n; if (S.current?.conv?.id) patchConversation({ style: n }); }
+        S.pickScreen = 'model'; renderComposer(); break;
+      }
       case 'model-back': S.pickScreen = 'model'; renderComposer(); break;
       case 'model-pin': togglePinnedModel(x.closest('[data-key]')?.dataset.key || ''); break;
       case 'model-pick': {

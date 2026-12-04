@@ -12,6 +12,7 @@ import { safeSnippet } from '../stream.js';
 import { ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../artifacts.js';
 import * as pf from '../project-folders-ui.js';
 import * as PP from '../project-page.js';
+import { styleText } from '../style.js';
 import * as sf from '../shared-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import * as studioUi from '../studio-ui.js';
@@ -530,11 +531,16 @@ export function renderPage() {
     const spaceProject = !!SC.projectSpaceId(p);
     const agentHtml = (ag ? agentAvatar(ag, 'chat-agent-av--s') + escHtml(ag.name) : '✦ ' + escHtml(assistantName()))
       + ` <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_agent'))}</small>`;
+    // SPEC §842: the project's default Style stop; the stops come from the server's model list
+    const styleCaps = (S.models || []).map(o => o.style).find(Boolean) || null;
+    const styleHtml = styleCaps && !p.system
+      ? escHtml(Number.isInteger(p.default_style) ? styleText(styleCaps, p.default_style) : t('tab.chat.project.default_style_none'))
+        + ` <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.project.default_style'))}</small>` : '';
     ensureShared();
     const share = sf.shareMenuEntry(p, sharedOn, pr => sf.openShareDialog(pr, () => renderPage()));
     const extras = share ? [share] : [];
     el.innerHTML = pageHead(p.name, PP.menuHtml(p, { moveFrom, canDelete: !p.system && !p.managed, extras }))
-      + `<div class="pp">` + PP.bodyHtml(p, { agentHtml, memory: !spaceProject, visibilityHtml: sf.chipHtml(p) })
+      + `<div class="pp">` + PP.bodyHtml(p, { agentHtml, styleHtml, memory: !spaceProject, visibilityHtml: sf.chipHtml(p) })
       + (convs === null ? `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`
         : convs.length ? '<div class="chat-list chat-list--page">' + convs.map(c => convRowHtml(c, null)).join('') + '</div>'
           : `<div class="chat-muted">${escHtml(t('tab.chat.project.no_chats'))}</div>`)
@@ -542,6 +548,7 @@ export function renderPage() {
     el.querySelector('[data-shared-open]')?.addEventListener('click', () => sf.openShareDialog(p, () => renderPage()));
     PP.mount(el, p, {
       extras,
+      style: styleCaps, styleText: id => styleText(styleCaps, id),
       assist, api, userId: S.me?.user_id, errorText, agents: pickerAgents(S.agents, S.me?.user_id), assistantName: assistantName(),
       memory: !spaceProject,
       openArtifact,

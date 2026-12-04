@@ -309,7 +309,7 @@ class SqliteStore(HistoryStore):
 
     def update_project(self, pid: str, fields: Dict[str, Any]) -> None:
         allowed = ("name", "description", "instructions", "icon", "color", "archived",
-                   "knowledge_folders", "default_agent_id", "brain_project_id")
+                   "knowledge_folders", "default_agent_id", "brain_project_id", "default_style")
         sets = {k: (_enc(v) if k == "knowledge_folders" else v)
                 for k, v in fields.items() if k in allowed}
         if not sets:

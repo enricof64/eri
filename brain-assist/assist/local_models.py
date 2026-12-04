@@ -49,8 +49,9 @@ RANGES: Dict[str, tuple] = {
     "presence_penalty": (-2.0, 2.0, False),
     "repeat_penalty": (0.5, 2.0, False),
 }
-#: the thinking temperature of ERI Chat is 1.0 (owner decision 2026-12-01: the vendor / ThinkingCap guidance, temp 1.0,
-#: top_p 0.95, top_k 20, min_p 0). Code and QuERI are lower: code wants steadier output.
+#: SPEC §842: the CHAT temperature is the model's own setting (`model_sampling`, Settings > Models > Sampling) and wins over
+#: the `temperature` of the chat rows below, which only stay for the other parameters (top_p, top_k, min_p) and for what a
+#: caller outside a chat turn reads. Code and QuERI keep their own temperatures: code wants steadier output.
 DEFAULT_SAMPLING: Dict[str, Dict[str, Dict[str, float]]] = {
     "chat": {"plain": {"temperature": 0.6, "top_p": 0.95, "top_k": 20},
              "think": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0}},
@@ -228,6 +229,8 @@ async def patch_model(actor: str, model_id: str, patch: Dict[str, Any]) -> Dict[
                 row["users"] = sorted(set(users))
             else:
                 row.pop("users", None)
+        if patch.get("sampling_reset") or patch.get("sampling_model") is not None:
+            _patch_sampling_model(row, model_id, patch)
         if "sampling" in patch:
             samp = {}
             for m in MODES:
@@ -241,6 +244,33 @@ async def patch_model(actor: str, model_id: str, patch: Dict[str, Any]) -> Dict[
         _save(doc)
     _audit(actor, "model", id=model_id, patch=patch)
     return row
+
+
+def _patch_sampling_model(row: Dict[str, Any], model_id: str, patch: Dict[str, Any]) -> None:
+    """SPEC §842: the model's temperature record (`sampling_model`: default_thinking, default_nothink, min, max,
+    adjustable) or its reset: `vendor` = our two defaults become the vendor's figures, `default` = drop the owner's edits."""
+    from . import model_sampling
+    reset = str(patch.get("sampling_reset") or "")
+    if reset not in ("", "vendor", "default"):
+        raise LocalModelsError("sampling_reset must be 'vendor' or 'default'")
+    new: Dict[str, Any] = {} if reset == "default" else dict(row.get("sampling_model") or {})
+    if reset == "vendor":
+        v = model_sampling.vendor_values(model_id)
+        if v is None:
+            raise LocalModelsError("this model has no vendor recommendation to go back to")
+        new.update(v)
+    try:
+        new.update(model_sampling.clean_patch(patch.get("sampling_model") or {}))
+    except ValueError as e:
+        raise LocalModelsError(str(e))
+    lo = new.get("min", model_sampling.LOCAL_DEFAULT["min"])
+    hi = new.get("max", model_sampling.LOCAL_DEFAULT["max"])
+    if lo > hi:
+        raise LocalModelsError("min must not be above max")
+    if new:
+        row["sampling_model"] = new
+    else:
+        row.pop("sampling_model", None)
 
 
 async def put_sampling(actor: str, surface: str, values: Dict[str, Any]) -> Dict[str, Any]:

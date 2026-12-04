@@ -15,7 +15,7 @@ from brain_core import llm_guard
 
 import logging
 
-from . import http, sampling, stt_filter, thinking, thinking_presets, toolcall_text
+from . import http, model_sampling, sampling, stt_filter, thinking, thinking_presets, toolcall_text
 from .config import settings
 from .errors import ApiError
 from .lang import SERVER_DEFAULT, resolve
@@ -195,6 +195,8 @@ def _local_thinking(model: Optional[str], template_kwargs: Optional[Dict[str, An
 SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sampling", default=None)
 #: the surface whose per-surface sampling setting applies to the chat turn in progress (`local_models`)
 SURFACE: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_surface", default=None)
+#: SPEC §842: the «Style» stop (-2..+2) of the chat turn in progress, set with SURFACE; None = no stop = 0
+STYLE: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("llm_style", default=None)
 #: SPEC §737: a sampling seed for the local model's requests (the eval's repetitions); None = none sent
 SEED: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("llm_seed", default=None)
 
@@ -318,6 +320,17 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
             # a step that may call a tool: its JSON repeats quotes, keys and ids on purpose
             p["presence_penalty"] = 0.0
     cloud = _is_cloud(model)
+    if temperature is None and SURFACE.get() == "chat":
+        # SPEC §842: the temperature is the MODEL's setting (Settings > Models > Sampling) moved by the person's
+        # Style stop, sent explicitly on every chat request; the backend's `--temp` is only a fallback. A structured
+        # call (`temperature` given) and the other surfaces keep what they had. None = an API model that ignores it.
+        think = (template_kwargs or {}).get("reasoning_effort") in _THINK_FLOOR if cloud \
+            else _local_thinking(model, template_kwargs)
+        t = model_sampling.temperature(model, bool(think), STYLE.get(), base=p.get("temperature") if prof and not cloud else None)
+        if t is None:
+            p.pop("temperature", None)
+        else:
+            p["temperature"] = t
     if temperature is not None:
         # a structured call that must be reproducible (SPEC §223: the visual pointer), not the chat's sampling
         p["temperature"] = float(temperature)

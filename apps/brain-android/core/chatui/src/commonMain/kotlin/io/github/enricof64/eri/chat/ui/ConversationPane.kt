@@ -235,6 +235,8 @@ class ConversationPaneActions(
     val onRetry: () -> Unit,
     /** SPEC §123: a pick in the one reasoning selector (`off`, `on` or a level). */
     val onReasoningOption: (String) -> Unit = {},
+    /** SPEC §842: a pick of the Style slider (the stop's id). */
+    val onStyle: (Int) -> Unit = {},
     val onAttach: (List<PendingAttachment>) -> Unit,
     val onRemoveAttachment: (String) -> Unit,
     val onCancelEdit: () -> Unit,
@@ -589,6 +591,9 @@ fun ConversationPane(
                     reasoningRecommended = model.thinking.recommended,
                     reasoningReplaced = model.thinking.replacedChoice,
                     onReasoningOption = actions.onReasoningOption,
+                    styleOptions = model.thinking.styleOptions,
+                    style = model.thinking.style,
+                    onStyle = actions.onStyle,
                     deepSearch = model.deepSearch,
                     onDeepSearch = actions.onDeepSearch,
                     // not with the phone's model nor offline: the server draws

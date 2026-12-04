@@ -11,6 +11,7 @@
  */
 
 import { reasoningCaps } from './reasoning.js';
+import { styleCaps } from './style.js';
 
 export const AUTO = '';
 export const MAX_CONFIRMED = 200;
@@ -120,7 +121,8 @@ export function chatModelOptions(registry) {
   // «Automatico» is the default model, named: «Qwen 3.8 27B - locale» (an older server: no name, «Automatico»)
   const autoName = registry && !Array.isArray(registry) && registry.default_model ? registry.default_model.label || '' : '';
   const out = [{ key: AUTO, auto: true, label: autoName, paid: false, available: true, reason: '', cost: null, costNote: '',
-    thinking: autoCaps, capsKnown: !!(registry && !Array.isArray(registry) && (registry.default_model || registry.auto)) }];
+    thinking: autoCaps,
+    style: registry && !Array.isArray(registry) ? styleCaps(registry.default_model || registry.auto) : null, capsKnown: !!(registry && !Array.isArray(registry) && (registry.default_model || registry.auto)) }];
   const seen = new Set();
   for (const r of rows) {
     if (!r || !r.id || seen.has(r.id)) continue;
@@ -131,7 +133,7 @@ export function chatModelOptions(registry) {
       // SPEC §73: a cloud model (the turn leaves this server) and whose key it is
       cloud, vendor: r.vendor || '', spaceKey: r.key === 'space', description: r.description || null,
       // the picker's tag (SERVER/LOCAL/API) — LOCAL is never set from a registry row
-      location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' });
+      location: modelLocation(cloud, r.paid === true), thinking: reasoningCaps(r), style: styleCaps(r), capsKnown: typeof r.supports_thinking === 'boolean' });
   }
   return out;
 }

@@ -17,6 +17,7 @@ import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { defaultChoices, levelKey, pickLabel, OFF } from '../chat/reasoning.js';
 import { costPerMtok } from '../chat/models.js';
+import { samplingHtml, mountSampling } from '../settings/sampling-ui.js';
 import { healthLine, healthById, priceInfo, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
   allProjectsState, shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
@@ -85,6 +86,10 @@ export async function renderPaidModels(el) {
   if (manage && groups.some(g => g.models.length)) paintHealth(el);
 
   Object.keys(ui.picking).forEach(pid => paintPicker(el, pid));
+  // SPEC §842: the model's temperature record (the provider owns the range; the owner edits ours and «adjustable»)
+  mountSampling(el, (id, b) => call(`/v1/models/paid/models/${encodeURIComponent(id)}`, {
+    method: 'PATCH', body: b.reset ? { sampling_reset: b.reset } : { sampling: b.sampling } }),
+  { withRange: false, onError: e => toast(errText(e)), onDone: async () => { toast(t('tab.sistema.paid.reasoning.on')); await renderPaidModels(el); } });
   el.onclick = e => onAction(el, e);
   el.oninput = e => { onPickSearch(el, e); onCatalogSearch(el, e); };
   el.onchange = e => {
@@ -280,6 +285,7 @@ function modelHtml(m, manage) {
         <button class="btn btn-sm" data-paid="remove-model" data-id="${escHtml(m.id)}"
           data-name="${escHtml(m.label || m.id)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
+    + (manage && (m.uses || []).includes('chat') ? samplingHtml(m.id, m.sampling, { withRange: false }) : '')
     + priceHtml(m, manage)
     + (m.zdr_blocked ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.orprivacy.zdr_blocked'))}</div>` : '')
     + (m.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: m.last_error }))}</div>` : '');

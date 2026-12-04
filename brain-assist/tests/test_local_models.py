@@ -127,7 +127,8 @@ def test_chat_payload_thinking_uses_the_surface_setting(monkeypatch):
     monkeypatch.setattr(llm, "_alias_thinks", lambda m: m == "eri-high")
     tok = llm.SURFACE.set("chat")
     try:
-        assert llm._payload([], None, "eri-high", 10)["temperature"] == 1.0
+        # SPEC §842: the temperature of a chat request is the MODEL's setting (0.8 thinking / 0.6 not), not the surface's
+        assert llm._payload([], None, "eri-high", 10)["temperature"] == 0.8
         assert llm._payload([], None, "eri-nothink", 10)["temperature"] == 0.6
         assert "top_k" not in llm._payload([], None, "paid", 10)                  # an API model keeps its own
         # a structured call keeps its fixed temperature and drops the sampling extras

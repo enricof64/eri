@@ -54,7 +54,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import model_blurbs, thinking_presets
+from . import model_blurbs, model_sampling, thinking_presets
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -160,6 +160,8 @@ class Model:
     grounding: str = "none"
     # SPEC §723: an explicit one-line description for the picker, `{it?, en?}`; empty = derived from the name or none
     description: Dict[str, str] = field(default_factory=dict)
+    # SPEC §842: the owner's edits of an API model's sampling record (`model_sampling`); empty = the provider rule
+    sampling: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -798,7 +800,7 @@ def default_row(reg: Registry) -> Dict[str, Any]:
         bool(m and m.paid))
     vision = bool(m and m.vision) or mid.lower() in _csv("MODEL_VISION_IDS")
     return {"id": mid, "label": label, "default": True, "paid": False, "available": True,
-            "vision": vision, **caps(auto_thinking(reg))}
+            "vision": vision, **caps(auto_thinking(reg)), **model_sampling.wire(mid, reg)}
 
 
 def _key_available(p: Provider) -> bool:
@@ -926,6 +928,14 @@ def load() -> Registry:
     return reg
 
 
+def _json_dict(raw: Any) -> Dict[str, Any]:
+    try:
+        v = json.loads(raw) if isinstance(raw, str) and raw else raw
+    except ValueError:
+        return {}
+    return dict(v) if isinstance(v, dict) else {}
+
+
 def _merge_paid(reg: Registry) -> None:
     """Paid models added from the dashboard (paid_models.py): LiteLLM models
     (`<kind>/<upstream>`), paid, with their price. A model not (yet)
@@ -960,7 +970,8 @@ def _merge_paid(reg: Registry) -> None:
                           f"model {model_id}", model_id), row.get("default_reasoning"))
                       if paid_models.reasoning_of(row) else {}),
             shared=tuple(row.get("shared") or ()) if not row.get("space_id") else (),
-            all_projects=bool(row.get("all_projects")) and not row.get("space_id"))
+            all_projects=bool(row.get("all_projects")) and not row.get("space_id"),
+            sampling=_json_dict(row.get("sampling")))
 
 
 def reset() -> None:
@@ -1011,6 +1022,7 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
         else:
             # For chat, add thinking capabilities
             row.update(caps(m.thinking))
+            row.update(model_sampling.wire(m.id, reg))
             blurb = model_blurbs.lookup(m.label, m.id, m.description or None)
             if blurb:
                 row["description"] = blurb

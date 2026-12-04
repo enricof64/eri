@@ -46,14 +46,16 @@ export function visibilityOf(p, override) {
   return p.shared && p.owner ? t('tab.chat.project.page_shared_with', { name: p.owner }) : t('tab.chat.project.page_private');
 }
 
-export function bodyHtml(p, { agentHtml, memory, visibilityLabel, visibilityHtml }) {
+export function bodyHtml(p, { agentHtml, memory, visibilityLabel, visibilityHtml, styleHtml = '' }) {
   const visibility = visibilityHtml ? '' : visibilityOf(p, visibilityLabel);
+  const styleChipHtml = styleHtml ? `<button type="button" class="chat-agent-badge pp-chip" data-pp-style>${styleHtml}</button>` : '';
   const folders = (p.knowledge_folders || []).length;
   return `<button type="button" class="btn chat-back" data-act="projects">← ${escHtml(t('tab.chat.nav.projects'))}</button>
     <div class="pp-head">
       ${p.description ? `<p class="pp-desc">${escHtml(p.description)}</p>` : ''}
       ${visibilityHtml || ''}${visibility ? `<span class="chat-tag pp-visibility" data-pp-visibility>${escHtml(visibility)}</span>` : ''}
-      <button type="button" class="chat-agent-badge pp-chip" data-pp-agent>${agentHtml}</button></div>
+      <button type="button" class="chat-agent-badge pp-chip" data-pp-agent>${agentHtml}</button>
+      ${styleChipHtml}</div>
     <div class="pp-cards">
       <div class="pp-card pp-card--context"><h3>${escHtml(t('tab.chat.project.page_context'))}</h3>
         <p class="chat-muted">${escHtml(folders ? t('tab.chat.project.page_folders', { n: String(folders) }) : t('tab.chat.project.page_context_empty'))}</p>
@@ -144,6 +146,25 @@ export function mount(el, p, h) {
     bk.querySelector('[data-close]').onclick = () => close(bk);
     bk.querySelector('[data-save]').onclick = async () => {
       try { await patch({ default_agent_id: bk.querySelector('select').value || null }); close(bk); } catch (e) { fail(e); }
+    };
+  });
+
+  // SPEC §842: the Style stop new chats of the project start at (the stops are the server's, none = the model's own)
+  q('[data-pp-style]')?.addEventListener('click', () => {
+    if (p.system || !h.style) return;
+    const opts = [`<option value="">${escHtml(t('tab.chat.project.default_style_none'))}</option>`].concat(h.style.options.map(o =>
+      `<option value="${escHtml(String(o))}"${o === p.default_style ? ' selected' : ''}>${escHtml(h.styleText(o))}</option>`));
+    const optsHtml = opts.join('');
+    const bk = sheet(t('tab.chat.project.default_style'), `
+      <select class="pp-select">${optsHtml}</select>
+      <small class="chat-muted">${escHtml(t('tab.chat.project.default_style_hint'))}</small>
+      <div class="chat-form-actions"><span class="chat-grow"></span>
+        <button type="button" class="btn" data-close>${escHtml(t('common.cancel'))}</button>
+        <button type="button" class="btn btn--primary" data-save>${escHtml(t('common.save'))}</button></div>`);
+    bk.querySelector('[data-close]').onclick = () => close(bk);
+    bk.querySelector('[data-save]').onclick = async () => {
+      const v = bk.querySelector('select').value;
+      try { await patch({ default_style: v === '' ? null : Number(v) }); close(bk); } catch (e) { fail(e); }
     };
   });
 

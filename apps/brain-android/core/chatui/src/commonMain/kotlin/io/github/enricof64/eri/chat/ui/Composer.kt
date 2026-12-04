@@ -135,6 +135,10 @@ fun Composer(
     modelsUnavailable: Boolean = false,
     /** … and a pick. */
     onReasoningOption: (String) -> Unit = {},
+    /** SPEC §842: the Style slider of the model picker (the server's stops, the one in force, the pick). */
+    styleOptions: List<io.github.enricof64.eri.shared.history.StyleOption> = emptyList(),
+    style: Int? = null,
+    onStyle: (Int) -> Unit = {},
     onAttach: (List<PendingAttachment>) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
@@ -423,6 +427,7 @@ fun Composer(
             reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
             reasoningLocked = reasoningLocked, reasoningDetails = activeReasoningDetails, secondSelected = secondModel,
             onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,
+            styleOptions = styleOptions, style = style, onStyle = onStyle,
             onSecondPick = { id -> secondModel = id; if (deepSearch) onDeepSearch(false); if (imageOn) onImageMode(false) },
             onDismiss = { picker = null },
         )

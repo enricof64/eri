@@ -12,6 +12,8 @@
     <string name="picker_more_count">%1$d API models</string>
     <string name="picker_api_note">Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.</string>
     <string name="picker_effort_note">How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.</string>
+    <string name="picker_style">Style</string>
+    <string name="picker_style_note">How freely the model words its answer: from precise to very creative. It starts at the model\'s own setting.</string>
     <string name="picker_phone_desc">Runs on the phone, even without a network. No server tools</string>
     <string name="picker_free">free</string>
     <string name="second_opinion_pill">Second opinion: %1$s</string>

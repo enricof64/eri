@@ -456,6 +456,7 @@ class HistoryApi(
             p.pinned?.let { put("pinned", JsonPrimitive(it)) }
             p.archived?.let { put("archived", JsonPrimitive(it)) }
             p.model?.let { put("model", JsonPrimitive(it)) }
+            p.style?.let { put("style", JsonPrimitive(it)) }
             when (val t = p.project) {
                 ProjectTarget.None -> put("project_id", JsonNull)
                 is ProjectTarget.Into -> put("project_id", JsonPrimitive(t.projectId))
