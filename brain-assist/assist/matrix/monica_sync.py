@@ -56,6 +56,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import client as mx
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.matrix.monica_sync")
@@ -561,7 +562,7 @@ async def classify_batch(contact_name: str, batch_text: str, lang: Optional[str]
         r = await llm.chat([{"role": "system", "content": localize(PROMPT, lang).format(name=contact_name or "the contact",
                                                                        batch=wrapped)},
                            {"role": "user", "content": "Extract the facts now."}],
-                          None, _model(), 700)
+                          None, _model(), 700, template_kwargs=llm_guard.no_thinking())
     except ApiError as e:
         log.warning("matrix-monica: classification call failed (%s)", e.code)
         return []

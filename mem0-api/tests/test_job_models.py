@@ -62,5 +62,5 @@ def test_alias_gate_ignores_reasoning_content(monkeypatch):
     monkeypatch.setattr(graph, "job_choice", lambda job: jm.Choice("c", {}, 8192, True, "stored"))
     assert graph._confirm_aliases_llm([("Maria", "Maria Rossi")]) == []          # thinking on: content only
     monkeypatch.setattr(graph, "job_choice", lambda job: jm.Choice())
-    # the thought is never the answer, with or without a stored choice (brain_core.llm_text.completion_text)
+    # the audit rule (Q4-1): the thought is NEVER an answer, with or without an owner's choice
     assert graph._confirm_aliases_llm([("Maria", "Maria Rossi")]) == []

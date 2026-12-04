@@ -54,6 +54,7 @@ from .graph import (
 )
 from . import graph_wiki as _gw
 from . import knowledge_wiki as _kw
+from brain_core import llm_guard
 
 router = APIRouter()
 
@@ -1035,6 +1036,7 @@ async def ask_answer(req: AskAnswerRequest):
                     "POST", f"{base}/chat/completions",
                     headers={"Authorization": f"Bearer {key}"},
                     json={"model": model, "stream": True, "temperature": 0.2,
+                          "metadata": llm_guard.service_tag("ask"), "chat_template_kwargs": llm_guard.no_thinking(),   # said explicitly, not left to the alias
                           # Generous on purpose. Gemma 4 31B is a
                           # reasoning model: it emits `reasoning_content` before
                           # `content`, and the two share the budget. With a tight

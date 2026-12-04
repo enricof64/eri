@@ -117,6 +117,11 @@ class TurnState:
     length_retried: bool = False
     context_retried: bool = False   # SPEC §142: one shrink-and-retry per turn
     length_retry_done: bool = False
+    # N3: an answer cut by max_tokens is continued (loop.py): the text so far, and how many continuations ran.
+    # N8: the per-turn spend ceiling was reached: the next step is the last one, without tools.
+    spend_stop: bool = False
+    cont_text: str = ""
+    continued: int = 0
     # Transient last line of the next LLM step (LAST_STEP_NOTE...), never stored.
     step_note: Optional[str] = None
     # SPEC §155: the tool the loop guard stopped; the next step is the last,

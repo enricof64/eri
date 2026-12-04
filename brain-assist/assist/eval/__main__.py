@@ -11,6 +11,7 @@
     python -m assist.eval verify-bench RUN_ID
     python -m assist.eval rescore RUN_ID          # after correcting an expectation, no model call
     python -m assist.eval check [--set NAME]      # validate a case file, no model call
+    python -m assist.eval dump-prompt --out DIR [--surface chat|pill]   # the real system prompt + tools, for the A/B
 """
 from __future__ import annotations
 
@@ -149,8 +150,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     rs.add_argument("--set", default="")
     k = sub.add_parser("check", help="validate a case set (no model call)")
     k.add_argument("--set", default="default")
+    dp = sub.add_parser("dump-prompt", help="write the real system prompt and tool schemas of a surface (no model call)")
+    dp.add_argument("--out", required=True)
+    dp.add_argument("--surface", choices=("chat", "pill"), default="chat")
     a = ap.parse_args(argv)
 
+    if a.cmd == "dump-prompt":
+        from . import dump
+        print(json.dumps(dump.write(a.out, a.surface), indent=1))
+        return 0
     if a.cmd == "check":
         data = cases.load(runner.set_path(a.set))
         cats: Dict[str, int] = {}

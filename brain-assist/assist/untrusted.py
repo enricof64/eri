@@ -155,8 +155,9 @@ def limit_for(name: str, declared: Optional[int] = None) -> int:
 
 
 def truncation_note(shown: int, total: int) -> str:
-    return (f"[Risultato troncato dal server: mostrati {shown} di {total} caratteri. "
-            "Se serve altro, chiedi una parte più specifica.]")
+    # N15: an instruction to the MODEL (English), and not «ask for a narrower part», which it read as «ask the person»
+    return (f"[Result truncated by the server: showing {shown} of {total} characters. "
+            "If you need more, call the tool again with a narrower request.]")
 
 
 def cap(name: str, text: str, declared: Optional[int] = None) -> str:

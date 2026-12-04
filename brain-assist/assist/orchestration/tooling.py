@@ -301,6 +301,18 @@ async def _make_private(ctx: ToolContext) -> None:
         log.exception("could not mark the conversation private")
 
 
+def _missing_required(tool: Any, args: Any) -> List[str]:
+    """The required parameters of a native tool's schema that `args` leaves out (empty / null count as left out).
+    Only «missing»: unknown keys and loose types were always tolerated, and a stricter check would refuse calls
+    that work today."""
+    schema = getattr(tool, "parameters", None) if tool is not None else None
+    if not isinstance(schema, dict) or not isinstance(args, dict):
+        return []
+    if args.get("confirm_id"):
+        return []          # the second step of a two-step tool: the draft already holds the other parameters
+    return [k for k in schema.get("required") or [] if k not in args or args[k] is None or args[k] == ""]
+
+
 def note_private(ctx: ToolContext, calls) -> None:
     """The step is about to run these calls in parallel: if one of them reads private data, the egress calls of
     the SAME step are refused too (their order inside the step must not decide)."""
@@ -432,7 +444,16 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
             outcome = idempotency.FAILED if e.status_code < 500 else idempotency.UNKNOWN
         except Exception as e:  # noqa: BLE001 — a tool must not bring the turn down
             log.exception("strumento %s fallito", name)
-            out, ok, err = f"{name}: errore ({type(e).__name__}).", False, type(e).__name__
+            missing = _missing_required(tool, args)
+            if missing and isinstance(e, (KeyError, TypeError, ValueError, AttributeError)):
+                # N7: the handler could not run without a required parameter: name it (the opaque «errore (KeyError)»
+                # made the model repeat the same call until the loop guard stopped it). A handler with its own
+                # fallback for a missing value (ask_brain uses the user's text) never gets here.
+                out, ok, err = (f"{name}: missing required parameter(s): {', '.join(missing)}. Parameters: "
+                                f"{packs_mod.params_line(tool.parameters)}. Call {name} again with all the required "
+                                "parameters."), False, "args.missing"
+            else:
+                out, ok, err = f"{name}: errore ({type(e).__name__}).", False, type(e).__name__
             outcome = idempotency.UNKNOWN
         finally:
             close_report(token)

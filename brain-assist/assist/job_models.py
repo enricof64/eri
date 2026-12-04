@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from brain_core import job_models as spec
+from brain_core import llm_guard
 
 from . import authz, llm, model_registry
 from .auth import Principal, require_principal
@@ -40,8 +41,18 @@ DEFAULT = spec.DEFAULT
 _LOCK = asyncio.Lock()
 _CACHE: Dict[str, Any] = {}
 #: room for the thought of a LOCAL model by level (an API model uses `llm.think_room`); `on` without a level = medium
-_FLOOR = {"low": 4096, "medium": 8192, "high": 16384}
+#: `xhigh` (Qwen3.8 / Qwen4's top level) must never get LESS room than `high`: an unknown level used to fall on
+#: _FLOOR_ON (8192), below `high`, and the thought ate the whole budget (empty `content`)
+_FLOOR = {"low": 4096, "medium": 8192, "high": 16384, "xhigh": 32768}
 _FLOOR_ON = 8192
+
+
+def floor_for(level: Optional[str]) -> int:
+    """`max_tokens` room for a thinking `level`. A level the table does not know gets the `high` floor (more room
+    than needed beats an empty answer); no level (`on`) keeps the default."""
+    if not level:
+        return _FLOOR_ON
+    return _FLOOR.get(level, _FLOOR["high"])
 
 
 class JobModelsError(ValueError):
@@ -218,7 +229,7 @@ def thinking_plan(model_id: str, option: Optional[str]) -> Dict[str, Any]:
         out_model = mr.resolve_thinking(th, thinking, level) or model_id        # alias form: another model id
     floor = 0
     if thinking:
-        floor = _FLOOR.get(level or "", _FLOOR_ON)
+        floor = floor_for(level)
         if mr.is_paid(model_id):
             floor = max(llm.think_room(model_id, level or "medium"), floor)
     return {"model": out_model, "kwargs": kw, "floor": floor, "option": opt}
@@ -266,6 +277,10 @@ async def chat(job_id: str, fallback_model: str, messages: List[dict], max_token
     r = resolve(job_id, fallback_model)
     if r.template_kwargs is not None:
         kw["template_kwargs"] = r.template_kwargs
+    elif "template_kwargs" not in kw and not llm.is_batch_only_model(r.model):
+        # no owner choice: a structured job says «no thinking» itself (Q4-1), it does not trust an alias to do it.
+        # The batch role's own model is left alone: `llm._payload` applies BATCH_THINKING to it.
+        kw["template_kwargs"] = llm_guard.no_thinking()
     if r.max_tokens_floor:
         timeout = max(timeout or 0, 300)            # a thinking model takes longer than the batch role's budget
     tokens = max(max_tokens, r.max_tokens_floor)

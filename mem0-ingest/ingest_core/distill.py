@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 import httpx
 
-from brain_core import job_models
+from brain_core import job_models, llm_guard
 from brain_core.facts import classes as fact_classes
 from brain_core.facts import policy as fact_policy
 from ingest_core.config import (
@@ -272,7 +272,7 @@ async def _classifier_llm(prompt: str) -> str:
     async with httpx.AsyncClient(timeout=300) as c:
         r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
             "model": DISTILL_CLASSIFY_MODEL, "messages": [{"role": "user", "content": prompt}],
-            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 400, "temperature": 0.0})
+            "metadata": llm_guard.service_tag("distill-classify"), "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 400, "temperature": 0.0})
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
     return completion_text(msg).strip()
@@ -303,7 +303,7 @@ async def _extraction_llm(prompt: str) -> str:
             "model": model, "messages": [{"role": "user", "content": prompt}],
             # extracting facts from a document is structured reading, not deliberation (41.5s with thinking vs 10.9s without,
             # same amounts, same dates, valid JSON both ways)
-            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 4000, "temperature": 0.0}))
+            "metadata": llm_guard.service_tag("distill"), "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 4000, "temperature": 0.0}))
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
     # thinking chosen by the owner: the thought is never the answer
@@ -598,6 +598,8 @@ async def distill_to_memory(text: str, title: str, source: str, user: str = ""):
                     # Qwopus is a reasoning model: thinking tokens count toward
                     # max_tokens, so leave enough headroom or content comes back null
                     "max_tokens": 8000,
+                    "metadata": llm_guard.service_tag("distill-weekly"),
+                    "chat_template_kwargs": llm_guard.no_thinking(),   # structured reading, not deliberation
                     "temperature": 0.1,
                 })
             r.raise_for_status()

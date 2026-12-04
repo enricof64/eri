@@ -27,6 +27,7 @@ IMAGE_CORE += ("model_roles",)   # its own COPY line in the Dockerfile (SPEC 826
 IMAGE_CORE += ("job_models",)    # its own COPY line too (SPEC 840)
 IMAGE_CORE += ("llm_text",)      # its own COPY line too: the one reading of a completion answer
 IMAGE_CORE += ("prom",)          # its own COPY line too (/metrics, reliability audit 2026-12-04)
+IMAGE_CORE += ("llm_guard",)     # and this one (audit Q4-1)
 
 
 def _brain_core_imports(tree: ast.AST):

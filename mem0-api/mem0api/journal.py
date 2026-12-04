@@ -13,6 +13,7 @@ from .store import get_pg_conn, memory
 from .identity import _project_visible, norm_user, require_writable_user
 from .llm import _extract_json, job_choice, llm_conf
 from .models import JournalRequest
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 router = APIRouter()
@@ -101,7 +102,7 @@ def _transcript_cleanup(transcript: str) -> str:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
             json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2500,
-                  "chat_template_kwargs": {"enable_thinking": False},
+                  "metadata": llm_guard.service_tag("journal"), "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [
                       {"role": "system", "content":
                        "You correct speech-to-text output. Fix ONLY transcription "
@@ -130,7 +131,7 @@ def _diary_analyze(transcript: str) -> dict:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
             json=choice.body({"model": LLM_MODEL_, "temperature": 0.1, "max_tokens": 700,
-                  "chat_template_kwargs": {"enable_thinking": False},
+                  "metadata": llm_guard.service_tag("journal"), "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "system", "content": _DIARY_SYS},
                                {"role": "user", "content": transcript[:6000]}]}),
             timeout=300 if choice.max_tokens_floor else 90)

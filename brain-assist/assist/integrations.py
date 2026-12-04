@@ -338,5 +338,12 @@ async def brain_sources(uid: str) -> List[str]:
         data = await brain.integrations_status(uid)
         items = sorted(_connectors(data, uid), key=lambda it: it["id"])
     except Exception:  # noqa: BLE001 - the prompt must never fail on this
-        return []
-    return list(dict.fromkeys(it["name"] for it in items if _feeds_brain(it)))
+        # N17: a hiccup keeps the last good line (an hour at most) instead of dropping «Sources indexed in the Brain»
+        old = _SOURCES_LAST.get(uid)
+        return list(old[1]) if old and time.monotonic() - old[0] < 3600 else []
+    out = list(dict.fromkeys(it["name"] for it in items if _feeds_brain(it)))
+    _SOURCES_LAST[uid] = (time.monotonic(), out)
+    return out
+
+
+_SOURCES_LAST: Dict[str, Any] = {}

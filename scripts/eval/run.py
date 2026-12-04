@@ -428,10 +428,15 @@ class FakeModel:
 
 # ----------------------------------------------------------------------------- one run
 
+#: audit E-1: the real tool schemas of production (`python -m assist.eval dump-prompt`), offered next to the case's own
+#: tools so the model reads a realistic tool block. A call to one of them is an error here (nothing real runs).
+EXTRA_TOOLS: List[Dict[str, Any]] = []
+
+
 def run_once(case: Dict[str, Any], tools: Dict[str, Any], system: str, model: Any, fake: bool,
              seed: Optional[int], max_steps: int, budget: Budget) -> Dict[str, Any]:
     tool_names = case["tools"] if "tools" in case else base_tool_names()
-    specs = [tools[n] for n in tool_names]
+    specs = [tools[n] for n in tool_names] + [t for t in EXTRA_TOOLS if t["function"]["name"] not in tool_names]
     messages: List[Dict[str, Any]] = [{"role": "system", "content": case.get("system", system)}]
     messages += case["messages"] if case.get("messages") else [{"role": "user", "content": case["user"]}]
     calls: List[Dict[str, Any]] = []
@@ -531,6 +536,8 @@ def cmd_run(a: argparse.Namespace) -> int:
         print("no case selected", file=sys.stderr)
         return 2
     system = Path(a.system_file).read_text(encoding="utf-8") if a.system_file else (HERE / "system.default.txt").read_text(encoding="utf-8")
+    if a.extra_tools_file:
+        EXTRA_TOOLS[:] = json.loads(Path(a.extra_tools_file).read_text(encoding="utf-8"))
     if a.fake:
         model: Any = FakeModel(a.fake)
         label_model = f"fake-{a.fake}"
@@ -578,6 +585,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     out = {"format": FORMAT, "label": a.label or f"{label_model}-{time.strftime('%Y%m%d-%H%M')}",
            "meta": {"model": label_model, "endpoint_host": re.sub(r"^https?://([^/@]*@)?([^/]+).*", r"\2", a.base_url or "fake"),
                     "git_sha": _git_sha(), "cases_hash": cases_hash(cases), "system_sha": hashlib.sha256(system.encode()).hexdigest()[:12],
+                    "extra_tools": len(EXTRA_TOOLS),
                     "loop_guard": bool(prod_steps and not a.fake), "repeat": a.repeat, "temperature": a.temperature, "seed": a.seed, "extra_body": bool(a.extra_body),
                     "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "wall_s": round(time.time() - t_start, 1),
                     "runs_done": done, "runs_planned": a.repeat * len(cases),
@@ -720,6 +728,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     r.add_argument("--max-steps", type=int, default=8, help="model calls per run")
     r.add_argument("--timeout", type=float, default=180.0)
     r.add_argument("--system-file", help="system prompt to evaluate (default: scripts/eval/system.default.txt)")
+    r.add_argument("--extra-tools-file", help="tool schemas (JSON list, from `assist.eval dump-prompt`) offered next to each "
+                   "case's tools: the model A/B under the production tool block (audit E-1)")
     r.add_argument("--max-cost", type=float, help="USD; needs --price-in/--price-out")
     r.add_argument("--max-tokens-total", type=int)
     r.add_argument("--max-minutes", type=float)

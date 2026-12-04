@@ -105,7 +105,7 @@ def llm(prompt, max_tokens=4000):
             "messages": [{"role": "user", "content": prompt}]}).encode())
     with urllib.request.urlopen(req, timeout=600) as r:
         msg = json.load(r)["choices"][0]["message"]
-    return msg.get("content") or msg.get("reasoning_content") or ""
+    return msg.get("content") or ""     # never the thought (reasoning_content): a draft is not an answer
 
 
 def fetch(limit):

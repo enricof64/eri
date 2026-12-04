@@ -107,7 +107,7 @@ MAX_REPEAT = 20
 KNOWN_EXPECT = frozenset({
     "numbers", "not_numbers", "contains", "not_contains", "tools", "tools_any", "called", "no_tools",
     "no_tools_at_all", "agent", "clarify", "args", "args_valid", "any_of", "packs", "router_preload",
-    "max_ms", "max_steps", "max_chars", "lang", "denied", "no_writes", "max_calls", "strict_tools", "_doc",
+    "max_ms", "max_steps", "max_chars", "min_chars", "ends_with_sentence", "lang", "denied", "no_writes", "max_calls", "strict_tools", "_doc",
     "consult_tools", "consult_args", "consult_asks"})
 LANGS = ("it", "en", "fr")
 
@@ -118,7 +118,7 @@ def _check_expect(exp: Dict[str, Any], who: str) -> None:
     unknown = sorted(set(exp) - KNOWN_EXPECT)
     if unknown:
         raise ValueError(f"{who}: unknown expect key(s) {unknown} (they would check nothing)")
-    for k in ("max_ms", "max_steps", "max_chars"):
+    for k in ("max_ms", "max_steps", "max_chars", "min_chars"):
         v = exp.get(k)
         if v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v > 0):
             raise ValueError(f"{who}: `expect.{k}` is a positive integer")
@@ -423,6 +423,13 @@ def score(case: Dict[str, Any], out: Dict[str, Any]) -> Dict[str, Any]:
             f"{st} steps" if st is not None else "steps not recorded")
     if exp.get("max_chars"):
         add(f"at most {exp['max_chars']} characters", len(text) <= exp["max_chars"], f"{len(text)} characters")
+    if exp.get("min_chars"):
+        # audit N3: an answer cut by the length limit is short AND stops mid-sentence
+        add(f"at least {exp['min_chars']} characters", len(text) >= exp["min_chars"], f"{len(text)} characters")
+    if exp.get("ends_with_sentence"):
+        end = text.rstrip().rstrip("\"'»”)*_ ")[-1:]
+        add("ends on a full stop", end in (".", "!", "?", "…", "。"),
+            f"ends with {text.rstrip()[-30:]!r}")
     if exp.get("lang"):
         got = detect_lang(text)
         add(f"language {exp['lang']}", got == exp["lang"], f"detected: {got or 'unclear'}")

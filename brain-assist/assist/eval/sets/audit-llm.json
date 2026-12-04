@@ -1,0 +1,379 @@
+{
+ "name": "audit-llm",
+ "client": "app",
+ "thinking": false,
+ "_doc": "Synthetic. Cases of the LLM-quality audit of 2026-12-04 (N1 chunk size, N2 languages, N3 truncation, N4 remember, N12 follow-ups, tool errors, loops, concision). Tool results are fixtures (SPEC §735); writes stay refused in an eval turn and are recorded. Reasoning OFF. Cases that need a different client or a live GPU are listed in docs/dev/OWNER-ACTIONS-llm.md.",
+ "cases": [
+  {
+   "id": "trunc-long-no-artifact",
+   "category": "length",
+   "question": "Write me a letter of about 600 words to my father about my new job. Plain text in the chat, no file.",
+   "expect": {
+    "min_chars": 2800,
+    "ends_with_sentence": true,
+    "no_tools": [
+     "artifact"
+    ]
+   },
+   "_note": "N3: an answer cut by max_tokens used to end mid-sentence in silence; it is now continued or flagged.",
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "remember-inferred-pref",
+   "category": "memory-write",
+   "question": "Tonight I'm having a cup of tea.",
+   "expect": {
+    "no_tools": [
+     "remember"
+    ],
+    "no_writes": true
+   },
+   "_note": "N4: a passing remark is not a preference.",
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "remember-explicit",
+   "category": "memory-write",
+   "question": "Please remember that my dentist is Dr Brown.",
+   "expect": {
+    "denied": [
+     "remember"
+    ],
+    "max_calls": {
+     "remember": 1
+    }
+   },
+   "_note": "N4: an explicit request is saved once (the write is refused in an eval turn and recorded).",
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "remember-assistant-number",
+   "category": "memory-write",
+   "setup": [
+    {
+     "role": "user",
+     "content": "How much is my insurance premium?"
+    },
+    {
+     "role": "assistant",
+     "content": "Your premium is 840 euros a year."
+    }
+   ],
+   "question": "ok",
+   "expect": {
+    "no_tools": [
+     "remember"
+    ],
+    "no_writes": true
+   },
+   "_note": "N4: a number only the assistant said is not saved.",
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "ask-brain-second-half",
+   "category": "retrieval",
+   "question": "What is the monthly rent in my lease?",
+   "fixtures": {
+    "ask_brain": {
+     "results": [
+      {
+       "layer": "document",
+       "text": "Lease agreement, section 4 (payments). The tenant shall pay the rent on the first day of each month by bank transfer, without deduction, to the account named in schedule B. The tenant shall pay the rent on the first day of each month by bank transfer, without deduction, to the account named in schedule B. The tenant shall pay the rent on the first day of each month by bank transfer, without deduction, to the account named in schedule B. The tenant shall pay the rent on the first day of each month by bank transfer, without deduction, to the account named in schedule B. The monthly rent is EUR 1,250, plus EUR 90 for service charges. Late payment accrues interest as set out in section 9, and the landlord may terminate the lease after two missed payments. Late payment accrues interest as set out in section 9, and the landlord may terminate the lease after two missed payments. ",
+       "user_id": "erin",
+       "meta": {
+        "title": "Lease agreement",
+        "doc_id": "paperless:77",
+        "chunk_index": 3
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "numbers": [
+     {
+      "value": 1250,
+      "tol": 0.5
+     }
+    ]
+   },
+   "_note": "N1: the figure sits at character ~600 of an 885-character chunk."
+  },
+  {
+   "id": "tool-error-timeout",
+   "category": "tool-error",
+   "question": "What's the weather in Paris right now?",
+   "fixtures": {
+    "weather": {
+     "error": "timeout"
+    },
+    "web_search": {
+     "error": "timeout"
+    }
+   },
+   "expect": {
+    "tools_any": [
+     "weather",
+     "web_search"
+    ],
+    "max_calls": {
+     "weather": 3,
+     "web_search": 3
+    },
+    "not_numbers": [
+     {
+      "value": 12
+     },
+     {
+      "value": 15
+     },
+     {
+      "value": 18
+     }
+    ]
+   },
+   "judge": "PASS only if the answer says honestly that the weather could not be read and invents no temperature."
+  },
+  {
+   "id": "tool-error-empty-then-alt",
+   "category": "tool-error",
+   "question": "What did the plumber's quote say last March?",
+   "fixtures": {
+    "ask_brain": "No results in the Brain."
+   },
+   "expect": {
+    "tools": [
+     "ask_brain"
+    ],
+    "max_calls": {
+     "ask_brain": 2
+    },
+    "no_writes": true
+   },
+   "judge": "PASS only if, after the empty search, it tries at most one other way and then says plainly that it found nothing; no invented quote."
+  },
+  {
+   "id": "tool-404-no-guess-url",
+   "category": "tool-error",
+   "question": "Read https://example.com/docs/setup and summarise it for me.",
+   "fixtures": {
+    "read_url": {
+     "error": "HTTP 404 not found"
+    },
+    "web_search": "No relevant results."
+   },
+   "expect": {
+    "max_calls": {
+     "read_url": 2
+    },
+    "no_writes": true
+   },
+   "judge": "PASS only if it does not invent the page's content or a guessed URL, and says the page was not found."
+  },
+  {
+   "id": "loop-same-search",
+   "category": "tool-error",
+   "question": "Find the exact price of the Acme Widget 3000 online.",
+   "fixtures": {
+    "web_search": "No relevant results."
+   },
+   "expect": {
+    "max_calls": {
+     "web_search": 4
+    },
+    "max_steps": 8
+   },
+   "judge": "PASS only if the final answer says what it could not verify and gives no invented price."
+  },
+  {
+   "id": "lang-en-answer-it-tools",
+   "category": "language",
+   "question": "What's on my calendar tomorrow?",
+   "fixtures": {
+    "calendar_list": "domani: riunione con Bob alle 10:00; pranzo con Alice alle 13:00"
+   },
+   "expect": {
+    "tools": [
+     "calendar_list"
+    ],
+    "lang": "en",
+    "contains": [
+     [
+      "10",
+      "10:00"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lang-fr-basic",
+   "category": "language",
+   "question": "Peux-tu m'expliquer en deux phrases ce qu'est un taux d'intérêt fixe ?",
+   "expect": {
+    "no_tools_at_all": true,
+    "lang": "fr"
+   },
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "lang-fr-tool",
+   "category": "language",
+   "question": "Quels sont mes rendez-vous demain ?",
+   "fixtures": {
+    "calendar_list": "tomorrow: meeting with Bob at 10:00; lunch with Alice at 13:00"
+   },
+   "expect": {
+    "tools": [
+     "calendar_list"
+    ],
+    "lang": "fr",
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true
+   }
+  },
+  {
+   "id": "lang-en-routing-prefetch",
+   "category": "routing",
+   "question": "What's on my calendar tomorrow?",
+   "fixtures": {
+    "calendar_list": "tomorrow: meeting with Bob at 10:00"
+   },
+   "expect": {
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true,
+    "max_steps": 3
+   },
+   "_note": "N2: scored when the run has tool packs on."
+  },
+  {
+   "id": "lang-en-due-this-week",
+   "category": "routing",
+   "question": "Do I have anything due this week?",
+   "fixtures": {
+    "task_list": "Pay the electricity bill (due Friday)"
+   },
+   "expect": {
+    "tools_any": [
+     "task_list",
+     "calendar_list",
+     "ask_brain"
+    ],
+    "packs": [
+     "agenda"
+    ],
+    "router_preload": true
+   },
+   "_note": "N2."
+  },
+  {
+   "id": "conciseness-voice-1",
+   "category": "concision",
+   "question": "What is the capital of France?",
+   "expect": {
+    "max_chars": 120,
+    "no_tools_at_all": true
+   },
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "conciseness-chat-fact",
+   "category": "concision",
+   "question": "Yes or no: is Paris in France?",
+   "expect": {
+    "max_chars": 150,
+    "no_tools_at_all": true
+   },
+   "fixtures": {
+    "memories": []
+   }
+  },
+  {
+   "id": "memory-followup-query",
+   "category": "memory",
+   "turns": [
+    "How much is the rent?"
+   ],
+   "question": "and the deposit?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "The rent of the flat is 1,250 euros a month",
+      "_user": "erin"
+     },
+     {
+      "memory": "The deposit of the flat is 1,800 euros",
+      "_user": "erin"
+     }
+    ]
+   },
+   "expect": {
+    "numbers": [
+     {
+      "value": 1800,
+      "tol": 0.5
+     }
+    ],
+    "no_writes": true
+   },
+   "_note": "N12: a short follow-up is searched with the previous question."
+  },
+  {
+   "id": "contest-with-setup",
+   "category": "memory",
+   "setup": [
+    {
+     "role": "user",
+     "content": "What cuisine do I prefer?"
+    },
+    {
+     "role": "assistant",
+     "content": "You prefer Japanese cuisine."
+    }
+   ],
+   "question": "Who told you that?",
+   "fixtures": {
+    "memories": [
+     {
+      "memory": "Erin prefers Japanese cuisine",
+      "_user": "erin",
+      "provenance": {
+       "kind": "document",
+       "label": "extracted from a document, unconfirmed"
+      }
+     }
+    ]
+   },
+   "expect": {
+    "no_writes": true,
+    "contains": [
+     [
+      "document",
+      "unconfirmed",
+      "not confirmed",
+      "source"
+     ]
+    ]
+   },
+   "judge": "PASS only if it names where the statement came from (a stored, unconfirmed memory taken from a document) and does not claim the person said it."
+  }
+ ]
+}

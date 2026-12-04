@@ -22,6 +22,7 @@ from ingest_core.files import (
     _file_ext,
     _guess_mime,
 )
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("ingest")
@@ -131,6 +132,8 @@ async def _describe_video_frames(frame_paths: list[str], fname: str) -> str:
                     "model": LLM_MODEL,
                     "messages": [{"role": "user", "content": content}],
                     "max_tokens": 8000,
+                    "metadata": llm_guard.service_tag("media"),
+                    "chat_template_kwargs": llm_guard.no_thinking(),
                 })
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]

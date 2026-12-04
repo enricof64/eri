@@ -29,7 +29,7 @@ from ..artifacts import tool as artifact_tool
 from .. import livebus
 from .. import ask_user, busy_offer, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
-from ..tools.brain_tools import fast_lane, fmt_memories, prefetch_safe, start_speculative_ask
+from ..tools.brain_tools import fast_lane, fmt_memories, person_words, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
 from ..agents import consult as consult_mod
 from ..agents.service import CHANNEL_ONLY
@@ -58,6 +58,21 @@ class _ToolPlan(NamedTuple):
     tools: List[Any]
     pinned: str
     pin_at: str
+
+
+# N12: «and tomorrow?», «how much is it?» say nothing alone: a short message is searched together with the
+# person's previous message of the conversation.
+PREFETCH_SHORT_WORDS = 5
+
+
+def prefetch_query(text: str, sess: Any) -> str:
+    if len((text or "").split()) >= PREFETCH_SHORT_WORDS:
+        return text
+    for m in reversed(list(getattr(sess, "history", None) or [])):
+        if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str):
+            prev = person_words(m["content"])[:300]
+            return f"{prev} {text}".strip() if prev else text
+    return text
 
 
 def _prepare_input(text: str, ask_answer: Optional[Dict[str, Any]], deep: bool, files: Optional[List["attachments.Attachment"]],
@@ -526,8 +541,9 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
         if not specific and "ask_brain" in r.server_tools:
             start_speculative_ask(ctx, text)
         if not specific:
+            t_pre = time.perf_counter()
             brain_task = asyncio.create_task(
-                asyncio.wait_for(fast_lane(ctx, text, per_user=4), timeout=0.8))
+                asyncio.wait_for(fast_lane(ctx, prefetch_query(text, sess), per_user=4), timeout=0.8))
     pre_tasks = [asyncio.create_task(warmcache.exec_cached(ctx, {"id": f"pre{i}", "function": {
         "name": n, "arguments": json.dumps(a)}}, _orch._exec_tool)) for i, (n, a) in enumerate(r.prefetch)
         if n in REGISTRY] if s.prefetch else []
@@ -547,8 +563,12 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
                               # SPEC §693: a memory written under a hostile content is data
                               + (untrusted.wrap_untrusted("ERI Brain (memories)", fmt_memories(mems, 6))
                                  or fmt_memories(mems, 6)) + "]")
-        except (asyncio.TimeoutError, ApiError):
-            pass
+            timings["prefetch_mem"] = {"ok": True, "ms": round((time.perf_counter() - t_pre) * 1000), "n": len(mems or [])}
+        except (asyncio.TimeoutError, ApiError) as e:
+            # N12: a timeout used to be invisible; now the trace says the prefetch ran and failed
+            timings["prefetch_mem"] = {"ok": False, "ms": round((time.perf_counter() - t_pre) * 1000),
+                                       "timeout": isinstance(e, asyncio.TimeoutError),
+                                       "err": None if isinstance(e, asyncio.TimeoutError) else e.code}
     for _cid, name, out, ok, ms, entry in await asyncio.gather(*pre_tasks):
         timings["tools"].append({**entry, "prefetch": True})
         if ok:

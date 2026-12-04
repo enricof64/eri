@@ -140,12 +140,14 @@ class Settings:
     # client's history at this many turns; chat sessions use the budget (§34).
     history_turns: int = 6
     llm_timeout_s: float = 30.0
-    llm_max_tokens: int = 350
+    # N3: 350 cut a 400-word mail mid-sentence in the very step that has to summarise (no tools, no
+    # reasoning); the continuation step (loop.py) is the safety net, this is the first line of defence.
+    llm_max_tokens: int = 1024
     # Floor of `max_tokens` on a step that offers tools: a tool call's
     # arguments (a note, a mail, a task list) are model output too, and 350
     # tokens cut them mid-JSON (review 2026-10-13, B1). The final answer of a
     # turn (no tools) keeps LLM_MAX_TOKENS.
-    llm_max_tokens_tools: int = 1024
+    llm_max_tokens_tools: int = 2048
     # Ceiling for the retry after a `finish_reason=length` step (the budget
     # doubles once per truncated step, up to this).
     llm_max_tokens_retry_cap: int = 4096
@@ -226,8 +228,8 @@ class Settings:
             session_ttl_s=_f("SESSION_TTL_S", 1800),
             history_turns=int(_f("HISTORY_TURNS", 6)),
             llm_timeout_s=_f("LLM_TIMEOUT_S", 30),
-            llm_max_tokens=int(_f("LLM_MAX_TOKENS", 350)),
-            llm_max_tokens_tools=int(_f("LLM_MAX_TOKENS_TOOLS", 1024)),
+            llm_max_tokens=int(_f("LLM_MAX_TOKENS", 1024)),
+            llm_max_tokens_tools=int(_f("LLM_MAX_TOKENS_TOOLS", 2048)),
             llm_max_tokens_retry_cap=int(_f("LLM_MAX_TOKENS_RETRY_CAP", 4096)),
             thinking_budget_tokens=max(0, int(_f("THINKING_BUDGET_TOKENS", 0))),
             prefetch=e.get("BRAIN_PREFETCH", "1") not in ("0", "false", "no"),

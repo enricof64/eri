@@ -201,7 +201,7 @@ def test_extract_anchors_the_prompt_on_the_last_messages_own_date_not_today(monk
     (no `TIMEZONE` override in this test environment), matching `_today`'s own reading."""
     captured = {}
 
-    async def fake_chat(messages, tools, model, max_tokens, response_format=None):
+    async def fake_chat(messages, tools, model, max_tokens, response_format=None, **kw):
         captured["system"] = messages[0]["content"]
         return {"message": {"content": '{"summary": "x", "awaiting_reply": true, "asking": "", '
                             '"invitation": "", "request": "", "owner_committed": false, "expires_on": null}'}}
@@ -220,7 +220,7 @@ def test_extract_anchors_the_prompt_on_the_last_messages_own_date_not_today(monk
 def test_extract_falls_back_to_today_when_no_last_message_timestamp_is_given(monkeypatch):
     captured = {}
 
-    async def fake_chat(messages, tools, model, max_tokens, response_format=None):
+    async def fake_chat(messages, tools, model, max_tokens, response_format=None, **kw):
         captured["system"] = messages[0]["content"]
         return {"message": {"content": '{"summary": "x", "awaiting_reply": true, "asking": "", '
                             '"invitation": "", "request": "", "owner_committed": false, "expires_on": null}'}}

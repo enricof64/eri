@@ -157,6 +157,35 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          words=_rx(r"paperless", r"next\s*cloud", r"archivia", r"archiviare",
                    r"carica(?:lo|la|li|le)? (?:su|in|nel|nella)\b", r"upload")),
 )}
+
+
+def _ext(rx: Pattern, *more: str) -> Pattern:
+    """`rx` (built by `_rx`) with more alternatives of the same shape."""
+    return re.compile(rx.pattern[:-1] + "|" + "|".join(more) + ")", rx.flags)
+
+
+# N2: French trigger words (Italian and English are above). Added to each pack's own `words`.
+_FR_WORDS: Dict[str, Tuple[str, ...]] = {
+    "places": (r"pr[eè]s de moi", r"[aà] proximit[eé]", r"itin[eé]raire", r"comment aller", r"combien de temps (?:pour|faut)",  # i18n:allow French trigger words (a regex, not a text a person reads)
+               r"o[uù] suis-?je", r"[aà] pied", r"en voiture"),
+    "agenda": (r"qu'est-ce que j'ai [aà] faire", r"ma journ[eé]e", r"minuteur", r"rappelle-?moi", r"rappel\b", r"rendez-?vous",
+               r"mon agenda", r"mon calendrier", r"t[aâ]ches?\b", r"cr[eé]neaux? libres?", r"dans \d+ (?:minutes?|heures?)"),
+    "documents": (r"documents?\b", r"factures?\b", r"contrats?\b", r"re[cç]us?\b", r"quittances?", r"passeport",
+                  r"relev[eé]s? (?:bancaires?|de compte)", r"fiches? de paie", r"bulletins? de salaire"),
+    "home": (r"lumi[eè]res?", r"lampes?\b", r"allume", r"[eé]teins", r"chauffage", r"thermostat", r"volets?\b",
+             r"alarme", r"domotique", r"mode (?:priv[eé]|confidentialit[eé])"),
+    "mail": (r"courriels?", r"bo[iî]te (?:mail|de r[eé]ception)", r"messagerie", r"non lus?"),
+    "wiki": (r"mon wiki", r"dans le wiki"),
+    "server": (r"serveur", r"red[eé]marre", r"espace disque"),
+    "research": (r"recherche approfondie", r"analyse approfondie", r"rapport d[eé]taill[eé]", r"en arri[eè]re-plan",
+                 r"quand tu as fini"),
+    "code": (r"code source", r"d[eé]p[oô]t", r"demande de fusion"),
+    "images": (r"g[eé]n[eè]re (?:une |des )?(?:image|photo|illustration|dessin|logo)", r"dessine(?:-moi)?\b",  # i18n:allow French trigger words (a regex, not a text a person reads)
+               r"fais-?moi (?:une |un )?(?:image|dessin|illustration)"),
+    "filing": (r"archiv(?:e|er)\b", r"t[eé]l[eé]verse", r"envoie sur (?:paperless|nextcloud)"),
+}
+PACKS = {pid: (replace(p, words=_ext(p.words, *_FR_WORDS[pid])) if pid in _FR_WORDS and p.words is not None else p)
+         for pid, p in PACKS.items()}
 TOOL_PACK: Dict[str, str] = {t: p.id for p in PACKS.values() for t in p.tools}
 
 # SPEC §180.7, P3: the pill's profile (the phone assistant over /v1/assist/ws,
@@ -173,7 +202,9 @@ _PILL_AGENDA_WORDS = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare"
                          r"la mia giornata", r"ricordami\b", r"promemori",
                          r"avvisami (?:domani|stasera|alle)", r"ricontroll", r"richiedimi", r"follow-?up",
                          r"remind me\b", r"reminders?\b", r"to-?do\b", r"my (?:calendar|schedule|day)\b",
-                         r"appointments?\b", r"free slots?\b")
+                         r"appointments?\b", r"free slots?\b",
+                         # French (N2)
+                         r"qu'est-ce que j'ai [aà] faire", r"ma journ[eé]e", r"rappelle-?moi", r"rendez-?vous")
 
 
 def _pill_table() -> Dict[str, Pack]:
@@ -354,7 +385,7 @@ GENEROUS_WORDS: Dict[str, Pattern] = {
                   r"sono liber", r"disponibil", r"slot", r"prenot", r"compleann", r"settimana prossima",
                   r"domani (?:ho|devo|alle|mattina|pomeriggio|sera)", r"stasera (?:ho|devo|alle)",
                   r"sveglia", r"timer", r"minut", r"meeting", r"schedule", r"deadline", r"tasks?\b"),
-    "mail": _rx(r"mail", r"e-?mail", r"posta", r"casella", r"inbox", r"messagg", r"whatsapp", r"scrivi a",
+    "mail": _rx(r"courriel", r"messagerie", r"mail", r"e-?mail", r"posta", r"casella", r"inbox", r"messagg", r"whatsapp", r"scrivi a",
                 r"rispondi a", r"invia(?:re)? (?:un|una|a)\b", r"manda(?:re)? (?:un|una|a)\b", r"allegat",
                 r"newsletter", r"spam", r"\bsms\b", r"message", r"reply to", r"send (?:an? |the )?(?:mail|email|message)"),
     "home": _rx(r"casa\b", r"stanza", r"soggiorno", r"cucina", r"camera da letto", r"bagno", r"salotto",
@@ -376,6 +407,25 @@ GENEROUS_WORDS: Dict[str, Pattern] = {
     "images": _rx(r"immagin", r"foto\b", r"disegn", r"illustraz", r"logo", r"image", r"picture", r"draw"),
     "filing": _rx(r"archivi", r"paperless", r"cloud", r"carica(?:lo|la|li|le)?\b", r"upload", r"allegato"),
 }
+# N2: the looser tier in French too
+_FR_GENEROUS: Dict[str, Tuple[str, ...]] = {
+    "agenda": (r"agenda", r"calendrier", r"rendez-?vous", r"r[eé]union", r"[eé]v[eè]nement", r"[eé]ch[eé]ance", r"t[aâ]ches?\b",  # i18n:allow French trigger words (a regex, not a text a person reads)
+               r"[aà] faire", r"rappel", r"minuteur", r"anniversaire", r"demain (?:j'ai|je dois|[aà])", r"ce soir (?:j'ai|je dois)"),
+    "mail": (r"courriel", r"messagerie", r"bo[iî]te mail", r"r[eé]ponds [aà]", r"envoie (?:un|une|[aà])", r"pi[eè]ce jointe",  # i18n:allow French trigger words (a regex, not a text a person reads)
+             r"message"),
+    "home": (r"maison", r"salon", r"cuisine", r"chambre", r"salle de bain", r"jardin", r"lumi[eè]re", r"lampe", r"allume",
+             r"[eé]teins", r"chauffage", r"volets?\b", r"portail", r"alarme", r"capteur", r"musique"),
+    "places": (r"o[uù]\b", r"pr[eè]s", r"itin[eé]raire", r"adresse", r"distance", r"restaurant", r"pharmacie", r"magasin",
+               r"supermarch", r"essence", r"carte\b", r"navigat", r"trafic"),
+    "documents": (r"document", r"facture", r"contrat", r"quittance", r"re[cç]u\b", r"\bpdf\b", r"fichier", r"d[eé]claration",
+                  r"imp[oô]ts?\b", r"fiche de paie", r"bulletin de salaire"),
+    "server": (r"serveur", r"conteneur", r"disque"),
+    "research": (r"recherche", r"enqu[eê]te", r"plan de travail"),
+    "code": (r"code\b", r"d[eé]p[oô]t", r"d[eé]ploi"),
+    "images": (r"image", r"photo\b", r"dessin", r"illustration", r"logo"),
+    "filing": (r"archiv", r"t[eé]l[eé]vers", r"pi[eè]ce jointe"),
+}
+GENEROUS_WORDS = {pid: (_ext(rx, *_FR_GENEROUS[pid]) if pid in _FR_GENEROUS else rx) for pid, rx in GENEROUS_WORDS.items()}
 
 
 def generous_on() -> bool:
@@ -412,11 +462,18 @@ _NOTOOL = re.compile(
     r"|(?:mi )?manca(?:no)? (?:lo|gli|il|i|un|uno)? ?(?:strument|tool)"
     r"|nessun (?:strument|tool)"
     r"|(?:purtroppo|sfortunatamente),? non (?:posso|riesco|ho|dispongo)"
+    r"|i(?:'m| am) unable to (?:access|use|check|read|see|manage|reach)\b.{0,40}(?:tool|function|access|calendar|mail|email|task)"
     r"|i (?:do not|don't|can't|cannot|am unable to|have no way to) (?:have|access|use|check|read|see|manage|reach)\b.{0,40}"
     r"(?:tool|function|access|calendar|mail|email|task)"
     r"|i (?:do not|don't) have (?:a|an|the|any)\s+(?:\w+\s+)?(?:tool|function|access|ability)"
     r"|no (?:such )?(?:tool|function) (?:is |are )?(?:available|connected)"
-    r"|tool (?:is |was )?not (?:available|found|connected)", re.I | re.S)
+    r"|tool (?:is |was )?not (?:available|found|connected)"
+    # French (N2)
+    r"|je (?:n'ai pas|ne dispose pas|ne peux pas|ne suis pas en mesure)\s+(?:d'|de |du |des |acc[eè]s|acc[eé]der|consulter|"
+    r"v[eé]rifier|lire|voir|g[eé]rer|modifier|ajouter|envoyer|cr[eé]er|r[eé]gler|ex[eé]cuter|trouver|chercher)"
+    r"(?:.{0,40}(?:outil|fonction|acc[eè]s|calendrier|agenda|mail|t[aâ]che))?"
+    r"|(?:aucun|pas d')\s?outil|(?:outil|fonction)\w*.{0,60}(?:n'est|ne sont|pas) (?:disponible|connect|accessible|activ)"
+    r"|malheureusement,? je (?:ne peux|n'ai|ne dispose)", re.I | re.S)
 
 
 def says_no_tool(text: str) -> bool:

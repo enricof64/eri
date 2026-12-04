@@ -11,6 +11,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from .. import ephemeral, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
+from .. import user_texts
 from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
@@ -18,6 +19,7 @@ from ..errors import ApiError
 from ..tools import ToolContext
 from ..artifacts import tool as artifact_tool
 from .. import livebus, toollog
+from brain_core import llm_guard
 from .. import busy_offer, sources, suspended, timers, toolcall_text, verify
 from .. import here as here_mod
 from .. import context as budget
@@ -65,13 +67,58 @@ async def _guard_skip(ctx: Any, call: dict, msg: str) -> tuple:
 LOOP_SKIPPED = "Not executed: this call repeats earlier ones; the tool is stopped for this turn."
 
 
+# N8: a paid model's turn that reached PAID_TURN_MAX_COST answers with what it has.
+SPEND_NOTE = ("[The cost limit of this turn is reached. Answer now, without tools, with what you already have, "
+              "and say what is left undone.]")
+
+
+def _paid_turn_cap() -> float:
+    try:
+        return max(0.0, float(os.getenv("PAID_TURN_MAX_COST", "3")))
+    except ValueError:
+        return 3.0
+
+
+def _spend_check(st: TurnState) -> None:
+    """N8, after each step of a PAID model: write the usage so far (a turn that is cancelled or fails later has already
+    been billed by the provider), stop the loop at the per-turn ceiling, and refuse to go on when the monthly budget
+    is used up (the check used to run only once, at the start of the turn). Local models: nothing."""
+    from .. import model_registry, paid_models
+    try:
+        if not model_registry.is_paid(st.model):
+            return
+    except Exception:  # noqa: BLE001 - an unreadable registry means local
+        return
+    _record_paid(st)
+    cost = float((st.timings.get("paid") or {}).get("cost") or 0)
+    cap = _paid_turn_cap()
+    if cap and cost >= cap and not st.spend_stop:
+        st.spend_stop = True
+        st.timings["spend_stop"] = round(cost, 6)
+        log.warning("paid turn %s reached its cost ceiling (%.4f >= %.4f): wrap-up step", st.turn_id, cost, cap)
+    who = st.ctx.principal.speaker or st.ctx.principal.user_id
+    paid_models.ensure_budget(st.model, who)           # 402 models.budget_exceeded: the turn ends, usage is kept
+
+
+# N3: an answer cut by max_tokens (finish_reason=length) with text and no call is CONTINUED, up to LLM_CONTINUE_MAX
+# times, instead of ending mid-sentence in silence.
+CONTINUE_NOTE = ("[Your previous message was cut off by the length limit. Continue exactly where it stopped: "
+                 "no preface, no repetition, no apology.]")
+
+
+def _continue_max() -> int:
+    try:
+        return max(0, int(os.getenv("LLM_CONTINUE_MAX", "2")))
+    except ValueError:
+        return 2
+
+
 LENGTH_RETRY_NOTE = ("[The previous step ran out of room reasoning without answering: reason "
                      "briefly and answer.]")
 
 
 # The last step's answer still held a tool call (not executable any more).
-STOPPED_TEXT = ("Mi sono fermato prima di usare {tools}: ho raggiunto il limite di passaggi di "
-                "questo turno. Scrivimi «continua» e proseguo.")
+STOPPED_TEXT = None      # N13: `user_texts.t("stopped_before", tools=...)`, in the person's language
 
 
 # ── SPEC §751: the packs safety net ──────────────────────────────────────────────────────────────────────
@@ -129,7 +176,8 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
     max_tokens = _max_tokens(st.model, tools, st.max_tokens_floor, st.template_kwargs)
     rid = f"r{st.step}"
     note = st.step_note
-    sent = _for_llm(st.messages) + ([{"role": "user", "content": note}] if note else [])
+    sent = (_for_llm(st.messages) + ([{"role": "assistant", "content": st.cont_text.rstrip()}] if st.cont_text else [])
+            + ([{"role": "user", "content": note}] if note else []))
     # The person's own choice of model for this turn (SPEC 73): the privacy gate lets exactly it through.
     with llm.turn_model(st.model):
         return await _llm_step_inner(st, tools, on_delta, max_tokens, rid, sent)
@@ -138,7 +186,8 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
 async def _llm_step_inner(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaCb, max_tokens: int,
                           rid: str, sent: List[dict]) -> Dict[str, Any]:
     if on_delta is None:
-        res = await llm.chat(sent, tools, st.model, max_tokens, template_kwargs=st.template_kwargs)
+        res = await llm.chat(sent, tools, st.model, max_tokens, template_kwargs=st.template_kwargs,
+                             think_budget=settings().thinking_budget_tokens)
         thought = res["message"].get("reasoning_content") or res["message"].get("reasoning")
         if isinstance(thought, str) and thought.strip():
             await st.steps.reasoning(rid, res["ms"], thought)
@@ -186,11 +235,10 @@ TRUNCATED_NOTE = ("Answer now, briefly and without tools, with what you already 
 def _truncated_text(st: TurnState) -> str:
     """What the person reads when even the summary step gave nothing: the
     real reason and the tools that ran (2026-10-25), never a bare «Scusa»."""
-    lines = [f"- {t.get('name') or t.get('tool') or '?'}: {'ok' if t.get('ok') else 'errore'}"
+    lines = [f"- {t.get('name') or t.get('tool') or '?'}: {user_texts.t('tool_ok') if t.get('ok') else user_texts.t('tool_err')}"
              for t in st.timings.get("tools") or []]
-    tail = ("\n\nRisultati raccolti:\n" + "\n".join(lines)) if lines else ""
-    return ("Non sono riuscito a formulare una risposta: il modello ha esaurito lo spazio a "
-            "disposizione mentre ragionava." + tail)
+    tail = ("\n\n" + user_texts.t("gathered") + "\n" + "\n".join(lines)) if lines else ""
+    return user_texts.t("no_answer_budget") + tail
 
 
 async def _summary_step(st: TurnState, on_delta: DeltaCb) -> str:
@@ -206,7 +254,8 @@ async def _summary_step(st: TurnState, on_delta: DeltaCb) -> str:
         budget_tokens = 1500
     messages = _for_llm(st.messages) + [{"role": "user", "content": TRUNCATED_NOTE}]
     try:
-        res = await llm.chat(messages, None, s.model_default, budget_tokens, timeout=60)
+        res = await llm.chat(messages, None, s.model_default, budget_tokens, timeout=60,
+                             template_kwargs=llm_guard.no_thinking())
         content = thinking.strip_think(str((res.get("message") or {}).get("content") or "")).strip()
     except ApiError as e:
         log.warning("llm: passo di riepilogo dopo il troncamento non riuscito (%s)", e.code)
@@ -278,7 +327,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
         while True:
             # SPEC §109: a long job's subtask brings its own step budget
             max_steps = int((st.ctx.channel or {}).get("max_steps") or s.max_steps)
-            last = st.step >= max_steps or st.loop_wrapup is not None
+            last = st.step >= max_steps or st.loop_wrapup is not None or st.spend_stop
             st.step += 1
             # The last step offers no tools: say so, or the model still writes
             # a call — as text, since nothing can parse it (2026-10-14).
@@ -286,8 +335,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             st.step_note = (LOOP_WRAPUP_NOTE.format(tool=st.loop_wrapup.rsplit("__", 1)[-1])
                             + (LOOP_HELP_HINT if st.second_opinion_ok else "")
                             if st.loop_wrapup else
+                            SPEND_NOTE if st.spend_stop else
                             LAST_STEP_NOTE if last and st.step > 1 else
                             LENGTH_RETRY_NOTE if st.length_retried and not st.length_retry_done
+                            else CONTINUE_NOTE if st.cont_text and not last
                             else NEAR_LAST_STEP_NOTE if max_steps >= 3 and st.step == max_steps
                             else None)
             if st.step_note == LENGTH_RETRY_NOTE:
@@ -359,11 +410,14 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             if cw:
                 entry["cache_write_tokens"] = cw
             st.timings["llm"].append(entry)
+            _spend_check(st)
             livebus.cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:
                 budget.calibrate(st.model, st.ctx_est, u.get("prompt_tokens"))
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]
-            content = (msg.get("content") or "").strip()
+            # N3: what an earlier cut step already said is part of this step's text (it was streamed as it came)
+            prefix, st.cont_text = st.cont_text, ""
+            content = (prefix + (msg.get("content") or "")).strip()
             truncated = info.get("finish_reason") == "length"
             if truncated:
                 # B1: cut by max_tokens. The next step gets more room; a call
@@ -396,7 +450,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     msg = {**msg, "tool_calls": calls}
                 elif last and leaked:
                     names = ", ".join(n.rsplit("__", 1)[-1] for n in leaked)
-                    content = "\n\n".join(x for x in (content, STOPPED_TEXT.format(tools=names)) if x)
+                    content = "\n\n".join(x for x in (content, user_texts.t("stopped_before", tools=names)) if x)
             if calls:       # SPEC §180.8: which tools this step asked for (names only)
                 entry["tools"] = [str((c.get("function") or {}).get("name") or "")[:80] for c in calls][:8]
             if not calls and not truncated and _packs_fallback(st, content):
@@ -418,8 +472,20 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 # or already used): a summary without tools, else the reason.
                 text = await _summary_step(st, on_delta)
                 break
+            if truncated and not calls and content and not last and st.continued < _continue_max():
+                st.continued += 1
+                st.cont_text = prefix + (msg.get("content") or "")
+                st.timings["continued"] = st.continued
+                continue
             if not calls or last:
                 text = content
+                if truncated and content and not calls:
+                    # not continuable (limit reached or last step): never an answer that just stops
+                    cut = "\n\n" + user_texts.t("answer_cut")
+                    text += cut
+                    st.timings["cut_notice"] = 1
+                    if on_delta is not None:
+                        await on_delta(cut)
                 break
             for c in calls:
                 if not c.get("id"):
@@ -583,13 +649,14 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                                   conversation_id=sess.conversation_id)
     finally:
         _keep_background(st.ctx)
+        _record_paid(st)       # N8: cancelled (barge-in, app closed) or failed: the provider has billed those tokens
     if st.loop_wrapup:
         st.timings["loop_wrapup"] = "ok" if text else "empty"
         if not text:
             text = st.guard.end_text(st.loop_wrapup)
     if not text and st.ctx.ask is None and st.ctx.secret_card is None:
         text = (_truncated_text(st) if st.timings.get("truncated")
-                else "Scusa, non sono riuscito a formulare una risposta.")
+                else user_texts.t("no_answer"))
     # SPEC §37.1: [n] markers renumbered, only sources a tool returned
     text, cited = sources.finalize(text, st.ctx.sources)
     text = await _verify(st, text, on_delta)

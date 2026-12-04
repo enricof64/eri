@@ -25,6 +25,7 @@ from .llm import _extract_json, assert_private_ok, job_choice, llm_conf
 from .models import extract_entities
 from . import graph_exclusions as _gx
 from . import graph_wiki as _gw
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 router = APIRouter()
@@ -131,7 +132,7 @@ def _llm_extract_graph_or_none(text: str, owner: str = "") -> Optional[dict]:
             json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2000,
                   # disable Qwen "thinking": extraction needs no reasoning and it
                   # cut per-call latency from ~46s to a few seconds.
-                  "chat_template_kwargs": {"enable_thinking": False},
+                  "metadata": llm_guard.service_tag("graph"), "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "system", "content": system},
                                {"role": "user", "content": _ge.user_message(text, version)}]}),
             timeout=300 if choice.max_tokens_floor else 90)
@@ -410,7 +411,7 @@ def _confirm_aliases_llm(pairs: List[tuple]) -> List[tuple]:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
             json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 20 * len(pairs) + 150,
-                  "chat_template_kwargs": {"enable_thinking": False},
+                  "metadata": llm_guard.service_tag("graph-alias"), "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "user", "content":
                       "These entity names come from ONE household's personal knowledge "
                       "graph (a single family and their tools). For each numbered pair, "

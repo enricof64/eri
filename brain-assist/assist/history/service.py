@@ -52,6 +52,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..lang import default_lang
 from .store import CATEGORIES, HistoryStore, Reach, category_for, new_id, open_store  # noqa: F401 (CATEGORIES: re-exported, routes/importers read service.CATEGORIES)
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.history")
@@ -1113,7 +1114,8 @@ async def generate_title(cid: str, force: bool = False) -> Optional[str]:
     try:
         with llm.background():
             out = await llm.chat([{"role": "user", "content": TITLE_PROMPT.format(
-                conversation=_render(msgs, 3000))}], None, cfg()["title_model"], max_tokens=40)
+                conversation=_render(msgs, 3000))}], None, cfg()["title_model"], max_tokens=40,
+                template_kwargs=llm_guard.no_thinking())
     except Exception as e:  # noqa: BLE001 — the provisional title stays
         log.info("auto title not generated for %s: %s", cid, type(e).__name__)
         return None

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import contextvars
 import json
-import os
 import re
 import time
 from typing import Any, AsyncIterator, Dict, Iterator, List, Optional
 
 import httpx
+from brain_core import llm_guard
 
 import logging
 
@@ -200,7 +201,7 @@ SEED: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("llm_seed",
 
 # Room for the thought of an API model (SPEC §286): thinking tokens are OUTPUT tokens and count against
 # `max_tokens` (Anthropic also needs max_tokens above its thinking budget). Capped by the model's own limit.
-_THINK_FLOOR = {"low": 4096, "medium": 8192, "high": 16384}
+_THINK_FLOOR = {"low": 4096, "medium": 8192, "high": 16384, "xhigh": 32768}
 
 
 def think_room(model: Optional[str], effort: Any) -> int:
@@ -232,6 +233,10 @@ def _cloud_reasoning(model: Optional[str], template_kwargs: Optional[Dict[str, A
     if th and effort in _THINK_FLOOR:
         p["reasoning_effort"] = effort
         p["max_tokens"] = max(max_tokens, think_room(model, effort))
+    elif th and effort:
+        # a level this table does not know used to vanish here (no reasoning, nothing in the log): say so
+        _elog.warning("reasoning level %r of %r is not one of %s: the request goes without reasoning",
+                      effort, model, "/".join(_THINK_FLOOR))
     if th and ("reasoning_effort" in p or th.get("always_on")):
         p.pop("temperature", None)
         p.pop("top_p", None)
@@ -254,17 +259,48 @@ def think_budget_for(model: Optional[str], template_kwargs: Optional[Dict[str, A
     return n if n >= THINK_BUDGET_MIN else 0
 
 
+def is_batch_only_model(model: Optional[str]) -> bool:
+    """The batch role has a model of its own (not the chat/deep one) and it is local: BATCH_THINKING applies to it."""
+    s = settings()
+    return bool(model) and model == s.batch_model and model not in (s.model_default, s.model_deep) and not _is_cloud(model)
+
+
+def batch_thinking_kwargs(model: Optional[str], level: str) -> Dict[str, Any]:
+    """chat_template_kwargs of the batch role at `level`, driven by THE MODEL's own server-driven levels (the registry
+    record: Qwen4 offers low/high/xhigh, `medium` is an HTTP 500 there). A model with no levels record keeps the plain
+    enable_thinking + reasoning_effort shape. `level` is clamped to what the model offers."""
+    from brain_core import model_roles
+    offered: tuple = ()
+    try:
+        th = model_registry_thinking(model)
+        offered = tuple(((th.get("kwargs") or {}).get("levels") or {}))
+    except Exception:  # noqa: BLE001 - an unreadable registry: the generic shape
+        offered = ()
+        th = {}
+    if not offered:
+        # a batch model with no registry record: the installer may name the levels its template accepts
+        offered = tuple(x.strip() for x in os.getenv("BATCH_THINKING_LEVELS", "").split(",") if x.strip())
+    if offered and level in model_roles.LEVEL_ORDER[1:]:
+        lv = model_roles.clamp_level(level, offered)
+        kw = (((th or {}).get("kwargs") or {}).get("levels") or {}).get(lv)
+        if kw:
+            return dict(kw)
+    return model_roles.thinking_kwargs(level, offered or None)
+
+
+def model_registry_thinking(model: Optional[str]) -> Dict[str, Any]:
+    from . import model_registry
+    return model_registry.thinking_of(model)
+
+
 def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
              response_format=None, temperature=None, think_budget=0) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
-    if template_kwargs is None and not tools:
+    if template_kwargs is None and not tools and is_batch_only_model(model):
         # the BATCH role's thinking level is a parameter of the role (BATCH_THINKING), not of its alias; only when the
         # batch model is its own model (when it falls back to the chat model, a chat turn must not be forced off)
-        s = settings()
-        if model == s.batch_model and model not in (s.model_default, s.model_deep) and not _is_cloud(model):
-            from brain_core import model_roles
-            template_kwargs = model_roles.thinking_kwargs(s.batch_thinking)
+        template_kwargs = batch_thinking_kwargs(model, settings().batch_thinking)
     if _local_thinking(model, template_kwargs):
         # Qwen in thinking mode loops inside <think> at low temperature (vendor
         # guidance: 0.6 / top_p 0.95). Local only: Anthropic wants temperature 1
@@ -292,6 +328,13 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
     if tools:
         p["tools"] = tools
         p["tool_choice"] = "auto"
+        if not cloud and os.getenv("LLM_PARALLEL_TOOL_CALLS", "1").strip().lower() not in ("0", "off", "false", "no"):
+            # N16: llama.cpp / ik-llama answer ONE tool call per step unless the request (or --parallel-tool-calls) says
+            # otherwise (common/common.h: default false), so each extra read cost a whole LLM round. The loop already
+            # runs the calls of a step together. A paid API takes its own default.
+            p["parallel_tool_calls"] = True
+    if not cloud:
+        p["metadata"] = llm_guard.service_tag("brain-assist")       # per-service cost and log attribution (no new alias)
     if response_format:
         p["response_format"] = response_format
     if stream:
@@ -380,8 +423,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                max_tokens: Optional[int] = None, timeout: Optional[float] = None,
                template_kwargs: Optional[Dict[str, Any]] = None,
                response_format: Optional[Dict[str, Any]] = None,
-               temperature: Optional[float] = None) -> Dict[str, Any]:
-    """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
+               temperature: Optional[float] = None, think_budget: int = 0) -> Dict[str, Any]:
+    """Una chiamata non in streaming. `think_budget` (SPEC §696): as in `chat_stream`, caps a local model's reasoning. Ritorna {message, usage, ms, finish_reason, timings}.
     `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34).
     `response_format` (SPEC §120): forwarded to the request body only when given
     (e.g. a JSON-schema structured output for `estrai_da_documenti`)."""
@@ -396,7 +439,9 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                 f"{s.litellm_base}/chat/completions", headers=_h(),
                 json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens,
                              template_kwargs=template_kwargs, response_format=response_format,
-                             temperature=temperature),
+                             temperature=temperature,
+                             think_budget=think_budget_for(model, template_kwargs,
+                                                           max_tokens or s.llm_max_tokens, think_budget)),
                 timeout=timeout or (s.llm_timeout_s if model == s.model_default
                                     else max(s.llm_timeout_s, s.batch_timeout_s if model == s.batch_model else 120)))
         except httpx.TimeoutException:
@@ -527,9 +572,9 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                             _merge_blocks(blocks, d["thinking_blocks"])
                         if d.get("content"):
                             raw.append(d["content"])
-                            answer, thought = think.feed(d["content"])
-                            if thought:
-                                yield {"reasoning": thought}
+                            answer, inline_thought = think.feed(d["content"])
+                            if inline_thought:
+                                yield {"reasoning": inline_thought}
                             if answer:
                                 if first is None:
                                     first = round((time.perf_counter() - t0) * 1000)
@@ -554,9 +599,9 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
             raise ApiError(504, "llm.timeout", "the model did not answer in time")
         except httpx.HTTPError as e:
             raise ApiError(502, "llm.unreachable", type(e).__name__)
-        answer, thought = think.flush()
-        if thought:
-            yield {"reasoning": thought}
+        answer, inline_thought = think.flush()      # NOT `thought`: that list is the provider's reasoning_content
+        if inline_thought:
+            yield {"reasoning": inline_thought}
         if answer:
             content.append(answer)
         shown = markup.feed(answer) + markup.flush()

@@ -9,6 +9,7 @@ is prefill paid at the next step.
 from __future__ import annotations
 
 import os
+import time
 
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -380,6 +381,12 @@ def visible(names: List[str], principal: Optional[Principal]) -> List[str]:
     return [n for n in names if _ok(n)]
 
 
+# N17: the last good answer of a live availability check, so a hiccup of mem0-api / Home Assistant does not rewrite the
+# tool block of the prompt (a full cache miss, 5-14k tokens) for the one turn it lasts
+LAST_GOOD_TTL_S = float(os.getenv("TOOLS_LAST_GOOD_TTL_S", "900") or 900)
+_LAST_GOOD: Dict[Tuple[str, str], Tuple[float, Any]] = {}
+
+
 async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]:
     """Removes the tools of a feature not linked in this installation
     or for this profile (no SearXNG, no Home Assistant): they are not offered.
@@ -411,8 +418,18 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
                 from .image_gen import available
                 checks[feature] = available()
             elif feature == "home":
-                from .home import available
-                checks[feature] = await available(principal)
+                from .home import available_checked
+                got = await available_checked(principal)
+                key = principal.user_id if principal is not None else ""
+                now = time.monotonic()
+                if got is None:
+                    # N17: the registry did not answer: keep the last answer that did (for LAST_GOOD_TTL_S) instead of
+                    # dropping every `home_*` tool, which changes the prompt prefix and costs a full prefill
+                    old = _LAST_GOOD.get(("home", key))
+                    got = old[1] if old and now - old[0] < LAST_GOOD_TTL_S else False
+                else:
+                    _LAST_GOOD[("home", key)] = (now, got)
+                checks[feature] = got
             else:
                 checks[feature] = True
         return checks[feature]

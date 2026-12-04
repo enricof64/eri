@@ -101,6 +101,7 @@ from .orchestration.context import (  # noqa: E402
     _explicit_model_ok,
     _for_llm,
     HISTORY_TOOL_CHARS,
+    HISTORY_SEARCH_CHARS,
     _manual_condense,
     _max_tokens,
     _packs_for_turn,

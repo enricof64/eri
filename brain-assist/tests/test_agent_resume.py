@@ -265,7 +265,7 @@ def test_text_call_on_the_last_step_is_never_shown(client, fake, env, monkeypatc
     d = client.post("/v1/assist", headers=H, json={"text": "status?", "agent_id": aid,
                                                    "client": "chat"}).json()
     assert "<tool_call>" not in d["text"] and "<function=" not in d["text"]
-    assert d["text"].startswith("It is stalled.") and "continua" in d["text"]
+    assert d["text"].startswith("It is stalled.") and "continue" in d["text"]
     assert write.rsplit("__", 1)[-1] in d["text"]
     last = fake.llm_requests[-1]
     assert not last.get("tools")
@@ -355,7 +355,7 @@ def test_truncation_with_failed_summary_says_why(client, fake, env):  # noqa: F8
         fake.llm_queue.append({"choices": [{"message": {"role": "assistant", "content": ""},
                                             "finish_reason": "length"}], "usage": {}})
     d = client.post("/v1/assist", headers=H, json={"text": "status?", "agent_id": aid}).json()
-    assert "esaurito" in d["text"] and "Scusa" not in d["text"]
+    assert "used up its room" in d["text"] and "Sorry" not in d["text"]
     assert d["timings"]["summary_step"] == "failed"
 
 

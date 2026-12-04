@@ -88,9 +88,23 @@ Prompts and model answers are not stored unless you pass `--keep-text`, and `scr
 is git-ignored. The cases are invented (Alice, Bob, `example.com`, `.invalid`); keep it so: no real
 name, document or number in a case.
 
+## Under the real prompt (audit E-1)
+
+By default the A/B reads a seven-line neutral system prompt and 16 invented tools. A model that wins there can still fail in
+production, where it reads the whole rules block and ~20 core tools. Dump what a turn really sends and score under it:
+
+```
+docker exec brain-assist python -m assist.eval dump-prompt --out /tmp/prompt --surface chat   # system.txt, tools.json, meta.json
+python3 scripts/eval/run.py run ... --system-file /tmp/prompt/system.txt --extra-tools-file /tmp/prompt/tools.json
+```
+
+`--extra-tools-file` offers the real schemas next to each case's own tools (a call to one of them is an error here: nothing
+real runs). The report records `extra_tools`; compare two runs only if both used the same dump. `scripts/eval/nightly.sh`
+does both steps; its schedule is the template `scripts/eval/nightly.cron.example`.
+
 ## Overnight run (not installed: the owner decides)
 
-Nothing is scheduled by the repository. When the GPU is meant to be free, one line on the host, for
+Nothing is scheduled by the repository (the template above is a file, not a job). When the GPU is meant to be free, one line on the host, for
 example 02:30-04:30 with a hard stop:
 
 ```

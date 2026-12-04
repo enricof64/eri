@@ -58,8 +58,8 @@ def test_cap_default_override_and_notice(monkeypatch):
     out = untrusted.cap("read_url", big)
     assert len(out) <= 1000
     body, note = out.rsplit("\n", 1)
-    assert body.endswith("</dati_esterni>") and note.startswith("[Risultato troncato dal server")
-    assert "di 5" in note                          # the original length is told
+    assert body.endswith("</dati_esterni>") and note.startswith("[Result truncated by the server")
+    assert "of 5" in note                          # the original length is told
     assert untrusted.cap("x", "corto") == "corto"
 
 
@@ -89,9 +89,9 @@ def test_exec_tool_wraps_declared_external_results_and_caps_everything(monkeypat
     assert not ok and "dati_esterni" not in out
     # a long result of ANY tool is capped centrally, with the notice outside the block
     _id, _n, out, ok, _ms, _e = _exec(_tool("t_big", "z" * 5000, untrusted="web"))
-    assert len(out) <= 800 and "</dati_esterni>\n[Risultato troncato" in out
+    assert len(out) <= 800 and "</dati_esterni>\n[Result truncated" in out
     _id, _n, out, ok, _ms, _e = _exec(_tool("t_big2", "z" * 5000))
-    assert len(out) <= 800 and out.endswith("caratteri. Se serve altro, chiedi una parte più specifica.]")
+    assert len(out) <= 800 and out.endswith("a narrower request.]")
     # a tool may ask for more room
     _id, _n, out, ok, _ms, _e = _exec(_tool("t_room", "z" * 1500, max_chars=2000))
     assert out == "z" * 1500
@@ -136,7 +136,7 @@ def test_device_results_are_data_and_capped():
     out = untrusted.cap("device:read_sms", untrusted.wrap_untrusted(
         "telefono · read_sms", json.dumps({"ok": True, "result": "x" * 5000})),
         orchestrator.DEVICE_RESULT_CHARS)
-    assert len(out) <= orchestrator.DEVICE_RESULT_CHARS and "</dati_esterni>\n[Risultato" in out
+    assert len(out) <= orchestrator.DEVICE_RESULT_CHARS and "</dati_esterni>\n[Result" in out
 
 
 def test_mcp_error_text_is_data_too(monkeypatch):

@@ -25,7 +25,9 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
-THINKING_LEVELS = ("off", "low", "medium", "high")
+THINKING_LEVELS = ("off", "low", "medium", "high", "xhigh")
+#: every level name any supported template knows, weakest first (`xhigh` is Qwen3.8's and Qwen4's top value)
+LEVEL_ORDER = ("off", "low", "medium", "high", "xhigh")
 
 
 class RoleNotConfigured(ValueError):
@@ -127,11 +129,32 @@ def _make(r: Role, name: str, source: str, resolved) -> RoleModel:
     return RoleModel(r.name, name, thinking, local, source)
 
 
-def thinking_kwargs(thinking: str) -> Dict[str, Any]:
-    """chat_template_kwargs for a thinking level (the level is a parameter, not part of the model name)."""
-    if thinking in ("low", "medium", "high"):
-        return {"enable_thinking": True, "reasoning_effort": thinking}
-    return {"enable_thinking": False}
+def clamp_level(level: str, offered) -> str:
+    """The level to send to a model that offers only `offered` (its server-driven levels, e.g. Qwen4's low/high/xhigh).
+    A level the model has is kept; one it lacks becomes the nearest offered level NOT BELOW it (`medium` -> `high`,
+    never a 500), else the highest it has. Unknown names count as `high`. Empty `offered` -> `level` unchanged."""
+    have = [x for x in LEVEL_ORDER if x in set(offered or ())]
+    if not have or level in have:
+        return level
+    want = LEVEL_ORDER.index(level) if level in LEVEL_ORDER else LEVEL_ORDER.index("high")
+    for x in have:
+        if LEVEL_ORDER.index(x) >= want:
+            return x
+    return have[-1]
+
+
+def thinking_kwargs(thinking: str, offered=None) -> Dict[str, Any]:
+    """chat_template_kwargs for a thinking level (the level is a parameter, not part of the model name).
+
+    `offered` = the levels THIS model's template accepts (the registry's server-driven levels). None keeps the old
+    shape (`enable_thinking` + `reasoning_effort`, for the Qwen3.x aliases). With `offered` the level is clamped to
+    them and sent as `reasoning_effort` ALONE: Qwen4 answers HTTP 500 to `medium`, and to an effort next to
+    `enable_thinking` («Conflicting thinking settings»). «off» is always `enable_thinking:false` alone."""
+    if thinking not in LEVEL_ORDER[1:]:
+        return {"enable_thinking": False}
+    if offered:
+        return {"reasoning_effort": clamp_level(thinking, offered)}
+    return {"enable_thinking": True, "reasoning_effort": thinking}
 
 
 class ModelNotAllowed(PermissionError):

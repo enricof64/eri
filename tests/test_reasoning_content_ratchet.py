@@ -28,9 +28,6 @@ BASELINE = {
     "integrations/hermes/second-brain/distill.py": 1,  # the Hermes plugin ships alone, without brain_core
     "install/smoke.py": 1,                            # installer smoke test, stdlib only
     "brain-assist/assist/code/local_llm.py": 1,        # counts streamed characters of any delta kind (usage), not an answer
-    "scripts/backfill-categories.py": 1,
-    "scripts/backfill-fact-keys.py": 1,
-    "scripts/backfill-rag-categories.py": 1,
     "scripts/consolidate.py": 1,
     "scripts/full-consolidation.py": 1,
     "scripts/health_insights.py": 1,

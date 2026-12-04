@@ -84,7 +84,7 @@ FIELDS: Tuple[Field, ...] = (
     # (batch -> fast -> chat), so an install that sets nothing keeps working with its chat model.
     Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("model_batch", ("BATCH_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
-    Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high"),
+    Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high", "xhigh"),
           section="models", ui="thinking"),
     Field("batch_local", ("BATCH_MODEL_LOCAL",), True, kind="bool", section="models"),
     # Seconds a call of the batch role may take. A thinking model on a fast job is allowed (it is your choice); it is

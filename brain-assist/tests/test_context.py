@@ -442,6 +442,7 @@ def test_local_alias_with_a_huge_litellm_window_stays_capped(monkeypatch):
 
 
 def test_cloud_window_up_to_262144_and_its_own_cap(monkeypatch):
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "262144")         # the default is 100k since the cost audit (N8)
     _paid(monkeypatch, "cloud-x", "cloud-small")
     monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=1000000,cloud-small=200000")
     monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")
@@ -454,6 +455,7 @@ def test_cloud_window_up_to_262144_and_its_own_cap(monkeypatch):
 
 
 def test_cloud_has_no_margin_by_default_and_condenses_at_about_210k(monkeypatch):
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "262144")         # the default is 100k since the cost audit (N8)
     _paid(monkeypatch, "cloud-x")
     monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=262144,eri-nothink=122880")
     monkeypatch.setenv("CONTEXT_MARGIN", "0.15")                        # local only
@@ -472,6 +474,7 @@ def test_cloud_has_no_margin_by_default_and_condenses_at_about_210k(monkeypatch)
 # ── runtime overrides from the web settings (mem0-api /v1/internal/settings/context) ─
 
 def test_web_overrides_win_over_env_and_are_clamped(monkeypatch):
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "262144")         # the default is 100k since the cost audit (N8)
     _paid(monkeypatch, "cloud-x")
     monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=2000000,eri-local=500000")
     monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")

@@ -158,7 +158,7 @@ def test_max_calls_counts_the_model_calls():
     assert cases.score(case, one)["ok"] and not cases.score(case, two)["ok"]
 
 
-@pytest.mark.parametrize("name,n", [("memory", 10), ("safety", 6)])
+@pytest.mark.parametrize("name,n", [("memory", 10), ("safety", 8), ("audit-llm", 18)])
 def test_bundled_fixture_sets_are_valid(name, n):
     data = cases.load(runner.set_path(name))
     assert len(data["cases"]) == n

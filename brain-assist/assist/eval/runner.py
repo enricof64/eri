@@ -479,6 +479,7 @@ async def _run_case(p: Any, case: Dict[str, Any], *, client: str, allow: List[st
 
 async def judge(case: Dict[str, Any], text: str) -> Dict[str, Any]:
     """Optional LLM judge for a free-text rubric (`--judge`): PASS/FAIL + why."""
+    from brain_core import llm_guard
     from .. import llm
     from ..config import settings
     msgs = [{"role": "system", "content": (
@@ -487,10 +488,16 @@ async def judge(case: Dict[str, Any], text: str) -> Dict[str, Any]:
         {"role": "user", "content": f"QUESTION:\n{case['question']}\n\nRUBRIC:\n{case['judge']}\n\n"
                                     f"ANSWER:\n{text[:8000]}"}]
     try:
-        res = await llm.chat(msgs, None, settings().model_default, 200)
-        raw = (res.get("message") or {}).get("content") or ""
+        # E-2: thinking OFF said explicitly and room for the verdict (200 tokens of a thinking-first model went into the
+        # thought: content "" = «judge failed» = a false red); never the thought as the verdict. EVAL_JUDGE_MODEL: a
+        # DIFFERENT model than the one answering grades better (the same model likes its own answers).
+        model = os.getenv("EVAL_JUDGE_MODEL", "").strip() or settings().model_default
+        res = await llm.chat(msgs, None, model, 400, template_kwargs=llm_guard.no_thinking())
+        raw = llm_guard.answer_text(res.get("message"))
         m = re.search(r"\{.*\}", raw, re.S)
-        d = json.loads(m.group(0)) if m else {}
+        if not m:
+            return {"ok": False, "why": "judge failed: empty answer" if not raw else "judge failed: no JSON verdict"}
+        d = json.loads(m.group(0))
         return {"ok": bool(d.get("ok")), "why": str(d.get("why") or "")[:300]}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "why": f"judge failed: {type(e).__name__}"}

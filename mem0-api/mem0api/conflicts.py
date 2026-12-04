@@ -29,6 +29,7 @@ import traceback
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 ENABLED = os.getenv("MEMORY_CONFLICT_CHECK", "1") != "0"
@@ -356,6 +357,8 @@ async def _drain(persist) -> None:
             async with httpx.AsyncClient(timeout=120) as c:
                 r = await c.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"},
                                  json={"model": model, "temperature": 0, "max_tokens": 600,
+                                       "metadata": llm_guard.service_tag("conflicts"),
+                                       "chat_template_kwargs": llm_guard.no_thinking(),
                                        "messages": [{"role": "user", "content": body}]})
                 r.raise_for_status()
                 msg = (r.json().get("choices") or [{}])[0].get("message") or {}

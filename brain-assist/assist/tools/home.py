@@ -278,10 +278,9 @@ def link_text(user: str) -> str:
             "Tell the user in one sentence.")
 
 
-async def available(p) -> bool:
-    """Home Assistant is linked for this installation (HA_URL + token) or
-    for this profile (connector with a token). Any error = no: the
-    tool then is not offered (user sees "link your account")."""
+async def available_checked(p) -> Optional[bool]:
+    """True/False = the registry answered; None = it did not (timeout, mem0-api down): the caller must not read that
+    as «not linked» (N17: the `home_*` tools vanished from the prompt for a turn and the whole cached prefix with them)."""
     s = settings()
     if s.ha_url and s.ha_token:
         return True
@@ -292,7 +291,14 @@ async def available(p) -> bool:
         cfg = (await asyncio.wait_for(userconn.connections(CONNECTOR), 1.5)).get(p.user_id) or {}
         return bool(_clean(cfg.get("token")))
     except Exception:  # noqa: BLE001
-        return False
+        return None
+
+
+async def available(p) -> bool:
+    """Home Assistant is linked for this installation (HA_URL + token) or
+    for this profile (connector with a token). Any error = no: the
+    tool then is not offered (user sees "link your account")."""
+    return bool(await available_checked(p))
 
 
 async def ha_creds(ctx: ToolContext) -> HaCreds:

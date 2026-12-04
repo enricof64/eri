@@ -35,6 +35,7 @@ from .llm import _extract_json, batch_role, job_choice, llm_conf
 from .models import SessionRequest
 from .sessions import record_session
 from .store import get_pg_conn, memory
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 router = APIRouter()
@@ -462,7 +463,7 @@ def _llm_call(prompt: str, base: str, key: str, model: str) -> str:
     r = urllib.request.Request(base + "/chat/completions", method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
         data=json.dumps(choice.body({"model": model, "max_tokens": 3000, "temperature": 0.1,
-                         "chat_template_kwargs": _thinking_kwargs(),
+                         "metadata": llm_guard.service_tag("capture"), "chat_template_kwargs": _thinking_kwargs(),
                          "messages": [{"role": "user", "content": prompt}]})).encode())
     with urllib.request.urlopen(r, timeout=max(300 if choice.max_tokens_floor else 90,
                                                int(os.getenv("BATCH_TIMEOUT_S", "0") or 0))) as resp:

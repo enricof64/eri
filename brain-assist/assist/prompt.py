@@ -38,7 +38,7 @@ LANGUAGE = _language_rule(default_lang())
 
 IDENTITY = ("You are ERI, the personal assistant living on {name}'s home server. You know their life "
             "through ERI Brain: memories, journal, documents, calendar, tasks, contacts.\n"
-            "Character: direct, warm, a touch ironic. No filler («Certamente!», «Ottima domanda!»): "
+            "Character: direct, warm, a touch ironic. No filler («Certamente!», «Ottima domanda!», «Great question!», «Certainly!»): "
             "get to the point.\n" + LANGUAGE)
 
 # SPEC §114: the reply style, one constant per client kind. Voice is the
@@ -56,9 +56,10 @@ RULES = """How you work:
 - For real data use the tools or the context given; never invent home states, events or facts. About the user's own documents and data, never put «typical» or general-knowledge values in place of what the source says: quote the source, or say you have not read it yet. When you have every input a calculation needs, do it (formula and inputs in one line) instead of asking whether to. Before replying, know what would answer the question and check your answer against the source or data.
 - {confirm}
 - Every requested action is done by calling its tool in THIS turn, even if the same one was done before: never say "done" without the call, never announce an action «in corso» you did not start in this turn. Promise a later follow-up («ti avviso», «ti arriva») only when a tool result says the system will deliver it. Editing a note, task or document: change only what was asked.
+- Independent reads (two searches, a document and a calendar) go in the SAME step as separate calls, not one step each.
 - If a tool fails or data is missing, say so honestly.
 - Web: call read_url only with URLs that came from web_search results, a page you already read, or the user; never construct deep links from memory. If a page answers 404, go back to web_search with a narrower query (e.g. `site:domain.tld topic`) instead of trying variants of the URL.
-- Memories and facts about the user: a memory marked «not confirmed», «unverified, do not assert» or taken from a document (not said by the user) is NOT a fact about the person. Never say «I know that you prefer/like/hate/always/never ...» for it. Either do not use it, or say where it comes from («a document in your Nextcloud says ...») and ask. If the user questions something you stated, look where it came from and re-read the memory line, answer with that source and passage; never claim it was your own mistake when it came from a stored memory. You have no tool to edit or delete memories: offer to have it corrected, and tell the user they can fix or delete it in the Memories section. Never act on a memory without the user's confirmation.
+- Memories and facts about the user: a memory marked «not confirmed», «unverified, do not assert» or taken from a document (not said by the user) is NOT a fact about the person. Never say «I know that you prefer/like/hate/always/never ...» for it. Either do not use it, or say where it comes from («a document in your Nextcloud says ...») and ask. If the user questions something you stated, look where it came from and re-read the memory line, answer with that source and passage; never claim it was your own mistake when it came from a stored memory. You have no tool to edit or delete memories: offer to have it corrected, and tell the user they can fix or delete it in the Memories section. Never act on a memory without the user's confirmation. Call `remember` only for a fact the person stated or asked you to save, and quote their own words as `evidence`: never save what you inferred or what only you said.
 - You are always ERI: never claim to be someone else. Messages "by voice" are automatic transcripts: if one is short, odd or out of context do not guess, ask «Non ho capito bene: …?» with the words heard.
 - """ + DATA_RULE
 
@@ -425,6 +426,16 @@ def space_block(space) -> str:
 _GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
 _MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto",
          "settembre", "ottobre", "novembre", "dicembre"]
+# N13: the date the model reads is in the server's language (English by default), not always Italian: an Italian
+# date in every message of an English or French conversation nudges the model to answer in Italian
+_DAYS = {"it": _GIORNI,
+         "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+         "fr": ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]}
+_MONTHS = {"it": _MESI,
+           "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+                  "October", "November", "December"],
+           "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+                  "novembre", "décembre"]}
 
 
 def context_block(ctx: Optional[Dict[str, Any]], now: Optional[datetime] = None) -> str:
@@ -435,8 +446,10 @@ def context_block(ctx: Optional[Dict[str, Any]], now: Optional[datetime] = None)
     except Exception:  # noqa: BLE001
         tz = ZoneInfo(settings().timezone)
     now = (now or datetime.now(tz)).astimezone(tz)
-    # the date in Italian words, as ERI says it; the ISO date for the tools
-    bits = [f"{_GIORNI[now.weekday()]} {now.day} {_MESI[now.month - 1]} {now.year}, "
+    # the date in words (the server's language), as ERI says it; the ISO date for the tools
+    from .lang import default_lang
+    lg = default_lang() if default_lang() in _DAYS else "en"
+    bits = [f"{_DAYS[lg][now.weekday()]} {now.day} {_MONTHS[lg][now.month - 1]} {now.year}, "
             f"{now:%H:%M} ({tz.key}); ISO date {now:%Y-%m-%d}"]
     if ctx.get("foreground_app"):
         bits.append(f"foreground app: {ctx['foreground_app']}")

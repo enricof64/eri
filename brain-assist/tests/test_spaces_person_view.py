@@ -29,7 +29,8 @@ def _p(shared):
 
 
 def _call(name):
-    return {"id": "c1", "function": {"name": name, "arguments": "{}"}}
+    args = '{"fact": "x", "evidence": "x y"}' if name == "remember" else "{}"
+    return {"id": "c1", "function": {"name": name, "arguments": args}}
 
 
 def _run(ctx, name):

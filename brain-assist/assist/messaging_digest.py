@@ -58,6 +58,7 @@ from . import datadir, llm
 from .lang import localize, person_language
 from .errors import ApiError
 from .untrusted import wrap_untrusted
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.messaging_digest")
@@ -306,7 +307,7 @@ async def _extract(contact_name: str, transcript: str, model: str, last_message_
         return None
     try:
         r = await llm.chat([{"role": "system", "content": system}, {"role": "user", "content": wrapped}],
-                           None, model, 400, response_format=schema())
+                           None, model, 400, response_format=schema(), template_kwargs=llm_guard.no_thinking())
     except ApiError as e:
         log.warning("messaging_digest: extraction call failed (%s)", e.code)
         return None

@@ -1,0 +1,16 @@
+# Nightly quality eval: a TEMPLATE, not installed. The repository never schedules anything; the owner decides.
+#
+# Install by hand on the host (Unraid: User Scripts or a cron.d file; the PATH there is minimal, hence the full
+# interpreter path). Pick a window when the GPU is meant to be free: the sets and the A/B call the live model.
+# `timeout` is the hard stop; EVAL_MAX_MINUTES bounds the A/B alone.
+#
+#   EVAL_BASE_URL   an OpenAI-compatible endpoint (your LiteLLM, ending in /v1)
+#   EVAL_MODEL      the alias under test
+#   EVAL_API_KEY    the key (a dedicated one with a budget; never the admin key)
+#
+# m  h  dom mon dow  command
+# 30 2  *   *   *    cd /path/to/your/clone && EVAL_BASE_URL=http://litellm.example:8083/v1 EVAL_MODEL=your-alias EVAL_OUT=/path/to/eval-results timeout 9000 sh scripts/eval/nightly.sh >> /path/to/eval-results/nightly.log 2>&1
+#
+# A model switch is a PAIR: run the old and the new one back to back in the same night, then
+#   python3 scripts/eval/run.py compare <old>.json <new>.json --md ab.md
+# (docs/dev/eval-ab.md, «When a result is a regression»).

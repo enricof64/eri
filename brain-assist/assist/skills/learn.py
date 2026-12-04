@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from . import (DESC_CHARS, NAME_CHARS, SCOPE_PERSONAL, SCOPE_WORK, TARGET_CHAT, Entry, Skill,
                count_owned, create, entries, learn_pref, learned_limits, limits, note_bad, note_correction,
                search, set_state, slug, store, stored, update, with_body)
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.skills.learn")
@@ -308,7 +309,7 @@ async def review_episode(user_id: str, turns: List[Dict[str, Any]], *, who: str 
         STATS["reviewed"] += 1
         with llm.background():
             out = await llm.chat([{"role": "user", "content": prompt}], None, model(), max_tokens=3000,
-                                 response_format=schema())
+                                 response_format=schema(), template_kwargs=llm_guard.no_thinking())
         msg = out.get("message") or {}
         d = parse(completion_text(msg))
         if d is None or d["action"] == "none" or not d["body"].strip():

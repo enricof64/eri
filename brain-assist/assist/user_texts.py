@@ -39,6 +39,33 @@ TEXTS = {
         "fr": "Aucun fournisseur de ce modèle ne refuse de conserver ou d'entraîner sur les données : choisissez "
               "un autre modèle ou assouplissez la confidentialité de la clé (Réglages → Modèles).",
     },
+    # N3: the answer hit the model's length limit and could not be continued
+    "answer_cut": {
+        "it": "(La risposta è stata interrotta perché troppo lunga: scrivi «continua» e vado avanti.)",
+        "en": "(The answer was cut off because it is too long: say «continue» and I will go on.)",
+        "fr": "(La réponse a été coupée car trop longue : dites « continue » et je poursuis.)",
+    },
+    # N13: what ends a turn that could not finish; they reached the person in Italian whatever the language
+    "stopped_before": {
+        "it": "Mi sono fermato prima di usare {tools}: ho raggiunto il limite di passaggi di questo turno. Scrivimi «continua» e proseguo.",
+        "en": "I stopped before using {tools}: I reached the step limit of this turn. Say «continue» and I will go on.",
+        "fr": "Je me suis arrêté avant d'utiliser {tools} : j'ai atteint la limite d'étapes de ce tour. Dites « continue » et je poursuis.",
+    },
+    "no_answer_budget": {
+        "it": "Non sono riuscito a formulare una risposta: il modello ha esaurito lo spazio a disposizione mentre ragionava.",
+        "en": "I could not put an answer together: the model used up its room while reasoning.",
+        "fr": "Je n'ai pas pu formuler de réponse : le modèle a épuisé sa marge pendant son raisonnement.",
+    },
+    "gathered": {
+        "it": "Risultati raccolti:", "en": "Results gathered:", "fr": "Résultats recueillis :",
+    },
+    "tool_ok": {"it": "ok", "en": "ok", "fr": "ok"},
+    "tool_err": {"it": "errore", "en": "error", "fr": "erreur"},
+    "no_answer": {
+        "it": "Scusa, non sono riuscito a formulare una risposta.",
+        "en": "Sorry, I could not put an answer together.",
+        "fr": "Désolé, je n'ai pas pu formuler de réponse.",
+    },
     "model_error": {
         "it": "Il modello non ha potuto rispondere (errore {status}). Riprova tra poco.",
         "en": "The model could not answer (error {status}). Try again in a moment.",

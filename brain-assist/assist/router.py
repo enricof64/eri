@@ -33,12 +33,16 @@ _HOME_DEVICE_WORDS = (r"luc[ei]", r"lampad", r"accend", r"spegn", r"acces[aeio]"
                       r"riscaldament", r"termosifon", r"termostat", r"clima", r"temperatura (?:in|di) casa",
                       r"gradi in", r"prese?\b", r"interruttor", r"tv\b", r"televisor",
                       r"umidit", r"co2", r"netatmo", r"finestr", r"sensor[ei]", r"tapparell",
-                      r"allarm[ei](?! alle)", r"antifurt")
+                      r"allarm[ei](?! alle)", r"antifurt",
+                      # English / French (N2)
+                      r"lights?\b", r"lamps?\b", r"heating", r"heater", r"thermostat", r"blinds?\b", r"shutters?\b",
+                      r"humidity", r"sensors?\b", r"lumi[eè]res?", r"lampes?\b", r"chauffage", r"volets?\b",
+                      r"humidit[eé]", r"capteurs?\b", r"alarme")
 # «temperatura» alone is weather; with «casa» (the home group) it is the sensor
 HOME_DEVICE = _rx(*_HOME_DEVICE_WORDS, r"temperatur")
 
 RULES: Dict[str, re.Pattern] = {
-    "tasks": _rx(r"task", r"cose? da fare", r"to-?do", r"compit", r"attivit[aà] apert",
+    "tasks": _rx(r"task", r"(?:anything|something|what(?:'s| is)?|bills?|tasks?) due\b", r"due (?:today|tomorrow|tonight|this|next|by|on)\b", r"deadlines?\b", r"[eé]ch[eé]ances?\b", r"cose? da fare", r"to-?do", r"compit", r"attivit[aà] apert",
                  r"aggiungi .*(?:lista|da fare)", r"ricordami di"),
     "calendar": _rx(r"calendari", r"agenda", r"appuntament", r"impegn", r"riunion",
                     r"event[oi]", r"cosa (?:ho|faccio)", r"sono liber", r"meeting",
@@ -89,11 +93,62 @@ RULES: Dict[str, re.Pattern] = {
                  r"famiglia", r"quando", r"dove", r"chi ", r"ricordi",
                  r"documento", r"contratto", r"fattura", r"passaporto", r"scade", r"mutuo"),
 }
+# N2: the rules above are Italian, but the product is «English by default» and runs in French too. The words of the
+# other two languages, per group, appended to the same patterns (same word-start rule, same priority). A miss costs a
+# prefetch / a pack preload / a round trip; a false hit costs one extra read-only prefetch, so the lists stay to words
+# that are rarely used otherwise.
+_I18N = {
+    "tasks": (r"to-?do list", r"my tasks?\b", r"open tasks?", r"things to do", r"remind me to", r"t[aâ]ches?\b",
+              r"[àa] faire\b", r"rappelle-?moi de", r"liste de courses"),
+    "calendar": (r"calendar", r"schedule\b", r"appointments?", r"meetings?", r"am i free", r"what do i have",
+                 r"what's on", r"agenda", r"calendrier", r"rendez-?vous", r"r[eé]union", r"[eé]v[eè]nement",  # i18n:allow French trigger words (a regex, not a text a person reads)
+                 r"suis-?je libre", r"qu'est-ce que j'ai", r"birthdays?\b", r"anniversaire"),
+    "contacts": (r"who is\b", r"who's\b", r"phone number of", r"email of", r"address of", r"contacts?\b",
+                 r"address book", r"qui est\b", r"num[eé]ro de", r"t[eé]l[eé]phone de", r"adresse de", r"carnet d'adresses"),
+    "home": (r"lights?\b", r"lamps?\b", r"turn (?:on|off)", r"switch (?:on|off)", r"heating", r"heater", r"thermostat",
+             r"blinds?\b", r"shutters?\b", r"humidity", r"burglar", r"lumi[eè]res?", r"lampes?\b", r"allum", r"[eé]teins",
+             r"chauffage", r"volets?\b", r"humidit[eé]", r"alarme"),
+    "camera": (r"security cameras?", r"webcam", r"doorbell", r"sonnette", r"cam[eé]ras? de surveillance"),
+    "weather": (r"weather", r"forecast", r"rain", r"snow", r"umbrella", r"how (?:hot|cold)", r"m[eé]t[eé]o", r"quel temps",
+                r"pluie", r"neige", r"parapluie", r"pr[eé]visions", r"il fait (?:chaud|froid)"),
+    "web": (r"search (?:for|the web)", r"look up", r"google", r"latest", r"price of", r"who won",
+            r"opening hours", r"what is a\b", r"recherche", r"cherche", r"derni[eè]res? ",
+            r"prix de", r"combien co[uû]te", r"qui a gagn[eé]", r"horaires", r"qu'est-ce que c'est", r"actualit[eé]s"),
+    "research": (r"deep research", r"research report", r"in-depth (?:analysis|research)", r"recherche approfondie",
+                 r"analyse approfondie"),
+    "remember": (r"remember (?:that|this)", r"don't forget", r"note (?:that|down)", r"save (?:this|that)", r"keep in mind",
+                 r"souviens-?toi", r"rappelle-?toi", r"n'oublie pas", r"retiens (?:que|ça)", r"note que"),
+    "journal": (r"diary", r"journal\b", r"my day\b", r"today i\b", r"journal intime", r"aujourd'hui j'ai"),
+    "background": (r"let me know when", r"notify me", r"in the background", r"when you(?:'re| are) done",
+                   r"pr[eé]viens-?moi", r"en arri[eè]re-plan", r"quand tu as fini"),
+    "mail": (r"inbox", r"unread", r"courriels?\b", r"bo[iî]te (?:mail|de r[eé]ception)", r"messagerie"),
+    "files": (r"paperless", r"next\s*cloud", r"folder", r"archive (?:it|this)", r"upload", r"archiv(?:e|er) (?:ce|cela)",
+              r"t[eé]l[eé]verse"),
+    "places": (r"near me\b", r"nearby\b", r"closest", r"nearest", r"restaurants?\b", r"pharmacy", r"supermarket", r"gas station",
+               r"atm\b", r"hospital", r"parking\b", r"open now", r"pr[eè]s de moi", r"[aà] proximit[eé]", r"le plus proche",  # i18n:allow French trigger words (a regex, not a text a person reads)
+               r"pharmacie", r"supermarch[eé]", r"station-?service", r"h[oô]pital", r"ouvert maintenant"),
+    "location": (r"where am i", r"where are you", r"my location", r"o[uù] suis-?je", r"o[uù] es-?tu", r"ma position"),
+    "ops": (r"server", r"containers?\b", r"disk space", r"serveur", r"espace disque"),
+    "brain": (r"\bdo i\b", r"\bam i\b", r"\bdid i\b", r"\bhave i\b", r"\bai-je\b", r"\bsuis-je\b", r"\bmy\b", r"\bmine\b", r"\bour\b", r"\bwhen\b", r"\bwhere\b", r"\bwho\b", r"\bremember\b", r"documents?\b",
+              r"contracts?\b", r"invoices?\b", r"passport", r"expires?\b", r"mortgage", r"family\b", r"\bmon\b",
+              r"\bmes\b", r"\bnotre\b", r"\bquand\b", r"contrat\b", r"facture",
+              r"passeport", r"expire", r"hypoth[eè]que", r"famille"),
+}
+
+
+def _ext(rx: re.Pattern, *more: str) -> re.Pattern:
+    """`rx` (built by `_rx`: «lookbehind(?:a|b)») with more alternatives of the same shape."""
+    return re.compile(rx.pattern[:-1] + "|" + "|".join(more) + ")", rx.flags)
+
+
+for _g, _words in _I18N.items():
+    RULES[_g] = _ext(RULES[_g], *_words)
+
 DEEP = _rx(r"pensaci bene", r"pensaci", r"pensa bene", r"ragiona", r"rifletti", r"ragionaci",
            r"con calma", r"analizza a fondo")
 # Explicit «think» commands, at the very start of a message (in a group an
 # @mention may come first). Plain «pensa» is NOT a trigger: too common.
-THINK_CMD = re.compile(r"^(\s*(?:@\S+\s+)?)/(?:pensa|rifletti|ragiona|think)(?!\w)[\s:,.]*", re.I)
+THINK_CMD = re.compile(r"^(\s*(?:@\S+\s+)?)/(?:pensa|rifletti|ragiona|think|r[eé]fl[eé]chis|raisonne)(?!\w)[\s:,.]*", re.I)
 
 
 def think_command(text: str) -> Tuple[str, bool]:
@@ -124,21 +179,35 @@ class Route:
 
 WRITE_VERBS = _rx(r"accendi", r"spegni", r"alza", r"abbassa", r"imposta", r"regola", r"metti",
                   r"aggiungi", r"crea", r"fissa", r"segna", r"ricordami", r"segnati", r"chiudi",
-                  r"completa", r"cancella", r"sposta")
-_CITY = re.compile(r"\b(?:a|ad|in|per|su)\s+([A-ZÀ-Ý][\w'À-ÿ-]+(?:\s+[A-ZÀ-Ý][\w'À-ÿ-]+)?)")
+                  r"completa", r"cancella", r"sposta",
+                  # English / French (N2)
+                  r"turn (?:on|off)", r"switch (?:on|off)", r"add\b", r"create\b", r"remind me", r"delete\b",
+                  r"allume", r"[eé]teins", r"ajoute", r"cr[eé]e\b", r"rappelle-?moi", r"supprime")
+_CITY = re.compile(r"\b(?:a|ad|in|per|su|at|for|of|to|[àa]|pour|dans|sur)\s+([A-ZÀ-Ý][\w'À-ÿ-]+(?:\s+[A-ZÀ-Ý][\w'À-ÿ-]+)?)")
 _LIGHT = _rx(r"luc[ei]", r"lampad")
 # a device to switch (not «casa» alone: «aggiungi alla lista casa» is no device)
 _DEVICE = _rx(r"luc[ei]", r"lampad", r"pres[ae]\b", r"interruttor", r"riscaldament", r"termosifon",
               r"termostat", r"clima", r"tv\b", r"televisor", r"tapparell", r"aspirapolver",
-              r"robot", r"ventilator", r"stufa", r"condizionator")
-_ALL = _rx(r"tutt[ei]")
+              r"robot", r"ventilator", r"stufa", r"condizionator",
+              # English / French (N2)
+              r"lights?\b", r"lamps?\b", r"sockets?\b", r"heating", r"thermostat", r"blinds?\b", r"shutters?\b",
+              r"vacuum", r"fan\b", r"lumi[eè]res?", r"lampes?\b", r"prise\b", r"chauffage", r"volets?\b", r"ventilateur")
+_ALL = _rx(r"tutt[ei]", r"all\b", r"every", r"tout(?:es?)?\b")
 DAY_PLAN = _rx(r"(?:cosa|che) (?:ho|devo|c'[eè]) (?:ancora )?da fare", r"(?:cosa|che) devo fare",
                r"com'[eè] (?:la mia )?giornata", r"cosa ho oggi", r"programma di oggi",
-               r"la mia giornata")
-_ON = _rx(r"acces[aeio]", r"accese", r"spent[aeio]", r"spente", r"stato", r"quali", r"c'[eè]")
+               r"la mia giornata",
+               # English / French (N2)
+               r"what do i have (?:to do|today|on today)", r"what's on my (?:plate|list|day)", r"what should i do",
+               r"my (?:day|agenda)\b", r"what's my day", r"qu'est-ce que j'ai (?:[aà] faire|aujourd'hui)", r"ma journ[eé]e",
+               r"que dois-je faire")
+_ON = _rx(r"acces[aeio]", r"accese", r"spent[aeio]", r"spente", r"stato", r"quali", r"c'[eè]",
+          # English / French (N2)
+          r"which", r"status", r"state\b", r"are .{1,30} (?:on|off)", r"is .{1,30} (?:on|off)", r"quell?es?\b", r"[eé]tat",
+          r"allum[eé]", r"[eé]teint")
 # SPEC §187: «is the alarm armed?» reads the alarm panel straight away (read-only)
-_ALARM = _rx(r"allarm[ei](?! alle)", r"antifurt")
-_ALARM_Q = _rx(r"inserit", r"disinserit", r"attiv", r"armat", r"scattat", r"stato", r"acces", r"spent")
+_ALARM = _rx(r"allarm[ei](?! alle)", r"antifurt", r"alarm\b", r"burglar", r"alarme")
+_ALARM_Q = _rx(r"inserit", r"disinserit", r"attiv", r"armat", r"scattat", r"stato", r"acces", r"spent",
+               r"armed", r"disarmed", r"active", r"triggered", r"status", r"arm[eé]e?", r"d[eé]sarm[eé]e?", r"d[eé]clench[eé]e?")
 
 
 def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tuple[str, Dict[str, Any]]]:
@@ -154,7 +223,7 @@ def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tup
     if "home" in groups and _ALARM.search(t) and _ALARM_Q.search(t):
         out.append(("home_state", {"domain": "alarm_control_panel"}))
     elif "home" in groups and not writes and _ON.search(t) and HOME_DEVICE.search(t):
-        args: Dict[str, Any] = {"only_on": bool(re.search(r"acces|spent", t, re.I))}
+        args: Dict[str, Any] = {"only_on": bool(re.search(r"acces|spent|\bare on\b|\bis on\b|\bturned on\b|allum[eé]", t, re.I))}
         if _LIGHT.search(t):
             args["domain"] = "light"
         out.append(("home_state", args))
@@ -167,13 +236,13 @@ def _prefetch(t: str, groups: List[str], now: Optional[date] = None) -> List[Tup
     if "calendar" in groups and not writes:
         d0 = now or date.today()
         tl = t.lower()
-        if "dopodomani" in tl:
+        if re.search(r"dopodomani|day after tomorrow|apr[eè]s-?demain", tl):
             a, b = d0 + timedelta(days=2), d0 + timedelta(days=3)
-        elif "domani" in tl:
+        elif re.search(r"domani|tomorrow|demain", tl):
             a, b = d0 + timedelta(days=1), d0 + timedelta(days=2)
-        elif "settimana" in tl:
+        elif re.search(r"settimana|\bweek\b|semaine", tl):
             a, b = d0, d0 + timedelta(days=7)
-        elif "mese" in tl:
+        elif re.search(r"\bmese\b|\bmonth\b|\bmois\b", tl):
             a, b = d0, d0 + timedelta(days=31)
         else:
             a, b = d0, d0 + timedelta(days=2)

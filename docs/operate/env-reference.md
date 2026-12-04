@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1501 names: A=589, B=209, C=661, D=1, E=41 (class E is not listed below).
+1512 names: A=589, B=210, C=671, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -707,6 +707,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_MODELS_GPU` | models | `0` | - | Settings > Models (model registry) / Instance settings |
 | `ERI_MODELS_MIN_FREE_GB` | models | `2` | - | Settings > Models (model registry) / Instance settings |
 | `ERI_MODELS_TIER` | models | `tiny` | - | Settings > Models (model registry) / Instance settings |
+| `EVAL_JUDGE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `EVAL_MODEL` | brain-assist, install/scripts | `local` | - | Settings > Models (model registry) / Instance settings |
 | `FACT_KEY_SUPERSEDE_MODE` | brain_core |  | - | Settings > Features (rows driven by features.py) |
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
@@ -875,9 +876,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ARTIFACT_MAX_PER_CONVERSATION` | brain-assist | `50` | configuration |  |
 | `ARTIFACT_MAX_VERSIONS` | brain-assist | `30` | configuration |  |
 | `ARTIFACT_VERSION_PER_TURN` | brain-assist | `1` | configuration |  |
+| `ASK_HIT_CHARS` | brain-assist | `900` | - |  |
 | `ASK_RERANK_K` | mem0-api | `60` | - |  |
 | `ASK_RERANK_MEMORIES` | mem0-api | `1` | - |  |
 | `ASK_RERANK_MEM_TOPN` | mem0-api | `12` | - |  |
+| `ASK_RESULT_CHARS` | brain-assist | `6200` | - |  |
 | `ASSIST_APP` | brain-assist | `assist.main:app` | - |  |
 | `ASSIST_LAN_IDENTITY` | brain-assist, install/scripts | `0` | configuration |  |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | brain-assist |  | configuration |  |
@@ -898,6 +901,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AUTORESUME_MAX_CHAIN` | brain-assist | `2` | - |  |
 | `AUTORESUME_MAX_CONCURRENT` | brain-assist | `1` | - |  |
 | `BATCH_THINKING` | brain_core | `off` | - |  |
+| `BATCH_THINKING_LEVELS` | brain-assist |  | - |  |
 | `BATCH_TIMEOUT_S` | brain_core, mem0-api | `0` | - |  |
 | `BG_FOLLOW_THROUGH` | brain-assist | `1` | - |  |
 | `BG_MAX_STEPS` | brain-assist |  | - |  |
@@ -1169,6 +1173,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HIMALAYA_BIN` | brain-assist |  | - |  |
 | `HINOTES_EMAIL` | brain_core, mem0-ingest |  | example (commented), configuration |  |
 | `HINOTES_OWNER` | install/scripts, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `HISTORY_SEARCH_TOOL_CHARS` | brain-assist | `800` | - |  |
+| `HISTORY_SEARCH_TURN_CHARS` | brain-assist | `2400` | - |  |
 | `HOME_PARTNER_AREAS` | brain-assist |  | configuration |  |
 | `HOME_PARTNER_DOMAINS` | brain-assist |  | configuration |  |
 | `HOME_PARTNER_ENTITIES` | brain-assist |  | configuration |  |
@@ -1206,7 +1212,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_BACKGROUND_MAX_WAIT_S` | brain-assist | `300` | - |  |
 | `LLM_BACKGROUND_SLOTS` | brain-assist | `1` | - |  |
 | `LLM_BUSY_OFFER_S` | brain-assist | `30` | - |  |
+| `LLM_CONTINUE_MAX` | brain-assist | `2` | - |  |
 | `LLM_MAX_CONCURRENT` | brain-assist | `2` | - |  |
+| `LLM_PARALLEL_TOOL_CALLS` | brain-assist | `1` | - |  |
 | `LLM_QUEUE_TIMEOUT_S` | brain-assist | `90` | - |  |
 | `LOCATION_LOOKUP_LOG` | brain-assist | `/data/location_lookups.jsonl` | - |  |
 | `LOCATION_SHARE_DEFAULT_USERS` | brain-assist |  | configuration |  |
@@ -1349,6 +1357,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PAID_PRICES_REFRESH_S` | brain-assist |  | configuration |  |
 | `PAID_PRICES_SANITY_X` | brain-assist |  | configuration |  |
 | `PAID_PROMPT_CACHE` | brain-assist | `on` | configuration |  |
+| `PAID_TURN_MAX_COST` | brain-assist | `3` | - |  |
 | `PAPERLESS_PDF_MAX_MB` | mem0-ingest | `60` | - |  |
 | `PAPERLESS_TAG_USERS` | brain-assist, brain_core, mem0-ingest |  | example (commented), configuration |  |
 | `PAPERLESS_UNMATCHED` | mem0-ingest | `quarantine` | example (commented), configuration |  |
@@ -1376,6 +1385,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `QUALITY_MIN_CHARS` | brain-assist |  | - |  |
 | `QUALITY_ON_UPDATE` | brain-assist |  | - |  |
 | `QUALITY_REVIEW` | brain-assist |  | - |  |
+| `RAG_CONTEXTUAL_EMBED` | eri-rag-api | `0` | - |  |
 | `RAG_PART_MAX_CHARS` | mem0-ingest | `400000` | - |  |
 | `RAG_PIPELINE_VERSION` | brain-assist, mem0-ingest | `v1` | - |  |
 | `RAG_QUEUE_POLL_SECONDS` | mem0-ingest | `15` | - |  |
@@ -1442,6 +1452,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `TIMERS_TICK_S` | brain-assist | `1` | - |  |
 | `TIMERS_WORKER` | brain-assist | `1` | - |  |
 | `TIMER_CLIENTS` | brain-assist |  | - |  |
+| `TOOLS_LAST_GOOD_TTL_S` | brain-assist | `900` | - |  |
 | `TOOL_OUTPUT_MAX_CHARS` | brain-assist | `6000` | example (commented), configuration |  |
 | `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` | brain-assist |  | configuration |  |
 | `TOOL_PACKS_GENEROUS` | brain-assist |  | - |  |

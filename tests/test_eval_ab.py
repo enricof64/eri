@@ -216,3 +216,24 @@ def test_copy_no_case_catches_a_model_that_pastes_the_code():
     assert not E.score_run(case, run, tools)["ok"]
     run["text"] = "Acquire from the pool and lease it with a timeout; I describe it rather than copy."
     assert E.score_run(case, run, tools)["ok"]
+
+
+def test_extra_tools_are_offered_next_to_the_cases_tools_and_never_run(tmp_path):
+    """Audit E-1: the production tool block (`assist.eval dump-prompt`) rides along, so the model is scored under it."""
+    extra = tmp_path / "tools.json"
+    extra.write_text(json.dumps([{"type": "function", "function": {"name": "real_only_tool", "description": "d",
+                                                                    "parameters": {"type": "object", "properties": {}}}}]))
+    seen = []
+    orig = E.run_once
+
+    def spy(case, tools, system, model, fake, seed, max_steps, budget):
+        seen.append([t["function"]["name"] for t in E.base_tool_names() and ([tools[n] for n in (case["tools"] if "tools" in case else E.base_tool_names())] + E.EXTRA_TOOLS)])
+        return orig(case, tools, system, model, fake, seed, max_steps, budget)
+    E.run_once = spy
+    try:
+        code, r = _run(tmp_path, "--fake", "oracle", "--repeat", "1", "--extra-tools-file", str(extra))
+    finally:
+        E.run_once = orig
+        E.EXTRA_TOOLS[:] = []
+    assert code == 0 and r["meta"]["extra_tools"] == 1 and r["summary"]["overall"] == 1.0
+    assert seen and all("real_only_tool" in names for names in seen)

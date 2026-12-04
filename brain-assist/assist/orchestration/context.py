@@ -3,6 +3,7 @@
 history compaction, attachment/image content and the pre-turn warm-up."""
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Dict, List, Optional
 
@@ -367,6 +368,12 @@ def _for_llm(messages: List[dict]) -> List[dict]:
 # Characters of a tool result kept in the history (after the turn); a data
 # block keeps its source and stays closed (untrusted.compact).
 HISTORY_TOOL_CHARS = 300
+# N14: a follow-up («and the second one?») reads the search result again: results of the search tools keep more, up
+# to a total per turn so the history (and the cached prefix after it) cannot balloon. 0 = off (300 for all).
+HISTORY_SEARCH_CHARS = int(os.getenv("HISTORY_SEARCH_TOOL_CHARS", "800") or 0)
+HISTORY_SEARCH_TURN_CHARS = int(os.getenv("HISTORY_SEARCH_TURN_CHARS", "2400") or 0)
+SEARCH_TOOLS = frozenset({"ask_brain", "web_search", "search_documents", "search_memories", "elenca_documenti",
+                          "search_knowledge"})
 
 
 # Phone results (SPEC §39): before, a plain [:2000] that could cut the JSON.
@@ -396,6 +403,9 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
     whole = {str(c.get("id")) for m in st.messages[st.user_index + 1:] if m.get("role") == "assistant"
              for c in m.get("tool_calls") or []
              if (c.get("function") or {}).get("name") in (skills.TOOL_NAME, packs_mod.LOAD)}
+    names = {str(c.get("id")): (c.get("function") or {}).get("name") for m in st.messages[st.user_index + 1:]
+             if m.get("role") == "assistant" for c in m.get("tool_calls") or []}
+    search_left = HISTORY_SEARCH_TURN_CHARS
     for m in st.messages[st.user_index + 1:]:
         if m.get("_tool_images"):
             continue
@@ -404,8 +414,12 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
             out.append(m)
         elif m.get("role") == "tool":
             c = m.get("content") or ""
+            keep = HISTORY_TOOL_CHARS
+            if HISTORY_SEARCH_CHARS > keep and names.get(str(m.get("tool_call_id"))) in SEARCH_TOOLS and search_left > keep:
+                keep = min(HISTORY_SEARCH_CHARS, search_left)
+                search_left -= keep
             # a data block stays closed when shortened (SPEC §39)
-            out.append({**m, "content": untrusted.compact(c, HISTORY_TOOL_CHARS)})
+            out.append({**m, "content": untrusted.compact(c, keep)})
         elif m.get("role") == "assistant" and ("thinking_blocks" in m or "reasoning_content" in m):
             out.append({k: v for k, v in m.items() if k not in ("thinking_blocks", "reasoning_content")})
         else:

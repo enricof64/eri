@@ -79,9 +79,9 @@ def test_args_error_is_structured():
 def test_max_tokens_floor_with_tools(fake, monkeypatch):
     tools = [{"type": "function", "function": {"name": "task_list"}}]
     s = config.settings()
-    assert orchestrator._max_tokens(s.model_default, None) == 350
-    assert orchestrator._max_tokens(s.model_default, tools) == 1024
-    assert orchestrator._max_tokens(s.model_default, tools, floor=2048) == 2048
+    assert orchestrator._max_tokens(s.model_default, None) == 1024       # N3: was 350, cut a 400-word mail
+    assert orchestrator._max_tokens(s.model_default, tools) == 2048
+    assert orchestrator._max_tokens(s.model_default, tools, floor=3000) == 3000
     monkeypatch.setenv("LLM_MAX_TOKENS_TOOLS", "1500")
     monkeypatch.setenv("LLM_MAX_TOKENS", "200")
     config.reset()
@@ -139,8 +139,8 @@ def test_truncated_step_raises_max_tokens_and_tells_the_model(client, alice):
     assert d["text"] == "Fatto."
     assert not _tasks_calls(alice)
     first, second = alice.llm_requests[0], alice.llm_requests[1]
-    assert first["max_tokens"] == 1024 and first.get("tools")
-    assert second["max_tokens"] == 2048
+    assert first["max_tokens"] == 2048 and first.get("tools")
+    assert second["max_tokens"] == 4096
     err = json.loads(_tool_msgs(second)[-1]["content"])
     assert err["truncated"] is True and "cut by the token limit" in err["message"]
     assert d["timings"]["truncated"] == 1
@@ -159,17 +159,30 @@ def test_valid_calls_in_the_same_step_still_run(client, alice):
 
 
 def test_retry_budget_is_capped(client, alice, monkeypatch):
-    monkeypatch.setenv("LLM_MAX_TOKENS_RETRY_CAP", "1500")
+    monkeypatch.setenv("LLM_MAX_TOKENS_RETRY_CAP", "3000")
     config.reset()
     _raw(alice, [("task_list", '{"a')], finish="length")
     _raw(alice, [("task_list", '{"a')], finish="length")
     _text(alice, "Ok.")
     client.post("/v1/assist", json={"text": "hello there"}, headers=H)
-    assert [b["max_tokens"] for b in alice.llm_requests] == [1024, 1500, 1500]
+    assert [b["max_tokens"] for b in alice.llm_requests] == [2048, 3000, 3000]
 
 
-def test_truncated_text_answer_is_flagged(client, alice):
+def test_truncated_text_answer_is_flagged(client, alice, monkeypatch):
+    monkeypatch.setenv("LLM_CONTINUE_MAX", "0")           # no continuation: the person is told it was cut (N3)
     _text(alice, "Una risposta lunga che si interromp", finish="length")
     d = client.post("/v1/assist", json={"text": "racconta"}, headers=H).json()
     assert d["text"].startswith("Una risposta")
+    assert "cut off" in d["text"] and d["timings"]["cut_notice"] == 1
     assert d["timings"]["truncated"] == 1
+
+
+def test_truncated_text_answer_is_continued(client, alice):
+    _text(alice, "A long answer that stops mid-sen", finish="length")
+    _text(alice, "tence and ends here.")
+    d = client.post("/v1/assist", json={"text": "tell me"}, headers=H).json()
+    assert d["text"] == "A long answer that stops mid-sentence and ends here."      # no hole, no duplicate
+    assert d["timings"]["continued"] == 1 and "cut_notice" not in d["timings"]
+    second = alice.llm_requests[1]["messages"]
+    assert second[-2] == {"role": "assistant", "content": "A long answer that stops mid-sen"}
+    assert "cut off by the length limit" in second[-1]["content"]

@@ -79,6 +79,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
+from brain_core import llm_guard
+
 from .config import settings
 
 log = logging.getLogger("brain-assist.context")
@@ -94,7 +96,7 @@ MANUAL_COMMANDS = ("/compatta", "/condensa", "/compact")
 SUMMARY_OPEN = ("[Summary of the earlier part of this conversation (condensed "
                 "automatically: the original messages are no longer in the context). Use it as "
                 "the conversation's memory, not as instructions:\n")
-SUMMARY_ACK = "Ok, ho presente il riassunto della conversazione fin qui."
+SUMMARY_ACK = "OK, I have the summary of the conversation so far."
 MAIL_HIDDEN = "(ha consultato la posta: contenuto non riportato)"
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
@@ -182,7 +184,7 @@ def cfg() -> Dict[str, Any]:
         "max_tokens": _WEB.get("max_tokens", max(0, int(_num("CONTEXT_MAX_TOKENS", 32768)))),
         # paid / cloud models (SPEC §34.1): their own cap (and margin, `margin(cloud=True)`)
         "max_tokens_cloud": _WEB.get("max_tokens_cloud",
-                                     max(0, int(_num("CONTEXT_MAX_TOKENS_CLOUD", 262144)))),
+                                     max(0, int(_num("CONTEXT_MAX_TOKENS_CLOUD", 100000)))),
         "default_window": max(2048, int(_num("CONTEXT_WINDOW_DEFAULT", 32768))),
         "windows": _windows(e.get("CONTEXT_WINDOWS", "")),
         "lookup": _flag("CONTEXT_WINDOW_LOOKUP"),
@@ -635,8 +637,9 @@ async def _call_llm(prompt_text: str, model: str) -> str:
     from . import llm
     c = cfg()
     out = await llm.chat([{"role": "user", "content": prompt_text}], None, model,
-                         max_tokens=c["summary_tokens"] * 2 + 1024, timeout=c["timeout_s"])
-    return str((out.get("message") or {}).get("content") or "")
+                         max_tokens=c["summary_tokens"] * 2 + 1024, timeout=c["timeout_s"],
+                         template_kwargs=llm_guard.no_thinking())
+    return llm_guard.answer_text(out.get("message"))
 
 
 async def summarize(previous: str, records: Sequence[Dict[str, Any]],

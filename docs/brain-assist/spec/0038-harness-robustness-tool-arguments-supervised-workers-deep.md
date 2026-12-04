@@ -19,8 +19,8 @@ From the harness review of 2026-10-13 (items #1 and #2, latent bugs B1–B7, B9,
 
 | Env | Default | Meaning |
 |---|---|---|
-| `LLM_MAX_TOKENS` | 350 | step without tools (final answer) |
-| `LLM_MAX_TOKENS_TOOLS` | 1024 | floor when tools are offered (the artifact tool keeps its own, larger floor) |
+| `LLM_MAX_TOKENS` | 1024 (350 until §841) | step without tools (final answer) |
+| `LLM_MAX_TOKENS_TOOLS` | 2048 (1024 until §841) | floor when tools are offered (the artifact tool keeps its own, larger floor) |
 | `LLM_MAX_TOKENS_RETRY_CAP` | 4096 | ceiling of the doubled budget after a truncated step |
 
 ### 38.2 Supervised workers and heartbeats

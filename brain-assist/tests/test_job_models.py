@@ -209,7 +209,7 @@ def test_chat_uses_the_choice_and_makes_room_for_the_thought(client, api, monkey
 
     monkeypatch.setattr(llm, "chat", fake_chat)
     asyncio.run(job_models.chat("briefing", "today-model", [], 600))
-    assert seen[-1] == ("today-model", 600, None, {})                              # default: the call is unchanged
+    assert seen[-1] == ("today-model", 600, None, {"template_kwargs": {"enable_thinking": False}})   # default: thinking OFF, said explicitly (Q4-1)
     client.put("/v1/models/jobs/briefing", json={"model": "local-thinker", "reasoning": "high"}, headers=OWNER)
     asyncio.run(job_models.chat("briefing", "today-model", [], 600, response_format={"type": "json_object"}))
     model, tokens, timeout, kw = seen[-1]

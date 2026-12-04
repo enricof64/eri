@@ -12,6 +12,7 @@ import httpx
 from brain_core import job_models
 
 from ingest_core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, assert_private_model
+from brain_core import llm_guard
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("ingest")
@@ -82,7 +83,7 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
                     # bill. Measured 2026-07-28, identical call: 6.74s with thinking,
                     # 0.61s without — 11x, and it also removes the empty-content risk
                     # that auto_tag() can only handle by giving up on the document.
-                    "chat_template_kwargs": {"enable_thinking": False},
+                    "metadata": llm_guard.service_tag("autotag"), "chat_template_kwargs": {"enable_thinking": False},
                 }))
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]

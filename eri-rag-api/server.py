@@ -422,6 +422,22 @@ def embed_batch(texts: list) -> list:
         return out
 
 CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
+
+# N9 (contextual retrieval): a chunk from «the fourth paragraph of a contract» does not say WHICH contract, so the
+# paraphrase queries (recall@10 .44, docs/benchmarks/rag-fts-relaxed.md) do not find it. With RAG_CONTEXTUAL_EMBED=1 the
+# text that is EMBEDDED starts with a one-line header (title, source, date); the stored text, the FTS and the
+# citations stay the raw chunk. Off by default: it applies to documents ingested from now on and leaves the old chunks
+# as they are (same vector space, so the corpus can be mixed); re-embedding the whole corpus is a separate decision
+# (docs/dev/OWNER-ACTIONS-llm.md, N9).
+CONTEXTUAL_EMBED = os.getenv("RAG_CONTEXTUAL_EMBED", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def embed_header(title, source, doc_date) -> str:
+    """The one-line context in front of an embedded chunk, '' when the feature is off or there is nothing to say."""
+    if not CONTEXTUAL_EMBED:
+        return ""
+    bits = [str(x).strip()[:120] for x in (title, source, doc_date) if x and str(x).strip()]
+    return (" | ".join(bits) + "\n") if bits else ""
 # Spazio riservato agli indici di chunk di una singola parte. Una parte e'
 # limitata da RAG_PART_MAX_CHARS in mem0-ingest (400k) e dal tetto di 2M
 # caratteri del modello qui sotto: 2M / CHUNK_MIN = 50.000 chunk nel caso
@@ -879,7 +895,8 @@ def ingest(req: IngestRequest, act = Depends(require_service)):
                     (user, req.source, req.doc_id))
         for i0 in range(0, len(chunks), EMBED_BATCH):
             batch = chunks[i0:i0 + EMBED_BATCH]
-            embs = embed_batch(batch)
+            head = embed_header(req.title, req.source, req.doc_date)
+            embs = embed_batch([head + c for c in batch])
             for j, (chunk, emb) in enumerate(zip(batch, embs)):
                 payload = {
                     "text": chunk, "source": req.source, "title": req.title,

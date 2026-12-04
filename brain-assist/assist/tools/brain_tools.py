@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
@@ -18,6 +19,7 @@ from ..tasks import service as task_service
 from ..tasks import tools as task_tools
 from ..untrusted import wrap_untrusted
 from . import ServerTool, ToolContext, clip, register, report
+from . import packs as packs_mod
 
 log = logging.getLogger("brain-assist.tools")
 
@@ -76,10 +78,23 @@ def mem_tag(m: dict, text: str) -> str:
     return lab
 
 
+# N1: the RAG chunk is 800 characters and the reranker paid to pick it; the model used to see the first 400 (the
+# clause or figure in the second half vanished). Full chunk up to ASK_HIT_CHARS, shrinking only to keep the whole
+# answer within ASK_RESULT_CHARS (more than the 4000 of other tools: this is the one that carries the evidence).
+ASK_HIT_CHARS = int(os.getenv("ASK_HIT_CHARS", "900") or 900)
+ASK_RESULT_CHARS = int(os.getenv("ASK_RESULT_CHARS", "6200") or 6200)
+
+
+def hit_chars(count: int) -> int:
+    """Characters of each hit's text when `count` hits are shown: never below 400, never above ASK_HIT_CHARS."""
+    return max(400, min(ASK_HIT_CHARS, (ASK_RESULT_CHARS - 200 * max(count, 1)) // max(count, 1)))
+
+
 def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
     """`ts` (SPEC §37.1): documents and wiki notes get a citation number."""
     lines = []
     cited = False
+    HIT_CHARS = hit_chars(len(results[:n]))
     for r in results[:n]:
         date = f" {r['date']}" if r.get("date") else ""
         who = r.get("user_id") or ""
@@ -105,7 +120,7 @@ def _fmt_ask(results: List[dict], n: int = 8, ts: Any = None) -> str:
             if num:
                 head = f"[{num}] " + head
                 cited = True
-        lines.append(f"{head} {(r.get('text') or '').strip()[:400]}")
+        lines.append(f"{head} {(r.get('text') or '').strip()[:HIT_CHARS]}")
     if any(r.get("layer") == "memory" for r in results[:n]):
         lines.append(MEMORY_NOTE)
     if cited:
@@ -219,7 +234,7 @@ async def _ask_brain(ctx: ToolContext, args: Dict[str, Any]) -> str:
         notice = ((full.get("notice") or {}).get("text") or "").strip()
         head = f"Note ({notice})\n" if notice else ""
         solo = await _solo_section(p, query)
-        return head + (_as_data(clip(_fmt_ask(res, ts=ctx.sources) + solo)) if res
+        return head + (_as_data(clip(_fmt_ask(res, ts=ctx.sources) + solo, ASK_RESULT_CHARS)) if res
                        else (_as_data(clip(solo.strip())) if solo else "No results in the Brain."))
     except (asyncio.TimeoutError, ApiError) as e:
         mems = spaces.drop_before_cutoff(p, await fast, key="created_at")
@@ -236,7 +251,7 @@ register(ServerTool(
     {"type": "object", "properties": {
         "query": {"type": "string", "description": "natural language question"}},
      "required": ["query"]},
-    _ask_brain, timeout_s=None, source="mem0+rag",
+    _ask_brain, timeout_s=None, source="mem0+rag", max_chars=ASK_RESULT_CHARS + 600,   # N1: the central cap is 6000 and would cut the 6 whole chunks again
     ability="Brain memories, journal and documents",
     hint="If the «From the Brain» or «Already read» blocks are enough, answer without tools; otherwise use ask_brain for anything about the user's life. "
          "ask_brain finds by relevance: it cannot count, total or list everything. Never derive a count or a total from its hits; if that is all you have, say the result is partial.", idempotency="natural"))
@@ -257,14 +272,51 @@ def remember_provenance(fact: str, user_text: str, conversation_id: Any = None) 
             "said_by": "assistant" if mine else "person"}
 
 
+def person_words(content: str) -> str:
+    """The person's own words of a stored user message: without the «(in reply to: «…»)» line (a quoted sentence is
+    somebody else's) and without the pinned tool-pack block at its head, which the server wrote."""
+    c = content or ""
+    if c.startswith("(in reply to: «"):
+        end = c.find("»)\n")
+        c = c[end + 3:] if end >= 0 else ""
+    i = c.find(packs_mod.HEAD)
+    if 0 <= i <= 80:
+        end = c.rfind("]\n")
+        c = c[end + 2:] if end > i else ("" if c.rstrip().endswith("]") else c)
+    return c.strip()
+
+
+def _user_texts(ctx: ToolContext, last: int = 6) -> List[str]:
+    """What the PERSON wrote: this turn's text and their last few earlier messages (assistant lines never count)."""
+    out = [ctx.user_text or ""]
+    for m in reversed(list(getattr(ctx.session, "history", None) or [])):
+        if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str):
+            out.append(person_words(m["content"]))
+            if len(out) > last:
+                break
+    return out
+
+
+def verbatim_evidence(evidence: str, texts: List[str]) -> bool:
+    """N4: `evidence` is part of a sentence the person wrote (not a question), at least two words: the same test the
+    end-of-conversation extraction applies (memory_end.user_evidence)."""
+    from ..memory_end import user_evidence
+    return bool(user_evidence({"evidence": evidence}, [{"user": t} for t in texts]))
+
+
 async def _remember(ctx: ToolContext, args: Dict[str, Any]) -> str:
     text = (args.get("fact") or "").strip()
     if not text:
         return "Nothing to save."
-    uid = ctx.principal.ensure_write(args.get("user_id"))
+    # N4: a fact is saved only on the person's own words. Without them the model «remembered» what it had inferred
+    # («tonight I'm having tea» -> «prefers tea»), and the Brain later asserted it as theirs.
+    uid = ctx.principal.ensure_write(args.get("user_id"))          # who may be written to comes first
+    if not verbatim_evidence(str(args.get("evidence") or ""), _user_texts(ctx)):
+        return ("Not saved: `evidence` must be the person's own words, copied exactly from one of their messages, "
+                "and the fact must come from them. If they did not say it, do not save it; ask them instead.")
     cat = args.get("category") or None
 
-    origin = remember_provenance(text, ctx.user_text or "", (ctx.conversation or {}).get("id"))
+    origin = remember_provenance(text, " ".join(_user_texts(ctx)), (ctx.conversation or {}).get("id"))
 
     async def _bg():
         try:
@@ -279,9 +331,10 @@ async def _remember(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 register(ServerTool(
     "remember",
-    "Save a lasting fact to the ERI Brain (decision, preference, purchase, deadline, personal data). user_id: leave empty for the user, 'family' for couple/home facts.",
+    "Save a lasting fact the person stated to the ERI Brain (decision, preference, purchase, deadline, personal data). Only what they said or asked you to save, quoted in `evidence`. user_id: leave empty for the user, 'family' for couple/home facts.",
     {"type": "object", "properties": {
         "fact": {"type": "string", "description": "the fact, standalone sentence in third person"},
+        "evidence": {"type": "string", "description": "the person's own words stating this fact, copied exactly from their message (at least two words). Never your inference or an assistant sentence."},
         "user_id": {"type": "string"},
         "category": {"type": "string", "enum": ["personal", "finance", "health", "homelab",
                                                  "work", "travel", "coding"]}},
