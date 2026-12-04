@@ -393,11 +393,8 @@ def _start_reasoning(person: str, req: CreateIn, executor: Any, planner: Any):
             return None
         if sent:
             opts = model_choice.options(m.id).get("reasoning_options") or []
-            near = model_registry.clamp_option(sent, opts)      # xhigh on Qwen -> high, never an error
-            if near is None:
-                raise model_registry.RegistryError(
-                    f"model {m.id!r}: reasoning must be one of {', '.join(opts) or '(none)'}")
-            return near
+            # an option the model lacks -> its default (§831), never an error
+            return model_registry.clamp_option(sent, opts, model_choice.options(m.id).get("default_reasoning_option"))
         if model_choice._variant_of(m.id, model_registry.load()):
             return None
         return model_choice.default_option(m.id, prefs, person=person)

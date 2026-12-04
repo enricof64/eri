@@ -102,9 +102,10 @@ class TestCreate:
         assert svc.row(r.json()["id"])["model"] == "base-nothink@medium"
         assert r.json()["model_info"]["label"] == "Base 27B"
 
-    def test_unknown_option_is_refused(self, base_env, client):
+    def test_unknown_option_resolves_to_the_default(self, base_env, client):
+        # SPEC §831: an option the model lacks is its default, never an HTTP error
         r = _create(client, reasoning="turbo")
-        assert r.status_code == 422 and "code.model" in r.text
+        assert r.status_code == 200, r.text
 
     def test_an_alias_keeps_its_own_thinking(self, base_env, client):
         r = _create(client, model="base-nothink", reasoning="low", planner_model="base-high")
@@ -153,7 +154,7 @@ class TestChangeBetweenPrompts:
     def test_bad_option_and_other_people(self, base_env, client):
         from conftest import bearer
         sid = self._session(base_env, client)
-        assert client.post(f"/v1/code/sessions/{sid}/model", json={"reasoning": "x"}, headers=APP).status_code == 422
+        assert client.post(f"/v1/code/sessions/{sid}/model", json={"reasoning": "x"}, headers=APP).status_code == 200
         assert client.post(f"/v1/code/sessions/{sid}/model", json={"reasoning": "off"},
                            headers=bearer("sbmcp_cleo")).status_code == 403
 

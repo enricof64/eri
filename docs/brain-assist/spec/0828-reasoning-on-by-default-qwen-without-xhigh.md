@@ -8,6 +8,9 @@ own selector and defaults, the voice pill, car mode and every request that sends
 
 ### 828.1 Contract
 
+> Superseded in part by §839: the family rule («Qwen without xhigh») and the nearest-level mapping are gone; the
+> server's per-model record decides the levels and any other id resolves to the model's default.
+
 - **One default, on the server.** `chat_prefs.DEFAULTS["reasoning_default"]` is `true` (was `false`). The web
   (`normalizePrefs`, `S.chatPrefs`, `newChatReason`) and the app (`ChatPrefs.reasoningDefault == true` ->
   `ConversationVmLoad.applyDefaults`) both read it, so no Compose change. `reasoning_default: true` means «on, at

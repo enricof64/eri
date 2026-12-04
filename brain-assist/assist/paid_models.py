@@ -1268,6 +1268,7 @@ def reasoning_settings(m: Dict[str, Any]) -> Dict[str, Any]:
     c = mr.caps(th)
     return {"reasoning_options": c["reasoning_options"], "default_reasoning_level": m.get("default_reasoning") or "",
             "effective_reasoning_level": c["default_reasoning_option"],
+            "reasoning_options_detail": c["reasoning_options_detail"],
             "can_disable_thinking": c["can_disable_thinking"], "can_disable_decided": can is not None}
 
 

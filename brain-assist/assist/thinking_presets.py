@@ -42,6 +42,15 @@ PRESETS: Dict[str, Dict[str, Any]] = {
                            "medium": {"enable_thinking": True, "reasoning_effort": "medium"},
                            "high": {"enable_thinking": True, "reasoning_effort": "xhigh"}},
                 "default_level": "high"},
+    # Qwen4: the template takes reasoning_effort in {xhigh, high, low, off}; `medium` is an HTTP 500 and
+    # `enable_thinking:false` together with an effort other than `off` (or `true` with `off`) is a 500
+    # «Conflicting thinking settings». llama.cpp injects enable_thinking=true by default, so the levels send
+    # `reasoning_effort` ALONE and «off» sends `enable_thinking:false` ALONE. The record offers off/high/xhigh only.
+    "qwen4": {"switch": "kwargs", "format": "<think>", "verified": True,
+              "off": {"enable_thinking": False},
+              "levels": {"high": {"reasoning_effort": "high"},
+                         "xhigh": {"reasoning_effort": "xhigh"}},
+              "default_level": "high"},
     # Gemma 4: template kwarg `enable_thinking` (emits the `<|think|>` system
     # token); raw output `<|channel>thought ... <channel|>`.
     "gemma4": {"switch": "kwargs", "format": "<|channel>thought", "verified": False,
@@ -66,7 +75,7 @@ PRESETS: Dict[str, Dict[str, Any]] = {
 }
 PRESETS["glm4.6"] = PRESETS["glm4.5"]
 
-_SPEC_KEYS = ("off", "on", "levels", "default_level", "always_on")
+_SPEC_KEYS = ("off", "on", "levels", "default_level", "always_on", "labels")
 
 
 def expand(raw: Dict[str, Any], model_id: str, where: str) -> Dict[str, Any]:
@@ -79,4 +88,18 @@ def expand(raw: Dict[str, Any], model_id: str, where: str) -> Dict[str, Any]:
     out = {k: preset[k] for k in _SPEC_KEYS if k in preset}
     out.update({k: v for k, v in raw.items() if k != "preset"})
     out.setdefault("model", model_id)
+    return out
+
+
+def legal_kwargs(kw: Dict[str, Any]) -> Dict[str, Any]:
+    """Last gate before `chat_template_kwargs` leaves for the backend: thinking OFF and an effort never travel
+    together (Qwen4's template answers HTTP 500 «Conflicting thinking settings», and for any template the pair
+    contradicts itself). `enable_thinking:false` or `reasoning_effort:off|none` win -> `{enable_thinking:false}`
+    alone; `enable_thinking:true` with `off` too. Anything else is returned as is (a copy)."""
+    out = dict(kw)
+    effort = out.get("reasoning_effort")
+    off = out.get("enable_thinking") is False or (isinstance(effort, str) and effort.strip().lower() in ("off", "none"))
+    if off and ("reasoning_effort" in out or "enable_thinking" in out):
+        out.pop("reasoning_effort", None)
+        out["enable_thinking"] = False
     return out

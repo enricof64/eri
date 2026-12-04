@@ -15,7 +15,7 @@
 import { escHtml, toast, fmtDate } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
-import { defaultChoices, levelKey, OFF } from '../chat/reasoning.js';
+import { defaultChoices, levelKey, pickLabel, OFF } from '../chat/reasoning.js';
 import { costPerMtok } from '../chat/models.js';
 import { healthLine, healthById, priceInfo, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
@@ -229,8 +229,10 @@ function priceHtml(m, manage) {
 }
 
 /** A reasoning option as a word: «Off», «High»… (the chat picker's own keys). */
-function reasoningWord(o) {
+function reasoningWord(o, row) {
   if (!o) return '-';
+  const d = row && Array.isArray(row.reasoning_options_detail) && row.reasoning_options_detail.find(x => x.id === o);
+  if (d && d.label) return pickLabel(d.label, o);          // SPEC §831: the server's wording
   if (o === OFF) return t('tab.chat.reason_select.off');
   const k = levelKey(o);
   return k ? t(k) : o;
@@ -240,7 +242,7 @@ function reasoningWord(o) {
 function reasoningSettingsHtml(m) {
   const c = defaultChoices(m);
   if (!c.show) return '';
-  const word = v => v === '' ? t('tab.sistema.models.reasoning_class_default', { level: reasoningWord(m.effective_reasoning_level || 'medium') }) : reasoningWord(v);
+  const word = v => v === '' ? t('tab.sistema.models.reasoning_class_default', { level: reasoningWord(m.effective_reasoning_level, m) }) : reasoningWord(v, m);
   return `<label class="settings-note paid-think" title="${escHtml(t('tab.sistema.models.reasoning_default_hint'))}">${escHtml(t('tab.sistema.models.reasoning_default_label'))}
       <select data-paid-default-reasoning data-id="${escHtml(m.id)}">${c.options.map(v =>
         `<option value="${escHtml(v)}"${v === c.saved ? ' selected' : ''}>${escHtml(word(v))}</option>`).join('')}</select></label>

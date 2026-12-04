@@ -40,7 +40,8 @@ def _reasoning_view(mid: str, m: Any, st: Dict[str, Any]) -> Dict[str, Any]:
     c = mr.caps(th)
     return {"reasoning_options": c["reasoning_options"], "can_disable_thinking": c["can_disable_thinking"],
             "default_reasoning_level": (st["models"].get(mid) or {}).get("default_reasoning") or "",
-            "effective_reasoning_level": c["default_reasoning_option"]}
+            "effective_reasoning_level": c["default_reasoning_option"],
+            "reasoning_options_detail": c["reasoning_options_detail"]}
 
 
 async def _document() -> Dict[str, Any]:

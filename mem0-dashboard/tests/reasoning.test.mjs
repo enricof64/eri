@@ -74,15 +74,12 @@ test('an API model with thinking levels (SPEC §286) gets the same selector as a
   assert.equal(reasoningCaps({ id: 'p1/plain', paid: true, supports_thinking: false }), null);
 });
 
-test('switching to a model without the chosen level picks the nearest one, never off', () => {
-  const caps = RS.reasoningCaps({ supports_thinking: true, reasoning_levels: ['low', 'medium'], thinking_toggle: true,
+test('switching to a model without the chosen level picks its default, never off', () => {
+  const caps = RS.reasoningCaps({ supports_thinking: true, reasoning_levels: ['low', 'medium'], thinking_toggle: true, default_reasoning_level: 'medium',
     reasoning_options: ['off', 'low', 'medium'], default_reasoning: 'off' });
-  assert.equal(RS.currentOption(caps, 'high'), 'medium');
-  assert.equal(RS.currentOption(caps, 'xhigh'), 'medium');
+  assert.equal(RS.currentOption(caps, 'high'), 'medium');             // not offered: the model's default level
   assert.equal(RS.currentOption(caps, 'low'), 'low');
   assert.equal(RS.currentOption(caps, false), 'off');                 // an explicit off stays off
-  assert.equal(RS.nearestLevel(['low', 'high'], 'medium'), 'low');    // a tie goes to the cheaper level
-  assert.equal(RS.nearestLevel(['low'], 'weird'), '');
 });
 
 test('cost hint only for higher levels of an API model', () => {
@@ -106,26 +103,44 @@ test('a new chat: the saved choice, else on at the recommended level', () => {
   assert.equal(c.defaultLevel, 'high');
 });
 
-test('Qwen: low/medium/high, never xhigh; a stored xhigh reads as high', () => {
+test('a stored level the model does not offer reads as its default (single rule, no ranking)', () => {
   const row = { id: 'local-27b', label: 'Qwen 3.8 27B', supports_thinking: true,
-    reasoning_levels: ['low', 'medium', 'high', 'xhigh'], default_reasoning_level: 'xhigh', thinking_toggle: true,
-    reasoning_options: ['off', 'low', 'medium', 'high', 'xhigh'] };
+    reasoning_levels: ['low', 'medium', 'high'], default_reasoning_level: 'high', thinking_toggle: true,
+    reasoning_options: ['off', 'low', 'medium', 'high'] };
   const c = RS.reasoningCaps(row);
-  assert.deepEqual(c.options, ['off', 'low', 'medium', 'high'], 'an older server listing xhigh for Qwen: dropped');
-  assert.deepEqual(c.levels, ['low', 'medium', 'high']);
-  assert.equal(RS.currentOption(c, 'xhigh'), 'high', 'a stored xhigh maps to high, silently');
-  assert.equal(RS.normalizeLevel(c.options, 'xhigh'), 'high');
+  assert.equal(RS.currentOption(c, 'xhigh'), 'high');
+  assert.equal(RS.normalizeLevel(c.options, 'xhigh'), '');
   assert.equal(RS.normalizeLevel(c.options, 'low'), 'low');
   assert.equal(RS.normalizeLevel(c.options, ''), '');
-  assert.deepEqual(RS.turnThinking(c, RS.currentOption(c, 'xhigh')), { thinking: true, reasoning_level: 'high' });
 });
 
-test('a model that really has xhigh keeps it', () => {
-  const row = { id: 'claude-x', label: 'Claude X', supports_thinking: true, reasoning_levels: ['low', 'high', 'xhigh'],
-    default_reasoning_level: 'high', thinking_toggle: true, reasoning_options: ['off', 'low', 'high', 'xhigh'] };
+test('the options and wording come from the server: made-up ids, no hard-coded names', () => {
+  const row = { id: 'fake', label: 'Fake', supports_thinking: true, thinking_toggle: true,
+    reasoning_levels: ['a', 'b', 'c'], default_reasoning_level: 'b',
+    reasoning_options: ['off', 'a', 'b', 'c'], default_reasoning_option: 'b',
+    reasoning_options_detail: [
+      { id: 'off', label: { en: 'Nope', it: 'No' }, off: true, default: false },
+      { id: 'a', label: { en: 'Alpha', it: 'Alfa' }, off: false, default: false },
+      { id: 'b', label: { en: 'Beta' }, off: false, default: true },
+      { id: 'c', label: { it: 'Gamma' }, off: false, default: false }] };
   const c = RS.reasoningCaps(row);
-  assert.deepEqual(c.options, ['off', 'low', 'high', 'xhigh']);
-  assert.equal(RS.currentOption(c, 'xhigh'), 'xhigh');
+  assert.deepEqual(c.options, ['off', 'a', 'b', 'c']);
+  assert.equal(RS.optionText('a', c.details).text, RS.pickLabel({ en: 'Alpha', it: 'Alfa' }, 'a'));
+  assert.equal(RS.pickLabel({ en: 'Alpha', it: 'Alfa' }, 'a', 'it'), 'Alfa');
+  assert.equal(RS.pickLabel({ en: 'Beta' }, 'b', 'it'), 'Beta', 'language missing: English');
+  assert.equal(RS.pickLabel({ it: 'Gamma' }, 'c', 'fr'), 'Gamma', 'no English either: the first one');
+  assert.equal(RS.pickLabel(undefined, 'zzz', 'it'), 'zzz', 'no label at all: the id');
+  assert.equal(RS.currentOption(c, 'c'), 'c');
+  assert.equal(RS.currentOption(c, 'medium'), 'b', 'an id the server does not offer: its default');
+  assert.deepEqual(RS.turnThinking(c, 'c'), { thinking: true, reasoning_level: 'c' }, 'the id is sent verbatim');
+});
+
+test('qwen4-shaped record: off / high / xhigh only', () => {
+  const c = RS.reasoningCaps({ id: 'q4', supports_thinking: true, thinking_toggle: true, reasoning_levels: ['high', 'xhigh'],
+    default_reasoning_level: 'high', reasoning_options: ['off', 'high', 'xhigh'], default_reasoning_option: 'high' });
+  assert.deepEqual(c.options, ['off', 'high', 'xhigh']);
+  assert.equal(RS.currentOption(c, 'medium'), 'high');
+  assert.equal(RS.currentOption(c, 'low'), 'high');
 });
 
 test('levels per model: switching model keeps the nearest level', () => {
@@ -168,7 +183,7 @@ test('the per-model default select offers only what the model supports', () => {
   assert.deepEqual(c.options, ['', 'off', 'low', 'medium', 'high']);
   assert.equal(c.saved, 'medium');
   assert.equal(RS.defaultChoices({ reasoning_options: ['low', 'medium', 'high'], default_reasoning_level: 'off' }).saved, '', 'off is not offered to a model that cannot disable: nothing selected');
-  assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning_level: 'xhigh' }).saved, 'high', 'xhigh reads as high');
+  assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning_level: 'xhigh' }).saved, '', 'a level not offered reads as the default');
   assert.equal(RS.defaultChoices({ reasoning_options: [] }).show, false, 'no reasoning: no select');
   assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'on'] }).options.includes('on'), false);
 });

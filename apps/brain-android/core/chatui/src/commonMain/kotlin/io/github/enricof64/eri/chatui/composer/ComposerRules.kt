@@ -8,12 +8,10 @@ import io.github.enricof64.eri.shared.history.PaidAmount
 /**
  * The pure rules of the composer's model picker, thinking selector and cost line on iOS (SPEC §37.3.1, §123, §197).
  * Same semantics as the web's `mem0-dashboard/js/chat/reasoning.js` and Android's `ChatModels`, with the web's two
- * refinements: switching to a model that lacks the chosen level picks the NEAREST level it offers (never silently «off»),
+ * refinements: switching to a model that lacks the chosen level picks the model's DEFAULT level (never silently «off»),
  * and the cost hint of the higher levels on API models.
  */
 object ComposerRules {
-    private val RANK = listOf("minimal", "low", "medium", "high", "xhigh", "max")
-
     /** Models the person may use now: nothing unavailable is shown (no key, no budget). */
     fun usable(models: List<CodeModelInfo>): List<CodeModelInfo> =
         models.filter { it.available && it.variantOf == null }
@@ -28,25 +26,10 @@ object ComposerRules {
         return c?.takeIf { it.supportsThinking && it.options.isNotEmpty() }
     }
 
-    /** The level of [options] nearest to [level] on the usual scale, ties to the lower one; null when [level] is not a known level. */
-    fun nearestLevel(options: List<String>, level: String?): String? {
-        val r = RANK.indexOf(level ?: return null)
-        if (r < 0) return null
-        var best: String? = null
-        var bestD = Int.MAX_VALUE
-        for (o in options) {
-            val i = RANK.indexOf(o)
-            if (i < 0) continue
-            val d = kotlin.math.abs(i - r)
-            if (d < bestD || (d == bestD && best != null && i < RANK.indexOf(best))) { best = o; bestD = d }
-        }
-        return best
-    }
-
     /**
      * The selector's option in force for the next message. [chosen] is what the person picked (`off`, `on`, a level) or
-     * null for no choice (the server's starting option). A choice the model does not offer becomes the nearest level,
-     * else its default level, else `on`; never `off` unless asked.
+     * null for no choice (the server's starting option). A choice the model does not offer becomes its default level
+     * (the server's rule), else `on`; never `off` unless asked.
      */
     fun option(caps: ModelThinking?, chosen: String?): String? {
         caps ?: return null
@@ -55,7 +38,6 @@ object ComposerRules {
         if (chosen == null) return caps.startOption
         if (chosen in o) return chosen
         if (chosen == ModelThinking.OFF) return caps.startOption?.takeIf { it != ModelThinking.OFF } ?: o.firstOrNull { it != ModelThinking.OFF }
-        nearestLevel(o, chosen)?.let { return it }
         caps.defaultReasoningLevel?.takeIf { it in o }?.let { return it }
         return ModelThinking.ON.takeIf { it in o } ?: o.firstOrNull { it != ModelThinking.OFF } ?: o.first()
     }
@@ -69,7 +51,14 @@ object ComposerRules {
     }
 
     /** Higher levels on an API model are billed as output tokens: the selector says so. */
-    fun showCostHint(option: String?, apiModel: Boolean): Boolean = apiModel && option in setOf("medium", "high", "xhigh", "max")
+    fun showCostHint(option: String?, apiModel: Boolean, caps: ModelThinking? = null): Boolean {
+        if (!apiModel || option == null || option == ModelThinking.OFF || option == ModelThinking.ON) return false
+        if (caps != null && caps.optionsDetail.isNotEmpty()) {
+            // server-described options: every one but the first non-off one (the cheapest, in the server's order)
+            return caps.options.filter { it != ModelThinking.OFF }.indexOf(option) > 0
+        }
+        return option in setOf("medium", "high", "xhigh", "max")      // older server: the names it used to send
+    }
 
     /** The model answering the next turn: the pick, else the default. */
     fun answering(models: List<CodeModelInfo>, selected: String?, defaultModel: CodeModelInfo?): CodeModelInfo? =

@@ -133,7 +133,7 @@ def default_option(mid: str, prefs: Dict[str, Any], reg: Optional[mr.Registry] =
         return None
     from .. import chat_prefs
     if prefs.get("reasoning_default") and (not person or chat_prefs.reasoning_explicit(person)):
-        level = mr.clamp_option(prefs.get("reasoning_level"), opts)
+        level = mr.clamp_option(prefs.get("reasoning_level"), opts, caps.get("default_reasoning_option"))
         if level and level != mr.REASONING_OFF:
             return level
         dl = caps.get("default_reasoning_level")
@@ -176,7 +176,7 @@ def entry(m: mr.Model, option: Optional[str], reg: Optional[mr.Registry] = None)
     if option is None or not opts:
         return row
     if option not in opts:
-        option = mr.clamp_option(option, opts)       # a level the model lacks (xhigh on Qwen) -> the nearest
+        option = mr.clamp_option(option, opts, mr.caps(th).get("default_reasoning_option"))   # unknown -> default
         if option is None:
             raise mr.RegistryError(f"model {m.id!r}: reasoning must be one of {', '.join(opts)}")
     thinking = option != mr.REASONING_OFF

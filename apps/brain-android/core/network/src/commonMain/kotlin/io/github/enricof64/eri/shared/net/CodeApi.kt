@@ -122,7 +122,7 @@ class CodeApi(
             spaceId?.takeIf { it.startsWith("ws_") }?.let { parameter("space_id", it) }
         }.connections
 
-    suspend fun models(): CodeModelList = get("/v1/code/models", CodeModelList.serializer())
+    suspend fun models(): CodeModelList = get("/v1/code/models", CodeModelList.serializer()).recordReasoningLabels()
 
     /** SPEC §86: the local forks of a main project folder, with their state. */
     suspend fun forks(project: String, fresh: Boolean = false): CodeForkList =
@@ -167,7 +167,7 @@ class CodeApi(
      * profile may read it; paid models appear only for paid users (P3).
      */
     suspend fun registry(use: String = "chat"): CodeModelList =
-        get("/v1/models/registry", CodeModelList.serializer()) { parameter("use", use) }
+        get("/v1/models/registry", CodeModelList.serializer()) { parameter("use", use) }.recordReasoningLabels()
 
     /**
      * The composer's «Generate image» (SPEC §712): is it offered to this person, and with which models.

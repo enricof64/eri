@@ -195,6 +195,22 @@ def _validate_kwargs_dict(obj: Any, where: str) -> Dict[str, Any]:
     return result
 
 
+def _parse_labels(raw: Any, where: str) -> Dict[str, Dict[str, str]]:
+    """`labels: {option id: {lang: text}}` of a thinking record (server-owned wording of the selector)."""
+    if not raw:
+        return {}
+    if not isinstance(raw, dict):
+        raise RegistryError(f"{where}: thinking.labels must be an object")
+    out: Dict[str, Dict[str, str]] = {}
+    for oid, tx in raw.items():
+        if isinstance(tx, str):
+            tx = {"en": tx}
+        if not isinstance(tx, dict):
+            raise RegistryError(f"{where}: thinking.labels.{oid} must be an object of language -> text")
+        out[str(oid).strip().lower()] = {str(k)[:8]: str(v)[:40] for k, v in tx.items() if str(v).strip()}
+    return out
+
+
 def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
     """Params form (SPEC §37.3.2): {model, off: kwargs, on?: kwargs,
     levels?: {name: kwargs}, default_level?}. Returns the alias-form keys (every
@@ -237,66 +253,56 @@ def _parse_thinking_params(raw: Dict[str, Any], where: str) -> Dict[str, Any]:
     out = {"off": model, "on": model, "levels": {n: model for n in levels},
            "default_level": default_level or "",
            "kwargs": {"off": off_kw, "on": on_kw, "levels": levels}}
+    labels = _parse_labels(raw.get("labels"), where)
+    if labels:
+        out["labels"] = labels
     if always_on:
         out["always_on"] = True
     return out
 
 
-#: the reasoning levels in strength order: what a level the model lacks is mapped to (the nearest one)
-LEVEL_ORDER = ("minimal", "low", "medium", "high", "xhigh", "max")
-#: levels beyond `high`: the Qwen template takes low/medium/high only (SPEC §831)
-_TOP_LEVELS = ("xhigh", "max")
-_QWEN_RX = re.compile(r"qwen", re.I)
+REASONING_OFF = "off"   # SPEC §123: the selector's «No ragionamento» option
+REASONING_ON = "on"     # … and its «Ragiona» option when the model has no levels
+
+#: Human labels the server sends for the options a record does not label itself (a record's own
+#: `labels` win; an id with no label at all is shown by its id). Clients never carry this table.
+_LABELS: Dict[str, Dict[str, str]] = {
+    "off": {"en": "No reasoning", "it": "Nessun ragionamento"},
+    "on": {"en": "Reasoning", "it": "Ragiona"},
+    "minimal": {"en": "Minimal", "it": "Minimo"},
+    "low": {"en": "Low", "it": "Basso"},
+    "medium": {"en": "Medium", "it": "Medio"},
+    "high": {"en": "High", "it": "Alto"},
+    "xhigh": {"en": "Extra high", "it": "Altissimo"},
+    "max": {"en": "Maximum", "it": "Massimo"},
+}
 
 
-def nearest_level(level: Optional[str], available: Any) -> str:
-    """The level of `available` nearest to `level` (a tie goes to the lower one); '' when `level` is not a
-    known level name or nothing is available. A level the model has is returned as is."""
-    names = [str(x) for x in (available or [])]
-    if level in names:
-        return str(level)
-    if level not in LEVEL_ORDER:
-        return ""
-    r = LEVEL_ORDER.index(level)
-    best, best_d = "", None
-    for n in names:
-        if n not in LEVEL_ORDER:
-            continue
-        d = abs(LEVEL_ORDER.index(n) - r)
-        if best_d is None or d < best_d or (d == best_d and LEVEL_ORDER.index(n) < LEVEL_ORDER.index(best)):
-            best, best_d = n, d
-    return best
+def _option_label(th: Dict[str, Any], oid: str) -> Dict[str, str]:
+    own = (th.get("labels") or {}).get(oid)
+    if isinstance(own, dict) and own:
+        return {str(k): str(v) for k, v in own.items()}
+    return dict(_LABELS.get(oid) or {"en": oid})
 
 
-def clamp_option(option: Optional[str], options: Any) -> Optional[str]:
-    """A selector option (`off`, `on`, a level) the model does not offer -> the nearest it does (a level only);
-    None when there is no such thing (an unknown name): the caller keeps its own rule."""
+def clamp_option(option: Optional[str], options: Any, default: Optional[str] = None) -> Optional[str]:
+    """The ONE rule for a selector option (`off`, `on`, a level id): an option the model offers is kept as is;
+    anything else (a stale stored preference, an id of an older client, junk) becomes `default` when that is
+    one of the options, else None. No ranking, no nearest-level guess: the model's record decides."""
     opts = [str(x) for x in (options or [])]
     if option in opts:
         return option
-    near = nearest_level(option, [o for o in opts if o in LEVEL_ORDER])
-    return near or None
+    return default if default in opts else None
 
 
-def limit_levels(th: Dict[str, Any], hint: str = "") -> Dict[str, Any]:
-    """Qwen exposes low/medium/high and NOT xhigh/max (SPEC §831: the template's top value is what `high` sends
-    already, so a further level would be the same prompt, and an unsupported one errors): the levels beyond `high`
-    are dropped from a Qwen model's thinking config (`hint`: its id/label/preset names it, or the config says
-    `max_level`). Other models keep what they declare."""
-    levels = th.get("levels") if th else None
-    if not levels or not (_QWEN_RX.search(hint or "") or th.get("max_level") == "high"):
-        return th
-    top = [n for n in levels if n in _TOP_LEVELS]
-    if not top:
-        return th
-    out = dict(th)
-    out["levels"] = {n: v for n, v in levels.items() if n not in top}
-    kw = th.get("kwargs")
-    if kw:
-        out["kwargs"] = dict(kw, levels={n: v for n, v in (kw.get("levels") or {}).items() if n not in top})
-    if out.get("default_level") in top:
-        out["default_level"] = "high" if "high" in out["levels"] else (next(reversed(out["levels"]), "") if out["levels"] else "")
-    return out
+def level_or_default(th: Dict[str, Any], level: Optional[str], levels: Any) -> Optional[str]:
+    """`level` when the record has it, else the record's default level, else None (the record's `on`).
+    A level the model does not offer is never forwarded and never an error."""
+    names = list(levels or [])
+    if level in names:
+        return level
+    d = th.get("default_level")
+    return d if d in names else None
 
 
 def apply_default(th: Dict[str, Any], option: Optional[str]) -> Dict[str, Any]:
@@ -313,7 +319,7 @@ def apply_default(th: Dict[str, Any], option: Optional[str]) -> Dict[str, Any]:
             return th
         out["default_option"] = REASONING_OFF
         return out
-    near = nearest_level(option, list(th.get("levels") or {}))
+    near = option if option in (th.get("levels") or {}) else ""      # a level the model lacks: the class default
     if near:
         out["default_level"] = near
         out["default_option"] = near
@@ -327,15 +333,9 @@ def apply_default(th: Dict[str, Any], option: Optional[str]) -> Dict[str, Any]:
 
 
 def parse_thinking(raw: Any, where: str, model_id: str = "") -> Dict[str, Any]:
-    """`_parse_thinking` plus the Qwen level limit (`limit_levels`)."""
-    th = _parse_thinking(raw, where, model_id)
-    if not th:
-        return th
-    r = raw if isinstance(raw, dict) else {}
-    hint = f"{model_id} {r.get('model') or ''} {r.get('preset') or ''}"
-    if model_id and model_id == settings().model_default:
-        hint += " " + os.getenv("ASSIST_MODEL_LABEL", "")
-    return limit_levels(th, hint)
+    """The thinking record of a model (SPEC §831). The levels a model offers are exactly what its record
+    declares (preset or params): there is no family-based trimming."""
+    return _parse_thinking(raw, where, model_id)
 
 
 def _parse_thinking(raw: Any, where: str, model_id: str = "") -> Dict[str, Any]:
@@ -495,10 +495,6 @@ def _auto_thinking(reg: Optional[Registry] = None) -> Dict[str, Any]:
         return {}
 
 
-REASONING_OFF = "off"   # SPEC §123: the selector's «No ragionamento» option
-REASONING_ON = "on"     # … and its «Ragiona» option when the model has no levels
-
-
 def caps(th: Dict[str, Any]) -> Dict[str, Any]:
     """Thinking capabilities: supports_thinking, reasoning_levels, default_reasoning_level,
     thinking_toggle, and (SPEC §123) the one selector's `reasoning_options` (in order:
@@ -509,7 +505,7 @@ def caps(th: Dict[str, Any]) -> Dict[str, Any]:
     if not th:
         return {"supports_thinking": False, "reasoning_levels": [], "default_reasoning_level": None,
                 "thinking_toggle": False, "can_disable_thinking": False, "default_reasoning_option": None,
-                "reasoning_options": [], "default_reasoning": None}
+                "reasoning_options": [], "default_reasoning": None, "reasoning_options_detail": []}
     levels = list(th.get("levels") or {})
     default_level = (th.get("default_level") or None) if levels else None
     toggle = not th.get("always_on")
@@ -518,7 +514,10 @@ def caps(th: Dict[str, Any]) -> Dict[str, Any]:
     d_opt = th.get("default_option")
     start_opt = d_opt if d_opt in options else (default_level or (REASONING_ON if REASONING_ON in options else options[0]))
     # thinking_toggle False = always thinks (§37.3.3): only the level is chosen
+    detail = [{"id": o, "label": _option_label(th, o), "off": o == REASONING_OFF, "default": o == start_opt}
+              for o in options]
     return {"supports_thinking": True, "reasoning_levels": levels,
+            "reasoning_options_detail": detail,
             "default_reasoning_level": default_level,
             "thinking_toggle": toggle,
             "can_disable_thinking": toggle,
@@ -547,10 +546,8 @@ def resolve_thinking(th: Dict[str, Any], thinking: Optional[bool], level: Option
     if not thinking:
         return th.get("off")
     levels = th.get("levels") or {}
-    level = nearest_level(level, levels) or level      # a level the model lacks (xhigh on Qwen) -> the nearest
-    if level and level in levels:
-        return levels[level]
-    return th.get("on")
+    lv = level_or_default(th, level, levels) if level is not None else None   # a level the model lacks -> its default
+    return levels[lv] if lv else th.get("on")
 
 
 def resolve_thinking_kwargs(th: Dict[str, Any], thinking: Optional[bool], level: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -565,9 +562,9 @@ def resolve_thinking_kwargs(th: Dict[str, Any], thinking: Optional[bool], level:
         off_kw = kwargs.get("off")
         return dict(off_kw) if off_kw else None
     levels_kw = kwargs.get("levels") or {}
-    level = nearest_level(level, levels_kw) or level   # a level the model lacks (xhigh on Qwen) -> the nearest
-    if level and level in levels_kw:
-        kw = levels_kw[level]
+    lv = level_or_default(th, level, levels_kw) if level is not None else None  # a level the model lacks -> its default
+    if lv:
+        kw = levels_kw[lv]
         return dict(kw) if kw else None
     on_kw = kwargs.get("on")
     return dict(on_kw) if on_kw else None

@@ -9,33 +9,22 @@ from assist.code import model_choice as mc
 QWEN = {"preset": "qwen3.8"}
 
 
-def test_nearest_level():
-    assert mr.nearest_level("xhigh", ["low", "medium", "high"]) == "high"
-    assert mr.nearest_level("max", ["low", "medium", "high"]) == "high"
-    assert mr.nearest_level("minimal", ["low", "medium", "high"]) == "low"
-    assert mr.nearest_level("high", ["low", "medium", "high"]) == "high"
-    assert mr.nearest_level("xhigh", ["low", "medium"]) == "medium"
-    assert mr.nearest_level("turbo", ["low", "high"]) == ""          # not a known level: no guess
-    assert mr.nearest_level("high", []) == ""
-    assert mr.nearest_level("medium", ["low", "high"]) == "low"      # a tie goes to the lower level
-
-
-def test_clamp_option():
+def test_clamp_option_is_one_rule_unknown_goes_to_default():
     opts = ["off", "low", "medium", "high"]
-    assert mr.clamp_option("xhigh", opts) == "high"
-    assert mr.clamp_option("off", opts) == "off"
-    assert mr.clamp_option("on", opts) is None
-    assert mr.clamp_option(None, opts) is None
+    assert mr.clamp_option("off", opts, "high") == "off"
+    assert mr.clamp_option("xhigh", opts, "high") == "high"      # not offered: the default, no ranking
+    assert mr.clamp_option("minimal", opts, "high") == "high"
+    assert mr.clamp_option("junk", opts, "high") == "high"
+    assert mr.clamp_option("on", opts) is None                   # no default given: None
+    assert mr.clamp_option(None, opts, "high") == "high"
 
 
-def test_qwen_levels_never_include_xhigh_or_max():
+def test_levels_are_exactly_what_the_record_declares():
     th = mr.parse_thinking({"model": "qwen-x", "off": {"enable_thinking": False},
                             "levels": {"low": {"reasoning_effort": "low"}, "high": {"reasoning_effort": "xhigh"},
-                                       "xhigh": {"reasoning_effort": "xhigh"}, "max": {"reasoning_effort": "xhigh"}},
+                                       "xhigh": {"reasoning_effort": "xhigh"}},
                             "default_level": "xhigh"}, "t", "qwen-x")
-    assert list(th["levels"]) == ["low", "high"] and th["default_level"] == "high"
-    assert list(th["kwargs"]["levels"]) == ["low", "high"]
-    assert mr.caps(th)["reasoning_options"] == ["off", "low", "high"]
+    assert list(th["levels"]) == ["low", "high", "xhigh"] and th["default_level"] == "xhigh"   # no family trimming
 
 
 def test_qwen_preset_is_low_medium_high_with_high_default():
@@ -43,18 +32,12 @@ def test_qwen_preset_is_low_medium_high_with_high_default():
     assert c["reasoning_levels"] == ["low", "medium", "high"] and c["default_reasoning_level"] == "high"
 
 
-def test_a_model_that_supports_xhigh_keeps_it():
-    th = mr.parse_thinking({"model": "claude-x", "off": {},
-                            "levels": {"low": {"reasoning_effort": "low"}, "xhigh": {"reasoning_effort": "xhigh"}},
-                            "default_level": "low"}, "t", "claude-x")
-    assert list(th["levels"]) == ["low", "xhigh"]
-
-
-def test_resolvers_clamp_an_unsupported_level():
+def test_resolvers_send_the_default_for_an_unsupported_level():
     th = mr.parse_thinking(QWEN, "t", "base")
-    assert mr.resolve_thinking_kwargs(th, True, "xhigh") == {"enable_thinking": True, "reasoning_effort": "xhigh"}  # = high
-    assert mr.resolve_thinking_kwargs(th, True, "xhigh") == mr.resolve_thinking_kwargs(th, True, "high")
-    assert mr.resolve_thinking_kwargs(th, True, "minimal") == mr.resolve_thinking_kwargs(th, True, "low")
+    high = {"enable_thinking": True, "reasoning_effort": "xhigh"}       # Qwen3.8: UI `high` -> template xhigh
+    assert mr.resolve_thinking_kwargs(th, True, "high") == high
+    for junk in ("xhigh", "max", "minimal", "turbo", "off"):
+        assert mr.resolve_thinking_kwargs(th, True, junk) == high
     alias = {"off": "a-off", "on": "a-med", "levels": {"low": "a-low", "medium": "a-med"}, "default_level": "medium"}
     assert mr.resolve_thinking(alias, True, "xhigh") == "a-med"
 
@@ -71,7 +54,7 @@ def test_code_default_option_ignores_the_new_chat_default_until_saved(monkeypatc
     try:
         # nobody saved anything: the chat default (True) does not make a Code session start thinking
         assert mc.default_option("base-nothink", chat_prefs.get("nobody"), person="nobody") == "off"
-        # a person who saved «on at medium» keeps that, and xhigh stored by an older client maps to the nearest
+        # a person who saved «on at medium» keeps that, and xhigh stored by an older client maps to the default
         assert mc.default_option("base-nothink", chat_prefs.get("saved"), person="saved") == "medium"
         assert mc.default_option("base-nothink", {"reasoning_default": True, "reasoning_level": "xhigh"}) == "high"
     finally:
@@ -100,7 +83,7 @@ def test_a_models_own_default_overrides_the_class_default():
     assert mr.resolve_thinking_kwargs(th, True, None) == {"enable_thinking": True, "reasoning_effort": "low"}
     off = mr.caps(mr.apply_default(_paid(), "off"))
     assert off["default_reasoning_option"] == "off" and off["default_reasoning_level"] == "medium"
-    assert mr.caps(mr.apply_default(_paid(), "xhigh"))["default_reasoning_option"] == "high"     # nearest it supports
+    assert mr.caps(mr.apply_default(_paid(), "xhigh"))["default_reasoning_option"] == "medium"   # not offered: class default
     assert mr.caps(mr.apply_default(_paid(), ""))["default_reasoning_option"] == "medium"        # cleared = class default
 
 

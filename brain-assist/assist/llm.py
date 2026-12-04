@@ -178,7 +178,7 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
         # answer, in the SAME request (same slot, same KV, prompt untouched). LiteLLM forwards it as is.
         p["thinking_budget_tokens"] = int(think_budget)
     if template_kwargs:
-        kw = dict(template_kwargs)
+        kw = thinking_presets.legal_kwargs(template_kwargs)
         line = kw.pop(thinking_presets.SYSTEM_KEY, None)
         if line:
             p["messages"] = _with_system_line(messages, str(line))

@@ -88,7 +88,7 @@ export async function renderChatPrefs(body) {
     </label></div>`;
   const option = (value, label, selected, disabled = false) =>
     `<option value="${escHtml(value)}"${selected ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escHtml(label)}</option>`;
-  // SPEC §831: a saved level the model lacks (xhigh on Qwen) shows as the nearest it has (high), silently
+  // SPEC §831: a saved level the model does not offer shows as «default» (the server resolves it the same way)
   const levels = levelChoices(registry, prefs.defaultModel);
   const savedLevel = normalizeLevel(levels, prefs.reasoningLevel);
   const levelOpts = option('', t('tab.sistema.chatprefs.reasoning_level_default'), !savedLevel)

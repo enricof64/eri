@@ -18,27 +18,35 @@ export const DEFAULT = 'default';
 
 const LEVEL_RX = /^[a-z][a-z0-9_-]{0,15}$/;
 
-/**
- * Levels beyond `high` (SPEC §831): a Qwen model takes low/medium/high only (the template's top value is what `high`
- * sends already, and an unsupported one errors). The server's registry no longer lists them for Qwen; this keeps an
- * older server's row honest too. Any other model keeps what it lists.
- */
-export const TOP_LEVELS = ['xhigh', 'max'];
-const isQwen = row => /qwen/i.test(`${row && row.id || ''} ${row && row.label || ''}`);
+/** The label of an option in the page's language: the server's `label` object ({en, it, ...}), else English, else the id. */
+export function pickLabel(label, id, language) {
+  if (label && typeof label === 'object') {
+    const l = String(language || (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || 'en').slice(0, 2);
+    return label[l] || label.en || Object.values(label)[0] || String(id);
+  }
+  return String(id);
+}
 
 /** Caps of a registry row (or of `auto`) → `{options, levels, defaultLevel, toggle}`, or null (no reasoning). */
 export function reasoningCaps(row) {
   if (!row || row.supports_thinking !== true) return null;
-  const keep = x => LEVEL_RX.test(String(x)) && !(isQwen(row) && TOP_LEVELS.includes(x));
+  const keep = x => LEVEL_RX.test(String(x));
   const levels = (Array.isArray(row.reasoning_levels) ? row.reasoning_levels : []).filter(keep);
+  // SPEC §831: the server describes every option (id, wording, which one is off); the page renders it as sent.
+  // Servers without `reasoning_options_detail` keep the older fields (and the locale words as the fallback).
+  const detail = Array.isArray(row.reasoning_options_detail)
+    ? row.reasoning_options_detail.filter(d => d && keep(d.id)) : [];
+  const details = {};
+  for (const d of detail) details[d.id] = d;
   const toggle = row.thinking_toggle !== false;
-  let options = Array.isArray(row.reasoning_options) ? row.reasoning_options.filter(keep) : [];
+  let options = detail.length ? detail.map(d => d.id)
+    : Array.isArray(row.reasoning_options) ? row.reasoning_options.filter(keep) : [];
   if (!options.length) options = (toggle ? [OFF] : []).concat(levels.length ? levels : [ON]);
   const defaultLevel = levels.includes(row.default_reasoning_level) ? row.default_reasoning_level : (levels[0] || '');
   const start = options.includes(row.default_reasoning) ? row.default_reasoning : (options.includes(OFF) ? OFF : defaultLevel || options[0]);
   // SPEC §828: the model's own default (set where the model is configured: `off` or a level); older servers: the recommended level
   const startOption = options.includes(row.default_reasoning_option) ? row.default_reasoning_option : (defaultLevel || '');
-  return { options, levels, defaultLevel, toggle, start, startOption };
+  return { options, levels, defaultLevel, toggle, start, startOption, details };
 }
 
 /**
@@ -51,10 +59,9 @@ export function newChatReason(prefs) {
   return prefs.reasoningLevel || DEFAULT;
 }
 
-/** A level the picker's model lacks → the nearest it has (`xhigh` → `high` on Qwen); others unchanged; '' = none. */
+/** A saved level the picker's model does not offer is not kept: '' = the model's own default (the server's rule). */
 export function normalizeLevel(options, level) {
-  if (!level || !RANK.includes(String(level))) return level || '';
-  return (options || []).includes(level) ? level : nearestLevel(options, level);
+  return level && (options || []).includes(level) ? level : '';
 }
 
 /** An older server (no caps) with the legacy reasoning model: the toggle as two options. */
@@ -72,36 +79,22 @@ export function currentOption(caps, reason) {
   }
   if ((reason === false || reason === OFF || reason == null) && caps.toggle && options.includes(OFF)) return OFF;
   if (typeof reason === 'string' && reason !== OFF && options.includes(reason)) return reason;
-  const near = nearestLevel(options, reason);
-  if (near) return near;
+  // an id the model does not offer (a stale preference, another model's level) is its default, as on the server
+  if (caps.startOption && options.includes(caps.startOption)) return caps.startOption;
   if (caps.defaultLevel && options.includes(caps.defaultLevel)) return caps.defaultLevel;
   if (options.includes(ON)) return ON;
   return options.find(o => o !== OFF) || options[0];
 }
 
-const RANK = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-
-/**
- * Switching to a model that lacks the chosen level (`high` -> a model with low/medium): the NEAREST level it
- * offers, never silently «off». '' when `reason` is not a known level or the model offers none.
- */
-export function nearestLevel(options, reason) {
-  const r = RANK.indexOf(String(reason));
-  if (r < 0) return '';
-  let best = '';
-  let bestD = Infinity;
-  for (const o of options || []) {
-    const i = RANK.indexOf(o);
-    if (i < 0) continue;
-    const d = Math.abs(i - r);
-    if (d < bestD || (d === bestD && i < RANK.indexOf(best))) { best = o; bestD = d; }
-  }
-  return best;
-}
-
 /** Locale key of the cost hint of a level on an API model (thinking is billed as output), else ''. */
-export function costHintKey(option, paid) {
-  return paid && ['medium', 'high', 'xhigh', 'max'].includes(option) ? 'tab.chat.reason_select.cost_hint' : '';
+export function costHintKey(option, paid, caps) {
+  if (!paid || !option || option === OFF || option === ON) return '';
+  if (caps && caps.details && caps.details[option]) {
+    // server-described options: every non-off option but the first (the cheapest, in the server's order)
+    const on = caps.options.filter(o => o !== OFF);
+    return on.indexOf(option) > 0 ? 'tab.chat.reason_select.cost_hint' : '';
+  }
+  return ['medium', 'high', 'xhigh', 'max'].includes(option) ? 'tab.chat.reason_select.cost_hint' : '';   // older server
 }
 
 /** A pick in the selector → the chat's stored value. */
@@ -119,13 +112,16 @@ export function turnThinking(caps, option) {
 }
 
 /** Locale key + params of an option's text in the selector. */
-export function optionText(option) {
+export function optionText(option, details) {
+  const d = details && details[option];
+  if (d && d.label) return { text: pickLabel(d.label, option) };       // the server's own wording
   if (option === OFF) return { key: 'tab.chat.reason_select.off' };
   if (option === ON) return { key: 'tab.chat.reason_select.on' };
   return { key: 'tab.chat.reason_select.level', level: option };
 }
 
-/** Locale key of a level's name (`minimal`..`ultra`, fixed English terms in every language); others are shown as sent. */
+/** OLDER-SERVER FALLBACK only: locale key of a level's name when the server sent no option labels
+ * (`reasoning_options_detail`); other ids are shown as sent. */
 export function levelKey(level) {
   return ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].includes(level) ? `tab.chat.reason_select.levels.${level}` : '';
 }
@@ -140,6 +136,6 @@ export function defaultChoices(row) {
   const opts = (row && Array.isArray(row.reasoning_options) ? row.reasoning_options : []).filter(o => o !== ON && LEVEL_RX.test(String(o)));
   if (!opts.length) return { show: false, saved: '', options: [] };
   const saved = String((row && row.default_reasoning_level) || '');
-  const kept = !saved ? '' : opts.includes(saved) ? saved : nearestLevel(opts, saved);
+  const kept = opts.includes(saved) ? saved : '';
   return { show: true, saved: kept, options: ['', ...opts] };
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enricof64.eri.shared.history.ModelThinking
+import io.github.enricof64.eri.shared.history.ReasoningLabels
 import io.github.enricof64.eri.chatui.composer.ModelPriceLabels
 import io.github.enricof64.eri.chatui.composer.ModelPriceLine
 import io.github.enricof64.eri.chatui.resources.*
@@ -37,22 +38,31 @@ fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels? = null) 
     }
 }
 
-/** A menu entry: «No ragionamento», «Ragiona», or the level's name. */
+/** A menu entry: the server's wording of the option; the app's own strings only when an older server sent none. */
 @Composable
-fun optionName(option: String): String = when (option) {
-    ModelThinking.OFF -> stringResource(Res.string.reasoning_selector_off)
-    ModelThinking.ON -> stringResource(Res.string.reasoning_toggle)
-    else -> levelName(option)
+fun optionName(option: String): String {
+    ReasoningLabels.of(option, androidx.compose.ui.text.intl.Locale.current.language)?.let { return it }
+    return when (option) {
+        ModelThinking.OFF -> stringResource(Res.string.reasoning_selector_off)
+        ModelThinking.ON -> stringResource(Res.string.reasoning_toggle)
+        else -> levelName(option)
+    }
 }
 
-/** A level's name: the usual four translated, any other the server's own. */
+/**
+ * A level's name: the server's wording (SPEC §831). OLDER-SERVER FALLBACK: when the server sent no label for [level],
+ * the usual ones are translated from the app's resources and any other is shown as sent.
+ */
 @Composable
-fun levelName(level: String): String = when (level) {
-    "low" -> stringResource(Res.string.reasoning_level_low)
-    "medium" -> stringResource(Res.string.reasoning_level_medium)
-    "high" -> stringResource(Res.string.reasoning_level_high)
-    "xhigh" -> stringResource(Res.string.reasoning_level_xhigh)
-    "max" -> stringResource(Res.string.reasoning_level_max)
-    "ultra" -> stringResource(Res.string.reasoning_level_ultra)
-    else -> level.replaceFirstChar { it.uppercase() }
+fun levelName(level: String): String {
+    ReasoningLabels.of(level, androidx.compose.ui.text.intl.Locale.current.language)?.let { return it }
+    return when (level) {
+        "low" -> stringResource(Res.string.reasoning_level_low)
+        "medium" -> stringResource(Res.string.reasoning_level_medium)
+        "high" -> stringResource(Res.string.reasoning_level_high)
+        "xhigh" -> stringResource(Res.string.reasoning_level_xhigh)
+        "max" -> stringResource(Res.string.reasoning_level_max)
+        "ultra" -> stringResource(Res.string.reasoning_level_ultra)
+        else -> level.replaceFirstChar { it.uppercase() }
+    }
 }

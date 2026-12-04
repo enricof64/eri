@@ -1480,7 +1480,8 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
         if reasoning is None:
             reasoning = (cur.get("reasoning") if base == cur.get("model")
                          else model_choice.default_option(ex.id, chat_prefs.get(person), reg, person))
-            reasoning = model_registry.clamp_option(reasoning, model_choice.options(ex.id, reg).get("reasoning_options") or [])
+            _o = model_choice.options(ex.id, reg)
+            reasoning = model_registry.clamp_option(reasoning, _o.get("reasoning_options") or [], _o.get("default_reasoning_option"))
         e_ex = model_choice.with_sampling(model_choice.entry(ex, reasoning, reg), ex, reasoning, person)
         entries = [e_ex]
         keep_planner = not no_planner and pl is None

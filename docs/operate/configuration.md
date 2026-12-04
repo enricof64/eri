@@ -232,7 +232,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `ASSIST_REASONING_MODEL` | no | (empty) | Model behind the chat's Reason toggle; empty = toggle hidden |
 | `ASSIST_REASONING_LEVELS` | no | (empty) | Reasoning levels of «Automatico» as aliases (`low=eri-low,medium=eri-medium,high=eri-high`); empty = toggle only |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | no | (empty) | Default reasoning level; ignored if not a level |
-| `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS` |
+| `ASSIST_REASONING_PARAMS` | no | (empty) | «Automatico» reasoning as request parameters on one model (JSON, SPEC §37.3.2); wins over `ASSIST_REASONING_LEVELS`; takes `{"preset":"qwen4"}`; the levels it declares are the ones the apps show (SPEC §839) |
 | `ASSISTANT_NAME` | no | (empty) | Assistant's display name in the chat apps |
 
 ## Instance settings (dashboard: System, Instance)

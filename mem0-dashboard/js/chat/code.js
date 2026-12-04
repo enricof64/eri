@@ -1145,9 +1145,10 @@ export function riskySummary(risky) {
  * The text of a reasoning option, with the chat selector's strings: «No
  * ragionamento», «Ragiona · Alto», «Ragiona». `t` = the i18n function.
  */
-export function reasoningText(option, t) {
+export function reasoningText(option, t, details) {
   if (!option || typeof t !== 'function') return '';
-  const x = optionText(String(option));
+  const x = optionText(String(option), details);
+  if (x.text) return x.text;
   if (!x.level) return t(x.key);
   const k = levelKey(x.level);
   return t(x.key, { level: k ? t(k) : x.level.charAt(0).toUpperCase() + x.level.slice(1) });

@@ -539,6 +539,42 @@ data class CodeSpaceProject(
 )
 
 /**
+ * One option of a model's reasoning selector, as the SERVER describes it (SPEC §831): its id (sent back verbatim),
+ * its wording by language, and whether it means «no reasoning». The apps hold no level names of their own.
+ */
+@Serializable
+data class ReasoningOptionDetail(
+    val id: String,
+    val label: Map<String, String> = emptyMap(),
+    /** This option means «no reasoning». */
+    val off: Boolean = false,
+    /** The option a new chat starts from, and what any unknown id resolves to. */
+    @SerialName("default") val isDefault: Boolean = false,
+    val hint: Map<String, String> = emptyMap(),
+) {
+    /** The label in [language], else English, else the first one the server sent, else null. */
+    fun labelIn(language: String): String? = label[language] ?: label["en"] ?: label.values.firstOrNull()
+}
+
+/**
+ * The wording the server sent for reasoning options, remembered from the last model list so that every place that
+ * shows an option (the chip, the picker, a past session's step) says it the way the server does. A client with no
+ * entry for an id falls back to its own resources (older servers) or to the id itself.
+ */
+object ReasoningLabels {
+    private var byId: Map<String, ReasoningOptionDetail> = emptyMap()
+
+    /** Remember [details] (the latest list wins for an id). */
+    fun record(details: List<ReasoningOptionDetail>) {
+        if (details.isEmpty()) return
+        byId = byId + details.associateBy { it.id }
+    }
+
+    /** The server's wording of option [id] in [language]; null = the server said nothing about it. */
+    fun of(id: String, language: String): String? = byId[id]?.labelIn(language)
+}
+
+/**
  * Thinking capabilities of a chat model (SPEC §37.3.1): the «Ragiona» toggle and
  * the level chip are offered only when the server says so. Older servers send none.
  */
@@ -558,11 +594,14 @@ data class ModelThinking(
     @SerialName("default_reasoning") val defaultReasoning: String? = null,
     /** SPEC §828: what a NEW chat starts at on this model (`off` or a level), set per model where it is configured; null = older server. */
     @SerialName("default_reasoning_option") val defaultReasoningOption: String? = null,
+    /** SPEC §831: the options with their wording, in the server's order; empty = older server (the fields above apply). */
+    @SerialName("reasoning_options_detail") val optionsDetail: List<ReasoningOptionDetail> = emptyList(),
 ) {
     /** The selector's options: the server's, else derived like the server does. */
     val options: List<String>
         get() = when {
             !supportsThinking -> emptyList()
+            optionsDetail.isNotEmpty() -> optionsDetail.map { it.id }
             reasoningOptions.isNotEmpty() -> reasoningOptions
             else -> (if (thinkingToggle) listOf(OFF) else emptyList()) + reasoningLevels.ifEmpty { listOf(ON) }
         }
@@ -617,6 +656,7 @@ data class CodeModelInfo(
     @SerialName("reasoning_options") val reasoningOptions: List<String> = emptyList(),
     @SerialName("default_reasoning") val defaultReasoning: String? = null,
     @SerialName("default_reasoning_option") val defaultReasoningOption: String? = null,
+    @SerialName("reasoning_options_detail") val reasoningOptionsDetail: List<ReasoningOptionDetail> = emptyList(),
     /** SPEC §125 (Code): the option a new choice of this model starts from; null = no reasoning. */
     @SerialName("start_reasoning") val startReasoning: String? = null,
     /** SPEC §125 (Code): this row is only a thinking variant of the row [variantOf] (folded in the pickers). */
@@ -632,7 +672,7 @@ data class CodeModelInfo(
     /** Thinking capabilities of this model. */
     val thinking: ModelThinking
         get() = ModelThinking(supportsThinking, reasoningLevels, defaultReasoningLevel, thinkingToggle,
-            reasoningOptions, defaultReasoning, defaultReasoningOption)
+            reasoningOptions, defaultReasoning, defaultReasoningOption, reasoningOptionsDetail)
 }
 
 /** Price of a paid model, per million tokens. */
@@ -666,7 +706,15 @@ data class CodeModelList(
     @SerialName("default_model") val defaultModel: CodeModelInfo? = null,
     /** The list is a work space's (SPEC §73.2): only the space's own keys' models, never a member's personal key. */
     @SerialName("space_scoped") val spaceScoped: Boolean = false,
-)
+) {
+    /** Remember the server's wording of the reasoning options of every model in this list (see [ReasoningLabels]). */
+    fun recordReasoningLabels(): CodeModelList {
+        results.forEach { ReasoningLabels.record(it.reasoningOptionsDetail) }
+        defaultModel?.let { ReasoningLabels.record(it.reasoningOptionsDetail) }
+        auto?.let { ReasoningLabels.record(it.optionsDetail) }
+        return this
+    }
+}
 
 @Serializable
 data class CodeCreateRequest(

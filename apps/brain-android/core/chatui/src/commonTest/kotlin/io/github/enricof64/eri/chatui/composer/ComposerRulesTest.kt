@@ -4,6 +4,8 @@ package io.github.enricof64.eri.chatui.composer
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.PaidAmount
+import io.github.enricof64.eri.shared.history.ReasoningLabels
+import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -28,13 +30,34 @@ class ComposerRulesTest {
         assertEquals("off", ComposerRules.option(local, "off"))
     }
 
-    @Test fun aMissingLevelBecomesTheNearestOneNeverOff() {
-        // «high» chosen on a model that has only low/medium: medium, not off
-        assertEquals("medium", ComposerRules.option(lowOnly, "high"))
-        assertEquals("medium", ComposerRules.option(lowOnly, "xhigh"))
-        // «medium» on the API model's low/high/max: a tie goes to the lower level
-        assertEquals("low", ComposerRules.option(api, "medium"))
-        assertEquals("high", ComposerRules.option(api, "xhigh"))
+    @Test fun aMissingLevelBecomesTheModelsDefaultNeverOff() {
+        val lowDefault = lowOnly.copy(defaultReasoningLevel = "medium")
+        assertEquals("medium", ComposerRules.option(lowDefault, "high"))
+        assertEquals("medium", ComposerRules.option(lowDefault, "xhigh"))
+        val apiDefault = api.copy(defaultReasoningLevel = "high")
+        assertEquals("high", ComposerRules.option(apiDefault, "medium"))
+        assertEquals("high", ComposerRules.option(apiDefault, "xhigh"))
+    }
+
+    @Test fun optionsAndDefaultComeFromTheServersDescriptorsWhateverTheIds() {
+        // made-up ids: nothing in the app knows them
+        val fake = ModelThinking(supportsThinking = true, defaultReasoningLevel = "b",
+            optionsDetail = listOf(
+                ReasoningOptionDetail("off", mapOf("en" to "Nope"), off = true),
+                ReasoningOptionDetail("a", mapOf("en" to "Alpha")),
+                ReasoningOptionDetail("b", mapOf("en" to "Beta"), isDefault = true),
+                ReasoningOptionDetail("c", mapOf("it" to "Gamma"))))
+        assertEquals(listOf("off", "a", "b", "c"), fake.options)
+        assertEquals("c", ComposerRules.option(fake, "c"))
+        assertEquals("b", ComposerRules.option(fake, "medium"))                       // an id it lacks: its default
+        assertEquals(true to "c", ComposerRules.turnThinking(fake, "c"))              // sent verbatim
+        assertEquals("Alpha", fake.optionsDetail[1].labelIn("it"))                    // no it: English
+        assertEquals("Gamma", fake.optionsDetail[3].labelIn("en"))                    // no en: the first sent
+        assertTrue(ComposerRules.showCostHint("c", apiModel = true, caps = fake))
+        assertFalse(ComposerRules.showCostHint("a", apiModel = true, caps = fake))
+        ReasoningLabels.record(fake.optionsDetail)
+        assertEquals("Alpha", ReasoningLabels.of("a", "en"))
+        assertNull(ReasoningLabels.of("zzz", "en"))
     }
 
     @Test fun offOnAnAlwaysThinkingModelIsNotOffAnymore() {

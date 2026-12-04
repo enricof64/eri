@@ -175,7 +175,7 @@ def _parse_thinking_fields(body: dict) -> Tuple[Optional[bool], Optional[str]]:
         thinking = False
     elif effort_val in ("low", "medium", "high", "xhigh"):
         # These turn on thinking with a level; one the model lacks (`xhigh` on Qwen, which takes low/medium/high)
-        # is mapped to the nearest it has when the request is built (model_registry.nearest_level), never an error
+        # resolves to the model's default level when the request is built (model_registry.level_or_default), never an error
         thinking = True
         level = effort_val
     elif thinking_val is True:

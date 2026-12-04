@@ -785,7 +785,7 @@ function radio(name, value, checked, title, detail, extra = '') {
 function reasoningOptionsHtml(choice, option) {
   if (!choice || !choice.caps) return '';
   const cur = C.reasoningOf(choice, option);
-  return choice.caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(C.reasoningText(o, t))}</option>`).join('');
+  return choice.caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(C.reasoningText(o, t, choice.caps.details))}</option>`).join('');
 }
 
 /** New session (SPEC §125): one model select («none» first for the planner) + the reasoning select. */

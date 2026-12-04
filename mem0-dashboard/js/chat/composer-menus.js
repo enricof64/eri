@@ -9,7 +9,7 @@
  * the model picker, plus a small mark on the model pill when it is not the recommended level.
  */
 import { tagHtml } from './model-menu.js';
-import { OFF, ON, levelKey } from './reasoning.js';
+import { OFF, ON, levelKey, pickLabel } from './reasoning.js';
 import { effectivePins } from './model-pins.js';
 
 /** What the picker marks «Recommended»: the model's own default (SPEC §828: off or a level, set where the model is
@@ -27,7 +27,9 @@ export function isCustomEffort(caps, cur) {
 }
 
 /** An option's words in the selector: «No reasoning», «Reasoning», «High» (a level alone, the row says «Effort»). */
-export function effortWord(option, t) {
+export function effortWord(option, t, caps) {
+  const d = caps && caps.details && caps.details[option];
+  if (d && d.label) return pickLabel(d.label, option);          // SPEC §831: the wording the server sent
   if (option === OFF) return t('tab.chat.reason_select.off');
   if (option === ON) return t('tab.chat.reason_select.on');
   const k = levelKey(option);
@@ -136,7 +138,7 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
     h += '<div class="mpick-card"><button type="button" class="mpick-effort" data-act="effort-open">'
       + `<span class="mpick-k">${escHtml(t('tab.chat.pick.effort'))}</span><span class="mpick-v">`
       + (effort === rec ? `<span class="mpick-rec">${escHtml(t('tab.chat.pick.recommended'))}</span> ` : '')
-      + `${escHtml(effortWord(effort, t))}${icon('chevron_right', { size: 18 })}</span></button></div>`;
+      + `${escHtml(effortWord(effort, t, caps))}${icon('chevron_right', { size: 18 })}</span></button></div>`;
   }
   if (g.local.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_local'))}</div><div class="mpick-card" role="listbox">${localHtml}</div>`;
   if (g.main.length || g.more.length) h += `<div class="mpick-grp">${escHtml(t('tab.chat.pick.group_api'))}</div>`;
@@ -161,7 +163,7 @@ function effortHtml({ caps, effort, t, escHtml, icon }) {
   const rowsHtml = (caps ? caps.options : []).map(o => {
     const on = o === effort;
     return `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="effort-pick" data-opt="${escHtml(o)}" aria-selected="${on ? 'true' : 'false'}">`
-      + `<span class="mpick-text"><span class="mpick-name">${escHtml(effortWord(o, t))}${o === rec ? `<span class="mpick-recbadge">${escHtml(t('tab.chat.pick.recommended'))}</span>` : ''}</span></span>`
+      + `<span class="mpick-text"><span class="mpick-name">${escHtml(effortWord(o, t, caps))}${o === rec ? `<span class="mpick-recbadge">${escHtml(t('tab.chat.pick.recommended'))}</span>` : ''}</span></span>`
       + `<span class="mpick-chk" aria-hidden="true">${on ? icon('check', { size: 18 }) : ''}</span></button>`;
   }).join('');
   const headerHtml = headHtml({ title: t('tab.chat.pick.effort'), back: true, t, escHtml, icon });
@@ -172,6 +174,6 @@ function effortHtml({ caps, effort, t, escHtml, icon }) {
 /** The pill's thinking state, ALWAYS shown for a model that can think: the level alone, «Off» / «Medium»; '' = no choice. */
 export function pillMark({ caps, effort, t }) {
   if (!caps || !effort || !(caps.options || []).length) return '';
-  return effortWord(effort, t);
+  return effortWord(effort, t, caps);
 }
 
