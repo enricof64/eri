@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Distillation of documents into long-term memories (weekly curator and per-document distillation)."""
 
+import asyncio
 import json
 import logging
 import os
@@ -9,6 +10,7 @@ from datetime import datetime, timedelta
 
 import httpx
 
+from brain_core import job_models
 from brain_core.facts import classes as fact_classes
 from brain_core.facts import policy as fact_policy
 from ingest_core.config import (
@@ -289,16 +291,22 @@ async def classify_candidate(candidate: dict, text: str) -> dict:
 
 
 async def _extraction_llm(prompt: str) -> str:
-    assert_private_model(DISTILL_MODEL)
+    # the owner's model/thinking for this job, if any (Settings > Models > Background jobs, SPEC 840); the cached
+    # read is a blocking call of at most 3 s, once a minute
+    choice = await asyncio.to_thread(job_models.fetch, "distill")
+    model = choice.model or DISTILL_MODEL
+    if not choice.model:
+        assert_private_model(model)           # a chosen model was checked against the same policy when it was saved
     async with httpx.AsyncClient(timeout=900) as c:
-        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
-            "model": DISTILL_MODEL, "messages": [{"role": "user", "content": prompt}],
+        r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json=choice.body({
+            "model": model, "messages": [{"role": "user", "content": prompt}],
             # extracting facts from a document is structured reading, not deliberation (41.5s with thinking vs 10.9s without,
             # same amounts, same dates, valid JSON both ways)
-            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 4000, "temperature": 0.0})
+            "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 4000, "temperature": 0.0}))
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+    # thinking chosen by the owner: the thought is never the answer
+    return (msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "").strip()
 
 
 def excluded_from_distill(source: str, doc_id: str) -> bool:

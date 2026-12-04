@@ -24,6 +24,7 @@ CORE = HERE.parent.parent / "packages" / "brain_core"
 IMAGE_CORE = ("instance", "netguard", "dav", "crm_facts", "retention", "rawpaths")
 
 IMAGE_CORE += ("model_roles",)   # its own COPY line in the Dockerfile (SPEC 826.6)
+IMAGE_CORE += ("job_models",)    # its own COPY line too (SPEC 840)
 
 
 def _brain_core_imports(tree: ast.AST):

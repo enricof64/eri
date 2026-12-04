@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1479 names: A=577, B=213, C=649, D=1, E=39 (class E is not listed below).
+1475 names: A=579, B=207, C=649, D=1, E=39 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -51,8 +51,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ARTIFACT_REGRESSION_GUARD` | brain-assist | `on` | - |  |
 | `ASSIST_ALLOWED_ORIGINS` | brain-assist |  | example (commented), configuration |  |
 | `ASSIST_HOST` | brain-assist | `0.0.0.0` | - |  |
-| `ASSIST_INTERNAL_TOKEN` | mem0-api |  | .env.example, configuration |  |
-| `ASSIST_INTERNAL_TOKEN_FILE` | mem0-api |  | - |  |
+| `ASSIST_INTERNAL_TOKEN` | brain_core, mem0-api |  | .env.example, configuration |  |
+| `ASSIST_INTERNAL_TOKEN_FILE` | brain_core, mem0-api |  | - |  |
 | `ASSIST_LAN_EMAIL` | (compose only) |  | .env.example, configuration |  |
 | `ASSIST_PORT` | brain-assist | `8000` | - |  |
 | `ASSIST_PROXY_IDENTITIES` | brain-assist |  | example (commented), configuration |  |
@@ -60,7 +60,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_REASONING_MODEL` | (compose only) |  | configuration |  |
 | `ASSIST_TOKEN_FILE` | code-runner |  | - |  |
 | `ASSIST_TRUSTED_PROXIES` | brain-assist |  | - |  |
-| `ASSIST_URL` | code-runner, eri-coding-mcp, install/scripts, mem0-api | `http://localhost:8792` | - |  |
+| `ASSIST_URL` | brain_core, code-runner, eri-coding-mcp, install/scripts, mem0-api | `http://localhost:8792` | - |  |
 | `ASSIST_WS_MAX_PER_USER` | brain-assist |  | - |  |
 | `ATTACH_FILES_DIR` | brain-assist |  | - |  |
 | `ATTACH_LINK_SECRET` | brain-assist |  | - |  |
@@ -341,6 +341,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `INTERNAL_TOKEN` | brain-assist |  | configuration |  |
 | `INTERNAL_TOKEN_FILE` | brain-assist |  | - |  |
 | `JOBS_STATE` | brain-assist | `/data/jobs_state.json` | - |  |
+| `JOB_MODELS_STORE` | brain-assist | `/data/job_models.json` | - |  |
 | `KIWIX_URL` | brain-assist, eri-coding-mcp |  | configuration |  |
 | `LIFECYCLE_STORE` | brain-assist |  | - |  |
 | `LITELLM_ADMIN_KEY` | brain-assist |  | - |  |
@@ -356,6 +357,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_MODEL_DEEP` | (compose only) |  | .env.example |  |
 | `LLM_URL` | install/scripts |  | - |  |
 | `LOCAL_MODELS_STORE` | brain-assist | `/data/local_models.json` | configuration |  |
+| `LOCAL_MODEL_OWNERS` | brain-assist |  | configuration |  |
 | `LOCATION_SHARING_STORE` | brain-assist | `/data/location_sharing.json` | - |  |
 | `MAIL_CARD_STORE` | brain-assist | `/data/mail_cards.sqlite` | - |  |
 | `MAIL_OWNERS` | brain-assist |  | configuration |  |
@@ -632,7 +634,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_MODEL_DEEP` | brain-assist, brain_core, install/scripts | `eri-high` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `ASSIST_MODEL_LABEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `AUTOTAG_ENABLED` | mem0-ingest | `1` | - | Settings > Features (rows driven by features.py) |
-| `AUTOTAG_MODEL` | brain_core, mem0-ingest |  | - | Settings > Models (model registry) / Instance settings |
 | `BATCH_MODEL` | brain-assist, brain_core, install/scripts, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
 | `BATCH_MODEL_LOCAL` | brain_core | `True` | - | Settings > Models (model registry) / Instance settings |
 | `BG_BUDGET_S` | brain-assist |  | configuration | Settings > Models > Budgets |
@@ -685,7 +686,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `DESKTOP_COOKIE_MAX_AGE_HOURS` | brain-assist |  | - | System > Jobs (schedules) |
 | `DIGEST_DAYS` | mem0-ingest | `60` | - | System > Instance > Retention |
 | `DISTILL_CLASSIFY_MODEL` | mem0-ingest |  | - | Settings > Models (model registry) / Instance settings |
-| `DISTILL_MODEL` | brain_core, mem0-api, mem0-ingest |  | - | Settings > Models (model registry) / Instance settings |
 | `DISTILL_OWNER_ALIASES` | mem0-ingest |  | - | Settings > Models (model registry) / Instance settings |
 | `EMBED_DIMENSIONS_MODE` | brain_core |  | - | Settings > Features (rows driven by features.py) |
 | `ERI_APP_OIDC_NAME` | brain-assist | `Pocket ID` | configuration | System > Instance |
@@ -725,20 +725,19 @@ to move class B into the admin UI is SPEC section "env audit".
 | `IMMICH_DAYS` | brain_core, mem0-ingest | `45` | - | System > Instance > Retention |
 | `INCREMENTAL_SYNC_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `INGEST_HOUR` | mem0-ingest |  | - | System > Jobs (schedules) |
-| `JOBS_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `LLM_MODEL` | brain_core, docs, install/scripts, integrations/mealie, mem0-api, mem0-ingest | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
 | `LOCAL_MODELS` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
-| `MAIL_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
+| `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_TRIAGE_DAYS` | brain-assist | `60` | - | System > Instance > Retention |
 | `MAIL_TRIAGE_MODE` | brain-assist | `off` | - | Settings > My connections > E-mail |
 | `MAIL_TRIAGE_MODEL` | brain-assist | `local-nothink` | - | Settings > Models (model registry) / Instance settings |
 | `MCP_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `MCP_SERVER_NAME` | eri-coding-mcp, mem0-mcp | `second-brain` | example (commented), configuration | System > Instance |
 | `MEMORY_END_SESSION_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
-| `MEMORY_END_SESSION_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
+| `MEMORY_END_SESSION_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MODEL_BYOK` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
 | `MODEL_CONTEXT_WINDOW` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MODEL_GROUNDING_IDS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -747,12 +746,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `NEEDS_YOU_ASK_DAYS` | brain-assist |  | - | System > Instance > Retention |
 | `NEEDS_YOU_ENABLED` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `NEWS_DEDUP_HOURS` | brain-assist | `48` | - | System > Jobs (schedules) |
-| `NEWS_DIGEST_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `NEWS_EMBED_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `NEWS_IMAGE_BUDGET_S` | brain-assist | `45` | - | Settings > Models > Budgets |
 | `NEWS_IMAGE_TTL_DAYS` | brain-assist | `7` | - | System > Instance > Retention |
 | `NEWS_KEEP_DAYS` | brain-assist | `14` | - | System > Instance > Retention |
-| `NEWS_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `NEWS_POLL_BUDGET_S` | brain-assist | `120` | - | Settings > Models > Budgets |
 | `NOOP_BRIDGE_HR_DAYS` | noop-bridge | `30` | - | System > Instance > Retention |
 | `NOTES_ERI_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -770,7 +767,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PHOTO_LINK_INCREMENTAL_DAYS` | mem0-ingest | `3` | - | System > Instance > Retention |
 | `PRIVATE_DATA_MODELS` | brain_core | `local_only` | - | Settings > Models (model registry) / Instance settings |
 | `PROACTIVE_ENABLED` | brain-assist | `1` | - | Settings > Features (rows driven by features.py) |
-| `PROACTIVE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
+| `PROACTIVE_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `READ_URL_FAIL_BUDGET` | brain-assist |  | - | Settings > Models > Budgets |
 | `RERANK_MODEL` | docs-index, eri-rag-api, install/scripts, mem0-api | `reranker` | configuration | Settings > Models (model registry) / Instance settings |
 | `RESEARCH_EXTRACT_MODEL` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
@@ -783,7 +780,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SCHEDULE_TIMEOUT_S` | brain-assist | `6` | - | System > Jobs (schedules) |
 | `SECOND_BRAIN_LLM_MODEL` | integrations/hermes |  | - | Settings > Models (model registry) / Instance settings |
 | `SELF_REVIEW_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
-| `SELF_REVIEW_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `SETUP_CHAT_MODEL_LOCAL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `SHARED_FOLDERS` | brain-assist, install/scripts |  | - | Settings > Features > Files (admin toggle) |
 | `SIM_THRESHOLD` | install/scripts | `0.85` | - | Settings > Features / Instance settings |
@@ -936,7 +932,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CAMERA_BURST_FRAMES` | brain-assist | `4` | - |  |
 | `CAMERA_BURST_WINDOW_MAX_S` | brain-assist | `10` | - |  |
 | `CAMERA_BURST_WINDOW_MIN_S` | brain-assist | `3` | - |  |
-| `CAPTURE_LLM_ALLOW_CLOUD` | brain_core |  | - |  |
+| `CAPTURE_LLM_ALLOW_CLOUD` | brain-assist, brain_core |  | - |  |
 | `CARD_TIMEOUT_S` | brain-assist | `6` | - |  |
 | `CHANNELS_CONFIG` | brain-assist | `/data/channels.json` | - |  |
 | `CHAT_FEEDBACK_AUTORUN` | brain-assist | `1` | - |  |

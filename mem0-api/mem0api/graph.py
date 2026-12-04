@@ -20,7 +20,7 @@ from .store import get_pg_conn, memory
 from . import agent_notes as _agent_notes
 from .identity import _lc, default_user, merge_scopes, norm_user, registry
 from . import graph_extract as _ge
-from .llm import _extract_json, assert_private_ok, llm_conf
+from .llm import _extract_json, assert_private_ok, job_choice, llm_conf
 from .models import extract_entities
 from . import graph_exclusions as _gx
 from . import graph_wiki as _gw
@@ -114,8 +114,10 @@ def _llm_extract_graph_or_none(text: str, owner: str = "") -> Optional[dict]:
     LLM_BASE, LLM_KEY, LLM_MODEL_ = llm_conf()
     if not LLM_BASE or not text.strip():
         return {"entities": [], "relations": []}
+    choice = job_choice("graph_refresh")              # the owner's model/thinking for this job, if any (SPEC 840)
+    LLM_MODEL_ = choice.model or LLM_MODEL_
     try:
-        assert_private_ok(LLM_MODEL_)                 # memories are private data (SPEC 826.7)
+        assert_private_ok(LLM_MODEL_, choice)         # memories are private data (SPEC 826.7)
     except PermissionError as e:
         print(f"graph extract skipped: {e}")
         return None
@@ -124,16 +126,16 @@ def _llm_extract_graph_or_none(text: str, owner: str = "") -> Optional[dict]:
     try:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
-            json={"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2000,
+            json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2000,
                   # disable Qwen "thinking": extraction needs no reasoning and it
                   # cut per-call latency from ~46s to a few seconds.
                   "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "system", "content": system},
-                               {"role": "user", "content": _ge.user_message(text, version)}]},
-            timeout=90)
+                               {"role": "user", "content": _ge.user_message(text, version)}]}),
+            timeout=300 if choice.max_tokens_floor else 90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-        data = _extract_json(msg.get("content") or msg.get("reasoning_content") or "")
+        data = _extract_json(msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "")
     except Exception as e:
         print(f"graph extract failed: {type(e).__name__}: {e}")
         return None
@@ -400,10 +402,12 @@ def _confirm_aliases_llm(pairs: List[tuple]) -> List[tuple]:
         return []
     numbered = "\n".join(f"{i+1}. \"{a}\" vs \"{b}\"" for i, (a, b) in enumerate(pairs))
     LLM_BASE, LLM_KEY, LLM_MODEL_ = llm_conf()
+    choice = job_choice("graph_refresh")
+    LLM_MODEL_ = choice.model or LLM_MODEL_
     try:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
-            json={"model": LLM_MODEL_, "temperature": 0, "max_tokens": 20 * len(pairs) + 150,
+            json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 20 * len(pairs) + 150,
                   "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "user", "content":
                       "These entity names come from ONE household's personal knowledge "
@@ -419,11 +423,12 @@ def _confirm_aliases_llm(pairs: List[tuple]) -> List[tuple]:
                       '- "Docker" vs "Docker Compose" -> DIFFERENT\n'
                       '- "Parigi" vs "12 Rue X, Parigi" -> DIFFERENT\n'
                       'One line per item: "<number>: SAME" or "<number>: DIFFERENT".\n\n'
-                      + numbered}]},
-            timeout=120)
+                      + numbered}]}),
+            timeout=300 if choice.max_tokens_floor else 120)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-        text = msg.get("content") or msg.get("reasoning_content") or ""
+        # with thinking on, `reasoning_content` is the thought (it says SAME and DIFFERENT while it deliberates): never an answer
+        text = msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or ""
     except Exception as e:
         print(f"alias LLM gate failed ({e}); no merges this run")
         return []

@@ -382,6 +382,8 @@ app.include_router(code_mod.scheduled.router)  # scheduled ERI Code sessions (SP
 app.include_router(code_mod.cli_remote.router)  # remote control of the eri CLI, read-only turns (SPEC §580), off by default
 from .local_models_routes import router as local_models_router
 app.include_router(local_models_router)  # the one local model list + per-surface sampling (owner)
+from .job_models import router as job_models_router
+app.include_router(job_models_router)  # the model + thinking of each background job (owner; SPEC 840)
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)

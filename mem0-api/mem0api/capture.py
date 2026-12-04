@@ -30,7 +30,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .identity import _actor, _lc, _project_visible, norm_user, require_writable_user
-from .llm import _extract_json, batch_role, llm_conf
+from .llm import _extract_json, batch_role, job_choice, llm_conf
 from .models import SessionRequest
 from .sessions import record_session
 from .store import get_pg_conn, memory
@@ -453,15 +453,20 @@ def _thinking_kwargs() -> dict:
 
 
 def _llm_call(prompt: str, base: str, key: str, model: str) -> str:
-    """One chat completion. Replaced in tests; never reached with a non-local model."""
+    """One chat completion. Replaced in tests; never reached with a non-local model unless the owner chose one."""
+    choice = job_choice("session_summary")
+    if choice.model != model:
+        choice = type(choice)()                    # not the owner's model (older call, tests): no overrides
     r = urllib.request.Request(base + "/chat/completions", method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
-        data=json.dumps({"model": model, "max_tokens": 3000, "temperature": 0.1,
+        data=json.dumps(choice.body({"model": model, "max_tokens": 3000, "temperature": 0.1,
                          "chat_template_kwargs": _thinking_kwargs(),
-                         "messages": [{"role": "user", "content": prompt}]}).encode())
-    with urllib.request.urlopen(r, timeout=max(90, int(os.getenv("BATCH_TIMEOUT_S", "0") or 0))) as resp:
+                         "messages": [{"role": "user", "content": prompt}]})).encode())
+    with urllib.request.urlopen(r, timeout=max(300 if choice.max_tokens_floor else 90,
+                                               int(os.getenv("BATCH_TIMEOUT_S", "0") or 0))) as resp:
         msg = json.load(resp)["choices"][0]["message"]
-    return msg.get("content") or msg.get("reasoning_content") or ""
+    # thinking on (the owner's choice): the thought is never the summary
+    return msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or ""
 
 
 def _load_events(user: str, session_id: str, limit: int = 400) -> list:
@@ -509,8 +514,11 @@ def deterministic_summary(events: list) -> dict:
 def summarise(events: list, project: str) -> dict:
     base = deterministic_summary(events)
     try:
-        url, key, model = llm_conf("capture")
-        if not url or not _allow_model(model):
+        url, key, model = llm_conf()           # built-in default (the batch role); the owner's choice follows
+        choice = job_choice("session_summary")     # the owner's model/thinking for this job, if any (SPEC 840)
+        if choice.model:
+            model = choice.model                   # brain-assist checked it against the privacy policy when it was saved
+        if not url or not (choice.model or _allow_model(model)):
             # Loud on purpose: for weeks this branch ran silently (model `eri-nothink` is not `local-*`)
             # and every session got the deterministic summary without anyone noticing.
             log.warning("capture.summarise: LLM summary OFF (url=%s model=%r is not allowed for private data: see the line above); using the deterministic summary",

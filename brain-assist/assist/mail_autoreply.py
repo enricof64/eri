@@ -57,7 +57,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, llm, mail_rules, notify, owner
+from . import himalaya, job_models, llm, mail_rules, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -116,7 +116,7 @@ def _cfg() -> Dict[str, Any]:
             "lookback_days": _i("LOOKBACK_DAYS", 3),
             "owner": env("OWNER", "").strip().lower() or owner.user_id(),
             "owner_name": env("OWNER_NAME", "").strip() or owner.name(),
-            "model": e.get("MAIL_MODEL", "") or e.get("JOBS_MODEL", "") or settings().batch_model}
+            "model": settings().batch_model}      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
 # ── stato ───────────────────────────────────────────────────────────────────
@@ -240,8 +240,9 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
                           json.dumps({"da": env.sender()[:120], "oggetto": env.subject[:200], "testo": body},
                                      ensure_ascii=False))
     try:
-        r = await llm.chat([{"role": "system", "content": localize(SYSTEM).format(name=cfg["owner_name"], me=me)},
-                            {"role": "user", "content": user}], None, cfg["model"], 700)
+        r = await job_models.chat("mail_autoreply", cfg["model"],
+                                  [{"role": "system", "content": localize(SYSTEM).format(name=cfg["owner_name"], me=me)},
+                                   {"role": "user", "content": user}], 700)
         d = _parse((r.get("message") or {}).get("content") or "")
     except ApiError as e:
         log.warning("mail-autoreply: LLM non disponibile (%s): ricevuta di ripiego", e.code)

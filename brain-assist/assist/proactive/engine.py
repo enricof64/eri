@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from .. import llm, notify, owner
+from .. import job_models, llm, notify, owner
 from ..lang import localize
 from ..auth import Principal
 from ..config import settings
@@ -85,7 +85,7 @@ def day_start(now: float) -> float:
 
 
 def model() -> str:
-    return os.getenv("PROACTIVE_MODEL", "").strip() or settings().batch_model
+    return settings().batch_model      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
 def principal(uid: str) -> Principal:
@@ -116,8 +116,8 @@ async def _llm(messages: List[dict], max_tokens: int,
                response_format: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]:
     """The one place a proactive LLM call happens (tests replace it)."""
     with llm.background():
-        out = await llm.chat(messages, None, model(), max_tokens=max_tokens, timeout=120,
-                             response_format=response_format)
+        out = await job_models.chat("proactive", model(), messages, max_tokens, 120,
+                                    response_format=response_format)
     msg = out.get("message") or {}
     return (msg.get("content") or msg.get("reasoning_content") or ""), (out.get("usage") or {})
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from typing import Optional
 from .store import get_pg_conn, memory
 from .identity import _project_visible, norm_user, require_writable_user
-from .llm import _extract_json, llm_conf
+from .llm import _extract_json, job_choice, llm_conf
 from .models import JournalRequest
 
 router = APIRouter()
@@ -94,10 +94,11 @@ def _transcript_cleanup(transcript: str) -> str:
     LLM_BASE, LLM_KEY, LLM_MODEL_ = llm_conf()
     if not LLM_BASE or not transcript.strip():
         return transcript
+    choice = job_choice("journal_analysis")          # the owner's model/thinking for this job, if any (SPEC 840)
     try:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
-            json={"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2500,
+            json=choice.body({"model": LLM_MODEL_, "temperature": 0, "max_tokens": 2500,
                   "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [
                       {"role": "system", "content":
@@ -106,8 +107,8 @@ def _transcript_cleanup(transcript: str) -> str:
                        "punctuation. Keep the language, wording, order and meaning "
                        "identical. Never summarize, rephrase, add or omit anything. "
                        "Reply with the corrected text only."},
-                      {"role": "user", "content": transcript[:6000]}]},
-            timeout=90)
+                      {"role": "user", "content": transcript[:6000]}]}),
+            timeout=300 if choice.max_tokens_floor else 90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
         fixed = (msg.get("content") or "").strip()
@@ -122,17 +123,18 @@ def _diary_analyze(transcript: str) -> dict:
     LLM_BASE, LLM_KEY, LLM_MODEL_ = llm_conf()
     if not LLM_BASE or not transcript.strip():
         return {}
+    choice = job_choice("journal_analysis")
     try:
         r = httpx.post(f"{LLM_BASE}/chat/completions",
             headers={"Authorization": f"Bearer {LLM_KEY}"},
-            json={"model": LLM_MODEL_, "temperature": 0.1, "max_tokens": 700,
+            json=choice.body({"model": LLM_MODEL_, "temperature": 0.1, "max_tokens": 700,
                   "chat_template_kwargs": {"enable_thinking": False},
                   "messages": [{"role": "system", "content": _DIARY_SYS},
-                               {"role": "user", "content": transcript[:6000]}]},
-            timeout=90)
+                               {"role": "user", "content": transcript[:6000]}]}),
+            timeout=300 if choice.max_tokens_floor else 90)
         r.raise_for_status()
         msg = r.json()["choices"][0]["message"]
-        return _extract_json(msg.get("content") or msg.get("reasoning_content") or "")
+        return _extract_json(msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "")
     except Exception as e:
         print(f"diary analyze failed: {type(e).__name__}: {e}")
         return {}

@@ -36,6 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from . import collect, evalcases, store
+from .. import job_models
 from ..lang import localize
 
 log = logging.getLogger("brain-assist.selfreview")
@@ -112,7 +113,7 @@ def manual_gap_s() -> float:
 
 def model() -> str:
     from ..config import settings
-    return (os.getenv("SELF_REVIEW_MODEL") or "").strip() or settings().batch_model
+    return settings().batch_model      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
 def tz() -> ZoneInfo:
@@ -233,8 +234,8 @@ async def summarize(clusters: List[Dict[str, Any]]) -> Tuple[Dict[str, Dict[str,
     t0 = time.perf_counter()
     try:
         with llm.background():
-            out = await llm.chat(msgs, None, model(), max_tokens=2000, timeout=timeout_s(),
-                                 response_format=schema())
+            out = await job_models.chat("self_review", model(), msgs, 2000, timeout_s(),
+                                        response_format=schema())
     except ApiError as e:
         log.warning("self-review: summary call failed (%s): texts from the evidence", e.code)
         return {}, {"error": e.code, "model": model()}

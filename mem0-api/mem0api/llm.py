@@ -39,9 +39,19 @@ def llm_conf(purpose: str = "") -> tuple:
     return base, key, model
 
 
-def assert_private_ok(model: str) -> None:
+def job_choice(job: str):
+    """The model and thinking the owner chose for a background job (Settings > Models > Background jobs, SPEC 840):
+    `.model` is '' while nothing was chosen, and then the job keeps its own model and parameters. Apply it with
+    `choice.body(request_body)`. Cached ~60 s; any failure is «nothing chosen»."""
+    from brain_core import job_models
+    return job_models.fetch(job)
+
+
+def assert_private_ok(model: str, choice=None) -> None:
     """Privacy policy (SPEC 826.7) for jobs that read personal text: raises PermissionError (ModelNotAllowed) with the fix
     when `model` is not local and PRIVATE_DATA_MODELS is not allow_cloud."""
+    if choice is not None and choice.model and choice.model == model:
+        return                      # brain-assist validated the owner's choice against the same policy when it was saved
     from brain_core import instance as _inst, model_roles as _mr
     _mr.assert_model_allowed("batch", "private", _inst.resolve({}, os.environ), os.environ, model=model)
 

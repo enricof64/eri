@@ -254,13 +254,13 @@ DISTILL_FULL_DOC_MAX_CHARS = int(os.getenv("DISTILL_FULL_DOC_MAX_CHARS", "350000
 DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v6.1-doc-gate")
 
 # Distillation: model and per-run document cap.
-# DISTILL_MODEL exists because whole-document fact extraction performs much
-# better on gemma-4-26B-A4B (MoE, ~4B active): measured 3.6s against 10.9s per
-# document. But the 26B sits in an exclusive group, so it UNLOADS gemma for the
-# whole pass — use it in a dedicated window, not as the default.
+# The model of the distillation is chosen in Settings > Models > Background jobs (SPEC 840), no longer by an
+# environment variable. Whole-document fact extraction performs much better on a small MoE (gemma-4-26B-A4B: 3.6s
+# against 10.9s per document), but that one sits in an exclusive llama-swap group and UNLOADS the everyday model for
+# the whole pass: pick it for this job in a dedicated window, not as the default.
 # DISTILL_MAX_DOCS lets you pilot a few documents and inspect the yield before
 # letting the whole queue run. 0 = no limit.
-DISTILL_MODEL = os.getenv("DISTILL_MODEL", "") or LLM_MODEL
+DISTILL_MODEL = LLM_MODEL    # the built-in default: the model of this job is set in Settings > Models > Background jobs (SPEC 840)
 
 DISTILL_MAX_DOCS = int(os.getenv("DISTILL_MAX_DOCS", "0"))
 

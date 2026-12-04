@@ -31,7 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
-from . import brain, llm, notify, owner
+from . import brain, job_models, llm, notify, owner
 from .lang import localize, person_language
 from .server_texts import t
 from .config import settings
@@ -106,14 +106,15 @@ def _now() -> datetime:
 
 
 def _model() -> str:
-    return os.getenv("JOBS_MODEL", settings().batch_model)
+    return settings().batch_model      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
-async def _one_llm_call(system: str, user: str, max_tokens: int) -> Optional[str]:
-    """A job's only LLM call: no tools. None if it fails."""
+async def _one_llm_call(system: str, user: str, max_tokens: int, job: str = "briefing") -> Optional[str]:
+    """A job's only LLM call: no tools. None if it fails. The model and thinking are the job's (Settings > Models >
+    Background jobs, SPEC 840); the built-in default is `_model()`."""
     try:
-        r = await llm.chat([{"role": "system", "content": system},
-                            {"role": "user", "content": user}], None, _model(), max_tokens)
+        r = await job_models.chat(job, _model(), [{"role": "system", "content": system},
+                                                  {"role": "user", "content": user}], max_tokens)
     except ApiError as e:
         log.warning("job: chiamata LLM fallita (%s): uso il testo di ripiego", e.code)
         return None
@@ -191,7 +192,8 @@ async def job_compleanni(params: Dict[str, Any]) -> Dict[str, Any]:
         plang = person_language(uid)
         text = await _one_llm_call(localize(BIRTHDAY_SYSTEM, plang).format(name=name),
                                    "Festeggiati di oggi:\n"
-                                   + wrap_untrusted("rubrica (contatti)", "\n\n".join(facts)), 500)
+                                   + wrap_untrusted("rubrica (contatti)", "\n\n".join(facts)), 500,
+                                   job="birthdays")
         used_llm = text is not None
         text = text or _birthday_fallback(people, plang)
         title = (t("bd_title_one", plang, name=people[0].get("name")) if len(people) == 1

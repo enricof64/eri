@@ -32,9 +32,16 @@ not by weights, so swapping the model behind one never renames anything:
 
 The code never names a model; it asks for a **role** (chat, fast, deep, batch, stt, tts, embedding, vision, ocr) and
 the name is your setting. Background work (distillation, triage, tags, the graph, summaries, titles, news ranking)
-uses the **batch** role: set `BATCH_MODEL` (empty = `FAST_MODEL`, then `LLM_MODEL`, then the chat model).
-`BATCH_THINKING` (off/low/medium/high) is a parameter of the role, not of the alias; a thinking model on a fast job
-works but is slower, so raise `BATCH_TIMEOUT_S`. A gateway that does not serve the batch model is named in the
+uses the **batch** role as its built-in default (empty `BATCH_MODEL` = `FAST_MODEL`, then `LLM_MODEL`, then the chat
+model). **The model and the thinking of each background job are chosen in Settings > Models > Background jobs**
+(SPEC 840): one default for all jobs, and an override per job, with the thinking options each model offers. The old
+per-job variables (`JOBS_MODEL`, `MAIL_MODEL`, `MEMORY_END_SESSION_MODEL`, `NEWS_MODEL`, `NEWS_DIGEST_MODEL`,
+`PROACTIVE_MODEL`, `SELF_REVIEW_MODEL`, `DISTILL_MODEL`, `AUTOTAG_MODEL`) are not read any more. **Bootstrap, once:**
+on the first start with no `job_models.json`, brain-assist copies `BATCH_MODEL` / `BATCH_THINKING` (and the pins of
+its own jobs, if set) into that file as the default and overrides, and logs what it copied; nothing is deleted, and
+removing the file seeds again. mem0-ingest's pins (`DISTILL_MODEL`, `AUTOTAG_MODEL`) are not visible to brain-assist:
+choose those two jobs in the page before dropping the variables. A thinking model on a fast job works but is slower
+(the job gets at least 300 s); raise `BATCH_TIMEOUT_S` for the jobs without a choice. A gateway that does not serve the batch model is named in the
 brain-assist log at start. The role table is in SPEC 826.1.
 
 ### Privacy: private data goes to local models unless you allow cloud

@@ -5,7 +5,7 @@ The host cron runs it every 15 minutes (like the briefing): it sends an
 edition to whoever has its time passed today, not yet sent, and not more
 than `NEWS_DIGEST_GRACE_H` (3) hours late — a morning edition at 14:00 would
 be stale, so it is skipped. Shape of the job (jobs.py): data gathered in code,
-ONE model call without tools (`NEWS_DIGEST_MODEL`, default the base model:
+ONE model call without tools (the model of the `news_digest` job, SPEC 840; built-in default the base model:
 the newsletter is a synthesis across sources), a text built from the data
 when the model fails. Not the deep model: with high reasoning it spent the
 token budget thinking and left most editions empty (silent fallback).
@@ -25,7 +25,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from .. import brain, jobs, llm, notify
+from .. import brain, job_models, jobs, llm, notify
 from ..config import settings
 from ..errors import ApiError
 from ..lang import person_language
@@ -50,7 +50,7 @@ def _env_f(name: str, default: float) -> float:
 
 
 def _model() -> str:
-    return (os.getenv("NEWS_DIGEST_MODEL") or os.getenv("JOBS_MODEL") or settings().batch_model).strip()
+    return settings().batch_model.strip()      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
 def _key(uid: str, edition: str) -> str:
@@ -118,7 +118,7 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
         msgs = edition.messages(stories, name=name, label=LABEL[ed], framing=FRAMING[ed],
                                 day_line=f"Oggi è {day} {now.year}.", lang=person_language(uid))
         with llm.background():
-            r = await llm.chat(msgs, None, _model(), max_tokens=2500)
+            r = await job_models.chat("news_digest", _model(), msgs, 2500)
         text = ((r.get("message") or {}).get("content") or "").strip() or None
         if text is None:
             log.warning("news digest: the model wrote nothing (finish_reason %s), using the curated list",
@@ -135,7 +135,7 @@ async def compose(uid: str, p: Dict[str, Any], ed: str, now: datetime,
         try:
             msgs = edition.spoken_messages(text, person_language(uid))
             with llm.background():
-                r = await llm.chat(msgs, None, _model(), max_tokens=900)
+                r = await job_models.chat("news_digest", _model(), msgs, 900)
             spoken = ((r.get("message") or {}).get("content") or "").strip() or None
         except ApiError as e:
             log.info("news digest: no spoken script (%s)", e.code)

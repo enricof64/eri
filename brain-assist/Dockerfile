@@ -69,6 +69,8 @@ COPY brain-assist/presets /app/presets
 COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
 # The model-role resolver (SPEC 826.6): its own line, so the COPY line above stays free for the other brain_core files.
 COPY packages/brain_core/model_roles.py /app/brain_core/
+# The list of background jobs (SPEC 840): the catalogue shared with mem0-api and mem0-ingest; stdlib only.
+COPY packages/brain_core/job_models.py /app/brain_core/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

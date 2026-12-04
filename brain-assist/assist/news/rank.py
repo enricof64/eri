@@ -8,7 +8,7 @@ embedding model on LiteLLM — their title vectors are close (cosine >=
 `NEWS_DEDUP_COSINE`, default 0.86). Only stories of the last
 `NEWS_DEDUP_HOURS` (48) are compared.
 
-Classification: the CHEAP model (`NEWS_MODEL`, default `JOBS_MODEL`, else the
+Classification: the model of the `news_digest` job (SPEC 840; built-in default the
 base model), in the background LLM lane, in batches of `NEWS_BATCH` (20)
 items, without tools: per item a section among the person's, a score 0-3, a
 one-line summary in Italian, why it matters to the person, and whether it is
@@ -33,7 +33,7 @@ import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from .. import http, llm
+from .. import http, job_models, llm
 from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
@@ -139,7 +139,7 @@ CLASSIFY_SYSTEM = (
 TOPICS_HINT = ("\nOptional topics per section: {topics}. If an article is about one of the topics of ITS section add \"topic\": <the exact topic from the list>, otherwise \"topic\": null.")
 
 def _model() -> str:
-    return (os.getenv("NEWS_MODEL") or os.getenv("JOBS_MODEL") or settings().batch_model).strip()
+    return settings().batch_model.strip()      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 
 def _batch() -> int:
@@ -239,9 +239,9 @@ async def classify(items: List[Dict[str, Any]], *, name: str, sections: List[str
                                                  "\n".join(_item_line(i, it) for i, it in enumerate(chunk)))])
         try:
             with llm.background():
-                r = await llm.chat([{"role": "system", "content": system},
-                                    {"role": "user", "content": user}], None, _model(),
-                                   max_tokens=180 * len(chunk) + 200)
+                r = await job_models.chat("news_digest", _model(), [{"role": "system", "content": system},
+                                                                   {"role": "user", "content": user}],
+                                          180 * len(chunk) + 200)
         except ApiError as e:
             log.warning("news: classification batch failed (%s), retried at the next poll", e.code)
             break

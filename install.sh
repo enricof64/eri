@@ -595,7 +595,7 @@ if [ "$LLM_MODEL_DEEP" = "$LLM_MODEL" ]; then set_kv "$BA_FILE" ASSIST_MODELS_AL
 else set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL,$LLM_MODEL_DEEP"; fi
 # The aliases of the reference deployment (eri-nothink, eri-high…) mapped to
 # your models: every role that has its own variable gets one of the three.
-for k in CALLS_MODEL MEMORY_END_SESSION_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
+for k in CALLS_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
 set_kv "$BA_FILE" BG_MODEL "$LLM_MODEL_DEEP"
 # Every batch/background job (summaries, triage, titles, news...): the fast tier, never a name the gateway lacks.
 set_kv "$BA_FILE" BATCH_MODEL "$LLM_MODEL_FAST"

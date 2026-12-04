@@ -5,6 +5,8 @@ import { assist } from '../chat/client.js';
 import * as LM from './local-models-model.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { t } from '../i18n.js';
+import { OFF, levelKey, defaultChoices } from '../chat/reasoning.js';
+import { renderJobModels } from './job-models.js';
 import { getCatalog, sect } from './core.js';
 import { renderSharedConnectors } from './connector-forms.js';
 
@@ -74,6 +76,8 @@ export async function renderModelli(body) {
   body.innerHTML = `
     ${sect(t('tab.sistema.models.local_title'), `<div id="local-models-box">${spinner()}</div>`)}
 
+    ${sect(t('tab.sistema.models.jobs_title'), `<div id="job-models-box">${spinner()}</div>`)}
+
     ${sect(t('tab.sistema.models.roles_title'), `
       <div class="set-scroll"><table class="set-table">
         <tr><th>${escHtml(t('tab.sistema.models.col_role'))}</th>
@@ -89,6 +93,7 @@ export async function renderModelli(body) {
     ${sect(t('tab.sistema.models.config_title'), `<div id="shared-list">${spinner()}</div>`)}`;
 
   renderLocalModels(body.querySelector('#local-models-box'));
+  renderJobModels(body.querySelector('#job-models-box'));
   renderContextLimits(body.querySelector('#context-limits-box'));
   await renderSharedConnectors(body.querySelector('#shared-list'), c => c.category === 'ai');
 }

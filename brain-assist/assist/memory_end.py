@@ -76,7 +76,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from . import brain, llm, skills, workers
+from . import brain, job_models, llm, skills, workers
 from .lang import localize
 from .skills import learn
 from .config import settings
@@ -152,7 +152,7 @@ def _cfg() -> Dict[str, Any]:
         "mode": "live" if mode == "live" else "dry_run",
         "idle": idle,
         "idle_wa": num("MEMORY_END_SESSION_IDLE_WA_S", idle),
-        "model": e.get("MEMORY_END_SESSION_MODEL", settings().batch_model),
+        "model": settings().batch_model,      # built-in default; Settings > Models > Background jobs decides (SPEC 840)
         "max_tokens": int(num("MEMORY_END_SESSION_MAX_TOKENS", 1500)),
         "max_facts": int(num("MEMORY_END_SESSION_MAX_FACTS", 6)),
         "dedup_score": num("MEMORY_END_SESSION_DEDUP_SCORE", 0.9),
@@ -754,8 +754,8 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
     prompt = with_source_note(prompt, source_note(who, proj))
     # End-of-session memory extraction goes through the background lane (2026-10-25).
     with llm.background():
-        out = await llm.chat([{"role": "user", "content": prompt}], None, cfg["model"],
-                             max_tokens=cfg["max_tokens"])
+        out = await job_models.chat("memory_end", cfg["model"], [{"role": "user", "content": prompt}],
+                                    cfg["max_tokens"])
     data = clean(parse(_pick_content(out.get("message") or {}), cfg["max_facts"]), who, uid)
     if not data["summary"] and not data["facts"]:
         STATS["nothing_to_write"] += 1

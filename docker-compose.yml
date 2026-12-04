@@ -834,10 +834,15 @@ services:
       OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
       LLM_BASE_URL: ${LLM_BASE_URL:?set LLM_BASE_URL in .env}
       LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env}
-      # Base alias of the batch/background jobs (distillation, tags, graph, summaries): wins over LLM_MODEL.
-      # Names starting with eri* are reserved for the ERI endpoint; empty = LLM_MODEL is used.
+      # Built-in default of the batch/background jobs (distillation, tags, graph, summaries): wins over LLM_MODEL.
+      # Names starting with eri* are reserved for the ERI endpoint; empty = LLM_MODEL is used. The model of each job is
+      # chosen in Settings > Models > Background jobs (SPEC 840).
       BATCH_MODEL: ${BATCH_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-dummy}
+      # The default and the per-job model + thinking chosen in Settings are read from brain-assist with its internal
+      # token. Empty = every job keeps the built-in default above.
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+      ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
 

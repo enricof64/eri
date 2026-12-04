@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """LLM auto-tagging of documents (category and tags)."""
 
+import asyncio
 import json
 import logging
 import os
@@ -8,19 +9,21 @@ import re
 
 import httpx
 
+from brain_core import job_models
+
 from ingest_core.config import LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, assert_private_model
 
 log = logging.getLogger("ingest")
 
 # Lightweight auto-tagging at ingest time. One cheap LLM classification per doc
 # (title + first ~500 chars) → {category, tags}. Uses the same LLM client as the
-# rest of the file; the model can be overridden (e.g. eri-gemma-12b via
-# LiteLLM) with AUTOTAG_* env vars. Failures never block the ingest.
+# rest of the file; the model is chosen in Settings > Models >
+# Background jobs (SPEC 840). Failures never block the ingest.
 AUTOTAG_ENABLED   = os.getenv("AUTOTAG_ENABLED", "1").strip() not in ("0", "false", "no", "")
 
 AUTOTAG_BASE_URL  = os.getenv("AUTOTAG_BASE_URL", LLM_BASE_URL)
 
-AUTOTAG_MODEL     = os.getenv("AUTOTAG_MODEL",    LLM_MODEL)
+AUTOTAG_MODEL     = LLM_MODEL   # built-in default; Settings > Models > Background jobs decides (SPEC 840)
 
 AUTOTAG_API_KEY   = os.getenv("AUTOTAG_API_KEY",  LLM_API_KEY)
 
@@ -51,19 +54,22 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
     excerpt = (text or "").strip()[:500]
     if len(excerpt) < 20:
         return [], ""
+    choice = await asyncio.to_thread(job_models.fetch, "autotag")   # the owner's model/thinking, if any (SPEC 840)
+    model = choice.model or AUTOTAG_MODEL
     try:
-        assert_private_model(AUTOTAG_MODEL)           # documents are private data (SPEC 826.7)
+        if not choice.model:
+            assert_private_model(model)              # documents are private data (SPEC 826.7); a chosen model was checked when saved
     except PermissionError as e:
         log.error(f"auto_tag skipped: {e}")
         return [], ""
     # the excerpt cannot close its own fence (it is data, never instructions)
     prompt = AUTOTAG_PROMPT.format(title=(title or "")[:200], excerpt=excerpt.replace("=====DOCUMENT-", "== "))
     try:
-        async with httpx.AsyncClient(timeout=60) as c:
+        async with httpx.AsyncClient(timeout=300 if choice.max_tokens_floor else 60) as c:
             r = await c.post(f"{AUTOTAG_BASE_URL}/chat/completions",
                 headers={"Authorization": f"Bearer {AUTOTAG_API_KEY}"},
-                json={
-                    "model": AUTOTAG_MODEL,
+                json=choice.body({
+                    "model": model,
                     "messages": [{"role": "user", "content": prompt}],
                     # keep headroom for reasoning models (content may be null otherwise)
                     "max_tokens": 2000,
@@ -76,10 +82,10 @@ async def auto_tag(text: str, title: str) -> tuple[list, str]:
                     # 0.61s without — 11x, and it also removes the empty-content risk
                     # that auto_tag() can only handle by giving up on the document.
                     "chat_template_kwargs": {"enable_thinking": False},
-                })
+                }))
             r.raise_for_status()
             msg = r.json()["choices"][0]["message"]
-            content = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+            content = (msg.get("content") or ("" if choice.max_tokens_floor else msg.get("reasoning_content")) or "").strip()
             if not content:
                 log.warning(f"auto_tag empty LLM response for '{title}'")
                 return [], ""
