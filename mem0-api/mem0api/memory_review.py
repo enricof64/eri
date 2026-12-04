@@ -19,6 +19,7 @@ from brain_core.auth.deps import require_actor as any_actor
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from . import conflicts as cf
 from . import provenance as prov
 from .config import RAG_API, _REST_H
@@ -103,7 +104,7 @@ def _safe_persist(mid: str, new: List[Dict[str, Any]]) -> None:
     try:
         persist_conflicts(mid, new)
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
 
 
 def _row_to_memory(mid: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -142,7 +143,7 @@ def review(user_id: str = "", limit: int = 100):
         finally:
             conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     out = []
     for mid, payload in rows:
@@ -228,7 +229,7 @@ def confirm(memory_id: str, act=Depends(any_actor)):
     try:
         merge_payload(memory_id, patch)
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     meta.update(patch)
     return {"status": "confirmed", "id": memory_id, "provenance": prov.of({**m, "metadata": meta})}
@@ -254,7 +255,7 @@ def outdated(memory_id: str, act=Depends(any_actor)):
         finally:
             conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"status": "outdated", "id": memory_id}
 
@@ -284,7 +285,7 @@ def archive(memory_id: str, req: Optional[ArchiveRequest] = None, act=Depends(an
         finally:
             conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"status": "archived", "id": memory_id}
 
@@ -309,7 +310,7 @@ def unarchive(memory_id: str, act=Depends(any_actor)):
         finally:
             conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"status": "unarchived", "id": memory_id}
 
@@ -332,7 +333,7 @@ def archived_list(user_id: str = "", limit: int = 100):
         finally:
             conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"user_id": uid, "results": _project_visible([_row_to_memory(i, p) for i, p in rows])}
 
@@ -367,7 +368,7 @@ def use_document(memory_id: str, req: UseDocumentRequest, act=Depends(any_actor)
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"status": "updated", "id": memory_id, "memory": text}
 

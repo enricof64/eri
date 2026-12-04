@@ -2,11 +2,13 @@
 """Client LiteLLM (API OpenAI-compatibile): chat, chat in streaming, STT, TTS."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import json
+import os
 import re
 import time
-from typing import Any, AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, Iterator, List, Optional
 
 import httpx
 
@@ -39,6 +41,130 @@ def _is_cloud(model: Optional[str]) -> bool:
         return model_registry.is_paid(model)
     except Exception:  # noqa: BLE001 - an unreadable registry means "local": the safe lane
         return False
+
+
+# ── the privacy gate (audit 2026-12-04 P-10; SPEC 826.7) ─────────────────────────────────────────────────────────
+# `private_data_models=local_only` (the default) promises that what a person wrote, said or received never reaches
+# a non-local model through a BACKGROUND job. It used to be enforced in mem0-api and mem0-ingest only; here every
+# `chat()` goes through ONE check, so a new call site cannot forget it and `BATCH_MODEL`/`CALLS_MODEL` pointed at a
+# cloud model is refused with a clear error instead of shipping call transcripts and mail to the provider.
+#
+# Three kinds of call, none of them chosen at the call site (so no signature changed and no double broke):
+#   * the person's own turn on the model THEY picked (SPEC 73: key, cost and consent are theirs): `turn_model(m)`
+#     lets exactly that model through. Any OTHER model used inside the same turn is checked like a job.
+#   * a job over public data (`news_digest`): `public_data()`.
+#   * everything else is private. A model is cloud when the registry marks it paid / bring-your-own-key / on a paid
+#     provider, or the owner lists it in `CLOUD_MODELS` (CSV: aliases that LiteLLM routes off the machine). Names the
+#     code cannot classify are treated as local, so an install whose aliases are not in the registry keeps working.
+_TURN_MODELS: contextvars.ContextVar = contextvars.ContextVar("llm_turn_models", default=frozenset())
+_PUBLIC: contextvars.ContextVar = contextvars.ContextVar("llm_public_data", default=False)
+
+
+@contextlib.contextmanager
+def turn_model(*models: Optional[str]) -> Iterator[None]:
+    """The model(s) a person chose for the turn that is running: allowed with private data (SPEC 73)."""
+    tok = _TURN_MODELS.set(_TURN_MODELS.get() | {m for m in models if m})
+    try:
+        yield
+    finally:
+        _TURN_MODELS.reset(tok)
+
+
+def allow_chosen_model(model: Optional[str]) -> None:
+    """Like `turn_model`, for the rest of the current task (a tool that runs on a model the person or the agent's
+    owner picked explicitly: the advisor, an unattended run, a research brief). Each request is its own context."""
+    if model:
+        _TURN_MODELS.set(_TURN_MODELS.get() | {model})
+
+
+@contextlib.contextmanager
+def public_data() -> Iterator[None]:
+    """A job over public material (feeds, news): the policy does not apply."""
+    tok = _PUBLIC.set(True)
+    try:
+        yield
+    finally:
+        _PUBLIC.reset(tok)
+
+
+def _csv(name: str) -> set:
+    return {x.strip() for x in os.getenv(name, "").split(",") if x.strip()}
+
+
+def is_local_model(model: Optional[str]) -> bool:
+    """May `model` receive material that must not leave the machine?
+
+    No when it is empty, listed in `CLOUD_MODELS`, or the registry knows it as a paid / bring-your-own-key / API-provider
+    model. Yes for everything else: the install's own aliases (`eri-nothink`, the thinking variants, whatever the owner
+    set as default, deep, batch or fast) and any LiteLLM name the registry does not list. An alias that LiteLLM routes off the
+    machine although it looks local must be named in `CLOUD_MODELS` (docs/operate/privacy.md): the code cannot see LiteLLM's
+    routing, and refusing every unlisted name would stop the background jobs of an install whose aliases are not in the registry.
+    `LOCAL_MODELS` wins over the registry (the owner's word)."""
+    mid = (model or "").split("@", 1)[0]
+    if not mid or mid in _csv("CLOUD_MODELS"):
+        return False
+    if mid in _csv("LOCAL_MODELS"):
+        return True
+    try:
+        from . import model_registry
+        if model_registry.is_paid(mid):
+            return False
+        reg = model_registry.load()
+        m = reg.models.get(mid)
+        if m is not None:
+            prov = reg.providers.get(m.provider)
+            return not (m.paid or m.vendor or (prov is not None and prov.paid))
+    except Exception:  # noqa: BLE001 - an unreadable registry cannot say it is cloud: the explicit lists above still apply
+        pass
+    return True
+
+
+def cloud_allowed() -> bool:
+    from . import instance as inst
+    try:
+        v = str((inst.resolved_full().get("private_data_models") or {}).get("value") or "local_only")
+    except Exception:  # noqa: BLE001
+        v = "local_only"
+    return v == "allow_cloud" or os.getenv("CAPTURE_LLM_ALLOW_CLOUD", "") in ("1", "true", "yes")
+
+
+# SPEC 73.9: «finance and health stay local, upstream of model choice». The person's own cloud model (their key, their
+# consent to the provider) is NOT enough for these: what a finance or health tool returns enters the model's context, so
+# on a non-local model the tool is refused unless the install allowed cloud models for private data.
+_SENSITIVE_TOOL = re.compile(r"^(?:oapi|mcp)__(?:finance|health|wealth|eri-finance|eri-health)__"
+                             r"|^(?:terapia_pianifica|aderenza_terapia|terapia_annulla)$")
+
+
+def sensitive_tool(name: Optional[str]) -> bool:
+    return bool(_SENSITIVE_TOOL.search(name or ""))
+
+
+def tool_blocked_for_model(name: Optional[str], model: Optional[str]) -> bool:
+    """True when `name` is a finance/health tool and the turn's model is not local and the install did not allow cloud."""
+    return bool(model) and sensitive_tool(name) and not is_local_model(model) and not cloud_allowed()
+
+
+def assert_private_ok(model: Optional[str]) -> None:
+    """Raise `ApiError(403, privacy.cloud_model_blocked)` when private data would go to a non-local model that the
+    person did not choose for this turn and the install did not allow. The first allowed use is logged once."""
+    if _PUBLIC.get() or is_local_model(model):
+        return
+    mid = (model or "").split("@", 1)[0]
+    if model in _TURN_MODELS.get() or mid in _TURN_MODELS.get():
+        return
+    if cloud_allowed():
+        try:
+            from brain_core import model_roles
+            from . import instance as inst
+            model_roles.assert_model_allowed("batch", "private", inst.resolved_full(), os.environ, model=mid,
+                                             is_paid=lambda _m: True)        # only to write the one-time audit line
+        except Exception:  # noqa: BLE001 - the audit line is best effort; the policy itself was checked above
+            pass
+        return
+    _elog.warning("privacy gate: a call to a non-local model was refused (private_data_models=local_only)")
+    raise ApiError(403, "privacy.cloud_model_blocked",
+                   "This job handles personal data and its model is not local. Pick a local model for it in "
+                   "Settings > Models, or allow cloud models for private data (PRIVATE_DATA_MODELS=allow_cloud).")
 
 
 def _alias_thinks(model: Optional[str]) -> bool:
@@ -233,14 +359,14 @@ def _http_error(status: int, body: str, model: Optional[str]) -> ApiError:
     if code == "llm.context":
         return ApiError(502, code, f"LiteLLM HTTP {status}: {body[:200]}")
     if status in (401, 403, 404) or (status == 400 and _UNAVAILABLE.search(body)):
-        _elog.warning("LiteLLM refused model %r: HTTP %s %s", model, status, body[:200].replace("\n", " "))
+        _elog.warning("LiteLLM refused model %r: HTTP %s", model, status)
         try:
             from . import paid_models
             paid_models.note_call_error(model, status)
         except Exception:  # noqa: BLE001 - diagnostics never break a turn
             pass
         return ApiError(502, "llm.model_unavailable", user_texts.t("model_unavailable"))
-    _elog.warning("LiteLLM HTTP %s for %r: %s", status, model, body[:200].replace("\n", " "))
+    _elog.warning("LiteLLM HTTP %s for %r (body not logged: it can repeat the prompt)", status, model)
     return ApiError(502, "llm.error", user_texts.t("model_error", status=status))
 
 
@@ -259,6 +385,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
     `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34).
     `response_format` (SPEC §120): forwarded to the request body only when given
     (e.g. a JSON-schema structured output for `estrai_da_documenti`)."""
+    assert_private_ok(model)
     priority = PRIORITY.get()
     admitted = False if _is_cloud(model) else await _admit(priority)
     try:
@@ -330,6 +457,7 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
     {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} with the
     reassembled tool_calls. `think_budget` (SPEC §696, 0 = none) caps the reasoning of a local
     model; the final event then carries `thinking_budget` (tokens) when the reasoning reached it."""
+    assert_private_ok(model)
     priority = PRIORITY.get()
     admitted = False if _is_cloud(model) else await _admit(priority)
     try:
@@ -566,7 +694,13 @@ async def _transcribe_speech_direct(audio: bytes, filename: str, lang: Optional[
 def _said(text: str) -> str:
     """What a person said, for a log line: never in a temporary chat (SPEC §713.8), where the log carries no text."""
     from . import ephemeral
-    return "-" if ephemeral.QUIET.get() else repr(text)
+    # Off by default (audit P-8): what a person said is personal text, and a log that rotates late or is shipped
+    # elsewhere keeps it. `LOG_STT_TEXT=1` turns it on for the owner who tunes the hallucination filter (scripts/stt-eval).
+    if ephemeral.QUIET.get():
+        return "-"
+    if os.getenv("LOG_STT_TEXT", "").strip().lower() in ("1", "true", "yes", "on"):
+        return repr(text)
+    return f"<{len(text)} chars>"
 
 
 def _voice_ms(sp: Optional[int]) -> str:

@@ -18,8 +18,17 @@
 #
 # Image tags are PINNED (llama-swap v278 on llama.cpp b12921); digests of the
 # tags at the time of writing are in the comments: a bump is a reviewed change.
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   models-init:
+    logging: *default-logging
     profiles: ["models"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
     pull_policy: missing
@@ -45,6 +54,7 @@ services:
       - ./models:/opt/eri-models:ro
 
   models:
+    logging: *default-logging
     profiles: ["models"]
     # CPU build (amd64 + arm64). Digest of v278-cpu-b12921:
     # sha256:629f5cdbe73727f156836909b8f96f372dd92db6a288dab096ac42d9c4d38608
@@ -73,19 +83,24 @@ services:
   # The services that call the model wait for it. required:false = the overlay
   # can stay in COMPOSE_FILE with the profile off without breaking anything.
   mem0-api:
+    logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
   eri-rag-api:
+    logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
   mem0-ingest:
+    logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
   brain-assist:
+    logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
 
   speaches:
+    logging: *default-logging
     profiles: ["voice"]
     # faster-whisper behind an OpenAI-compatible /v1/audio/transcriptions (MIT).
     # CPU image (amd64 + arm64); digest of 0.9.0-rc.3-cpu:

@@ -11,6 +11,7 @@ from brain_core.facts import vincitore as _vincitore
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Any, Dict, List, Optional
+from .safelog import safe_trace
 from .config import DEFAULT_USER
 from .store import _extract_error, _extract_reset, get_pg_conn, memory
 from .identity import (
@@ -88,7 +89,7 @@ def _reset_valid_from(memory_id: str):
                          memory_id))
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
 
 def _person_ids(items) -> set:
     """Rows the PERSON stated or confirmed (SPEC §166): they beat the consensus rule of fact-dated classes."""
@@ -204,7 +205,7 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None, sweep:
         try:
             return _supersede_policy(user_id, fact_key, sweep)
         except Exception:
-            print(traceback.format_exc())
+            print(safe_trace())
             return []
     try:
         conn = get_pg_conn()
@@ -247,7 +248,7 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None, sweep:
                 f' (regola: {regola})'
                 for lo in losers]
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         return []
 
 def _canonical_key(req: AddRequest) -> None:
@@ -267,6 +268,76 @@ def _canonical_key(req: AddRequest) -> None:
         req.metadata = {**md, "fact_key": new}
 
 
+def _short_id(memory_id: str) -> str:
+    return str(memory_id or "")[:8]
+
+
+def _purge_derived(memory_ids: List[str]) -> None:
+    """Remove what was DERIVED from these memories: the graph extraction cache rows (entities, relations, names).
+    Best effort and idempotent: the nightly orphan sweep in graph.py catches whatever a failure here leaves."""
+    ids = [str(m) for m in memory_ids if m]
+    if not ids:
+        return
+    _purge_mem0_history(ids)
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("DELETE FROM mem_graph_cache WHERE memory_id = ANY(%s)", (ids,))
+        finally:
+            conn.close()
+    except Exception:
+        print(f"[delete] graph cache cleanup failed for {len(ids)} memory id(s)")   # ids only, never text
+
+
+def _mem0_history_handle():
+    """(connection, lock) of mem0's own change log, or None when this mem0 build does not expose it (mem0ai 2.x keeps
+    it in `Memory.db`, a SQLiteManager with `connection` and `_lock`)."""
+    db = getattr(memory, "db", None)
+    conn = getattr(db, "connection", None)
+    return (conn, getattr(db, "_lock", None)) if conn is not None else None
+
+
+def _purge_mem0_history(ids: List[str]) -> Optional[int]:
+    """mem0 keeps its own change log (`history`: the old and new text of every add/update/delete) in a SQLite
+    file next to the process. Deleting a memory without clearing it keeps the text in that log.
+    Returns how many log rows were really deleted, or None when the log cannot be reached (the caller must SAY so:
+    it is never reported as done)."""
+    h = _mem0_history_handle()
+    if h is None:
+        return None
+    conn, lock = h
+    n = 0
+
+    def run():
+        nonlocal n
+        for i in ids:
+            n += conn.execute("DELETE FROM history WHERE memory_id = ?", (i,)).rowcount or 0
+        conn.commit()
+    try:
+        if lock is not None:
+            with lock:
+                run()
+        else:
+            run()
+    except Exception:
+        print(f"[delete] mem0 history cleanup failed for {len(ids)} id(s)")
+        return None
+    return n
+
+
+def _purge_graph_cache_of(user: str) -> None:
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("DELETE FROM mem_graph_cache WHERE user_id = %s", (user,))
+        finally:
+            conn.close()
+    except Exception:
+        print("[delete_all] graph cache cleanup failed")
+
+
 def _log_supersession(user: str, lines: List[str]):
     if not lines:
         return
@@ -274,7 +345,7 @@ def _log_supersession(user: str, lines: List[str]):
         _journal_write(user, "Supersession trail:\n" + "\n".join(f"- {l}" for l in lines),
                        ["supersession"])
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
 
 def _with_extraction_error(res, err):
     """Attach `extraction_error` when the LLM extraction failed and nothing was
@@ -331,7 +402,7 @@ def add_memory(req: AddRequest):
                 _lineage.lineage_of(_md.get("source"), _md.get("source_doc_id"))))
         return res
     except HTTPException: raise
-    except Exception as e: print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+    except Exception as e: print(safe_trace()); raise HTTPException(500, "internal server error")
 
 def _recency_boost(results: List[Dict]) -> List[Dict]:
     """Mild freshness signal: adds age_days + score_boosted (raw score + up to
@@ -386,7 +457,7 @@ def search_memories(req: SearchRequest):
         results = _recency_boost(results)[:req.limit]
         return {**res, "results": results}
     except HTTPException: raise
-    except Exception: print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+    except Exception: print(safe_trace()); raise HTTPException(500, "internal server error")
 
 @router.get("/v1/memories/fact-keys")
 def list_fact_keys(user_id: str = "", limit: int = 300):
@@ -422,7 +493,7 @@ def list_fact_keys(user_id: str = "", limit: int = 300):
         return {"fact_keys": [{"key": r[0], "count": r[1]} for r in rows]}
     except HTTPException: raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
 
 @router.get("/v1/memories/")
@@ -465,8 +536,11 @@ def update_memory(memory_id: str, req: PatchRequest, act = Depends(any_actor)):
         old_tags = set(old_meta.get("tags") or [])
         if old_text and old_text != req.memory.strip() and not (old_tags & _HIER_TAGS):
             vf = old_meta.get("valid_from") or (old.get("created_at") or "")[:10]
+            # The trail records THAT a fact was corrected and when, never what it said: a correction is often
+            # "this was wrong / about someone else", and copying the old (or the new) text into the diary would
+            # keep the very value the person asked to change (art. 16/17). Audit P-2.
             _log_supersession(old.get("user_id") or DEFAULT_USER,
-                              [f'UPDATE: "{old_text}"{_validity(vf)} → "{req.memory.strip()}"'])
+                              [f'UPDATE: memory {_short_id(memory_id)} corrected{_validity(vf)} (text not kept)'])
             _reset_valid_from(memory_id)
         if req.confirm:
             from .memory_review import mark_corrected
@@ -487,6 +561,9 @@ def delete_memory(memory_id: str, skip_trail: bool = False, act = Depends(any_ac
             raise HTTPException(404, "memory not found")
         _guard_memory(act, old, write=True)
         memory.delete(memory_id)
+        # Derived and shadow copies go with it (audit P-3): the graph extraction cache holds the entities and
+        # relations read out of this text, and mem0's own history log holds the old text of every change.
+        _purge_derived([memory_id])
         old_text = (old.get("memory") or "").strip()
         old_meta = old.get("metadata") or {}
         # Two conditions that were missing, and the second was a recursion.
@@ -506,8 +583,10 @@ def delete_memory(memory_id: str, skip_trail: bool = False, act = Depends(any_ac
         if (not skip_trail and is_fact and old_text
                 and not (set(old_meta.get("tags") or []) & _HIER_TAGS)):
             vf = old_meta.get("valid_from") or (old.get("created_at") or "")[:10]
+            # Audit P-2: the trail of a deletion carries NO text. It used to write `DELETE: "<the fact>"` into the
+            # journal, so deleting "has diabetes" left the sentence in plain sight, tagged and searchable.
             _log_supersession(old.get("user_id") or DEFAULT_USER,
-                              [f'DELETE: "{old_text}"{_validity(vf)}'])
+                              [f'DELETE: memory {_short_id(memory_id)} removed{_validity(vf)} (text not kept)'])
         return {"status":"deleted","id":memory_id}
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")
@@ -516,6 +595,8 @@ def delete_memory(memory_id: str, skip_trail: bool = False, act = Depends(any_ac
 def delete_all(user_id: str, act = Depends(require_scope_dep())):
     try:
         uid = norm_user(user_id); act.ensure_write(uid)
-        memory.delete_all(user_id=uid); return {"status":"all deleted","user_id":uid}
+        memory.delete_all(user_id=uid)
+        _purge_graph_cache_of(uid)
+        return {"status":"all deleted","user_id":uid}
     except HTTPException: raise
     except Exception: raise HTTPException(500, "internal server error")

@@ -18,9 +18,35 @@ guaranteed, this page says so.
   an API model with a card: nothing leaves the server without a click.
   `PAID_OPENROUTER_ZDR=on` restricts OpenRouter keys to zero-retention endpoints
   ([configuration](operate/configuration.md)).
-- **Optional services that call out.** The web reader for research can send URLs to a reader
-  service when you configure `RESEARCH_READER_URL`; weather uses Open-Meteo without a key.
-  Both are off or public-data-only by default.
+- **Services that call out.** Everything that leaves the machine is in the table below. A
+  blank in the *Switch off* column means it cannot be turned off without losing the feature.
+
+  | Service | What it sees | Default | Switch off / self-host |
+  |---|---|---|---|
+  | Your model provider (only if you add a cloud key) | the conversation of the turn, retrieved memories and documents, tool results | off until a key is added; background jobs refuse a non-local model while `private_data_models=local_only` (the default) | do not add a key; `CLOUD_MODELS` names aliases that must count as cloud |
+  | Open-Meteo | the place of a forecast, rounded to 2 decimals (~1 km) | on, no key | leave the weather tool off |
+  | Nominatim (OpenStreetMap) | the point of a reverse geocoding, 4 decimals (~11 m) for an address, 3 or 2 for a street or a district; the text of a place search | on | `NOMINATIM_URL` (self-hosted), empty = off |
+  | Overpass (OpenStreetMap) | the point and radius of a «near me» search, 4 decimals | on | `OVERPASS_URL` |
+  | Photon (komoot) | a point from the GPS timeline, 4 decimals, to name a place | on | `PHOTON_URL`, empty = off |
+  | OSRM | the two ends of a route | off until `OSRM_URL` is set | self-host |
+  | Klipy | the search text of the GIF picker (through the server's own proxy, never the device) | off until `GIF_PROVIDER=klipy` and a key are set | unset them |
+  | SearXNG and the sites it reads | the web query, and the URL of every page the reader opens | on when `SEARXNG_URL` is set (the bundled container) | unset `SEARXNG_URL`; `RESEARCH_READER_URL` (a third-party page reader) is off unless set |
+  | Map tiles | the area being looked at, to the basemap provider an administrator chose | none, or the self-hosted tiles (`MAP_TILES_URL`), unless an administrator sets an external provider | choose `none` or `self` in the map settings |
+  | Apple Push (APNs) | the notification text **only when the device registered with `preview: true`**; otherwise a generic line, a device token and the app id | generic text (default since 2026-12) | do not register the device |
+  | ntfy / UnifiedPush / Web Push | an encrypted payload (RFC 8291) and a topic hash; no text | on for registered devices | self-hosted ntfy |
+  | GitHub, Hugging Face | update checks and on-device model downloads, chosen by the person | on request | do not use them |
+  | Third-party MCP servers | whatever the tool's arguments carry, to the server the person added | off until added | remove the connection |
+
+  A hostile or curious reader of those services' logs learns the points and queries above and
+  nothing else: there is no analytics, crash reporter or telemetry from ERI to its author.
+- **A cloud model in a conversation.** The turn's text, retrieved memories, documents and tool
+  results go to the provider of the model the person picked. Finance and health tools are
+  refused on a non-local model unless the install allows cloud models for private data
+  (`private_data_models=allow_cloud`). A shared key means the shared texts sit in the key
+  owner's provider account.
+- **Reports and tickets.** A «Not right» report copies the question and answer into its
+  ticket only if the person agreed when reporting; otherwise the ticket carries the category,
+  severity and the general fix.
 
 ## Per person, not per installation
 
@@ -63,15 +89,35 @@ guaranteed, this page says so.
 
 ## Retention and deletion
 
+- **Erasing a person, a space or a project.** `DELETE /v1/users/{id}` only *deactivates*. The
+  real erasure is a second, deliberate step by an administrator: `POST /v1/admin/erase`, a dry
+  run that lists what each layer would remove, repeated with `confirm` set to the exact id to do
+  it. It covers memories, the diary, the graph cache and graph files, the document index, the
+  Markdown mirror, the assistant's own stores (chats, calls, notes, push registrations,
+  reports), notes, SMS, tokens and settings, and keeps a tombstone so the id cannot be reused.
+  What it cannot reach is in every answer (`not_erased`): backups, what the person put in a
+  shared scope, and the source systems. Details: [retention and erasure](privacy/retention-and-erasure.md).
+- **Export.** `GET /v1/me/export` returns your data as one ZIP (access and portability,
+  GDPR art. 15 and 20); an administrator can do it for a person at `/v1/admin/export/user/{id}`.
+- **Correcting or deleting a memory** does not copy its text anywhere: the change log only says
+  that a memory was removed or corrected, and its graph entities go with it.
+- **Raw data expires after a number of days** you choose per class (calls, diary text, raw coding
+  events, «Not right» reports, the change log of replaced facts, SMS). Off by default until
+  the host sets `RETENTION_MODE=live` (it starts as `dry_run`: nothing is deleted).
+  [Retention](operate/retention.md).
 - Chat history is kept forever by default; `CHAT_HISTORY_RETENTION_DAYS` (and a per-person
   setting) limits it. Deleted chats and tickets stay in the trash for `TRASH_RETENTION_DAYS`
   (30 by default).
 - Documents are mirrored as Markdown with YAML front matter, so your corpus stays portable
   even if you discard the vector database. The mirror is *not* regenerable by re-running the
   ingest (it is incremental).
+- Logs: containers keep 3 files of 10 MB, and the logs hold identifiers, sizes and error
+  classes, not the text of a memory, a question, a title or a transcription.
 - Variables and defaults: [env reference](operate/env-reference.md).
 
 ## Backups
+
+Erasure removes data from the live system; **copies in backups live until they age out** (database dumps 14 days; offsite snapshots by their own policy).
 
 The shipped scripts dump PostgreSQL (and the optional Monica database) nightly and a restore
 drill checks them. **Other state is not covered** (graph, Markdown mirror, agentmemory,

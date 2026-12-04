@@ -205,6 +205,7 @@ async def second_opinion(p: Any, conv: Dict[str, Any], model_id: str, question: 
         parts += [{"type": "image_url", "image_url": {"url": img.data_url()}} for _, img in images]
         return {"role": "user", "content": parts}
 
+    llm.allow_chosen_model(model_id)          # the advisor model is an explicit, paid choice (SPEC 73): the privacy gate lets it through
     use_images = bool(images)
     msgs: List[Dict[str, Any]] = [{"role": "system", "content": SYSTEM}, user_msg(use_images)]
     tot = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}

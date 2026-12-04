@@ -426,9 +426,15 @@ function renderSheet(hasWork = false) {
     </div>
     <div id="user-switch-m" class="user-switch user-switch--sheet" role="group" aria-label="${escHtml(t('app.active_user'))}"></div>
     <div class="sheet-grid">${tilesHtml}</div>
-    <div class="sheet-foot" id="lang-switch-m"></div>`;
+    <div class="sheet-foot" id="lang-switch-m"></div>
+    <a class="side-source" href="${escHtml(sourceHref())}" target="_blank" rel="noopener">${escHtml(t('app.source_link'))}</a>`;
   mountLanguagePicker(document.getElementById('lang-switch-m'));
   renderUserSwitch();
+}
+
+// AGPL-3.0 section 13: the same link as the sidebar's (index.html is the one place that names the repository).
+function sourceHref() {
+  return document.getElementById('source-link')?.getAttribute('href') || '';
 }
 
 // A tile of the sheet: a section, or a section of the project administration.

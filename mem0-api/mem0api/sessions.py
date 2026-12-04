@@ -7,6 +7,7 @@ import traceback
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
+from .safelog import safe_trace
 from .store import get_pg_conn, memory
 from .identity import _actor, _project_visible, norm_user, require_writable_user
 from .models import SessionRequest
@@ -156,7 +157,7 @@ def record_session(req: SessionRequest, user: str):
         finally:
             conn.close()
     except HTTPException: raise
-    except Exception: print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+    except Exception: print(safe_trace()); raise HTTPException(500, "internal server error")
 
 @router.get("/v1/sessions/")
 def list_sessions(user_id: str = "", project: Optional[str] = None, limit: int = 20):
@@ -230,5 +231,5 @@ def update_session_project(session_id: str, req: SessionPatch):
         memory.update(session_id, text=nuovo, metadata={"project": proj,
                                                         **({"trust": trust} if trust else {})})
     except Exception:
-        print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+        print(safe_trace()); raise HTTPException(500, "internal server error")
     return {"status": "updated", "id": session_id, "project": proj}

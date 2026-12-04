@@ -765,14 +765,14 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         if only_ours:
             STATS["facts_unverified"] += 1
             unverified.append({"text": f["text"], "numbers": only_ours})
-            log.info("memoria scartata uid=%s: numeri solo dell'assistente %s: %s",
-                     uid, only_ours, f["text"])
+            log.info("memoria scartata: numeri solo dell'assistente (%d numeri, %d caratteri)",
+                     len(only_ours), len(f["text"]))        # never the fact itself (audit P-8)
             continue
         bad = grounding(f, turns)
         if bad:
             STATS["facts_unverified"] += 1
             unverified.append({"text": f["text"], "reason": bad})
-            log.info("memoria scartata uid=%s: %s: %s", uid, bad, f["text"])
+            log.info("memoria scartata: %s (%d caratteri)", bad, len(f["text"]))
             continue
         why = await is_duplicate(f, uid, remembered, cfg)
         if why:

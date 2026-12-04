@@ -131,14 +131,15 @@ def _qwopus_parse_response(self, response, tools):
     head = content[s:] if s != -1 else content
     repaired = _repair_json(head)
     if repaired is not None:
-        print(f"[extract] JSON repaired (missing closers): {head[-80:]!r}", flush=True)
+        print(f"[extract] JSON repaired (missing closers): {len(head)} chars", flush=True)
         return repaired
     # 3) unrecoverable: do NOT mask it. mem0 will use [] and answer 200, so the
     #    signal has to travel separately up to the route.
     _extract_state.error = (
         f"LLM extraction is not parseable as JSON ({len(content)} chars): "
-        f"...{content[-120:]!r}" if content else "empty LLM extraction")
-    print(f"[extract] UNRECOVERABLE: {content[:400]!r}", flush=True)
+        f"(content not logged)" if content else "empty LLM extraction")
+    # Only the size: the model's output is made of the person's facts (audit P-8).
+    print(f"[extract] UNRECOVERABLE: {len(content)} chars (content not logged)", flush=True)
     return content
 
 _OpenAILLM._parse_response = _qwopus_parse_response

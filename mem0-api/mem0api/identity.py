@@ -12,6 +12,7 @@ import traceback
 from brain_core import connector_crypto as _cc
 from fastapi import Depends, HTTPException, Request
 from typing import Any, Dict, List, Optional, Tuple
+from .safelog import safe_trace
 from .config import DAWARICH_TOKEN, DEFAULT_USER, MONICA_TOKEN, SHARED_SCOPE, WEALTHFOLIO_URL
 from .store import get_pg_conn
 
@@ -276,7 +277,7 @@ def registry(force: bool = False) -> Dict[str, Any]:
         _REG_CACHE.update({"exp": time.time() + 60, "users": users, "groups": groups,
                            "services": services, "shared": shared, "primary": primary})
     except Exception:
-        print(traceback.format_exc())  # keep stale cache on DB hiccup
+        print(safe_trace())  # keep stale cache on DB hiccup
     return _REG_CACHE
 
 # ── Unified authorization ────────────────────────────────────────────────────

@@ -17,6 +17,7 @@
     "more_sections": "Altre sezioni",
     "active_user": "Utente attivo",
     "brand_subtitle": "MEMORY LAYER",
+    "source_link": "Codice sorgente · AGPL-3.0",
     "boot_failed": "Avvio fallito: {message}",
     "tab_load_failed": "Errore caricando «{tab}»: {message}",
     "user_gone": "Utente «{user}» non più disponibile: passo a «{fallback}»",
@@ -2301,13 +2302,17 @@
           "calls": "le registrazioni delle chiamate e le trascrizioni grezze",
           "journal_audio": "il testo parola per parola del diario vocale",
           "capture": "gli eventi grezzi delle sessioni di codice",
-          "sms": "la copia sul server degli SMS"
+          "sms": "la copia sul server degli SMS",
+          "feedback": "la domanda e la risposta copiate in una segnalazione «Non va»",
+          "supersession": "il registro dei fatti sostituiti (i valori vecchi)"
         },
         "class_hint": {
           "calls": "Restano il riassunto, le note salvate nei contatti e la voce del diario.",
           "journal_audio": "La voce resta con riassunto, umore, temi e i fatti ricavati.",
           "capture": "Restano il riassunto della sessione e le lezioni.",
-          "sms": "Non c'è nulla da riassumere: gli originali restano sul telefono e la copia sul server si cancella solo se lo chiedi."
+          "sms": "Non c'è nulla da riassumere: gli originali restano sul telefono e la copia sul server si cancella solo se lo chiedi.",
+          "feedback": "Restano il verdetto della diagnosi e il ticket; la copia della conversazione va via.",
+          "supersession": "I fatti di adesso restano; va via solo il registro di ciò che hanno sostituito."
         },
         "would_delete": "Una pulizia adesso cancellerebbe {n} elemento/i.",
         "waiting": "{n} troppo vecchi ma non ancora riassunti: restano finché non lo sono.",

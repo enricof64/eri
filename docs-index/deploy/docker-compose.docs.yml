@@ -14,8 +14,16 @@
 #  Image: built from docs-index/deploy/Dockerfile.example (the catalogue entry, the hash lock and the
 #  smoke test of the image pipeline are the step that turns this into a published image).
 # =============================================================================
+# Docker's json-file driver never rotates by itself (audit 2026-12-04 P-7): 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   docs-index:
+    logging: *default-logging
     build:
       context: ../..
       dockerfile: docs-index/deploy/Dockerfile.example

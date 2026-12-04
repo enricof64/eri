@@ -702,11 +702,17 @@ def test_test_endpoint(client, fake, apple):
 
 # ── short text by default, open_link, other senders ─────────────────────────
 
-def test_short_text_travels_by_default_like_on_android(client, fake, apple):
+def test_the_text_does_not_travel_unless_the_device_asks(client, fake, apple):
+    """Audit P-13: the server default is NO preview (the text would go to Apple in the clear)."""
     body = _body()
     del body["preview"]                                            # the app does not say: server default
     r = client.post("/v1/app/push/apns/register", headers=_tok(fake), json=body)
-    assert r.json()["device"]["preview"] is True
+    assert r.json()["device"]["preview"] is False
+    _send(title="Casa: pane", body="Alice ha aggiunto «Pane»", category="message")
+    assert apple.body()["aps"]["alert"] != {"title": "Casa: pane", "body": "Alice ha aggiunto «Pane»"}
+    body["preview"] = True                                         # the explicit opt-in still works
+    client.post("/v1/app/push/apns/register", headers=_tok(fake), json=body)
+    apple.reset() if hasattr(apple, "reset") else None
     _send(title="Casa: pane", body="Alice ha aggiunto «Pane»", category="message")
     a = apple.body()["aps"]["alert"]
     assert a == {"title": "Casa: pane", "body": "Alice ha aggiunto «Pane»"}

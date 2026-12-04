@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1499 names: A=589, B=208, C=660, D=1, E=41 (class E is not listed below).
+1501 names: A=589, B=209, C=661, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -248,7 +248,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_PROJECT_SECRETS` | eri-pi |  | - |  |
 | `ERI_PUSH_SECRET` | brain_core, install/scripts | `HERMES_PUSH_SECRET` | example (commented), configuration |  |
 | `ERI_PUSH_URL` | brain_core, install/scripts, mem0-api | `HERMES_PUSH_URL` | example (commented), configuration |  |
-| `ERI_RAW_DIR` | brain_core |  | - |  |
+| `ERI_RAW_DIR` | brain-assist, brain_core |  | - |  |
 | `ERI_SOURCE_URL` | eri-pi, eri-rag-api, mem0-api |  | configuration |  |
 | `ERI_TOKEN` | brain-assist, integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_UPDATE_SIGNING_KEY` | eri-pi |  | - |  |
@@ -672,6 +672,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CHEF_STT_MODEL` | integrations/mealie | `deepdml/faster-whisper-large-v3-turbo-ct2` | - | Settings > Models (model registry) / Instance settings |
 | `CHEF_VIDEO_PER_USER_HOUR` | integrations/mealie |  | - | System > Jobs (schedules) |
 | `CHEF_VISION_MODEL` | integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
+| `CLOUD_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `CODE_BOARD_MODEL_PLAN` | code-runner |  | - | Settings > Models (model registry) / Instance settings |
 | `CODE_CLI_RETENTION_DAYS` | brain-assist | `90` | - | System > Instance > Retention |
 | `CODE_FORGE_HOST_ALIASES` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -737,7 +738,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `INCREMENTAL_SYNC_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `INGEST_HOUR` | mem0-ingest |  | - | System > Jobs (schedules) |
 | `LLM_MODEL` | brain_core, docs, install/scripts, integrations/mealie, mem0-api, mem0-ingest | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
-| `LOCAL_MODELS` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
+| `LOCAL_MODELS` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
@@ -1210,6 +1211,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOCATION_LOOKUP_LOG` | brain-assist | `/data/location_lookups.jsonl` | - |  |
 | `LOCATION_SHARE_DEFAULT_USERS` | brain-assist |  | configuration |  |
 | `LOG_LEVEL` | browser-agent, noop-bridge, wa-bridge | `INFO` | - |  |
+| `LOG_STT_TEXT` | brain-assist |  | - |  |
 | `LOOP_LAG_WORKER` | brain-assist | `1` | - |  |
 | `MAIL_ALLOW_PRIVATE_CIDRS` | brain_core |  | - |  |
 | `MAIL_AUTOREPLY_MAX_PER_DAY` | (tests only) |  | - |  |

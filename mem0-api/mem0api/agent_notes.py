@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from .identity import _lc, require_service
 from .store import get_pg_conn
 
@@ -385,7 +386,7 @@ def route_write(req: _Write, act=Depends(require_service)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
 
 
@@ -399,5 +400,5 @@ def route_undo(req: _Undo, act=Depends(require_service)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")

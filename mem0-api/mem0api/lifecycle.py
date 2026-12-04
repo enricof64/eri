@@ -25,6 +25,7 @@ from brain_core.auth.deps import require_actor as any_actor
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from . import memories as _memories
 from . import memory_review as _review
 from . import provenance as prov
@@ -81,7 +82,7 @@ def hierarchy(user_id: str = "", act=Depends(any_actor)):
                         (uid, list(HIER_TAGS)))
             rows = cur.fetchall()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -103,7 +104,7 @@ def summary_input(user_id: str = "", limit: int = 10000, act=Depends(any_actor))
                         "ORDER BY id LIMIT %s", (uid, list(SKIP_TAGS), max(1, min(int(limit), 20000))))
             rows = cur.fetchall()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -185,7 +186,7 @@ def upsert_summary(req: SummaryIn, act=Depends(any_actor)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -231,7 +232,7 @@ def stale(user_id: str = "", all: bool = False, act=Depends(any_actor)):
                         "ORDER BY id LIMIT 20000", (uid, list(SKIP_TAGS), list(STALE_DAYS)))
             rows = cur.fetchall()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -294,7 +295,7 @@ def auto_expire(user_id: str = "", dry_run: bool = True, act=Depends(any_actor))
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -333,6 +334,6 @@ def still_true(memory_id: str, req: StillTrue, act=Depends(any_actor)):
         else:
             _review.merge_payload(memory_id, patch)
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     return {"status": {"yes": "confirmed", "no": "outdated", "later": "snoozed"}[req.answer], "id": memory_id}

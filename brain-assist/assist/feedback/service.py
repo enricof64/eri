@@ -83,7 +83,7 @@ def public(r: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"feedback": out}
 
 
-async def submit(p: Any, cid: str, mid: str, note: str) -> Dict[str, Any]:
+async def submit(p: Any, cid: str, mid: str, note: str, share_text: bool = False) -> Dict[str, Any]:
     from ..history import service as hsvc
     if not enabled():
         raise ApiError(404, "feedback.disabled", "«Non va» is not enabled on this server")
@@ -100,7 +100,7 @@ async def submit(p: Any, cid: str, mid: str, note: str) -> Dict[str, Any]:
         raise ApiError(429, "feedback.too_many", "too many reports today")
     row = store.create(person=person, owner=conv["owner"], space_id=conv.get("space_id"),
                        conversation_id=conv["id"], message_id=mid, note=note,
-                       principal=json.dumps({"space": spaces.notify_space(p)}))
+                       principal=json.dumps({"space": spaces.notify_space(p), "share_text": bool(share_text)}))
     if row["status"] == "queued" and autorun():
         _spawn(row["id"])
     return public(row)
@@ -153,7 +153,13 @@ async def _ticket(r: Dict[str, Any], verdict: Dict[str, Any], tr: Dict[str, Any]
         return {"skipped": "no_project"}
     sid, pid = tgt
     link = f"brain://chat/{r['conversation_id']}"
-    body = {"title": diagnose.title(verdict), "body": diagnose.ticket_body(verdict, tr, link),
+    # Audit P-15: the project's members read this ticket. The question, the answer, the note and the diagnosis'
+    # wording go in only when the person said so when they reported (`share_text`); the default is the structure.
+    try:
+        share = bool((json.loads(r.get("principal") or "{}") or {}).get("share_text"))
+    except ValueError:
+        share = False
+    body = {"title": diagnose.title(verdict, share), "body": diagnose.ticket_body(verdict, tr, link, share),
             "type": "bug", "priority": {"high": "high", "medium": "medium", "low": "low"}.get(
                 verdict.get("severity"), "medium"),
             "labels": ["eri-feedback", str(verdict.get("category") or "reasoning")]}

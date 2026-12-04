@@ -957,6 +957,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
                                  extra_timings, image, files, agent, deep)
         ctx, step_log = _tool_context(p, sess, text, turn_id, channel, plan.mcp, consult, image,
                                       binding, on_event, proj, agent)
+        ctx.model = model or ""
         if _image_turn(mode, deep, consult, text):
             # SPEC §712: the composer's image mode — the server draws, the model only acknowledges
             ctx.image_mode, ctx.image_model = True, (image_model or "")[:120]

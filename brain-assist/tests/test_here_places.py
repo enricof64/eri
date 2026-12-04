@@ -242,7 +242,7 @@ def test_weather_turn_uses_the_live_phone_position(client, fake, geo, caplog):
     # Open-Meteo got ~1 km, Nominatim the city zoom, nobody the exact fix
     assert geo["meteo"][0]["latitude"] == "41.89" and geo["meteo"][0]["longitude"] == "12.5"
     rev = [n for n in geo["nominatim"] if n[0] == "reverse"]
-    assert rev and rev[0][1]["zoom"] == "10" and rev[0][1]["lat"] == "41.89000"
+    assert rev and rev[0][1]["zoom"] == "10" and rev[0][1]["lat"] == "41.89"
     assert "second-brain" in (rev[0][2] or "")
     # the coordinates are nowhere: messages, history, timings, logs
     exact = ("41.8912", "12.4965")
@@ -293,7 +293,7 @@ def test_two_tools_one_phone_request(client, fake, geo, caplog):
     assert len(tools) == 2 and all("In attesa" not in t for t in tools)
     assert "Farmacia Centrale" in tools[1] and "aperto 24 ore su 24" in tools[1]
     # Nominatim got the precise point for the address, but no log line has it
-    assert any(n[1].get("lat") == "41.89123" for n in geo["nominatim"])
+    assert any(n[1].get("lat") == "41.8912" for n in geo["nominatim"])
     assert "41.8912" not in caplog.text and "12.4965" not in caplog.text
 
 
@@ -374,7 +374,7 @@ def test_overpass_query_vets_user_words():
     from assist import osm
     q = osm.overpass_query("restaurant", LAT, LON, 800, "pizza", 'x"];out;node(1);("')
     assert '["amenity"="restaurant"]' in q and '["cuisine"~"(^|;)pizza($|;)",i]' in q
-    assert "(around:800,41.89123,12.49654)" in q
+    assert "(around:800,41.8912,12.4965)" in q
     assert '"];out;' not in q and '["name"~"x out node 1",i]' in q
     assert '["cuisine"' not in osm.overpass_query("restaurant", LAT, LON, 800, 'pizza"];', "")
     assert osm.resolve_category("pizzeria") == ("restaurant", "pizza")
@@ -447,7 +447,7 @@ def test_nearby_places_table_wrapped_with_open_now(geo, monkeypatch):
     assert "walking, estimated" in out and "geo:41.891400,12.496800" in out
     assert str(LAT) not in out and "41.8912" not in out
     q = geo["overpass"][0]
-    assert "around:1000,41.89123,12.49654" in q
+    assert "around:1000,41.8912,12.4965" in q
 
 
 def test_nearby_places_open_now_filters_closed(geo, monkeypatch):
@@ -467,7 +467,7 @@ def test_nearby_places_near_a_named_place_and_errors(fake, geo):
     ctx = _ctx(phone=False)
     out = run(_tool("nearby_places").handler(ctx, {"category": "bancomat", "near": "Colosseo Roma"}))
     assert "Colosseo" in out and "No OpenStreetMap results" in out
-    assert "around:1000,41.88250,12.48890" in geo["overpass"][0]
+    assert "around:1000,41.8825,12.4889" in geo["overpass"][0]
     assert "Category not recognized" in run(_tool("nearby_places").handler(ctx, {"category": "xyz"}))
     fake.routes["POST overpass.test/api/interpreter"] = lambda req: httpx.Response(429)
     out = run(_tool("nearby_places").handler(_ctx(phone=False), {"category": "atm", "near": "Colosseo Roma"}))
@@ -582,3 +582,13 @@ def test_opening_hours_unsupported_is_unknown_not_wrong():
                  "", "Dec 25 off", "unknown"):
         assert oh.evaluate(spec, now) is None, spec
         assert oh.describe(oh.evaluate(spec, now), now) == ""
+
+
+def test_coordinates_sent_to_public_services_are_only_as_precise_as_needed():
+    """Audit P-12: Overpass and Nominatim get 4 decimals (~11 m) at most, and less when the question is coarser."""
+    from assist import osm
+    q = osm.overpass_query("restaurant", 41.891234567, 12.496543210, 500)
+    assert "41.8912,12.4965" in q and "41.89123" not in q
+    import inspect
+    src = inspect.getsource(osm.reverse)
+    assert ":.5f" not in src and "nd = 4 if zoom >= 17" in src

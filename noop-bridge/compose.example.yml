@@ -27,8 +27,16 @@ x-noop-sync: &noop-sync
     # Only what the bridge needs: no R-R, IMU or raw ADC.
     NOOP_SYNC_STREAMS: hrSample,dailyMetric,sleepSession,workout
 
+# Docker's json-file driver never rotates by itself (audit 2026-12-04 P-7): 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   noop-sync-alice:
+    logging: *default-logging
     <<: *noop-sync
     # NOOP allows HTTP only towards numeric private IPs (LAN 192.168.x, or
     # Tailscale's IPv6 ULA fd7a:…). A hostname needs HTTPS (Caddy).
@@ -39,6 +47,7 @@ services:
       - ./secrets/noop_sync_token_alice:/run/secrets/noop_sync_token:ro
 
   noop-sync-bob:
+    logging: *default-logging
     <<: *noop-sync
     ports: ["${LAN_IP:-127.0.0.1}:8092:8080"]
     volumes:
@@ -46,6 +55,7 @@ services:
       - ./secrets/noop_sync_token_bob:/run/secrets/noop_sync_token:ro
 
   noop-bridge:
+    logging: *default-logging
     image: ghcr.io/enricof64/eri/noop-bridge:latest
     restart: unless-stopped
     mem_limit: 256m

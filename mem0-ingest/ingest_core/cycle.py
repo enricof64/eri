@@ -9,6 +9,7 @@ import httpx
 from ingest_core import config as _cfg
 from ingest_core.config import HC_PING_URL
 from ingest_core.rag import _degraded_sources, _enqueue_failure_summary, _enqueue_failures, _rag_post
+from ingest_core.erased import fetch_erased, sweep_erased
 from ingest_core.scopes import refresh_shared_config
 from ingest_core.sources.affine import ingest_affine
 from ingest_core.sources.calendar import ingest_calendar
@@ -108,6 +109,7 @@ async def _run_source(name: str, func) -> bool:
 async def run_all():
     log.info(f"=== Ingest avviato {datetime.now().isoformat()} ===")
     refresh_shared_config()
+    sweep_erased(fetch_erased())     # people erased since the last cycle: their Markdown mirror goes (audit P-1)
     await _hc_ping("/start")
     jobs = [
         ("paperless", ingest_paperless), ("affine", ingest_affine),

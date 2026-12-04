@@ -26,6 +26,7 @@ from brain_core.facts import classes as _cls
 from brain_core.facts import policy as _pol
 from fastapi import APIRouter, Depends, HTTPException
 
+from .safelog import safe_trace
 from . import provenance as _prov
 from .identity import _actor, _guard_memory, norm_user, require_writable_user
 from .memory_review import _row_to_memory
@@ -156,7 +157,7 @@ def fact_history(user_id: str = "", fact_key: str = ""):
                       "AND payload->>'fact_key' = %s AND COALESCE(payload->>'type', 'memory') = 'memory' "
                       "ORDER BY payload->>'valid_from' LIMIT %s", (uid, fk, MAX_ENTRIES + 1))
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     truncated = len(rows) > MAX_ENTRIES
     return {"user_id": uid, "fact_key": fk, "entries": build_entries(rows[:MAX_ENTRIES], by_value=True),
@@ -202,7 +203,7 @@ def memory_history(memory_id: str, act=Depends(any_actor)):
         else:
             truncated = bool(frontier - expanded)
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     if str(memory_id) not in seen:
         raise HTTPException(404, "memory not found")
@@ -236,7 +237,7 @@ def supersession_report(user_id: str = "", days: int = 30, threshold: Optional[i
             rows = cur.fetchall()
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     per_day: Dict[str, Dict[str, Any]] = {}
     for d, u, n, nk, no in rows:
@@ -317,7 +318,7 @@ def flatten_chains(user_id: str = "", dry_run: bool = True, max_apply: int = 500
             rows = {r[0]: (r[1], r[2], bool(r[3]), bool(r[4])) for r in cur.fetchall()}
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     plan = plan_flatten(rows, uid if (user_id or not act.unrestricted) else None)
     cands = plan["candidates"]
@@ -347,7 +348,7 @@ def flatten_chains(user_id: str = "", dry_run: bool = True, max_apply: int = 500
                 applied += max(cur.rowcount, 0) if isinstance(cur.rowcount, int) else 1
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     out.update(applied=applied, remaining=len(cands) - len(todo))
     return out

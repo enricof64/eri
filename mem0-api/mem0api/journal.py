@@ -8,6 +8,7 @@ import traceback
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional
+from .safelog import safe_trace
 from .store import get_pg_conn, memory
 from .identity import _project_visible, norm_user, require_writable_user
 from .llm import _extract_json, job_choice, llm_conf
@@ -30,7 +31,7 @@ def add_journal(req: JournalRequest):
         return memory.add([{"role":"user","content":f"[{day}] {req.text}"}],
                           user_id=require_writable_user(req.user_id), metadata=meta, infer=False)
     except HTTPException: raise
-    except Exception: print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+    except Exception: print(safe_trace()); raise HTTPException(500, "internal server error")
 
 @router.get("/v1/journal/")
 def list_journal(user_id: str = "", date_from: Optional[str] = None,
@@ -177,7 +178,7 @@ async def add_journal_audio(req: JournalAudioRequest):
     try:
         transcript = await asyncio.to_thread(_stt_transcribe, audio, req.filename)
     except Exception as e:
-        print(traceback.format_exc()); raise HTTPException(502, f"STT failed: {type(e).__name__}: {e}")
+        print(safe_trace()); raise HTTPException(502, f"STT failed: {type(e).__name__}: {e}")
     if not transcript:
         raise HTTPException(422, "transcription empty")
     raw_transcript = transcript
@@ -196,7 +197,7 @@ async def add_journal_audio(req: JournalAudioRequest):
             lambda: memory.add([{"role": "user", "content": f"[{day}] {transcript}"}],
                                user_id=user, metadata=meta, infer=False))
     except Exception as e:
-        print(traceback.format_exc()); raise HTTPException(500, f"journal store failed: {type(e).__name__}: {e}")
+        print(safe_trace()); raise HTTPException(500, f"journal store failed: {type(e).__name__}: {e}")
 
     # distil durable facts → searchable memories (verbatim, tagged, linked back
     # to the journal entry they were distilled from)

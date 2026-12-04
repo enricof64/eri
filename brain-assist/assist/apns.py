@@ -25,8 +25,8 @@ Rules that matter:
    (a shared iPad), so the first person never gets the second's alerts.
 5. **Short payload.** The notification's title (60 characters) and body (140),
    control characters stripped, as on Android; iOS's own «Show Previews» setting
-   hides them on the lock screen. A device registered with `preview: false`, and
-   every work-space notification, gets a generic localised text instead (`en`,
+   hides them on the lock screen. A device registered without `preview: true` (the default),
+   and every work-space notification, gets a generic localised text instead (`en`,
    `it`, `fr`). Approvals add only the request id and nonce, so the lock-screen
    buttons work, never the request's verb, argument or text.
 6. **Cleanup.** APNs 410 `Unregistered` (unless the token re-registered after
@@ -654,7 +654,10 @@ class RegisterIn(BaseModel):
     app: Optional[str] = Field(None, max_length=32)
     device_id: Optional[str] = Field(None, max_length=64)
     locale: Optional[str] = Field(None, max_length=16)
-    preview: bool = True
+    # Privacy by default (audit 2026-12-04 P-13): the text of a notification goes to Apple in the clear only when the
+    # device ASKED for it. The apps do not send the field yet, so until they have a switch every device gets the
+    # generic text; send `preview: true` to opt in.
+    preview: bool = False
     label: Optional[str] = Field(None, max_length=120)
 
 

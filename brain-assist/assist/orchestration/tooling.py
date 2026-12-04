@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from .. import agents, history, idempotency, livebus, steps, toollog, undo_log
+from .. import agents, history, idempotency, livebus, llm, steps, toollog, undo_log
 from .. import spaces as spaces_mod
 from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
@@ -331,6 +331,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
                              None, 0, False, "eval.denied")
         ctx.channel.get("eval_attempts", []).append({"tool": name, "args": args})   # SPEC §735: recorded, assertable
         return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
+    if llm.tool_blocked_for_model(name, getattr(ctx, "model", "")):
+        # SPEC 73.9 / audit P-11: finance and health data never reach a non-local model unless the install allowed it
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "privacy-denied", None, None, 0, False,
+                             "privacy.cloud_model_blocked")
+        return (call.get("id") or "", name, f"{name}: not available while the conversation runs on a cloud model "
+                "(finance and health data stay on this server). Switch to a local model to use it.", False, 0, entry)
     if ephemeral.active(ctx.channel) and not ephemeral.allowed(name, tool):
         # SPEC §713: a temporary chat changes nothing and keeps nothing: refused before the handler, so no write,
         # send, approval, job, artifact or idempotency row can start

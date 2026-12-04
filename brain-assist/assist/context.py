@@ -882,7 +882,7 @@ async def fit(sess: Any, model: str, fixed: int, window: int, force: bool = Fals
     try:
         summary = await summarize(previous, records_from_groups(dropped), call=call)
     except Exception as e:  # noqa: BLE001
-        log.warning("context: condensation failed (%s: %s)", type(e).__name__, str(e)[:120])
+        log.warning("context: condensation failed (%s)", type(e).__name__)
         info["error"] = type(e).__name__
         note_failure(key, cid)
         if p.reason == "overflow":
@@ -1018,8 +1018,7 @@ async def _run_job(job: Job) -> None:
             try:
                 summary = await summarize(job.previous, job.records, call=job.call)
             except Exception as e:  # noqa: BLE001
-                log.warning("context: background condensation failed (%s: %s)",
-                            type(e).__name__, str(e)[:120])
+                log.warning("context: background condensation failed (%s)", type(e).__name__)
                 note_failure(job.key, job.cid)
                 job.result = {"error": type(e).__name__}
                 return

@@ -94,12 +94,21 @@
 # talk about the same stack without having to pass `-p` every time.
 name: second_brain
 
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   # ───────────────────────────────────────────────────────────────────────────
   #  PostgreSQL + pgvector — the only stateful component that really matters
   # ───────────────────────────────────────────────────────────────────────────
   postgres:
+    logging: *default-logging
     # Third-party image, not built by this repository. pgvector 0.8.2 on
     # PostgreSQL 16 (Debian bookworm) is what runs in production: exact tag,
     # no longer the moving `pg16` (docs/dev/pinning.md). Major version 16 remains
@@ -133,6 +142,7 @@ services:
   #  It is the service everything else depends on.
   # ───────────────────────────────────────────────────────────────────────────
   mem0-api:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -347,6 +357,7 @@ services:
   #  is `eri_rag`, renamed by migration 0026)
   # ───────────────────────────────────────────────────────────────────────────
   eri-rag-api:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-rag-api:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -413,6 +424,7 @@ services:
   #  reranker — cross-encoder, runs on CPU
   # ───────────────────────────────────────────────────────────────────────────
   reranker:
+    logging: *default-logging
     # `rerank` profile (#377): the image is amd64-only and the default one is
     # the CUDA variant (~5 GB compressed), too much for the minimal installation and
     # slow under emulation on Apple Silicon. To turn it on:
@@ -451,6 +463,7 @@ services:
   #  mem0-mcp: MCP server of the personal world
   # ───────────────────────────────────────────────────────────────────────────
   mem0-mcp:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -519,6 +532,7 @@ services:
   #  env file: no other service needs them and the shared .env already has
   #  59 variables.
   brain-assist:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/brain-assist:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -671,6 +685,7 @@ services:
   #  (the service, folder and image share one name)
   # ───────────────────────────────────────────────────────────────────────────
   eri-coding-mcp:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -726,6 +741,7 @@ services:
   #  mem0-dashboard: web interface and reverse proxy in front of the APIs
   # ───────────────────────────────────────────────────────────────────────────
   mem0-dashboard:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-dashboard:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -825,6 +841,7 @@ services:
   #  mem0-ingest: pulls the connectors in a cycle, writes chunks and Markdown mirror
   # ───────────────────────────────────────────────────────────────────────────
   mem0-ingest:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-ingest:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -958,6 +975,7 @@ services:
   #    BRAIN_TRUST_IDENTITY_HEADER=1  in .env
   # ───────────────────────────────────────────────────────────────────────────
   brain-auth:
+    logging: *default-logging
     profiles: ["auth"]
     # Pinned: versions 7.5.0-7.15.1 have the advisory GHSA-7x63-xv5r-3p2x
     # (header smuggling with --reverse-proxy), and in this project it was
@@ -1028,6 +1046,7 @@ services:
   #  metadata. If it does not match, login starts and never comes back.
   # ───────────────────────────────────────────────────────────────────────────
   brain-mcp-oauth:
+    logging: *default-logging
     profiles: ["auth"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
     pull_policy: missing
@@ -1065,6 +1084,7 @@ services:
       - "${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}:8766"
 
   coding-mcp-oauth:
+    logging: *default-logging
     profiles: ["auth"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
     pull_policy: missing
@@ -1116,6 +1136,7 @@ services:
   #  nobody listened and it had no auth).
   # ───────────────────────────────────────────────────────────────────────────
   codegraph:
+    logging: *default-logging
     profiles: ["code"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/codegraph:${SB_TAG:-latest}
     pull_policy: missing
@@ -1145,6 +1166,7 @@ services:
   #  in mem0-api's environment.
   # ───────────────────────────────────────────────────────────────────────────
   chef-agent:
+    logging: *default-logging
     profiles: ["chef"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/chef-agent:${SB_TAG:-latest}
     pull_policy: missing
@@ -1188,6 +1210,7 @@ services:
   #    by the administrator. Without the file nobody sees transactions.
   #    docker compose --profile finance up -d finance-agent
   finance-agent:
+    logging: *default-logging
     profiles: ["finance"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/finance-agent:${SB_TAG:-latest}
     pull_policy: missing
@@ -1234,6 +1257,7 @@ services:
   #    repository. The volume goes only in the encrypted restic backups, the key separately.
   #    docker compose --profile health up -d health-agent
   health-agent:
+    logging: *default-logging
     profiles: ["health"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/health-agent:${SB_TAG:-latest}
     pull_policy: missing
@@ -1283,6 +1307,7 @@ services:
   # fonts): public ones are fetched, private/LAN addresses are refused
   # (SSRF), and the download-from and webhook features are off.
   gotenberg:
+    logging: *default-logging
     profiles: ["convert"]
     image: gotenberg/gotenberg:8.38.1@sha256:aa552cc115db488e0f0bcb07446aac13071ad51505b642c84bb894500907b42b
     pull_policy: missing
@@ -1328,6 +1353,7 @@ services:
   # is also saved, sealed, as the person's `caldav` connection (Settings →
   # Connections) and never printed.
   radicale:
+    logging: *default-logging
     profiles: ["calendar"]
     image: kozea/radicale:3.9.1@sha256:e5e53d3f77566a8b4ca3e307d950e75c9b82b38d11e953c0394a342e3aa25c90
     pull_policy: missing
@@ -1358,6 +1384,7 @@ services:
       start_period: 15s
 
   caldav:
+    logging: *default-logging
     profiles: ["calendar"]
     image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
     pull_policy: missing
@@ -1393,6 +1420,7 @@ services:
   # Its settings are inline (top-level `configs`), so no file has to sit next to
   # this one: it works with a remote Docker too.
   searxng:
+    logging: *default-logging
     profiles: ["search"]
     image: searxng/searxng:2026.11.13-219b63b20@sha256:048e613ce4a7ddc35dfb05a0b8ede795a054187b3c3b89518adc37d5e03a8297
     pull_policy: missing
@@ -1431,6 +1459,7 @@ services:
   # Saved logins (cookies, encrypted per person) live in the volume; their key
   # is BROWSER_PROFILE_KEY (openssl rand -hex 32), empty = saved logins off.
   browser-agent:
+    logging: *default-logging
     profiles: ["browser"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/browser-agent:${SB_TAG:-latest}
     pull_policy: missing
@@ -1463,6 +1492,7 @@ services:
       - browser-agent-data:/data
     networks: [browser]
   browser-egress:
+    logging: *default-logging
     profiles: ["browser"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/browser-agent:${SB_TAG:-latest}
     pull_policy: missing
@@ -1507,6 +1537,7 @@ services:
   #   docker compose exec -it wa-bridge wa-bridge qr
   # Guide: docs/brain-assist/whatsapp-pairing.md, docs/guide/modules/whatsapp.md.
   wa-bridge:
+    logging: *default-logging
     profiles: ["whatsapp"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/wa-bridge:${SB_TAG:-latest}
     pull_policy: missing

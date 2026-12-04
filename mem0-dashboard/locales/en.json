@@ -17,6 +17,7 @@
     "more_sections": "More sections",
     "active_user": "Active user",
     "brand_subtitle": "MEMORY LAYER",
+    "source_link": "Source code · AGPL-3.0",
     "boot_failed": "Startup failed: {message}",
     "tab_load_failed": "Could not load “{tab}”: {message}",
     "user_gone": "User “{user}” is no longer available — switching to “{fallback}”",
@@ -2286,13 +2287,17 @@
           "calls": "call recordings and raw transcripts",
           "journal_audio": "the verbatim text of voice diary entries",
           "capture": "raw coding-session events",
-          "sms": "the server copy of text messages"
+          "sms": "the server copy of text messages",
+          "feedback": "the question and answer copied into a «Not right» report",
+          "supersession": "the change log of replaced facts (the old values)"
         },
         "class_hint": {
           "calls": "The summary, the notes saved to your contacts and the diary entry stay.",
           "journal_audio": "The entry stays with its summary, mood, themes and the facts taken from it.",
           "capture": "The session summary and the lessons stay.",
-          "sms": "Nothing is summarised: your phone keeps the originals, and the server copy is only deleted if you ask for it."
+          "sms": "Nothing is summarised: your phone keeps the originals, and the server copy is only deleted if you ask for it.",
+          "feedback": "The verdict of the diagnosis and the ticket stay; the copy of the conversation goes.",
+          "supersession": "The facts you have now stay; only the record of what they replaced goes."
         },
         "would_delete": "A purge now would delete {n} item(s).",
         "waiting": "{n} too old but not summarised yet: kept until they are.",

@@ -40,7 +40,7 @@ from mem0api import (  # noqa: E402
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail,
-    impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops,
+    impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops, erase, export,
 )
 
 # Registration order = the order of the routes in the single-file server.
@@ -50,7 +50,7 @@ ROUTERS = (
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, google_connect, google_mail, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
-    secret_connect, ops,
+    secret_connect, ops, erase, export,
 )
 for _module in ROUTERS:
     app.include_router(_module.router)

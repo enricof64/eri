@@ -315,6 +315,8 @@ app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
 app.include_router(inbox.router)        # notification archive («Notifiche» section)
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato
+from .erase import router as erase_router  # noqa: E402
+app.include_router(erase_router)       # GDPR art. 17: sweep of the SQLite stores for mem0-api's /v1/admin/erase
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
 app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
 app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknown numbers (opt-in)

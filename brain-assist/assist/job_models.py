@@ -15,6 +15,7 @@ offer resolves to the model's default, never an error and never forwarded. Calle
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -268,9 +269,15 @@ async def chat(job_id: str, fallback_model: str, messages: List[dict], max_token
     if r.max_tokens_floor:
         timeout = max(timeout or 0, 300)            # a thinking model takes longer than the batch role's budget
     tokens = max(max_tokens, r.max_tokens_floor)
-    if timeout:
-        return await llm.chat(messages, None, r.model, tokens, timeout, **kw)
-    return await llm.chat(messages, None, r.model, tokens, **kw)
+    # SPEC 73.9 / audit P-10: the check is on the model that is ABOUT to run, after resolution, so the built-in
+    # default (`fallback_model`, which never went through `_policy_allows`) is covered too. A job over public data
+    # (`news_digest`) is exempt; every other one is private. llm.chat raises `privacy.cloud_model_blocked`.
+    job = spec.BY_ID.get(job_id)
+    public = bool(job and job.data == "public")
+    with (llm.public_data() if public else contextlib.nullcontext()):
+        if timeout:
+            return await llm.chat(messages, None, r.model, tokens, timeout, **kw)
+        return await llm.chat(messages, None, r.model, tokens, **kw)
 
 
 def extras_for(model_id: str, plan: Dict[str, Any]) -> Dict[str, Any]:
@@ -316,12 +323,7 @@ def document(person: str = "") -> Dict[str, Any]:
 
 
 def _cloud_allowed() -> bool:
-    from . import instance as inst
-    try:
-        v = str((inst.resolved_full().get("private_data_models") or {}).get("value") or "local_only")
-    except Exception:  # noqa: BLE001
-        v = "local_only"
-    return v == "allow_cloud" or os.getenv("CAPTURE_LLM_ALLOW_CLOUD", "") in ("1", "true", "yes")
+    return llm.cloud_allowed()
 
 
 def _audit(actor: str, **detail: Any) -> None:

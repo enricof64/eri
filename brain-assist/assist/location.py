@@ -392,7 +392,8 @@ async def reverse_geocode(lat: float, lon: float) -> str:
     if hit and hit[0] > time.time():
         return hit[1]
     try:
-        r = await http.client().get(f"{base}/reverse", params={"lat": lat, "lon": lon, "limit": 1},
+        # The public Photon sees this point: 4 decimals (~11 m) is all a place NAME needs (it was the full float).
+        r = await http.client().get(f"{base}/reverse", params={"lat": f"{lat:.4f}", "lon": f"{lon:.4f}", "limit": 1},
                                     timeout=4)
         feats = ((r.json() or {}).get("features") or []) if r.status_code == 200 else []
     except (httpx.HTTPError, ValueError):

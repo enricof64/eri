@@ -215,7 +215,8 @@ def test_ticket_created_as_the_person_and_linked(client, users):
     users.routes[f"POST mem0/v1/internal/spaces/{WS}/projects/prj_1/tickets"] = create
     users.routes[f"POST mem0/v1/internal/spaces/{WS}/tickets/tk_1/links"] = link
     cid, _user, ans = _turn(client, users)
-    fid = client.post(_url(cid, ans["id"]), json={"note": "prezzo inventato"}, headers=A).json()["feedback"]["id"]
+    fid = client.post(_url(cid, ans["id"]), json={"note": "prezzo inventato", "share_text": True},
+                      headers=A).json()["feedback"]["id"]
     _verdict_reply(users)
     asyncio.run(service.run(fid))
     c_req, l_req = seen
@@ -260,3 +261,40 @@ def test_recover_requeues_running(users, monkeypatch):
     monkeypatch.setenv("CHAT_FEEDBACK_AUTORUN", "1")
     monkeypatch.setattr(service, "_spawn", lambda fid: None)
     assert service.recover() == 1 and store.get(r["id"])["status"] == "queued"
+
+
+def test_ticket_does_not_copy_the_chat_without_consent(client, users):
+    """Audit P-15: question, answer, note, the diagnosis' wording and the tool arguments stay out of a project
+    that other people read, unless the person said yes when they reported."""
+    asyncio.run(chat_prefs.put("alice", feedback_project=f"{WS}/prj_1"))
+    seen = []
+
+    def create(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(201, json={"id": "tk_1", "key": "ACME-7", "title": "t"})
+
+    users.routes[f"POST mem0/v1/internal/spaces/{WS}/projects/prj_1/tickets"] = create
+    users.routes[f"POST mem0/v1/internal/spaces/{WS}/tickets/tk_1/links"] = lambda req: httpx.Response(201, json={})
+    cid, _user, ans = _turn(client, users)
+    fid = client.post(_url(cid, ans["id"]), json={"note": "prezzo inventato"}, headers=A).json()["feedback"]["id"]
+    _verdict_reply(users)
+    asyncio.run(service.run(fid))
+    body = seen[0]
+    text = body["title"] + body["body"]
+    for private in ("contratto Acme", "Di solito costa 100", "prezzo inventato", "valore «tipico»", "passo 1 ask_brain"):
+        assert private not in text, private
+    assert "Correzione generale proposta" in body["body"] and "ask_brain" in body["body"]      # the structure is there
+    assert body["title"] == "«Non va»: errore di strumento"
+
+
+def test_the_diagnosis_model_is_under_the_privacy_gate(client, users, monkeypatch):
+    from assist import model_registry
+    monkeypatch.setenv("CHAT_FEEDBACK_MODEL", "cloud-big")
+    monkeypatch.setattr(model_registry, "is_paid", lambda m: m == "cloud-big")
+    cid, _user, ans = _turn(client, users)
+    fid = client.post(_url(cid, ans["id"]), headers=A).json()["feedback"]["id"]
+    n = len(users.llm_requests)
+    asyncio.run(service.run(fid))
+    got = client.get(_url(cid, ans["id"]), headers=A).json()["feedback"]
+    assert got["status"] == "failed" and got["error"] == "privacy.cloud_model_blocked"
+    assert all(r.get("model") != "cloud-big" for r in users.llm_requests[n:])

@@ -40,9 +40,18 @@
 #  this service), OWNER_MXID (the one human owner mxid this install has).
 # =============================================================================
 
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   matrix-login-proxy:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/matrix-login-proxy:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -68,6 +77,7 @@ services:
   # to them), so this stays a 4-line addition instead of repeating the whole
   # service.
   brain-assist:
+    logging: *default-logging
     networks: [eri-bus]
     environment:
       MATRIX_LOGIN_PROXY_URL: http://matrix-login-proxy:8000

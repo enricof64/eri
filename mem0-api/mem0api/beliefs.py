@@ -15,6 +15,7 @@ from brain_core.auth.deps import require_actor as any_actor
 from brain_core.facts import beliefs as _b
 from fastapi import APIRouter, Depends, HTTPException
 
+from .safelog import safe_trace
 from . import memories as _memories
 from . import memory_review as _review
 from .identity import _guard_memory, _guard_scope, merge_scopes, norm_user
@@ -73,7 +74,7 @@ def list_beliefs(user_id: str = "", state: str = "live", act=Depends(any_actor))
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()

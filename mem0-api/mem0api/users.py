@@ -11,6 +11,7 @@ from brain_core.scopes import ownership as _own
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
+from .safelog import safe_trace
 from .store import get_pg_conn
 from .identity import _lc, require_service, _scope_resolver, _space_store, merge_scopes, norm_user, registry
 from .audit import _audit, _audit_rows
@@ -194,9 +195,24 @@ def _not_a_space_scope(uid: str) -> str:
                             headers={"X-Error-Code": "user.not_found"})
     return uid
 
+def _is_erased(uid: str) -> bool:
+    """`erased:<id>` is left by POST /v1/admin/erase: the id must not come back (audit P-1)."""
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM brain_settings WHERE key = %s", ("erased:" + uid,))
+            return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
 @router.patch("/v1/users/{user_id}")
 def patch_user(user_id: str, req: UserPatch, act = Depends(admin_only)):
     uid = norm_user(_not_a_space_scope(_lc(user_id)))
+    if _is_erased(uid):
+        # Reactivating it would let the next ingest index the person's sources again under the same id.
+        raise HTTPException(409, f"user '{uid}' was erased and cannot be changed or reactivated",
+                            headers={"X-Error-Code": "user.erased"})
     # Removing the last administrator would leave the installation with nobody
     # who can create another: the only way out is from the database.
     if req.is_admin is False or req.active is False:
@@ -267,7 +283,7 @@ def _revoke_access_of(uid: str) -> None:
     except Exception:
         # the verifiers refuse a deactivated person's tokens on their own: do not fail the deactivation
         import traceback
-        print(traceback.format_exc())
+        print(safe_trace())
         try:
             conn.rollback()
         except Exception:
@@ -283,7 +299,9 @@ def _revoke_access_of(uid: str) -> None:
 @router.delete("/v1/users/{user_id}")
 def delete_user(user_id: str, act = Depends(admin_only)):
     """Deactivate (soft): memories stay, the user just disappears from every loop.
-    Hard delete of data stays a manual DB operation."""
+    This NEVER deletes data. Erasing a person (GDPR art. 17) is a second, deliberate step:
+    `POST /v1/admin/erase {"kind": "user", "id": "<id>"}` is a dry run that reports what would go; repeat it with
+    `"confirm": "<id>"` to do it (mem0api/erase.py)."""
     uid = norm_user(_not_a_space_scope(_lc(user_id)))
     if uid == registry()["primary"]:
         raise HTTPException(422, "cannot deactivate the primary user")

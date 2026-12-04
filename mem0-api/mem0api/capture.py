@@ -29,6 +29,7 @@ from typing import Deque, Dict, List, Optional
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from .identity import _actor, _lc, _project_visible, norm_user, require_writable_user
 from .llm import _extract_json, batch_role, job_choice, llm_conf
 from .models import SessionRequest
@@ -419,7 +420,7 @@ def add_events(req: EventsRequest, request: Request):
     except Exception as e:
         if _is_missing_table(e):
             raise _unavailable(e)
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -627,7 +628,7 @@ def _release_claim(user: str, session_id: str) -> None:
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 - best effort, the stale timeout is the backstop
-        print(traceback.format_exc())
+        print(safe_trace())
 
 
 def _summarise_in_background(user: str, session_id: str, project: str, client: str) -> None:
@@ -635,7 +636,7 @@ def _summarise_in_background(user: str, session_id: str, project: str, client: s
         events = _load_events(user, session_id)
         finish_session(user, session_id, project, client, summarise(events, project))
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         _release_claim(user, session_id)
 
 
@@ -689,7 +690,7 @@ def end_session(req: EndRequest, background: BackgroundTasks, request: Request):
     except Exception as e:
         if _is_missing_table(e):
             raise _unavailable(e)
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()

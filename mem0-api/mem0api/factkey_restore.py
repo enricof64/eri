@@ -21,6 +21,7 @@ from brain_core.facts import lineage as L
 from brain_core.facts import policy as P
 from fastapi import APIRouter, Depends, HTTPException
 
+from .safelog import safe_trace
 from .identity import norm_user, require_writable_user
 from .memories import _person_ids
 from .store import get_pg_conn
@@ -88,7 +89,7 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
                 surv = {i: (u, p) for i, u, p in cur.fetchall()}
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     items = plan(losers, surv, uid, live)
     by_bucket: Dict[str, int] = {}
@@ -127,7 +128,7 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
                 applied += max(cur.rowcount, 0) if isinstance(cur.rowcount, int) else 1
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     out.update(applied=applied, remaining=len(cands) - len(todo))
     return out

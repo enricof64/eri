@@ -65,6 +65,15 @@ CLASSES: Dict[str, ClassSpec] = {c.id: c for c in (
     # therefore NEVER expired unless the person (or the legacy PHONE_SMS_RETENTION_DAYS) says so.
     ClassSpec("sms", "mem0-api", 0, "none (mirror of the phone)",
               ("sms_rows",)),
+    # A «Non va» report keeps the question and the answer of a chat turn (`trace`) so the cause can be diagnosed.
+    # Once the diagnosis (verdict) exists, or it failed for good, the copy of the conversation has no more use:
+    # the verdict and the ticket stay (audit 2026-12-04 P-6, P-15).
+    ClassSpec("feedback", "assist", 180, "verdict",
+              ("trace",)),
+    # The «Supersession trail» journal entries: a line per fact that was replaced, with the old value. Nothing to
+    # distil (they ARE the change log); a year is what a person can reasonably still ask «what did I think back then».
+    ClassSpec("supersession", "mem0-api", 365, "none (change log)",
+              ("graph_cache", "trail_row")),
 )}
 
 

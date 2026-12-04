@@ -16,4 +16,6 @@ def test_graph_excludes_retired_memories_and_cleans_cache(client):
     sel = [s for s in seen if s.startswith("SELECT id, payload FROM mem0_memories")]
     assert sel and all("'superseded','archived'" in s for s in sel)
     dele = [s for s in seen if s.startswith("DELETE FROM mem_graph_cache")]
-    assert len(dele) == 1 and "memory_id IN (SELECT id::text FROM mem0_memories" in dele[0]
+    retired = [s for s in dele if "memory_id IN (SELECT id::text FROM mem0_memories" in s]
+    assert len(retired) == 1
+    assert any("NOT EXISTS" in s for s in dele)      # and the rows of memories that no longer exist at all (audit P-3)

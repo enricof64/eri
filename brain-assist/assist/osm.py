@@ -160,7 +160,7 @@ def overpass_query(cat: str, lat: float, lon: float, radius_m: int, cuisine: str
     nm = " ".join(re.sub(r"[^\w' ]", " ", name or "", flags=re.U).replace("_", " ").split())[:40]
     if nm:
         extra += f'["name"~"{nm}",i]'
-    around = f"(around:{int(radius_m)},{lat:.5f},{lon:.5f})"
+    around = f"(around:{int(radius_m)},{lat:.4f},{lon:.4f})"       # 4 decimals = ~11 m: a POI search needs no more
     sel = "".join(f"nwr{f}{extra}{around};" for f in CATEGORIES[cat])
     return f"[out:json][timeout:10];({sel});out center tags {int(max_results)};"
 
@@ -316,7 +316,10 @@ async def reverse(lat: float, lon: float, cache: Optional[Dict[str, Any]] = None
     key = f"rev:{zoom}"
     if cache is not None and key in cache:
         return cache[key]
-    d = await _nominatim("/reverse", {"lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "zoom": zoom,
+    # The public Nominatim sees this point (docs/privacy-and-security.md, outbound table): only as precise as the
+    # level asked for. A house number (zoom >= 17) needs ~11 m; a street 4-5 decimals less; a district less still.
+    nd = 4 if zoom >= 17 else (3 if zoom >= 14 else 2)
+    d = await _nominatim("/reverse", {"lat": f"{lat:.{nd}f}", "lon": f"{lon:.{nd}f}", "zoom": zoom,
                                       "addressdetails": 1})
     out = None
     if isinstance(d, dict) and not d.get("error"):

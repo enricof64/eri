@@ -32,7 +32,7 @@ COOKIE_NAME = "eri_imp"
 #: stored secrets, exports, approvals.
 _ALWAYS_DENIED = re.compile(
     r"^/(?:api/)?v1/(?:mcp-tokens|app-pairing|auth|passkeys?|devices|secrets?|approvals|export|exports)(?:/|$)"
-    r"|/(?:secrets?|passkeys?|devices|approvals|export|credentials)(?:/|$)")
+    r"|/(?:secrets?|passkeys?|devices|approvals|export|credentials|erase)(?:/|$)")
 
 #: POST routes that only read (search, ask): allowed.
 _SAFE_POST = re.compile(

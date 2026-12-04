@@ -31,8 +31,17 @@
 # this file), i.e. where you edit. On a server where the code lives elsewhere,
 # set BRAIN_SRC_DIR in the project's .env.
 
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   mem0-api:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-api/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/mem0-api/mem0api:/app/mem0api:ro
@@ -41,6 +50,7 @@ services:
       - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
 
   mem0-mcp:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
@@ -50,35 +60,41 @@ services:
   # other too, otherwise two diverging versions of the same server run against
   # the same mem0-api.
   brain-mcp-oauth:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
   eri-coding-mcp:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
   coding-mcp-oauth:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
   mem0-ingest:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-ingest/ingest.py:/app/ingest.py:ro
       - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
       - ${BRAIN_SRC_DIR:-.}/scripts:/app/scripts:ro
 
   eri-rag-api:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/eri-rag-api/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
 
   mem0-dashboard:
+    logging: *default-logging
     volumes:
       - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index.html:/usr/share/nginx/html/index.html:ro
       - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index2.html:/usr/share/nginx/html/index2.html:ro

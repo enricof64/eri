@@ -103,7 +103,7 @@ Open the project, choose your iPhone, **Run**. The first launch asks «Allow not
 | `"error": "token gone"` and the device disappears from the list | token for the other environment, app deleted, or push permission removed: open the app once |
 | `"error": "TopicDisallowed"` | the key does not cover that bundle id: it must belong to the same team as the app |
 | the test arrives, real ones do not | the person's category preference is *WhatsApp only* (Settings → Notifications), or the notification belongs to another app (Task link → ERI Task) |
-| arrives, but the text is generic | work-space notifications are always generic, and so is a device registered with `preview: false` (no screen in the apps sets it yet). Otherwise the title and a short body travel, as on Android; hide them on the lock screen with iOS *Settings → Notifications → Show Previews* |
+| arrives, but the text is generic | work-space notifications are always generic, and so is a device that did not register with `preview: true` (the default since 2026-12; no screen in the apps sets it yet, so every device gets the generic text until one does). With the opt-in the title and a short body travel, as on Android; hide them on the lock screen with iOS *Settings → Notifications → Show Previews* |
 | no buttons on an approval | iOS shows them only after a long press / pull-down on the notification |
 
 ## Background pushes (SPEC 792)

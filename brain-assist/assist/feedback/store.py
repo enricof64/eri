@@ -162,3 +162,17 @@ def done_since(person: str, since: float, until: Optional[float] = None) -> List
 def people() -> List[str]:
     """Everyone who ever sent a «Non va» report."""
     return [r["person"] for r in _q("SELECT DISTINCT person FROM feedback ORDER BY person")]
+
+
+# ── retention (class `feedback`, audit 2026-12-04 P-6/P-15) ────────────────────────────────────────────────
+
+def old_with_text(person: str, before: float, limit: int) -> List[Dict[str, Any]]:
+    """Reports of `person` created before `before` that still hold the person's words (trace or note)."""
+    return _q("SELECT id, created, status, verdict FROM feedback WHERE person=? AND created<? "
+              "AND (trace IS NOT NULL OR (note IS NOT NULL AND note<>'')) ORDER BY created LIMIT ?",
+              (person, before, limit))
+
+
+def purge_text(fid: str) -> int:
+    """Drop the copy of the conversation (trace) and the note; the verdict and the ticket link stay."""
+    return _x("UPDATE feedback SET trace=NULL, note='' WHERE id=?", (fid,))

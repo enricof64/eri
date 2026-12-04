@@ -22,6 +22,7 @@ from brain_core.auth.deps import require_actor as any_actor
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from . import memories as _memories
 from . import memory_review as _review
 from .identity import _guard_scope, norm_user, require_writable_user
@@ -95,7 +96,7 @@ def create(req: ProposalBatch, act=Depends(any_actor)):
                      json.dumps(req.classification) if req.classification else None, fact_hash(p.fact)))
                 made += cur.rowcount
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -116,7 +117,7 @@ def listing(user_id: str = "", status: str = "pending", doc_id: str = "", limit:
                         (uid, status, status, doc_id, doc_id, max(1, min(int(limit), 500))))
             rows = [_row(r) for r in cur.fetchall()]
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -144,7 +145,7 @@ def queue(user_id: str = "", all: bool = False, act=Depends(any_actor)):
             cur.execute(f"SELECT {_COLS} FROM memory_proposals WHERE user_id=%s AND status='pending' ORDER BY created_at, id", (uid,))
             rows = [_row(r) for r in cur.fetchall()]
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -170,7 +171,7 @@ def count(user_id: str = "", act=Depends(any_actor)):
             cur.execute("SELECT status, count(*), count(DISTINCT doc_id) FROM memory_proposals WHERE user_id=%s GROUP BY status", (uid,))
             out = {s: {"proposals": n, "documents": d} for s, n, d in cur.fetchall()}
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -249,7 +250,7 @@ def confirm_document(req: Dict[str, Any], act=Depends(any_actor)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -271,7 +272,7 @@ def confirm(pid: str, act=Depends(any_actor)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -291,7 +292,7 @@ def reject(pid: str, act=Depends(any_actor)):
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()

@@ -40,17 +40,27 @@
 #  different design.
 # =============================================================================
 
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   # brain-assist gains the runner's address and the shared tokens. CODE_OWNERS
   # stays in brain-assist.env on purpose: a value here would override it.
   brain-assist:
+    logging: *default-logging
     environment:
       CODE_RUNNER_URL: http://code-runner:8000
       CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
       CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
 
   code-docker-proxy:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -80,6 +90,7 @@ services:
       - code-docker-proxy-sock:/run/docker-proxy
 
   code-runner:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
     pull_policy: missing
     build:
@@ -128,6 +139,7 @@ services:
       - code-hostd-sock:/run/code-hostd
 
   code-egress:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
     pull_policy: missing
     restart: unless-stopped
@@ -158,6 +170,7 @@ services:
   # privileged, NO network, no bind of /: files via /proc/1/root, commands via
   # nsenter -t 1. Audit: its logs. Kill switch: stop it.
   code-hostd:
+    logging: *default-logging
     profiles: ["code-host"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-runner:${SB_TAG:-latest}
     pull_policy: missing
@@ -183,6 +196,7 @@ services:
   # Never started: only here so `--profile code-image pull code-sandbox` (or
   # `build code-sandbox`) puts the sandbox image on the host.
   code-sandbox:
+    logging: *default-logging
     profiles: ["code-image"]
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-sandbox:${SB_TAG:-latest}
     pull_policy: missing

@@ -31,9 +31,18 @@
 #  in its log. Then point ERI at Monica: MONICA_URL=http://monica:80.
 # =============================================================================
 
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   monica-db:
+    logging: *default-logging
     image: mariadb:11.8.8@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
     pull_policy: missing
     restart: unless-stopped
@@ -54,6 +63,7 @@ services:
       start_period: 60s
 
   monica:
+    logging: *default-logging
     image: monica:4.1.2@sha256:5f284189a14792883675e15f03c04446b6947209f8006417b9f935136e19b73a
     pull_policy: missing
     restart: unless-stopped
@@ -91,6 +101,7 @@ services:
       start_period: 180s
 
   vdirsyncer:
+    logging: *default-logging
     image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/vdirsyncer:${SB_TAG:-latest}
     pull_policy: missing
     build:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-import os, sys, time, uuid, json, logging, traceback, hashlib, secrets
+import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets
 from pathlib import Path
 from typing import Optional, List
 from contextlib import asynccontextmanager
@@ -827,7 +827,7 @@ def ingest(req: IngestRequest, act = Depends(require_service)):
     # straight to the embedder and write arbitrary source/meta/ocr_metadata or clear tombstones.
     user = _explicit_user(req.user_id)
     part = f" parte {req.part_index + 1}/{req.part_total}" if req.part_total > 1 else ""
-    log.info(f"INGEST: '{req.title}'{part} ({len(req.text)} chars) user={user}")
+    log.info(f"INGEST: {req.source}{part} ({len(req.text)} chars)")     # no title, no user: both name a person (audit P-8)
     spans = chunk_spans(req.text)
     chunks = [c for c, _a, _b in spans]
     if not chunks:
@@ -913,11 +913,11 @@ def ingest(req: IngestRequest, act = Depends(require_service)):
         conn.commit(); cur.close()
     except Exception:
         conn.rollback()
-        log.error(traceback.format_exc())
+        log.error(_safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
-    log.info(f"INGEST DONE: '{req.title}' {stored}/{len(chunks)} chunks")
+    log.info(f"INGEST DONE: {req.source} {stored}/{len(chunks)} chunks")
     return {"stored": stored, "total_chunks": len(chunks), "status": "ingested"}
 
 class JobCompleteRequest(BaseModel):
@@ -1255,7 +1255,7 @@ def search(req: SearchRequest):
                 [req.query, req.query]+params+[req.query, req.query, req.limit])
             fts_rows = cur.fetchall()
         except Exception as e:
-            log.warning(f"FTS leg failed (query='{req.query}'): {e}")
+            log.warning(f"FTS leg failed ({type(e).__name__}; query not logged)")
             conn.rollback()
         cur.close()
 
@@ -1445,7 +1445,7 @@ def patch_documents_meta(req: DocMetaRequest, act = Depends(require_service)):
         raise
     except Exception:
         conn.rollback()
-        log.error(traceback.format_exc())
+        log.error(_safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -1505,7 +1505,7 @@ def patch_documents_pages(req: DocPagesRequest, act = Depends(require_service)):
         raise
     except Exception:
         conn.rollback()
-        log.error(traceback.format_exc())
+        log.error(_safe_trace())
         raise HTTPException(500, "internal server error")
     finally:
         conn.close()
@@ -1744,7 +1744,7 @@ def documents_query(req: DocumentQuery):
             if getattr(e, "pgcode", "") == "57014":      # query_canceled: the timeout
                 raise HTTPException(504, "document query too slow: add a filter",
                                     headers={"X-Error-Code": "documents.query_timeout"})
-            log.error(traceback.format_exc())
+            log.error(_safe_trace())
             raise HTTPException(500, "internal server error")
         return out
     finally:
@@ -1818,6 +1818,83 @@ def delete_doc(doc_id: str, source: str, user_id: str, reason: str = "stale", ac
                 (user, source, doc_id, reason[:80]))
         conn.commit(); cur.close()
         return {"deleted": deleted}
+    finally: conn.close()
+
+def _safe_trace() -> str:
+    """Where it failed and the exception class, never its message: a database error repeats the values it choked on."""
+    et, _ev, tb = sys.exc_info()
+    if et is None:
+        return "(no exception)"
+    frames = "".join(f"  {f.filename}:{f.lineno} in {f.name}\n" for f in traceback.extract_tb(tb))
+    return f"Traceback (frames only, message withheld):\n{frames}{et.__name__}"
+
+
+class EraseScopeRequest(BaseModel):
+    user_id: str
+    dry_run: bool = True
+    project: str = ""
+
+
+@app.post("/v1/admin/erase-scope")
+def erase_scope(req: EraseScopeRequest, act = Depends(require_service)):
+    """Remove EVERYTHING indexed for one scope: chunks, vectors, the full text of queued ingest jobs, distillation
+    candidates and the tombstones (GDPR art. 17; called by mem0-api's `/v1/admin/erase`, never by a person).
+    `dry_run` (the default) only counts. With `project`, only that project's chunks of the scope go.
+    Idempotent. The response carries counts, never a title or an id."""
+    user = (req.user_id or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", user):
+        raise HTTPException(422, "user_id is not a plain identifier")
+    project = (req.project or "").strip()
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        where, args = "payload->>'user_id' = %s", [user]
+        if project:
+            where += " AND payload->>'project' = %s"
+            args.append(project)
+        cur.execute(f"SELECT count(*) FROM eri_rag WHERE {where}", args)
+        n_chunks = int(cur.fetchone()[0])
+        counts = {"chunks": n_chunks}
+        stmts = [("chunks", f"DELETE FROM eri_rag WHERE {where}", args)]
+        if not project:
+            for name, sql_where, a in (
+                    ("ingest_jobs", "payload->>'user_id' = %s", [user]),
+                    ("distill_candidates", "user_id = %s", [user]),
+                    ("tombstones", "user_id = %s", [user])):
+                table = {"ingest_jobs": "ingest_jobs", "distill_candidates": "distill_candidates",
+                         "tombstones": "ingest_tombstones"}[name]
+                cur.execute(f"SELECT count(*) FROM {table} WHERE {sql_where}", a)
+                counts[name] = int(cur.fetchone()[0])
+                stmts.append((name, f"DELETE FROM {table} WHERE {sql_where}", a))
+        if not req.dry_run:
+            for _name, sql, a in stmts:
+                cur.execute(sql, a)
+        conn.commit(); cur.close()
+        return {"user_id": user, "dry_run": bool(req.dry_run), "counts": counts, "removed": sum(counts.values())}
+    finally: conn.close()
+
+class ExportScopeRequest(BaseModel):
+    user_id: str
+    offset: int = Field(0, ge=0)
+    limit: int = Field(500, ge=1, le=2000)
+
+
+@app.post("/v1/admin/export-scope")
+def export_scope(req: ExportScopeRequest, act = Depends(require_service)):
+    """One page of the chunks indexed for a scope, payload only (the embedding is derived data and is left out),
+    for a person's data export (GDPR art. 15/20; called by mem0-api's export, never by a person). Stable order."""
+    user = (req.user_id or "").strip().lower()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", user):
+        raise HTTPException(422, "user_id is not a plain identifier")
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("""SELECT payload FROM eri_rag WHERE payload->>'user_id' = %s
+            ORDER BY payload->>'source', payload->>'doc_id', (payload->>'chunk_index')::int NULLS FIRST, id
+            LIMIT %s OFFSET %s""", (user, req.limit, req.offset))
+        rows = [r[0] if isinstance(r[0], dict) else json.loads(r[0]) for r in cur.fetchall()]
+        cur.close()
+        return {"rows": rows, "next": req.offset + len(rows) if len(rows) == req.limit else None}
     finally: conn.close()
 
 # REST bearer auth — same sbmcp_* tokens as the MCP layer, verified against the

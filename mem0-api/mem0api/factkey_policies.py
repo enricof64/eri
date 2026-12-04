@@ -23,6 +23,7 @@ from brain_core.facts import policy as P
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .safelog import safe_trace
 from .identity import norm_user, require_writable_user
 from .store import get_pg_conn
 
@@ -42,7 +43,7 @@ def fact_key_policies(user_id: str = "", act=Depends(require_scope_dep())):
             rows = [(i, p if isinstance(p, dict) else {}) for i, p in cur.fetchall()]
         conn.close()
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
     by_policy: Dict[str, int] = {}
     by_class: Dict[str, Dict[str, int]] = {}
@@ -126,7 +127,7 @@ def fact_key_retire(req: RetireRequest, user_id: str = "", act=Depends(require_s
     except HTTPException:
         raise
     except Exception:
-        print(traceback.format_exc())
+        print(safe_trace())
         raise HTTPException(500, "internal server error")
 
 

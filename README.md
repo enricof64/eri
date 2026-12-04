@@ -163,7 +163,7 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 | Know what it can do and what each feature needs | [What ERI can do](docs/guide/features.md), [Using ERI](docs/guide/using-eri.md) |
 | Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [the assistant and agents](docs/guide/assistant.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
 | Configure it | [`.env.essential`](.env.essential), [`.env.example`](.env.example), [`.env.full`](.env.full), [environment reference](docs/operate/env-reference.md), [configuration](docs/operate/configuration.md) |
-| Secure it and keep my data | [Privacy and security](docs/privacy-and-security.md), [authentication](docs/guide/authentication.md), [deploy and backup](docs/deploy/README.md) |
+| Secure it and keep my data | [Privacy and security](docs/privacy-and-security.md), [erasure, export and compliance documents](docs/privacy/README.md), [authentication](docs/guide/authentication.md), [deploy and backup](docs/deploy/README.md) |
 | Connect my services or my own model | [Connectors and models](docs/guide/connectors-and-models.md), [connector catalog](packages/brain_core/connectors/README.md) |
 | Use the apps | [Apps](apps/README.md), [Android](apps/brain-android/README.md) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md), [developer guides](docs/dev/README.md), [where help is needed](docs/guide/help-wanted.md) |

@@ -259,3 +259,26 @@ grant in `CONTRIBUTING.md`.
 - Grafana README (AGPL-3.0-only) and CONTRIBUTING (CLA).
 - Linux kernel `Documentation/process/submitting-patches.rst` (DCO 1.1); developercertificate.org (DCO 1.1 text).
 - GNU AGPL-3.0 text, verified identical (whitespace-normalised) to the GitHub licence API body, 2026-11-16, sha256 of the gnu.org file `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0`.
+
+## Addendum 2026-12-04 (privacy and compliance audit)
+
+Three items the audit left open. None is a legal opinion; each needs the owner's decision (listed in
+[`docs/privacy/OWNER-ACTIONS.md`](../privacy/OWNER-ACTIONS.md)).
+
+1. **AGPL-3.0 section 13 (remote network interaction).** The licence asks that users who interact with a *modified*
+   version over a network are offered its source. ERI now shows a "Source code · AGPL-3.0" link to the repository in
+   the web dashboard (sidebar on desktop, the "More" sheet on mobile). A host that runs a *modified* build must point
+   that link at its own source (edit `mem0-dashboard/index.html` and `js/app.js`) and keep it reachable; an unmodified
+   build is covered by the public repository.
+2. **`@anthropic-ai/claude-agent-sdk` inside `code-sandbox`.** Proprietary, pulled in by `@agentmemory/mcp`, unused by
+   ERI. A public `code-sandbox` image redistributes it. The options (install at run time, ask upstream to make it optional,
+   or publish the image only privately) are in `THIRD_PARTY_NOTICES.md`; until one is chosen treat the image as not
+   redistributable.
+3. **Model licences.** Models are never shipped in the repository, only named. The table below is what the install
+   docs rely on; re-read the model card of the exact file before relying on a row.
+
+   | Model family | Licence (model card) | Commercial use | Note |
+   |---|---|---|---|
+   | Qwen3.x chat models, `bge-m3`, Whisper | Apache-2.0 / MIT / MIT | yes | the reference stack for a team edition |
+   | Gemma 4 (on-device) | Apache-2.0 on the page read 2026-11-16 | yes | "re-check at each release": earlier Gemma terms were a custom licence |
+   | The everyday driver of the reference server (a community fine-tune, "ThinkingCap") | **not Apache-2.0**: the owner's note says PolyForm Small Business | only below that licence's size and revenue limits | it is **not in the repository** and not distributed by it, which is correct; but ERI Team in *another organisation* may not be able to use it. Read the limits in the licence text, and make an Apache-2.0 model the reference driver of any team edition |

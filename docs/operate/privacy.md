@@ -13,6 +13,27 @@ and that is your choice and responsibility.
 Public jobs (for example ranking public news feeds) are never blocked. A model the model registry marks as paid is never
 local. Cloud models keep their own budget and confirmation rules.
 
-**Exactly where the check runs today:** coding-session summaries, document distillation, triage and auto-tagging
-(mem0-ingest), and graph extraction. The remaining background jobs are being classified; until then they use the role's model
-without the check. Details and the role table: SPEC 826 and [model-names.md](model-names.md).
+**Exactly where the check runs:** in every service. brain-assist checks in one place, `assist/llm.py`: every model call
+(`chat`, `chat_stream`) asks `assert_private_ok(model)` before anything is sent, so call transcripts, mail triage, Matrix and
+WhatsApp digests, the «Not right» diagnosis, memory distillation, titles and the rest cannot reach a non-local model while
+`PRIVATE_DATA_MODELS=local_only`. The refusal is `403 privacy.cloud_model_blocked` and a content-free log line; a background job
+skips that item. mem0-api and mem0-ingest check with `brain_core.model_roles.assert_model_allowed`.
+
+A model counts as **cloud** when the model registry marks it paid, bring-your-own-key or on a paid provider, or when it is
+listed in `CLOUD_MODELS` (comma list: aliases that LiteLLM routes off the machine although they look local; the code cannot
+see LiteLLM's routing, so this list is yours to keep right). `LOCAL_MODELS` wins over the registry. A name nothing lists (an alias
+that is not in the registry) is treated as local, so an install keeps working; if you point such an alias at a cloud model, add it to
+`CLOUD_MODELS`. The default model of a job is checked after the job's own choice is resolved, so a stale `BATCH_MODEL` pointing at a
+cloud model is refused too.
+
+Three things are deliberately not refused: a public job (news), the model **the person picked for their own turn** (their key,
+their consent: SPEC 73), and the models an owner chose explicitly: the advisor, and a schedule that runs on an agent's own model
+(for that run only). The server-configured background-task model, the research brief, answer verification and the screenshot
+grounding model get no exemption. Inside a turn on a cloud model, every
+*other* model call is still checked like a job. **Finance and health tools** (the ERI Finance and ERI Health connections and the
+therapy tools) are refused on a non-local turn model even when the person picked it, as SPEC 73.9 promises; allowing cloud for
+private data lifts that too. Not covered yet: mail, camera and location tools on a cloud turn model (they need a per-class
+confirmation in the apps); `docs/privacy/OWNER-ACTIONS.md` lists it.
+
+`CAPTURE_LLM_ALLOW_CLOUD` is the older spelling of `allow_cloud` and still forces it: set `PRIVATE_DATA_MODELS` instead and remove it.
+Details and the role table: SPEC 826 and [model-names.md](model-names.md).

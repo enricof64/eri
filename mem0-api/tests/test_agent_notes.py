@@ -273,7 +273,8 @@ def test_graph_sql_excludes_notes(client, on):
     assert q and all("agent_note" in s and "starts_with" in s for s in q)
     seen.clear()
     client.post("/v1/graph/rebuild?user_id=alice", headers=CALLERS["admin-token"])   # the fake database has no rows: only the SQL matters
-    q = [s for s in seen if "FROM mem0_memories" in s]
+    # the orphan sweep (DELETE ... NOT EXISTS) names mem0_memories only to find cache rows with no memory
+    q = [s for s in seen if "FROM mem0_memories" in s and not s.startswith("DELETE FROM mem_graph_cache")]
     assert q and all("agent_note" in s and "agent:" in s for s in q)
 
 

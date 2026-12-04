@@ -146,14 +146,16 @@ async def run(trace: Dict[str, Any]) -> Dict[str, Any]:
 
 # ── the ticket and the notification (Italian: people read them) ─────────────
 
-def title(verdict: Dict[str, Any]) -> str:
-    head = verdict.get("what_went_wrong") or verdict.get("cause") or "risposta sbagliata"
+def title(verdict: Dict[str, Any], share_text: bool = False) -> str:
+    # Without the person's consent the title carries only the category: «what went wrong» quotes the answer.
+    head = (verdict.get("what_went_wrong") or verdict.get("cause") or "risposta sbagliata") if share_text \
+        else CATEGORY_IT.get(verdict.get("category"), "risposta sbagliata")
     head = head.split(". ")[0].rstrip(".")
     t = f"«Non va»: {head}"
     return t if len(t) <= 160 else t[:159] + "…"
 
 
-def _tool_line(t: Dict[str, Any]) -> str:
+def _tool_line(t: Dict[str, Any], share_text: bool = True) -> str:
     bits = [f"{t.get('n')}. {t.get('tool')}", str(t.get("status") or ("ok" if t.get("ok") else "error"))]
     if t.get("ms") is not None:
         bits.append(f"{t['ms']} ms")
@@ -164,34 +166,43 @@ def _tool_line(t: Dict[str, Any]) -> str:
     if t.get("error") or t.get("err"):
         bits.append(f"errore: {t.get('error') or t.get('err')}")
     line = " · ".join(bits)
-    if t.get("args"):
+    if share_text and t.get("args"):
         line += f" — `{str(t['args'])[:120]}`"
     return "- " + line
 
 
-def ticket_body(verdict: Dict[str, Any], trace: Dict[str, Any], link: str) -> str:
+def ticket_body(verdict: Dict[str, Any], trace: Dict[str, Any], link: str, share_text: bool = False) -> str:
+    """The ticket text. A ticket lives in a project that other people read (a client's guest included), and the
+    question, the answer, the note, the diagnosis' wording and the tools' arguments all quote a personal chat
+    (audit P-15). Without `share_text` (the person's explicit consent when they reported) the body carries the
+    structure only: category, severity, confidence, the GENERAL fix, tool names with status and timings."""
     v = verdict
     lines = ["Segnalazione «Non va» da ERI Chat, diagnosi automatica.", ""]
-    if trace.get("user_note"):
+    if not share_text:
+        lines += ["_Il testo della conversazione non è stato condiviso in questo ticket: lo vede solo chi ha segnalato._", ""]  # i18n:allow the ticket is Italian by design (SPEC 152)
+    if share_text and trace.get("user_note"):
         lines += [f"**Nota della persona:** {trace['user_note']}", ""]
-    lines += ["## Diagnosi",
-              f"- **Cosa non va:** {v.get('what_went_wrong') or '—'}",
-              f"- **Causa probabile:** {v.get('cause') or '—'}",
+    lines += ["## Diagnosi"]
+    if share_text:
+        lines += [f"- **Cosa non va:** {v.get('what_went_wrong') or '—'}",
+                  f"- **Causa probabile:** {v.get('cause') or '—'}"]
+    lines += [
               f"- **Categoria:** {CATEGORY_IT.get(v.get('category'), v.get('category'))} · "
               f"**Gravità:** {SEVERITY_IT.get(v.get('severity'), v.get('severity'))} · "
               f"**Affidabilità:** {SEVERITY_IT.get(v.get('confidence'), v.get('confidence'))}",
               f"- **Correzione generale proposta:** {v.get('fix') or '—'}"]
-    if v.get("evidence"):
+    if share_text and v.get("evidence"):
         lines += ["", "**Evidenze dalla traccia:**"] + [f"- {e}" for e in v["evidence"]]
     lines += ["", "## Traccia del turno",
               f"- Modello: {trace.get('model') or '—'} · risposta dopo {trace.get('answer_after_s', '—')} s"
               f" · canale {trace.get('channel') or '—'}"]
-    q = (trace.get("question") or "")[:500]
-    a = (trace.get("answer") or "")[:800]
-    lines += ["", "**Domanda:**", "> " + q.replace("\n", "\n> "), "", "**Risposta (inizio):**",
-              "> " + a.replace("\n", "\n> ")]
+    if share_text:
+        q = (trace.get("question") or "")[:500]
+        a = (trace.get("answer") or "")[:800]
+        lines += ["", "**Domanda:**", "> " + q.replace("\n", "\n> "), "", "**Risposta (inizio):**",
+                  "> " + a.replace("\n", "\n> ")]
     if trace.get("tools"):
-        lines += ["", "**Strumenti:**"] + [_tool_line(t) for t in trace["tools"][:20]]
+        lines += ["", "**Strumenti:**"] + [_tool_line(t, share_text) for t in trace["tools"][:20]]
     if trace.get("limits") or trace.get("loop_guard"):
         lines += ["", "**Limiti raggiunti:** " + json.dumps(
             {**(trace.get("limits") or {}), **({"loop_guard": trace["loop_guard"]} if trace.get("loop_guard") else {})},
@@ -205,7 +216,7 @@ def ticket_body(verdict: Dict[str, Any], trace: Dict[str, Any], link: str) -> st
                             if j.get("finished_vs_answer_s") is not None else "")
                          + (f" · followup {j['followup']}" if j.get("followup") else "")
                          + (f" · {j['same_goal_jobs']} lavori uguali" if j.get("same_goal_jobs") else ""))
-    if trace.get("warnings"):
+    if share_text and trace.get("warnings"):
         lines += ["", "**Avvisi del server:**"] + [f"- `{w[:200]}`" for w in trace["warnings"][:8]]
     lines += ["", f"Conversazione: {link}"]
     body = "\n".join(lines)

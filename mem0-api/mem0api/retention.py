@@ -215,7 +215,29 @@ class Sms(R.ClassAdapter):
         return [("sms_rows", lambda mid: _x("DELETE FROM brain_phone_sms WHERE user_id = %s AND msg_id = %s", (user, mid)))]
 
 
-ADAPTERS: Dict[str, R.ClassAdapter] = {a.cls: a for a in (JournalAudio(), Capture(), Sms())}
+class Supersession(R.ClassAdapter):
+    """The journal entries tagged `supersession` (old values of facts that were replaced). Whole rows go: they hold
+    nothing else, and their graph-cache rows with them."""
+    cls = "supersession"
+    _WHERE = "payload->>'type' = 'journal' AND payload->'tags' @> '[\"supersession\"]'::jsonb"
+
+    def users(self):
+        return [r[0] for r in _q(f"SELECT DISTINCT payload->>'user_id' FROM mem0_memories WHERE {self._WHERE}") if r[0]]
+
+    def candidates(self, user, before, limit):
+        rows = _q(f"""SELECT id::text, extract(epoch from (payload->>'created_at')::timestamptz),
+                             COALESCE(payload->>'keep','') = 'true'
+                      FROM mem0_memories WHERE {self._WHERE} AND payload->>'user_id' = %s
+                        AND (payload->>'created_at')::timestamptz < to_timestamp(%s)
+                      ORDER BY (payload->>'created_at')::timestamptz LIMIT %s""", (user, before, limit))
+        return [R.Candidate(i, float(c), True, bool(k)) for i, c, k in rows]
+
+    def layers(self, user):
+        return [("graph_cache", lambda mid: _x("DELETE FROM mem_graph_cache WHERE memory_id = %s", (mid,))),
+                ("trail_row", lambda mid: _x("DELETE FROM mem0_memories WHERE id = %s::uuid", (mid,)))]
+
+
+ADAPTERS: Dict[str, R.ClassAdapter] = {a.cls: a for a in (JournalAudio(), Capture(), Sms(), Supersession())}
 
 
 def _legacy(cls: str) -> Optional[int]:

@@ -322,7 +322,9 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
                             {"role": "user", "content": "\n".join(parts)}]
     model = checks.model_for(sch, agent.model or c["model"])
     # Scheduled job LLM work goes through the background lane (2026-10-25).
-    with llm.background():
+    # An agent's own model is its owner's explicit choice (SPEC 73): the privacy gate lets exactly that one through, for
+    # this run only. The configured schedule model is a background model like any other and is checked.
+    with llm.background(), llm.turn_model(agent.model):
         text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000, usage=usage,
                                                  token_cap=int(c.get("token_cap") or 0))
     return text, steps, used, model

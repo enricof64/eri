@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
+from .safelog import safe_trace
 from .config import DEFAULT_USER, SIYUAN_OWNER, SIYUAN_TOKEN, SIYUAN_URL, _siyuan_headers
 from .store import get_pg_conn, memory
 from . import agent_notes as _agent_notes
@@ -537,6 +538,10 @@ def _build_graph(user_id: str) -> dict:
                 "WHERE payload->>'user_id' = ANY(%s) AND COALESCE(payload->'tags' ?| "
                 "array['superseded','archived'], false)" + _agent_notes.sql_not_note() + ")",
                 (merge_scopes(user),))
+    # ...and the rows whose memory no longer exists at all (a hard delete that missed the cache, a retention purge,
+    # an erasure): names and relations extracted from a deleted memory must not outlive it (audit P-3).
+    cur.execute("DELETE FROM mem_graph_cache c WHERE c.user_id = ANY(%s) AND NOT EXISTS "
+                "(SELECT 1 FROM mem0_memories m WHERE m.id::text = c.memory_id)", (merge_scopes(user),))
     conn.commit()
     cur.execute("SELECT memory_id, content_hash, entities, relations FROM mem_graph_cache")
     cache = {str(r[0]): (r[1], r[2], r[3]) for r in cur.fetchall()}
@@ -934,7 +939,7 @@ def graph_memory_entities(req: MemoryEntitiesReq, user_id: str = "",
         rows = cur.fetchall()
         cur.close(); conn.close()
     except Exception:
-        print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+        print(safe_trace()); raise HTTPException(500, "internal server error")
     # the snapshot's node ids are the CANONICAL names (`_build_graph` merges aliases:
     # "Maria" -> "Maria Rossi"), the cache keeps the extracted ones: same mapping here
     try:
@@ -1042,7 +1047,7 @@ def graph_entity(name: str, user_id: str = "", limit: int = 25,
                 "memories": mems}
     except HTTPException: raise
     except Exception:
-        print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+        print(safe_trace()); raise HTTPException(500, "internal server error")
 
 def _resolve_entity_node(c, name: str) -> Optional[tuple]:
     """Fuzzy-resolve a query string to a canonical Entity node, following
@@ -1139,7 +1144,7 @@ def graph_related(entity_name: str, user_id: str = "", limit: int = 20,
         return _graph_related(entity_name, limit, user_id)
     except HTTPException: raise
     except Exception:
-        print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+        print(safe_trace()); raise HTTPException(500, "internal server error")
 
 class CypherRequest(BaseModel):
     cypher: str

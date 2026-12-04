@@ -31,6 +31,11 @@ async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, An
     so the model must write its report with what it has."""
     from .orchestrator import _exec_tool          # late import: no cycles
     allowed = set(offered)
+    # No privacy exemption here: this loop also runs the server-configured background tasks (mail and memories read with
+    # nobody watching). A schedule that runs on an AGENT's own model gets the exemption where that choice is made
+    # (schedules/runner.py), scoped to the run.
+    if not getattr(ctx, "model", ""):
+        ctx.model = model                # finance and health tools are refused on a non-local one (SPEC 73.9)
     steps, used = 0, []
     try:
         while True:

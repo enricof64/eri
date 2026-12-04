@@ -130,6 +130,13 @@ async def _llm_step(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaC
     rid = f"r{st.step}"
     note = st.step_note
     sent = _for_llm(st.messages) + ([{"role": "user", "content": note}] if note else [])
+    # The person's own choice of model for this turn (SPEC 73): the privacy gate lets exactly it through.
+    with llm.turn_model(st.model):
+        return await _llm_step_inner(st, tools, on_delta, max_tokens, rid, sent)
+
+
+async def _llm_step_inner(st: TurnState, tools: Optional[List[dict]], on_delta: DeltaCb, max_tokens: int,
+                          rid: str, sent: List[dict]) -> Dict[str, Any]:
     if on_delta is None:
         res = await llm.chat(sent, tools, st.model, max_tokens, template_kwargs=st.template_kwargs)
         thought = res["message"].get("reasoning_content") or res["message"].get("reasoning")

@@ -62,12 +62,32 @@ class Calls(R.ClassAdapter):
         return False
 
 
+class Feedback(R.ClassAdapter):
+    """The words of a «Non va» report: the question and answer copied into `trace`, and the note. Distilled once
+    the diagnosis exists (a verdict) or it ended for good (`failed`); then only the verdict and the ticket stay."""
+    cls = "feedback"
+
+    def users(self) -> List[str]:
+        from .feedback import store
+        return store.people()
+
+    def candidates(self, user: str, before: float, limit: int) -> List[R.Candidate]:
+        from .feedback import store
+        return [R.Candidate(r["id"], float(r["created"]), bool(r.get("verdict")) or r["status"] in ("done", "failed"))
+                for r in store.old_with_text(user, before, limit)]
+
+    def layers(self, user: str) -> List[tuple]:
+        from .feedback import store
+        return [("trace", store.purge_text)]
+
+
 def _now() -> float:
     import time
     return time.time()
 
 
 ADAPTER = Calls()
+ADAPTERS = (ADAPTER, Feedback())
 
 
 async def _prefs() -> Dict[str, Any]:
@@ -95,11 +115,12 @@ async def job(params: Dict[str, Any]) -> Dict[str, Any]:
     mode_ = R.effective_mode(mine, d.get("mode") or "dry_run")
     limit = int(params.get("limit") or 200)
     reports: List[Dict[str, Any]] = []
-    try:
-        reports.append(R.run_class(ADAPTER, d.get("prefs") or {}, mode_, limit=limit).as_dict())
-    except Exception as e:  # noqa: BLE001
-        log.warning("retention: calls class failed (%s)", type(e).__name__)
-        reports.append({"class": "calls", "mode": mode_, "error": type(e).__name__})
+    for ad in ADAPTERS:
+        try:
+            reports.append(R.run_class(ad, d.get("prefs") or {}, mode_, limit=limit).as_dict())
+        except Exception as e:  # noqa: BLE001
+            log.warning("retention: %s class failed (%s)", ad.cls, type(e).__name__)
+            reports.append({"class": ad.cls, "mode": mode_, "error": type(e).__name__})
     try:
         remote = await brain._req("POST", brain._m("/v1/internal/retention/run"), json={"mode": mode_, "limit": limit},
                                   timeout=600)

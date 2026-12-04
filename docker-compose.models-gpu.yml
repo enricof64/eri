@@ -5,8 +5,17 @@
 # The CUDA image is amd64 only here: arm64 (Jetson, Grace) is not covered, so
 # on arm64 install.sh stays on the CPU image. Digest of v278-cuda-b12921:
 # sha256:de7c94d925c5d0d9feabf6a2203f2b56805657214a8a33dadc26cc1e555e77c2
+# Docker's default json-file driver NEVER rotates: a container that logs for a year keeps a year of whatever it
+# printed (audit 2026-12-04 P-7). Every service points at this one block: 10 MB x 3 files per container.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   models:
+    logging: *default-logging
     image: ${ERI_MODELS_IMAGE:-ghcr.io/mostlygeek/llama-swap:v278-cuda-b12921@sha256:de7c94d925c5d0d9feabf6a2203f2b56805657214a8a33dadc26cc1e555e77c2}
     deploy:
       resources:

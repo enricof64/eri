@@ -391,6 +391,7 @@ def rebuild(rec: Dict[str, Any], p: Any, sess: Any, emit: Any) -> Any:
                       channel={k: True for k in CHANNEL_MARKERS if (rec.get("channel_markers") or {}).get(k)},
                       extra_tools={t.name: t for t in tools_for(p, None)},
                       idem_scope=rec.get("idem_scope") or "")
+    ctx.model = rec.get("model") or ""        # SPEC 73.9: the resumed turn keeps its model, and the tool block with it
     ctx.conversation = {"id": b.conversation_id, "owner": b.owner}
     ctx.emit = emit
     if rec.get("sources_on"):

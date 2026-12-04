@@ -986,7 +986,17 @@ def _register_spaces(router: APIRouter, ns: SimpleNamespace) -> None:
         get_store().delete_space(s["id"], s["scope_id"])
         refresh()
         audit(s["id"], act, "space.delete", s["id"])
-        return {"status": "deleted", "id": s["id"]}
+        # The scope rows are only deactivated: without this the space's memories, graph and documents would stay
+        # behind for ever (audit P-17). A layer that cannot be reached leaves `partial`: repeat with
+        # POST /v1/admin/erase {kind: space, id: <scope>, confirm: <scope>}.
+        purge = {"status": "unavailable"}
+        try:
+            from mem0api.erase import erase_deleted_space
+            r = erase_deleted_space(s["scope_id"], getattr(act, "impersonator", "") or getattr(act, "user_id", ""), s["id"])
+            purge = {"status": r["status"], "failed": sorted(r["failed"])}
+        except Exception as e:            # noqa: BLE001 - the space IS deleted; the purge can be repeated by an administrator
+            purge = {"status": "failed", "error": type(e).__name__}
+        return {"status": "deleted", "id": s["id"], "data_purge": purge}
 
 
 def _register_members(router: APIRouter, ns: SimpleNamespace) -> None:

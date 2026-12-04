@@ -671,14 +671,17 @@ def test_a_voice_turn_leaves_nothing_and_its_stt_lines_carry_no_text(client, fak
     assert _sweep([STORES], [spy_n]), "the control voice turn left no trace: the sweep sees nothing"
 
 
-def test_stt_log_text_is_scrubbed_only_in_a_temporary_chat():
+def test_stt_log_text_is_scrubbed_in_a_temporary_chat_and_off_by_default_elsewhere(monkeypatch):
     from assist import llm
+    monkeypatch.setenv("LOG_STT_TEXT", "1")
     tok = ephemeral.QUIET.set(True)
     try:
-        assert llm._said("a secret") == "-"
+        assert llm._said("a secret") == "-"            # never in a temporary chat, whatever the switch says
     finally:
         ephemeral.QUIET.reset(tok)
-    assert llm._said("a secret") == "'a secret'"
+    assert llm._said("a secret") == "'a secret'"      # the owner tuning the filter opted in
+    monkeypatch.delenv("LOG_STT_TEXT")
+    assert llm._said("a secret") == "<8 chars>"       # audit P-8: personal speech is not in the log by default
 
 
 TIMER_LABEL = {"name": "set_timer", "description": "timer",

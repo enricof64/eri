@@ -150,3 +150,28 @@ def test_internal_routes_are_service_only_and_live_needs_both(client, monkeypatc
     r = client.post("/v1/internal/retention/run", headers=SVC, json={"mode": "live"})
     assert r.json()["mode"] == "live" and [c for c in r.json()["classes"] if c["class"] == "journal_audio"][0]["purged"] == 1
     assert client.get("/v1/internal/retention/prefs", headers=SVC).status_code == 200
+
+
+def test_supersession_trail_expires_whole_rows_with_their_graph_cache(monkeypatch):
+    """Audit P-6: the change log of replaced facts is a retention class (365 days by default)."""
+    assert RT.R.CLASSES["supersession"].default_days == 365 and RT.R.CLASSES["feedback"].default_days == 180
+    seen = {"order": []}
+
+    def handler(sql, params):
+        s = " ".join(sql.split())
+        if s.startswith("SELECT DISTINCT payload->>'user_id'") and "supersession" in s:
+            return [("alice",)]
+        if s.startswith("SELECT id::text, extract(epoch") and "supersession" in s:
+            return [("t-old", NOW - 400 * D, False), ("t-keep", NOW - 400 * D, True)]
+        if s.startswith("DELETE FROM mem_graph_cache"):
+            seen["order"].append("graph")
+            return []
+        if s.startswith("DELETE FROM mem0_memories"):
+            seen["order"].append("row")
+            return []
+        return None
+    FAKE_DB.handler = handler
+    rep = RT.R.run_class(RT.ADAPTERS["supersession"], {}, "live", now=NOW, retry=False)
+    assert (rep.purged, rep.kept) == (1, 1) and seen["order"] == ["graph", "row"]
+    dry = RT.R.run_class(RT.ADAPTERS["supersession"], {}, "dry_run", now=NOW)
+    assert dry.eligible == 1 and dry.purged == 0

@@ -19,6 +19,7 @@ and lowers the memory in prefetch until the person rules on it.
 
 from __future__ import annotations
 
+from .safelog import safe_trace
 import asyncio
 import json
 import os

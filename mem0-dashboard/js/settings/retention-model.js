@@ -4,7 +4,7 @@
 export const MAX_DAYS = 3650;
 
 /** The UI order of the classes; an unknown class from a newer server is shown after these. */
-export const CLASS_ORDER = ['calls', 'journal_audio', 'capture', 'sms'];
+export const CLASS_ORDER = ['calls', 'journal_audio', 'capture', 'feedback', 'supersession', 'sms'];
 
 /** A number of days from the text field: 0 = forever, 1..MAX_DAYS; anything else is null (not sent). */
 export function parseDays(text) {

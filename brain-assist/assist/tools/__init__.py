@@ -156,6 +156,8 @@ class ToolContext:
     # whenever such private data was loaded; it only ever goes False -> True. The browser's
     # exfiltration guard reads it (assist/browser/tools.py `_private_read`).
     has_private_context: bool = False
+    # The model the turn runs on (SPEC 73.9 / audit P-11): finance and health tools are refused on a non-local one.
+    model: str = ""
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]

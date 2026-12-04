@@ -19,6 +19,13 @@ POLICY_404 = ('{"error":{"message":"No endpoints found matching your data policy
               'Configure: https://openrouter.ai/settings/privacy","code":404}}')
 
 
+@pytest.fixture(autouse=True)
+def _a_persons_cloud_turn(monkeypatch):
+    """These tests call the provider the way a person's own cloud turn does: the privacy gate (audit P-10) is
+    about background jobs, and has its own tests in test_privacy_gate.py."""
+    monkeypatch.setenv("PRIVATE_DATA_MODELS", "allow_cloud")
+
+
 def _setup(client):
     opid = _add_provider(client, kind="openrouter", key=KEY_OR).json()["id"]
     assert _add_model(client, opid, "vendor/model-a", uses=("chat",)).status_code == 200
