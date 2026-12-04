@@ -513,6 +513,9 @@ fun FavouritesScreen(
     }
 }
 
+/** Every Preferiti tile (cards and the Aggiungi tile) has this height and the full grid-cell width. */
+private val FAV_TILE_HEIGHT = 172.dp
+
 /** One Preferiti card (DESIGN.md §3): avatar 64dp, first name, channel in mono 11sp + icon. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -520,11 +523,11 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     var menu by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.fillMaxWidth()) {
     Column(
-        Modifier.padding(6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
-            .combinedClickable(onClick = onClick, onLongClick = { if (onRemove != null) menu = true else onLongClick() }).padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().height(FAV_TILE_HEIGHT).padding(6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .combinedClickable(onClick = onClick, onLongClick = { if (onRemove != null) menu = true else onLongClick() }).padding(vertical = 14.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         ContactAvatar(ct.name, 64.dp, photoUri = ct.photoUri, originKey = ct.name, flat = true)
         Text(ct.name.substringBefore(' '), style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -537,7 +540,8 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
             Text(stringResource(channelShort(channel)), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
         }
         // WHICH number the card calls (the favourite number of the contact, mobile unless the person chose another)
-        ct.numbers.firstOrNull()?.let { Text(it, style = BrainType.mono.copy(fontSize = 10.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Single line, smaller for long international numbers so the card never grows to fit it.
+        ct.numbers.firstOrNull()?.let { Text(it, style = BrainType.mono.copy(fontSize = if (it.length > 13) 8.sp else 10.sp), color = c.t3, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
     }
     if (onRemove != null) androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
         androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.open)) }, onClick = { menu = false; onLongClick() })
@@ -551,9 +555,9 @@ private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () ->
 private fun FavouriteAddTile(onClick: () -> Unit) {
     val c = BrainTheme.colors
     Column(
-        Modifier.padding(6.dp).clip(RoundedCornerShape(Radii.tile)).dashedOutline(c.line2, Radii.tile)
-            .clickable(onClick = onClick, role = Role.Button).padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().height(FAV_TILE_HEIGHT).padding(6.dp).clip(RoundedCornerShape(Radii.tile)).dashedOutline(c.line2, Radii.tile)
+            .clickable(onClick = onClick, role = Role.Button).padding(vertical = 14.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, c.line2, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(26.dp))
