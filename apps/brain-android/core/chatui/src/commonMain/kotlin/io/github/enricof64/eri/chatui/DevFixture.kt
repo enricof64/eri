@@ -224,7 +224,7 @@ class FixtureChatBackend(
         } + "\n"
     }
 
-    override suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult {
+    override suspend fun secondOpinion(id: String, model: String, question: String): io.github.enricof64.eri.shared.history.SecondOpinionResult {
         val turns = stored.getOrPut(id) { page(id).messages.toMutableList() }
         val label = FIXTURE_MODELS.results.firstOrNull { it.id == model }?.label ?: model
         val text = "Second opinion ($label): the answer above is reasonable; I would add one caveat about the dates."

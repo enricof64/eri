@@ -42,15 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.assist.voice.hasMicPermission
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
-
-/** Il testo che spiega PERCHÉ il microfono, uguale nell'Assist e nella chat. */
-const val MIC_RATIONALE =
-    "ERI ascolta solo mentre l'Assist o la chat vocale sono aperti. Il telefono capisce da solo quando hai finito di " +
-        "parlare e manda l'audio della domanda al TUO server ERI Brain, per la trascrizione: niente registrazioni " +
-        "in background, niente servizi di terzi. Puoi togliere il permesso quando vuoi dalle impostazioni."
 
 /** Scheda di spiegazione del permesso del microfono, riusata da overlay, chat e attività. */
 @Composable
@@ -68,23 +64,23 @@ fun MicRationaleCard(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Mic, null, tint = BrainTheme.colors.t1) }
             Spacer(Modifier.size(Space.md))
-            Text("Per parlare con ERI serve il microfono", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mic_title), style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(Space.md))
-        Text(MIC_RATIONALE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.mic_rationale), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (permanentlyDenied) {
             Spacer(Modifier.height(Space.sm))
             Text(
-                "Android non mostra più la richiesta: il permesso va attivato a mano in Impostazioni → Permessi → Microfono.",
+                stringResource(R.string.mic_denied_hint),
                 style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2,
             )
         }
         Spacer(Modifier.height(Space.lg))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onLater) { Text("Non ora · scrivo") }
+            TextButton(onClick = onLater) { Text(stringResource(R.string.mic_later)) }
             Spacer(Modifier.size(Space.sm))
-            if (permanentlyDenied) Button(onClick = onOpenSettings) { Text("Apri impostazioni") }
-            else Button(onClick = onAllow) { Text("Consenti microfono") }
+            if (permanentlyDenied) Button(onClick = onOpenSettings) { Text(stringResource(R.string.mic_open_settings)) }
+            else Button(onClick = onAllow) { Text(stringResource(R.string.mic_allow)) }
         }
     }
 }

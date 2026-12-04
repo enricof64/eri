@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -73,19 +74,25 @@ fun BrainButton(
 ) {
     val c = BrainTheme.colors
     val fg = if (filled) c.bg else c.t1
-    Row(
-        modifier.height(height).clip(CircleShape)
-            .then(if (filled) Modifier.background(c.t1) else Modifier.border(1.dp, c.line2, CircleShape))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (height >= 40.dp) 18.dp else 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    // drawn [height] high; the touch target is at least 48 dp
+    Box(
+        modifier.minimumInteractiveComponentSize().clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Icon(icon, null, tint = fg.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(18.dp))
-        Text(
-            label, color = fg.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1,
-            style = BrainType.label.copy(fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium),
-        )
+        Row(
+            Modifier.height(height).clip(CircleShape)
+                .then(if (filled) Modifier.background(c.t1) else Modifier.border(1.dp, c.line2, CircleShape))
+                .padding(horizontal = if (height >= 40.dp) 18.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            if (icon != null) Icon(icon, null, tint = fg.copy(alpha = if (enabled) 1f else 0.5f), modifier = Modifier.size(18.dp))
+            Text(
+                label, color = fg.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1,
+                style = BrainType.label.copy(fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium),
+            )
+        }
     }
 }
 
@@ -96,12 +103,16 @@ fun BrainSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: 
     val track by animateColorAsState(if (checked) c.t1 else c.s3, tween(200), label = "track")
     val knob by animateColorAsState(if (checked) c.bg else c.t2, tween(200), label = "knob")
     val x by animateDpAsState(if (checked) 21.dp else 3.dp, tween(200), label = "knobX")
+    // the track is drawn 44×26; the touch target is at least 48 dp
     Box(
-        modifier.size(44.dp, 26.dp).clip(CircleShape).background(track)
+        modifier.minimumInteractiveComponentSize().clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
             .semantics { toggleableState = ToggleableState(checked) },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.offset(x = x, y = 3.dp).size(20.dp).clip(CircleShape).background(knob))
+        Box(Modifier.size(44.dp, 26.dp).clip(CircleShape).background(track)) {
+            Box(Modifier.offset(x = x, y = 3.dp).size(20.dp).clip(CircleShape).background(knob))
+        }
     }
 }
 

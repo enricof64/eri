@@ -59,7 +59,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import approvals, lifecycle, model_registry
+from .. import approvals, attachments, lifecycle, model_registry
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import cli_sync, forges, graph, work
@@ -91,6 +91,8 @@ async def registry(use: Literal["chat", "code"] = "chat", p: Principal = Depends
     if use == "chat":
         result["auto"] = model_registry.caps(model_registry.auto_thinking(reg))
         result["default_model"] = model_registry.default_row(reg)    # §25.4.1
+        # the attachment limits of a turn, so the clients check before they copy or send (SPEC §839.5)
+        result["attachments"] = {"max_files": attachments.max_count(), "max_bytes": attachments.max_bytes()}
     return result
 
 

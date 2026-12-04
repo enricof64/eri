@@ -12,7 +12,7 @@
  */
 import { api } from '../api.js';
 import { escHtml, toast, empty, spinner, icon } from '../ui.js';
-import { t } from '../i18n.js';
+import { t, d as fmtDate } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import {
   CHANNELS, channelCaps, channelOf, displayName, dayKey, filterConversations, groupThread, hitsToConversations,
@@ -33,11 +33,11 @@ let keyHandler = null;
 let backToMx = null;   // set when a homeserver is configured: a menu item returns to the all-channels view
 let showNote = false;   // no Matrix homeserver configured: say so above the list
 
-const timeFmt = ms => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-const dateFmt = ms => new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const timeFmt = ms => fmtDate(ms, { hour: '2-digit', minute: '2-digit' });
+const dateFmt = ms => fmtDate(ms, { weekday: 'long', day: 'numeric', month: 'long' });
 function when(ms) {
   const same = dayKey(ms) === dayKey(Date.now());
-  return same ? timeFmt(ms) : new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return same ? timeFmt(ms) : fmtDate(ms, { day: 'numeric', month: 'short' });
 }
 
 function avatarHtml(c, size = '') {

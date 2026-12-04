@@ -728,7 +728,7 @@
         "jobs_builtin": "Built-in ({model})",
         "jobs_use_default": "Use default ({current})",
         "jobs_current": "Now: {current}",
-        "jobs_state_inherited": "Default",
+        "jobs_state_inherited": "Inherits default",
         "jobs_note": "One default for all background jobs, set at the top; each job uses it («Use default») or has its own model and thinking. A choice applies from the next run, within about a minute, with no restart. Jobs that read personal text accept an API model only when Privacy allows cloud models for private data. «Built-in» is the install's background model (the batch role).",
         "jobs_col_job": "Job",
         "jobs_col_model": "Model",
@@ -741,11 +741,16 @@
         "jobs_thinking_model_default": "Model default",
         "jobs_thinking_note": "The thinking options are the ones the chosen model offers. A thinking model is slower and uses more tokens; the job reads only its final answer.",
         "jobs_state_chosen": "Chosen",
-        "jobs_state_default": "Default",
+        "jobs_state_default": "Built-in",
         "jobs_blocked": "Not applied: the job runs on its default",
         "jobs_public": "public data",
         "jobs_saved": "Job model saved",
         "jobs_error": "Background jobs: {message}",
+        "jobs_unsaved": "Unsaved",
+        "jobs_save_all": "Save all changes",
+        "jobs_retry": "Retry",
+        "jobs_caption": "Model and thinking of each background job",
+        "jobs_leave_warning": "There are unsaved changes to the background jobs.",
         "jobs_forbidden": "Only an owner can edit the background jobs.",
         "job": {
           "briefing": "Daily briefing",
@@ -2189,6 +2194,12 @@
         "mail_only": "This account is linked for mail only (Settings → Connections → Mail). No calendar is mirrored from it."
       },
       "mail": {
+        "policy_title": "Sending policy",
+        "policy_note": "What happens when ERI prepares an e-mail from this mailbox. Sending on its own is not available yet: for now you always press Send.",
+        "policy_confirm": "Ask me before sending",
+        "policy_auto": "Send on its own (not available yet)",
+        "policy_saved": "Sending policy saved",
+        "policy_mailbox": "Sending policy of {email}",
         "title": "Mail",
         "admin_note": "Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. You can see the name, provider and last test of their mailboxes, and remove one (revoke access); you cannot add, edit or test them.",
         "admin_remove": "Remove",
@@ -3811,8 +3822,8 @@
         "results": "Results"
       },
       "files": {
-        "count": "Up to 5 files per message",
-        "size": "A file is larger than 50 MB",
+        "count": "Up to {max} files per message",
+        "size": "A file is larger than {max} MB",
         "empty": "A file is empty",
         "remove": "Remove {name}"
       },
@@ -6383,6 +6394,7 @@
         "more_count": "{count} API models",
         "api_note": "Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.",
         "space_note": "In this work project, cloud models use only the work space's own API keys, not your personal ones.",
+        "effort_stale": "«{wanted}» is not available on this model: using «{used}».",
         "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.",
         "pin": "Pin {model} to the top",
         "unpin": "Unpin {model}",

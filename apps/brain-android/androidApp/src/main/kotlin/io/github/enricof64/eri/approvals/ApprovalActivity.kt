@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.security.ApprovalAuth
 import io.github.enricof64.eri.shared.model.ApprovalSummary
 import java.text.SimpleDateFormat
@@ -113,14 +115,14 @@ class ApprovalActivity : ComponentActivity() {
             // rete resta quello arrivato nella notifica.
             val nonce = r?.nonce ?: pushNonce
             ui = Ui.Ready(r, nonce, message = if (r != null && r.status == "pending" && nonce == null)
-                "Questo profilo non riceve i dati per approvare: riprova o apri dalla notifica." else null)
+                getString(R.string.approval_no_nonce) else null)
             if (autoApprove && (r == null || r.status == "pending")) approve()
         }
     }
 
     private fun approve() {
         val st = ui as? Ui.Ready ?: return
-        val nonce = st.nonce ?: run { ui = st.copy(message = "Dati della richiesta mancanti: riapri dalla notifica."); return }
+        val nonce = st.nonce ?: run { ui = st.copy(message = getString(R.string.approval_missing_data)); return }
         // Biometrics only while they are the set the owner confirmed with the PIN (ApprovalAuth).
         val mode = ApprovalAuth.mode(profileId)
         val auths = if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) {
@@ -132,15 +134,15 @@ class ApprovalActivity : ComponentActivity() {
         if (bm == null || bm.canAuthenticate(auths) != BiometricManager.BIOMETRIC_SUCCESS) {
             // Senza un blocco schermo non c'è modo di sapere che a premere sia
             // il proprietario: si rifiuta, invece di approvare senza verifica.
-            ui = st.copy(message = "Per approvare serve un blocco schermo (PIN, sequenza o password). Impostalo nelle impostazioni di Android.")
+            ui = st.copy(message = getString(R.string.approval_need_lock))
             return
         }
-        val what = st.r?.text?.ifBlank { null } ?: "l'azione richiesta"
+        val what = st.r?.text?.ifBlank { null } ?: getString(R.string.approval_the_action)
         BiometricPrompt.Builder(this)
-            .setTitle("Approva: $what")
+            .setTitle(getString(R.string.approval_prompt_title, what))
             .setSubtitle(
-                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) "ERI chiede di agire sul server"
-                else "Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati",
+                if (mode == ApprovalAuth.Mode.BIOMETRIC_OR_CREDENTIAL) getString(R.string.approval_prompt_sub)
+                else getString(R.string.approval_prompt_sub_pin),
             )
             .setAllowedAuthenticators(auths)
             .setConfirmationRequired(true)
@@ -155,7 +157,7 @@ class ApprovalActivity : ComponentActivity() {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    (ui as? Ui.Ready)?.let { ui = it.copy(message = "Non approvata: $errString") }
+                    (ui as? Ui.Ready)?.let { ui = it.copy(message = getString(R.string.approval_not_approved, errString)) }
                 }
             })
     }
@@ -165,13 +167,13 @@ class ApprovalActivity : ComponentActivity() {
         ui = st.copy(busy = true, message = null)
         lifecycleScope.launch {
             ui = try {
-                val api = ApprovalsCore.api(this@ApprovalActivity, profileId) ?: error("profilo non trovato")
+                val api = ApprovalsCore.api(this@ApprovalActivity, profileId) ?: error(getString(R.string.approval_profile_missing))
                 val r = api.decideApproval(id, decision, nonce)
                 val what = r.text.ifBlank { "${r.verb} ${r.arg}" }
                 val (t, b) = if (decision == ApprovalDecision.APPROVE) {
-                    "Approvato: $what" to "In esecuzione sul server: l'esito ti arriva come notifica."
+                    getString(R.string.approval_approved_title, what) to getString(R.string.approval_approved_body)
                 } else {
-                    "Negato: $what" to "Non è stato eseguito nulla."
+                    getString(R.string.approval_denied_title, what) to getString(R.string.approval_denied_body)
                 }
                 ApprovalsCore.showOutcome(applicationContext, id, t, b, profileId)
                 Ui.Done(t, b)
@@ -180,7 +182,7 @@ class ApprovalActivity : ComponentActivity() {
             } catch (e: BrainApiException) {
                 st.copy(busy = false, message = ApprovalLogic.errorLabel(e.status, e.code))
             } catch (e: Exception) {
-                st.copy(busy = false, message = "Errore: ${e.message ?: "sconosciuto"}")
+                st.copy(busy = false, message = getString(R.string.approval_error, e.message ?: getString(R.string.approval_unknown)))
             }
         }
     }
@@ -198,7 +200,7 @@ class ApprovalActivity : ComponentActivity() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.size(Space.sm))
-                        Text("ERI chiede il permesso", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.approval_title), style = MaterialTheme.typography.titleMedium)
                     }
                     when (val s = ui) {
                         Ui.Loading -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
@@ -209,7 +211,7 @@ class ApprovalActivity : ComponentActivity() {
                             Text(s.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             Text(s.body, style = MaterialTheme.typography.bodyMedium)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { finish() }) { Text("Chiudi") }
+                                TextButton(onClick = { finish() }) { Text(stringResource(R.string.approval_close)) }
                             }
                         }
                     }
@@ -224,24 +226,24 @@ class ApprovalActivity : ComponentActivity() {
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(r?.id) { while (true) { delay(1000); now = System.currentTimeMillis() } }
         if (r == null) {
-            Text("Non riesco a leggere la richiesta dal server.", style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.approval_unreadable), style = MaterialTheme.typography.bodyMedium)
         } else {
             Text(r.text.replaceFirstChar { it.uppercase() } + "?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Detail("Comando", "${r.verb} ${r.arg}", mono = true)
-            Detail("Chiesto da", r.requester)
+            Detail(stringResource(R.string.approval_label_command), "${r.verb} ${r.arg}", mono = true)
+            Detail(stringResource(R.string.approval_label_requested_by), r.requester)
             val open = ApprovalLogic.canDecide(r.status, r.expiresMillis, now)
             Detail(
-                "Stato",
-                if (open) "In attesa: scade fra ${ApprovalLogic.countdown(r.expiresMillis, now)}"
+                stringResource(R.string.approval_label_status),
+                if (open) stringResource(R.string.approval_pending_expires, ApprovalLogic.countdown(r.expiresMillis, now))
                 else ApprovalLogic.decidedLabel(r.status, r.decidedAt?.let { (it * 1000).toLong() },
                     r.expiresMillis, now, ::hhmm) ?: ApprovalLogic.statusLabel(r.status),
             )
             if (!open) {
-                r.humanResult?.let { Detail("Esito", it) }
+                r.humanResult?.let { Detail(stringResource(R.string.approval_label_outcome), it) }
                 ApprovalSummary.details(r.result)?.let { TechDetails(it) }
             }
             Text(
-                "Approva solo se l'hai chiesto tu. Approvare richiede lo sblocco del telefono.",
+                stringResource(R.string.approval_only_if_you),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -250,14 +252,14 @@ class ApprovalActivity : ComponentActivity() {
         val pending = r == null || ApprovalLogic.canDecide(r.status, r.expiresMillis, now)
         val canAct = s.nonce != null && !s.busy && pending
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.End)) {
-            TextButton(onClick = { finish() }) { Text("Chiudi") }
+            TextButton(onClick = { finish() }) { Text(stringResource(R.string.approval_close)) }
             if (!s.busy && pending && (r == null || s.nonce == null)) {
                 // could not read the request (or its nonce): try again instead of a dead end
-                OutlinedButton(onClick = { ui = Ui.Loading; load(autoApprove = false) }) { Text("Riprova") }
+                OutlinedButton(onClick = { ui = Ui.Loading; load(autoApprove = false) }) { Text(stringResource(R.string.approval_retry)) }
             }
             if (canAct) {
-                OutlinedButton(onClick = { s.nonce?.let { decide(ApprovalDecision.DENY, it) } }) { Text("Nega") }
-                Button(onClick = { approve() }) { Text("Approva") }
+                OutlinedButton(onClick = { s.nonce?.let { decide(ApprovalDecision.DENY, it) } }) { Text(stringResource(R.string.approval_deny)) }
+                Button(onClick = { approve() }) { Text(stringResource(R.string.approval_approve)) }
             } else if (s.busy) {
                 CircularProgressIndicator(Modifier.size(28.dp))
             }
@@ -272,7 +274,7 @@ class ApprovalActivity : ComponentActivity() {
         var open by remember { mutableStateOf(false) }
         Column {
             TextButton(onClick = { open = !open }, contentPadding = PaddingValues(0.dp)) {
-                Text(if (open) "Nascondi dettagli tecnici" else "Dettagli tecnici")
+                Text(stringResource(if (open) R.string.approval_tech_hide else R.string.approval_tech_show))
             }
             if (open) {
                 Text(raw.take(4000), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,

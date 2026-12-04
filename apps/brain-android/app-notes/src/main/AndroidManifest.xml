@@ -20,6 +20,7 @@
     <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
          migrate with a backup (same choice as Second Brain and ERI Chat). -->
     <application
+        android:localeConfig="@xml/locales_config"
         android:name=".NotesApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

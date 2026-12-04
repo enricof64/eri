@@ -3,6 +3,7 @@ package io.github.enricof64.eri.approvals
 
 import android.content.Context
 import android.util.Log
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.core.push.BaseApprovalDenyReceiver
 import io.github.enricof64.eri.shared.model.ApprovalDecision
@@ -23,19 +24,19 @@ class ApprovalDenyReceiver : BaseApprovalDenyReceiver() {
     override fun scope(ctx: Context) = ctx.container.appScope
 
     override suspend fun deny(ctx: Context, id: String, nonce: String, profileId: String?): Pair<String, String> {
-        val api = ApprovalsCore.api(ctx, profileId) ?: error("profilo non trovato")
+        val api = ApprovalsCore.api(ctx, profileId) ?: error(ctx.getString(R.string.approval_profile_missing))
         val r = api.decideApproval(id, ApprovalDecision.DENY, nonce)
-        return "Negato: ${r.text.ifBlank { "${r.verb} ${r.arg}" }}" to "Non è stato eseguito nulla."
+        return ctx.getString(R.string.approval_denied_title, r.text.ifBlank { "${r.verb} ${r.arg}" }) to ctx.getString(R.string.approval_denied_body)
     }
 
     override fun refused(ctx: Context, id: String, e: BrainApiException): Pair<String, String> {
         Log.w(ApprovalsCore.TAG, "nega fallito per $id: ${e.status} ${e.code}")
-        return "Approvazione" to ApprovalLogic.errorLabel(e.status, e.code)
+        return ctx.getString(R.string.approval_notif_label) to ApprovalLogic.errorLabel(e.status, e.code)
     }
 
     override fun failed(ctx: Context, id: String, e: Exception): Pair<String, String> {
         Log.w(ApprovalsCore.TAG, "nega fallito per $id: ${e.message}")
-        return "Approvazione" to "Non sono riuscito a negare: ${e.message ?: "errore"}. Riprova dall'app."
+        return ctx.getString(R.string.approval_notif_label) to ctx.getString(R.string.approval_deny_failed, e.message ?: ctx.getString(R.string.approval_unknown))
     }
 
     override fun showOutcome(ctx: Context, id: String, title: String, body: String, profileId: String?) =

@@ -90,10 +90,10 @@ class InlineApprovalsTest {
     fun decidedLabelExplainsWhyThereAreNoButtons() {
         val fmt: (Long) -> String = { "22:33" }
         val now = 1_000_000_000_000L
-        assertNull(ApprovalLogic.decidedLabel("pending", null, now + 60_000, now, fmt))
-        assertEquals("Già approvata alle 22:33 ed eseguita.", ApprovalLogic.decidedLabel("executed", now, now + 60_000, now, fmt))
-        assertEquals("Scaduta alle 22:33: non è stato eseguito nulla.", ApprovalLogic.decidedLabel("pending", null, now - 1, now, fmt))
-        assertEquals("Già negata alle 22:33: non è stato eseguito nulla.", ApprovalLogic.decidedLabel("denied", now, now, now, fmt))
+        assertNull(ApprovalLogic.decidedLabel("pending", null, now + 60_000, now, fmt, "it"))
+        assertEquals("Già approvata alle 22:33 ed eseguita.", ApprovalLogic.decidedLabel("executed", now, now + 60_000, now, fmt, "it"))
+        assertEquals("Scaduta alle 22:33: non è stato eseguito nulla.", ApprovalLogic.decidedLabel("pending", null, now - 1, now, fmt, "it"))
+        assertEquals("Già negata alle 22:33: non è stato eseguito nulla.", ApprovalLogic.decidedLabel("denied", now, now, now, fmt, "it"))
     }
 
     @Test

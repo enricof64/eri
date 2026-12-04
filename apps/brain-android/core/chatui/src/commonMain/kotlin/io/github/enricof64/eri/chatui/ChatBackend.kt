@@ -139,7 +139,7 @@ interface ChatBackend {
     suspend fun attachmentBytes(id: String, thumb: Boolean): ByteArray = throw IllegalStateException("this backend has no stored attachments")
 
     /** A second opinion from another API model, which joins the chat (`POST …/second-opinion`); the caller reloads the page. */
-    suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult = throw IllegalStateException("this backend has no second opinion")
+    suspend fun secondOpinion(id: String, model: String, question: String = ""): io.github.enricof64.eri.shared.history.SecondOpinionResult = throw IllegalStateException("this backend has no second opinion")
 
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
@@ -283,7 +283,7 @@ class RepositoryChatBackend(
 
     override suspend fun attachmentUrl(id: String): String { val h = repository.history(); return h.baseUrl + h.attachmentLink(id).url }
 
-    override suspend fun secondOpinion(id: String, model: String) = repository.history().secondOpinion(id, model)
+    override suspend fun secondOpinion(id: String, model: String, question: String) = repository.history().secondOpinion(id, model, question)
 
     override suspend fun pendingApprovals(conversationId: String) = repository.history().pendingApprovals(conversationId)
 

@@ -7,7 +7,7 @@ import { escHtml, toast, icon } from '../../ui.js';
 import { ChatSocket, BASE } from '../client.js';
 import * as SC from '../space-chat.js';
 import {
-  TurnState, newTurnId, fileMessages, checkFiles, siblingTarget, adoptsResearchTurn,
+  TurnState, newTurnId, fileMessages, checkFiles, fileLimits, siblingTarget, adoptsResearchTurn,
 } from '../stream.js';
 import { findAgent } from '../agents.js';
 import * as appr from '../approvals.js';
@@ -353,7 +353,7 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null,
   if (S.turn && !S.turn.done) return;
   const files = kind === 'send' ? S.files.slice() : [];
   const why = checkFiles(files);
-  if (why) { toast(t(`tab.chat.files.${why}`)); return; }
+  if (why) { toast(t(`tab.chat.files.${why}`, { max: why === 'count' ? fileLimits().files : fileLimits().mb })); return; }
   if (!text.trim() && !files.length && !secretCardId) return;
   const paid = await paidOk(S.current?.conv?.id || '');
   if (!paid.ok) return;

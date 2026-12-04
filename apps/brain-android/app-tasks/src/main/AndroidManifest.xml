@@ -24,6 +24,7 @@
     <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
          migrate with a backup (same choice as the other apps). -->
     <application
+        android:localeConfig="@xml/locales_config"
         android:name=".TasksApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

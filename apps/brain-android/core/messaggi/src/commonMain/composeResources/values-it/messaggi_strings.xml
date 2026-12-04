@@ -475,4 +475,6 @@
     <string name="media_gif">🎞 GIF</string>
     <string name="gif_cancel">Annulla</string>
     <string name="gif_sending">Invio GIF…</string>
+    <string name="a11y_message_actions">Azioni sul messaggio</string>
+    <string name="a11y_pin_toggle">Fissa o stacca la chat</string>
 </resources>

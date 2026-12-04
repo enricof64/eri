@@ -212,8 +212,8 @@ class WakeWordService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Parola di attivazione", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Visibile finché ERI ascolta per «${container.offlineVoice.wakeWordSpec().label}»"
+                NotificationChannel(CHANNEL, getString(io.github.enricof64.eri.R.string.ch_wake_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = getString(io.github.enricof64.eri.R.string.ch_wake_desc, container.offlineVoice.wakeWordSpec().label)
                     setShowBadge(false)
                 },
             )
@@ -222,7 +222,7 @@ class WakeWordService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(io.github.enricof64.eri.core.designsystem.R.drawable.ic_stat_eri_orb)
             .setColor(io.github.enricof64.eri.push.Notifier.ORB_ACCENT)
-            .setContentTitle("ERI ti ascolta per «${container.offlineVoice.wakeWordSpec().label}»")
+            .setContentTitle(getString(io.github.enricof64.eri.R.string.wake_notif_title, container.offlineVoice.wakeWordSpec().label))
             .setContentText("Il microfono resta aperto sul telefono (niente va in rete). Consuma batteria.")
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)

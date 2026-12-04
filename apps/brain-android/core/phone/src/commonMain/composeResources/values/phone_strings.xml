@@ -226,10 +226,10 @@
     <string name="video_soon">Video (soon)</string>
     <string name="voip_apps">Per app</string>
     <string name="voip_ask">Ask</string>
-    <string name="voip_body">When a call starts in Teams, WhatsApp, Meet, Signal… ERI shows a quiet «Registra» notification, never an overlay. Recording goes through Shizuku. Off by default.</string>
+    <string name="voip_body">When a call starts in Teams, WhatsApp, Meet, Signal… ERI shows a quiet «Record» notification, never an overlay. Recording goes through Shizuku. Off by default.</string>
     <string name="voip_never">Never</string>
     <string name="voip_title">Record other apps' calls</string>
-    <string name="waiting_call">Calling: %1$s</string>
+    <string name="waiting_call">Incoming call: %1$s</string>
     <string name="websites">Websites</string>
     <string name="whatsapp_clone_hint">Chat only, with Shizuku; Android does not show its contacts here</string>
     <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>

@@ -18,6 +18,8 @@
     <string name="second_opinion_pick_title">Second opinion from</string>
     <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat\'s model. ERI asks you to confirm first.</string>
     <string name="second_opinion_remove">Remove the second opinion</string>
+    <string name="model_unavailable">Models offline</string>
+    <string name="reasoning_replaced_note">%1$s is not available on this model; using %2$s.</string>
     <string name="second_opinion_hint_input">Press send to ask for a second opinion on this conversation</string>
     <string name="deep_search_remove">Remove Deep Search</string>
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->

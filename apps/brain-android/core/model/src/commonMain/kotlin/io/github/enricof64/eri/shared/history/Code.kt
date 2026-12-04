@@ -562,9 +562,21 @@ data class ReasoningOptionDetail(
  * entry for an id falls back to its own resources (older servers) or to the id itself.
  */
 object ReasoningLabels {
-    private var byId: Map<String, ReasoningOptionDetail> = emptyMap()
+    // Immutable maps swapped atomically (@Volatile): written from network coroutines, read from composables.
+    @kotlin.concurrent.Volatile private var byModel: Map<Pair<String, String>, ReasoningOptionDetail> = emptyMap()
+    @kotlin.concurrent.Volatile private var byId: Map<String, ReasoningOptionDetail> = emptyMap()
 
-    /** Remember [details] (the latest list wins for an id). */
+    /**
+     * Remember [details] of model [modelId] (SPEC §839: the wording is the model's own). The by-id map is only the
+     * fallback for a place that knows no model (a past session's step); there the latest list wins.
+     */
+    fun record(modelId: String, details: List<ReasoningOptionDetail>) {
+        if (details.isEmpty()) return
+        byModel = byModel + details.associateBy { modelId to it.id }
+        byId = byId + details.associateBy { it.id }
+    }
+
+    /** Old signature: no model known, only the by-id fallback is filled. */
     fun record(details: List<ReasoningOptionDetail>) {
         if (details.isEmpty()) return
         byId = byId + details.associateBy { it.id }
@@ -572,6 +584,23 @@ object ReasoningLabels {
 
     /** The server's wording of option [id] in [language]; null = the server said nothing about it. */
     fun of(id: String, language: String): String? = byId[id]?.labelIn(language)
+
+    /** As [of], for the model [modelId] first. */
+    fun of(id: String, language: String, modelId: String?): String? =
+        (modelId?.let { byModel[it to id] } ?: byId[id])?.labelIn(language)
+
+    /**
+     * The wording of [id] in [language] from the model's own [details] (the list the picker already holds); only when
+     * that holds no entry for the id, the remembered fallback.
+     */
+    fun resolve(id: String, language: String, details: List<ReasoningOptionDetail>): String? =
+        details.firstOrNull { it.id == id }?.labelIn(language) ?: of(id, language)
+
+    /** The server's hint for option [id] in [language] (SPEC §839), from the model's [details]; null = none. */
+    fun hint(id: String, language: String, details: List<ReasoningOptionDetail>): String? {
+        val h = details.firstOrNull { it.id == id }?.hint ?: return null
+        return (h[language] ?: h["en"] ?: h.values.firstOrNull())?.takeIf { it.isNotBlank() }
+    }
 }
 
 /**
@@ -695,6 +724,13 @@ data class PaidUsage(
 @Serializable
 data class PaidAmount(val amount: Double = 0.0, val currency: String = "USD")
 
+/** SPEC §839.5: the server's attachment limits per turn (`attachments` of the registry); absent = older server. */
+@Serializable
+data class AttachmentLimits(
+    @SerialName("max_files") val maxFiles: Int = 0,
+    @SerialName("max_bytes") val maxBytes: Long = 0,
+)
+
 @Serializable
 data class CodeModelList(
     val results: List<CodeModelInfo> = emptyList(),
@@ -706,11 +742,13 @@ data class CodeModelList(
     @SerialName("default_model") val defaultModel: CodeModelInfo? = null,
     /** The list is a work space's (SPEC §73.2): only the space's own keys' models, never a member's personal key. */
     @SerialName("space_scoped") val spaceScoped: Boolean = false,
+    /** SPEC §839.5: how many files and bytes a turn may carry; null = older server (the app's constants apply). */
+    val attachments: AttachmentLimits? = null,
 ) {
     /** Remember the server's wording of the reasoning options of every model in this list (see [ReasoningLabels]). */
     fun recordReasoningLabels(): CodeModelList {
-        results.forEach { ReasoningLabels.record(it.reasoningOptionsDetail) }
-        defaultModel?.let { ReasoningLabels.record(it.reasoningOptionsDetail) }
+        results.forEach { ReasoningLabels.record(it.id, it.reasoningOptionsDetail) }
+        defaultModel?.let { ReasoningLabels.record(it.id, it.reasoningOptionsDetail) }
         auto?.let { ReasoningLabels.record(it.optionsDetail) }
         return this
     }

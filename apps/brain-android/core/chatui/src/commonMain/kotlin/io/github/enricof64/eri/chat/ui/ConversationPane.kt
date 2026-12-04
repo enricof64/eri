@@ -263,7 +263,7 @@ class ConversationPaneActions(
     /** SPEC §73.3: the star of a cloud model in the picker. */
     val onTogglePin: ((String) -> Unit)? = null,
     /** «Chiedi un secondo parere a …» (SPEC §193.2): an API model's id. */
-    val onSecondOpinion: (String) -> Unit = {},
+    val onSecondOpinion: (String, String) -> Unit = { _, _ -> },
     /** The «Deep Search» toggle (SPEC §29.1). */
     val onDeepSearch: (Boolean) -> Unit = {},
     /** «Genera immagine» on/off and its model (SPEC §712). */
@@ -587,6 +587,7 @@ fun ConversationPane(
                     reasoningOption = model.thinking.option,
                     reasoningLocked = model.thinking.locked,
                     reasoningRecommended = model.thinking.recommended,
+                    reasoningReplaced = model.thinking.replacedChoice,
                     onReasoningOption = actions.onReasoningOption,
                     deepSearch = model.deepSearch,
                     onDeepSearch = actions.onDeepSearch,
@@ -616,6 +617,7 @@ fun ConversationPane(
                     onDraftConsumed = actions.onDraftConsumed,
                     onLinkFolder = actions.onLinkFolder.takeIf { !s.local },
                     models = model.modelChoice.models,
+                    modelsUnavailable = model.modelChoice.registryFailed,
                     selectedModel = model.modelChoice.selected,
                     onSelectModel = actions.onSelectModel,
                     onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy && s.conversation?.readOnly != true && s.messages.isNotEmpty() },

@@ -123,7 +123,7 @@ suspend fun readAttachment(resolver: ContentResolver, a: PendingAttachment): Att
             val n = input.read(buf)
             if (n < 0) break
             total += n
-            if (total > AttachmentRules.MAX_BYTES) throw IllegalStateException("file too large: ${a.name}")
+            if (total > AttachmentRules.maxBytes) throw IllegalStateException("file too large: ${a.name}")
             out.write(buf, 0, n)
         }
         out.toByteArray()

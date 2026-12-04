@@ -4,3 +4,5 @@
 "share.failed" = "Could not save what you shared. Try again.";
 "share.empty" = "There is nothing to share here.";
 "share.ok" = "OK";
+"share.toolarge" = "A file is larger than 50 MB, so nothing was shared. Share a smaller file.";
+"share.toomany" = "You can share at most 5 files at a time, so nothing was shared. Choose fewer files.";

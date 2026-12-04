@@ -78,7 +78,7 @@ open class BackendHistorySource(private val backend: ChatBackend) : HistorySourc
     override suspend fun sendFeedback(id: String, messageId: String, note: String) = backend.sendFeedback(id, messageId, note)
     override suspend fun attachmentUrl(id: String): String = backend.attachmentUrl(id)
     override suspend fun timerAction(id: String, action: String) = backend.timerAction(id, action)
-    override suspend fun secondOpinion(id: String, model: String) = backend.secondOpinion(id, model)
+    override suspend fun secondOpinion(id: String, model: String, question: String) = backend.secondOpinion(id, model, question)
     override suspend fun condense(id: String) = backend.condense(id)
     override suspend fun document(docId: String, userId: String?) = backend.document(docId, userId)
     override suspend fun documentFile(fileUrl: String): ByteArray = backend.documentFile(fileUrl)

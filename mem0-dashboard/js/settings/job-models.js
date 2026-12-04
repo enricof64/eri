@@ -62,7 +62,8 @@ function rowHtml(job, doc, isDefault) {
       <div class="settings-dim">${escHtml(descText)}</div>${currentHtml}</td>
     <td>${selectHtml}</td>
     <td data-job-thinking-cell>${thinkingHtml}</td>
-    <td><span class="set-chip ${escHtml(stateChip)}">${escHtml(stateText)}</span></td>
+    <td><span class="set-chip ${escHtml(stateChip)}">${escHtml(stateText)}</span>
+      <span class="set-chip set-chip--warn" data-job-dirty hidden>${escHtml(tt('jobs_unsaved'))}</span></td>
     <td><button class="sb-btn" type="button" data-job-save>${escHtml(t('common.save'))}</button></td></tr>`;
 }
 
@@ -72,35 +73,84 @@ export async function renderJobModels(host) {
   try {
     doc = JM.normalize(await assist('/v1/models/jobs'));
   } catch (e) {
-    host.innerHTML = `<div class="settings-note">${escHtml(e && e.status === 403 ? tt('jobs_forbidden') : tt('jobs_error', { message: errMessage(e) }))}</div>`;
+    const forbidden = e && e.status === 403;
+    host.innerHTML = `<div class="settings-note" role="alert">${escHtml(forbidden ? tt('jobs_forbidden') : tt('jobs_error', { message: errMessage(e) }))}</div>`
+      + (forbidden ? '' : `<button class="sb-btn" type="button" data-job-retry>${escHtml(tt('jobs_retry'))}</button>`);
+    const retry = host.querySelector('[data-job-retry]');
+    if (retry) retry.addEventListener('click', () => renderJobModels(host));
     return;
   }
   const rowsHtml = rowHtml(doc.defaultRow, doc, true) + doc.jobs.map(j => rowHtml(j, doc, false)).join('');
   host.innerHTML = `<div class="settings-note">${escHtml(tt('jobs_note'))}</div>
     <div class="set-scroll"><table class="set-table" id="job-models-table">
-      <tr><th>${escHtml(tt('jobs_col_job'))}</th><th>${escHtml(tt('jobs_col_model'))}</th><th>${escHtml(tt('jobs_col_thinking'))}</th>
-          <th>${escHtml(tt('jobs_col_state'))}</th><th></th></tr>
+      <caption class="visually-hidden">${escHtml(tt('jobs_caption'))}</caption>
+      <tr><th scope="col">${escHtml(tt('jobs_col_job'))}</th><th scope="col">${escHtml(tt('jobs_col_model'))}</th><th scope="col">${escHtml(tt('jobs_col_thinking'))}</th>
+          <th scope="col">${escHtml(tt('jobs_col_state'))}</th><th scope="col"><span class="visually-hidden">${escHtml(t('common.save'))}</span></th></tr>
       ${rowsHtml}</table></div>
+    <div><button class="sb-btn" type="button" data-job-save-all disabled>${escHtml(tt('jobs_save_all'))}</button></div>
     <div class="settings-note">${escHtml(tt('jobs_thinking_note'))}</div>`;
   const jobOf = tr => tr.hasAttribute('data-default-row') ? doc.defaultRow : doc.jobs.find(j => j.id === tr.dataset.job);
+  const rows = () => [...host.querySelectorAll('tr[data-job]')];
+  const values = tr => ({
+    model: tr.querySelector('[data-job-model]').value,
+    reasoning: (tr.querySelector('select[data-job-thinking]') || { value: '' }).value,
+  });
+  const rowDirty = tr => {
+    const { model, reasoning } = values(tr);
+    const m = doc.models.find(x => x.id === model);
+    return JM.isDirty(jobOf(tr), model, reasoning, m ? JM.thinkingChoices(m) : null);
+  };
+  const guard = e => { e.preventDefault(); e.returnValue = tt('jobs_leave_warning'); };
+  const refresh = () => {
+    let any = false;
+    rows().forEach(tr => {
+      const dirty = rowDirty(tr);
+      any = any || dirty;
+      tr.querySelector('[data-job-dirty]').hidden = !dirty;
+    });
+    const all = host.querySelector('[data-job-save-all]');
+    if (all) all.disabled = !any;
+    window.removeEventListener('beforeunload', guard);
+    if (any) window.addEventListener('beforeunload', guard);
+  };
+  const save = async tr => {
+    const job = jobOf(tr);
+    const { model, reasoning } = values(tr);
+    await assist(`/v1/models/jobs/${encodeURIComponent(job.id)}`, { method: 'PUT', body: JM.putBody(model, reasoning) });
+    job.model = model || JM.DEFAULT;               // the row is no longer dirty; the chips are redrawn on the next load
+    job.reasoning = model && model !== JM.DEFAULT ? reasoning : '';
+  };
   host.querySelectorAll('select[data-job-model]').forEach(sel => sel.addEventListener('change', () => {
     const tr = sel.closest('tr');
     // the thinking select is redrawn from the NEW model's own options; a stale option is shown as the model's default
     tr.querySelector('[data-job-thinking-cell]').innerHTML = thinkingSelectHtml({ ...jobOf(tr), reasoning: '' }, doc, sel.value);
+    tr.querySelector('select[data-job-thinking]')?.addEventListener('change', refresh);
+    refresh();
   }));
+  host.querySelectorAll('select[data-job-thinking]').forEach(sel => sel.addEventListener('change', refresh));
+  const done = async () => { window.removeEventListener('beforeunload', guard); toast(tt('jobs_saved')); await renderJobModels(host); };
   host.querySelectorAll('[data-job-save]').forEach(btn => btn.addEventListener('click', async () => {
-    const tr = btn.closest('tr');
-    const job = jobOf(tr);
-    const model = tr.querySelector('[data-job-model]').value;
-    const reasoning = (tr.querySelector('select[data-job-thinking]') || { value: '' }).value;
     btn.disabled = true;
     try {
-      await assist(`/v1/models/jobs/${encodeURIComponent(job.id)}`, { method: 'PUT', body: JM.putBody(model, reasoning) });
-      toast(tt('jobs_saved'));
-      await renderJobModels(host);
+      await save(btn.closest('tr'));
+      // other rows with unsaved edits survive only if we do not redraw: redraw just when nothing else is pending
+      const others = rows().some(tr => tr !== btn.closest('tr') && rowDirty(tr));
+      if (others) { toast(tt('jobs_saved')); btn.disabled = false; refresh(); }
+      else await done();
     } catch (e) {
       toast(errMessage(e));
       btn.disabled = false;
     }
   }));
+  const allBtn = host.querySelector('[data-job-save-all]');
+  if (allBtn) allBtn.addEventListener('click', async () => {
+    allBtn.disabled = true;
+    try {
+      for (const tr of rows().filter(rowDirty)) await save(tr);
+      await done();
+    } catch (e) {
+      toast(errMessage(e));
+      refresh();
+    }
+  });
 }

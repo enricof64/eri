@@ -187,3 +187,15 @@ test('the per-model default select offers only what the model supports', () => {
   assert.equal(RS.defaultChoices({ reasoning_options: [] }).show, false, 'no reasoning: no select');
   assert.equal(RS.defaultChoices({ reasoning_options: ['off', 'on'] }).options.includes('on'), false);
 });
+
+test('staleChoice names a preference the model does not offer; optionHint reads the server hint', async () => {
+  const RS2 = await import('../js/chat/reasoning.js');
+  const caps = RS2.reasoningCaps({ supports_thinking: true, reasoning_options_detail: [
+    { id: 'off', label: { en: 'Off' }, off: true }, { id: 'deep', label: { en: 'Deep' }, hint: { en: 'Slower, costs more' } }] });
+  assert.equal(RS2.staleChoice(caps, 'medium'), 'medium');
+  assert.equal(RS2.staleChoice(caps, 'deep'), '');
+  assert.equal(RS2.staleChoice(caps, 'default'), '');
+  assert.equal(RS2.staleChoice(null, 'medium'), '');
+  assert.equal(RS2.optionHint(caps, 'deep', 'en'), 'Slower, costs more');
+  assert.equal(RS2.optionHint(caps, 'off', 'en'), '');
+});

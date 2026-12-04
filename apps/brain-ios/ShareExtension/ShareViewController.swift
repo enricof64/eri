@@ -16,7 +16,11 @@ import UniformTypeIdentifiers
 
 final class ShareViewController: SLComposeServiceViewController {
     private static let groupId = "group.io.github.enricof64.eri"
+    // Same defaults as the server (FILE_MAX_COUNT / FILE_MAX_BYTES) and `AttachmentRules` in
+    // apps/brain-android/core/chatui (Attachments.kt). An extension cannot read the server's own limits, so a raised limit
+    // still has to be raised here; the app checks again against the server's real ones.
     private static let maxFiles = 5
+    private static let maxFileBytes: Int64 = 50 * 1024 * 1024
     private static let maxImageSide = 2048
 
     private var app: String { (Bundle.main.object(forInfoDictionaryKey: "ERIShareApp") as? String) ?? "chat" }
@@ -43,6 +47,8 @@ final class ShareViewController: SLComposeServiceViewController {
         var texts: [String] = []
         var urls: [String] = []
         var files: [ManifestFile] = []
+        var tooLarge = 0
+        var tooMany = 0
         var subject: String?
         let lock = NSLock()
         let group = DispatchGroup()
@@ -57,7 +63,10 @@ final class ShareViewController: SLComposeServiceViewController {
                     switch result {
                     case .text(let s): texts.append(s)
                     case .url(let s): urls.append(s)
-                    case .file(let f): if files.count < Self.maxFiles { files.append(f) } else { try? FileManager.default.removeItem(at: folder.appendingPathComponent(f.file)) }
+                    case .file(let f):
+                        if files.count < Self.maxFiles { files.append(f) }
+                        else { tooMany += 1; try? FileManager.default.removeItem(at: folder.appendingPathComponent(f.file)) }
+                    case .tooLarge: tooLarge += 1
                     case .none: break
                     }
                     lock.unlock()
@@ -67,6 +76,12 @@ final class ShareViewController: SLComposeServiceViewController {
         }
 
         group.notify(queue: .main) {
+            // nothing is dropped silently: say what was left out and send nothing, so the person can share again
+            if tooLarge > 0 || tooMany > 0 {
+                try? FileManager.default.removeItem(at: folder)
+                self.fail(NSLocalizedString(tooLarge > 0 ? "share.toolarge" : "share.toomany", comment: ""))
+                return
+            }
             // a link that the text already contains is not repeated
             let extra = urls.filter { u in !texts.contains(where: { $0.contains(u) }) }
             var shared = (texts + extra).joined(separator: "\n")
@@ -103,7 +118,7 @@ final class ShareViewController: SLComposeServiceViewController {
         let text: String?; let subject: String?; let note: String?; let files: [ManifestFile]
     }
 
-    private enum Loaded { case text(String), url(String), file(ManifestFile), none }
+    private enum Loaded { case text(String), url(String), file(ManifestFile), tooLarge, none }
 
     // MARK: reading one shared item
 
@@ -144,6 +159,12 @@ final class ShareViewController: SLComposeServiceViewController {
                     dest = folder.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(name)")
                     try jpeg.write(to: dest, options: .atomic)
                 } else {
+                    // the size is read BEFORE the copy: a 1.5 GB video must not fill the App Group just to be refused later
+                    // (an image is exempt: it is shrunk to a 2048 px JPEG above)
+                    if let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value, bytes > Self.maxFileBytes {
+                        done(.tooLarge)
+                        return
+                    }
                     try FileManager.default.copyItem(at: url, to: dest)
                 }
                 let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value

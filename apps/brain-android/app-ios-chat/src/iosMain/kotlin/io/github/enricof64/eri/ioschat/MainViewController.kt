@@ -29,6 +29,8 @@ import platform.UIKit.UIViewController
 
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
+    // the approval texts follow the device language (Android sets the same in its Application)
+    io.github.enricof64.eri.shared.model.ApprovalLogic.languageProvider = { NSLocale.preferredLanguages.firstOrNull()?.toString()?.take(2) ?: "en" }
     // The active profile lives in the Keychain (token) and NSUserDefaults (server, name); the real
     // onboarding screen will add profiles, until then DevLaunchConfig can (debug builds only).
     val dev = DevLaunchConfig.read()

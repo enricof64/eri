@@ -170,6 +170,7 @@ class MessaggiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = MessaggiContainer(this)
+        io.github.enricof64.eri.messaggi.ui.SuggestionDismissed.init(this)
         AppNotifications.createChannels(this, listOf(MessaggiNotificationChannel.definition()))
         // Already signed in from a previous run: re-arm the Matrix pusher without waiting for
         // the next sign-in (a no-op without a saved UnifiedPush distributor — see

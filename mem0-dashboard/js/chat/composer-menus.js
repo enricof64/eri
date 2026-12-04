@@ -9,7 +9,7 @@
  * the model picker, plus a small mark on the model pill when it is not the recommended level.
  */
 import { tagHtml } from './model-menu.js';
-import { OFF, ON, levelKey, pickLabel } from './reasoning.js';
+import { OFF, ON, levelKey, pickLabel, optionHint } from './reasoning.js';
 import { effectivePins } from './model-pins.js';
 
 /** What the picker marks «Recommended»: the model's own default (SPEC §828: off or a level, set where the model is
@@ -117,8 +117,8 @@ function headHtml({ title, back, t, escHtml, icon }) {
  * The model picker. `screen`: `model` (the list) or `effort` (the levels) or `second` (the models a second opinion can
  * ask). `caps` = reasoning caps of whoever answers (null = no «Effort» row); `effort` the option in force.
  */
-export function modelPickerHtml({ screen = 'model', options, current, caps, effort, moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
-  if (screen === 'effort') return effortHtml({ caps, effort, t, escHtml, icon });
+export function modelPickerHtml({ screen = 'model', options, current, caps, effort, stale = '', moreOpen, lang, t, escHtml, icon, price, secondCurrent = '', spaceScoped = false, pins, canPin = false }) {
+  if (screen === 'effort') return effortHtml({ caps, effort, stale, t, escHtml, icon });
   if (screen === 'second') {
     const apis = (options || []).filter(o => !o.auto && o.paid && o.available);
     const rowsHtml = apis.map(o => modelRow(o, { current: secondCurrent, lang, t, escHtml, price, icon }).replace('data-act="model-pick"', 'data-act="second-pick"')).join('');
@@ -158,17 +158,20 @@ export function modelPickerHtml({ screen = 'model', options, current, caps, effo
 }
 
 /** The levels of the model, with the recommended one marked and a line saying whose levels they are. */
-function effortHtml({ caps, effort, t, escHtml, icon }) {
+function effortHtml({ caps, effort, stale = '', t, escHtml, icon }) {
   const rec = recommended(caps);
   const rowsHtml = (caps ? caps.options : []).map(o => {
     const on = o === effort;
     return `<button type="button" role="option" class="mpick-row${on ? ' is-cur' : ''}" data-act="effort-pick" data-opt="${escHtml(o)}" aria-selected="${on ? 'true' : 'false'}">`
-      + `<span class="mpick-text"><span class="mpick-name">${escHtml(effortWord(o, t, caps))}${o === rec ? `<span class="mpick-recbadge">${escHtml(t('tab.chat.pick.recommended'))}</span>` : ''}</span></span>`
+      + `<span class="mpick-text"><span class="mpick-name">${escHtml(effortWord(o, t, caps))}${o === rec ? `<span class="mpick-recbadge">${escHtml(t('tab.chat.pick.recommended'))}</span>` : ''}</span>`
+      + (optionHint(caps, o) ? `<span class="mpick-desc">${escHtml(optionHint(caps, o))}</span>` : '') + '</span>'
       + `<span class="mpick-chk" aria-hidden="true">${on ? icon('check', { size: 18 }) : ''}</span></button>`;
   }).join('');
   const headerHtml = headHtml({ title: t('tab.chat.pick.effort'), back: true, t, escHtml, icon });
   return `<div class="mpick" role="dialog" aria-label="${escHtml(t('tab.chat.pick.effort'))}">${headerHtml}`
-    + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div><p class="mpick-note">${escHtml(t('tab.chat.pick.effort_note'))}</p></div></div>`;
+    + `<div class="mpick-body"><div class="mpick-card" role="listbox">${rowsHtml}</div>`
+    + (stale ? `<p class="mpick-note" role="status">${escHtml(t('tab.chat.pick.effort_stale', { wanted: effortWord(stale, t, caps), used: effortWord(effort, t, caps) }))}</p>` : '')
+    + `<p class="mpick-note">${escHtml(t('tab.chat.pick.effort_note'))}</p></div></div>`;
 }
 
 /** The pill's thinking state, ALWAYS shown for a model that can think: the level alone, «Off» / «Medium»; '' = no choice. */

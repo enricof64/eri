@@ -59,6 +59,7 @@
     </queries>
 
     <application
+        android:localeConfig="@xml/locales_config"
         android:name=".PhoneApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

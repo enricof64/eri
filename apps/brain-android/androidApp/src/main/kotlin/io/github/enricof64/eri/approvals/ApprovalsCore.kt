@@ -80,8 +80,8 @@ object ApprovalsCore {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(false)
-            .addAction(0, "Nega", deny)
-            .addAction(0, "Approva", approve)
+            .addAction(0, context.getString(R.string.approval_deny), deny)
+            .addAction(0, context.getString(R.string.approval_approve), approve)
         // ERI Code P3: an approval of a Code session also offers «Apri» (the session in the
         // chat app). «Approva» still goes through ApprovalActivity (unlock), «Nega» is unchanged.
         CodeOpenAction.sessionOf(a)?.let(CodeOpenAction::link)?.let { link ->

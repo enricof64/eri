@@ -892,7 +892,7 @@ fun ChatHome(
                 onShowThinking = conversation::setShowThinking,
                 onSelectModel = conversation::selectModel,
                 onTogglePin = conversation::togglePin,
-                onSecondOpinion = { conversation.askSecondOpinion(it) },
+                onSecondOpinion = { id, q -> conversation.askSecondOpinion(id, question = q) },
                 onConfirmPaid = conversation::confirmPaid,
                 onDismissPaid = conversation::dismissPaid,
                 onAttach = conversation::addAttachments,

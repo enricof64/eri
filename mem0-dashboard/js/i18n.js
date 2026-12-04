@@ -42,7 +42,10 @@ function normalise(tag) {
 
 /** Explicit choice wins, then the browser preference list, then English. */
 function detect() {
-  const stored = normalise(localStorage.getItem(STORE_KEY));
+  // Blocked storage (some private modes, site data off) throws: this module is
+  // a leaf every other one awaits, so a throw here would blank the dashboard.
+  let stored = '';
+  try { stored = normalise(localStorage.getItem(STORE_KEY)); } catch { /* no storage */ }
   if (stored) return stored;
   for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language])
     if (normalise(tag)) return normalise(tag);
@@ -77,12 +80,16 @@ async function loadCatalog(code) {
 }
 
 // ── the only await in the module graph ───────────────────────────────────────
-const [strings, englishOnly] = await Promise.all([
-  loadCatalog(lang),
-  lang === FALLBACK_LANG ? null : loadCatalog(FALLBACK_LANG),
-]);
+// Only the active catalog blocks the first render. The English fallback (the
+// other ~400 KB) is fetched in the background for a non-English user: the
+// Italian catalog carries every key English has, so the fallback is needed only
+// for a key added to en.json first, and it is merged in as soon as it lands.
+const strings = await loadCatalog(lang);
 /** English catalog, used whenever the active language has no entry for a key. */
-const english = englishOnly || strings;
+let english = lang === FALLBACK_LANG ? strings : {};
+let englishReady = lang === FALLBACK_LANG;
+if (!englishReady)
+  loadCatalog(FALLBACK_LANG).then(c => { english = c; englishReady = true; });
 
 document.documentElement.lang = lang;
 
@@ -123,7 +130,8 @@ export function t(key, vars, fallbackText) {
   let s = lookup(k);
   if (s === undefined) s = fallbackText;
   if (s === undefined) {
-    if (!warned.has(key)) { warned.add(key); console.warn(`[i18n] missing key: ${key}`); }
+    // Until the English fallback has arrived a miss may be transient: no warning.
+    if (englishReady && !warned.has(key)) { warned.add(key); console.warn(`[i18n] missing key: ${key}`); }
     return key;
   }
   return interpolate(s, vars);
@@ -179,7 +187,7 @@ export function applyStatic(root = document) {
  */
 export function setLang(code) {
   if (!Object.hasOwn(AVAILABLE, code) || code === lang) return;
-  localStorage.setItem(STORE_KEY, code);
+  try { localStorage.setItem(STORE_KEY, code); } catch { /* no storage: reload keeps the browser language */ }
   location.reload();
 }
 

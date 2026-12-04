@@ -103,8 +103,9 @@ fun ProjectDialog(
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(if (existing == null) Res.string.new_project else Res.string.edit_project),
                     style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.weight(1f))
+                val closeLabel = stringResource(Res.string.close)
                 Box(Modifier.size(32.dp).clip(CircleShape).background(c.s2).clickable(role = Role.Button, onClick = onDismiss)
-                    .semantics { contentDescription = "×" }, contentAlignment = Alignment.Center) {
+                    .semantics { contentDescription = closeLabel }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Close, null, Modifier.size(18.dp), tint = c.t1)
                 }
             }

@@ -311,7 +311,7 @@ class ChatHost(
     /** The «+» menu: [kind] asks the platform for the picker and adds what comes back. */
     fun pick(kind: io.github.enricof64.eri.chatui.composer.PickKind) {
         val t = tools ?: return
-        val room = io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES - active._attachments.value.size
+        val room = io.github.enricof64.eri.chat.data.AttachmentRules.maxFiles - active._attachments.value.size
         if (room <= 0) { _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY); return }
         val done: (io.github.enricof64.eri.chatui.composer.PickResult) -> Unit = { r ->
             when (r) {
@@ -1210,9 +1210,9 @@ class ChatHost(
      * SPEC §193.2: another API model gives an independent opinion on this chat without changing the chat's model; its answer joins
      * the chat labelled with its name. Asks the paid confirmation first (the same dialog as a paid turn).
      */
-    fun askSecondOpinion(modelId: String, confirmed: Boolean = false) {
+    fun askSecondOpinion(modelId: String, confirmed: Boolean = false, question: String = "") {
         if (secondOpinionModels().none { it.id == modelId }) return
-        conv.askSecondOpinion(modelId, confirmed)
+        conv.askSecondOpinion(modelId, confirmed, question)
     }
 
     /** The timer cards are drawn (SPEC §400). */
@@ -1291,6 +1291,13 @@ class ChatHost(
     }
 
     /** The chat the pane acts on: the temporary one while it is up (SPEC §713, plan B6), else the person's. The wrappers the pane calls use it. */
+    init {
+        // files that a share or a draft handed over and the rules left out are reported like a picker's
+        conv.onAttachmentIssues = { issues ->
+            issues.forEach { _notices.tryEmit(if (it == io.github.enricof64.eri.chat.data.AttachmentRules.Issue.TOO_BIG) io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_BIG else io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY) }
+        }
+    }
+
     internal val active: io.github.enricof64.eri.chat.conversation.ConversationViewModel get() = conv.temporaryVm.value ?: conv
 
     // ── temporary chat (SPEC §713): held by the conversation view model, never saved ──

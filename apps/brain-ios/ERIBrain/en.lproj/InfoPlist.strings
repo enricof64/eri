@@ -1,0 +1,6 @@
+/* Permission texts of ERI Brain (English variant; the Info.plist / build settings hold the same text as the default). */
+"NSMicrophoneUsageDescription" = "ERI listens when you talk to it, and when you record a diary entry.";
+"NSCameraUsageDescription" = "ERI Brain scans the QR code of an invitation to pair with your server.";
+"NSLocationWhenInUseUsageDescription" = "ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
+"NSFaceIDUsageDescription" = "ERI Brain uses Face ID to confirm that it is you before approving an action that ERI asks about.";
+"NSLocalNetworkUsageDescription" = "ERI Brain connects to your ERI server on your home network.";

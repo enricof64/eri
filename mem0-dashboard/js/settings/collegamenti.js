@@ -8,6 +8,7 @@ import { renderGithubApp } from '../tabs/github-app.js';
 import { renderGithubConnect } from '../tabs/github-connect.js';
 import { renderGoogleConnect } from '../tabs/google-connect.js';
 import { renderMailConnect } from '../tabs/mail-connect.js';
+import { renderMailSendPolicy } from './mail-send-policy.js';
 import { getIntegrations, getMe, sect } from './core.js';
 import { integrationRowsHtml } from './servizi.js';
 import { renderAudit, renderConnectorForms } from './connector-forms.js';
@@ -65,6 +66,8 @@ export async function renderCollegamenti(body) {
     // «Mail» (SPEC §311): her OWN mailboxes, guided; replaces the raw e-mail form below for her
     body.querySelector('#google-connect').insertAdjacentHTML('afterend', '<div id="mail-connect" data-int="email"></div>');
     await renderMailConnect(body.querySelector('#mail-connect'), who);
+    body.querySelector('#mail-connect').insertAdjacentHTML('afterend', '<div id="mail-send-policy"></div>');
+    await renderMailSendPolicy(body.querySelector('#mail-send-policy'));
   }
   await renderConnectorForms(target, body.querySelector('#my-connectors'));
   if (target === who.user_id) await renderAudit(body.querySelector('#my-audit'), who.user_id);

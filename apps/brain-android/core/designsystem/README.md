@@ -36,7 +36,7 @@ type with `BrainType.*` (or `MaterialTheme`, which is mapped onto them).
 | `s2` | #1B1C20 | #F0F0ED | search field, segmented track, icon tile |
 | `s3` | #26272C | #E4E4E0 | ring track, secondary selection |
 | `line` / `line2` | white 6 % / 12 % | ink 7 % / 14 % | borders, dividers / outline buttons, chips |
-| `t1` `t2` `t3` | #EEEEF0 #A4A6AD #6E7078 | #141518 #575A62 #8A8C93 | text: primary / secondary / meta |
+| `t1` `t2` `t3` | #EEEEF0 #A4A6AD #8D8F98 | #141518 #575A62 #666871 | text: primary / secondary / meta |
 | `glass` | bg 86 % | bg 88 % | nav bar, chips over the halo |
 | `amber` `lilac` `aqua` `rose` | #F4B860 #B3A6FF #7FD6C8 #FF8A80 | #B97A12 #6C5BD6 #22907F #CF4A40 | orb + data only |
 

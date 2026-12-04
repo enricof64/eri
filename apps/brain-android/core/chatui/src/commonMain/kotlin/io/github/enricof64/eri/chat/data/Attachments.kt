@@ -27,8 +27,22 @@ class AttachmentBytes(val name: String, val mime: String, val bytes: ByteArray)
 
 /** Limits of SPEC §13.1 (server defaults): 5 files per turn. */
 object AttachmentRules {
+    /** Fallbacks: the server defaults, used until (or unless) the registry reports its own limits. */
     const val MAX_FILES = 5
     const val MAX_BYTES = 50L * 1024 * 1024
+
+    @kotlin.concurrent.Volatile private var files: Int = MAX_FILES
+    @kotlin.concurrent.Volatile private var bytes: Long = MAX_BYTES
+
+    /** The limits in force: the server's (SPEC §839.5) when it sent them, else the constants above. */
+    val maxFiles: Int get() = files
+    val maxBytes: Long get() = bytes
+
+    /** Take the server's limits; a missing or non-positive value keeps the fallback. */
+    fun configure(maxFiles: Int?, maxBytes: Long?) {
+        files = maxFiles?.takeIf { it > 0 } ?: MAX_FILES
+        bytes = maxBytes?.takeIf { it > 0 } ?: MAX_BYTES
+    }
     /** Under this size one `file` message; above, `file_start` → chunks → `file_end`. */
     const val SINGLE_MESSAGE_BYTES = 512 * 1024
     /** Decoded bytes per `file_chunk` (the server accepts up to 1 MB). */
@@ -63,8 +77,8 @@ object AttachmentRules {
         val out = cur.toMutableList()
         for (n in items) {
             if (out.any { it.uri == n.uri }) continue
-            if ((n.size ?: 0L) > MAX_BYTES) { issues += Issue.TOO_BIG; continue }
-            if (out.size >= MAX_FILES) { issues += Issue.TOO_MANY; continue }
+            if ((n.size ?: 0L) > maxBytes) { issues += Issue.TOO_BIG; continue }
+            if (out.size >= maxFiles) { issues += Issue.TOO_MANY; continue }
             out += n
         }
         return Added(out, issues)

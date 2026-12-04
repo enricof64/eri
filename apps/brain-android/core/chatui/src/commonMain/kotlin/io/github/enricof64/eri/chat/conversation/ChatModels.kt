@@ -49,6 +49,8 @@ data class PaidConfirm(
     val regenerate: UiMessage? = null,
     /** SPEC §193.2: confirming asks [model] for a second opinion on the conversation (the chat's model is untouched). */
     val secondOpinion: Boolean = false,
+    /** The text typed in the field when the second opinion was armed: it goes to the server as the question. */
+    val question: String = "",
     /** An answer card's reply sent with [text]: the structured answer goes with it (SPEC 391). */
     val askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null,
 )
@@ -82,6 +84,8 @@ data class ModelChoiceState(
     val spaceScoped: Boolean = false,
     /** SPEC §73.3: the person's pinned cloud models in order; null = never customised (see [ModelPins]). */
     val pins: List<String>? = null,
+    /** The registry could not be read and nothing was loaded before: the composer shows a disabled pill instead of none. */
+    val registryFailed: Boolean = false,
 ) {
     val selectedModel: CodeModelInfo? get() = models.firstOrNull { it.id == selected }
     /** «Sul telefono» is picked: turns are answered on the phone, online or not. */
@@ -118,6 +122,11 @@ data class ThinkingUi(
     val option: String? = null,
     /** SPEC §722: the option the model recommends (its default level, else the starting option); null = unknown. */
     val recommended: String? = null,
+    /**
+     * The person's remembered level that THIS model does not offer (so [option] differs from it); null = nothing was
+     * replaced. The composer says so once, instead of quietly showing another level.
+     */
+    val replacedChoice: String? = null,
 ) {
     /** The next message reasons. */
     val on: Boolean get() = option != null && option != ModelThinking.OFF
@@ -221,13 +230,14 @@ object ChatModels {
         }
         if (!c.supportsThinking) return ThinkingUi()
         val lv = level(c, chosenLevel)
+        val replaced = chosenLevel?.takeIf { it.isNotBlank() && it !in c.options && it != ModelThinking.OFF && it != ModelThinking.ON }
         // When the model always thinks, hide the toggle but show the level chip if available
         if (!c.thinkingToggle) {
             return ThinkingUi(shown = false, alwaysOn = true, levels = c.reasoningLevels, level = lv,
-                options = c.options, option = option(c, true, chosenLevel), recommended = recommended(c))
+                options = c.options, option = option(c, true, chosenLevel), recommended = recommended(c), replacedChoice = replaced)
         }
         return ThinkingUi(shown = true, levels = c.reasoningLevels, level = lv,
-            options = c.options, option = option(c, reasoning, chosenLevel), recommended = recommended(c))
+            options = c.options, option = option(c, reasoning, chosenLevel), recommended = recommended(c), replacedChoice = replaced)
     }
 
     /** SPEC §722: the level the picker calls «Recommended». */

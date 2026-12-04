@@ -139,3 +139,18 @@ export function defaultChoices(row) {
   const kept = opts.includes(saved) ? saved : '';
   return { show: true, saved: kept, options: ['', ...opts] };
 }
+
+/** The reasoning preference the model in force does NOT offer (a stored «medium» on a model without it), else ''.
+ *  The chat then runs the model's default; the picker says so instead of switching silently. */
+export function staleChoice(caps, reason) {
+  if (!caps || !caps.options || !caps.options.length || caps.legacy) return '';
+  if (typeof reason !== 'string' || !reason || reason === OFF || reason === ON || reason === DEFAULT) return '';
+  return caps.options.includes(reason) ? '' : reason;
+}
+
+/** The server's one-line hint of an option (`reasoning_options_detail[].hint`, a string or {en, it}), in the page's language, else ''. */
+export function optionHint(caps, option, language) {
+  const d = caps && caps.details && caps.details[option];
+  if (!d || !d.hint) return '';
+  return typeof d.hint === 'string' ? d.hint : pickLabel(d.hint, option, language);
+}

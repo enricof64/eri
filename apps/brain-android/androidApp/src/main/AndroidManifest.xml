@@ -101,6 +101,7 @@
     <!-- allowBackup=false: i token sono cifrati con una chiave del Keystore che
          non migra con un backup; ripristinarli produrrebbe solo token illeggibili. -->
     <application
+        android:localeConfig="@xml/locales_config"
         android:name=".BrainApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

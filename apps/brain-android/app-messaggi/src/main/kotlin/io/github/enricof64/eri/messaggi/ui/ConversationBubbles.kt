@@ -240,7 +240,7 @@ internal fun MessageBubble(
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
                     // applies here — never a dead gesture that opens an empty menu.
-                    .combinedClickable(onClick = {}, onLongClick = if (menuEntries.isNotEmpty() && !selectionMode) { { reactionMenuOpen = true } } else null)
+                    .combinedClickable(onClick = {}, onLongClickLabel = stringResource(Res.string.a11y_message_actions), onLongClick = if (menuEntries.isNotEmpty() && !selectionMode) { { reactionMenuOpen = true } } else null)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Column {

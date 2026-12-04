@@ -217,7 +217,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onImageModel = conv::selectImageModel,
             onSelectModel = conv::selectModel,
             onTogglePin = conv::togglePin,
-            onSecondOpinion = { host.askSecondOpinion(it) },
+            onSecondOpinion = { id, q -> host.askSecondOpinion(id, question = q) },
             onConfirmPaid = host::confirmPaid,
             onDismissPaid = host::dismissPaid,
             onCondense = host::condense,

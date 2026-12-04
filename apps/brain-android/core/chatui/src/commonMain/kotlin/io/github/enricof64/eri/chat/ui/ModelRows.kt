@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.ReasoningLabels
+import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import io.github.enricof64.eri.chatui.composer.ModelPriceLabels
 import io.github.enricof64.eri.chatui.composer.ModelPriceLine
 import io.github.enricof64.eri.chatui.resources.*
@@ -40,12 +41,12 @@ fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels? = null) 
 
 /** A menu entry: the server's wording of the option; the app's own strings only when an older server sent none. */
 @Composable
-fun optionName(option: String): String {
-    ReasoningLabels.of(option, androidx.compose.ui.text.intl.Locale.current.language)?.let { return it }
+fun optionName(option: String, details: List<ReasoningOptionDetail> = emptyList()): String {
+    ReasoningLabels.resolve(option, androidx.compose.ui.text.intl.Locale.current.language, details)?.let { return it }
     return when (option) {
         ModelThinking.OFF -> stringResource(Res.string.reasoning_selector_off)
         ModelThinking.ON -> stringResource(Res.string.reasoning_toggle)
-        else -> levelName(option)
+        else -> levelName(option, details)
     }
 }
 
@@ -54,8 +55,8 @@ fun optionName(option: String): String {
  * the usual ones are translated from the app's resources and any other is shown as sent.
  */
 @Composable
-fun levelName(level: String): String {
-    ReasoningLabels.of(level, androidx.compose.ui.text.intl.Locale.current.language)?.let { return it }
+fun levelName(level: String, details: List<ReasoningOptionDetail> = emptyList()): String {
+    ReasoningLabels.resolve(level, androidx.compose.ui.text.intl.Locale.current.language, details)?.let { return it }
     return when (level) {
         "low" -> stringResource(Res.string.reasoning_level_low)
         "medium" -> stringResource(Res.string.reasoning_level_medium)

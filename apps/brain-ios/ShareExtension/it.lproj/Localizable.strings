@@ -4,3 +4,5 @@
 "share.failed" = "Non sono riuscito a salvare quello che hai condiviso. Riprova.";
 "share.empty" = "Non c'è niente da condividere.";
 "share.ok" = "OK";
+"share.toolarge" = "Un file supera i 50 MB, quindi non è stato condiviso nulla. Condividi un file più piccolo.";
+"share.toomany" = "Puoi condividere al massimo 5 file alla volta, quindi non è stato condiviso nulla. Scegli meno file.";

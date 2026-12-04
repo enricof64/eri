@@ -79,6 +79,7 @@ import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
+import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.ChatModels
 import io.github.enricof64.eri.chat.data.PendingAttachment
@@ -128,6 +129,10 @@ fun Composer(
     reasoningLocked: Boolean = false,
     /** SPEC §722: the level the model recommends; the model chip shows a mark only when the option in force differs. */
     reasoningRecommended: String? = null,
+    /** The remembered level this model lacks (see ThinkingUi.replacedChoice): a one-line note says which one is used instead. */
+    reasoningReplaced: String? = null,
+    /** The model list could not be read and none was loaded yet: a disabled pill says so instead of the selector vanishing. */
+    modelsUnavailable: Boolean = false,
     /** … and a pick. */
     onReasoningOption: (String) -> Unit = {},
     onAttach: (List<PendingAttachment>) -> Unit,
@@ -148,7 +153,7 @@ fun Composer(
     selectedModel: String? = null,
     onSelectModel: (String?) -> Unit = {},
     /** SPEC §193.2: «Chiedi un secondo parere a …»; null = not offered (a new or offline chat). */
-    onSecondOpinion: ((String) -> Unit)? = null,
+    onSecondOpinion: ((String, String) -> Unit)? = null,
     /** The phone's own model, by name, offered as «Sul telefono» ([ChatModels.PHONE]); null = not downloaded/loadable: not offered. */
     localModel: String? = null,
     /** The default chat model (null = older server: show «Automatico»). */
@@ -236,12 +241,14 @@ fun Composer(
     val secondApis = models.filter { it.paid && it.available }
     val secondOffered = !imageOn && !compact && onSecondOpinion != null && secondApis.isNotEmpty() && offlineLabel == null
     val secondArmed = secondOffered && secondModel != null && secondApis.any { it.id == secondModel }
+    // the options' wording is the model's own (SPEC §839): the picked model's list, else the default model's
+    val activeReasoningDetails = (models.firstOrNull { it.id == selectedModel } ?: defaultModel)?.reasoningOptionsDetail.orEmpty()
     val deepOffered = !imageOn && !compact && showDeepSearch && offlineLabel == null
 
     fun submit() {
         if (blocked) return
-        // an armed second opinion runs on send (it works on the chat's last turns; the field's text stays as a draft); the paid confirmation follows
-        if (secondArmed) { onSecondOpinion?.invoke(secondModel!!); secondModel = null; return }
+        // an armed second opinion runs on send (it works on the chat's last turns); what was typed goes as its question; the paid confirmation follows
+        if (secondArmed) { onSecondOpinion?.invoke(secondModel!!, input.trim()); secondModel = null; input = ""; return }
         if (onSend(input)) input = ""
     }
 
@@ -254,6 +261,10 @@ fun Composer(
             .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (reasoningReplaced != null && reasoningOption != null) {
+            Text(stringResource(Res.string.reasoning_replaced_note, optionName(reasoningReplaced, activeReasoningDetails), optionName(reasoningOption, activeReasoningDetails)),
+                style = BrainType.label, color = c.t2, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp))
+        }
         if (offlineLabel != null) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) {
                 Icon(Icons.Rounded.CloudOff, null, Modifier.size(14.dp), tint = c.t2)
@@ -371,7 +382,12 @@ fun Composer(
                         ModelSelector(models, selectedModel, localModel, defaultModel,
                             enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy,
                             thinkingState = pillThinkingState(reasoningOptions, reasoningOption),
+                            reasoningDetails = activeReasoningDetails,
                             onOpen = { picker = PickerScreen.MODEL })
+                    }
+                    if (!imageOn && modelsUnavailable && models.isEmpty() && localModel == null && defaultModel == null) {
+                        ModelSelector(models, selectedModel, localModel, defaultModel, enabled = false, thinkingState = null, onOpen = {},
+                            fallbackName = stringResource(Res.string.model_unavailable))
                     }
                     chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
                 }
@@ -405,7 +421,7 @@ fun Composer(
         ModelPickerSheet(
             start = start, models = models, selected = selectedModel, localModel = localModel, defaultModel = defaultModel, spaceScoped = spaceScoped, pins = if (onTogglePin != null) (modelPins ?: emptyList()) else null, onTogglePin = onTogglePin,
             reasoningOptions = reasoningOptions, reasoningOption = reasoningOption, reasoningRecommended = reasoningRecommended,
-            reasoningLocked = reasoningLocked, secondSelected = secondModel,
+            reasoningLocked = reasoningLocked, reasoningDetails = activeReasoningDetails, secondSelected = secondModel,
             onSelectModel = onSelectModel, onReasoningOption = onReasoningOption,
             onSecondPick = { id -> secondModel = id; if (deepSearch) onDeepSearch(false); if (imageOn) onImageMode(false) },
             onDismiss = { picker = null },
@@ -483,7 +499,7 @@ private fun ImageModelSelector(mode: io.github.enricof64.eri.chat.conversation.I
  */
 @Composable
 internal fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean,
-                          thinkingState: String?, onOpen: () -> Unit,
+                          thinkingState: String?, onOpen: () -> Unit, reasoningDetails: List<ReasoningOptionDetail> = emptyList(),
                           /** ERI Code: the name and tag of a model that is not (or no longer) in [models], or the «None» of an empty choice. */
                           fallbackName: String? = null, fallbackLocation: ModelLocation? = null) {
     val current = models.firstOrNull { it.id == selected }
@@ -493,7 +509,7 @@ internal fun ModelSelector(models: List<CodeModelInfo>, selected: String?, local
     val autoLabel = stringResource(Res.string.model_auto)
     val named = (current ?: defaultModel.takeIf { selected == null })?.let { it.label.ifBlank { it.id } }
     val chipLabel = (if (phone) phoneLabel else named) ?: fallbackName ?: stringResource(Res.string.model_auto_short)
-    val mark = thinkingState?.let { optionName(it) }
+    val mark = thinkingState?.let { optionName(it, reasoningDetails) }
     val c = BrainTheme.colors
     ChatChip(
         label = chipLabel,

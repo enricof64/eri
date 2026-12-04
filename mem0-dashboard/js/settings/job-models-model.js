@@ -78,3 +78,12 @@ export function describeEffective(models, eff) {
   const o = c.options.find(x => x.id === eff.option);
   return { model: m ? m.label : eff.model, option: o || null };
 }
+
+/** Has the row been edited since it was drawn? `model` / `reasoning` are the select values; a thinking choice only
+ *  counts while a model is chosen (the default row-of-jobs has none). */
+export function isDirty(job, model, reasoning, choices) {
+  if ((model || DEFAULT) !== (job.model || DEFAULT)) return true;
+  if ((model || DEFAULT) === DEFAULT) return false;
+  const saved = choices && choices.show ? shownOption(job, choices) : String(job.reasoning || '');
+  return String(reasoning || '') !== saved;
+}

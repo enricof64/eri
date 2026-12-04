@@ -595,7 +595,7 @@ class CodeController(
     /** Opens the platform picker; what it returns is added up to the limits of [AttachmentRules]. */
     fun pick(kind: PickKind) {
         val t = tools ?: return
-        val room = AttachmentRules.MAX_FILES - _pending.value.size
+        val room = AttachmentRules.maxFiles - _pending.value.size
         if (room <= 0) { _attachNotices.tryEmit(AttachmentNotice.TOO_MANY); return }
         val done: (PickResult) -> Unit = { r ->
             when (r) {

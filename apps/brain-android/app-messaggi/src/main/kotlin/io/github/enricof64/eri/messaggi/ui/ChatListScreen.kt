@@ -91,7 +91,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -1160,6 +1162,17 @@ private fun SwipeableListaRow(
     val isChannel = isChannelRoom(room, rowActions.channelOverrides)
     val isUnread = room.showsAsUnread
     swipe.rightMaxPx = with(density) { SWIPE_ACTION_WIDTH.toPx() }
+    // TalkBack / Switch Access cannot swipe: the same actions as the tray, offered as custom actions of the row
+    val archiveLabel = stringResource(if (room.archived) Res.string.action_unarchive else Res.string.action_archive)
+    val unmuteLabel = stringResource(Res.string.action_unmute)
+    val readLabel = stringResource(if (isUnread) Res.string.action_mark_read else Res.string.action_mark_unread)
+    val channelLabel = stringResource(if (isChannel) Res.string.action_remove_from_channels else Res.string.action_move_to_channels)
+    val a11yActions = listOfNotNull(
+        CustomAccessibilityAction(readLabel) { if (isUnread) rowActions.onMarkRead(room) else rowActions.onMarkUnread(room); true },
+        CustomAccessibilityAction(archiveLabel) { rowActions.onToggleArchive(room); true },
+        if (room.muted) CustomAccessibilityAction(unmuteLabel) { rowActions.onUnmute(room); true } else null,
+        CustomAccessibilityAction(channelLabel) { rowActions.onSetChannelOverride(room, nextChannelOverride(room, rowActions.channelOverrides)); true },
+    )
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier.matchParentSize(),
@@ -1220,6 +1233,7 @@ private fun SwipeableListaRow(
         }
         Box(
             Modifier.offset { IntOffset(swipe.offsetX.value.roundToInt(), 0) }
+                .semantics { customActions = a11yActions }
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { delta ->
@@ -1348,7 +1362,7 @@ private fun ListaRow(
             .drawBehind {
                 drawLine(lineColor, Offset(dividerStart, size.height - 0.5f), Offset(size.width, size.height - 0.5f), strokeWidth = 1f)
             }
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress)
+            .combinedClickable(onClick = onClick, onLongClickLabel = stringResource(Res.string.a11y_pin_toggle), onLongClick = onLongPress)
             .semantics { stateDescription = stateCd }
             .padding(horizontal = ROW_PADDING_H, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

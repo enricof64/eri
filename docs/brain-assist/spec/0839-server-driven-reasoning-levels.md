@@ -56,3 +56,9 @@ and the Swift apps hold no level code of their own).
 `brain-assist/tests/test_thinking_server_levels.py` (Qwen3.8 golden, Qwen4 options and kwargs, junk ids, the
 payload gate, a fake record with ids `a/b/c`), `mem0-dashboard/tests/reasoning.test.mjs`, `ComposerRulesTest.kt`.
 Not verified: the Android/iOS build and tests run only in CI (no JDK on the authoring host).
+
+### 839.5 Attachment limits in the chat registry
+
+`GET /v1/models/registry?use=chat` also carries `attachments: {max_files, max_bytes}` (the operator's `FILE_MAX_COUNT` and
+`FILE_MAX_BYTES`). The clients read it with the registry and check a pick of files before they copy or send it; an older
+server that sends none keeps the client constants (5 files, 50 MB). The registry cached for an offline start carries it too.

@@ -1,0 +1,4 @@
+/* Permission texts of ERI Note (English variant; the Info.plist / build settings hold the same text as the default). */
+"NSMicrophoneUsageDescription" = "ERI Note listens when you dictate a note.";
+"NSCameraUsageDescription" = "ERI Note scans the QR code of an invitation to pair with your server.";
+"NSLocalNetworkUsageDescription" = "ERI Note connects to your ERI server on your home network.";

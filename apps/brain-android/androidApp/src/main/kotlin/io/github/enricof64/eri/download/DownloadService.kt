@@ -94,8 +94,8 @@ class DownloadService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Download dei modelli", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Avanzamento dei modelli offline (voce, modello sul telefono)"
+                NotificationChannel(CHANNEL, getString(io.github.enricof64.eri.R.string.ch_download_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = getString(io.github.enricof64.eri.R.string.ch_download_desc)
                     setShowBadge(false)
                 },
             )
@@ -111,17 +111,17 @@ class DownloadService : Service() {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(open)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        if (first == null) return b.setContentTitle("Download in preparazione…").build()
+        if (first == null) return b.setContentTitle(getString(io.github.enricof64.eri.R.string.download_preparing)).build()
         val more = if (items.size > 1) " (+${items.size - 1})" else ""
         b.setContentTitle("${first.title}$more")
         when (val st = first.state) {
-            is DownloadState.Running -> b.setContentText("${(st.fraction * 100).toInt()}% · ${mb(st.done)} di ${mb(st.total)} MB")
+            is DownloadState.Running -> b.setContentText(getString(io.github.enricof64.eri.R.string.download_progress, (st.fraction * 100).toInt(), mb(st.done), mb(st.total)))
                 .setProgress(1000, (st.fraction * 1000).toInt(), false)
             is DownloadState.Waiting -> b.setContentText(st.message).setProgress(1000, (st.fraction * 1000).toInt(), false)
-            DownloadState.Verifying -> b.setContentText("Verifico l'impronta SHA-256…").setProgress(0, 0, true)
-            is DownloadState.Done -> b.setContentText(first.phase ?: "Scaricato").setProgress(0, 0, true)
+            DownloadState.Verifying -> b.setContentText(getString(io.github.enricof64.eri.R.string.download_verifying)).setProgress(0, 0, true)
+            is DownloadState.Done -> b.setContentText(first.phase ?: getString(io.github.enricof64.eri.R.string.download_done)).setProgress(0, 0, true)
             is DownloadState.Failed -> b.setContentText(st.message)
-            null -> b.setContentText(first.phase ?: "Avvio…").setProgress(0, 0, true)
+            null -> b.setContentText(first.phase ?: getString(io.github.enricof64.eri.R.string.download_starting)).setProgress(0, 0, true)
         }
         first.phase?.let { if (first.state !is DownloadState.Done) b.setSubText(it) }
         b.addAction(Notification.Action.Builder(null, "Pausa", action(ACTION_PAUSE, first.id, 1)).build())

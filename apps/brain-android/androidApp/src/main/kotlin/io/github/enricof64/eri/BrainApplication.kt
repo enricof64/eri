@@ -152,6 +152,8 @@ open class BrainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // Before anything reads the profiles: this deployment's default server (build setting).
+        // approval sentences follow the app language (the shared model has no resources)
+        io.github.enricof64.eri.shared.model.ApprovalLogic.languageProvider = { java.util.Locale.getDefault().language }
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = AppContainer(this)
         Notifier.createChannels(this)

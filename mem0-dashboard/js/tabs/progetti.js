@@ -20,7 +20,7 @@
  * list reads every work space of the person.
  */
 import { escHtml, icon, toast } from '../ui.js';
-import { t, lang } from '../i18n.js';
+import { t, lang, d as fmtDate } from '../i18n.js';
 import { spaces, spaceById, personalSpace, setPageSpace } from '../space-state.js';
 import { showTab, state as appState } from '../app.js';
 import * as M from '../work/model.js';
@@ -1076,7 +1076,7 @@ function detailHtml() {
     const c = dt.data;
     const filesHtml = (c.files || []).map(f => `<li><span class="fg-fstat fg-fstat--${escHtml((f.status || 'M').toLowerCase())}">${escHtml(f.status || 'M')}</span>
       <span class="fg-fpath">${escHtml(f.path)}</span><span class="fg-fdelta">${escHtml(FG.fileDelta(f))}</span></li>`).join('');
-    commitHtml = `<h3 class="wk-sub-title">${escHtml(r.short)}</h3><p class="wk-meta">${escHtml([c.author, c.time ? new Date(c.time * 1000).toLocaleString() : ''].filter(Boolean).join(' · '))}</p>
+    commitHtml = `<h3 class="wk-sub-title">${escHtml(r.short)}</h3><p class="wk-meta">${escHtml([c.author, c.time ? fmtDate(c.time * 1000) : ''].filter(Boolean).join(' · '))}</p>
       <pre class="fg-msg">${escHtml(c.message || '')}</pre>
       <p class="wk-meta">${escHtml(t('tab.progetti.graph.files', { count: c.files_total || 0 }))}</p><ul class="fg-files">${filesHtml}</ul>`;
   }

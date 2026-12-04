@@ -73,21 +73,47 @@ private fun ReplySuggestionCard(app: MessaggiContainer, messages: List<ChatMessa
     var tick by remember { mutableStateOf(0) }
     val q = remember(messages, tick) { unansweredQuestion(messages, System.currentTimeMillis()) }
     val key = q?.let { "reply:${it.eventId}" }
-    if (!on || q == null || key == null || key in SuggestionDismissed.ids) return
+    if (!on || q == null || key == null || key in SuggestionDismissed) return
     val c = BrainTheme.colors
     EriCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         Text(stringResource(Res.string.sug_reply_line), style = BrainType.body, color = c.t1)
         Text("“${q.body.take(160)}”", style = BrainType.meta, color = c.t3, maxLines = 2)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            EriCardPrimaryButton(stringResource(Res.string.sug_reply_draft)) { SuggestionDismissed.ids.add(key); tick++; onDraftReply() }
-            TextButton(onClick = { SuggestionDismissed.ids.add(key); tick++ }) { Text(stringResource(Res.string.sched_ignore)) }
+            EriCardPrimaryButton(stringResource(Res.string.sug_reply_draft)) { SuggestionDismissed.add(key); tick++; onDraftReply() }
+            TextButton(onClick = { SuggestionDismissed.add(key); tick++ }) { Text(stringResource(Res.string.sched_ignore)) }
         }
     }
 }
 
-/** Card ids of any suggestion kind the person ignored or finished, for the life of the process. */
+/**
+ * Card ids of any suggestion kind the person ignored or finished. Kept on the phone (the last [MAX] ids,
+ * oldest dropped first) so an ignored card does not come back after the app restarts.
+ */
 internal object SuggestionDismissed {
-    val ids: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private const val MAX = 200
+    private const val PREFS = "messaggi_suggestions_dismissed"
+    private const val KEY = "ids"
+    private val order = java.util.LinkedHashSet<String>()
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Called once from the Application: loads what was ignored before the last restart. */
+    @Synchronized fun init(context: android.content.Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        prefs = p
+        order.addAll(p.getString(KEY, "").orEmpty().split('\n').filter { it.isNotBlank() }.takeLast(MAX))
+    }
+
+    @Synchronized fun add(id: String) {
+        order.remove(id)
+        order.add(id)
+        while (order.size > MAX) order.remove(order.first())
+        prefs?.edit()?.putString(KEY, order.joinToString("\n"))?.apply()
+    }
+
+    @Synchronized fun toSet(): Set<String> = order.toSet()
+
+    @Synchronized operator fun contains(id: String): Boolean = id in order
 }
 
 /** Same on-device gate as the calendar card: the switch (and the «more cards» one) must be on. */
@@ -123,7 +149,7 @@ fun SuggestionCardTop(
     onVisible: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var state by remember(roomId) { mutableStateOf(SuggestionCardState(dismissed = SuggestionDismissed.ids.toSet())) }
+    var state by remember(roomId) { mutableStateOf(SuggestionCardState(dismissed = SuggestionDismissed.toSet())) }
     var refused by remember(roomId) { mutableStateOf(emptySet<String>()) }
     var lastCalendar by remember(roomId) { mutableStateOf("") }
     val recent = remember(messages) { buildScheduleMessages(messages, System.currentTimeMillis()) }
@@ -175,7 +201,7 @@ fun SuggestionCardTop(
                     }
                     TextButton(onClick = {
                         val id = card.id
-                        SuggestionDismissed.ids.add(id)
+                        SuggestionDismissed.add(id)
                         state = state.onIgnore()
                         scope.launch { try { app.repository.api().dismissScheduleCard(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* best effort */ } }
                     }) { Text(stringResource(Res.string.sched_ignore)) }
@@ -200,7 +226,7 @@ fun SuggestionCardTop(
                         throw e
                     } catch (e: BrainApiException) {
                         if (e.code == "proactive.already") {
-                            SuggestionDismissed.ids.add(card.id)
+                            SuggestionDismissed.add(card.id)
                             state = state.onGone()
                         } else {
                             if (refusesCalendar(e.code)) lastCalendar.takeIf { it.isNotBlank() }?.let { refused = refused + it }

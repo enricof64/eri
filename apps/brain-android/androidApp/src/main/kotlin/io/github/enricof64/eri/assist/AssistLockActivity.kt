@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.assist
 
+import androidx.compose.ui.res.stringResource
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -116,7 +117,7 @@ class AssistLockActivity : ComponentActivity() {
         }
         ContextCompat.registerReceiver(this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         tts = TextToSpeech(applicationContext) { ttsReady = it == TextToSpeech.SUCCESS }
-        status = if (canListen()) "Ti ascolto…" else "Scrivi la domanda (voce offline non installata)"
+        status = if (canListen()) getString(io.github.enricof64.eri.R.string.lock_listening) else getString(io.github.enricof64.eri.R.string.lock_type_question)
         setContent { BrainTheme { Panel() } }
         if (canListen()) listen()
         // ACTION_USER_PRESENT non arriva sempre (sblocco senza credenziale, dismiss
@@ -166,13 +167,13 @@ class AssistLockActivity : ComponentActivity() {
         listenJob?.cancel()
         listenJob = lifecycleScope.launch {
             listening = true
-            status = "Ti ascolto…"
+            status = getString(io.github.enricof64.eri.R.string.lock_listening)
             val text = runCatching { captureAndTranscribe() }
                 .onFailure { log("ascolto fallito: ${it.message}") }
                 .getOrNull()
             listening = false
             if (text.isNullOrBlank()) {
-                status = "Non ho sentito nulla. Tocca «Parla» o scrivi."
+                status = getString(io.github.enricof64.eri.R.string.lock_heard_nothing)
             } else {
                 ask(text)
             }
@@ -222,13 +223,13 @@ class AssistLockActivity : ComponentActivity() {
         log("domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { " (${it.why})" } ?: ""}")
         lifecycleScope.launch {
             when (turn) {
-                LockedTurn.Empty -> status = "Non ho capito. Riprova."
+                LockedTurn.Empty -> status = getString(io.github.enricof64.eri.R.string.lock_not_understood)
                 is LockedTurn.Time -> LocalDateTime.now().let { reply(KeyguardAssist.timeAnswer(it.hour, it.minute, turn.lang), turn.lang) }
                 is LockedTurn.Date -> LocalDateTime.now().let {
                     reply(KeyguardAssist.dateAnswer(it.dayOfWeek.value, it.dayOfMonth, it.monthValue, turn.lang), turn.lang)
                 }
                 is LockedTurn.Weather -> {
-                    status = "Guardo il meteo…"
+                    status = getString(io.github.enricof64.eri.R.string.lock_weather)
                     val w = withTimeoutOrNull(6_000) {
                         runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, null)?.weather() } }.getOrNull()
                     }
@@ -245,7 +246,7 @@ class AssistLockActivity : ComponentActivity() {
                         DeviceAction(id = UUID.randomUUID().toString(), name = m.tool, args = m.args),
                         source = "local:keyguard",
                     )
-                    reply(if (r.ok) m.say else (r.error ?: "Non ci sono riuscito."), m.lang)
+                    reply(if (r.ok) m.say else (r.error ?: getString(io.github.enricof64.eri.R.string.lock_failed)), m.lang)
                 }
                 is LockedTurn.NeedsUnlock -> {
                     reply(KeyguardAssist.unlockPrompt(turn.lang), turn.lang)
@@ -285,13 +286,13 @@ class AssistLockActivity : ComponentActivity() {
                 override fun onDismissCancelled() {
                     unlockAsked = false
                     log("sblocco annullato dall'utente: resto sopra il blocco")
-                    status = "Sblocco annullato."
+                    status = getString(io.github.enricof64.eri.R.string.lock_unlock_cancelled)
                 }
 
                 override fun onDismissError() {
                     unlockAsked = false
                     log("sblocco: errore del sistema")
-                    status = "Non riesco a chiedere lo sblocco."
+                    status = getString(io.github.enricof64.eri.R.string.lock_unlock_failed)
                 }
             },
         )
@@ -323,7 +324,7 @@ class AssistLockActivity : ComponentActivity() {
                 Modifier.widthIn(max = 560.dp).fillMaxWidth()
                     .background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(20.dp),
             ) {
-                Text("ERI · telefono bloccato", style = MaterialTheme.typography.labelLarge, color = BrainTheme.colors.t2)
+                Text(stringResource(io.github.enricof64.eri.R.string.lock_title), style = MaterialTheme.typography.labelLarge, color = BrainTheme.colors.t2)
                 Spacer(Modifier.height(12.dp))
                 if (heard.isNotEmpty()) Text("«$heard»", color = BrainTheme.colors.t2, modifier = Modifier.testTag("lock_heard"))
                 if (answer.isNotEmpty()) {

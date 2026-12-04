@@ -203,3 +203,12 @@ def test_subscription_style_kinds_are_refused(client, code_env, people):  # noqa
     r = client.post("/v1/models/paid/providers", headers=WEB, json={
         "kind": "claude-max", "api_key": "x" * 20, "monthly_budget": 5})
     assert r.status_code == 422
+
+
+def test_chat_registry_carries_the_attachment_limits(client, code_env, people, monkeypatch):  # noqa: F811
+    """SPEC §839.3: the chat registry says how many files and how big, so clients need no copy of the server default."""
+    monkeypatch.setenv("FILE_MAX_COUNT", "7")
+    monkeypatch.setenv("FILE_MAX_BYTES", "1048576")
+    reg = client.get("/v1/models/registry?use=chat", headers=WEB).json()
+    assert reg["attachments"] == {"max_files": 7, "max_bytes": 1048576}
+    assert "attachments" not in client.get("/v1/models/registry?use=code", headers=WEB).json()

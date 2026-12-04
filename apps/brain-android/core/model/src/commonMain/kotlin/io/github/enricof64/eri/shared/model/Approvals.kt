@@ -298,50 +298,68 @@ object ApprovalLogic {
     fun canDecide(status: String, expiresMillis: Long, nowMillis: Long): Boolean =
         status == "pending" && expiresMillis > nowMillis
 
+    /**
+     * Language of the user-facing sentences below ("it" or anything else = English). The shared model has no
+     * resources, so each app sets this once at start (Android: the app locale); the default is English.
+     */
+    var languageProvider: () -> String = { "en" }
+
+    private fun it(lang: String) = lang.lowercase().startsWith("it")
+
     /** Frase per l'utente dello stato di una richiesta. */
-    fun statusLabel(status: String): String = when (status) {
-        "pending" -> "In attesa della tua risposta"
-        "approved" -> "Approvata: in esecuzione…"
-        "executed" -> "Eseguita"
-        "failed" -> "Non riuscita"
-        "denied" -> "Negata"
-        "expired" -> "Scaduta"
-        "cancelled" -> "Annullata"
-        else -> status
+    fun statusLabel(status: String, lang: String = languageProvider()): String {
+        val i = it(lang)
+        return when (status) {
+            "pending" -> if (i) "In attesa della tua risposta" else "Waiting for your answer"
+            "approved" -> if (i) "Approvata: in esecuzione…" else "Approved: running…"
+            "executed" -> if (i) "Eseguita" else "Done"
+            "failed" -> if (i) "Non riuscita" else "Failed"
+            "denied" -> if (i) "Negata" else "Denied"
+            "expired" -> if (i) "Scaduta" else "Expired"
+            "cancelled" -> if (i) "Annullata" else "Cancelled"
+            else -> status
+        }
     }
 
     /**
      * Messaggio dopo una risposta dell'endpoint andata male: l'HTTP dice
      * perché (410 scaduta, 409 già decisa, 403 token/nonce, 404 inesistente).
      */
-    fun errorLabel(status: Int, code: String?): String = when {
-        status == 410 -> "La richiesta è scaduta: non è stato eseguito nulla."
-        status == 409 -> "Hai già risposto a questa richiesta."
-        status == 404 -> "Richiesta inesistente per questo profilo."
-        code == "approvals.nonce" -> "La notifica non corrisponde alla richiesta: non è stato eseguito nulla."
-        status == 403 -> "Questo profilo non può approvare azioni sul server."
-        status == 503 -> "Le approvazioni non sono attive sul server."
-        status == 0 -> "Server irraggiungibile: riprova."
-        else -> "Errore del server ($status)."
+    fun errorLabel(status: Int, code: String?, lang: String = languageProvider()): String {
+        val i = it(lang)
+        return when {
+            status == 410 -> if (i) "La richiesta è scaduta: non è stato eseguito nulla." else "The request has expired: nothing was run."
+            status == 409 -> if (i) "Hai già risposto a questa richiesta." else "You have already answered this request."
+            status == 404 -> if (i) "Richiesta inesistente per questo profilo." else "No such request for this profile."
+            code == "approvals.nonce" -> if (i) "La notifica non corrisponde alla richiesta: non è stato eseguito nulla."
+                else "The notification does not match the request: nothing was run."
+            status == 403 -> if (i) "Questo profilo non può approvare azioni sul server." else "This profile cannot approve actions on the server."
+            status == 503 -> if (i) "Le approvazioni non sono attive sul server." else "Approvals are not enabled on the server."
+            status == 0 -> if (i) "Server irraggiungibile: riprova." else "Server unreachable: try again."
+            else -> if (i) "Errore del server ($status)." else "Server error ($status)."
+        }
     }
 
     /**
      * The detail view of a request that can no longer be decided says why
-     * ("Già approvata alle 22:33", "Scaduta alle 21:10"); null while pending.
+     * ("Already approved at 22:33", "Expired at 21:10"); null while pending.
      * `hhmm` formats epoch millis as local "HH:mm".
      */
     fun decidedLabel(status: String, decidedAtMillis: Long?, expiresMillis: Long, nowMillis: Long,
-                     hhmm: (Long) -> String): String? {
+                     hhmm: (Long) -> String, lang: String = languageProvider()): String? {
         if (canDecide(status, expiresMillis, nowMillis)) return null
-        val at = decidedAtMillis?.takeIf { it > 0 }?.let { " alle ${hhmm(it)}" } ?: ""
+        val i = it(lang)
+        val t = decidedAtMillis?.takeIf { it > 0 }?.let { hhmm(it) }
+        val at = t?.let { if (i) " alle $it" else " at $it" } ?: ""
         return when (status) {
-            "pending", "expired" -> "Scaduta alle ${hhmm(expiresMillis)}: non è stato eseguito nulla."
-            "approved" -> "Già approvata$at: in esecuzione…"
-            "executed" -> "Già approvata$at ed eseguita."
-            "failed" -> "Già approvata$at, ma non è riuscita."
-            "denied" -> "Già negata$at: non è stato eseguito nulla."
-            "cancelled" -> "Annullata: non è stato eseguito nulla."
-            else -> statusLabel(status)
+            "pending", "expired" -> if (i) "Scaduta alle ${hhmm(expiresMillis)}: non è stato eseguito nulla."
+                else "Expired at ${hhmm(expiresMillis)}: nothing was run."
+            "approved" -> if (i) "Già approvata$at: in esecuzione…" else "Already approved$at: running…"
+            "executed" -> if (i) "Già approvata$at ed eseguita." else "Already approved$at and done."
+            "failed" -> if (i) "Già approvata$at, ma non è riuscita." else "Already approved$at, but it failed."
+            "denied" -> if (i) "Già negata$at: non è stato eseguito nulla." else "Already denied$at: nothing was run."
+            "cancelled" -> if (i) "Annullata: non è stato eseguito nulla." else "Cancelled: nothing was run."
+            else -> statusLabel(status, lang)
         }
     }
 

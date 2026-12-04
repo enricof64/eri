@@ -48,6 +48,8 @@ fun handleBrainLink(url: String): Boolean = router.onLink(url)
 
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
+    // the approval texts follow the device language (Android sets the same in its Application)
+    io.github.enricof64.eri.shared.model.ApprovalLogic.languageProvider = { NSLocale.preferredLanguages.firstOrNull()?.toString()?.take(2) ?: "en" }
     val dev = DevLaunchConfig.read()
     val keychain = IosKeychain.create()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.

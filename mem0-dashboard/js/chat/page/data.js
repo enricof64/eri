@@ -10,7 +10,7 @@ import { hasWorkSpaces } from '../../space-state.js';
 import * as SC from '../space-chat.js';
 import * as IM from '../image-mode.js';
 import * as AF from '../agent-filter.js';
-import { TurnState, isServerTurn, liveCheck, shownSeq, uniqueById, mergeOlder } from '../stream.js';
+import { TurnState, setFileLimits, isServerTurn, liveCheck, shownSeq, uniqueById, mergeOlder } from '../stream.js';
 import * as studioUi from '../studio-ui.js';
 import { findAgent } from '../agents.js';
 import { DEFAULT, newChatReason, pickReason } from '../reasoning.js';
@@ -82,12 +82,27 @@ export async function loadImageOffer() {
   if (alive()) renderComposer();
 }
 
+// per person (and space): the registry lists BYOK model names, which belong to whoever is signed in
+const modelsCacheKey = () => `sb-chat-models-cache:${(S.me && S.me.user_id) || ''}:${(S.me && S.me.space) || ''}`;
+
+/** The last registry that loaded, so a dropped connection keeps the picker (it is data, not a secret). */
+function cachedRegistry() {
+  try { return JSON.parse(store.get(modelsCacheKey(), '') || 'null'); } catch { return null; }
+}
+
 export async function loadModels() {
   try {
     const reg = await assist('/v1/models/registry?use=chat');
     S.models = chatModelOptions(reg);
     S.modelsSpaceScoped = !!(reg && reg.space_scoped);      // SPEC §73.2: a work space lists only its own keys
-  } catch { S.models = chatModelOptions([]); S.modelsSpaceScoped = false; }
+    setFileLimits(reg && reg.attachments);
+    store.set(modelsCacheKey(), JSON.stringify(reg));
+  } catch {
+    const reg = cachedRegistry();
+    S.models = chatModelOptions(reg || []);
+    S.modelsSpaceScoped = !!(reg && reg.space_scoped);
+    setFileLimits(reg && reg.attachments);
+  }
   const o = pickOption(S.models, S.modelChoice);
   if (!o || o.key !== S.modelChoice) S.modelChoice = '';
   if (alive()) renderComposer();
@@ -527,3 +542,7 @@ export function newChat(projectId = null, { noProject = false, visibility = '' }
   renderSideChrome(); renderList(); renderMain(true);
   root.querySelector('.chat-input')?.focus();
 }
+
+// A registry call that failed offline is retried as soon as the browser is back online.
+if (typeof window !== 'undefined' && window.addEventListener)
+  window.addEventListener('online', () => { if (S.me) loadModels(); });

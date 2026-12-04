@@ -662,10 +662,16 @@ class ConversationViewModel(
         }
     }
 
+    /** The host's way to tell the person that files were dropped (too many, too big); null = no host listening. */
+    var onAttachmentIssues: ((Set<AttachmentRules.Issue>) -> Unit)? = null
+
     fun addAttachments(items: List<PendingAttachment>) {
         // a picture prompt carries no attachments: adding one leaves the image mode
         if (items.isNotEmpty()) _imageMode.update { it.copy(active = false) }
-        _attachments.update { cur -> (cur + items.filter { n -> cur.none { it.uri == n.uri } }).take(AttachmentRules.MAX_FILES) }
+        // the same rules as the picker (count, size, duplicates), and the person hears about what was left out
+        val r = AttachmentRules.add(_attachments.value, items)
+        _attachments.value = r.list
+        if (r.issues.isNotEmpty()) onAttachmentIssues?.invoke(r.issues)
     }
 
     fun removeAttachment(id: String) { _attachments.update { l -> l.filterNot { it.id == id } } }
@@ -893,9 +899,12 @@ class ConversationViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                // keep what is already loaded (the last good list stays usable); with nothing, show the pill disabled until the next try
+                _modelChoice.update { if (it.models.isEmpty()) it.copy(registryFailed = true) else it }
                 return@launch
             }
-            _modelChoice.update { it.copy(models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, spaceScoped = modelList.spaceScoped, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
+            AttachmentRules.configure(modelList.attachments?.maxFiles, modelList.attachments?.maxBytes)
+            _modelChoice.update { it.copy(registryFailed = false, models = modelList.results, auto = modelList.auto, defaultModel = modelList.defaultModel, spaceScoped = modelList.spaceScoped, selected = ChatModels.validSelection(modelList.results, it.selected, it.localModel)) }
             applyDefaults()
         }
         viewModelScope.launch {
@@ -951,7 +960,7 @@ class ConversationViewModel(
         if (c.secondOpinion) {
             // not a turn on this model: nothing is remembered as «this chat uses it»
             _modelChoice.update { it.copy(confirm = null) }
-            askSecondOpinion(c.model.id, confirmed = true)
+            askSecondOpinion(c.model.id, confirmed = true, question = c.question)
             return
         }
         paidConfirmed = paidConfirmed + ChatModels.key(_state.value.conversation?.id)
@@ -969,13 +978,13 @@ class ConversationViewModel(
      * opinion on this conversation, without changing the chat's model; the answer joins the chat labelled with its name.
      * Asks the paid confirmation first (the same dialog as a paid turn).
      */
-    fun askSecondOpinion(modelId: String, confirmed: Boolean = false) {
+    fun askSecondOpinion(modelId: String, confirmed: Boolean = false, question: String = "") {
         val s = _state.value
         val cid = s.conversation?.id ?: return
         if (s.offlineCopy || cid.startsWith(PendingTurn.LOCAL_PREFIX)) return
         val m = _modelChoice.value.models.firstOrNull { it.id == modelId && it.paid && it.available } ?: return
         if (!confirmed) {
-            _modelChoice.update { it.copy(confirm = PaidConfirm(m, secondOpinion = true)) }
+            _modelChoice.update { it.copy(confirm = PaidConfirm(m, secondOpinion = true, question = question)) }
             return
         }
         val label = m.label.ifBlank { m.id } + " …"
@@ -991,7 +1000,7 @@ class ConversationViewModel(
         }
         viewModelScope.launch {
             try {
-                source.secondOpinion(cid, modelId)
+                source.secondOpinion(cid, modelId, question.trim())
                 reloadKeepingLive(cid)
                 refreshPaidTotal(cid)
             } catch (e: CancellationException) {
@@ -1030,7 +1039,11 @@ class ConversationViewModel(
     fun onConnectivity(online: Boolean) {
         val wasUp = networkUp
         networkUp = online
-        if (online && !wasUp) resumeDetachedTurn()
+        if (online && !wasUp) {
+            resumeDetachedTurn()
+            // the registry may have failed (or never been asked) while there was no network: ask again on reconnect
+            if (_modelChoice.value.registryFailed || _modelChoice.value.models.isEmpty()) loadModels()
+        }
         val o = offline
         if (o == null) {
             if (online && (_state.value.offlineCopy || _state.value.error != null)) reload()

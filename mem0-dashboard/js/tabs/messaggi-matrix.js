@@ -10,7 +10,7 @@
  * decrypted here: they say "open on your phone".
  */
 import { escHtml, toast, empty, spinner, icon } from '../ui.js';
-import { t } from '../i18n.js';
+import { t, d as fmtDate } from '../i18n.js';
 import {
   MatrixClient, MatrixError, mediaContent, msgtypeForMime, newTxnId, pickVoiceMime, textContent, voiceFilename, checkUploadSize,
 } from '../matrix/client.js';
@@ -35,9 +35,9 @@ const urls = new Map();   // mxc(+variant) -> object URL ; revoked on stop
 const loading = new Set();
 let uploadCap = null;
 
-const timeFmt = ms => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-const dateFmt = ms => new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-const whenFmt = ms => (new Date(ms).toDateString() === new Date().toDateString() ? timeFmt(ms) : new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+const timeFmt = ms => fmtDate(ms, { hour: '2-digit', minute: '2-digit' });
+const dateFmt = ms => fmtDate(ms, { weekday: 'long', day: 'numeric', month: 'long' });
+const whenFmt = ms => (new Date(ms).toDateString() === new Date().toDateString() ? timeFmt(ms) : fmtDate(ms, { day: 'numeric', month: 'short' }));
 const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function stop() {

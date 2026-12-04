@@ -94,3 +94,14 @@ test('the default of all jobs is saved through the reserved id and treated as pr
   assert.deepEqual(JM.groupModels(d.models, d.defaultRow, false).api, []);
   assert.deepEqual(JM.putBody(d.defaultRow.model, 'off'), { model: 'local-a', reasoning: 'off' });
 });
+
+test('isDirty: only a real change marks the row', () => {
+  const d = JM.normalize(DOC);
+  const job = d.jobs[1];                                  // local-a / high
+  const choices = JM.thinkingChoices(d.models[0]);
+  assert.equal(JM.isDirty(job, 'local-a', 'high', choices), false);
+  assert.equal(JM.isDirty(job, 'local-a', 'low', choices), true);
+  assert.equal(JM.isDirty(job, 'default', '', choices), true);
+  assert.equal(JM.isDirty(d.jobs[0], 'default', '', null), false);
+  assert.equal(JM.isDirty(d.jobs[0], 'local-a', '', choices), true);
+});

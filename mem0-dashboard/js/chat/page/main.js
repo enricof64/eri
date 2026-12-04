@@ -5,7 +5,7 @@
 import { t, lang } from '../../i18n.js';
 import { escHtml, toast, icon, orb } from '../../ui.js';
 import * as SC from '../space-chat.js';
-import { checkFiles } from '../stream.js';
+import { checkFiles, fileLimits } from '../stream.js';
 import { patchLive, renderKeeping } from '../inline-cards.js';
 import { mountMailCards } from '../mail-card-ui.js';
 import { mountSecretCards } from '../secret-card-ui.js';
@@ -17,6 +17,7 @@ import * as attUi from '../attachment-viewer.js';
 import { localAtt } from '../attachment-model.js';
 import * as cctx from '../chat-context.js';
 import { usageTotal, fmtMoney } from '../models.js';
+import { staleChoice } from '../reasoning.js';
 import { hasDraft, insertDictation } from '../composer.js';
 import * as RP from '../reply.js';
 import * as IM from '../image-mode.js';
@@ -305,7 +306,7 @@ function pickerCtx(screen) {
   const opts = S.models || [];
   const caps = reasonCaps();
   const cur = pickOption(opts, S.modelChoice);
-  return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(), moreOpen: S.moreModels, lang, t, escHtml, icon,
+  return { screen, options: opts, current: cur ? cur.key : '', caps, effort: reasonOption(), stale: staleChoice(caps, S.reason), moreOpen: S.moreModels, lang, t, escHtml, icon,
     price: o => priceLine(o, lang, t), secondCurrent: S.secondArmed, spaceScoped: S.modelsSpaceScoped, pins: S.chatPrefs.pinnedModels, canPin: true };
 }
 
@@ -440,7 +441,7 @@ export function toggleDictation() {
 export function addFiles(list) {
   const next = S.files.concat(Array.from(list || []));
   const why = checkFiles(next);
-  if (why) { toast(t(`tab.chat.files.${why}`)); return; }
+  if (why) { toast(t(`tab.chat.files.${why}`, { max: why === 'count' ? fileLimits().files : fileLimits().mb })); return; }
   S.files = next;
   S.imageMode = false;                      // a picture request has no attachments
   renderComposer();

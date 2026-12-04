@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 } else {
                                     tabRequest = TabRequest(0, n.nonce)
-                                    if (r is BrainRoute.Unknown) toast("Link non riconosciuto: apro Oggi.")
+                                    if (r is BrainRoute.Unknown) toast(getString(R.string.link_unknown))
                                 }
                             }
                         }
@@ -268,7 +268,7 @@ class MainActivity : ComponentActivity() {
                     val scanQr = rememberQrScanner { r ->
                         when (r) {
                             is QrScanResult.Read -> acceptInvite(r.parse)
-                            QrScanResult.CameraDenied -> toast("Senza fotocamera: incolla nel campo token il contenuto del QR o il token.")
+                            QrScanResult.CameraDenied -> toast(getString(R.string.qr_no_camera))
                             QrScanResult.Cancelled -> Unit
                         }
                     }
@@ -293,8 +293,8 @@ class MainActivity : ComponentActivity() {
                                 onBack = if (profiles.profiles.isNotEmpty()) ({ adding = false; invite = null }) else null,
                                 onScanQr = scanQr,
                                 invite = invite,
-                                firstProfileTitle = "ERI Brain",
-                                firstProfileSubtitle = "Il tuo archivio personale ed ERI, in tasca.\nCollega il primo profilo per iniziare.",
+                                firstProfileTitle = getString(R.string.first_profile_title),
+                                firstProfileSubtitle = getString(R.string.first_profile_subtitle),
                                 defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
                                 oidcApp = "brain",
                             )

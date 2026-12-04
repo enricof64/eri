@@ -85,8 +85,8 @@ object CallerCard {
     fun createChannel(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Chiamate", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Chi ti sta chiamando (scheda dal Brain) e chiamate salvate"
+            NotificationChannel(CHANNEL_ID, context.getString(io.github.enricof64.eri.R.string.ch_calls_name), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(io.github.enricof64.eri.R.string.ch_calls_desc)
                 setSound(null, null)   // suona già la suoneria
             },
         )

@@ -55,4 +55,16 @@ class AttachmentRulesTest {
         assertEquals("image", PendingAttachment("i", "u", "p.jpg", "image/jpeg", 1).toHistory().kind)
         assertEquals("file", att("f").toHistory().kind)
     }
+
+    @Test fun serverLimitsReplaceTheConstantsAndFallBack() {
+        try {
+            AttachmentRules.configure(2, 10L)
+            val r = AttachmentRules.add(emptyList(), listOf(att("a"), att("b"), att("c"), att("big", 11L)))
+            assertEquals(2, r.list.size)
+            assertEquals(setOf(AttachmentRules.Issue.TOO_MANY, AttachmentRules.Issue.TOO_BIG), r.issues)
+            AttachmentRules.configure(null, 0L)
+            assertEquals(AttachmentRules.MAX_FILES, AttachmentRules.maxFiles)
+            assertEquals(AttachmentRules.MAX_BYTES, AttachmentRules.maxBytes)
+        } finally { AttachmentRules.configure(null, null) }
+    }
 }

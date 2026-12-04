@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -147,18 +148,24 @@ fun BrainChip(
     val c = BrainTheme.colors
     val bg by animateColorAsState(if (selected) c.t1 else Color.Transparent, tween(200), label = "chipBg")
     val fg = if (selected) c.bg else c.t2
-    Row(
-        modifier.height(32.dp).clip(CircleShape).background(bg)
-            .border(1.dp, if (selected) c.t1 else c.line2, CircleShape)
+    // the pill is drawn 32 dp high; the touch target is 48 dp (the outer box), so the look stays and the tap gets easier
+    Box(
+        modifier.minimumInteractiveComponentSize().clip(CircleShape)
             .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center,
     ) {
-        if (dot != null) DataDot(dot)
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(label, style = BrainType.label, color = fg, maxLines = 1)
+        Row(
+            Modifier.height(32.dp).clip(CircleShape).background(bg)
+                .border(1.dp, if (selected) c.t1 else c.line2, CircleShape)
+                .padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (dot != null) DataDot(dot)
+            if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+            Text(label, style = BrainType.label, color = fg, maxLines = 1)
+        }
     }
 }
 
@@ -361,11 +368,16 @@ private fun NavItem(s: NavSlot, selected: Boolean, modifier: Modifier, onClick: 
 @Composable
 fun BrainOutlineIconButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 38.dp) {
     val c = BrainTheme.colors
+    // drawn at [size]; the touch target is at least 48 dp
     Box(
-        modifier.size(size).clip(CircleShape).border(BorderStroke(1.dp, c.line2), CircleShape)
+        modifier.minimumInteractiveComponentSize().clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick).semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = c.t1, modifier = Modifier.size(20.dp)) }
+    ) {
+        Box(Modifier.size(size).clip(CircleShape).border(BorderStroke(1.dp, c.line2), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.t1, modifier = Modifier.size(20.dp))
+        }
+    }
 }
 
 /** Tile of the «Altro» grid: radius 20, min 128 high (all tiles of a row end up equal: the grid does not equalise them), icon top-left, badge top-right, title + subtitle. */

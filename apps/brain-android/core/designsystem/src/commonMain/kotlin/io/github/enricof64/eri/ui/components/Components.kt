@@ -92,7 +92,7 @@ fun SectionCard(
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 trailing?.invoke()
                 if (onClick != null) Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Apri $title",
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,   // decorative: the whole card is the control and its title is already read
                     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Space.xs).size(20.dp),
                 )
             }

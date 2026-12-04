@@ -1,0 +1,4 @@
+/* Testi dei permessi di ERI Note (variante italiana). */
+"NSMicrophoneUsageDescription" = "ERI Note ascolta quando detti una nota.";
+"NSCameraUsageDescription" = "ERI Note inquadra il codice QR di un invito per collegarsi al tuo server.";
+"NSLocalNetworkUsageDescription" = "ERI Note si collega al tuo server ERI nella rete di casa.";

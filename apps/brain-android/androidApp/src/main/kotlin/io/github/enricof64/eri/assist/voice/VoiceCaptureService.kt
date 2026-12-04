@@ -32,8 +32,8 @@ class VoiceCaptureService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Conversazione con ERI", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Visibile solo mentre ERI ascolta"
+                NotificationChannel(CHANNEL, getString(io.github.enricof64.eri.R.string.ch_voice_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = getString(io.github.enricof64.eri.R.string.ch_voice_desc)
                     setShowBadge(false)
                 },
             )

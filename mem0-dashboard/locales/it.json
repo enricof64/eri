@@ -735,7 +735,7 @@
         "jobs_builtin": "Integrato ({model})",
         "jobs_use_default": "Usa predefinito ({current})",
         "jobs_current": "Ora: {current}",
-        "jobs_state_inherited": "Predefinito",
+        "jobs_state_inherited": "Eredita il predefinito",
         "jobs_note": "Un predefinito per tutti i lavori in background, impostato in cima; ogni lavoro lo usa («Usa predefinito») oppure ha modello e ragionamento propri. La scelta vale dalla prossima esecuzione, entro circa un minuto, senza riavvii. I lavori che leggono testo personale accettano un modello API solo se Privacy consente i modelli cloud per i dati privati. «Integrato» è il modello in background dell'installazione (il ruolo batch).",
         "jobs_col_job": "Lavoro",
         "jobs_col_model": "Modello",
@@ -748,11 +748,16 @@
         "jobs_thinking_model_default": "Predefinito del modello",
         "jobs_thinking_note": "Le opzioni di ragionamento sono quelle che il modello scelto offre. Un modello che ragiona è più lento e usa più token; il lavoro legge solo la risposta finale.",
         "jobs_state_chosen": "Scelto",
-        "jobs_state_default": "Predefinito",
+        "jobs_state_default": "Predefinito di sistema",
         "jobs_blocked": "Non applicato: il lavoro usa il suo predefinito",
         "jobs_public": "dati pubblici",
         "jobs_saved": "Modello del lavoro salvato",
         "jobs_error": "Lavori in background: {message}",
+        "jobs_unsaved": "Non salvato",
+        "jobs_save_all": "Salva tutte le modifiche",
+        "jobs_retry": "Riprova",
+        "jobs_caption": "Modello e ragionamento di ogni lavoro in background",
+        "jobs_leave_warning": "Ci sono modifiche non salvate ai lavori in background.",
         "jobs_forbidden": "Solo un proprietario può modificare i lavori in background.",
         "job": {
           "briefing": "Briefing quotidiano",
@@ -2204,6 +2209,12 @@
         "mail_only": "Questo account è collegato solo per la posta (Impostazioni → Collegamenti → Posta). Nessun calendario viene replicato da qui."
       },
       "mail": {
+        "policy_title": "Invio dei messaggi",
+        "policy_note": "Cosa succede quando ERI prepara un'e-mail da questa casella. L'invio autonomo non è ancora disponibile: per ora premi sempre Invia.",
+        "policy_confirm": "Chiedimi prima di inviare",
+        "policy_auto": "Invia da sola (non ancora disponibile)",
+        "policy_saved": "Modalità di invio salvata",
+        "policy_mailbox": "Modalità di invio di {email}",
         "title": "Posta",
         "admin_note": "Ogni persona collega le proprie caselle: chiedile di aprire Impostazioni → Collegamenti → Posta. Qui vedi nome, provider e ultima prova delle sue caselle e puoi rimuoverne una (revoca dell'accesso); non puoi aggiungerle, modificarle né provarle.",
         "admin_remove": "Rimuovi",
@@ -3875,8 +3886,8 @@
         "results": "Risultati"
       },
       "files": {
-        "count": "Al massimo 5 file per messaggio",
-        "size": "Un file supera i 50 MB",
+        "count": "Al massimo {max} file per messaggio",
+        "size": "Un file supera i {max} MB",
         "empty": "Un file è vuoto",
         "remove": "Rimuovi {name}"
       },
@@ -6468,6 +6479,7 @@
         "more_count": "{count} modelli API",
         "api_note": "I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.",
         "space_note": "In questo progetto di lavoro i modelli cloud usano solo le chiavi API dello spazio di lavoro, non quelle personali.",
+        "effort_stale": "«{wanted}» non è disponibile su questo modello: uso «{used}».",
         "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.",
         "pin": "Fissa {model} in alto",
         "unpin": "Togli {model} dai fissati",

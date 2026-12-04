@@ -27,7 +27,7 @@ html[data-theme="dark"] {
   --line2: rgba(255, 255, 255, .12);   /* inputs, chips, pills */
   --t1: #EEEEF0;
   --t2: #A4A6AD;
-  --t3: #6E7078;
+  --t3: #8D8F98;
   --amber: #F4B860;
   --lilac: #B3A6FF;
   --aqua: #7FD6C8;
@@ -47,7 +47,7 @@ html[data-theme="light"] {
   --line2: rgba(17, 18, 20, .14);
   --t1: #141518;
   --t2: #575A62;
-  --t3: #8A8C93;
+  --t3: #666871;
   --amber: #B97A12;
   --lilac: #6C5BD6;
   --aqua: #22907F;

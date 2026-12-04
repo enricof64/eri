@@ -74,7 +74,7 @@ interface HistorySource {
     suspend fun timerPhone(id: String, state: String): io.github.enricof64.eri.shared.history.ChatTimer =
         throw UnsupportedOperationException("timers")
     /** «Secondo parere» (SPEC §193.2): `POST /v1/history/conversations/{id}/second-opinion`. */
-    suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult =
+    suspend fun secondOpinion(id: String, model: String, question: String = ""): io.github.enricof64.eri.shared.history.SecondOpinionResult =
         throw UnsupportedOperationException("second-opinion")
     /** «Condensa ora» (SPEC §34.2): `POST /v1/history/conversations/{id}/condense`. */
     suspend fun condense(id: String): io.github.enricof64.eri.shared.history.CondenseResult =
@@ -142,7 +142,7 @@ open class ApiHistorySource(private val repository: BrainRepository) : HistorySo
     override suspend fun attachmentUrl(id: String): String { val a = api(); return a.baseUrl + a.attachmentLink(id).url }
     override suspend fun timerPhone(id: String, state: String) = api().timerPhone(id, state)
     override suspend fun condense(id: String) = api().condense(id)
-    override suspend fun secondOpinion(id: String, model: String) = api().secondOpinion(id, model)
+    override suspend fun secondOpinion(id: String, model: String, question: String) = api().secondOpinion(id, model, question)
     override suspend fun document(docId: String, userId: String?) = api().document(docId, userId)
     override suspend fun documentFile(fileUrl: String) = api().documentFile(fileUrl)
     override suspend fun chatPrefs() = api().chatPrefs()

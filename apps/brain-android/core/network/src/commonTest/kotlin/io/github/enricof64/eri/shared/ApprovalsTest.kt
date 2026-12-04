@@ -101,11 +101,13 @@ class ApprovalsTest {
     }
 
     @Test fun labels() {
-        assertTrue(ApprovalLogic.errorLabel(410, "approvals.expired").contains("scaduta"))
-        assertTrue(ApprovalLogic.errorLabel(409, "approvals.decided").contains("già risposto"))
-        assertTrue(ApprovalLogic.errorLabel(403, "approvals.nonce").contains("non corrisponde"))
-        assertTrue(ApprovalLogic.errorLabel(403, "approvals.forbidden").contains("non può approvare"))
-        assertEquals("Negata", ApprovalLogic.statusLabel("denied"))
+        assertTrue(ApprovalLogic.errorLabel(410, "approvals.expired", "it").contains("scaduta"))
+        assertTrue(ApprovalLogic.errorLabel(409, "approvals.decided", "it").contains("già risposto"))
+        assertTrue(ApprovalLogic.errorLabel(403, "approvals.nonce", "it").contains("non corrisponde"))
+        assertTrue(ApprovalLogic.errorLabel(403, "approvals.forbidden", "it").contains("non può approvare"))
+        assertEquals("Negata", ApprovalLogic.statusLabel("denied", "it"))
+        assertEquals("Denied", ApprovalLogic.statusLabel("denied", "en"))
+        assertTrue(ApprovalLogic.errorLabel(410, null, "en").contains("expired"))
     }
 
     @Test fun notificationIdIsStablePerRequest() {
@@ -152,7 +154,7 @@ class ApprovalsTest {
         status = HttpStatusCode.Gone
         val e = assertFailsWith<BrainApiException> { api.decideApproval(id, ApprovalDecision.DENY, nonce) }
         assertEquals(410, e.status); assertEquals("approvals.expired", e.code)
-        assertTrue(ApprovalLogic.errorLabel(e.status, e.code).contains("scaduta"))
+        assertTrue(ApprovalLogic.errorLabel(e.status, e.code, "it").contains("scaduta"))
     }
 
     @Test fun aCodeApprovalCarriesItsOpenLink() {

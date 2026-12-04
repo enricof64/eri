@@ -19,6 +19,7 @@ export function normalize(raw) {
     users: Array.isArray(m.users) ? m.users.map(String) : [],
     // SPEC §828: what the model supports and the default reasoning the owner saved
     reasoningOptions: Array.isArray(m.reasoning_options) ? m.reasoning_options.map(String) : [],
+    reasoningDetail: Array.isArray(m.reasoning_options_detail) ? m.reasoning_options_detail : [],   // the server's own wording (SPEC §839)
     reasoningDefault: String(m.default_reasoning_level || ''),
     reasoningEffective: String(m.effective_reasoning_level || ''),
   }));

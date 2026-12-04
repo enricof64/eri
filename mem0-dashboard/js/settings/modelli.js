@@ -5,7 +5,7 @@ import { assist } from '../chat/client.js';
 import * as LM from './local-models-model.js';
 import { escHtml, spinner, toast } from '../ui.js';
 import { t } from '../i18n.js';
-import { OFF, levelKey, defaultChoices } from '../chat/reasoning.js';
+import { OFF, levelKey, defaultChoices, reasoningCaps, optionText } from '../chat/reasoning.js';
 import { renderJobModels } from './job-models.js';
 import { getCatalog, sect } from './core.js';
 import { renderSharedConnectors } from './connector-forms.js';
@@ -35,8 +35,11 @@ const MODEL_ROLES = [
 ];
 
 /** A reasoning option as a word: «Off», «High»… (the chat picker's own keys). */
-function reasoningWord(o) {
+function reasoningWord(o, details) {
   if (!o) return '-';
+  // the server's wording for THIS model (reasoning_options_detail), the locale words only on an older server
+  const d = details && details[o];
+  if (d && d.label) return optionText(o, details).text;
   if (o === OFF) return t('tab.chat.reason_select.off');
   const k = levelKey(o);
   return k ? t(k) : o;
@@ -188,7 +191,9 @@ async function renderLocalModels(host) {
   const reasoningCellHtml = m => {
     const c = defaultChoices({ reasoning_options: m.reasoningOptions, default_reasoning_level: m.reasoningDefault });
     if (!c.show) return '<span class="settings-dim">-</span>';
-    const opt = v => v === '' ? t('tab.sistema.models.reasoning_class_default', { level: reasoningWord(m.reasoningEffective) }) : reasoningWord(v);
+    const caps = reasoningCaps({ supports_thinking: true, reasoning_options: m.reasoningOptions, reasoning_options_detail: m.reasoningDetail });
+    const details = caps ? caps.details : {};
+    const opt = v => v === '' ? t('tab.sistema.models.reasoning_class_default', { level: reasoningWord(m.reasoningEffective, details) }) : reasoningWord(v, details);
     return `<select data-reasoning aria-label="${escHtml(m.label + ' ' + tt('local_col_reasoning'))}">${c.options.map(v =>
       `<option value="${escHtml(v)}"${v === c.saved ? ' selected' : ''}>${escHtml(opt(v))}</option>`).join('')}</select>`;
   };

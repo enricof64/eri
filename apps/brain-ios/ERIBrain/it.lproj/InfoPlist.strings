@@ -1,0 +1,6 @@
+/* Testi dei permessi di ERI Brain (variante italiana). */
+"NSMicrophoneUsageDescription" = "ERI ascolta quando parli con lei e quando registri una voce del diario.";
+"NSCameraUsageDescription" = "ERI Brain inquadra il codice QR di un invito per collegarsi al tuo server.";
+"NSLocationWhenInUseUsageDescription" = "ERI Brain legge la tua posizione solo quando chiedi qualcosa che la richiede (per esempio il meteo qui o i luoghi vicini), e solo mentre l'app è aperta.";
+"NSFaceIDUsageDescription" = "ERI Brain usa Face ID per confermare che sei tu prima di approvare un'azione richiesta da ERI.";
+"NSLocalNetworkUsageDescription" = "ERI Brain si collega al tuo server ERI nella rete di casa.";

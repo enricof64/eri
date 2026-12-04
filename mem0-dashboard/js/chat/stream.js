@@ -197,6 +197,15 @@ export const FILE_SINGLE_MAX = 512 * 1024;     // ≤ this: one `file` message
 export const FILE_CHUNK = 768 * 1024;          // decoded bytes per `file_chunk` (server cap 1 MB)
 export const FILE_MAX_BYTES = 50 * 1024 * 1024; // server default FILE_MAX_BYTES
 export const FILE_MAX_COUNT = 5;                // server default FILE_MAX_COUNT
+// The operator's real limits (SPEC §839.5, sent with the chat registry); the defaults above until the registry loads.
+let limits = { files: FILE_MAX_COUNT, bytes: FILE_MAX_BYTES };
+/** The limits in force, for the messages that name them: `{files, mb}`. */
+export const fileLimits = () => ({ files: limits.files, mb: Math.max(1, Math.round(limits.bytes / 1048576)) });
+/** Adopt `registry.attachments` ({max_files, max_bytes}); anything else keeps the defaults. */
+export function setFileLimits(a) {
+  const files = Number(a && a.max_files), bytes = Number(a && a.max_bytes);
+  limits = { files: files >= 1 ? files : FILE_MAX_COUNT, bytes: bytes >= 1 ? bytes : FILE_MAX_BYTES };
+}
 
 /** Base64 of a Uint8Array without blowing the call stack on big buffers. */
 export function toBase64(bytes) {
@@ -224,9 +233,9 @@ export function fileMessages(turnId, name, mime, bytes) {
 
 /** Reasons a set of files cannot be sent, checked client-side first. */
 export function checkFiles(files) {
-  if (files.length > FILE_MAX_COUNT) return 'count';
+  if (files.length > limits.files) return 'count';
   if (files.some(f => !f.size)) return 'empty';
-  if (files.some(f => f.size > FILE_MAX_BYTES)) return 'size';
+  if (files.some(f => f.size > limits.bytes)) return 'size';
   return '';
 }
 

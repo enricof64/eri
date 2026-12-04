@@ -109,3 +109,10 @@ test('people picker: search and initials', () => {
   assert.equal(LM.initials('Bob'), 'B');
   assert.equal(LM.initials(''), '?');
 });
+
+test('normalize keeps the server wording of the reasoning options', () => {
+  const d = LM.normalize({ models: [{ id: 'a', reasoning_options: ['off', 'fast'],
+    reasoning_options_detail: [{ id: 'fast', label: { en: 'Quick' } }] }, { id: 'b' }] });
+  assert.deepEqual(d.models[0].reasoningDetail, [{ id: 'fast', label: { en: 'Quick' } }]);
+  assert.deepEqual(d.models[1].reasoningDetail, []);
+});

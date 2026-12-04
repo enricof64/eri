@@ -60,6 +60,19 @@ class ComposerRulesTest {
         assertNull(ReasoningLabels.of("zzz", "en"))
     }
 
+    @Test fun twoModelsSharingAnIdKeepTheirOwnWording() {
+        val a = listOf(ReasoningOptionDetail("high", mapOf("en" to "High"), hint = mapOf("en" to "Slower")))
+        val b = listOf(ReasoningOptionDetail("high", mapOf("en" to "Balanced")))
+        ReasoningLabels.record("model-a", a)
+        ReasoningLabels.record("model-b", b)
+        assertEquals("High", ReasoningLabels.of("high", "en", "model-a"))
+        assertEquals("Balanced", ReasoningLabels.of("high", "en", "model-b"))
+        assertEquals("High", ReasoningLabels.resolve("high", "en", a))               // the model's own list wins over the fallback
+        assertEquals("Balanced", ReasoningLabels.resolve("high", "en", b))
+        assertEquals("Slower", ReasoningLabels.hint("high", "en", a))
+        assertNull(ReasoningLabels.hint("high", "en", b))
+    }
+
     @Test fun offOnAnAlwaysThinkingModelIsNotOffAnymore() {
         assertEquals("low", ComposerRules.option(lowOnly, "off"))
     }

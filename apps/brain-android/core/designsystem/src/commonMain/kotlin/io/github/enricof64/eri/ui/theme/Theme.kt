@@ -118,7 +118,7 @@ val DarkPalette = BrainPalette(
     isDark = true,
     bg = Color(0xFF0C0D0F), s1 = Color(0xFF131417), s2 = Color(0xFF1B1C20), s3 = Color(0xFF26272C),
     line = Color.White.copy(alpha = 0.06f), line2 = Color.White.copy(alpha = 0.12f),
-    t1 = Color(0xFFEEEEF0), t2 = Color(0xFFA4A6AD), t3 = Color(0xFF6E7078),
+    t1 = Color(0xFFEEEEF0), t2 = Color(0xFFA4A6AD), t3 = Color(0xFF8D8F98),
     glass = Color(0xFF0C0D0F).copy(alpha = 0.86f),
     amber = Color(0xFFF4B860), lilac = Color(0xFFB3A6FF), aqua = Color(0xFF7FD6C8), rose = Color(0xFFFF8A80),
     amberContainer = BrainColors.AmberContainer, aquaContainer = BrainColors.AquaContainer,
@@ -132,7 +132,7 @@ val LightPalette = BrainPalette(
     isDark = false,
     bg = Color(0xFFF7F7F5), s1 = Color(0xFFFFFFFF), s2 = Color(0xFFF0F0ED), s3 = Color(0xFFE4E4E0),
     line = InkLight.copy(alpha = 0.07f), line2 = InkLight.copy(alpha = 0.14f),
-    t1 = Color(0xFF141518), t2 = Color(0xFF575A62), t3 = Color(0xFF8A8C93),
+    t1 = Color(0xFF141518), t2 = Color(0xFF575A62), t3 = Color(0xFF666871),
     glass = Color(0xFFF7F7F5).copy(alpha = 0.88f),
     // darker accents: they meet contrast on white
     amber = Color(0xFFB97A12), lilac = Color(0xFF6C5BD6), aqua = Color(0xFF22907F), rose = Color(0xFFCF4A40),

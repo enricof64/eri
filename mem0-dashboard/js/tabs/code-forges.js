@@ -9,7 +9,7 @@
  * The token is sent once and never shown again: the API returns only a prefix.
  */
 import { escHtml, toast } from '../ui.js';
-import { t } from '../i18n.js';
+import { t, d as fmtDate } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { PROVIDERS, byProvider, checkStatus, looksLikeUrl, forgejoTokenPage, connectionBody, duplicates }
   from './code-forges-model.js';
@@ -96,8 +96,8 @@ function card(provider, conns, manage, defs, usage, dups) {
     const dup = dupIds.has(c.id);
     const u = usage[c.id] || {};
     const spaces = (u.spaces || []).map(s => s.name || s.id).join(', ');
-    const created = c.created ? new Date(c.created * 1000).toLocaleDateString() : '';
-    const updated = c.updated ? new Date(c.updated * 1000).toLocaleDateString() : '';
+    const created = c.created ? fmtDate(c.created * 1000, { dateStyle: 'short' }) : '';
+    const updated = c.updated ? fmtDate(c.updated * 1000, { dateStyle: 'short' }) : '';
     const datesHtml = dup && (created || updated) ? `<div class="settings-note">${created ? escHtml(t('tab.sistema.code.created')) + ': ' + escHtml(created) : ''}`
       + `${updated ? ' · ' + escHtml(t('tab.sistema.code.updated')) + ': ' + escHtml(updated) : ''}</div>` : '';
     const usageHtml = !dup ? '' : `<div class="settings-note">${escHtml(u.linked && u.linked > 0

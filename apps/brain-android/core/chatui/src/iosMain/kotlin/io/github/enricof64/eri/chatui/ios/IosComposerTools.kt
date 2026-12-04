@@ -69,7 +69,7 @@ class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
 
     override suspend fun read(a: PendingAttachment): AttachmentBytes {
         val bytes = AttachStore.read(a.uri) ?: throw IllegalStateException("cannot read ${a.name}")
-        if (bytes.size > AttachmentRules.MAX_BYTES) throw IllegalStateException("file too large: ${a.name}")
+        if (bytes.size > AttachmentRules.maxBytes) throw IllegalStateException("file too large: ${a.name}")
         return AttachmentBytes(a.name, a.mime, bytes)
     }
 

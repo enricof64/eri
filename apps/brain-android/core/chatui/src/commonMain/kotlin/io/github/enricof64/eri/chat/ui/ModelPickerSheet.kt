@@ -54,6 +54,8 @@ import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
+import io.github.enricof64.eri.shared.history.ReasoningLabels
+import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
@@ -120,6 +122,8 @@ fun ModelPickerSheet(
     reasoningOption: String?,
     reasoningRecommended: String?,
     reasoningLocked: Boolean,
+    /** The model's own wording and hints for [reasoningOptions] (SPEC §839); empty = older server / not known. */
+    reasoningDetails: List<ReasoningOptionDetail> = emptyList(),
     secondSelected: String?,
     onSelectModel: (String?) -> Unit,
     onReasoningOption: (String) -> Unit,
@@ -163,7 +167,7 @@ fun ModelPickerSheet(
                         onEffort = { screen = PickerScreen.EFFORT },
                         onPick = { id -> onSelectModel(id); onDismiss() },
                     )
-                    PickerScreen.EFFORT -> EffortScreen(reasoningOptions, reasoningOption, reasoningRecommended) { o ->
+                    PickerScreen.EFFORT -> EffortScreen(reasoningOptions, reasoningOption, reasoningRecommended, reasoningDetails) { o ->
                         onReasoningOption(o); screen = PickerScreen.MODEL
                     }
                     PickerScreen.SECOND -> SecondScreen(models, secondSelected, lang) { id -> onSecondPick(id); onDismiss() }
@@ -322,19 +326,23 @@ private fun ModelScreen(
 }
 
 @Composable
-internal fun effortName(option: String): String = when (option) {
-    ModelThinking.OFF, ModelThinking.ON -> optionName(option)
-    else -> levelName(option)
+internal fun effortName(option: String, details: List<ReasoningOptionDetail> = emptyList()): String = when (option) {
+    ModelThinking.OFF, ModelThinking.ON -> optionName(option, details)
+    else -> levelName(option, details)
 }
 
 @Composable
-private fun EffortScreen(options: List<String>, current: String?, recommended: String?, onPick: (String) -> Unit) {
+private fun EffortScreen(options: List<String>, current: String?, recommended: String?, details: List<ReasoningOptionDetail>, onPick: (String) -> Unit) {
     val c = BrainTheme.colors
+    val lang = deviceLanguage()
     Card {
         options.forEachIndexed { i, o ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.RadioButton) { onPick(o) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(effortName(o), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(effortName(o, details), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
+                    ReasoningLabels.hint(o, lang, details)?.let { Text(it, style = BrainType.label, color = c.t2) }
+                }
                 if (o == recommended) {
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(Res.string.picker_recommended), style = BrainType.label.copy(fontSize = 10.5.sp), color = c.t2,

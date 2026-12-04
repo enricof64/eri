@@ -31,9 +31,10 @@ APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
     framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
     location: 'ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
-    strings: %w[Localizable.strings AppShortcuts.strings] },
+    strings: %w[Localizable.strings AppShortcuts.strings InfoPlist.strings] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
-    framework: 'ERINoteShared', mic: 'ERI Note listens when you dictate a note.', camera: 'ERI Note scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [] },
+    framework: 'ERINoteShared', mic: 'ERI Note listens when you dictate a note.', camera: 'ERI Note scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
+    strings: %w[InfoPlist.strings] },
   { name: 'ERITask', display: 'ERI Task', bundle: 'io.github.enricof64.eri.tasks.ios', module: 'app-ios-task',
     framework: 'ERITaskShared', mic: 'ERI Task listens when you dictate a task with the orb. The audio goes only to your ERI server.', camera: 'ERI Task scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
     strings: %w[InfoPlist.strings] },
@@ -42,7 +43,8 @@ APPS = [
     camera: 'ERI Brain scans the QR code of an invitation to pair with your server.',
     ldflags: ' -lsqlite3', extra: shortcuts ? ['AppShortcuts.swift'] : [],
     # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)
-    location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.' },
+    location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
+    strings: %w[InfoPlist.strings] },
 ].freeze
 
 # --- App Group + share extensions (SPEC 470) ---

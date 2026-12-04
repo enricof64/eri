@@ -18,6 +18,8 @@
     <string name="second_opinion_pick_title">Secondo parere da</string>
     <string name="second_opinion_pick_note">Un altro modello, a pagamento, risponde a questa conversazione senza cambiare il modello della chat. ERI chiede conferma prima.</string>
     <string name="second_opinion_remove">Togli il secondo parere</string>
+    <string name="model_unavailable">Modelli non raggiungibili</string>
+    <string name="reasoning_replaced_note">%1$s non è disponibile su questo modello; uso %2$s.</string>
     <string name="second_opinion_hint_input">Premi invio per chiedere un secondo parere su questa conversazione</string>
     <string name="deep_search_remove">Togli Deep Search</string>
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
