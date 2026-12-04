@@ -21,6 +21,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [eri-architect.md](eri-architect.md) | Turning on ERI Architect: what it can and cannot do, the approval cards, secrets, the deny-list, rollback. |
 | [temporary-chat.md](temporary-chat.md) | What a temporary chat keeps, what it turns off, and what ERI cannot promise (LiteLLM, the model's RAM cache, web search). |
 | [map.md](map.md) | The Map tab's basemap: your own server's tiles by default, plugging an external provider, privacy, attribution, building the PMTiles extract. |
+| [post-quantum.md](post-quantum.md) | Post-quantum status: what is hybrid (TLS, SSH, VPN), what is not and why, sealed-secret format and crypto-agility, how to verify. |
 | [memories-from-documents.md](memories-from-documents.md) | How documents become memories, the proposals queue, and keeping a folder or a course out of the distiller (`nodistill`). |
 
 Related:

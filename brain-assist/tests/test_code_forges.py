@@ -131,7 +131,7 @@ def test_token_encrypted_at_rest(client, env, tmp_path):
     assert FJ_TOKEN.encode() not in raw and GH_TOKEN.encode() not in raw
     with sqlite3.connect(tmp_path / "code.sqlite") as c:
         encs = [r[0] for r in c.execute("SELECT token_enc FROM code_connections")]
-    assert all(e.startswith("gAAAA") for e in encs)         # Fernet tokens
+    assert all(e.startswith("eri.v1.") for e in encs)       # AES-256-GCM envelope
 
 
 def test_writes_only_from_the_dashboard(client, env):
