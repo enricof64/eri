@@ -64,6 +64,7 @@ DELETE /v1/tasks/lists/{list_id}/tasks/{task_id}
 DELETE /v1/wiki/{rest}
 GET /health
 GET /health/deep
+GET /metrics
 GET /v1/agenda/phone-events
 GET /v1/agenda/prefs
 GET /v1/agenda/tonight

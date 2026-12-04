@@ -40,7 +40,7 @@ from mem0api import (  # noqa: E402
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail,
-    impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect,
+    impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops,
 )
 
 # Registration order = the order of the routes in the single-file server.
@@ -50,10 +50,11 @@ ROUTERS = (
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
     calendar, today, feeds, google_connect, google_mail, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
-    secret_connect,
+    secret_connect, ops,
 )
 for _module in ROUTERS:
     app.include_router(_module.router)
+app.middleware("http")(ops.count_requests)
 app.add_middleware(capture.BodyLimit)      # SPEC §810: a capture body is size-checked before it is read
 
 # Warm the home page's slow aggregates (stats, CRM birthday index) after a
@@ -63,6 +64,12 @@ async def _warm_home_caches():
     if os.getenv("BRAIN_WARMUP", "1") != "0":
         from mem0api import warm
         warm.start()
+
+@app.on_event("startup")
+async def _check_migrations():
+    # reliability audit R10: a database behind the code is logged loudly and shown by /health/deep; never fatal
+    import asyncio
+    await asyncio.to_thread(ops.check_migrations_at_startup)
 
 @app.on_event("startup")
 async def _register_service_token():
@@ -84,7 +91,7 @@ async def _google_mirror_worker():
 # REST_AUTH_MODE: off | log | enforce. /v1/mcp-tokens/verify stays public —
 # the MCP verifiers call it with only a hash, before any auth exists.
 rest_auth.install(app, store.get_pg_conn,
-                  public_paths=("/v1/about", "/v1/mcp-tokens/verify"))
+                  public_paths=("/v1/about", "/v1/mcp-tokens/verify", "/health/deep", "/metrics"))
 
 # ── Re-exports: what other code and the tests read as `server.<name>` ─────────
 import httpx  # noqa: E402,F401

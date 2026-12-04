@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Prometheus rules the reliability audit (2026-12-04) found missing. Merge these groups into the
+# rules file of your Prometheus (do not replace it) and reload. Metric names come from node_exporter,
+# the Pushgateway (backup jobs) and the services' own /metrics.
+groups:
+  - name: reliability
+    rules:
+      # The old LowDiskCache was a `warning` at 15% and the bridge dropped warnings: a cache at 95%
+      # never notified. Critical below 10% free.
+      - alert: LowDiskCacheCritical
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint=~"/mnt/cache.*", fstype!="tmpfs"}
+           / node_filesystem_size_bytes{mountpoint=~"/mnt/cache.*", fstype!="tmpfs"}) * 100 < 10
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Cache volume under 10% free"
+          description: "{{ $value | humanize }}% free on {{ $labels.mountpoint }}"
+
+      # Same for the volume that holds the Docker images (a loop device: the audit saw it at 82-88%).
+      - alert: LowDiskDockerCritical
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/var/lib/docker", fstype!="tmpfs"}
+           / node_filesystem_size_bytes{mountpoint="/var/lib/docker", fstype!="tmpfs"}) * 100 < 10
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Docker volume under 10% free"
+          description: "{{ $value | humanize }}% free on {{ $labels.mountpoint }}"
+
+      # btrfs can report GBs free in `df` while no chunk can be allocated: ENOSPC on metadata froze the
+      # host once. node_exporter exposes the unallocated space as node_btrfs_device_unused_bytes (per device);
+      # the audit measured 2 MiB. Summed per filesystem.
+      - alert: BtrfsUnallocatedLow
+        expr: sum by (uuid) (node_btrfs_device_unused_bytes) < 5 * 1024 * 1024 * 1024
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "btrfs: under 5 GiB left to allocate"
+          description: "Run a filtered balance (docs/operate/OWNER-ACTIONS-reliability.md)."
+
+      # A skipped or failing backup used to report success. The metric is pushed by restic-backup.sh
+      # (BACKUP_METRIC_PREFIX, default `backup`). The `absent()` half matters: at the time of the audit
+      # NO backup series existed in Prometheus at all, so an age-only rule would never have fired.
+      - alert: BackupStale
+        expr: (time() - max(backup_last_success_timestamp) > 36 * 3600) or on() absent(backup_last_success_timestamp)
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "No successful backup for 36 hours (or no backup metric at all)"
+          description: "Check the backup log; a held lock makes the job exit 75. If the metric is absent, the Pushgateway job is not scraped or the prefix differs."
+
+      # mem0-api and brain-assist expose /metrics (this PR): add them as scrape targets.
+      - alert: MigrationsPending
+        expr: mem0api_migrations_pending > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Database behind the code"
+          description: "Run packages/brain_core/db/migrate.py"
+
+      - alert: AssistGenerationFailing
+        expr: assist_llm_generation_ok == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "A model cannot generate"
+          description: "assist_llm_generation_ok is 0 for {{ $labels.model }}: key access, or the backend cannot start."
+
+      # The generation probe only runs when /health/deep is called: if nobody calls it the gauge above is stale.
+      - alert: AssistGenerationProbeStale
+        expr: assist_llm_generation_age_seconds > 3600
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The model probe has not run for an hour"
+          description: "Install the cron line of docs/operate/OWNER-ACTIONS-reliability.md (curl /health/deep every 15 minutes)."

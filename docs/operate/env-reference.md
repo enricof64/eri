@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1477 names: A=579, B=207, C=649, D=1, E=41 (class E is not listed below).
+1493 names: A=583, B=208, C=660, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -238,6 +238,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_CODE_ROOT` | (compose only) |  | - |  |
 | `ERI_CODE_STATE` | (compose only) |  | - |  |
 | `ERI_FOLDERS_DIR` | (compose only) | `eri-folders-empty` | example (commented) |  |
+| `ERI_INFRA_URL` | install/scripts |  | - |  |
 | `ERI_MODELS_IMAGE` | (compose only) | `ghcr.io/mostlygeek/llama-swap:v278-cuda-b12921@sha256:de7c94` | - |  |
 | `ERI_PLATFORMS_FILE` | code-docker-proxy, code-runner |  | - |  |
 | `ERI_PROJECT_SECRETS` | eri-pi |  | - |  |
@@ -323,6 +324,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HEALTH_URL` | integrations/open-wearables |  | - |  |
 | `HEALTH_WEARABLES_ALLOWED_URLS` | (compose only) |  | - |  |
 | `HEALTH_WEARABLES_URL` | (compose only) | `http://open-wearables-app:8000` | - |  |
+| `HERMES_INFRA_SECRET` | install/scripts |  | - |  |
 | `HERMES_PUSH_SECRET` | brain_core, install/scripts |  | configuration |  |
 | `HERMES_PUSH_URL` | brain_core, install/scripts, mem0-api |  | configuration |  |
 | `HF_HOME` | (compose only) |  | - |  |
@@ -483,7 +485,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PAPERLESS_TOKEN` | brain-assist, brain_core, mem0-ingest |  | example (commented), configuration |  |
 | `PAPERLESS_UNOWNED_USER` | mem0-ingest |  | example (commented), configuration |  |
 | `PAPERLESS_URL` | brain-assist, brain_core, mem0-ingest |  | example (commented), configuration |  |
+| `PG_CONNECT_TIMEOUT_S` | eri-rag-api, mem0-api | `5` | - |  |
 | `PG_CONTAINER` | install/scripts |  | - |  |
+| `PG_STATEMENT_TIMEOUT_MS` | eri-rag-api, mem0-api | `60000` | - |  |
 | `PHOTON_URL` | brain-assist | `https://photon.komoot.io` | - |  |
 | `POSTGRES_DB` | brain_core, eri-rag-api, install/scripts, mem0-api | `mem0` | .env.example, configuration |  |
 | `POSTGRES_HOST` | brain_core, eri-rag-api, install/scripts, mem0-api | `localhost` | - |  |
@@ -716,6 +720,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GRAPH_REFERENCE_PDF_PAGES` | mem0-api | `40` | - | System > Instance > Knowledge graph |
 | `GRAPH_WIKI_SOURCE` | mem0-api | `off` | configuration | System > Instance > Knowledge graph |
 | `HEALTH_EMBED_MODEL` | integrations/open-wearables |  | - | Settings > Models (model registry) / Instance settings |
+| `HEALTH_GEN_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `HEALTH_INSIGHTS_LANGUAGE` | install/scripts |  | - | Settings > Features / Instance settings |
 | `HOME_PERSONAL_PATTERN` | brain-assist |  | configuration | System > Instance |
 | `IMAGE_GEN_MAX_PER_HOUR` | brain_core | `0` | configuration | Settings > Models > Budgets |
@@ -846,6 +851,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_TOOL_SUBPACKS` | brain-assist | `off` | - |  |
 | `AGENT_TRIGGERS_AGENT_PER_MIN` | brain-assist | `12` | - |  |
 | `AI_AGENT` | eri-pi |  | - |  |
+| `ALERT_WARN_COOLDOWN_S` | install/scripts |  | - |  |
 | `APNS_HOST_PRODUCTION` | brain-assist |  | - |  |
 | `APNS_KEY_ID` | brain-assist |  | configuration |  |
 | `APNS_NSE` | brain-assist |  | - |  |
@@ -1074,6 +1080,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `EMBED_BATCH` | eri-rag-api | `4` | - |  |
 | `EMBED_DIMENSIONS` | brain_core |  | - |  |
 | `EMBED_TIMEOUT` | eri-rag-api | `240` | - |  |
+| `EMBED_TOTAL_DEADLINE_S` | eri-rag-api | `300` | - |  |
 | `EPHEMERAL_TTL_S` | brain-assist | `300` | - |  |
 | `ERI_APP_OIDC_ICON` | brain-assist |  | - |  |
 | `ERI_CAPTURE` | integrations/eri-capture |  | - |  |
@@ -1130,11 +1137,19 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GRAPHIFY_MAX_RETRY_DEPTH` | (root) |  | - |  |
 | `GRAPHIFY_RUN_ID` | (root) |  | - |  |
 | `GROUNDING_EVAL_VERBOSE` | browser-agent |  | - |  |
+| `GUARD_ALERT_AFTER` | install/scripts | `12` | - |  |
+| `GUARD_AVAIL_OVERRIDE_GB` | install/scripts | `16` | - |  |
+| `GUARD_FORCE_AFTER` | install/scripts | `432` | - |  |
+| `GUARD_MAX_SWAP_PCT` | install/scripts | `85` | - |  |
+| `GUARD_MIN_AVAIL_GB` | install/scripts | `10` | - |  |
+| `GUARD_REALERT_EVERY` | install/scripts | `144` | - |  |
 | `HA_DENY_EXTRA` | brain-assist |  | configuration |  |
 | `HA_NOISE_EXTRA` | brain-assist |  | configuration |  |
 | `HA_PRIVACY_DENY` | brain-assist |  | - |  |
 | `HEALTH_ALLOW_UNSIGNED_IDENTITY` | integrations/open-wearables |  | - |  |
 | `HEALTH_BROKER_AUDIENCE` | integrations/open-wearables | `http://health-agent:8000` | - |  |
+| `HEALTH_GEN_CACHE_S` | brain-assist | `300` | - |  |
+| `HEALTH_GEN_TIMEOUT_S` | brain-assist | `30` | - |  |
 | `HEALTH_LLM_CRITICAL` | brain-assist |  | - |  |
 | `HEALTH_NOOP_MAP` | integrations/open-wearables |  | - |  |
 | `HEALTH_NOOP_ROOT` | integrations/open-wearables | `/noop` | - |  |
@@ -1167,6 +1182,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `INGEST_CATCHUP_DELAY_SECONDS` | mem0-ingest | `300` | - |  |
 | `INGEST_EXCLUDED_PATHS` | mem0-ingest |  | - |  |
 | `INGEST_EXCLUDED_TAGS` | mem0-ingest | `nobrain` | - |  |
+| `INGEST_JOB_MAX_ATTEMPTS` | eri-rag-api | `8` | - |  |
 | `INGEST_MAX_DATA_MB` | mem0-ingest | `10` | - |  |
 | `INGEST_MAX_DOC_MB` | mem0-ingest | `150` | - |  |
 | `INGEST_NODISTILL_TAGS` | mem0-ingest | `nodistill` | - |  |

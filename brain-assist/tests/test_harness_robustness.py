@@ -147,6 +147,77 @@ def test_health_deep_llm_down(client, fake, monkeypatch):
     assert r.status_code == 503 and r.json()["failing"] == ["llm"]
 
 
+def test_health_deep_names_the_alias_whose_generation_fails(client, fake, monkeypatch):
+    """Reliability audit R4: `/models` was green while the key had lost access to the model (403)."""
+    fake.routes["GET llm/v1/models"] = lambda req: httpx.Response(200, json={"data": []})
+
+    async def denied(alias, now):
+        return {"ok": False, "status": 403}
+    monkeypatch.setattr(health, "_probe_models", lambda: ["alias-nothink"])
+    monkeypatch.setattr(health, "_gen_probe", denied)
+    d = client.get("/health/deep").json()
+    assert d["status"] == "degraded" and d["degraded"] == ["llm:alias-nothink"]
+    assert d["checks"]["llm"]["models"]["alias-nothink"]["status"] == 403
+    monkeypatch.setenv("HEALTH_LLM_CRITICAL", "1")
+    health.reset()
+    r = client.get("/health/deep")
+    assert r.status_code == 503 and r.json()["failing"] == ["llm:alias-nothink"]
+
+
+def test_gen_probe_fails_on_4xx_5xx_and_is_thinking_off(monkeypatch):
+    import asyncio
+    seen = []
+
+    class _C:
+        def __init__(self, status):
+            self.status = status
+
+        async def post(self, url, json=None, headers=None, timeout=None):
+            seen.append((url, json, timeout))
+            return httpx.Response(self.status)
+
+    for status, ok in ((200, True), (403, False), (500, False)):
+        health.reset()
+        monkeypatch.setattr(health.http, "client", lambda st=status: _C(st))
+        out = asyncio.run(health._gen_probe("alias-nothink", 1.0))
+        assert out["ok"] is ok and out["status"] == status
+    url, body, timeout = seen[-1]
+    assert url.endswith("/chat/completions") and body["max_tokens"] <= 8
+    assert body["chat_template_kwargs"] == {"enable_thinking": False} and timeout >= 10
+
+
+def test_deep_reports_failing_alias_and_dedups_models(monkeypatch):
+    import asyncio
+    calls = []
+
+    async def probe(alias, now):
+        calls.append(alias)
+        return {"ok": alias != "bad", "status": 200 if alias != "bad" else 403}
+
+    class _C:
+        async def get(self, *a, **k):
+            return httpx.Response(200, json={})
+
+    health.reset()
+    monkeypatch.setattr(health, "_probe_models", lambda: ["good", "bad"])
+    monkeypatch.setattr(health, "_gen_probe", probe)
+    monkeypatch.setattr(health.http, "client", lambda: _C())
+    out = asyncio.run(health._llm(100.0))
+    assert out["ok"] is False and out["failed_models"] == ["bad"] and calls == ["good", "bad"]
+
+
+def test_probe_models_dedups_skips_paid_and_honours_the_override(monkeypatch):
+    from types import SimpleNamespace
+    from assist import llm
+    monkeypatch.setattr(health, "settings", lambda: SimpleNamespace(model_default="alias-a", batch_model="alias-a"))
+    monkeypatch.setattr(llm, "_is_cloud", lambda m: m == "paid-model")
+    assert health._probe_models() == ["alias-a"]
+    monkeypatch.setattr(health, "settings", lambda: SimpleNamespace(model_default="alias-a", batch_model="paid-model"))
+    assert health._probe_models() == ["alias-a"]
+    monkeypatch.setenv("HEALTH_GEN_MODELS", "alias-b, paid-model ,alias-c")
+    assert health._probe_models() == ["alias-b", "alias-c"]
+
+
 def test_health_deep_db_down(client, fake, monkeypatch):
     fake.routes["GET llm/v1/models"] = lambda req: httpx.Response(200, json={})
     from assist import bgtasks

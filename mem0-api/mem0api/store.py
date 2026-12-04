@@ -207,9 +207,20 @@ try:
 except Exception as _e:
     print(f"embedder warmup skipped: {_e}")
 
-def get_pg_conn():
+# Reliability audit 2026-12-04 (R12): a Postgres in recovery or stalled must fail a request in
+# seconds, not leave it hanging on the TCP timeout. `statement_timeout` is the default of
+# request-time queries and tunable by env; a long job (a backfill, a rebuild) passes
+# `long_running=True` and gets none.
+PG_CONNECT_TIMEOUT_S = int(os.getenv("PG_CONNECT_TIMEOUT_S", "5"))
+PG_STATEMENT_TIMEOUT_MS = int(os.getenv("PG_STATEMENT_TIMEOUT_MS", "120000"))
+
+
+def get_pg_conn(long_running: bool = False):
+    kw = {"connect_timeout": PG_CONNECT_TIMEOUT_S}
+    if not long_running and PG_STATEMENT_TIMEOUT_MS > 0:
+        kw["options"] = f"-c statement_timeout={PG_STATEMENT_TIMEOUT_MS}"
     return psycopg2.connect(
         host=os.getenv("POSTGRES_HOST"), port=os.getenv("POSTGRES_PORT","5432"),
         user=os.getenv("POSTGRES_USER"), password=os.getenv("POSTGRES_PASSWORD"),
-        dbname=os.getenv("POSTGRES_DB")
+        dbname=os.getenv("POSTGRES_DB"), **kw
     )

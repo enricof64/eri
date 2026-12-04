@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -438,6 +438,14 @@ async def health_deep():
     from . import health as health_mod
     code, out = await health_mod.deep()
     return JSONResponse(out, status_code=code)
+
+
+@app.get("/metrics")
+async def metrics():
+    """Prometheus scrape (no auth, no personal data: counts and states). Internal network only."""
+    from brain_core import prom
+    from . import health as health_mod
+    return Response(health_mod.metrics_text(), media_type=prom.CONTENT_TYPE)
 
 
 @app.get("/v1/broker/jwks")

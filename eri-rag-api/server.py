@@ -28,8 +28,19 @@ DB = {
     "dbname":   os.getenv("POSTGRES_DB"),
 }
 
-def get_conn():
-    conn = psycopg2.connect(**DB)
+# Reliability audit 2026-12-04 (R12): without these, a Postgres that is in recovery or
+# stalled leaves every request hanging until the TCP timeout. `statement_timeout` is
+# the default for request-time queries; the startup DDL (HNSW build), prune and
+# migrations ask for none (`long_running=True`) or run elsewhere.
+PG_CONNECT_TIMEOUT_S = int(os.getenv("PG_CONNECT_TIMEOUT_S", "5"))
+PG_STATEMENT_TIMEOUT_MS = int(os.getenv("PG_STATEMENT_TIMEOUT_MS", "60000"))
+
+
+def get_conn(long_running: bool = False):
+    opts = {"connect_timeout": PG_CONNECT_TIMEOUT_S}
+    if not long_running and PG_STATEMENT_TIMEOUT_MS > 0:
+        opts["options"] = f"-c statement_timeout={PG_STATEMENT_TIMEOUT_MS}"
+    conn = psycopg2.connect(**DB, **opts)
     register_vector(conn)
     return conn
 
@@ -42,7 +53,7 @@ def ensure_vector_extension():
     and crash with "vector type not found in the database", then crash-loop
     until mem0-api happened to create the extension: `docker compose up`
     reported the service unhealthy on every first start."""
-    conn = psycopg2.connect(**DB)
+    conn = psycopg2.connect(**DB, connect_timeout=PG_CONNECT_TIMEOUT_S)
     try:
         conn.autocommit = True
         conn.cursor().execute("CREATE EXTENSION IF NOT EXISTS vector")
@@ -360,32 +371,55 @@ EMBED_DIMS = _embed_dims.load(model=EMBED_MODEL)
 def embed(text: str) -> list:
     return embed_batch([text])[0]
 
+# Total time budget of one embed_batch call: the batch attempt plus the one-by-one fallback.
+EMBED_TOTAL_DEADLINE_S = float(os.getenv("EMBED_TOTAL_DEADLINE_S", "300"))
+
+
+def _embedder_unreachable(e: Exception) -> bool:
+    """The embedder is DOWN or too slow (not "this text is bad"): one-by-one cannot help."""
+    kinds = tuple(k for k in (getattr(requests, "ConnectionError", None), getattr(requests, "Timeout", None)) if k)
+    return bool(kinds) and isinstance(e, kinds)
+
+
 def embed_batch(texts: list) -> list:
-    """Embed many texts in one OpenAI /v1/embeddings call. Falls back to
-    one-by-one if the batch call fails, which also lets a partially healthy
-    backend make progress instead of failing the whole ingest job."""
+    """Embed many texts in one OpenAI /v1/embeddings call. If the batch is REJECTED (a content
+    problem) it falls back to one-by-one, which lets a partially healthy backend make progress.
+    If the embedder is unreachable or times out it fails at once: retrying text by text with
+    240 s each (audit R13) blocked a thread for up to 64 x 240 s. The whole call is bounded
+    by EMBED_TOTAL_DEADLINE_S."""
     texts = [t[:8000] for t in texts]
     headers = {"Authorization": f"Bearer {EMBED_KEY}"}
+    started = time.monotonic()
 
-    def _post(payload_input):
+    def _post(payload_input, timeout=EMBED_TIMEOUT):
         r = requests.post(f"{EMBED_URL}/embeddings",
             json=EMBED_DIMS.apply({"model": EMBED_MODEL, "input": payload_input}),
-            headers=headers, timeout=EMBED_TIMEOUT)
+            headers=headers, timeout=timeout)
         r.raise_for_status()
         # OpenAI does not promise ordered output: sort by index before use.
         data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
         return [EMBED_DIMS.fit(d["embedding"]) for d in data]
 
     try:
-        embs = _post(texts)
+        embs = _post(texts, min(EMBED_TIMEOUT, EMBED_TOTAL_DEADLINE_S))
         if len(embs) == len(texts):
             return embs
         raise ValueError("batch embed returned wrong count")
     except _embed_dims.EmbedDimensionError:
         raise   # the model is wrong, not the batch: one-by-one would fail the same way
     except Exception as e:
+        if _embedder_unreachable(e):
+            log.warning(f"batch embed failed, embedder unreachable ({type(e).__name__}): not retrying one by one")
+            raise
         log.warning(f"batch embed failed ({e}), falling back to sequential")
-        return [_post([t])[0] for t in texts]
+        out = []
+        for t in texts:
+            remaining = EMBED_TOTAL_DEADLINE_S - (time.monotonic() - started)
+            if remaining <= 0:
+                raise RuntimeError(f"embed fallback deadline of {EMBED_TOTAL_DEADLINE_S:.0f}s exceeded "
+                                   f"after {len(out)}/{len(texts)} texts")
+            out.append(_post([t], min(EMBED_TIMEOUT, remaining))[0])
+        return out
 
 CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
 # Spazio riservato agli indici di chunk di una singola parte. Una parte e'
@@ -448,7 +482,7 @@ def guard_legacy_table(cur) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_vector_extension()
-    conn = get_conn()
+    conn = get_conn(long_running=True)     # the HNSW build below can take minutes
     cur = conn.cursor()
     cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
     guard_legacy_table(cur)
@@ -967,22 +1001,40 @@ def enqueue_ingest(req: IngestRequest, act = Depends(require_service)):
         return {"job_id": str(row["id"]), "status": row["status"], "attempts": row["attempts"], "job_key": key}
     finally: conn.close()
 
+# A job is tried at most this many times, whether it fails cleanly (`complete(success=false)`)
+# or dies holding its lease (OOM kill, crash: `complete` is never called).
+INGEST_JOB_MAX_ATTEMPTS = int(os.getenv("INGEST_JOB_MAX_ATTEMPTS", "8"))
+# Exponential backoff in minutes for a retry: 2^attempts, capped at 6 h.
+_BACKOFF_MIN = "LEAST(360, 2 ^ LEAST(attempts, 8))"
+
+
 @app.post("/v1/jobs/claim")
 def claim_ingest_job(req: JobClaimRequest, act = Depends(require_service)):
     conn = get_conn()
     try:
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        # Reliability audit 2026-12-04 (R6): a poison pill that kills the worker never calls
+        # `complete`, so its expired lease used to be re-claimed on every poll, forever. Now an
+        # expired lease with the attempts exhausted is dead-lettered (`failed`), and a retry of
+        # an expired lease waits the same exponential backoff as a clean failure, counted from
+        # the moment the lease expired.
+        cur.execute("""UPDATE ingest_jobs SET status='failed', lease_until=NULL, updated_at=now(),
+              last_error=COALESCE(last_error, 'lease expired repeatedly: the worker died while processing this job')
+            WHERE status='running' AND lease_until < now() AND attempts >= %s""",
+            (INGEST_JOB_MAX_ATTEMPTS,))
         cur.execute("""WITH candidate AS (
               SELECT id FROM ingest_jobs
               WHERE (status='queued' AND run_after <= now())
-                 OR (status='running' AND lease_until < now())
+                 OR (status='running' AND attempts < %s
+                     AND lease_until + (""" + _BACKOFF_MIN + """ || ' minutes')::interval < now())
               ORDER BY priority ASC, run_after, created_at FOR UPDATE SKIP LOCKED LIMIT 1
             )
             UPDATE ingest_jobs j SET status='running', attempts=j.attempts+1,
               lease_until=now() + (%s || ' seconds')::interval, updated_at=now(),
               last_error=NULL
             FROM candidate WHERE j.id=candidate.id
-            RETURNING j.id, j.kind, j.payload, j.attempts, j.lease_until""", (str(req.lease_seconds),))
+            RETURNING j.id, j.kind, j.payload, j.attempts, j.lease_until""",
+            (INGEST_JOB_MAX_ATTEMPTS, str(req.lease_seconds)))
         row = cur.fetchone(); conn.commit(); cur.close()
         return {"job": row} if row else {"job": None}
     finally: conn.close()
@@ -997,9 +1049,10 @@ def complete_ingest_job(job_id: str, req: JobCompleteRequest, act = Depends(requ
                 lease_until=NULL, last_error=NULL, updated_at=now() WHERE id=%s AND status='running'""", (job_id,))
         else:
             # Exponential backoff: 1m, 2m, 4m… capped at 6h; terminal after 8 tries.
-            cur.execute("""UPDATE ingest_jobs SET status=CASE WHEN attempts >= 8 THEN 'failed' ELSE 'queued' END,
-                run_after=now() + (LEAST(360, 2 ^ LEAST(attempts, 8)) || ' minutes')::interval,
-                lease_until=NULL, last_error=%s, updated_at=now() WHERE id=%s AND status='running'""", (req.error, job_id))
+            cur.execute("""UPDATE ingest_jobs SET status=CASE WHEN attempts >= %s THEN 'failed' ELSE 'queued' END,
+                run_after=now() + (""" + _BACKOFF_MIN + """ || ' minutes')::interval,
+                lease_until=NULL, last_error=%s, updated_at=now() WHERE id=%s AND status='running'""",
+                (INGEST_JOB_MAX_ATTEMPTS, req.error, job_id))
         changed = cur.rowcount; conn.commit(); cur.close()
         if not changed: raise HTTPException(409, "job is not leased")
         return {"ok": True}
@@ -1036,7 +1089,7 @@ def prune_ingest_jobs(days: int = 14, act = Depends(require_service)):
     Non restituisce spazio al filesystem (serve il vacuum), ma libera le pagine
     TOAST perche' l'autovacuum le riusi.
     """
-    conn = get_conn()
+    conn = get_conn(long_running=True)
     try:
         cur = conn.cursor()
         cur.execute("""DELETE FROM ingest_jobs j

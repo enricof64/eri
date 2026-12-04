@@ -73,6 +73,8 @@ COPY packages/brain_core/model_roles.py /app/brain_core/
 COPY packages/brain_core/job_models.py /app/brain_core/
 # The one reading of a completion's answer (never the thought): stdlib only.
 COPY packages/brain_core/llm_text.py /app/brain_core/
+# Prometheus text rendering for /metrics (reliability audit); stdlib only.
+COPY packages/brain_core/prom.py /app/brain_core/
 
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000

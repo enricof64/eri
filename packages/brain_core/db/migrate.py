@@ -284,6 +284,22 @@ def read_applied(conn) -> dict[str, str]:
         return {row[0]: row[1] for row in cur.fetchall()}
 
 
+def pending_report(conn, directory: Path | None = None) -> dict:
+    """Read-only "are the migrations applied?" for a service's health check (audit R10).
+
+    Never writes and never takes the lock. Returns counts and version names only:
+    ``{"pending": n, "pending_versions": [...], "drifted": n, "missing": n, "applied": n}``.
+    ``directory`` defaults to the migrations shipped next to this file; when that directory is
+    absent (an image that does not carry them) it raises MigrationError, so a caller can say
+    "unknown" instead of a false "0 pending".
+    """
+    directory = directory or Path(__file__).resolve().parent / MIGRATIONS_DIRNAME
+    plan = build_plan(discover_migrations(directory), read_applied(conn))
+    return {"pending": len(plan.pending), "pending_versions": [m.version for m in plan.pending],
+            "drifted": len(plan.drifted), "missing": len(plan.missing),
+            "applied": len(plan.already_applied)}
+
+
 def ensure_schema_migrations(conn) -> None:
     """Create the bookkeeping table. Committed on its own before any migration."""
     with conn.cursor() as cur:
