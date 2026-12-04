@@ -272,9 +272,14 @@ class HostMixin:
             "the owner's approval, in every mode. " + self._scratch_note(sess))}
 
     async def _host_call(self, action: str, req: Dict[str, Any],
-                         meta: Dict[str, Any]) -> Dict[str, Any]:
+                         meta: Dict[str, Any], signed: bool = False) -> Dict[str, Any]:
         """Run a host action: through code-hostd when configured (production),
         else in this process (legacy: server root bind-mounted at /host)."""
+        if signed and action == "execute" and self.s.hostd_socket:
+            # a phone approval (or a session rule born from one, or the owner's own typed command): the broker
+            # only believes it with this HMAC (audit 2026-12-04, N3). auto:/semiauto:/fullauto: ids are not signed:
+            # the broker re-derives them from its own policy.
+            meta = hostd.sign(req, meta)
         if not self.s.hostd_socket:
             if action == "preview":
                 return await asyncio.to_thread(hostops.approval_preview, req)
@@ -364,7 +369,7 @@ class HostMixin:
                 what = prev.get("args") or summarize_args(f"host_{op}", req)
                 await self._auto_approved(sess, f"host_{op}", what, prev["reason"])
                 self._risky(sess, asklist.HOST_PROTECTED_READ, f"host_{op}", what, "auto")
-                return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
+                return await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
             approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", prev["reason"],
                                                           prev.get("args") or "")
             if not approved:
@@ -372,7 +377,7 @@ class HostMixin:
                 return {"ok": False, "error": self.refused_text(
                     why_no, f"Not approved by the owner ({prev['reason']}). Do not retry; "
                             "find another way or stop and explain.")}
-            return await self._host_call("execute", req, {**meta, "approval": rid})
+            return await self._host_call("execute", req, {**meta, "approval": rid}, signed=True)
         if op == "exec":
             v = readonly.classify(str(req.get("command") or ""), host=True, cwd=str(req.get("cwd") or "/"),
                                   untrusted=self.untrusted_roots())
@@ -421,7 +426,7 @@ class HostMixin:
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
             if not (cat == asklist.HOST_EXEC and op == "exec" and fullauto.plain_read(str(req.get("command") or ""))):
                 self._risky(sess, cat, f"host_{op}", what, "auto")
-            out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)})
+            out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
             if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):
                 # nobody approved it: the owner hears about it at once (brain-assist pushes)
                 await self.emit(sess, {"type": "risky_action", "category": cat, "tool": f"host_{op}",
@@ -438,7 +443,7 @@ class HostMixin:
             if hit is not None:
                 await self._auto_approved(sess, "host_write", prev.get("args") or summarize_args("host_write", req),
                                           reason, note="approved for this session")
-                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
+                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"}, signed=True)
         elif op == "exec" and cat in (asklist.HOST_UNCHECKED, asklist.HOST_EXEC) \
                 and fullauto.rememberable(str(req.get("command") or "")):
             # SPEC §744: one tap may cover the same programs on the same paths for the rest of the session
@@ -447,7 +452,7 @@ class HostMixin:
             if hit is not None:
                 await self._auto_approved(sess, "host_exec", prev.get("args") or summarize_args("host_exec", req),
                                           reason, note="approved for this session")
-                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"})
+                return await self._host_call("execute", req, {**meta, "approval": f"session:{hit}"}, signed=True)
         approved, rid, why_no = await self._ask_owner(sess, f"host_{op}", reason,
                                                       prev.get("args") or summarize_args(f"host_{op}", req),
                                                       remember_key=key)
@@ -457,4 +462,4 @@ class HostMixin:
                 why_no, f"Not approved by the owner ({reason}). Do not retry; "
                         "find another way or stop and explain.")}
         self._risky(sess, cat, f"host_{op}", what, "approved")
-        return await self._host_call("execute", req, {**meta, "approval": rid})
+        return await self._host_call("execute", req, {**meta, "approval": rid}, signed=True)

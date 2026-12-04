@@ -223,7 +223,7 @@ def test_compose_defaults_of_the_second_phase():
     env = svc["brain-auth"]["environment"]
     assert env["OAUTH2_PROXY_EMAIL_DOMAINS"] == "${OIDC_EMAIL_DOMAINS:-unset.invalid}"   # never `*` by default
     for name in ("brain-mcp-oauth", "coding-mcp-oauth"):
-        assert svc[name]["environment"]["OIDC_REQUIRE_VERIFIED_EMAIL"] == "${OIDC_REQUIRE_VERIFIED_EMAIL:-1}"
+        assert svc[name]["environment"]["OIDC_REQUIRE_VERIFIED_EMAIL"] == "${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}"
 
 
 def test_the_whole_compose_still_parses_without_the_oidc_variables():
@@ -253,5 +253,7 @@ def test_verified_email_is_required_by_default(monkeypatch):
     assert brain_auth.claims_scopes(claims) == ["alice"]                # old behaviour on request
     monkeypatch.delenv("OIDC_REQUIRE_VERIFIED_EMAIL")
     assert brain_auth.claims_scopes({**claims, "email_verified": True}) == ["alice"]
-    claims.pop("email_verified")                                        # a provider without the claim is unaffected
+    claims.pop("email_verified")      # audit 2026-12-04: a missing claim is unverified by default...
+    assert brain_auth.claims_scopes(claims) == []
+    monkeypatch.setenv("OIDC_REQUIRE_VERIFIED_EMAIL", "1")   # ...accepted only on request (legacy)
     assert brain_auth.claims_scopes(claims) == ["alice"]

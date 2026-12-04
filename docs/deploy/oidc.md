@@ -352,6 +352,12 @@ is a total bypass: anyone who can reach the dashboard sends
 `X-Forwarded-Email:` and becomes whoever they name. The defect is *latent*
 while the flag is `0` and total the minute it is `1`.
 
+Since 2026-12-04 the flag alone is not enough: `mem0-api` and `eri-rag-api` also require
+`X-Brain-Proxy-Secret` (see [reverse-proxy.md](reverse-proxy.md)), so a container or LAN host that holds a
+service token cannot write an administrator's address into the header. `BRAIN_PROXY_SECRET` (or the
+existing `ASSIST_PROXY_SECRET`) must be set and identical in `mem0-api`, `eri-rag-api` and the dashboard;
+the compose file already wires it.
+
 Order of operations, from the plan that was executed in the reference deployment:
 
 1. Strip the headers at the edge (independent, do it now).

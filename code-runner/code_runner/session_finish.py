@@ -90,7 +90,7 @@ class FinishMixin:
         # more, no less — and not re-run a classifier that has nothing to add.
         rid = uuid.uuid4().hex
         summary = summarize_args("host_exec", {"command": command})
-        out = await self._host_call("execute", {"op": "exec", "command": command}, {**meta, "approval": rid})
+        out = await self._host_call("execute", {"op": "exec", "command": command}, {**meta, "approval": rid}, signed=True)
         await self._auto_approved(sess, "host_exec", summary,
                                   "owner direct (!): the approval wait was skipped by the owner's "
                                   "own keystroke, not by a read-only classification",

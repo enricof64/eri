@@ -307,14 +307,32 @@ async def gifs_media(token: str, p: Principal = Depends(require_principal)) -> R
     url, mime, _exp = hit
     if not host_allowed(url):
         raise ApiError(404, "gifs.expired", "this GIF link expired: search again")
+    body = await _fetch_capped(url, "media")
+    return Response(content=body, media_type=mime,
+                    headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+async def _fetch_capped(url: str, what: str) -> bytes:
+    """GET `url` reading at most MEDIA_MAX_BYTES: the cap is applied WHILE reading, not after the whole body is in memory
+    (security audit 2026-12-04, 4.2)."""
     try:
-        r = await http.client().get(url, timeout=15.0)
+        async with http.client().stream("GET", url, timeout=15.0) as r:
+            if r.status_code != 200:
+                raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
+            if int(r.headers.get("content-length") or 0) > MEDIA_MAX_BYTES:
+                raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
+            chunks, size = [], 0
+            async for part in r.aiter_bytes():
+                size += len(part)
+                if size > MEDIA_MAX_BYTES:
+                    raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
+                chunks.append(part)
+            return b"".join(chunks)
+    except ApiError:
+        raise
     except Exception as e:  # noqa: BLE001
-        log.warning("gifs media error: %s", type(e).__name__)
+        log.warning("gifs %s error: %s", what, type(e).__name__)
         raise ApiError(502, "gifs.upstream", "GIF file unreachable")
-    if r.status_code != 200 or len(r.content) > MEDIA_MAX_BYTES:
-        raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
-    return Response(content=r.content, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
 
 
 _uploads: List[float] = []
@@ -358,21 +376,15 @@ async def gifs_upload(body: UploadBody, p: Principal = Depends(require_principal
         raise ApiError(429, "gifs.rate", "Troppi invii di GIF in questa ora: riprova fra qualche minuto")
     _uploads.append(now)
     url, mime, _exp = hit
-    try:
-        r = await http.client().get(url, timeout=15.0)
-    except Exception as e:  # noqa: BLE001
-        log.warning("gifs upload download error: %s", type(e).__name__)
-        raise ApiError(502, "gifs.upstream", "GIF file unreachable")
-    if r.status_code != 200 or len(r.content) > MEDIA_MAX_BYTES:
-        raise ApiError(502, "gifs.upstream", "GIF file refused or too large")
+    body = await _fetch_capped(url, "upload download")
     ext = {"image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4"}.get(mime, "bin")
     name = "gif-" + "".join(ch for ch in token[:12] if ch.isalnum()) + "." + ext
     try:
-        mxc = await mx.MatrixClient().upload_media(r.content, mime, name)
+        mxc = await mx.MatrixClient().upload_media(body, mime, name)
     except mx.MatrixError as e:
         log.warning("gifs upload homeserver refused: %s %s", e.status_code, e.code)
         raise ApiError(502, "gifs.upload_failed", "the homeserver refused the upload" + (" (too large)" if e.status_code == 413 else ""))
     if not mxc.startswith("mxc://"):
         raise ApiError(502, "gifs.upload_failed", "the homeserver sent no media uri")
-    log.info("gifs upload user=%s bytes=%d mime=%s", p.user_id, len(r.content), mime)
-    return {"mxc": mxc, "size": len(r.content), "mime": mime, "filename": name}
+    log.info("gifs upload user=%s bytes=%d mime=%s", p.user_id, len(body), mime)
+    return {"mxc": mxc, "size": len(body), "mime": mime, "filename": name}

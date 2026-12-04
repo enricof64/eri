@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1493 names: A=583, B=208, C=660, D=1, E=41 (class E is not listed below).
+1499 names: A=589, B=208, C=660, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -50,13 +50,14 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ARTIFACT_MAX_TOKENS` | brain-assist | `8000` | configuration |  |
 | `ARTIFACT_REGRESSION_GUARD` | brain-assist | `on` | - |  |
 | `ASSIST_ALLOWED_ORIGINS` | brain-assist |  | example (commented), configuration |  |
+| `ASSIST_AUTH_FAIL_LIMIT` | brain-assist | `60` | - |  |
 | `ASSIST_HOST` | brain-assist | `0.0.0.0` | - |  |
 | `ASSIST_INTERNAL_TOKEN` | brain_core, mem0-api |  | .env.example, configuration |  |
 | `ASSIST_INTERNAL_TOKEN_FILE` | brain_core, mem0-api |  | - |  |
 | `ASSIST_LAN_EMAIL` | (compose only) |  | .env.example, configuration |  |
 | `ASSIST_PORT` | brain-assist | `8000` | - |  |
 | `ASSIST_PROXY_IDENTITIES` | brain-assist |  | example (commented), configuration |  |
-| `ASSIST_PROXY_SECRET` | brain-assist |  | .env.example, configuration |  |
+| `ASSIST_PROXY_SECRET` | brain-assist, brain_core |  | .env.example, configuration |  |
 | `ASSIST_REASONING_MODEL` | (compose only) |  | configuration |  |
 | `ASSIST_TOKEN_FILE` | code-runner |  | - |  |
 | `ASSIST_TRUSTED_PROXIES` | brain-assist |  | - |  |
@@ -89,6 +90,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BRAIN_MCP_OWNERS` | mem0-mcp |  | - |  |
 | `BRAIN_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
 | `BRAIN_PRIMARY_USER` | install/scripts, mem0-api | `owner` | configuration |  |
+| `BRAIN_PROXY_SECRET` | brain_core | `${ASSIST_PROXY_SECRET:-` | example (commented) |  |
 | `BRAIN_REST_TOKEN` | brain-assist, brain_core, eri-coding-mcp, eri-rag-api, install/scripts, mem0-api, mem0-ingest, mem0-mcp, noop-bridge, shared, vdirsyncer |  | .env.example, configuration |  |
 | `BRAIN_SERVICE_TOKEN_NAMES` | brain_core, eri-rag-api, mem0-api | `internal-services` | configuration |  |
 | `BRAIN_SRC_DIR` | (compose only) | `.` | - |  |
@@ -147,6 +149,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_FORGE_DEFAULT_URL` | brain-assist |  | configuration |  |
 | `CODE_GRAPH_MCP_TOKEN_FILE` | brain-assist, code-runner |  | - |  |
 | `CODE_GRAPH_MCP_URL` | brain-assist, code-runner |  | - |  |
+| `CODE_HOSTD_KEY` | code-runner |  | - |  |
+| `CODE_HOSTD_KEY_FILE` | code-runner |  | - |  |
 | `CODE_HOSTD_SOCKET` | code-runner | `/run/code-hostd/hostd.sock` | - |  |
 | `CODE_HOST_DOCKER_HOST` | code-runner |  | - |  |
 | `CODE_LLAMA_SWAP_URL` | code-runner |  | - |  |
@@ -394,6 +398,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_OWNERS` | brain-assist |  | configuration |  |
 | `MCP_SECRET_KEY` | brain-assist |  | configuration |  |
 | `MCP_SECRET_KEY_FILE` | brain-assist |  | configuration |  |
+| `MCP_SECRET_KEY_FILE_PREVIOUS` | brain-assist |  | - |  |
+| `MCP_SECRET_KEY_PREVIOUS` | brain-assist |  | - |  |
 | `MCP_STORE` | brain-assist | `/data/mcp.sqlite` | configuration |  |
 | `MEALIE_ALLOWED_URLS` | integrations/mealie |  | - |  |
 | `MEALIE_PUBLIC_URL` | integrations/mealie |  | - |  |
@@ -463,7 +469,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `OIDC_ISSUER_URL` | (compose only) |  | example (commented) |  |
 | `OIDC_REDIRECT_URL` | (compose only) |  | example (commented) |  |
 | `OIDC_REQUIRE_SUB` | shared | `0` | example (commented), configuration |  |
-| `OIDC_REQUIRE_VERIFIED_EMAIL` | install/scripts, shared | `1` | configuration |  |
+| `OIDC_REQUIRE_VERIFIED_EMAIL` | install/scripts, shared | `strict` | configuration |  |
 | `OIDC_SCOPE_MAP` | shared |  | example (commented), configuration |  |
 | `OIDC_SUB_MAP` | brain-assist, shared |  | example (commented), configuration |  |
 | `OIDC_TOKEN_ENDPOINT` | shared |  | - |  |

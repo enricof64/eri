@@ -118,6 +118,9 @@ services:
       # it the runner reports them unavailable).
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_HOST_PROJECTS: ${CODE_HOST_PROJECTS:-}
+      # Signs the phone approval of every host_write / host_exec for code-hostd (HMAC, shared ONLY with
+      # code-hostd; openssl rand -hex 32). Empty = code-hostd refuses mutating ops (fail closed).
+      CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
       - ${ERI_CODE_ROOT}:${ERI_CODE_ROOT}
       - ${ERI_CODE_STATE}:${ERI_CODE_STATE}
@@ -172,6 +175,8 @@ services:
       CODE_HOST_EXEC: nsenter
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
       CODE_PROTECTED_CONTAINERS: ${CODE_PROTECTED_CONTAINERS:-}
+      # NOT `:?`: compose interpolates services of inactive profiles too, and that would break installs without code-host
+      CODE_HOSTD_KEY: ${CODE_HOSTD_KEY:-}
     volumes:
       - code-hostd-sock:/run/code-hostd
 

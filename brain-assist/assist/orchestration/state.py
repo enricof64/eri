@@ -300,14 +300,14 @@ def get_session(p: Principal, session_id: Optional[str], create: bool = True,
     _purge()
     if session_id and session_id in SESSIONS:
         s = SESSIONS[session_id]
+        # A session belongs to the token that opened it: another profile that guessed its id gets the SAME
+        # answer as for an id that does not exist (no 409-vs-404 oracle, audit 2026-12-04).
+        if s.user_id != p.user_id or s.token_name != p.token_name:
+            raise ApiError(404, "session.not_found", "session not found")
         if s.ephemeral != ephemeral:
             # SPEC §713: a temporary session is never continued as a normal one, nor the reverse
             raise ApiError(409, "ephemeral.session_mismatch",
                            "this session is temporary" if s.ephemeral else "this session is not temporary")
-        # A session belongs to the token that opened it: another profile
-        # that guessed its id must not be able to read its history.
-        if s.user_id != p.user_id or s.token_name != p.token_name:
-            raise ApiError(404, "session.not_found", "session not found")
         s.last = time.time()
         return s
     if not create:

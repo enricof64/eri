@@ -234,7 +234,7 @@ def test_host_rename_past_the_denylist_is_flagged(env):
     async def emit(_s, ev):
         emitted.append(ev)
 
-    async def host_call(op, req, meta):
+    async def host_call(op, req, meta, signed=False):
         if op == "preview":
             return {"reason": "run a command on the server", "args": req.get("command")}
         return {"ok": True}

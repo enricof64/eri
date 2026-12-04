@@ -94,7 +94,7 @@ def check(env: Dict[str, str]) -> List[Tuple[str, str]]:
             found.append(("critical" if dom.strip() == "*" else "warning",
                           "profile `auth`: OIDC_EMAIL_DOMAINS is " + ("`*` (any address the provider vouches for)"
                           if dom.strip() == "*" else "unset, so nobody can sign in") + ". Set it to your domain."))
-        if get("OIDC_REQUIRE_VERIFIED_EMAIL", "1").lower() in ("0", "false", "no", "off"):
+        if get("OIDC_REQUIRE_VERIFIED_EMAIL", "strict").lower() in ("0", "false", "no", "off"):
             found.append(("warning", "OIDC_REQUIRE_VERIFIED_EMAIL=0: a token with an unverified e-mail is accepted by the MCP fronts."))
     if get("ERI_API_DOCS", "0").lower() in ("1", "true", "yes", "on"):
         found.append(("warning", "ERI_API_DOCS=1: /docs and /openapi.json are served without a login."))

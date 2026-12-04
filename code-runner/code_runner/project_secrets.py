@@ -43,7 +43,15 @@ REFUSED_NAMES = frozenset({
     "GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "GIT_EXEC_PATH", "GIT_CONFIG_GLOBAL", "GIT_DIR", "GIT_WORK_TREE",
     "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
     "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "CLASSPATH", "GOFLAGS", "CARGO_HOME", "RUSTC_WRAPPER", "NPM_CONFIG_REGISTRY",
+    # security audit 2026-12-04 (N9): more names that change how a command STARTS or what it loads. Exact names only,
+    # no prefixes: the check also runs when a stored secret is injected, and a legitimate CARGO_REGISTRY_TOKEN, a PIP_/UV_
+    # index URL with credentials or a GOPROXY must keep working (the person typed them on purpose).
+    "PROMPT_COMMAND", "PS0", "PS1", "PS2", "PS4", "SHELLOPTS", "BASHOPTS", "GLIBC_TUNABLES", "NODE_EXTRA_CA_CERTS",
+    "NODE_TLS_REJECT_UNAUTHORIZED", "GRADLE_OPTS", "MAVEN_OPTS", "JAVA_OPTS", "JDK_JAVA_OPTIONS", "RUSTFLAGS",
+    "RUSTDOCFLAGS", "RUSTUP_HOME", "PYTHONUSERBASE", "PYTHONWARNINGS", "PYTHONBREAKPOINT", "PYTHONINSPECT",
+    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "MALLOC_CONF", "DOCKER_HOST", "DOCKER_CONFIG",
 })
+REFUSED_PREFIXES = ("LD_", "DYLD_", "BASH_FUNC_", "GIT_CONFIG", "NPM_CONFIG_")
 
 
 class SecretError(ValueError):
@@ -58,7 +66,7 @@ def valid_name(name: str) -> str:
     n = str(name or "")
     if not NAME_RX.match(n):
         raise SecretError("name.invalid", "use upper-case letters, digits and underscores, starting with a letter (2-64)")
-    if n in REFUSED_NAMES or n.startswith(("LD_", "DYLD_", "BASH_FUNC_", "GIT_CONFIG", "npm_config_".upper())):
+    if n in REFUSED_NAMES or n.startswith(REFUSED_PREFIXES):
         raise SecretError("name.reserved", "this name changes how programs start and cannot be used")
     return n
 

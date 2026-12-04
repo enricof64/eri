@@ -119,11 +119,16 @@ the version upgrade is the fix that takes a maintenance window. Do both.
 
 ### Also close these
 
-- **Do not publish the API port.** If `mem0-api` (`:8050`) is reachable, anyone
-  holding a valid `sbmcp_` token can add `X-Forwarded-Email` and become any
-  user, bypassing nginx completely. Bind it to
-  `127.0.0.1` or drop the port mapping; internal callers reach it as
-  `mem0-api:8050` on the container network.
+- **Do not publish the API port, and keep `BRAIN_PROXY_SECRET` set.** Since the 2026-12-04 audit
+  `mem0-api` and `eri-rag-api` believe `X-Forwarded-Email` only when the request also carries
+  `X-Brain-Proxy-Secret` equal to `BRAIN_PROXY_SECRET` (>= 32 characters; falls back to
+  `ASSIST_PROXY_SECRET`, which `install.sh` generates). The bundled nginx adds it on the authenticated
+  port 8770 only, and never on the LAN port 8769. Without a secret the header is ignored even with
+  `BRAIN_TRUST_IDENTITY_HEADER=1` (`BRAIN_ALLOW_UNSIGNED_IDENTITY=1` is the break-glass for a closed
+  network, not a setting to keep). If you write your own front config, add the same header
+  (`proxy_set_header X-Brain-Proxy-Secret "<secret>";` next to the `X-Forwarded-Email` line of every
+  location that reaches `mem0-api` or `eri-rag-api`, authenticated listener only). The secret never
+  reaches a browser. Still bind `:8050` to `127.0.0.1` or drop the mapping: defence in depth.
 - `/api/v1/internal/*` returns credentials in cleartext and is already refused
   with a 404 by the bundled config (`nginx.conf:148-152`). If you write your own
   front config, keep that refusal.

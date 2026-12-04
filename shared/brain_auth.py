@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import hashlib
+import logging
 import os
+import re
 import time
+from urllib.parse import quote
 from typing import Optional
 
 import httpx
@@ -122,6 +125,10 @@ _OIDC_REQUIRE_SUB = (os.getenv("OIDC_REQUIRE_SUB") or "").strip().lower() in _TR
 # VUOTO = nessuno scope = accesso negato (fail-closed). Chi vuole davvero un
 # ripiego lo dichiara, ed è bene che sia uno scope senza dati personali.
 _OIDC_DEFAULT_SCOPE = (os.getenv("OIDC_DEFAULT_SCOPE") or "").strip()
+#: a strict address: one `@`, no whitespace, slash, backslash, `?`, `#`, `%` or control characters
+_EMAIL_RE = re.compile(r"^[^@\s/\\?#%\x00-\x1f]{1,128}@[^@\s/\\?#%\x00-\x1f]{1,255}$")
+log = logging.getLogger(__name__)
+_warned_email_path = False
 
 
 def _scope_set(scope: str) -> list[str]:
@@ -164,7 +171,8 @@ def _email_lookup(email: str) -> tuple[list[str], Optional[list[str]]]:
     scopes: list[str] = []
     writable: Optional[list[str]] = None
     try:
-        r = httpx.get(f"{MEM0_API}/v1/users/by-email/{email}", timeout=8,
+        # the address is a path segment: encoded whole, so `a/../b` cannot reach another route
+        r = httpx.get(f"{MEM0_API}/v1/users/by-email/{quote(email, safe='')}", timeout=8,
                       headers={"Authorization": f"Bearer {_REST_TOKEN}"} if _REST_TOKEN else {})
         if r.status_code == 200 and r.json().get("user_id"):
             scopes = r.json().get("scopes") or []
@@ -200,13 +208,32 @@ def claims_scopes(claims: dict) -> list[str]:
         return _scope_set(_OIDC_SUB_MAP[sub])
     if _OIDC_REQUIRE_SUB:
         return _scope_set(_OIDC_DEFAULT_SCOPE)
-    # SPEC §788: on by default; OIDC_REQUIRE_VERIFIED_EMAIL=0 restores the old behaviour. Only an explicit
-    # `email_verified: false` is refused: a provider that never sends the claim is not affected.
-    if claims.get("email_verified") is False and (
-            os.getenv("OIDC_REQUIRE_VERIFIED_EMAIL") or "1").strip().lower() in _TRUTHY:
+    # SPEC §788 + audit 2026-12-04 (N4). OIDC_REQUIRE_VERIFIED_EMAIL: `strict` (default) = the provider must say
+    # `email_verified: true`, a missing claim counts as unverified; `1` = only an explicit false is refused (the
+    # old default, for a provider that never sends the claim); `0` = off.
+    mode = (os.getenv("OIDC_REQUIRE_VERIFIED_EMAIL") or "strict").strip().lower()
+    verified = claims.get("email_verified")
+    if isinstance(verified, str):
+        verified = verified.strip().lower() == "true"
+    if mode == "strict" and verified is not True:
         return _scope_set(_OIDC_DEFAULT_SCOPE)
-    email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
-    return _email_scopes(email) if email else _scope_set(_OIDC_DEFAULT_SCOPE)
+    if mode in _TRUTHY and verified is False:
+        return _scope_set(_OIDC_DEFAULT_SCOPE)
+    # `email_verified` vouches for the `email` claim and for nothing else: `preferred_username` is a free-text profile
+    # field and is never used as an address (audit 2026-12-04, N4)
+    email = str(claims.get("email") or "").strip().lower()
+    if not email:
+        return _scope_set(_OIDC_DEFAULT_SCOPE)
+    if not _EMAIL_RE.match(email):
+        # not an address (`x/../y`, spaces, control characters): never a lookup key
+        log.warning("OIDC identity with a malformed e-mail claim refused")
+        return _scope_set(_OIDC_DEFAULT_SCOPE)
+    global _warned_email_path
+    if not _warned_email_path:
+        _warned_email_path = True
+        log.warning("OIDC identity resolved by e-mail: set OIDC_SUB_MAP and OIDC_REQUIRE_SUB=1 so that only the "
+                    "immutable subject decides (docs/deploy/oidc.md)")
+    return _email_scopes(email)
 
 
 def mapped_jwt_verifier(**kwargs):
@@ -295,8 +322,8 @@ def token_writable() -> Optional[list[str]]:
     if isinstance(claims.get("writable_scopes"), list):
         raw = claims["writable_scopes"]
     elif "user_scope" not in claims and not claims.get("allowed_scopes"):
-        email = (claims.get("email") or claims.get("preferred_username") or "").strip().lower()
-        raw = _email_writable(email) if email else None
+        email = str(claims.get("email") or "").strip().lower()
+        raw = _email_writable(email) if email and _EMAIL_RE.match(email) else None
     else:
         raw = None
     if raw is None:

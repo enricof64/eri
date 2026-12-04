@@ -128,6 +128,9 @@ class ToolContext:
     # Fence-removal plan: a tool of this turn read the person's own data (see spaces.runs_as_person): from now
     # on nothing that persists into the project may run (spaces.TAINT_DENIED) and the chat is private.
     tainted: bool = False
+    # Security audit N2: a tool of this turn (or of its step) put the person's mail/calendar/... into the
+    # context: egress tools (egress.EGRESS_AFTER_PRIVATE) are refused from then on, in every space.
+    private_read: bool = False
     # #354: could THIS turn call a tool (offered, allowed by the agent and the
     # space)? Set by the orchestrator; an OpenUI card may only carry actions
     # for such tools. None outside a turn = no.

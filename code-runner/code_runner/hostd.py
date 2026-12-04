@@ -23,8 +23,8 @@ Protocol: one JSON request per connection, one JSON response, then close.
               ping    -> {ok, mode, root}
 
 Defence in depth (the runner is the trusted side and does the phone approval;
-the broker cannot verify it): `execute` of write/exec is refused without
-`meta.approval` (the approval request id), a read/ls of a denylisted path is
+the broker verifies the HMAC signature of the approval id, see `verify`): `execute` of write/exec is refused without
+`meta.approval` (the approval request id) and its signature, a read/ls of a denylisted path is
 refused (`protected: true`) unless it carries one, an `auto:` id (read-only) or
 `semiauto:`/`fullauto:` id (the mode's ask list, `asklist.py`) is re-checked here, and every request is written as
 one JSON line to stdout (`docker logs code-hostd` = the audit trail: op,
@@ -33,8 +33,11 @@ write's content).
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import socket
 import socketserver
 import sys
@@ -49,6 +52,103 @@ MAX_REQUEST = 16 * 1024 * 1024      # a host_write's content travels in the requ
 MAX_PARALLEL = 4                    # ops at once (no parallel I/O storms on the host)
 MUTATING = ("write", "exec")
 AUDIT_CHARS = 400
+
+
+# ── signed approvals (security audit 2026-12-04, N3) ────────────────────────
+# `call()` stays dumb: the runner signs (`sign`) only where a phone approval, or a session rule born from one, or
+# the owner's own typed `!` command exists (session_host `_host_call(signed=True)`).
+# A mutating op approved by the phone (`rid`, `session:<rid>`) used to be accepted by the broker as "any
+# non-empty string". Now the runner signs, after the approval, HMAC-SHA256(key, session|op|digest|approval|
+# nonce|exp) with a key shared ONLY by runner and broker (CODE_HOSTD_KEY, or a 600 file CODE_HOSTD_KEY_FILE;
+# hex, >= 32 bytes). The broker checks it in constant time, refuses an expired or replayed nonce and any
+# change of op/path/command/content. Only `auto:` ids need no signature (the broker re-classifies the command and
+# clears the id); `semiauto:`/`fullauto:` are signed too, or a caller could claim a mode. No key = refused (fail closed).
+SIG_TTL_S = 120
+SIG_MAX_TTL_S = 300
+_STRUCTURAL = ("auto:",)      # the broker re-classifies a read-only command itself and clears this id
+_seen_nonces: Dict[str, float] = {}
+_nonce_lock = threading.Lock()
+MAX_NONCES = 4096
+
+
+def load_key() -> Optional[bytes]:
+    raw = os.environ.get("CODE_HOSTD_KEY", "").strip()
+    if not raw:
+        path = os.environ.get("CODE_HOSTD_KEY_FILE", "").strip()
+        if path:
+            try:
+                st = os.lstat(path)
+                if st.st_mode & 0o077 or not os.path.isfile(path) or os.path.islink(path):
+                    return None
+                with open(path, "r", encoding="ascii") as f:
+                    raw = f.read().strip()
+            except (OSError, UnicodeDecodeError):
+                return None
+    try:
+        key = bytes.fromhex(raw)
+    except ValueError:
+        return None
+    return key if len(key) >= 32 else None
+
+
+def _digest(req: Dict[str, Any]) -> str:
+    h = hashlib.sha256()
+    for k in ("op", "path", "command", "cwd", "content", "_approved_target"):
+        v = str(req.get(k) if req.get(k) is not None else "")
+        h.update(k.encode() + b"\0" + str(len(v)).encode() + b"\0" + v.encode("utf-8", "replace") + b"\0")
+    return h.hexdigest()
+
+
+def _mac(key: bytes, session: str, approval: str, req: Dict[str, Any], nonce: str, exp: int) -> str:
+    msg = "\n".join(("eri-hostd.v1", session, str(req.get("op") or ""), _digest(req), approval, nonce, str(exp)))
+    return hmac.new(key, msg.encode("utf-8", "replace"), hashlib.sha256).hexdigest()
+
+
+def sign(req: Dict[str, Any], meta: Dict[str, Any], key: Optional[bytes] = None,
+         now: Optional[float] = None) -> Dict[str, Any]:
+    """`meta` plus the signature, when the call needs one and a key exists (client side)."""
+    approval = str(meta.get("approval") or "").strip()
+    if not approval or approval.startswith(_STRUCTURAL):
+        return meta
+    key = key if key is not None else load_key()
+    if key is None:
+        return meta                   # the broker will refuse: no key, no signed approval
+    exp = int((now if now is not None else time.time()) + SIG_TTL_S)
+    nonce = secrets.token_hex(16)
+    return {**meta, "approval_nonce": nonce, "approval_exp": exp,
+            "approval_sig": _mac(key, str(meta.get("session") or ""), approval, req, nonce, exp)}
+
+
+def verify(req: Dict[str, Any], meta: Dict[str, Any], key: Optional[bytes] = None,
+           now: Optional[float] = None) -> Optional[str]:
+    """None when the approval is genuine, else the reason (broker side)."""
+    key = key if key is not None else load_key()
+    if key is None:
+        return "no CODE_HOSTD_KEY configured on code-hostd (signed approvals are required)"
+    approval = str(meta.get("approval") or "").strip()
+    nonce = str(meta.get("approval_nonce") or "")
+    sig = str(meta.get("approval_sig") or "")
+    try:
+        exp = int(meta.get("approval_exp"))
+    except (TypeError, ValueError):
+        return "approval is not signed"
+    t = now if now is not None else time.time()
+    if not nonce or not sig:
+        return "approval is not signed"
+    if exp < t or exp > t + SIG_MAX_TTL_S:
+        return "approval signature expired"
+    want = _mac(key, str(meta.get("session") or ""), approval, req, nonce, exp)
+    if not hmac.compare_digest(want, sig):
+        return "approval signature does not match this request"
+    with _nonce_lock:
+        for n in [n for n, e in _seen_nonces.items() if e < t]:
+            del _seen_nonces[n]
+        if nonce in _seen_nonces:
+            return "approval already used"
+        if len(_seen_nonces) >= MAX_NONCES:
+            return "too many approvals in flight"
+        _seen_nonces[nonce] = float(exp)
+    return None
 
 
 class BrokerError(Exception):
@@ -94,6 +194,14 @@ def handle(msg: Dict[str, Any]) -> Dict[str, Any]:
         if op in MUTATING and not approval:
             return {"ok": False, "error": f"host_{op} refused by code-hostd: no approval id "
                                           "(mutating ops need the owner's phone approval)"}
+        if approval and not approval.startswith(_STRUCTURAL):
+            # every other approval id (a phone `rid`, `session:<rid>`, and also `semiauto:` / `fullauto:`, whose mode
+            # the broker would otherwise take on the caller's word) must carry the runner's signature, for a read
+            # that lifts the denylist as much as for a write or an exec
+            why = verify(req, meta)
+            if why:
+                return {"ok": False, "error": f"host_{op} refused by code-hostd: {why} "
+                                              "(it needs the owner's phone approval)"}
         if approval.startswith("auto:"):
             # the runner ran its read-only classifier (SPEC §27.8): check it again
             # here, so a runner bug cannot turn into an unapproved write

@@ -14,6 +14,7 @@ server cannot change (its tool names would).
 from __future__ import annotations
 
 import re
+import uuid
 import time
 from typing import Any, Dict, List, Literal, Optional
 from urllib.parse import urlsplit
@@ -176,13 +177,18 @@ async def _spec(kind: str, url: str, spec_url: Optional[str]) -> Optional[str]:
     return raw
 
 
-def _secret(auth: AuthIn) -> Optional[str]:
+def auth_context(server_id: str) -> str:
+    """What a static auth secret belongs to: its server row (audit 2026-12-04, N6)."""
+    return f"mcp-server|{server_id}|auth"
+
+
+def _secret(auth: AuthIn, server_id: str) -> Optional[str]:
     if auth.value is None or not auth.value.strip():
         return None
     if not crypto.available():
         raise ApiError(422, "mcp.no_key", "no encryption key on the server (MCP_SECRET_KEY): "
                                            "secrets cannot be stored")
-    return crypto.encrypt(auth.value.strip())
+    return crypto.encrypt(auth.value.strip(), auth_context(server_id))
 
 
 def _settings(tools: Dict[str, ToolSetting], base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -321,6 +327,7 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
     await _vet(req.url)
     spec_url = await _spec(req.type, req.url, req.spec_url)
     header, enc = None, None
+    new_id = uuid.uuid4().hex[:16]
     if req.auth_type == "oauth":
         _oauth_allowed(req.type, req.auth)
         if getattr(p, "space", None) is None and owner != p.user_id:
@@ -328,8 +335,8 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
                            "an OAuth connection belongs to one person: add the server to your own account")
     elif req.auth is not None:
         header = _check_header(req.auth.header)
-        enc = _secret(req.auth)
-    s = store.insert({"owner": owner, "slug": slug, "name": registry.clean_text(req.name, 60),
+        enc = _secret(req.auth, new_id)
+    s = store.insert({"id": new_id, "owner": owner, "slug": slug, "name": registry.clean_text(req.name, 60),
                       "kind": req.type, "spec_url": spec_url,
                       "url": req.url.strip(), "transport": req.transport, "auth_header": header,
                       "auth_enc": enc, "enabled": req.enabled, "offer_to_eri": req.offer_to_eri,
@@ -451,7 +458,7 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
         else:
             f["auth_header"] = _check_header(req.auth.header)
             if "value" in req.auth.model_fields_set:
-                f["auth_enc"] = _secret(req.auth)
+                f["auth_enc"] = _secret(req.auth, s["id"])
     for k in ("transport", "enabled", "offer_to_eri", "timeout_s"):
         v = getattr(req, k)
         if v is not None:

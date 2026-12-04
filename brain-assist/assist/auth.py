@@ -17,6 +17,8 @@ import hmac
 import logging
 import os
 import time
+from collections import OrderedDict
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import quote, urlsplit
@@ -33,7 +35,62 @@ log = logging.getLogger("brain-assist.auth")
 TOKEN_PREFIX = "sbmcp_"
 CACHE_TTL = 60.0
 NEG_TTL = 10.0
-_cache: Dict[str, Tuple[float, Optional["Principal"]]] = {}
+# Verdicts per token hash. Grants and denials live in separate bounded LRU tables: a flood of random tokens
+# (each one a unique hash) must neither grow memory nor push the valid entries out (audit 2026-12-04, N5;
+# same pattern as shared/rest_auth.py).
+_cache: "OrderedDict[str, Tuple[float, Optional[Principal]]]" = OrderedDict()   # grants
+_neg_cache: "OrderedDict[str, float]" = OrderedDict()                            # denials: hash -> expiry
+CACHE_MAX = 1000
+NEG_CACHE_MAX = 4096
+MAX_TOKEN_LEN = 512          # a real token is ~54 chars; longer is refused before hashing or any lookup
+FAIL_LIMIT = int(os.environ.get("ASSIST_AUTH_FAIL_LIMIT", "60") or 60)           # unknown tokens per minute per peer
+#: Who is asking: the real client address (clientip.client_ip: honours ASSIST_TRUSTED_PROXIES, never a spoofable
+#: header), set by the entry points; "?" when unknown. NOT one global bucket: an attacker's spray must never be able
+#: to lock the legitimate users out.
+_peer_var: ContextVar[str] = ContextVar("assist_auth_peer", default="")
+
+
+class FailureWindow:
+    """Failures per key over a fixed window, bounded in size. `tripped(key)` once `limit` were recorded."""
+
+    def __init__(self, limit: int, window: float = 60.0, max_keys: int = 4096):
+        self.limit, self.window, self.max_keys = limit, window, max_keys
+        self._d: "OrderedDict[str, list]" = OrderedDict()
+
+    def tripped(self, key: str, now: Optional[float] = None) -> bool:
+        now = time.time() if now is None else now
+        e = self._d.get(key)
+        return bool(e and e[0] > now and e[1] >= self.limit)
+
+    def note(self, key: str, now: Optional[float] = None) -> None:
+        now = time.time() if now is None else now
+        e = self._d.get(key)
+        if e is None or e[0] <= now:
+            e = [now + self.window, 0]
+            self._d[key] = e
+        e[1] += 1
+        self._d.move_to_end(key)
+        while len(self._d) > self.max_keys:
+            self._d.popitem(last=False)
+
+    def clear(self) -> None:
+        self._d.clear()
+
+
+_fail_window = FailureWindow(FAIL_LIMIT)
+#: Hashes that were granted once. A token that is known good may re-verify (its 60 s grant expired) even while its peer
+#: is throttled: the throttle is for UNKNOWN tokens, and a shared bucket (everybody behind one proxy) must not let an
+#: attacker's spray lock the legitimate users out.
+_good_seen: "OrderedDict[str, float]" = OrderedDict()
+GOOD_SEEN_MAX = 4096
+
+
+def set_peer(host) -> None:
+    """Record who is asking: a request / websocket (resolved through clientip) or an address string."""
+    if not isinstance(host, str):
+        from .clientip import client_ip
+        host = client_ip(host)
+    _peer_var.set((host or "").strip() or "?")
 
 
 @dataclass(frozen=True)
@@ -193,16 +250,25 @@ def _bearer(request_headers) -> str:
     return raw[7:].strip() if raw[:7].lower() == "bearer " else ""
 
 
-async def verify_token(token: str) -> Principal:
+async def verify_token(token: str, throttle: bool = True) -> Principal:
     if not token or not token.startswith(TOKEN_PREFIX):
         raise ApiError(401, "auth.missing", "missing or malformed bearer token (sbmcp_*)")
+    if len(token) > MAX_TOKEN_LEN:
+        raise ApiError(401, "auth.invalid", "token invalid, expired or revoked")
     h = hashlib.sha256(token.encode()).hexdigest()
     now = time.time()
     hit = _cache.get(h)
     if hit and hit[0] > now:
-        if hit[1] is None:
-            raise ApiError(401, "auth.invalid", "token invalid, expired or revoked")
+        _cache.move_to_end(h)
         return hit[1]
+    neg = _neg_cache.get(h)
+    if neg and neg > now:
+        raise ApiError(401, "auth.invalid", "token invalid, expired or revoked")
+    peer = _peer_var.get() or "?"
+    if throttle and h not in _good_seen and _fail_window.tripped(peer, now):
+        # unknown tokens from this peer are answered WITHOUT a mem0-api call; cached grants keep working
+        log.warning("auth: too many invalid tokens from %s, refused without verification", peer)
+        raise ApiError(429, "auth.throttled", "too many invalid tokens, try again in a minute")
     try:
         r = await http.client().post(f"{settings().mem0_api}/v1/mcp-tokens/verify",
                                      json={"token_hash": h}, timeout=5)
@@ -213,20 +279,20 @@ async def verify_token(token: str) -> Principal:
         # through. It is not cached: the next attempt retries.
         raise ApiError(503, "auth.unavailable", "token verification unavailable")
     if not data.get("valid"):
-        _store(h, None, now + NEG_TTL)
+        _deny(h, now, peer)
         raise ApiError(401, "auth.invalid", "token invalid, expired or revoked")
     if data.get("project_id") or data.get("capabilities") is not None:
         # SPEC §65: a token narrowed to one project / some capabilities is for
         # an agent's MCP client; brain-assist's routes would not honour the
         # narrowing (its own agent gateway does, Phase 2 PR 7), so: refused.
-        _store(h, None, now + NEG_TTL)
+        _deny(h, now)
         raise ApiError(403, "auth.narrowed_token", "this token is restricted to an agent's MCP tools")
     declared = (data.get("user_scope") or "").strip().lower()
     allowed = [s.strip().lower() for s in (data.get("allowed_scopes") or []) if s and s.strip()]
     if not allowed and declared == "all":
         allowed = ["all"]
     if not allowed:      # never the declared scope: a deactivated person's verdict has none (audit 2026-12, H1)
-        _store(h, None, now + NEG_TTL)
+        _deny(h, now)
         raise ApiError(403, "auth.no_scope", "token carries no scope")
     reg = await brain.registry()
     unrestricted = "all" in allowed
@@ -247,14 +313,34 @@ async def verify_token(token: str) -> Principal:
     return p
 
 
-def _store(h: str, p: Optional[Principal], exp: float) -> None:
-    if len(_cache) > 1000:
-        _cache.clear()
+def _store(h: str, p: Principal, exp: float) -> None:
+    """A grant: bounded LRU, never wiped wholesale (the oldest entry goes, the rest stay valid)."""
     _cache[h] = (exp, p)
+    _cache.move_to_end(h)
+    while len(_cache) > CACHE_MAX:
+        _cache.popitem(last=False)
+    _good_seen[h] = exp
+    _good_seen.move_to_end(h)
+    while len(_good_seen) > GOOD_SEEN_MAX:
+        _good_seen.popitem(last=False)
+
+
+def _deny(h: str, now: float, peer: str = "") -> None:
+    """A denial: own small table (a flood evicts only other denials), counted per peer when `peer` is given."""
+    _cache.pop(h, None)
+    _neg_cache[h] = now + NEG_TTL
+    _neg_cache.move_to_end(h)
+    while len(_neg_cache) > NEG_CACHE_MAX:
+        _neg_cache.popitem(last=False)
+    if peer:
+        _fail_window.note(peer, now)
 
 
 def reset_cache() -> None:
     _cache.clear()
+    _neg_cache.clear()
+    _good_seen.clear()
+    _fail_window.clear()
     _email_cache.clear()
 
 
@@ -483,6 +569,7 @@ async def _person_from_headers(headers) -> Optional[Principal]:
 
 
 async def require_principal(request: Request) -> Principal:
+    set_peer(request)
     p = await principal_from_headers(request.headers)
     if p is None:
         raise ApiError(401, "auth.missing", "missing or malformed bearer token (sbmcp_*)")

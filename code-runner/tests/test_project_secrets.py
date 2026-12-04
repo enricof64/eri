@@ -186,3 +186,15 @@ def test_an_error_never_carries_the_value(wt):
     with pytest.raises(ps.SecretError) as e:
         ps.write_env_var(wt, ".env.local", "API_KEY", CANARY)
     assert CANARY not in str(e.value) and CANARY not in repr(e.value)
+
+
+def test_more_process_shaping_names_are_refused():
+    """Security audit 2026-12-04 (N9): names that change how a command starts or what it loads."""
+    from code_runner import project_secrets as ps
+    for n in ("PROMPT_COMMAND", "PS4", "SHELLOPTS", "BASHOPTS", "GLIBC_TUNABLES", "NODE_EXTRA_CA_CERTS",
+              "GRADLE_OPTS", "MAVEN_OPTS", "JAVA_OPTS", "RUSTFLAGS", "PYTHONUSERBASE", "DOCKER_HOST"):
+        with pytest.raises(ps.SecretError):
+            ps.valid_name(n)
+    # legitimate secrets that merely look similar keep working (the check also runs at injection time)
+    for n in ("GOOGLE_API_KEY", "STRIPE_SECRET_KEY", "CARGO_REGISTRY_TOKEN", "PIP_INDEX_URL", "UV_INDEX_URL", "GOPROXY"):
+        assert ps.valid_name(n) == n

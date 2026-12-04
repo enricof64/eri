@@ -436,6 +436,9 @@ async def check_draft_service(user_id: str, service: str, request: Request,
     uid = norm_user(user_id)
     _multi_or_404(service)
     _owner_only_for_private(act, uid, service)
+    if "json" not in (request.headers.get("content-type") or "").lower():
+        # a cross-site <form> can only send simple content types (security audit 2026-12-04, N15)
+        raise HTTPException(415, "expected application/json")
     try:
         body = await request.json()
         cfg = body.get("config") if isinstance(body, dict) else None

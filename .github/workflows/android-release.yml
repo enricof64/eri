@@ -298,4 +298,6 @@ jobs:
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.keystore"
+        run: |
+          rm -f "$RUNNER_TEMP/release.keystore"
+          rm -rf "$RUNNER_TEMP/release"

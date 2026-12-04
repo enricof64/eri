@@ -151,6 +151,7 @@ async def exchange(body: ExchangeIn, request: Request):
 @router.post("/v1/auth/logout")
 async def logout(request: Request):
     tok = auth._bearer(request.headers)
+    auth.set_peer(request)
     p = await auth.verify_token(tok)     # 401 when missing/invalid: nothing to revoke
     h = hashlib.sha256(tok.encode()).hexdigest()
     try:

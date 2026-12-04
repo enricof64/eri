@@ -10,7 +10,7 @@ import types as pytypes
 
 import pytest
 
-from code_runner import config, fullauto, modes, workspace
+from code_runner import config, fullauto, hostd, modes, workspace
 from code_runner.sessions import Manager, ModeError
 
 from conftest import requires_git
@@ -267,7 +267,7 @@ def test_host_tools_by_mode(env, host, monkeypatch):  # noqa: F811
         asked.append((sess.code_mode, args))
         return False, "rid", "no"
 
-    async def call(action, req, meta):
+    async def call(action, req, meta, signed=False):
         if action == "preview":
             return {"reason": f"{req['op']} on the server", "args": req.get("command") or req.get("path"),
                     **({"target": "/host" + req["path"]} if req["op"] == "write" else {})}
@@ -312,7 +312,7 @@ def test_hostd_rechecks_the_mode_ids():
     for approval, req in (("semiauto:a", {"op": "exec", "command": "docker volume rm data"}),
                           ("semiauto:a", {"op": "write", "path": "/boot/config/go", "content": "x"}),
                           ("fullauto:a", {"op": "exec", "command": "docker compose -p litellm down"})):
-        r = hostd.handle({"action": "execute", "req": req, "meta": {"approval": approval}})
+        r = _h({"action": "execute", "req": req, "meta": {"approval": approval}})
         assert r["ok"] is False and "refused by code-hostd" in r["error"], (approval, req)
 
 
@@ -338,7 +338,7 @@ def test_hostd_resolves_container_ids(monkeypatch):
     from code_runner import hostd, hostops
     monkeypatch.setattr(hostops, "container_identity",
                         lambda ref, timeout=5.0: ["stack-litellm-1", "litellm"] if ref == "9e1d" else [])
-    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "docker restart 9e1d"},
+    r = _h({"action": "execute", "req": {"op": "exec", "command": "docker restart 9e1d"},
                       "meta": {"approval": "fullauto:a"}})
     assert r["ok"] is False and "litellm" in r["error"]
 
@@ -561,3 +561,8 @@ def test_merge_follows_the_ask_list(full_env, monkeypatch):  # noqa: F811
     assert asked == ["classic", "semi_auto"]               # into main: Semi-auto asks too
     assert merged == [("classic", "rid-phone"), ("semi_auto", "rid-phone"), ("full_auto", "fullauto")]
     config.reset()
+
+
+def _h(msg):
+    """hostd.handle as the runner would call it: the approval carries the runner's signature."""
+    return hostd.handle({**msg, "meta": hostd.sign(msg["req"], msg.get("meta") or {})})

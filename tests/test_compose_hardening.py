@@ -61,3 +61,15 @@ def test_no_privileged_no_cap_add_and_no_docker_socket():
             for volume in svc.get("volumes") or []:
                 source = volume.get("source", "") if isinstance(volume, dict) else str(volume)
                 assert "docker.sock" not in source, where
+
+
+# Images that run as a non-root USER (security audit 2026-12-04). They keep no state and mount nothing
+# writable. The others still run as root and are listed, with the reason, in docs/security/OWNER-ACTIONS.md
+# (they own volumes created by root or need a privileged helper): do not add a name here without a USER line.
+NON_ROOT_IMAGES = ("mem0-mcp", "eri-rag-api", "browser-agent", "matrix-login-proxy")
+
+
+def test_stateless_images_run_non_root():
+    for d in NON_ROOT_IMAGES:
+        users = re.findall(r"^USER\s+(\S+)", (ROOT / d / "Dockerfile").read_text(encoding="utf-8"), re.M)
+        assert users and users[-1].split(":")[0] not in {"root", "0"}, f"{d}: image must run non-root"

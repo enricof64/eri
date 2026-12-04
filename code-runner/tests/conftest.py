@@ -8,6 +8,8 @@ import sys
 
 import pytest
 
+os.environ.setdefault("CODE_HOSTD_KEY", "ab" * 32)   # signed host approvals (audit 2026-12-04, N3)
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from code_runner import config, hostops, hostplatform, readonly  # noqa: E402

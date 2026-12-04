@@ -20,4 +20,10 @@ COPY shared/brain_oauth.py /app/brain_oauth.py
 # crash-looped. Tests and fixtures are left out by .dockerignore.
 COPY mem0-mcp/ /app/
 
+# Not root (security audit 2026-12-04): this service keeps no state and mounts nothing writable, so it needs
+# no privilege. The user has no login shell and no home worth keeping.
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin eri
+ENV HOME=/tmp
+USER 10001:10001
+
 CMD ["python", "server.py"]

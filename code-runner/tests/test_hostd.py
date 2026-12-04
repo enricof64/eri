@@ -66,13 +66,17 @@ def test_ping_and_reads_over_the_socket(broker):
     assert not r["ok"] and "denylist" in r["error"]
 
 
-def test_mutating_ops_need_an_approval_id(broker, host):
+def test_mutating_ops_need_an_approval_id(broker, host, monkeypatch):
+    monkeypatch.setenv("CODE_HOSTD_KEY", "ab" * 32)
     for req in ({"op": "write", "path": "/etc/app.conf", "content": "x\n"},
                 {"op": "exec", "command": "echo hi"}):
         r = hostd.call(broker, "execute", req, {"session": "s1"})
         assert not r["ok"] and "no approval id" in r["error"], r
     assert (host / "etc" / "app.conf").read_text() == "a=1\nb=2\n"
-    r = hostd.call(broker, "execute", {"op": "exec", "command": "echo hi"}, {"approval": "r1"})
+    req = {"op": "exec", "command": "echo hi"}
+    r = hostd.call(broker, "execute", req, {"approval": "r1"})            # a bare string: refused
+    assert not r["ok"] and "not signed" in r["error"]
+    r = hostd.call(broker, "execute", req, hostd.sign(req, {"approval": "r1"}))
     assert r["ok"] and "hi" in r["output"]
 
 
@@ -204,6 +208,7 @@ def test_engine_hides_host_tools_outside_allowed_projects():
 
 
 def test_runner_goes_through_the_broker(env, host, broker, monkeypatch):
+    monkeypatch.setenv("CODE_HOSTD_KEY", "ab" * 32)
     m, events = _manager({"CODE_HOSTD_SOCKET": broker}, monkeypatch)
     sess = sess_in("server")
     res = asyncio.run(m._host(sess, {"req": {"op": "read", "path": "/etc/hosts"}}))
@@ -275,3 +280,94 @@ def test_work_space_session_has_no_host_tools_and_one_graph(env, host, monkeypat
     asyncio.run(m._graph(s, {"req": {"op": "query", "question": "x"}}))
     assert len(seen) == 2
     config.reset()
+
+
+# ── signed approvals (security audit 2026-12-04, N3) ─────────────────────────
+KEY = "ab" * 32
+
+
+@pytest.fixture
+def hostd_key(monkeypatch):
+    monkeypatch.setenv("CODE_HOSTD_KEY", KEY)
+    hostd._seen_nonces.clear()
+
+
+def test_unsigned_approval_string_is_refused(broker, host, monkeypatch):
+    """Anyone who can write to the socket used to run root commands with approval='x'."""
+    monkeypatch.setenv("CODE_HOSTD_KEY", KEY)
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(broker)
+    s.sendall(json.dumps({"action": "execute", "req": {"op": "exec", "command": "echo pwned"},
+                          "meta": {"approval": "x"}}).encode() + b"\n")
+    s.shutdown(socket.SHUT_WR)
+    r = json.loads(s.recv(65536))
+    s.close()
+    assert not r["ok"] and "not signed" in r["error"]
+
+
+def test_no_key_on_the_broker_fails_closed(broker, monkeypatch):
+    monkeypatch.delenv("CODE_HOSTD_KEY", raising=False)
+    monkeypatch.delenv("CODE_HOSTD_KEY_FILE", raising=False)
+    r = hostd.call(broker, "execute", {"op": "exec", "command": "echo hi"}, {"approval": "r1"})
+    assert not r["ok"] and "CODE_HOSTD_KEY" in r["error"]
+
+
+def test_signed_approval_runs_once(hostd_key):
+    req = {"op": "exec", "command": "echo hi"}
+    meta = hostd.sign(req, {"session": "s1", "approval": "r1"})
+    assert hostd.verify(req, meta) is None
+    assert hostd.verify(req, meta) == "approval already used"      # replay
+
+
+def test_signature_binds_the_request(hostd_key):
+    req = {"op": "exec", "command": "echo hi"}
+    meta = hostd.sign(req, {"session": "s1", "approval": "r1"})
+    assert "does not match" in hostd.verify({"op": "exec", "command": "rm -rf /"}, meta)
+    assert "does not match" in hostd.verify(req, {**meta, "session": "other"})
+    assert "does not match" in hostd.verify(req, {**meta, "approval": "r2"})
+
+
+def test_signature_expires(hostd_key):
+    req = {"op": "exec", "command": "echo hi"}
+    meta = hostd.sign(req, {"session": "s1", "approval": "r1"}, now=time.time() - 1000)
+    assert "expired" in hostd.verify(req, meta)
+
+
+def test_only_auto_ids_need_no_signature(hostd_key):
+    req = {"op": "exec", "command": "ls /etc"}
+    assert hostd.sign(req, {"approval": "auto:readonly:abc"}) == {"approval": "auto:readonly:abc"}
+    assert "approval_sig" in hostd.sign(req, {"approval": "fullauto:abc"})
+    assert "approval_sig" in hostd.sign({"op": "read", "path": "/srv/appdata/x/.env"}, {"approval": "r1"})
+
+
+def _raw(path, msg):
+    import socket
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(path)
+    s.sendall(json.dumps(msg).encode() + b"\n")
+    s.shutdown(socket.SHUT_WR)
+    r = json.loads(s.recv(65536))
+    s.close()
+    return r
+
+
+def test_claimed_mode_is_not_trusted_without_a_signature(broker, host, monkeypatch):
+    """A caller on the socket must not be able to claim `fullauto:` and run a host exec with no approval."""
+    monkeypatch.setenv("CODE_HOSTD_KEY", KEY)
+    for claim in ("fullauto:x", "semiauto:x"):
+        r = _raw(broker, {"action": "execute", "req": {"op": "exec", "command": "id > /tmp/pwned"},
+                          "meta": {"approval": claim, "session": "s1"}})
+        assert not r["ok"] and "not signed" in r["error"], r
+    assert not (host / "tmp" / "pwned").exists()
+
+
+def test_unsigned_approval_cannot_lift_the_read_denylist(broker, host, monkeypatch):
+    monkeypatch.setenv("CODE_HOSTD_KEY", KEY)
+    req = {"op": "read", "path": "/srv/appdata/x/.env"}
+    r = _raw(broker, {"action": "execute", "req": req, "meta": {"approval": "r1"}})
+    assert not r["ok"] and "not signed" in r["error"]
+    r = hostd.call(broker, "execute", req, hostd.sign(req, {"approval": "r1"}))     # the runner's signed one
+    assert r["ok"] and "K=v" in r["output"]
+    r = hostd.call(broker, "execute", req)                                         # no approval: still protected
+    assert not r["ok"] and "denylist" in r["error"]

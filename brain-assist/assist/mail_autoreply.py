@@ -74,6 +74,17 @@ STATE_DEFAULT = "/data/mail_autoreply_state.json"
 STATE_LEGACY = "/data/mail_jarvis_state.json"
 
 
+def _reply_target(h, env) -> str:
+    """Whom an automatic reply goes to: the From address. A Reply-To is followed ONLY when it is on the same
+    domain as From: a hostile sender could otherwise name any third party there and make ERI write to it
+    (security audit 2026-12-04, 3.3b)."""
+    frm = mail_rules.addr_of(h.get("from") or env.from_addr)
+    rt = mail_rules.addr_of(h.get("reply-to") or "")
+    if rt and frm and rt.rpartition("@")[2] == frm.rpartition("@")[2]:
+        return rt
+    return frm or rt
+
+
 def env(key: str, default: str = "") -> str:
     """`MAIL_AUTOREPLY_<key>`, otherwise the historical name `MAIL_JARVIS_<key>`."""
     e = os.environ
@@ -335,7 +346,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             _skip(out, why)
             continue
         th = _thread(h, env)
-        sender = mail_rules.addr_of(h.get("reply-to") or h.get("from") or env.from_addr)
+        sender = _reply_target(h, env)
         if now - threads.get(th, 0) < cfg["cooldown_h"] * 3600:
             mark("skip")
             item["reason"] = "discussione già risposta di recente"

@@ -17,7 +17,7 @@ from ..mcp_client import broker as broker_mod
 from ..config import settings
 from ..errors import ApiError
 from ..tools import REGISTRY, ToolContext, close_report, open_report
-from .. import timers, untrusted
+from .. import egress, timers, untrusted
 from .. import here as here_mod
 from ..eval import fixtures as eval_fixtures
 from ..eval import policy as eval_policy
@@ -301,6 +301,13 @@ async def _make_private(ctx: ToolContext) -> None:
         log.exception("could not mark the conversation private")
 
 
+def note_private(ctx: ToolContext, calls) -> None:
+    """The step is about to run these calls in parallel: if one of them reads private data, the egress calls of
+    the SAME step are refused too (their order inside the step must not decide)."""
+    if any(egress.is_private_read((c.get("function") or {}).get("name", "")) for c in calls):
+        ctx.private_read = True
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
@@ -352,6 +359,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "refused", None, None, 0, False,
                              "tool.not_offered")
         return (call.get("id") or "", name, f"{name}: tool not available in this conversation.", False, 0, entry)
+    if egress.is_private_read(name):
+        ctx.private_read = True
+    if ctx.private_read and name in egress.EGRESS_AFTER_PRIVATE:
+        entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "private-egress-denied", None, None, 0,
+                             False, "private.egress_denied")
+        return (call.get("id") or "", name, egress.AFTER_PRIVATE_DENIED.format(name=name), False, 0, entry)
     if ctx.tainted and ctx.principal.space is not None and name in spaces_mod.TAINT_DENIED:
         # fence-removal plan: personal data was read in this conversation; nothing may persist into the project now
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "tainted-denied", None, None, 0, False,

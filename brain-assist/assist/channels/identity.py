@@ -408,7 +408,7 @@ async def principal_for(conf: ChannelsConf, dec: Decision) -> Principal:
     tok = os.environ.get(dec.token_env, "").strip()
     if not tok:
         raise ApiError(503, "channel.no_token", f"variabile {dec.token_env} vuota")
-    p = await verify_token(tok)
+    p = await verify_token(tok, throttle=False)      # a server-side env token, never an outsider's guess
     await check_role_scope(dec.role, p, conf.owner_user_id)
     return p
 

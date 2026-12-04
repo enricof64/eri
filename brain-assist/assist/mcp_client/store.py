@@ -152,7 +152,7 @@ def count(owner: str) -> int:
 
 def insert(fields: Dict[str, Any]) -> Dict[str, Any]:
     now = time.time()
-    f = _enc({**fields, "id": uuid.uuid4().hex[:16], "created_at": now, "updated_at": now})
+    f = _enc({**fields, "id": fields.get("id") or uuid.uuid4().hex[:16], "created_at": now, "updated_at": now})
     cols = ",".join(f)
     c = _db()
     try:

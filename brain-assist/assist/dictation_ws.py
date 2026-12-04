@@ -28,7 +28,7 @@ from typing import Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from . import config, live_stt, llm
-from .auth import cross_site, principal_from_headers, verify_token
+from .auth import cross_site, principal_from_headers, set_peer, verify_token
 from .errors import ApiError
 from .ws import _close, _proxied, pcm_to_wav
 from .lang import default_lang
@@ -53,6 +53,7 @@ async def dictation_ws(websocket: WebSocket):
         return
     await websocket.accept()
     try:
+        set_peer(websocket)
         p = await principal_from_headers(websocket.headers)
         hello = json.loads(await asyncio.wait_for(websocket.receive_text(), timeout=15))
         if not isinstance(hello, dict) or hello.get("type") != "hello":

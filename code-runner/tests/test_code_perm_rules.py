@@ -318,10 +318,10 @@ def test_python_db_in_a_writable_tree_asks():
 
 def test_hostd_checks_python_again(host_root):  # noqa: F811
     cmd = heredoc(HEAD + "print(1)")
-    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": cmd}, "meta": {"approval": "auto:readonly:x"}})
+    r = _h({"action": "execute", "req": {"op": "exec", "command": cmd}, "meta": {"approval": "auto:readonly:x"}})
     assert "not a read-only command" not in str(r.get("error"))
     bad = heredoc(HEAD + "c.execute('delete from t')")
-    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": bad}, "meta": {"approval": "auto:readonly:x"}})
+    r = _h({"action": "execute", "req": {"op": "exec", "command": bad}, "meta": {"approval": "auto:readonly:x"}})
     assert r["ok"] is False and "not a read-only command" in r["error"]
 
 
@@ -583,15 +583,15 @@ def test_hostd_makes_the_scratch_0700(host_root):  # noqa: F811
 
 def test_hostd_rechecks_the_new_categories(host_root):  # noqa: F811
     for cmd in ("docker stop jellyfin", "sqlite3 db 'update t set a = 1'", "mv /srv/appdata/x/a /tmp/a"):
-        r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": cmd},
+        r = _h({"action": "execute", "req": {"op": "exec", "command": cmd},
                           "meta": {"approval": "semiauto:a", "session": "s1"}})
         assert r["ok"] is False and "refused by code-hostd" in r["error"], cmd
     # the same session's scratch: the broker lets the runner's «auto» through
-    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
+    r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s1"}})
     assert "refused by code-hostd" not in str(r.get("error"))
     # and another session's is not
-    r = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
+    r = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /tmp/eri-code/s1/a"},
                       "meta": {"approval": "semiauto:a", "session": "s2"}})
     assert r["ok"] is False and "refused by code-hostd" in r["error"]
 
@@ -604,7 +604,7 @@ def _session_with(m, mode, answers, ran):
             m._add_rule(sess, remember_key, "rid-remembered")
         return ans in ("yes", "remember"), "rid", "no"
 
-    async def call(action, req, meta):
+    async def call(action, req, meta, signed=False):
         if action == "preview":
             return {"reason": "exec on the server", "args": req.get("command")}
         ran.append((req.get("command"), meta.get("approval", "").split(":")[0]))
@@ -645,7 +645,7 @@ def test_session_approval_is_never_offered_for_the_dangerous(env, host_root):  #
     m = Manager()
     m._ask_owner = ask
 
-    async def call(action, req, meta):
+    async def call(action, req, meta, signed=False):
         return {"reason": "exec on the server", "args": req.get("command"), "ok": True}
     m._host_call = call
     sess = _host_session(m, "semi_auto")
@@ -799,3 +799,8 @@ def test_sqlite_startup_commands_ask(cmd):
     "cat <<'EOF'\nx\nEOF", "python3 - <<'EOF'\nprint(1)\nEOF"])
 def test_sandbox_flavour_still_says_no(cmd):
     assert not readonly.classify(cmd).readonly, cmd
+
+
+def _h(msg):
+    """hostd.handle as the runner would call it: the approval carries the runner's signature."""
+    return hostd.handle({**msg, "meta": hostd.sign(msg["req"], msg.get("meta") or {})})

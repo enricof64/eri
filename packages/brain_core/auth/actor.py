@@ -15,6 +15,7 @@ database nor a container.
 """
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 from dataclasses import dataclass, field, replace
@@ -33,6 +34,7 @@ from .headers import (
     H_IMPERSONATION,
     H_ORIGIN,
     H_FORWARDED_EMAIL,
+    H_PROXY_SECRET,
     MCP_TOKEN_PREFIX,
     bearer,
     lower_headers,
@@ -314,6 +316,10 @@ class Registry:
         return scopes
 
 
+PROXY_SECRET_MIN = 32
+log = logging.getLogger(__name__)
+
+
 # ── Configurazione ───────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -328,6 +334,18 @@ class AuthConfig:
     #: impersonerebbe un altro utente: il default è quindi ignorarlo, e chi
     #: attiva il flag si assume l'onere di non esporre la porta altrove.
     trust_identity_header: bool = False
+    #: BRAIN_PROXY_SECRET (>= PROXY_SECRET_MIN chars): the proxy adds it as
+    #: X-Brain-Proxy-Secret next to X-Forwarded-Email. When set, the email is
+    #: believed only if the secret matches (constant time); otherwise the
+    #: request is refused (403), so a token holder cannot forge an administrator's address.
+    #: Without a secret an unsigned identity is accepted only when this is True
+    #: (the dataclass default keeps direct construction, i.e. tests, as before).
+    #: from_env() sets it from BRAIN_ALLOW_UNSIGNED_IDENTITY (closed-network
+    #: break-glass), default OFF: trust requested + no secret + an e-mail header
+    #: is a 403, never a silent fall-through to the token (on the dashboard's
+    #: authenticated port that token is the injected service credential).
+    proxy_secret: str = ""
+    allow_unsigned_identity: bool = True
     #: Con anonymous_actor=True una richiesta senza credenziali diventa
     #: l'utente primario senza privilegi, invece di un 403. Serve solo al
     #: deployment mono-utente su LAN chiusa (il comportamento storico di molti
@@ -349,11 +367,22 @@ class AuthConfig:
     def from_env(env: Mapping[str, str] = None) -> "AuthConfig":
         e = os.environ if env is None else env
         truthy = ("1", "true", "yes", "si", "sì", "on")
+        trust = (e.get("BRAIN_TRUST_IDENTITY_HEADER") or "0").strip().lower() in truthy
+        secret = (e.get("BRAIN_PROXY_SECRET") or e.get("ASSIST_PROXY_SECRET") or "").strip()
+        if secret and len(secret) < PROXY_SECRET_MIN:
+            log.warning("BRAIN_PROXY_SECRET shorter than %d characters: ignored", PROXY_SECRET_MIN)
+            secret = ""
+        unsigned_ok = (e.get("BRAIN_ALLOW_UNSIGNED_IDENTITY") or "0").strip().lower() in truthy
+        if trust and not secret and not unsigned_ok:
+            log.error("BRAIN_TRUST_IDENTITY_HEADER=1 without BRAIN_PROXY_SECRET (or ASSIST_PROXY_SECRET): "
+                      "requests carrying X-Forwarded-Email are REFUSED (403). Set the secret "
+                      "(docs/deploy/oidc.md) or BRAIN_ALLOW_UNSIGNED_IDENTITY=1 on a closed network.")
         return AuthConfig(
             admin_token=(e.get("BRAIN_ADMIN_TOKEN") or "").strip(),
             rest_token=(e.get("BRAIN_REST_TOKEN") or "").strip(),
-            trust_identity_header=(e.get("BRAIN_TRUST_IDENTITY_HEADER") or "0")
-                .strip().lower() in truthy,
+            trust_identity_header=trust,
+            proxy_secret=secret,
+            allow_unsigned_identity=unsigned_ok,
             allow_anonymous=(e.get("BRAIN_ALLOW_ANONYMOUS") or "0")
                 .strip().lower() in truthy,
             spaces_enabled=(e.get("SPACES_ENABLED") or "0").strip().lower() in truthy,
@@ -521,6 +550,16 @@ class ActorResolver:
         email = (h.get(H_FORWARDED_EMAIL) or "").strip().lower()
         if not email:
             return None
+        if self.config.proxy_secret:
+            got = (h.get(H_PROXY_SECRET) or "").strip()
+            if not got or not secrets.compare_digest(
+                    got.encode(), self.config.proxy_secret.encode()):
+                # Not from the authenticating proxy: the address is just text, and whoever wrote it may hold a
+                # token. Refuse: ignoring it would fall through to whatever credential came with it (on the
+                # dashboard port, the service token nginx injects).
+                raise HTTPException(403, "identity header not vouched for by the proxy")
+        elif not self.config.allow_unsigned_identity:
+            raise HTTPException(403, "identity header present but BRAIN_PROXY_SECRET is not configured")
         uid = self.registry.by_email(email)
         if not uid:
             # Autenticato dal proxy ma sconosciuto al registro: 403 esplicito,

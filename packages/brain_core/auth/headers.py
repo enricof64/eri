@@ -17,6 +17,10 @@ from typing import Iterable, Mapping, Union
 #: Identità verificata da oauth2-proxy (o equivalente). Credibile SOLO dietro
 #: quel proxy: vedi AuthConfig.trust_identity_header.
 H_FORWARDED_EMAIL = "x-forwarded-email"
+#: Segreto condiviso che il proxy autenticante aggiunge accanto a
+#: X-Forwarded-Email: senza, l'email non è credibile (chiunque raggiunga la
+#: porta interna potrebbe scriversela). Stesso schema di brain-assist.
+H_PROXY_SECRET = "x-brain-proxy-secret"
 H_FORWARDED_USER = "x-forwarded-user"
 H_FORWARDED_PREFERRED_USERNAME = "x-forwarded-preferred-username"
 H_FORWARDED_GROUPS = "x-forwarded-groups"

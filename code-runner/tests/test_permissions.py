@@ -307,19 +307,19 @@ def test_host_read_of_a_secret_asks_then_reads(env, host, approve):  # noqa: F81
 
 # ── code-hostd: an `auto:` approval is checked again by the broker ─────────
 def test_broker_rechecks_auto_approvals(host):  # noqa: F811
-    ok = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "cat /etc/hosts"},
+    ok = _h({"action": "execute", "req": {"op": "exec", "command": "cat /etc/hosts"},
                        "meta": {"approval": "auto:readonly:1"}})
     assert ok["ok"] and "localhost" in ok["output"]
-    bad = hostd.handle({"action": "execute", "req": {"op": "exec", "command": "rm -f /etc/hosts"},
+    bad = _h({"action": "execute", "req": {"op": "exec", "command": "rm -f /etc/hosts"},
                         "meta": {"approval": "auto:readonly:1"}})
     assert not bad["ok"] and "not a read-only command" in bad["error"]
     assert (host / "etc" / "hosts").exists()
     # an auto approval never lifts the read denylist
-    sec = hostd.handle({"action": "execute", "req": {"op": "read", "path": "/srv/appdata/litellm/.env"},
+    sec = _h({"action": "execute", "req": {"op": "read", "path": "/srv/appdata/litellm/.env"},
                         "meta": {"approval": "auto:readonly:1"}})
     assert not sec["ok"]
     # a real approval id does
-    sec = hostd.handle({"action": "execute", "req": {"op": "read", "path": "/srv/appdata/litellm/.env"},
+    sec = _h({"action": "execute", "req": {"op": "read", "path": "/srv/appdata/litellm/.env"},
                         "meta": {"approval": "r1"}})
     assert sec["ok"] and "sk-fake" in sec["output"]
 
@@ -330,3 +330,8 @@ def test_broker_accepts_the_runner_rewrite(host):  # noqa: F811
     assert v.readonly and v.command != "grep -r x /etc"
     assert readonly.classify(v.command, host=True).readonly        # what the broker re-checks
     assert hostops.deny_reason("/etc") == ""
+
+
+def _h(msg):
+    """hostd.handle as the runner would call it: the approval carries the runner's signature."""
+    return hostd.handle({**msg, "meta": hostd.sign(msg["req"], msg.get("meta") or {})})

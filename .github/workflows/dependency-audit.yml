@@ -1,0 +1,82 @@
+# Dependency vulnerability scan (security audit 2026-12-04, N10).
+#
+# pip-audit on every hashed `requirements.lock`, `npm audit` on the npm lockfiles. NON-BLOCKING at first
+# (`continue-on-error` on the scan step): the report lands in the job summary (no artifact upload: the repository's
+# Actions storage quota is full). Once the first findings
+# are triaged, drop `continue-on-error` and make "Dependency audit" a required check (docs/security/OWNER-ACTIONS.md).
+#
+# It runs weekly (new advisories appear without any change of ours), on a manual dispatch, and on a pull request
+# that touches a lockfile. GitHub-hosted runner on purpose: nothing of ours is needed, and a pull request from a
+# fork must never reach the self-hosted one.
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "**/requirements.lock"
+      - "**/package-lock.json"
+      - ".github/workflows/dependency-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: pip-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - name: Install pip-audit
+        run: pip install --disable-pip-version-check pip-audit==2.9.0
+      - name: Audit every requirements.lock
+        # non-blocking at first: findings go to the job summary and as a warning, the job stays green
+        continue-on-error: true
+        run: |
+          set +e
+          status=0
+          : > pip-audit-report.txt
+          for lock in $(git ls-files '*requirements.lock'); do
+            echo "=== $lock" | tee -a pip-audit-report.txt
+            # --no-deps: the lock already lists every transitive package, with hashes
+            pip-audit --no-deps --disable-pip --require-hashes -r "$lock" 2>&1 | tee -a pip-audit-report.txt
+            [ "${PIPESTATUS[0]}" -ne 0 ] && status=1
+          done
+          { echo '### pip-audit'; echo '```'; tail -c 60000 pip-audit-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] || echo "::warning::vulnerabilities reported, see the job summary"
+          exit $status
+
+  npm:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Audit every npm lockfile
+        continue-on-error: true
+        run: |
+          set +e
+          status=0
+          : > npm-audit-report.txt
+          for lock in $(git ls-files '*package-lock.json'); do
+            dir=$(dirname "$lock")
+            echo "=== $dir" | tee -a npm-audit-report.txt
+            (cd "$dir" && npm audit --package-lock-only --audit-level=high) 2>&1 | tee -a npm-audit-report.txt
+            [ "${PIPESTATUS[0]}" -ne 0 ] && status=1
+          done
+          { echo '### npm audit'; echo '```'; tail -c 60000 npm-audit-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" -eq 0 ] || echo "::warning::vulnerabilities reported, see the job summary"
+          exit $status

@@ -26,6 +26,7 @@ from ..agents import consult as consult_mod
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .context import _compact_turn, _for_llm, _max_tokens, _thought_echo, _tool_images_message, _usage_after
 from .state import DeltaCb, STATUS_TEXT, Session, StatusCb, TurnResult, TurnState, _confirm_text, log
+from . import tooling as _orch_tooling
 from .tooling import short_name, _agent_ok, _device_guard, _device_requests, _pack_call, _parse_args, _refuse, _reject_args, _shown
 
 
@@ -471,6 +472,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             shown = {c["id"]: _shown(c) for c in calls}
             args_of = {cid_: a for cid_, (_n, a) in shown.items()}
             relays_before = len(st.ctx.relays)
+            _orch_tooling.note_private(st.ctx, server)
             st.ctx.progress_cb = lambda cid_, d_, _st=st: _st.steps.tool_progress(f"s{_st.step}-{cid_}", d_)
             for c in server:
                 await st.steps.tool_start(f"s{st.step}-{c['id']}", shown[c["id"]][0], args_of[c["id"]])

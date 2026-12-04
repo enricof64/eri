@@ -64,8 +64,8 @@ CALLERS = {
                "writable_scopes": ["family"], "primary": "alice"},
     "all": {"user_scope": "all", "allowed_scopes": ["all"], "primary": "alice"},
     # OIDC JWT: no scope claims, identity resolved from the email
-    "oidc_alice": {"email": "alice@example.org"},
-    "oidc_bob": {"email": "bob@example.org"},
+    "oidc_alice": {"email": "alice@example.org", "email_verified": True},
+    "oidc_bob": {"email": "bob@example.org", "email_verified": True},
 }
 OIDC = {"alice@example.org": ["alice", "family"], "bob@example.org": ["bob", "family"]}
 

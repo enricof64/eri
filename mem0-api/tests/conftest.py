@@ -98,6 +98,7 @@ os.environ.update({
     "BRAIN_REST_TOKEN": T_SERVICE,
     "BRAIN_ADMIN_TOKEN": ADMIN_TOKEN,
     "BRAIN_TRUST_IDENTITY_HEADER": "1",
+    "BRAIN_ALLOW_UNSIGNED_IDENTITY": "1",   # test rig has no proxy in front
     "BRAIN_DEFAULT_USER": "alice",
     "INSIGHTS_ENABLED": "0",
     "BRAIN_WARMUP": "0",

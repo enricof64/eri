@@ -81,11 +81,16 @@ assist.example.org {
   which accepts any address the provider vouches for, has to be written on
   purpose. Use `OIDC_REQUIRE_SUB=1` once `OIDC_SUB_MAP` lists your people.
   Accounts that are not registered in ERI are refused anyway.
-- `OIDC_REQUIRE_VERIFIED_EMAIL=1` is the default: the MCP fronts refuse a token
-  that says `email_verified: false` (oauth2-proxy already refuses unverified
-  addresses). A provider that never sends the claim is not affected. If your
-  provider sends `false` for accounts you trust, fix the account at the
-  provider; `OIDC_REQUIRE_VERIFIED_EMAIL=0` restores the old behaviour.
+- `OIDC_REQUIRE_VERIFIED_EMAIL=strict` is the default (security audit 2026-12-04): the MCP
+  fronts accept a token only when it says `email_verified: true`; a provider that never sends
+  the claim is refused too. If yours does not send it, set `OIDC_REQUIRE_VERIFIED_EMAIL=1` (only an
+  explicit `false` is refused) or better, map people by subject (`OIDC_SUB_MAP`). `0` restores the
+  old behaviour. The e-mail claim must also look like an address (no `/`, `?`, `#`, `%`, spaces) and
+  is percent-encoded in the registry lookup.
+- `OIDC_REQUIRE_SUB=1` stays off by default because turning it on without `OIDC_SUB_MAP`
+  locks every e-mail-mapped person out. Set the map (the provider's `sub` of each person) and then
+  `OIDC_REQUIRE_SUB=1`: an e-mail is a profile field, the subject is not. Until then the MCP
+  fronts log a warning the first time an identity is resolved by e-mail.
 - Add HSTS at the proxy (`Strict-Transport-Security`): ERI does not, because TLS
   is yours.
 

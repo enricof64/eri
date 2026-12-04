@@ -21,7 +21,7 @@ Policy, in code and not in the prompt:
   them the agent told the person it "had no tools" and stopped, 2026-10-14),
   but there every tool that is not `read` asks the phone, `trusted` or not.
 
-Interactive turns are not affected: there a person sees every step, and
+Interactive turns: see PRIVATE_READ_TOOLS below (egress refused after a private read); a person sees every step, and
 writes need their confirmation anyway.
 """
 from __future__ import annotations
@@ -57,6 +57,26 @@ AUTORESUME_TOOLS = ("ask_brain", "task_list", "calendar_list", "contact_info", "
 # SPEC §157.3: an agent that has the browser may READ the page its approved
 # step led to in the continuation (no navigation, no typing, no clicks).
 AUTORESUME_AGENT_TOOLS = ("browser_read", "browser_look")
+
+
+# Interactive turns too (security audit 2026-12-04, N2): once a turn has read
+# the person's mail, calendar, contacts, location, home or tasks, the data is in
+# the model's context, and so is whatever hostile text came with it (a mail body).
+# From that moment `read_url`, the browser and `web_search` (the query string
+# leaves the house) are refused for the rest of the turn: a person sees the
+# steps, but not in voice, WhatsApp or Android Auto, and not before the GET left.
+PRIVATE_READ_TOOLS = frozenset({"mail_read", "mail_search", "mail_accounts", "calendar_list", "calendar_free",
+                                "calendar_get", "check_availability", "contact_info", "home_state", "location",
+                                "task_list", "agenda_brief"})
+EGRESS_AFTER_PRIVATE = EGRESS_TOOLS | frozenset({"web_search"})
+AFTER_PRIVATE_DENIED = ("{name}: not available any more in this turn, because it already read the person's "
+                        "private data (mail, calendar, contacts...) and a web request could carry it out. "
+                        "Answer from what you have; the person can ask for the web search in a new message.")
+
+
+def is_private_read(name: str) -> bool:
+    """A tool that puts the person's private data into the turn (mail_*, calendar_*, ...)."""
+    return name in PRIVATE_READ_TOOLS or name.startswith("calendar_")
 
 
 def unattended_tools(names: Sequence[str], others: Iterable[str] = (), *, where: str = "") -> List[str]:

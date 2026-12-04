@@ -223,6 +223,11 @@ services:
       # Trusting X-Forwarded-Email makes sense ONLY behind an authenticating proxy
       # (the `auth` profile below). On an open network anyone can write it themselves.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      # The proxy proves it wrote the header by adding this secret (X-Brain-Proxy-Secret,
+      # >= 32 chars, same value in mem0-api, eri-rag-api and the dashboard). Without it the
+      # header is IGNORED even with TRUST=1 (any token holder could forge an admin's address).
+      # Falls back to ASSIST_PROXY_SECRET, which install.sh already generates.
+      BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
       # «Connect Google» (calendar mirror, docs/operate/google-calendar-mirror.md). Off until the
       # operator creates a Google OAuth client of type "Web application". The secret goes in a
       # FILE next to the connector key (secrets/connectors/google-client-secret, 600), never in
@@ -385,6 +390,11 @@ services:
       # same value as mem0-api. With 0 and the header present, rag-api answers
       # 403 instead of falling back on the service token injected by the proxy.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      # The proxy proves it wrote the header by adding this secret (X-Brain-Proxy-Secret,
+      # >= 32 chars, same value in mem0-api, eri-rag-api and the dashboard). Without it the
+      # header is IGNORED even with TRUST=1 (any token holder could forge an admin's address).
+      # Falls back to ASSIST_PROXY_SECRET, which install.sh already generates.
+      BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
       # Tokens allowed on the queues (jobs/distill/ingest-status), by name.
       BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
       # Workspaces (SPEC §50): same value as mem0-api. Off =
@@ -470,8 +480,9 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
+      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
+      # 1 = refuse only an explicit false; 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
       # Owner-only tools (project registry, SiYuan): comma-separated
       # user ids, empty = BRAIN_DEFAULT_USER. Other users get a refusal.
       BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
@@ -679,8 +690,9 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
+      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
+      # 1 = refuse only an explicit false; 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
       # The whole coding server is owner-only: comma-separated user ids,
       # empty = BRAIN_DEFAULT_USER. A token with scope `all` always passes.
       CODING_OWNERS: ${CODING_OWNERS:-}
@@ -741,6 +753,8 @@ services:
       # error and nginx does not start at all.
       BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      # Sent as X-Brain-Proxy-Secret next to X-Forwarded-Email, on the authenticated port 8770 only.
+      BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
       # External voice agent: not part of this stack. The defaults point
       # to an address where nobody answers, so /voice/ gives 502 —
       # which is the correct behaviour for an absent feature.
@@ -1043,8 +1057,9 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
+      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
+      # 1 = refuse only an explicit false; 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
       BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
     ports:
       - "${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}:8766"
@@ -1075,8 +1090,9 @@ services:
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
       OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: refuse a token whose `email_verified` is false. 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-1}
+      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
+      # 1 = refuse only an explicit false; 0 = the old behaviour.
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
       CODING_OWNERS: ${CODING_OWNERS:-}
     volumes:
       - repos:/repos:ro

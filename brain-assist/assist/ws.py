@@ -31,7 +31,7 @@ from . import ephemeral
 from . import share as share_mod
 from . import pill_profiles
 from .history import service as history
-from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
+from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret, set_peer,
                    verify_token)
 from . import secret_card
 from .errors import ApiError
@@ -850,6 +850,8 @@ async def _hello(ws: WebSocket, header_p: Optional[Principal]) -> tuple:
     msg = json.loads(raw)
     if not isinstance(msg, dict) or msg.get("type") != "hello":
         raise ApiError(400, "ws.hello_required", "first message must be 'hello'")
+    if header_p is None:
+        set_peer(ws)
     p = header_p or await verify_token(str(msg.get("token") or ""))
     return p, msg
 
@@ -860,6 +862,7 @@ def _proxied(headers) -> bool:
 
 
 async def assist_ws(websocket: WebSocket):
+    set_peer(websocket)
     if _proxied(websocket.headers) and cross_site(websocket.headers):
         # SPEC §39.6: a page of another site opening the chat's WebSocket with
         # the user's cookie (no CORS for WebSockets). Refused at the handshake.

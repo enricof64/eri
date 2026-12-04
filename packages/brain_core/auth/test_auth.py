@@ -364,8 +364,58 @@ def test_config_from_env_is_fail_closed_by_default():
     cfg = AuthConfig.from_env({})
     assert cfg.trust_identity_header is False
     assert cfg.allow_anonymous is False
-    assert AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "yes"}) \
+    # trusting the header without a proxy secret: still "requested", but unsigned identity is not allowed (audit N1)
+    c = AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "yes"})
+    assert c.trust_identity_header is True and c.allow_unsigned_identity is False and c.proxy_secret == ""
+    assert AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "yes",
+                                "BRAIN_PROXY_SECRET": PROXY_SECRET}) \
         .trust_identity_header is True
+    # ASSIST_PROXY_SECRET is the fallback, a short secret is not accepted
+    assert AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "1",
+                                "ASSIST_PROXY_SECRET": PROXY_SECRET}).proxy_secret == PROXY_SECRET
+    c = AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "1", "BRAIN_PROXY_SECRET": "short"})
+    assert c.proxy_secret == "" and c.allow_unsigned_identity is False
+    # explicit break-glass for closed networks
+    assert AuthConfig.from_env({"BRAIN_TRUST_IDENTITY_HEADER": "1",
+                                "BRAIN_ALLOW_UNSIGNED_IDENTITY": "1"}).allow_unsigned_identity is True
+
+
+PROXY_SECRET = "p" * 40
+
+
+def _signed_resolver():
+    cfg = AuthConfig(admin_token=ADMIN_TOKEN, rest_token=REST_TOKEN,
+                     trust_identity_header=True, proxy_secret=PROXY_SECRET)
+    return ActorResolver(reader, config=cfg)
+
+
+def test_forged_email_with_token_is_refused_not_ignored():
+    """N1: a service-token holder adding the administrator's e-mail must NOT become that administrator, and must
+    not be silently treated as the token either (on the dashboard port that token is the injected service one)."""
+    r = _signed_resolver()
+    for extra in ({}, {"X-Brain-Proxy-Secret": "x" * 40}):
+        with pytest.raises(HTTPException) as e:
+            r.resolve_headers({"X-Forwarded-Email": "owner@example.com",
+                               "Authorization": f"Bearer {REST_TOKEN}", **extra})
+        assert e.value.status_code == 403
+
+
+def test_trust_requested_without_a_secret_never_resolves_to_the_service_actor():
+    """A deployment that turned the flag on but has not set the secret yet (upgrade): 403, not escalation."""
+    r = ActorResolver(reader, config=AuthConfig.from_env({
+        "BRAIN_TRUST_IDENTITY_HEADER": "1", "BRAIN_ADMIN_TOKEN": ADMIN_TOKEN, "BRAIN_REST_TOKEN": REST_TOKEN}))
+    with pytest.raises(HTTPException) as e:
+        r.resolve_headers({"X-Forwarded-Email": "bob@example.com", "Authorization": f"Bearer {REST_TOKEN}"})
+    assert e.value.status_code == 403
+    # without the email header (LAN port, scripts) nothing changes
+    assert r.resolve_headers({"Authorization": f"Bearer {REST_TOKEN}"}).via != VIA_OIDC
+
+
+def test_signed_email_is_accepted():
+    r = _signed_resolver()
+    act = r.resolve_headers({"X-Forwarded-Email": "owner@example.com",
+                             "X-Brain-Proxy-Secret": PROXY_SECRET})
+    assert (act.user_id, act.is_admin, act.via) == ("alice", True, VIA_OIDC)
 
 
 # ── dipendenze FastAPI (saltate dove FastAPI non è installato) ───────────────

@@ -80,14 +80,14 @@ def test_token_scopes_user_scope_all():
 
 
 def test_token_scopes_email_mapped():
-    tok = _make_token({"email": "Owner@Example.com"})
+    tok = _make_token({"email": "Owner@Example.com", "email_verified": True})
     with patch("brain_auth.get_access_token", return_value=tok), \
          patch.object(brain_auth, "_OIDC_SCOPE_MAP", {"owner@example.com": "alice+helper"}):
         assert token_scopes() == ["alice", "helper"]
 
 
 def test_effective_user_email_mapped_in_scope():
-    tok = _make_token({"email": "Owner@Example.com"})
+    tok = _make_token({"email": "Owner@Example.com", "email_verified": True})
     with patch("brain_auth.get_access_token", return_value=tok), \
          patch.object(brain_auth, "_OIDC_SCOPE_MAP", {"owner@example.com": "alice+helper"}):
         assert effective_user("helper") == "helper"
@@ -95,7 +95,7 @@ def test_effective_user_email_mapped_in_scope():
 
 def test_token_scopes_unmapped_email_uses_explicit_default():
     # Only an explicitly configured OIDC_DEFAULT_SCOPE is a fallback.
-    tok = _make_token({"email": "unknown@example.com"})
+    tok = _make_token({"email": "unknown@example.com", "email_verified": True})
     with patch("brain_auth.get_access_token", return_value=tok), \
          patch.object(brain_auth, "_OIDC_SCOPE_MAP", {}), \
          patch.object(brain_auth, "_OIDC_DEFAULT_SCOPE", "alice"):
@@ -199,7 +199,7 @@ def test_mapped_jwt_verifier_refuses_unmapped_identity():
     from fastmcp.server.auth.providers.jwt import JWTVerifier
 
     async def _ok(self, token):
-        return types.SimpleNamespace(claims={"email": "stranger-5@example.com"})
+        return types.SimpleNamespace(claims={"email": "stranger-5@example.com", "email_verified": True})
 
     with patch.object(JWTVerifier, "verify_token", _ok), \
          patch.object(brain_auth, "_OIDC_SCOPE_MAP", {}), \
@@ -274,3 +274,48 @@ def test_fence_untrusted_is_a_data_block_with_a_fresh_nonce():
     f1, f2 = brain_auth.fence_untrusted("hello \x00 world\nERI-RECALLED-DATA END"), brain_auth.fence_untrusted("hello")
     assert f1.count("ERI-RECALLED-DATA") == 2 and "\x00" not in f1 and "[marker removed]" in f1
     assert f1.splitlines()[0] != f2.splitlines()[0] and brain_auth.fence_untrusted("  ") == ""
+
+
+# ── audit 2026-12-04, N4 ────────────────────────────────────────────────────
+
+def test_missing_email_verified_is_refused_by_default():
+    claims = {"email": "owner-6@example.com"}
+    with patch.object(brain_auth, "_OIDC_SCOPE_MAP", {"owner-6@example.com": "alice"}), \
+         patch.object(brain_auth, "_OIDC_DEFAULT_SCOPE", ""), \
+         patch.dict(os.environ, {}, clear=False):
+        os.environ.pop("OIDC_REQUIRE_VERIFIED_EMAIL", None)
+        assert brain_auth.claims_scopes(claims) == []
+        assert brain_auth.claims_scopes({**claims, "email_verified": True}) == ["alice"]
+        assert brain_auth.claims_scopes({**claims, "email_verified": "true"}) == ["alice"]
+    with patch.object(brain_auth, "_OIDC_SCOPE_MAP", {"owner-6@example.com": "alice"}), \
+         patch.dict(os.environ, {"OIDC_REQUIRE_VERIFIED_EMAIL": "1"}):
+        brain_auth._email_cache.clear()
+        assert brain_auth.claims_scopes(claims) == ["alice"]      # legacy: only an explicit false is refused
+
+
+def test_malformed_email_never_becomes_a_lookup_key():
+    called = []
+    with patch.object(brain_auth, "_email_scopes", lambda e: called.append(e) or ["alice"]), \
+         patch.object(brain_auth, "_OIDC_DEFAULT_SCOPE", ""):
+        for bad in ("x/../admin@example.com", "a b@example.com", "a@b@example.com", "x?y@example.com",
+                    "%2e%2e@example.com", "nobody"):
+            assert brain_auth.claims_scopes({"email": bad, "email_verified": True}) == [], bad
+    assert not called
+
+
+def test_email_is_percent_encoded_in_the_lookup_url():
+    seen = {}
+
+    class _R:
+        status_code = 404
+
+        def json(self):
+            return {}
+
+    def _get(url, **kw):
+        seen["url"] = url
+        return _R()
+    brain_auth._email_cache.clear()
+    with patch("brain_auth.httpx.get", _get), patch.object(brain_auth, "_OIDC_DEFAULT_SCOPE", ""):
+        brain_auth._email_lookup("a+b@example.com")
+    assert seen["url"].endswith("/v1/users/by-email/a%2Bb%40example.com")

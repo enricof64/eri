@@ -535,7 +535,7 @@ def endpoint(server: Dict[str, Any]) -> protocol.Endpoint:
     headers: Dict[str, str] = {}
     if server.get("auth_enc"):
         try:
-            value = crypto.decrypt(server["auth_enc"])
+            value = crypto.decrypt(server["auth_enc"], f"mcp-server|{server['id']}|auth")
         except crypto.SecretError as e:
             raise protocol.McpError("mcp.secret", str(e))
         headers[server.get("auth_header") or "Authorization"] = value or ""

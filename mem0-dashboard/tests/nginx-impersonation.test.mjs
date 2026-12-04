@@ -33,3 +33,10 @@ test('while a session is active, the proxies that would act as the administrator
   assert.ok(at > 0);
   assert.ok(lines.slice(at, at + 4).some(l => l.includes('if ($imp_active) { return 403; }')));
 });
+
+test('the proxy secret that vouches for X-Forwarded-Email is sent only on the authenticated port', () => {
+  assert.match(conf, /map \$server_port \$brain_proxy_secret \{\s*default\s+"";\s*"8770"\s+"\$\{BRAIN_PROXY_SECRET\}";/);
+  for (const loc of ['location /api/v1/ask/answer', 'location /api/ {', 'location /rag/ {', 'location = /_auth/admin']) {
+    assert.match(body(loc), /proxy_set_header X-Brain-Proxy-Secret \$brain_proxy_secret;/, loc);
+  }
+});

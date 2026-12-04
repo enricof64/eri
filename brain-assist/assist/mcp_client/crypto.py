@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Encryption at rest of MCP auth secrets.
+"""Encryption at rest of secrets (MCP auth, forge tokens, API keys).
 
-New values are sealed with AES-256-GCM. A sealed value is
+New values are sealed with AES-256-GCM in the `eri.v2` envelope:
 
-    eri.v1.<base64url(nonce[12] || ciphertext || tag)>
+    eri.v2.<kid>.<base64url(nonce[12] || ciphertext || tag)>
 
-where `eri.v1` names the algorithm (AES-256-GCM, key = HKDF-SHA256 of the
-configured key with a fixed `info`), so a future scheme can be told apart and
-migrated without guessing. Values written before 2026-12 are Fernet tokens
-(AES-128-CBC + HMAC-SHA256); they are still read (they start with `gAAAA`) and
-are re-sealed in the new format the next time they are written. `cryptography`
-is already a dependency for Web Push.
+- `kid` (8 hex) names the key that sealed it, so rotation is not a flag day: the current key
+  (`MCP_SECRET_KEY` / `MCP_SECRET_KEY_FILE`) seals, and the PREVIOUS keys
+  (`MCP_SECRET_KEY_PREVIOUS`, comma separated, or `MCP_SECRET_KEY_FILE_PREVIOUS`, one per line) still open
+  old values until they are re-sealed by their next write.
+- the AAD is `version | kid | context`. `context` names what the value belongs to (e.g.
+  `mcp-server|<server id>|auth`): a ciphertext copied into another row or field fails to open instead of
+  being decrypted and sent to the wrong place. Callers that do not pass a context seal with an empty one.
+- `eri.v1.<...>` (AES-256-GCM, constant AAD) and legacy Fernet tokens (`gAAAA...`) are still READ, with
+  any key of the ring, and are never written again.
 
-The key comes from the environment:
-
-- `MCP_SECRET_KEY_FILE`: a file holding the key (preferred: Docker secret,
-  mode 600), or
-- `MCP_SECRET_KEY`: the key itself.
-
-The key is either a Fernet key (44 url-safe base64 characters, as printed by
-`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
-or any passphrase of at least 32 characters (its SHA-256 becomes the key).
-Either way the key material is 32 bytes and is never used directly.
-
-Without a key (or without `cryptography`) servers that need a secret cannot
-be saved: secrets are never stored in clear. The API never returns a secret,
-only whether one is configured.
+The key is either a Fernet key (44 url-safe base64 characters), 64 hex characters, or a passphrase of at
+least 32 characters. A passphrase is only hashed once (SHA-256, no salt or stretching): use random key
+material (`openssl rand -hex 32`); a human-chosen passphrase is weak and logs a warning.
+Without a key servers that need a secret cannot be saved: secrets are never stored in clear. The API never
+returns a secret, only whether one is configured.
 """
 from __future__ import annotations
 
@@ -56,14 +50,16 @@ def _raw_key() -> str:
     return os.getenv("MCP_SECRET_KEY", "").strip()
 
 
-PREFIX = "eri.v1."                 # algorithm id of the current envelope: AES-256-GCM
-_INFO = b"eri-secret-seal/aes-256-gcm/v1"
-_AAD = b"eri-secret-seal/v1"       # the envelope version is authenticated too
+PREFIX_V1 = "eri.v1."              # AES-256-GCM, constant AAD: read only
+PREFIX = "eri.v2."                 # current envelope: kid + context in the AAD
+_INFO_V1 = b"eri-secret-seal/aes-256-gcm/v1"
+_INFO = b"eri-secret-seal/aes-256-gcm/v2"
+_AAD_V1 = b"eri-secret-seal/v1"
 
 
-def _key_material() -> Optional[bytes]:
-    """32 bytes from the configured key, or None. Same derivation the Fernet era used."""
-    raw = _raw_key()
+def _material(raw: str) -> Optional[bytes]:
+    """32 bytes from one configured key string, or None."""
+    raw = (raw or "").strip()
     if not raw:
         return None
     try:
@@ -79,61 +75,100 @@ def _key_material() -> Optional[bytes]:
     return hashlib.sha256(raw.encode()).digest()
 
 
-def _aead():
-    k = _key_material()
-    if k is None:
-        return None
+def _previous_raw() -> list:
+    out = [x for x in os.getenv("MCP_SECRET_KEY_PREVIOUS", "").split(",") if x.strip()]
+    path = os.getenv("MCP_SECRET_KEY_FILE_PREVIOUS", "").strip()
+    if path:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                out += [x for x in f.read().splitlines() if x.strip()]
+        except OSError:
+            log.error("MCP_SECRET_KEY_FILE_PREVIOUS unreadable")
+    return out
+
+
+def _key_material() -> Optional[bytes]:
+    """The CURRENT key (32 bytes), or None. Same derivation the Fernet era used."""
+    return _material(_raw_key())
+
+
+def _ring() -> list:
+    """Current key first, then the previous ones."""
+    cur = _key_material()
+    if cur is None:
+        return []
+    return [cur] + [m for m in (_material(r) for r in _previous_raw()) if m is not None]
+
+
+def kid_of(material: bytes) -> str:
+    return hashlib.sha256(b"eri-kid\0" + material).hexdigest()[:8]
+
+
+def _aesgcm(material: bytes, info: bytes):
     try:
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     except ImportError:          # pragma: no cover - cryptography is in requirements
         return None
-    return AESGCM(HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_INFO).derive(k))
+    return AESGCM(HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(material))
 
 
-def _legacy_fernet():
-    """Reads old tokens only; nothing is written with it any more."""
-    k = _key_material()
-    if k is None:
-        return None
-    try:
-        from cryptography.fernet import Fernet
-    except ImportError:          # pragma: no cover
-        return None
-    return Fernet(base64.urlsafe_b64encode(k))
+def _aad_v2(kid: str, context: str) -> bytes:
+    return b"eri-secret-seal/v2\0" + kid.encode("ascii") + b"\0" + (context or "").encode("utf-8")
 
 
 def available() -> bool:
-    return _aead() is not None
+    k = _key_material()
+    return k is not None and _aesgcm(k, _INFO) is not None
 
 
-def encrypt(value: str) -> str:
-    a = _aead()
+def encrypt(value: str, context: str = "") -> str:
+    k = _key_material()
+    a = _aesgcm(k, _INFO) if k is not None else None
     if a is None:
         raise SecretError("no encryption key configured (MCP_SECRET_KEY / MCP_SECRET_KEY_FILE)")
+    kid = kid_of(k)
     nonce = os.urandom(12)
-    ct = a.encrypt(nonce, value.encode("utf-8"), _AAD)
-    return PREFIX + base64.urlsafe_b64encode(nonce + ct).decode("ascii")
+    ct = a.encrypt(nonce, value.encode("utf-8"), _aad_v2(kid, context))
+    return f"{PREFIX}{kid}." + base64.urlsafe_b64encode(nonce + ct).decode("ascii")
 
 
-def decrypt(token: Optional[str]) -> Optional[str]:
+def decrypt(token: Optional[str], context: str = "") -> Optional[str]:
     if not token:
         return None
-    a = _aead()
-    if a is None:
+    ring = _ring()
+    if not ring:
         raise SecretError("no encryption key configured (MCP_SECRET_KEY / MCP_SECRET_KEY_FILE)")
     try:
         if token.startswith(PREFIX):
-            raw = base64.urlsafe_b64decode(token[len(PREFIX):].encode("ascii"))
-            return a.decrypt(raw[:12], raw[12:], _AAD).decode("utf-8")
-        return _legacy_fernet().decrypt(token.encode("ascii")).decode("utf-8")
-    except Exception:  # noqa: BLE001 - InvalidTag/InvalidToken: key rotated or data damaged
+            kid, _, body = token[len(PREFIX):].partition(".")
+            for m in ring:
+                if kid_of(m) == kid:
+                    raw = base64.urlsafe_b64decode(body.encode("ascii"))
+                    return _aesgcm(m, _INFO).decrypt(raw[:12], raw[12:], _aad_v2(kid, context)).decode("utf-8")
+            raise ValueError("unknown kid")
+        if token.startswith(PREFIX_V1):
+            raw = base64.urlsafe_b64decode(token[len(PREFIX_V1):].encode("ascii"))
+            for m in ring:
+                try:
+                    return _aesgcm(m, _INFO_V1).decrypt(raw[:12], raw[12:], _AAD_V1).decode("utf-8")
+                except Exception:  # noqa: BLE001 - try the next key of the ring
+                    continue
+            raise ValueError("no key opens it")
+        from cryptography.fernet import Fernet
+        for m in ring:
+            try:
+                return Fernet(base64.urlsafe_b64encode(m)).decrypt(token.encode("ascii")).decode("utf-8")
+            except Exception:  # noqa: BLE001
+                continue
+        raise ValueError("no key opens it")
+    except Exception:  # noqa: BLE001 - InvalidTag/InvalidToken/context mismatch: key rotated, moved row, or damaged
         raise SecretError("stored secret cannot be decrypted with the current key")
 
 
 def is_current(token: Optional[str]) -> bool:
-    """True when the value is in the current envelope (False for legacy Fernet tokens)."""
+    """True when the value is in the current envelope (False for eri.v1 and legacy Fernet tokens)."""
     return bool(token) and token.startswith(PREFIX)
 
 
@@ -143,10 +178,14 @@ def is_current(token: Optional[str]) -> bool:
 # another field) is refused instead of being used.
 
 def encrypt_bound(value: str, aad: str) -> str:
-    return encrypt(json.dumps({"a": aad, "v": value}, separators=(",", ":")))
+    """Sealed in eri.v2 with `aad` as the context (authenticated by the cipher itself)."""
+    return encrypt(value, aad)
 
 
 def decrypt_bound(token: Optional[str], aad: str) -> Optional[str]:
+    if token and token.startswith(PREFIX):
+        return decrypt(token, aad)
+    # eri.v1 / Fernet values of the old format: the binding is inside the plaintext
     raw = decrypt(token)
     if raw is None:
         return None

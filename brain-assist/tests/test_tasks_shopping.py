@@ -138,8 +138,9 @@ def test_validation_and_errors(client, chef):
 
 def test_chef_api_key_from_the_registered_server(client, chef, fake):
     from assist.mcp_client import crypto, store
-    store.insert({"owner": "alice", "slug": "chef", "name": "Chef", "url": "http://chef:8000", "kind": "openapi",
-                  "auth_header": "Authorization", "auth_enc": crypto.encrypt("Bearer chef-key")})
+    store.insert({"id": "chefsrv0001", "owner": "alice", "slug": "chef", "name": "Chef", "url": "http://chef:8000",
+                  "kind": "openapi", "auth_header": "Authorization",
+                  "auth_enc": crypto.encrypt("Bearer chef-key", "mcp-server|chefsrv0001|auth")})
     client.get("/v1/tasks/shopping", headers=B)
     assert chef[-1]["auth"] == "Bearer chef-key" and chef[-1]["token"] == "tok-bob"
 

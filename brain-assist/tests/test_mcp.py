@@ -216,7 +216,9 @@ def test_secret_is_encrypted_and_never_returned(client, env):
     assert "test-secret" not in r.text
     assert "test-secret" not in json.dumps(client.get("/v1/mcp/servers", headers=H()).json())
     raw = sqlite3.connect(os.environ["MCP_STORE"]).execute("SELECT auth_enc FROM mcp_servers").fetchone()[0]
-    assert "test-secret" not in raw and crypto.decrypt(raw) == "Bearer test-secret"
+    assert "test-secret" not in raw and crypto.decrypt(raw, f"mcp-server|{d['id']}|auth") == "Bearer test-secret"
+    with pytest.raises(crypto.SecretError):                      # sealed for this row only (audit 2026-12-04, N6)
+        crypto.decrypt(raw, "mcp-server|another|auth")
     t = client.post(f"/v1/mcp/servers/{d['id']}/test", headers=H()).json()
     assert t["ok"] and t["tools_count"] == 4 and t["transport"] == "streamable_http"
     # the secret never follows the server to another origin by itself
