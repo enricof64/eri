@@ -12,13 +12,20 @@ import { ChatSocket, assist } from './client.js';
 import { newTurnId } from './stream.js';
 import { mountSecretCards } from './secret-card-ui.js';
 
-function el(tag, attrs = {}, text = '') {
+// el(tag, attrs, ...kids): a kid is a string (text), a Node, or an array of them. Passing nodes as the third argument
+// used to print "[object HTMLTextAreaElement]" in the composer (first-run smoke test, 2026-12-05).
+function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
+  for (const [k, v] of Object.entries(attrs || {})) {
     if (v === false || v == null) continue;
     if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : String(v));
   }
-  if (text) n.textContent = text;
+  const add = k => {
+    if (Array.isArray(k)) { k.forEach(add); return; }
+    if (k == null || k === false || k === '') return;
+    if (typeof k === 'string' || typeof k === 'number') n.append(String(k)); else n.append(k);
+  };
+  kids.forEach(add);
   return n;
 }
 

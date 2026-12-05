@@ -33,6 +33,11 @@ Refused: agent and MCP tokens, `eri-cli` tokens (QuERI has its own route, a late
 break-glass, another person's card (404, the same as an unknown id). A shared connector's card is `readonly` for a member and saved only by
 an administrator.
 
+On a quickstart install the owner chats through the LAN identity (`ASSIST_LAN_IDENTITY=1`, set by `install.sh` only while every port is
+loopback): that identity is refused here, and the tool answers with an explicit instruction (paste the key in Settings → Connected modules,
+or enable the `auth` profile and sign in), never with the mail card's wording. `SECRET_CARD` is not turned on by the installer: the card
+cannot be used without a sign-in. Test: `brain-assist/tests/test_secret_card.py::test_lan_identity_gets_a_clear_refusal_not_a_card`.
+
 ### 838.3 What is stored
 
 The card row: id, person, conversation, connector, instance, the non-secret prefill, state, tries, outcome code and count, timestamps, and the

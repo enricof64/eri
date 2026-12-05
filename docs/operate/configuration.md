@@ -220,7 +220,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `SB_AUTH_PORT`, `SB_MEM0_MCP_OAUTH_PORT`, `SB_CODING_MCP_OAUTH_PORT` | no | `127.0.0.1:4180` / `127.0.0.1:8777` / `127.0.0.1:8778` | Publish spec of the `auth` profile ports; use `<host-ip>:<port>` for a proxy on another host ([hardening](hardening.md)) |
 | `OIDC_DEFAULT_SCOPE` | no | (empty) | Scope of unmapped identities; empty (recommended) = 401 |
 | `ASSIST_LAN_EMAIL` | no | (empty) | Registered e-mail that LAN visitors chat as (off by default) |
-| `ASSIST_LAN_IDENTITY` | no | `0` | brain-assist side of the LAN identity; both settings are needed |
+| `ASSIST_LAN_IDENTITY` | no | `0` | brain-assist side of the LAN identity; both settings are needed. `install.sh` sets it to `1` on a first install only while every published port is loopback and the `auth` profile is off (anyone who reaches an open port would chat as the owner); never with `--lan` |
 | `ASSIST_ALLOWED_ORIGINS` | no | (empty) | Extra origins allowed to use the chat's cookie identity |
 | `TOOL_OUTPUT_MAX_CHARS` | no | `6000` | Max characters of a tool result fed back to the model |
 | `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` | no | (empty) | Per-tool limits, e.g. read_url=5000 |

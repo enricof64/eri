@@ -73,6 +73,8 @@
 .settings-key--auto { flex: 0 0 auto; min-width: 150px; }
 .set-select { min-width: 150px; }
 .settings-val { flex: 1; min-width: 200px; color: var(--t1); word-break: break-word; }
+/* the fact text of a read-back row (interview, import) is an input inside .settings-val: let it use the whole row, or long facts are cut at the default input width */
+.ai-item .settings-val .search-input { width: 100%; box-sizing: border-box; min-width: 0; }
 .settings-row code, .copyable { font-family: var(--font-mono); background: var(--s2); border-radius: 6px; padding: 1px 6px; font-size: calc(var(--fs) * .83); }
 .copyable:hover { color: var(--t1); background: var(--s3); }
 

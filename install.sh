@@ -474,8 +474,10 @@ fi
 ask TZ "Time zone" "UTC"
 
 if [ "$LAN" = 1 ]; then
-  for k in SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_MEM0_MCP_PORT SB_CODING_MCP_PORT; do
-    v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-8769}")"
+  # Bare port = all interfaces. Each key keeps its own default port (the old loop gave every key 8769).
+  for kd in SB_DASHBOARD_PORT:8769 SB_BRAIN_ASSIST_PORT:8790 SB_MEM0_MCP_PORT:8767 SB_CODING_MCP_PORT:8768 SB_HOOKS_PUBLISH:8791; do
+    k="${kd%%:*}"; d="${kd##*:}"
+    v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-$d}")"
   done
   warn "--lan: the dashboard port gives ADMIN rights to anyone on your network, and ASSIST_LAN_IDENTITY lets them chat as you (docs/deploy/reverse-proxy.md, docs/operate/hardening.md)."
   warn "--lan: Docker-published ports bypass ufw/firewalld: restrict them with the DOCKER-USER chain or a router rule."
@@ -534,6 +536,36 @@ VOICE=0; has_profile voice && VOICE=1
 MODELS=0; has_profile models && MODELS=1
 if [ "$CONVERT" = 1 ] && [ -z "$(get_kv "$ENV_FILE" CONVERT_URL)" ]; then
   set_kv "$ENV_FILE" CONVERT_URL "http://gotenberg:3000"
+fi
+# ASSIST_LAN_IDENTITY: the web chat, the setup chat and the interview answer 401 `auth.lan_identity_off` unless brain-assist
+# accepts the dashboard's fixed LAN identity (ASSIST_LAN_EMAIL above). That identity is "whoever reaches the dashboard port is
+# you", which is only true while every published port is loopback-only and there is no sign-in layer. So it is switched on
+# for a first install ONLY then. --lan, a published port that is not 127.0.0.1/::1/localhost, or the `auth` profile (a real
+# identity provider) leave it off; a value you already put in .env is never changed (docs/install/quickstart.md).
+is_loopback_spec() { # "127.0.0.1:8769" -> 0; "8769" (all interfaces) or "0.0.0.0:8769" or a LAN ip -> 1; "" -> 0 (the default is loopback)
+  case "$1" in
+    "") return 0 ;;
+    127.*|localhost:*|"[::1]:"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+EXPOSED=0
+[ "$LAN" = 1 ] && EXPOSED=1
+has_profile auth && EXPOSED=1
+for k in SB_API_PORT SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_MEM0_MCP_PORT SB_CODING_MCP_PORT SB_HOOKS_PUBLISH SB_CALENDAR_PORT SB_AUTH_PORT; do
+  _v="$(get_kv "$ENV_FILE" "$k")"
+  # SB_API_PORT is a bare port in the compose file ("127.0.0.1:${SB_API_PORT}:8050"): always loopback, never exposes
+  [ "$k" = SB_API_PORT ] && continue
+  is_loopback_spec "$_v" || EXPOSED=1
+done
+_li="$(get_kv "$ENV_FILE" ASSIST_LAN_IDENTITY)"
+if [ -z "$_li" ] && [ "$EXPOSED" = 0 ]; then
+  set_kv "$ENV_FILE" ASSIST_LAN_IDENTITY 1
+  ok "web chat enabled for this machine (ASSIST_LAN_IDENTITY=1: every port is loopback-only, so only you reach it)"
+elif [ "$EXPOSED" = 1 ] && [ "${_li:-0}" != 0 ]; then
+  warn "ASSIST_LAN_IDENTITY=$_li while ports are published beyond loopback or the auth profile is on: anyone who reaches the dashboard chats as you. Set it to 0 unless a proxy that authenticates sits in front."
+elif [ "$EXPOSED" = 1 ] && [ -z "$_li" ]; then
+  say "ports are not loopback-only (or the auth profile is on): ASSIST_LAN_IDENTITY stays off; sign in through your identity provider (docs/deploy/oidc.md)."
 fi
 if [ -n "$PROFILES" ]; then say "installing: essential + $PROFILES"; else say "installing: essential"; fi
 if [ -z "$PROFILES" ] && [ "$INTERACTIVE" = 0 ] && [ -z "$CHOICE" ]; then
@@ -693,7 +725,10 @@ step "4/6 Starting: $SERVICES"
 # `up` a few times before calling it broken.
 UP_FAILED=1
 for attempt in 1 2 3; do
-  if compose up -d $SERVICES; then UP_FAILED=0; break; fi
+  # Retries recreate the containers: a half-failed `up` (a published port already taken, e.g. 8791) can leave a container
+  # attached to the wrong networks; a plain `up -d` would keep it. Ports: docs/install/quickstart.md "Ports and project name".
+  if [ "$attempt" = 1 ]; then _up="compose up -d $SERVICES"; else _up="compose up -d --force-recreate $SERVICES"; fi
+  if $_up; then UP_FAILED=0; break; fi
   [ "$attempt" = 3 ] || { warn "docker compose up failed (attempt $attempt/3): retrying in 20 s…"; sleep 20; }
 done
 [ "$UP_FAILED" = 0 ] || warn "docker compose up still fails: checking each service…"
@@ -717,7 +752,7 @@ while :; do
       *) pending="$pending $s" ;;
     esac
   done
-  if [ -z "$pending" ] && [ -z "$broken" ]; then ok "all services healthy"; break; fi
+  if [ -z "$pending" ] && [ -z "$broken" ]; then break; fi
   if [ -n "$broken" ] || [ "$(date +%s)" -ge "$deadline" ]; then
     for s in $broken $pending; do
       s="${s%(unhealthy)}"
@@ -728,6 +763,59 @@ while :; do
   say "waiting for:$pending"
   sleep 10
 done
+
+# "healthy" only says each process answers. brain-assist can be up yet attached to the internal network alone (a failed
+# first `up`), so it cannot reach the model and every chat fails. Ask from INSIDE the container: any HTTP answer from the
+# endpoint (even 401) proves the route; a connection error does not.
+LLM_PROBE='import os,sys,urllib.request,urllib.error
+b=os.environ.get("LITELLM_BASE","").rstrip("/")
+try: urllib.request.urlopen(b+"/models",timeout=8)
+except urllib.error.HTTPError: pass
+except Exception as e: print(type(e).__name__+": "+str(e)[:160]); sys.exit(1)'
+llm_ok=0; llm_err=""
+for _i in 1 2 3 4 5 6; do
+  if llm_err="$(compose exec -T brain-assist python -c "$LLM_PROBE" 2>&1)"; then llm_ok=1; break; fi
+  sleep 5
+done
+if [ "$llm_ok" = 0 ]; then
+  warn "brain-assist cannot reach the model endpoint ($LLM_BASE_URL) from inside its container: $llm_err"
+  say "networks of brain-assist: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q brain-assist | head -1)" 2>/dev/null)"
+  die "the services run but the chat cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate brain-assist. An endpoint on this machine: use host.docker.internal, not localhost."
+fi
+ok "all services healthy; brain-assist reaches the model endpoint"
+
+# ── database schema ───────────────────────────────────────────────────────────
+# Nothing starts the versioned migrations (packages/brain_core/db/migrations) by itself: mem0-api only logs "N PENDING DATABASE
+# MIGRATION(S)". A first install used to run without brain_scope_grants, memory_proposals, notes, wiki... (500s and Postgres
+# errors in every log). The runner is idempotent and was written for exactly this (baseline "IF NOT EXISTS", 0026 copes with an
+# eri-rag-api that started first). We apply when NOTHING is recorded yet (a new database); a database that already has some
+# migrations recorded is an upgrade, and upgrades stay manual (docs/operate/upgrade.md §4: backup first).
+MIG_PY='import json,sys,psycopg2
+sys.path.insert(0,"/app/packages")
+from brain_core.db import migrate
+c=psycopg2.connect(migrate.resolve_dsn())
+try: print(json.dumps(migrate.pending_report(c)))
+finally: c.close()'
+mig_report="$(compose exec -T mem0-api python -c "$MIG_PY" 2>/dev/null || true)"
+mig_n() { printf '%s' "$mig_report" | sed -n "s/.*\"$1\": *\([0-9]*\).*/\1/p"; }
+if [ -z "$mig_report" ]; then
+  warn "could not read the migration state from mem0-api; check: docker compose exec mem0-api python /app/packages/brain_core/db/migrate.py --dry-run"
+elif [ "$(mig_n pending)" -gt 0 ] 2>/dev/null; then
+  if [ "$(mig_n applied)" = 0 ]; then
+    step "Database schema: applying the $(mig_n pending) migrations of a new database"
+    compose exec -T mem0-api python /app/packages/brain_core/db/migrate.py || die "the database migrations failed (see above). Nothing is half-applied: each runs in one transaction. Re-run ./install.sh after fixing the cause."
+    # mem0-api and the others probed the schema at start; restart them so they see the tables.
+    compose restart mem0-api >/dev/null 2>&1 || warn "could not restart mem0-api after the migrations: docker compose restart mem0-api"
+    for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q mem0-api | head -1)" 2>/dev/null)" = healthy ] && break; sleep 5
+    done
+    ok "database schema is up to date"
+  else
+    warn "$(mig_n pending) database migration(s) pending on an existing database: take a backup, then run python packages/brain_core/db/migrate.py --dry-run (docs/operate/upgrade.md §4)."
+  fi
+else
+  ok "database schema is up to date"
+fi
 
 # ── calendar profile: one account per person, linked as their `caldav` connection ──
 # For every active person who has neither a CalDAV nor a Nextcloud connection:

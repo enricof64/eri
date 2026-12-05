@@ -128,6 +128,12 @@ Three mechanisms apply schema changes, all in the code:
 - **brain-assist's SQLite stores** (history, agents, skills). Their runner,
   `brain-assist/assist/history/migrations.py`, applies the migrations newer than
   the recorded version when the store opens, each in a transaction.
+- **`./install.sh` on a new database.** Nothing else applies `packages/brain_core/db/migrations` on its own:
+  a first install without them runs without `brain_scope_grants`, `memory_proposals`, notes, wiki... (Postgres errors
+  in every log, HTTP 500 on `/v1/memory-proposals/queue`). After the health checks the installer reads the state with
+  `migrate.pending_report`; when **nothing** is recorded yet it runs `migrate.py` (idempotent, each file in one
+  transaction) and restarts mem0-api. A database that already has migrations recorded is an upgrade: the installer only
+  warns, you back up and run the runner yourself (below).
 - **`packages/brain_core/db/migrate.py`**, a versioned runner for
   `packages/brain_core/db/migrations/`. Its `--dry-run` writes nothing and lists
   what is pending. The repo says it does not run when containers start

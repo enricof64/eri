@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1515 names: A=592, B=210, C=671, D=1, E=41 (class E is not listed below).
+1517 names: A=593, B=210, C=671, D=1, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -186,6 +186,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODING_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
 | `CODING_OWNERS` | eri-coding-mcp |  | - |  |
 | `COMPOSE_PROFILES` | brain-assist, install/scripts | `rerank` | example (commented), configuration |  |
+| `COMPOSE_PROJECT_NAME` | (none) | `eri` | example (commented) |  |
 | `CONNECTOR_KEY` | brain_core |  | - |  |
 | `CONNECTOR_KEY_FILE` | brain_core |  | configuration |  |
 | `CONNECTOR_SECRETS_DIR` | (compose only) | `./secrets/connectors` | - |  |
@@ -520,7 +521,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `REST_AUTH_FAIL_LIMIT` | shared | `60` | - |  |
 | `REST_AUTH_MAX_DB_VERIFY` | shared | `6` | - |  |
 | `REST_AUTH_MODE` | install/scripts, mem0-api, shared | `enforce` | example (commented), configuration |  |
-| `SB_API_PORT` | (compose only) | `8050` | - |  |
+| `SB_API_PORT` | (compose only) | `8050` | example (commented) |  |
 | `SB_AUTH_PORT` | install/scripts | `127.0.0.1:4180` | configuration |  |
 | `SB_BRAIN_ASSIST_PORT` | install/scripts | `127.0.0.1:8790` | example (commented) |  |
 | `SB_BROWSER_MEM_LIMIT` | (compose only) | `2g` | - |  |
@@ -530,7 +531,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SB_CODING_MCP_PORT` | install/scripts | `127.0.0.1:8768` | example (commented) |  |
 | `SB_CONVERT_MEM_LIMIT` | (compose only) | `1g` | configuration |  |
 | `SB_DASHBOARD_PORT` | install/scripts | `127.0.0.1:8769` | example (commented) |  |
-| `SB_HOOKS_PUBLISH` | install/scripts | `127.0.0.1:8791` | - |  |
+| `SB_HOOKS_PUBLISH` | install/scripts | `127.0.0.1:8791` | example (commented) |  |
 | `SB_HOST_ENV` | install/scripts | `(a host path)` | configuration |  |
 | `SB_IMAGE_PREFIX` | (compose only) | `ghcr.io/enricof64/eri` | - |  |
 | `SB_IO_REMAP_FROM` | (compose only) |  | - |  |
@@ -556,7 +557,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECRETARY_STORE` | brain-assist | `/data/secretary-messages.jsonl` | - |  |
 | `SECRETARY_STORE_GENERATIONS` | brain-assist | `3` | - |  |
 | `SECRETARY_STORE_MAX_BYTES` | brain-assist |  | - |  |
-| `SECRET_CARD` | brain-assist |  | - |  |
+| `SECRET_CARD` | brain-assist |  | example (commented) |  |
 | `SECRET_CARD_STORE` | brain-assist | `/data/secret_cards.sqlite` | - |  |
 | `SELF_REVIEW_STORE` | brain-assist | `/data/self_review.sqlite` | - |  |
 | `SHARED_FOLDERS_MAX_PER_USER` | brain-assist |  | - |  |
@@ -885,7 +886,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASK_RERANK_MEM_TOPN` | mem0-api | `12` | - |  |
 | `ASK_RESULT_CHARS` | brain-assist | `6200` | - |  |
 | `ASSIST_APP` | brain-assist | `assist.main:app` | - |  |
-| `ASSIST_LAN_IDENTITY` | brain-assist, install/scripts | `0` | configuration |  |
+| `ASSIST_LAN_IDENTITY` | brain-assist, install/scripts | `0` | example (commented), configuration |  |
 | `ASSIST_REASONING_DEFAULT_LEVEL` | brain-assist |  | configuration |  |
 | `ASSIST_REASONING_LEVELS` | brain-assist |  | example (commented), configuration |  |
 | `ASSIST_REASONING_PARAMS` | brain-assist |  | example (commented), configuration |  |

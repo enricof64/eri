@@ -207,6 +207,41 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 `--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`,
 `--no-harden`, `--harden` (only the hardening, on a running stack), `--wait`.
 
+### Ports and project name
+
+Every published port is `127.0.0.1:<port>` (this machine only) and can be moved in `.env`:
+
+| Setting | Default | Form |
+|---|---|---|
+| `SB_DASHBOARD_PORT` | `127.0.0.1:8769` | `ip:port` |
+| `SB_BRAIN_ASSIST_PORT` | `127.0.0.1:8790` | `ip:port` |
+| `SB_HOOKS_PUBLISH` | `127.0.0.1:8791` | `ip:port` (brain-assist's webhook port: if something already uses 8791, brain-assist does not start) |
+| `SB_MEM0_MCP_PORT` / `SB_CODING_MCP_PORT` | `127.0.0.1:8767` / `127.0.0.1:8768` | `ip:port` |
+| `SB_API_PORT` | `8050` | **bare port** (the compose file fixes `127.0.0.1:`; a value with an address is wrong) |
+
+A second stack on the same machine, or a clash: copy the folder (or run from another clone), set a different
+`COMPOSE_PROJECT_NAME` (containers, networks and volumes are named after it) and different ports, and set
+`CORS_ORIGINS` to the new dashboard address. `install.sh` reads these values: it checks the model endpoint
+**from inside** brain-assist after the start, and a failed first start is retried with `--force-recreate`, so
+a half-started container is replaced instead of left on the wrong network.
+
+### The web chat and the LAN identity
+
+The web chat, the setup chat and the interview need brain-assist to accept the dashboard's fixed identity
+(`ASSIST_LAN_IDENTITY=1`, answering as `ASSIST_LAN_EMAIL`). `install.sh` turns it on **only when every
+published port is loopback** (nobody but this machine can reach the dashboard) and there is no `auth` profile.
+With `--lan`, a port bound to another address or the `auth` profile it stays off and the chat answers
+`401 auth.lan_identity_off`: put sign-in in front ([../deploy/oidc.md](../deploy/oidc.md)) instead of turning it on.
+A value you already wrote in `.env` is never changed.
+
+### Connecting services by talking (setup chat)
+
+The setup chat (Settings -> Connections) draws a secure card where you type the key, never in the chat. It is off
+until `SECRET_CARD=1`, and it **needs a real sign-in** (the `auth` profile, or the app): the LAN identity of a
+quickstart install may chat but is refused for secrets (SPEC §838.2), because a card would let anyone who reaches
+the page replace the stored keys. On a quickstart install paste the keys in **Settings -> Connected modules**; the
+setup chat says so if you ask it to connect something.
+
 ## First steps
 
 1. Open **http://localhost:8769**.
@@ -419,7 +454,9 @@ Re-running `./install.sh` is always safe:
 | `FAIL embeddings … HTTP 404` | The endpoint has no such model (OpenAI has no bge-m3): pick the model or `--with-embeddings`, see above. |
 | `not healthy: mem0-api …` | The installer prints the last log lines. `docker compose logs mem0-api` shows the rest. |
 | `a postgres-data volume already exists` | You deleted `.env` but not the database. Restore the old `.env`, or start over (`docker compose down -v`). |
-| port already in use | Change `SB_DASHBOARD_PORT` (e.g. `127.0.0.1:8780`) in `.env`, and `CORS_ORIGINS` with it. |
+| port already in use | Change `SB_DASHBOARD_PORT` (e.g. `127.0.0.1:8780`) in `.env`, and `CORS_ORIGINS` with it. brain-assist also publishes `SB_HOOKS_PUBLISH` (8791): see [Ports and project name](#ports-and-project-name). |
+| `brain-assist cannot reach the model endpoint` | The services run but the chat cannot reach the LLM from inside the container (wrong URL, or a half-started brain-assist). Fix the port clash or URL, then `docker compose up -d --force-recreate brain-assist`. |
+| `auth.lan_identity_off` (401 in the web chat) | `ASSIST_LAN_IDENTITY` is off: see [The web chat and the LAN identity](#the-web-chat-and-the-lan-identity). |
 | `no task store linked` / tasks list empty | No task store yet: link Nextcloud, CalDAV or Vikunja under *Connected modules*. |
 | `eri` CLI on macOS: `EHOSTUNREACH` to a server on your LAN | macOS «Local Network» privacy. In *System Settings → Privacy & Security → Local Network*, turn your terminal app off and on again, then quit the terminal with Cmd+Q and reopen it. |
 

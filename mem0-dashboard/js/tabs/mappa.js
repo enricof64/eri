@@ -395,6 +395,12 @@ async function loadPoints() {
     if (!r.ok) {
       let detail = `HTTP ${r.status}`;
       try { detail = (await r.json()).detail || detail; } catch {}
+      // no GPS connector at all (mem0-api answers 503 «no dawarich tokens configured»): an empty state, not an error
+      if (r.status === 503 && /no dawarich/i.test(detail)) {
+        if (seq === mapLoadSeq) countError = t('tab.mappa.no_gps_connector');
+        renderCount();
+        return;
+      }
       throw new Error(detail);
     }
     const data = await r.json();
@@ -425,6 +431,12 @@ async function loadPhotodays() {
   if (!box) return;
   try {
     const r = await fetch(`/api/v1/location/photodays?user_id=${encodeURIComponent(state.user)}`);
+    // the photo index is not reachable or not filled yet (502/503/404 on a new install): an empty state, not an error
+    if (!r.ok && [404, 502, 503].includes(r.status)) {
+      photodayCount = null;
+      box.innerHTML = empty(t('tab.mappa.days_unavailable'));
+      return;
+    }
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const days = (await r.json()).days || [];
     photodayCount = days.length;

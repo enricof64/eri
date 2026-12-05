@@ -374,3 +374,16 @@ def test_setup_status_never_returns_a_value_and_marks_what_is_set(client, world)
     assert "token (secret, required)" in one and "url (url, required)" in one
     assert secret_card.setup_tools(_ctx().session) == ["setup_status", "request_connector_setup"]
     assert secret_card.setup_tools(_ctx(cards=()).session) == ["setup_status"]
+
+
+def test_lan_identity_gets_a_clear_refusal_not_a_card(world):
+    """Quickstart install: the owner chats through the LAN identity, which is refused for secrets (SPEC §838.2).
+    The tool must say what to do instead (dashboard form / auth profile), and must not draw a card."""
+    ctx = _ctx()
+    ctx.principal = Principal("erin", ("erin",), "lan:erin", "erin", identity_source="lan")
+    out = _tool(ctx, connector_id="paperless")
+    assert out.startswith("Not shown") and "Connected modules" in out and "auth" in out
+    assert ctx.secret_card is None
+    ctx2 = _ctx()
+    ctx2.principal = Principal("erin", ("erin",), "web:erin", "erin", identity_source="lan")
+    assert _tool(ctx2, connector_id="paperless").startswith("Not shown: this install has no sign-in")

@@ -45,6 +45,15 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if "secret" not in (getattr(ctx.session, "cards", None) or ()) or (ctx.conversation is None and not eph):
         return ("Not shown: this chat cannot draw the secure card. Tell the person to open the ERI web chat or "
                 "Settings → Connected modules. Never ask for the key in the chat.")
+    pr = ctx.principal
+    if getattr(pr, "identity_source", "") == "lan" or str(getattr(pr, "token_name", "")).startswith("lan:"):
+        # SPEC §838.2: the LAN identity is "whoever reaches the port", with no login: it may chat but never store a secret
+        # (a card would let anyone on the network replace the connector keys). Say what to do instead of the mail wording.
+        report(source="secret_card", err="lan_identity")
+        return ("Not shown: this install has no sign-in, so the secure card is refused (anyone who can reach the page "
+                "could replace the stored keys). Tell the person ONE of two things: paste the key in the dashboard's "
+                "Settings → Connected modules page (the connector's own form), or enable the `auth` profile with an "
+                "identity provider (docs/deploy/oidc.md) and use this chat after signing in. Never ask for the key in the chat.")
     try:
         person = secret_card.require_person(ctx.principal)
         card = await secret_card.create(person, (ctx.conversation or {}).get("id", ""),

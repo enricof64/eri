@@ -42,3 +42,25 @@ test('Level 3: proposals are shown with the exact lines, approval and download a
   assert.match(code, /download: 'eri-changes\.json'/);
   assert.doesNotMatch(code, /eval\(|new Function|innerHTML/);
 });
+
+// The composer used to print "[object HTMLTextAreaElement]": el() took (tag, attrs, text) while the call site passed nodes.
+test('el() appends node kids, strings and arrays (no "[object ...]" in the composer)', async () => {
+  const m = /function el\(tag[\s\S]*?\n\}\n/.exec(src);
+  assert.ok(m, 'el() is still defined in setup-chat.js');
+  class N {
+    constructor(tag) { this.tag = tag; this.kids = []; this.attrs = {}; this.className = ''; }
+    append(...k) { this.kids.push(...k); }
+    setAttribute(k, v) { this.attrs[k] = v; }
+    addEventListener() {}
+    set textContent(v) { this.kids = [String(v)]; }
+  }
+  const el = new Function('document', `${m[0]}; return el;`)({ createElement: t => new N(t) });
+  const a = el('textarea'), b = el('button', {}, 'Send');
+  const box = el('div', { class: 'x' }, a, b, [el('span', {}, 'y'), null, false]);
+  assert.equal(box.kids.length, 3);
+  assert.equal(box.kids[0], a);
+  assert.equal(b.kids[0], 'Send');
+  assert.equal(box.className, 'x');
+  assert.equal(el('p', {}, 'text').kids[0], 'text');
+  assert.equal(el('p', {}).kids.length, 0);
+});

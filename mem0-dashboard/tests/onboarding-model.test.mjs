@@ -71,3 +71,17 @@ test('every onboarding string exists in it and en', () => {
   const src = readFileSync(join(DASH, 'js/onboarding.js'), 'utf8');
   for (const m of src.matchAll(/t\('onboarding\.([a-z.]+)'\)/g)) assert.ok(keys(en).includes(m[1]), m[1]);
 });
+
+// «Redo the introduction» (Settings -> Profile -> Introduction) must open the flow even after it was dismissed or
+// finished: the only way past `isDue` is `force`. Verified in a browser against a dismissed flow (smoke test 2026-12-05).
+test('Settings buttons open the flow with force, whatever the saved status', async () => {
+  const { readFileSync } = await import('node:fs');
+  const shell = readFileSync(new URL('../js/tabs/settings-shell.js', import.meta.url), 'utf8');
+  assert.match(shell, /openOnboarding\(null, \{ force: true, step \}\)/);
+  assert.match(shell, /a === 'intro'\) openFlow\(b\.dataset\.step\)/);
+  const onb = readFileSync(new URL('../js/onboarding.js', import.meta.url), 'utf8');
+  assert.match(onb, /step = force \? \(M\.STEPS\.includes\(want\) \? want : M\.STEPS\[0\]\) : M\.startStep\(d\)/);
+  // a dismissed or finished flow is never «due», so only `force` can reopen it
+  assert.equal(M.isDue({ known: true, flow: { status: 'dismissed' } }), false);
+  assert.equal(M.isDue({ known: true, flow: { status: 'done' } }), false);
+});
