@@ -37,7 +37,7 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "btrfs: under 5 GiB left to allocate"
-          description: "Run a filtered balance (docs/operate/OWNER-ACTIONS-reliability.md)."
+          description: "Run a filtered btrfs balance."
 
       # A skipped or failing backup used to report success. The metric is pushed by restic-backup.sh
       # (BACKUP_METRIC_PREFIX, default `backup`). The `absent()` half matters: at the time of the audit
@@ -74,4 +74,4 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "The model probe has not run for an hour"
-          description: "Install the cron line of docs/operate/OWNER-ACTIONS-reliability.md (curl /health/deep every 15 minutes)."
+          description: "Install the cron line from the reliability notes (host cron) (curl /health/deep every 15 minutes)."

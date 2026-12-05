@@ -69,7 +69,7 @@ This replaces the owner decision of 2026-12-01 (chat thinking temperature 1.0): 
 
 Edit a model's sampling in Settings > Models (local models: «Sampling» block under the table; API models: under the model).
 Nothing needs a restart. To change the wording or the stops, edit `model_sampling.py`. Host actions (llama-swap `--temp`) are
-in `docs/dev/OWNER-ACTIONS-sampling.md`.
+as a host step of the owner.
 
 ### 842.5 Tests
 

@@ -310,7 +310,7 @@ async def app_location(user_id: Optional[str] = None, p: Principal = Depends(req
 
 @router.get("/offline-pack")
 async def app_offline_pack(since: Optional[str] = None, p: Principal = Depends(require_principal)):
-    # TODO(P4): pacchetto "Brain in tasca" — persona, contatti principali,
-    # memorie recenti/fissate, task aperti, calendario 30 gg, documenti
-    # importanti; JSON versionato con generated_at e cursor (SPEC 1.2).
+    # TODO(roadmap: offline-pack): "Brain in your pocket" pack: person, main contacts,
+    # recent/pinned memories, open tasks, 30 days of calendar, key documents; versioned
+    # JSON with generated_at and a cursor (SPEC 1.2).
     raise ApiError(501, "not_implemented", "offline-pack arrives in phase P4")

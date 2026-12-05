@@ -145,7 +145,7 @@ class MemoriesControllerTest {
 
     /** What Android's screen reads: filters, facets, «about», the source document. */
     private class Port : MemoriesBackend {
-        override val scopeUsers = listOf("enrico", "chiara", "assistant", "jarvis")
+        override val scopeUsers = listOf("enrico", "carol", "assistant", "jarvis")
         val seen = mutableListOf<String>()
         override suspend fun memories(q: MemoryQuery): List<MemoryItem> { seen += "list:${q.text}|${q.userId}|${q.category}|${q.tag}"; return listOf(MemoryItem("p1", memory = "listed")) }
         override suspend fun about(text: String, userId: String?, limit: Int): List<MemoryItem> { seen += "about:$text|$limit"; return listOf(MemoryItem("p2", memory = "about")) }
@@ -175,7 +175,7 @@ class MemoriesControllerTest {
     }
 
     @Test fun theAgentsAreNotPeopleToChoose() = runTest(StandardTestDispatcher()) {
-        assertEquals(listOf("enrico", "chiara"), port().second.scopeUsers)
+        assertEquals(listOf("enrico", "carol"), port().second.scopeUsers)
     }
 
     @Test fun aTextAloneAsksWhatIsKnownAboutItAFilterAsksTheList() = runTest(StandardTestDispatcher()) {
@@ -208,9 +208,9 @@ class MemoriesControllerTest {
 
     @Test fun aNewMemoryCarriesItsCategoryAndPerson() = runTest(StandardTestDispatcher()) {
         val (p, c) = port()
-        c.add(" gate code ", "health", "chiara"); testScheduler.advanceUntilIdle()
+        c.add(" gate code ", "health", "carol"); testScheduler.advanceUntilIdle()
         c.add("another", "", null); testScheduler.advanceUntilIdle()
-        assertEquals(listOf("add:gate code|health|chiara", "add:another|null|null"), p.seen.filter { it.startsWith("add") })
+        assertEquals(listOf("add:gate code|health|carol", "add:another|null|null"), p.seen.filter { it.startsWith("add") })
     }
 
     @Test fun anotherProfileStartsFromScratch() = runTest(StandardTestDispatcher()) {

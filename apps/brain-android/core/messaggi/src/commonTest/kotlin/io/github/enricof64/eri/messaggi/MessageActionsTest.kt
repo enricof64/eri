@@ -61,11 +61,11 @@ class MessageActionsTest {
 
     @Test fun forwardTargetsSkipArchivedAndFilterByName() {
         val rooms = listOf(
-            ChatRoom("!1", "Chiara", RoomSource.WHATSAPP),
-            ChatRoom("!2", "Chiara vecchia", RoomSource.WHATSAPP, archived = true),
+            ChatRoom("!1", "Carol", RoomSource.WHATSAPP),
+            ChatRoom("!2", "Carol vecchia", RoomSource.WHATSAPP, archived = true),
             ChatRoom("!3", "Mamma", RoomSource.SMS_RCS),
         )
         assertEquals(listOf("!1", "!3"), forwardTargets(rooms, "").map { it.roomId })
-        assertEquals(listOf("!1"), forwardTargets(rooms, " chia ").map { it.roomId })
+        assertEquals(listOf("!1"), forwardTargets(rooms, " caro ").map { it.roomId })
     }
 }

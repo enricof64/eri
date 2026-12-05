@@ -103,7 +103,7 @@ jobs:
           - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # TODO(go-public): add `environment: release` here (required reviewer, and
+    # TODO(roadmap: go-public-release-env): add `environment: release` here (required reviewer, and
     # move the APPLE_* and TAURI_SIGNING_* secrets from repository to that
     # environment). NOT enabled yet on purpose: until the owner creates the
     # environment, the next desktop release would run without its signing

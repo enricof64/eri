@@ -9,7 +9,7 @@ conversation and `mautrix-gmessages` makes the phone send it (so the phone must 
 - `GET /v1/messaging/send-status` -> `{available, bridge, reason}`; `POST /v1/messaging/send` with
   `{conv_key, text (<=1000), client_id (8-64 of [A-Za-z0-9_-]), confirm: true}` -> `{status: "sent", event_id, duplicate}`.
   Both are for the install's PRIMARY profile only, strictly (`p.user_id == primary`; an unrestricted token of someone
-  else, a `reader` grant or Chiara get 403 `scope.primary_only`). nginx lets only these two `messaging/` paths through.
+  else, a `reader` grant or Carol get 403 `scope.primary_only`). nginx lets only these two `messaging/` paths through.
 - Who can be answered: `conv_key` is a 9-digit number key. `s:<short code>` and `a:<sender name>` are NOT replyable
   (422 `sms.not_replyable`; the UI hides the box). The conversation must exist in the caller's own SMS copy (404
   `sms.no_conversation`), so the endpoint cannot be used to write to an arbitrary number.
@@ -39,7 +39,7 @@ RCS: nothing to choose. Source-verified; NOT verified by a real send (see 440.4)
 
 ### 440.3 Tests (all synthetic)
 
-`brain-assist/tests/test_messaging.py` (`send`): room selection and owner auth header, idempotency, 403 for Chiara,
+`brain-assist/tests/test_messaging.py` (`send`): room selection and owner auth header, idempotency, 403 for Carol,
 confirmation, short code/sender/short number refused, not in copy, disabled, link expired, no room / two rooms / group,
 token of someone else, Matrix refusal without the text in response or log, status. Dashboard
 `tests/messaggi-reply.test.mjs` (replyable keys, client id, error keys); nginx allowlist test passes.

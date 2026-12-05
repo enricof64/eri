@@ -3,8 +3,8 @@
 (`messaging.pending_replies`). Replaces the old fixed msgtype label
 (`messaging._NONTEXT_GLOSS`, e.g. a repeated bare "Foto") with a SHORT,
 CONTENT-AWARE summary of what is actually being waited on — the product
-owner's own words: "Chiara sta ancora aspettando una tua risposta riguardo
-di questo", not "Chiara · Foto".
+owner's own words: "Carol sta ancora aspettando una tua risposta riguardo
+di questo", not "Carol · Foto".
 
 Architecture (agreed with a senior reviewer before this module was written):
 
@@ -37,7 +37,7 @@ PRIVACY — the one deliberate exception to this module family's usual rule
 content must never become a durable EXTERNAL fact). This digest is LOCAL
 and DERIVED (an LLM paraphrase, never a verbatim quote of what anyone
 said), capped at 14 days, and is NEVER written to mem0 or Monica — these
-are messages from other people (Chiara, a WhatsApp contact...), not the
+are messages from other people (Carol, a WhatsApp contact...), not the
 owner's own durable facts. If the LLM call fails or returns nothing
 usable, the digest is never cached (so the next poll tries again) and the
 caller falls back to the OLD fixed-label gloss — the card must never go

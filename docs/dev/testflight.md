@@ -90,7 +90,7 @@ override with `ERI_MARKETING_VERSION`. App Store Connect wants a build number hi
 ## 5. Test plans
 
 **(a) Internal testers: no review.** The tester must be a user of the App Store Connect team (up to 100 internal testers), added to an internal TestFlight
-group; builds are available a few minutes after processing. Chiara gets an App Store Connect user with a minimal role limited to the one app
+group; builds are available a few minutes after processing. A second tester gets an App Store Connect user with a minimal role limited to the one app
 (for example *Marketing*, "Access to all apps" off, only ERI Chat), accepts the invitation with her Apple ID, installs the TestFlight app on her iPhone.
 Builds expire after 90 days. This is the recommended path.
 
@@ -104,4 +104,4 @@ Do (b) only if someone outside the team must test.
 ## 6. Manual steps in the Apple portal (the owner)
 
 See the report of the session that produced this page for the numbered list with times; summary: Issuer id → Apple Distribution certificate from the CSR → App Group →
-four App IDs → two app records in App Store Connect → four App Store profiles named as the bundle ids → Chiara as ASC user.
+four App IDs → two app records in App Store Connect → four App Store profiles named as the bundle ids → the second tester as ASC user.

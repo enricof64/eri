@@ -58,6 +58,22 @@
 - **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
 - **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): the web UI footer link for the AGPL source offer (the API and CLI offer is done), REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
 
+## Open items in the code
+
+The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each id is below.
+
+**Release and CI**
+- `go-public-release-env`: signing jobs run without a protected `environment: release` (required reviewer, secrets moved to the environment); enable it after the owner creates the environment (`.github/workflows/android-release.yml`, `.github/workflows/desktop-release.yml`, `docs/dev/go-public-checklist.md`).
+- `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`mem0-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
+
+**Apps**
+- `messaggi-room-deeplink`: a message notification carries the room id, but `MainActivity` does not yet open that room (`apps/brain-android/app-messaggi/.../push/MessaggiNotifier.kt`).
+- `messaggi-call-buttons`: the call, video and menu buttons of the chat header are no-ops; ERI Message is a bridge, not a dialer (`apps/brain-android/app-messaggi/.../ui/ConversationScreen.kt`).
+
+**Assistant**
+- `offline-pack`: `GET /v1/app/offline-pack` answers 501; the pocket pack (person, main contacts, recent and pinned memories, open tasks, 30 days of calendar, key documents; versioned JSON with a cursor) is not built (`brain-assist/assist/gateway.py`).
+- `news-spoken-audio`: the spoken news script is generated, but nothing turns it into audio (`docs/brain-assist/spec/0096-eri-news-the-filtered-stream-and-the-morning-evening.md`).
+
 ## Decided
 
 - **Licence**: AGPL-3.0-only with a DCO sign-off and a contribution grant (#341).

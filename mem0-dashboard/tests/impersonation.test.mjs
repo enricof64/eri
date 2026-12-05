@@ -17,9 +17,9 @@ test('banner state comes from the server status only', () => {
   assert.deepEqual(M.bannerModel(null), { visible: false });
   assert.deepEqual(M.bannerModel({ active: false }), { visible: false });
   assert.deepEqual(M.bannerModel({ active: true }), { visible: false });
-  assert.deepEqual(M.bannerModel({ active: true, target: 'chiara', display_name: 'Chiara' }),
-    { visible: true, name: 'Chiara', target: 'chiara' });
-  assert.equal(M.bannerModel({ active: true, target: 'chiara' }).name, 'chiara');
+  assert.deepEqual(M.bannerModel({ active: true, target: 'carol', display_name: 'Carol' }),
+    { visible: true, name: 'Carol', target: 'carol' });
+  assert.equal(M.bannerModel({ active: true, target: 'carol' }).name, 'carol');
 });
 
 test('error codes: expired reloads, refusals explain, others are ignored', () => {

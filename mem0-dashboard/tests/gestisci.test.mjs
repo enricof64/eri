@@ -11,7 +11,7 @@ import * as SM from '../js/shell-model.js';
 
 const USERS = [
   { user_id: 'enrico', kind: 'human', is_admin: true, active: true },
-  { user_id: 'chiara', kind: 'human', is_admin: false, active: true },
+  { user_id: 'carol', kind: 'human', is_admin: false, active: true },
   { user_id: 'luca', kind: 'human', is_admin: true, active: true },
   { user_id: 'family', kind: 'shared', active: true },
   { user_id: 'jarvis', kind: 'agent', active: true },
@@ -24,7 +24,7 @@ test('the panel opens on the signed-in person, never on somebody else', () => {
 });
 
 test('only active humans other than self can be entered (no agent, no shared scope)', () => {
-  assert.deepEqual(G.enterableUsers(USERS, ME).map(u => u.user_id), ['chiara', 'luca']);
+  assert.deepEqual(G.enterableUsers(USERS, ME).map(u => u.user_id), ['carol', 'luca']);
   assert.deepEqual(G.enterableUsers([{ user_id: 'x', kind: 'human', active: false }], ME), []);
 });
 
@@ -40,7 +40,7 @@ test('no chips for other people or agents; the shared scope only where shared da
   assert.deepEqual(ids('memorie'), ['enrico', 'family']);
   assert.deepEqual(ids('rag'), ['enrico', 'family']);
   for (const tab of ['oggi', 'memorie', 'rag', 'cerca', 'sistema']) {
-    assert.ok(!ids(tab).includes('chiara') && !ids(tab).includes('jarvis'), tab);
+    assert.ok(!ids(tab).includes('carol') && !ids(tab).includes('jarvis'), tab);
   }
   // a single choice is not a switch
   assert.equal(SM.userSwitchShown(SM.scopeChoices(USERS, 'enrico', 'oggi').length, 'oggi'), false);
@@ -48,7 +48,7 @@ test('no chips for other people or agents; the shared scope only where shared da
 });
 
 test('a remembered profile of another person or an agent is discarded', () => {
-  assert.equal(SM.allowedScopeUser('chiara', USERS, 'enrico'), 'enrico');
+  assert.equal(SM.allowedScopeUser('carol', USERS, 'enrico'), 'enrico');
   assert.equal(SM.allowedScopeUser('jarvis', USERS, 'enrico'), 'enrico');
   assert.equal(SM.allowedScopeUser('ghost', USERS, 'enrico'), 'enrico');
   assert.equal(SM.allowedScopeUser('family', USERS, 'enrico'), 'family');

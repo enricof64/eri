@@ -21,7 +21,7 @@ Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
 `main` for manual runs), `testflight` to `main` and tags `chat-v*`.
 
 **Order matters for `release`.** `android-release.yml` and `desktop-release.yml`
-do NOT declare `environment: release` yet (a `TODO(go-public)` marks the line).
+do NOT declare `environment: release` yet (a `TODO(roadmap: go-public-release-env)` marks the line).
 First create the environment and move the secrets, then add the line
 `environment: release` to the signing jobs in a pull request. Doing it in the
 other order makes the next release run without its secrets.

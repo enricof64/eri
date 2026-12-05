@@ -691,7 +691,7 @@ The owner compared our «Mamma» sheet with Samsung's contact detail: ours was t
 
 ### 189.34 p2.10: a UI pass from the owner's first real call — the meter, the ring, the after-call gap (2026-11-09, branch `feat/phone-p2-10-ui`)
 
-The owner's feedback came from two screenshots of a real call with «Chiara», not a simulator.
+The owner's feedback came from two screenshots of a real call with «Carol», not a simulator.
 
 - **The meter stopped scrolling.** `DualWave` drew `LevelHistory`, newest bar on the right — exactly the classic iPhone in-call wave, and exactly what gave the owner motion sickness. It is now `LevelBars` (§189.34, `InCallMotion.kt`): a fixed number of bars that never change position, only their height follows the level, each with a small per-bar phase so they don't move in perfect lockstep — the Dynamic Island pill, not a treadmill. `LevelHistory` stays (still used nowhere outside its own test) in case another screen wants a real scroll.
 - **The duplicate name under the meter.** `DualWave` labelled its upper half with the caller's first name, directly under the name already shown large above it. Dropped; only «Tu» labels the lower half now. Call sites in `CallScreen.kt` and `InCall.kt` updated.

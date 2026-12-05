@@ -2,7 +2,7 @@
  "name": "audit-llm",
  "client": "app",
  "thinking": false,
- "_doc": "Synthetic. Cases of the LLM-quality audit of 2026-12-04 (N1 chunk size, N2 languages, N3 truncation, N4 remember, N12 follow-ups, tool errors, loops, concision). Tool results are fixtures (SPEC §735); writes stay refused in an eval turn and are recorded. Reasoning OFF. Cases that need a different client or a live GPU are listed in docs/dev/OWNER-ACTIONS-llm.md.",
+ "_doc": "Synthetic. Cases of the LLM-quality audit of 2026-12-04 (N1 chunk size, N2 languages, N3 truncation, N4 remember, N12 follow-ups, tool errors, loops, concision). Tool results are fixtures (SPEC §735); writes stay refused in an eval turn and are recorded. Reasoning OFF. Cases that need a different client or a live GPU are not covered here.",
  "cases": [
   {
    "id": "trunc-long-no-artifact",

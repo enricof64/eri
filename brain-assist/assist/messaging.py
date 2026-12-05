@@ -132,7 +132,7 @@ primary user (`caller.primary_user()`) and is gated to that exact profile
 with `auth.tasks_allowed` (the same helper the single-account SiYuan wiki
 uses) rather than `Principal.ensure`/`allows` — a `reader` grant onto the
 primary's scope is not the same as BEING the primary (finding 11, audit
-2026-10-11), so a secondary profile's own token (e.g. Chiara's) gets a plain
+2026-10-11), so a secondary profile's own token (e.g. Carol's) gets a plain
 403 even if it can otherwise read the primary's data elsewhere.
 """
 from __future__ import annotations

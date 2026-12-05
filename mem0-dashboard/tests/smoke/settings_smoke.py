@@ -30,7 +30,7 @@ from playwright.sync_api import sync_playwright
 BAD_TEXT = ("Errore nel caricamento", "Error loading", "is not defined", "Cannot read prop", "undefined is not", "[object Object]")
 IGNORED_CONSOLE = ("favicon", "Failed to load resource", "ERR_BLOCKED", "manifest")
 AUDIT_READS = {"gestisci", "utenti"}
-FLAG_GATED = {"spazi"}  # SECTIONS entries with `spaces: true`; TODO: fixture for /v1/spaces + the flag
+FLAG_GATED = {"spazi"}  # SECTIONS entries with `spaces: true`; TODO(roadmap: smoke-spazi): fixture for /v1/spaces + the flag
 
 
 def section_ids(dashboard: Path):

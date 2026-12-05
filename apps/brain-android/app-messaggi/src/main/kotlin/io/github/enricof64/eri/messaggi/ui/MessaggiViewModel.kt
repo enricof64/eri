@@ -188,7 +188,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
                 refreshBridgeStatus()
                 // An inbox-ask answer (or one still in flight) was built from THIS profile's own
                 // pending conversations — it must never survive onto a DIFFERENT profile's screen
-                // (Chiara's, say), even for one frame. Same reasoning as the re-dismiss right
+                // (Carol's, say), even for one frame. Same reasoning as the re-dismiss right
                 // above, just for `_inboxAsk` instead of `_pendingRepliesDismissed`.
                 resetInboxAsk()
             }

@@ -67,9 +67,9 @@ def test_discovered_model_enters_the_registry_when_switched_on():
 def test_people_limit_and_household_default():
     assert "local-uncensored" in ids("chat", person="anyone")                    # everybody by default
     asyncio.run(local_models.patch_model("owner", "local-uncensored", {"users": ["Enrico"]}))
-    assert "local-uncensored" in ids("chat", person="enrico") and "local-uncensored" not in ids("chat", person="chiara")
+    assert "local-uncensored" in ids("chat", person="enrico") and "local-uncensored" not in ids("chat", person="carol")
     asyncio.run(local_models.patch_model("owner", "local-uncensored", {"users": []}))
-    assert "local-uncensored" in ids("chat", person="chiara")
+    assert "local-uncensored" in ids("chat", person="carol")
 
 
 def test_default_model_per_surface():

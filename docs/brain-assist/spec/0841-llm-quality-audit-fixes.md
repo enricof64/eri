@@ -3,7 +3,7 @@
 The fixes of the audit `audit-eri-20261204/llm-quality.md` (items Q4-1..3, N1-N17, E-1). Qwen4 (a thinking-first MoE
 whose template answers HTTP 500 to `medium` and to an effort next to `enable_thinking:false`) was the trigger: every place
 where thinking was left to an alias, or where the thought was read as the answer, becomes explicit. Nothing here needs a
-model, a GPU or a deploy to be correct; what does is listed in `docs/dev/OWNER-ACTIONS-llm.md`.
+model, a GPU or a deploy to be correct; what does is a host step of the owner (model registration, sampling, GPU).
 
 ### 841.1 Contract
 

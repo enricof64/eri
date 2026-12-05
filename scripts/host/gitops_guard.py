@@ -15,7 +15,7 @@ deploy stayed postponed for 3 weeks while the warning went to a webhook nobody l
 * After `FORCE_AFTER` postponements `decide` returns "force": a guard that can wait for ever is
   an outage with extra steps. The caller runs the deploy with its own safety checks.
 
-Integration into the deploy script: see docs/operate/OWNER-ACTIONS-reliability.md.
+Integration into the deploy script: call it from your deploy script before `docker compose up`.
 """
 from __future__ import annotations
 

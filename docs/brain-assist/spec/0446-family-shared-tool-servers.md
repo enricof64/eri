@@ -4,7 +4,7 @@
 
 `registry.owners_for(p)` took the shared groups from `history.cached_access(p).groups`, which reads `memberships`
 from the registry as seen with the service token. mem0-api returns `memberships` only for the caller's own row, so
-for every user but the service-token user the groups were empty: a server owned by `family` was invisible to Chiara.
+for every user but the service-token user the groups were empty: a server owned by `family` was invisible to Carol.
 
 ### Decision
 

@@ -6,7 +6,7 @@ with packs (§180) offers 20-30 tools (p50 21, ~5k tokens). The 93-145 turns are
 `agent_id`): 47 of the 56 chat turns with more than 40 tools, all of them the «ERI media» agent, whose list is
 `oapi__media__*` and so declares the whole OpenAPI connector (~100 tools) on every turn, even for «ciao». The trace
 key `tool_packs` was also misleading: it records the global flag, not whether packs applied to the turn, so agent
-and Chiara turns showed up as `chat/dispatch`.
+and Carol turns showed up as `chat/dispatch`.
 
 §180 keeps agents out of packs (§180.2) and §692 left «tool packs for agents» undone on purpose. This section does it
 for the one case that costs: a **scoped** agent (§692) and the **MCP/OpenAPI connectors** it lists. Behind a flag,
@@ -58,7 +58,7 @@ still paid once, as text in the conversation (≈ the old cost), then cached wit
   library…) is the next step and is left out.
 - Not changed: the always-on ~3.6k tokens of agent built-ins; a change of model or `reasoning_effort` between turns
   (a different alias is a different byte 0: `eri-high` vs `eri-nothink`), the consult sub-turns that alternate a
-  9-tool block with the agent's, and Chiara (not in `TOOL_PACKS_USERS`, ~51 tools / 13.6k).
+  9-tool block with the agent's, and Carol (not in `TOOL_PACKS_USERS`, ~51 tools / 13.6k).
 - Trace: `agent` (the agent id, no text) is now kept in `meta.trace`, so telemetry can tell an agent turn from a plain one.
 
 ### 745.4 Rollback

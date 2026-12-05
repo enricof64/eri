@@ -525,7 +525,7 @@ test('ticketsNotice: no work space at all — a notice with nothing to move to',
 test('draftKey: one slot per person × space × project, a fixed project or the picker', () => {
   assert.equal(M.draftKey('enrico', 'ws_a', 'pr_1'), 'work-ticket-draft:enrico:ws_a:pr_1');
   assert.equal(M.draftKey('enrico', 'ws_a', null), 'work-ticket-draft:enrico:ws_a:picker');
-  assert.notEqual(M.draftKey('enrico', 'ws_a', 'pr_1'), M.draftKey('chiara', 'ws_a', 'pr_1'));
+  assert.notEqual(M.draftKey('enrico', 'ws_a', 'pr_1'), M.draftKey('carol', 'ws_a', 'pr_1'));
   assert.notEqual(M.draftKey('enrico', 'ws_a', 'pr_1'), M.draftKey('enrico', 'ws_b', 'pr_1'));
   // never blank/undefined pieces: a safe key either way
   assert.equal(M.draftKey('', '', undefined), 'work-ticket-draft:-:-:picker');

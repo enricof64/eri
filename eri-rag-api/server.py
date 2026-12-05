@@ -427,8 +427,7 @@ CHUNK_SIZE, CHUNK_OVER, CHUNK_MIN = 800, 100, 40
 # paraphrase queries (recall@10 .44, docs/benchmarks/rag-fts-relaxed.md) do not find it. With RAG_CONTEXTUAL_EMBED=1 the
 # text that is EMBEDDED starts with a one-line header (title, source, date); the stored text, the FTS and the
 # citations stay the raw chunk. Off by default: it applies to documents ingested from now on and leaves the old chunks
-# as they are (same vector space, so the corpus can be mixed); re-embedding the whole corpus is a separate decision
-# (docs/dev/OWNER-ACTIONS-llm.md, N9).
+# as they are (same vector space, so the corpus can be mixed); re-embedding the whole corpus is a separate decision.
 CONTEXTUAL_EMBED = os.getenv("RAG_CONTEXTUAL_EMBED", "0").strip().lower() in ("1", "true", "yes", "on")
 
 

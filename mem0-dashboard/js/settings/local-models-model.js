@@ -33,7 +33,7 @@ export function normalize(raw) {
   return { models, defaults: d.defaults || {}, sampling, ranges, problem: d.problem || null };
 }
 
-/** The people field: «enrico, chiara» → ['enrico','chiara'], empty = everybody (the household default). */
+/** The people field: «alice, carol» → ['alice','carol'], empty = everybody (the household default). */
 export function parseUsers(text) {
   return [...new Set(String(text || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
 }

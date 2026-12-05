@@ -77,7 +77,7 @@ class SharedLoginTest {
 
     @Test fun logoutWithNoTokenStillResetsTheState() = runTest {
         val store = PersistentProfileStore(InMemoryKeyValueStorage(), InMemorySecretStorage())
-        store.save(Profile("p1", "Chiara", serverUrl = "https://assist.example.org"), null)   // profile, no token
+        store.save(Profile("p1", "Carol", serverUrl = "https://assist.example.org"), null)   // profile, no token
         assertNull(store.token("p1"))
         val m = AccountManager(store, { _, _ -> error("not used") })
         m.logout("p1")

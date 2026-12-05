@@ -50,7 +50,7 @@ import { describeChatError } from '../js/chat/errors-model.js';
 const SPACES = [{ id: 'personal:enrico', kind: 'personal' }, { id: 'ws_B', kind: 'work', name: 'Beta' }, { id: 'ws_A', kind: 'work', name: 'Acme' }];
 const PX = [
   { id: 'a', name: 'Android', owner: 'enrico' },
-  { id: 'f', name: 'Family', owner: 'chiara' },                       // someone else's personal folder: never offered
+  { id: 'f', name: 'Family', owner: 'carol' },                       // someone else's personal folder: never offered
   { id: 'wa', name: 'Care', owner: 'w-a', space_id: 'ws_A', description: 'patients' },
   { id: 'wb', name: 'Android port', owner: 'w-b', space: { id: 'ws_B' } },
   { id: 'wz', name: 'Gone', owner: 'w-b', space_id: 'ws_B', archived: true },
@@ -103,7 +103,7 @@ test('confirmation: unknown member count fails safe (asks)', () => {
 });
 
 test('members: the person is not counted, an unreadable list is null', () => {
-  assert.equal(otherMembers([{ user_id: 'enrico' }, { user_id: 'chiara' }], 'enrico'), 1);
+  assert.equal(otherMembers([{ user_id: 'alice' }, { user_id: 'carol' }], 'alice'), 1);
   assert.equal(otherMembers([{ user_id: 'enrico' }], 'enrico'), 0);
   assert.equal(otherMembers(undefined, 'enrico'), null);
   assert.equal(isSourceShared({ space_id: 'ws_A', visibility: 'project' }), true);

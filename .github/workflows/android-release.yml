@@ -64,7 +64,7 @@ jobs:
     name: Signed APKs → GitHub Release
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
-    # TODO(go-public): add `environment: release` here (required reviewer, and
+    # TODO(roadmap: go-public-release-env): add `environment: release` here (required reviewer, and
     # move the BRAIN_RELEASE_* secrets from repository to that environment) so a
     # release key is only released after a human approval. NOT enabled yet on
     # purpose: until the owner creates the environment, `environment: release`

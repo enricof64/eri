@@ -146,7 +146,7 @@ jobs:
         working-directory: brain-assist
         run: python -m pytest tests -q -ra --tb=short -n 3
 
-      # The suite above runs on the product default (English). The Italian path (Enrico and Chiara:
+      # The suite above runs on the product default (English). The Italian path (the Italian-speaking household:
       # ASSIST_LANG=it) gets a small sanity file, run once with the whole process on `it` so that
       # import-time language reads are covered too: seconds, not a second suite.
       - name: Test brain-assist (Italian path, sanity)

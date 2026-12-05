@@ -1,6 +1,6 @@
-## 444. Agents: publishing by the administrator, per-person catalogue, services needed, origins (2026-11-24, branch `feat/chiara-agents`)
+## 444. Agents: publishing by the administrator, per-person catalogue, services needed, origins (2026-11-24, branch `feat/carol-agents`)
 
-Problem: a new person (Chiara on ERI Chat) saw only the agents that happened to be public (ERI Agenda, ERI Viaggi) and nothing told her what an agent needed. Public agents showed up in everybody's list by themselves. Direction (owner's decision): nothing appears by itself; the administrator PUBLISHES, each person ADDS what they want, and the Studio says which services the agent needs and which of them THAT person has.
+Problem: a new person (Carol on ERI Chat) saw only the agents that happened to be public (ERI Agenda, ERI Viaggi) and nothing told her what an agent needed. Public agents showed up in everybody's list by themselves. Direction (owner's decision): nothing appears by itself; the administrator PUBLISHES, each person ADDS what they want, and the Studio says which services the agent needs and which of them THAT person has.
 
 ### 444.1 Flag
 

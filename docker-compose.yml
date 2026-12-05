@@ -1429,8 +1429,11 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      # Cookie/CSRF signing only: the service is not reachable from outside.
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-eri-searxng-internal-only}
+      # Cookie/CSRF signing only: the service is not reachable from outside. No default on
+      # purpose (a shared default key is a known key): `install.sh --with-search` generates one;
+      # started by hand, set SEARXNG_SECRET in .env (openssl rand -hex 32) or SearXNG refuses
+      # to start. Not `:?`, because Compose would then demand it even with the profile off.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
     configs:
       - source: searxng-settings
         target: /etc/searxng/settings.yml

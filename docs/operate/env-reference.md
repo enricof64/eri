@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1512 names: A=589, B=210, C=671, D=1, E=41 (class E is not listed below).
+1515 names: A=592, B=210, C=671, D=1, E=41 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -78,6 +78,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BRAIN_ADMIN_TOKEN` | brain_core, install/scripts, mem0-api |  | .env.example, configuration |  |
 | `BRAIN_AGENT_USER` | brain-assist, mem0-api | `assistant` | example (commented), configuration |  |
 | `BRAIN_ASSIST_ENV` | (compose only) | `./brain-assist.env` | configuration |  |
+| `BRAIN_ASSIST_HISTORY_DB` | brain-assist | `./history.sqlite` | - |  |
 | `BRAIN_ASSIST_TOKEN_FILE` | brain-assist | `test-token` | - |  |
 | `BRAIN_BROKER_JWKS` | integrations/broker-example | `http://brain-assist:8000/v1/broker/jwks` | - |  |
 | `BRAIN_COMPOSE_DIR` | mem0-api |  | configuration |  |
@@ -544,7 +545,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SB_TAG` | (compose only) | `latest` | example (commented) |  |
 | `SB_UPDATES_DIR` | (compose only) | `./updates` | - |  |
 | `SCHEDULES_STORE` | brain-assist | `/data/schedules.sqlite` | configuration |  |
-| `SEARXNG_SECRET` | (compose only) | `eri-searxng-internal-only` | configuration |  |
+| `SEARXNG_SECRET` | (compose only) |  | configuration |  |
 | `SEARXNG_URL` | brain-assist | `http://searxng:8080` | example (commented), configuration |  |
 | `SECOND_BRAIN_DATA_DIR` | integrations/hermes |  | - |  |
 | `SECOND_BRAIN_ENV_FILE` | install/scripts | `/etc/second-brain/second_brain.env` | - |  |
@@ -559,6 +560,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECRET_CARD_STORE` | brain-assist | `/data/secret_cards.sqlite` | - |  |
 | `SELF_REVIEW_STORE` | brain-assist | `/data/self_review.sqlite` | - |  |
 | `SHARED_FOLDERS_MAX_PER_USER` | brain-assist |  | - |  |
+| `SIYUAN_ASSETS_DIR` | install/scripts |  | - |  |
 | `SIYUAN_TOKEN` | brain_core, install/scripts, mem0-api, mem0-ingest |  | example (commented), configuration |  |
 | `SIYUAN_URL` | brain_core, install/scripts, mem0-api, mem0-ingest | `http://siyuan:6806` | example (commented), configuration |  |
 | `SKILLS_GITHUB_TOKEN` | brain-assist |  | - |  |
@@ -608,7 +610,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WEB_PUBLIC_URL` | brain-assist, mem0-api |  | - |  |
 | `WIKI_API_TOKEN` | install/scripts |  | - |  |
 | `WIKI_API_URL` | install/scripts | `http://127.0.0.1:8050/v1/internal/wiki` | - |  |
-| `WIKI_AS_USER` | install/scripts | `enrico` | - |  |
+| `WIKI_AS_USER` | install/scripts |  | - |  |
+| `WIKI_IMPORT_STATE_DIR` | install/scripts | `./wiki-import-state` | - |  |
 | `WIKI_MIRROR_DIR` | mem0-api |  | - |  |
 | `WORK_BUDGET_STORE` | brain-assist |  | - |  |
 | `WORK_STATUS_STORE` | brain-assist |  | - |  |

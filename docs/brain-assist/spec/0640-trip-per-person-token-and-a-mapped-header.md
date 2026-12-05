@@ -35,6 +35,6 @@ cannot forge the header, registry down = no call).
 
 1. brain-assist env: `MCP_USER_CONNECTORS=…,trip=http://trip:8000;header=X-API-Token` (the URL exactly as the row is saved).
 2. Each person: *Moduli collegati → TRIP*, paste their own TRIP API token.
-3. Replace the per-person rows (`trip`, `trip-chiara`) with ONE row: type OpenAPI, URL `http://trip:8000`, slug `trip`,
+3. Replace the per-person rows (`trip`, `trip-carol`) with ONE row: type OpenAPI, URL `http://trip:8000`, slug `trip`,
    owner `family`, **empty** auth. Delete the two old rows afterwards. Order matters: link the tokens first, or the
    people lose TRIP in between.

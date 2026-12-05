@@ -3,7 +3,7 @@
 # pip-audit on every hashed `requirements.lock`, `npm audit` on the npm lockfiles. NON-BLOCKING at first
 # (`continue-on-error` on the scan step): the report lands in the job summary (no artifact upload: the repository's
 # Actions storage quota is full). Once the first findings
-# are triaged, drop `continue-on-error` and make "Dependency audit" a required check (docs/security/OWNER-ACTIONS.md).
+# are triaged, drop `continue-on-error` and make "Dependency audit" a required check.
 #
 # It runs weekly (new advisories appear without any change of ours), on a manual dispatch, and on a pull request
 # that touches a lockfile. GitHub-hosted runner on purpose: nothing of ours is needed, and a pull request from a

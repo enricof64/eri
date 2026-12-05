@@ -789,10 +789,9 @@ object MessaggiNotifier {
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_ROOM_ID, roomId)
-            // TODO(router/"nuovo messaggio" redesign PR): read this extra in MainActivity/the
-            // NavHost and open the room it names. Deliberately left undone here — that PR owns
-            // MainActivity.kt/MessaggiApp.kt's navigation; this module's only job is to produce
-            // the extra (see the repo's cross-PR file boundaries for this round of changes).
+            // TODO(roadmap: messaggi-room-deeplink): read this extra in MainActivity/the
+            // NavHost and open the room it names. This module only produces the extra; the
+            // navigation lives in MainActivity.kt / MessaggiApp.kt.
         }
 }
 

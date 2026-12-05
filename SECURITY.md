@@ -47,6 +47,33 @@ Reports are most useful when they touch:
   connector or a document, without the guards in `netguard.py`.
 - **Write approvals.** A write that runs without its approval or confirmation.
 - **Secrets.** Tokens or secrets in code, logs or URLs.
+- **REST authentication.** A route of `mem0-api` or `eri-rag-api` answering without a valid token. The
+  middleware defaults to `enforce`; only `/health` and a few documented paths are public
+  ([how it is enforced](docs/dev/security.md#how-rest-auth-is-enforced)).
+- **Host operations (ERI Code on the server).** See the threat model below.
+
+### Threat model: host operations (`code-runner/code_runner/hostops.py`)
+
+- **What it is.** The `host_ls`, `host_read`, `host_write` and `host_exec` tools of ERI Code. They let a code
+  session list and read files on the server and, after approval, write files and run a command **as root** in
+  the host's namespaces (through `code-hostd`, a small privileged broker with `pid: host`, no network, reached
+  over a unix socket). Full root through an approved write or command is intentional: it is the feature, for
+  the person who runs the server.
+- **Off by default.** `code-hostd` lives in the `code-host` Compose profile of `docker-compose.code.yml`,
+  which is not started unless you enable that profile (and ERI Code itself is an optional overlay). Without
+  the broker socket the runner has no host access. When it is on, `CODE_HOST_OWNERS` names who may use it
+  (empty: any person with ERI Code access), `CODE_HOST_PROJECTS` limits which projects get the tools from
+  the start (default `server`; any other session needs the owner to turn them on, and a work space only for
+  the server's owner), and `CODE_HOST_ON_REQUEST=0` / `CODE_HOST_DEFAULT_ON=0` turn the on-request and
+  default-on paths off.
+- **Approval.** `host_write` and `host_exec` each need a phone approval (single use, biometric tap, the card
+  shows the whole command or the diff). Reads are instant but refuse a denylist of secrets, `/proc`, `/sys`
+  and `/dev` without approval; paths are resolved inside the host root without following swapped symlinks.
+  A "yes" typed in chat never approves.
+- **Who it protects against.** A prompt-injected model (text in an issue, README, mail or web page steering
+  a session), a session on an ordinary repository, and a person who is not the server's owner. It does
+  **not** protect against the owner (who can approve anything), against someone holding the owner's unlocked
+  phone, or against a compromised `code-hostd` host. Treat enabling it as giving root to whoever can approve.
 
 The full rules are in [`docs/dev/security.md`](docs/dev/security.md). Deployment
 notes (reverse proxy, OIDC, backups) are in [`docs/deploy/`](docs/deploy/).

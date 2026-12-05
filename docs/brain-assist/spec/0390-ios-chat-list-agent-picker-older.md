@@ -53,14 +53,14 @@ Android's `app-chat` are unchanged: everything below is behind `ChatBackend.supp
 
 ### 390.3 Mac checklist (on the phone look at…)
 
-Launch with `-eriDevFixture YES` (simulator; `-eriDevFilter` still picks a segment). The fixture adds: a pinned chat, a running one, a shared read-only one (by «Chiara»), a read-only
+Launch with `-eriDevFixture YES` (simulator; `-eriDevFilter` still picks a segment). The fixture adds: a pinned chat, a running one, a shared read-only one (by «Carol»), a read-only
 API chat and a long chat `fx-history` (120 messages, its last question quotes message 3).
 1. List: «Pinned» and «Recent» headings; «Summarising the lease» has a pulsing amber dot; the newest chats have a white dot until opened; «Summer
-   holiday plan» has a people icon and «Shared · Chiara». Open one with a dot, go back: the dot is gone.
+   holiday plan» has a people icon and «Shared · Carol». Open one with a dot, go back: the dot is gone.
 2. «More filters»: Shared shows only the holiday plan, Mine hides it; WhatsApp is empty, API shows «Nightly report»; tapping Chat clears the API chip.
 3. Open a normal chat: under the title «ERI ⌄»; tap it, pick «Chef»: the line says Chef; reopen the chat from the list, still Chef; pick the assistant.
    On `-eriDevNewChat YES` pick an agent before the first message.
 4. «Nightly report»: the bar «can be read here but not continued» and «Continue as a chat»: it opens a normal chat with a composer. «Summer
-   holiday plan»: «Shared · Chiara», «Read only», no button.
+   holiday plan»: «Shared · Carol», «Read only», no button.
 5. `-eriDevOpenChat fx-history`: scroll up, older pages arrive without a jump; tap the quote on the last question (message 3): it pages back, scrolls
    to message 3 and flashes it, no notice. VoiceOver reads the dots («Answering», «Unread»).

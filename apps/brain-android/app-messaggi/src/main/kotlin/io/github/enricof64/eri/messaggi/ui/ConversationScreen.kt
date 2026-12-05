@@ -325,7 +325,7 @@ fun ConversationScreen(
     headerSubtitle: String? = null,
     /** DESIGN.md §3: a call button next to the header orb. ERI Messaggi has no calling feature of
      * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
-     * family) — stays a no-op/TODO (unlike the orb right next to it, which this round wires for
+     * family) — stays a no-op (roadmap: messaggi-call-buttons; unlike the orb right next to it, which this round wires for
      * real — see [chatAssist]'s own doc). */
     onCallClick: (() -> Unit)? = null,
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the second outlined button
@@ -338,7 +338,7 @@ fun ConversationScreen(
     onMenuClick: (() -> Unit)? = null,
     /** DESIGN.md §3's header orb — "ERI on this chat" — now a real action sheet ("Riassumi" /
      * "Chiedi a ERI" / "Bozza di risposta", DESIGN.md's own "Call button, then orb 32" line) over
-     * `brain-assist`'s `/v1/messaging/chat-*` endpoints, no longer the no-op/TODO this screen's
+     * `brain-assist`'s `/v1/messaging/chat-*` endpoints, no longer the no-op this screen's
      * earlier doc described. [chatAssist] is [ConversationViewModel.chatAssist] — the ONE
      * in-flight/last action's state (see that property's own doc on why a single slot, not a
      * per-message map like [messageAi]). Defaulted to [ChatAssistState.Idle]/no-op lambdas so

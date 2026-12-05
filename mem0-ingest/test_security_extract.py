@@ -374,7 +374,7 @@ def test_markdown_mirror_is_group_readable_only(tmp_path, monkeypatch):
     old = os.umask(0)                                                # worst case: a permissive umask
     try:
         files.write_markdown(LONG, "nextcloud", "referto.pdf", "doc-1", "h", "pdf")
-        files.write_markdown(LONG, "nextcloud", "busta.pdf", "doc-2", "h", "pdf", user="chiara")
+        files.write_markdown(LONG, "nextcloud", "busta.pdf", "doc-2", "h", "pdf", user="carol")
     finally:
         os.umask(old)
     for p in root.rglob("*"):

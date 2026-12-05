@@ -1,6 +1,6 @@
 ## 751. Tool packs safety net: a request that needs a tool never ends in «I have no tool» (2026-11-30, branch `feat/packs-safety-net`)
 
-Hard requirement of the owner, 2026-11-30: with packs on (the owner, and Chiara on `locale-1`) a request that needs a tool
+Hard requirement of the owner, 2026-11-30: with packs on (the owner, and Carol on `locale-1`) a request that needs a tool
 must never end with the model saying it has no tool. Packs were made for local models; a local model that does not call
 `load_tools` was the one case §180 left to chance. This section closes the gaps with deterministic code, behind two
 flags that default **on**.

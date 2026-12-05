@@ -454,7 +454,7 @@ class FixtureChatBackend(
                 agentId = "a-chef"),
             HistoryConversation(id = "fx-running", title = "Summarising the lease", preview = "Reading the contract, 12 pages.", updatedAt = ago(20), running = true),
             HistoryConversation(id = "fx-shared", title = "Summer holiday plan", preview = "Flights are booked, the flat is still open.", updatedAt = ago(4000),
-                shared = true, owner = "Chiara", readOnly = true),
+                shared = true, owner = "Carol", readOnly = true),
             HistoryConversation(id = "fx-api", title = "Nightly report", preview = "Three jobs finished, one retried.", updatedAt = ago(30_000), channel = "api", category = "api"),
             // SPEC §404: two chats of the work space «Acme»: one shared with its project, one private to its author
             HistoryConversation(id = "fx-work-shared", title = "Launch plan review", preview = "The checklist is two items short.", updatedAt = ago(1500),

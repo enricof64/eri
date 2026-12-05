@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Italian sanity suite: the path Enrico and Chiara run (`ASSIST_LANG=it`).
+"""Italian sanity suite: the path the Italian-speaking household runs (`ASSIST_LANG=it`).
 
 The suite runs on the product default, English. This small file runs on Italian
 (module-level `lang("it")` marker) and covers what a person reads: user texts,

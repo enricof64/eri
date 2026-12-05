@@ -14,8 +14,8 @@ The verdict line applies the owner's rule for the pill: keep the packs on
 `assist/voice` only while its p50 first token after the split stays within
 the before-split baseline + `--budget-ms` (default 200 ms).
 
-    /usr/local/bin/python3 brain-assist/scripts/packs_latency_report.py \\
-        --db /mnt/cache/appdata/brain-assist/data/history.sqlite \\
+    python3 brain-assist/scripts/packs_latency_report.py \\
+        --db /path/to/brain-assist/data/history.sqlite \\
         --split 2026-11-08T15:50 [--days 14] [--owner alice]
 
 Standard library only (runs on the host, not in the image).
@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -125,7 +126,7 @@ def verdict(rep: Dict[Tuple[str, str, str], Dict], budget_ms: float,
     return (f"{GUARDED}: step-1 first token p50 {base['ttft_p50']:.0f} → {now['ttft_p50']:.0f} ms "
             f"({d:+.0f} ms, budget +{budget_ms:.0f}; n={base['n']}/{now['n']}) → "
             + ("KEEP packs on the pill" if ok else
-               "ROLL BACK: TOOL_PACKS_SURFACES=chat in /mnt/cache/appdata/brain-assist/.env, recreate brain-assist"))
+               "ROLL BACK: TOOL_PACKS_SURFACES=chat in the brain-assist .env, recreate brain-assist"))
 
 
 def _ms(v: Optional[float]) -> str:
@@ -134,7 +135,8 @@ def _ms(v: Optional[float]) -> str:
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--db", default="/mnt/cache/appdata/brain-assist/data/history.sqlite")
+    ap.add_argument("--db", default=os.getenv("BRAIN_ASSIST_HISTORY_DB", "./history.sqlite"),
+                    help="history.sqlite of brain-assist (env BRAIN_ASSIST_HISTORY_DB)")
     ap.add_argument("--split", required=True, help="when the switch changed: epoch or ISO local time")
     ap.add_argument("--days", type=float, default=14.0, help="window before the split (default 14)")
     ap.add_argument("--owner", default="", help="only this owner's conversations")

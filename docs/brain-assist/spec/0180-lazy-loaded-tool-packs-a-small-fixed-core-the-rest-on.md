@@ -570,7 +570,7 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
   read-only on the history store (standard library only, not in the image):
 
 ```
-/usr/local/bin/python3 brain-assist/scripts/packs_latency_report.py \
+python3 brain-assist/scripts/packs_latency_report.py \
     --db /mnt/cache/appdata/brain-assist/data/history.sqlite --split 2026-11-08T15:50 [--owner enrico] \
     [--baseline-ms <p50 ms>] [--budget-ms 200] [--json]
 ```

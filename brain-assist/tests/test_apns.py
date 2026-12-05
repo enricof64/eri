@@ -229,24 +229,24 @@ def test_requires_authentication(client):
 
 def test_people_are_isolated(client, fake, apple):
     _register(client, fake, "erin", token=TOKEN_A)
-    _register(client, fake, "chiara", token=TOKEN_B, device_id="iphone-chiara")
+    _register(client, fake, "carol", token=TOKEN_B, device_id="iphone-carol")
     assert [d["token"] for d in apns.devices_of("erin")] == [TOKEN_A]
-    assert [d["token"] for d in apns.devices_of("chiara")] == [TOKEN_B]
-    # chiara cannot delete erin's token
-    r = client.request("DELETE", "/v1/app/push/apns/register", headers=_tok(fake, "chiara"), json={"device_token": TOKEN_A})
+    assert [d["token"] for d in apns.devices_of("carol")] == [TOKEN_B]
+    # carol cannot delete erin's token
+    r = client.request("DELETE", "/v1/app/push/apns/register", headers=_tok(fake, "carol"), json={"device_token": TOKEN_A})
     assert r.json()["removed"] == 0 and len(apns.devices_of("erin")) == 1
     # nor see it
-    assert [d["token_tail"] for d in client.get("/v1/app/push/apns/register", headers=_tok(fake, "chiara")).json()["devices"]] == [TOKEN_B[-6:]]
-    # a push for erin does not reach chiara's phone
+    assert [d["token_tail"] for d in client.get("/v1/app/push/apns/register", headers=_tok(fake, "carol")).json()["devices"]] == [TOKEN_B[-6:]]
+    # a push for erin does not reach carol's phone
     assert _send("erin")["sent"] == 1
     assert apple.to(TOKEN_A) and not apple.to(TOKEN_B)
 
 
 def test_a_device_token_has_one_owner(client, fake, apple):
     _register(client, fake, "erin", token=TOKEN_A)
-    _register(client, fake, "chiara", token=TOKEN_A)          # shared iPad: chiara signed in now
-    assert apns.devices_of("erin") == [] and len(apns.devices_of("chiara")) == 1
-    assert _send("erin") is None and _send("chiara")["sent"] == 1
+    _register(client, fake, "carol", token=TOKEN_A)          # shared iPad: carol signed in now
+    assert apns.devices_of("erin") == [] and len(apns.devices_of("carol")) == 1
+    assert _send("erin") is None and _send("carol")["sent"] == 1
 
 
 def test_new_token_for_the_same_device_replaces_the_old_one(client, fake):
@@ -660,7 +660,7 @@ def test_a_crash_in_apns_does_not_break_notify(client, fake, monkeypatch):
 
 def test_other_people_get_nothing(client, fake, apple):
     _register(client, fake, "erin")
-    res = run(notify.notify("chiara", {"title": "T", "body": "B"}, channel="push"))
+    res = run(notify.notify("carol", {"title": "T", "body": "B"}, channel="push"))
     assert apple.seen == [] and "apns" not in res.channels["push"]
 
 

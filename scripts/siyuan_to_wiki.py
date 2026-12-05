@@ -743,11 +743,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="also give every top-level folder with more than N pages its own reference wiki (default off)")
     ap.add_argument("--project-map", help="JSON file {siyuan doc id: pr_...} to set `project:` on pages")
     ap.add_argument("--siyuan-url", default=os.getenv("SIYUAN_URL", "http://127.0.0.1:6806"))
-    ap.add_argument("--assets-dir", default="/mnt/cache/appdata/siyuan/workspace/data/assets",
-                    help="read assets here (a /mnt/cache path, never /mnt/user); empty = through the API")
+    ap.add_argument("--assets-dir", default=os.getenv("SIYUAN_ASSETS_DIR", ""),
+                    help="read assets from this directory (the workspace `data/assets` of your SiYuan; env SIYUAN_ASSETS_DIR); empty = through the API")
     ap.add_argument("--wiki-url", default=os.getenv("WIKI_API_URL", "http://127.0.0.1:8050/v1/internal/wiki"))
-    ap.add_argument("--as-user", default=os.getenv("WIKI_AS_USER", "enrico"))
-    ap.add_argument("--state-dir", default="/mnt/cache/appdata/second-brain/wiki-import")
+    ap.add_argument("--as-user", default=os.getenv("WIKI_AS_USER", ""),
+                    help="user id the pages are written as (env WIKI_AS_USER; required)")
+    ap.add_argument("--state-dir", default=os.getenv("WIKI_IMPORT_STATE_DIR", "./wiki-import-state"),
+                    help="where manifests and state are kept (env WIKI_IMPORT_STATE_DIR)")
     ap.add_argument("--manifest", help="rollback: the run manifest to undo")
     ap.add_argument("--apply", action="store_true", help="write (default: dry run)")
     ap.add_argument("--limit", type=int, default=0, help="at most N documents per wiki this run (small batches)")
@@ -758,6 +760,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--max-wait", type=int, default=6 * 3600, help="seconds a failed gate may wait before the run stops")
     ap.add_argument("--report", help="write the JSON report here")
     a = ap.parse_args(argv)
+    if not a.as_user:
+        ap.error("--as-user (or WIKI_AS_USER) is required")
 
     sy_token = os.getenv("SIYUAN_TOKEN", "")
     wiki_token = os.getenv("WIKI_API_TOKEN", "")

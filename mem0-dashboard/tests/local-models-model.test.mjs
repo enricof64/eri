@@ -29,7 +29,7 @@ test('normalize: rows, switches per surface, defaults for every surface and mode
 
 test('parseUsers: empty means everybody; ids are lowercased and de-duplicated', () => {
   assert.deepEqual(LM.parseUsers(''), []);
-  assert.deepEqual(LM.parseUsers('Enrico, chiara;  enrico'), ['enrico', 'chiara']);
+  assert.deepEqual(LM.parseUsers('Bob, carol;  bob'), ['bob', 'carol']);
 });
 
 test('parseParam: clamps to the range, rounds integers, empty is null, junk is NaN', () => {

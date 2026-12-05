@@ -367,7 +367,7 @@ register(ServerTool(
 # identity: in a couple_group the principal is the SHARED group token (by
 # design — check_role_scope refuses one that carries either person's own
 # scopes), which has no connectors of its own. Without this, "crea una lista
-# che condivide con Chiara" always resolved to the group account instead of
+# che condivide con Carol" always resolved to the group account instead of
 # whichever of the two actually asked (found via real logs: user=family,
 # tasks.not_linked, 2026-11-10). caller.acting_user() is a no-op outside a
 # couple_group (falls back to principal.user_id exactly as before), so this

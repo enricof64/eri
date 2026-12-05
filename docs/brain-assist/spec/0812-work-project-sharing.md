@@ -79,7 +79,7 @@ by the chat project page and ERI Work «Add member…») and the web (`shared-fo
   404). The manager sees the person as `invited` in `GET …/shares`; `DELETE …/shares/{uid}` revokes a pending invitation
   (the invitee may withdraw too = decline); `PATCH` changes a pending role; inviting an existing project member just changes
   the role; a decline can be re-invited. Who may invite is whoever mem0-api says `can_manage`: no name is special-cased
-  (Chiara can invite Enrico on her projects).
+  (Carol can invite Enrico on her projects).
 * **Project memory through the work scope.** `GET/PATCH/DELETE /v1/history/projects/{id}/memories[/{mid}]`
   (`project_memory.py`): the server reads the SPACE scope (the owner of the work folder), keeps only the memories whose
   `metadata.project` is this project and checks every memory it touches. The person's own scope is never read, so a viewer
