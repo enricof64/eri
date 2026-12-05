@@ -58,7 +58,7 @@ test('the panel offers it and the chat opens the new-session form with the artif
   const chat = readPage();
   assert.match(chat, /canSendToCode: \(\) => codeUi\.access\(\) !== 'forbidden'/);
   assert.match(chat, /codeUi\.startNewFor\(\{ projectId, task, artifact: \{ id: a\.id, title: a\.title \} \}\)/);
-  const ui = read('../js/chat/code-ui.js');
+  const ui = read('../js/chat/code-ui-new.js');
   assert.match(ui, /export async function startNewFor/);
   assert.match(ui, /\/v1\/code\/projects\/\$\{encodeURIComponent\(projectId\)\}\/checkout/);
   assert.match(ui, /body\.artifact_id = f\.artifact\.id/);

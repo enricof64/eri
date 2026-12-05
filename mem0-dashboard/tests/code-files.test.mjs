@@ -77,7 +77,7 @@ test('the UI: a «File» tab in the project page and a «File» pane in the sess
   const pr = read('../js/tabs/progetti.js');
   assert.match(pr, /'codice', 'mappe', 'file', 'architettura'/);
   assert.match(pr, /mountCodeFiles\(/);
-  const code = read('../js/chat/code-ui.js');
+  const code = read('../js/chat/code-ui-open.js') + read('../js/chat/code-ui-session.js');
   assert.match(code, /tabBtn\('files', 'tab\.chat\.code\.tab\.files'\)/);
   assert.match(code, /code-pane--files/);
   const ui = read('../js/chat/code-files-ui.js');
