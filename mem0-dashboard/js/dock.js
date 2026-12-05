@@ -3,7 +3,7 @@
  * Assistant dock — text conversation in the third column, and on
  * mobile the «ERI» tab that takes its place (redesign 2026-10, step 4).
  *
- * Backend: brain-assist (`/assist/v1/chat/completions`, formerly `/hermes` until 2026-10-08) streaming over SSE, the same path as the voice chat, and the
+ * Backend: brain-assist (`/assist/v1/chat/completions`) streaming over SSE, the same path as the voice chat, and the
  * choice is justified in UI refactor plan §4.2. Not `/v1/ask/answer`:
  * that answers ONE question about the results of a search and has no memory of the
  * conversation, whereas here we need turns. Streaming and the tool calls to the

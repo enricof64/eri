@@ -11,49 +11,49 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 
 def has_calendar(owner: str, cfg: Dict, fallback_owner: str) -> bool:
-    """Se `owner` ha un calendario da interrogare, prima ancora delle credenziali.
+    """Whether `owner` has a calendar to query, before even looking at credentials.
 
-    Stesso insieme di `caldav_connections()` in mem0-ingest: chi ha salvato una
-    connessione `caldav`, più l'utente storico sempre, anche a registro vuoto.
-    È il motivo per cui la domanda «ha un calendario?» è separata da «con quali
-    credenziali?»: il registro può non avere nessuna riga `caldav` mentre
-    `alice` ha una connessione `nextcloud` con URL, utente e password IDENTICI
-    alle NEXTCLOUD_* del compose. Dedurre il calendario dalle sole credenziali
-    gli attribuirebbe l'agenda che l'ingest indicizza come `family` — tutti i
-    chunk `source='calendar'` — e /v1/ask etichetterebbe come proprio, senza
-    `[shared]`, quello che il layer documenti mostra come condiviso. Due
-    proprietari per lo stesso appuntamento, nessun errore.
+    Same set as `caldav_connections()` in mem0-ingest: whoever saved a `caldav`
+    connection, plus the historical user always, even with an empty registry.
+    This is why the question "does it have a calendar?" is separate from "with
+    which credentials?": the registry may have no `caldav` row at all while
+    `alice` has a `nextcloud` connection with URL, user and password IDENTICAL
+    to the compose's NEXTCLOUD_*. Deducing the calendar from the credentials
+    alone would attribute to her the agenda that the ingest indexes as `family`
+    — all the `source='calendar'` chunks — and /v1/ask would label as her own,
+    without `[shared]`, what the documents layer shows as shared. Two owners
+    for the same appointment, no error.
 
-    Il gradino Nextcloud di `creds_for` resta quello che era: riempie i campi di
-    una connessione `caldav` lasciata vuota, che è ciò che l'aiuto del campo URL
-    promette. Non crea un calendario a chi non l'ha collegato.
+    The Nextcloud step of `creds_for` stays what it was: it fills the fields of
+    a `caldav` connection left empty, which is what the URL field's help
+    promises. It does not create a calendar for someone who has not linked one.
     """
     return bool(cfg) or (owner or "").strip().lower() == (fallback_owner or "").strip().lower()
 
 
 def creds_for(owner: str, cfg: Dict, nextcloud_cfg: Dict,
               env: Tuple[str, str, str], fallback_owner: str) -> Tuple[str, str, str]:
-    """(url, utente, password) del calendario di `owner`, in tre gradini.
+    """(url, user, password) of `owner`'s calendar, in three steps.
 
-    Sta in brain_core, e non due volte nei servizi, perché i due consumatori
-    devono rispondere IDENTICI: mem0-ingest la usa per decidere sotto quale
-    utente indicizzare gli eventi, mem0-api per decidere quale agenda leggere
-    quando quell'utente fa una domanda a /v1/ask. Se divergono, l'ingest scrive
-    il calendario di uno e la risposta mostra quello di un altro — senza
-    eccezioni, senza log, con il gate verde. È il caso muto che la PR #8 aveva
-    dichiarato e non chiuso.
+    It lives in brain_core, and not twice in the services, because the two
+    consumers must answer IDENTICALLY: mem0-ingest uses it to decide under
+    which user to index the events, mem0-api to decide which agenda to read
+    when that user asks /v1/ask a question. If they diverge, the ingest writes
+    one person's calendar and the answer shows another's — no exception, no
+    log, gate green. It is the silent case that PR #8 had declared and not
+    closed.
 
-    1. la connessione `caldav` dell'utente (registro davanti, ambiente dietro);
-    2. la sua connessione `nextcloud` — è ciò che promette l'aiuto del campo URL
-       qui sotto, «su Nextcloud lascia vuoto per riusare le credenziali
-       Nextcloud», letto per-utente ora che anche Nextcloud è per-account;
-    3. solo per `fallback_owner` (CALDAV_OWNER), le credenziali d'ambiente.
+    1. the user's `caldav` connection (registry first, environment behind);
+    2. their `nextcloud` connection — which is what the URL field's help below
+       promises, "on Nextcloud leave empty to reuse the Nextcloud credentials",
+       read per user now that Nextcloud is per-account too;
+    3. only for `fallback_owner` (CALDAV_OWNER), the environment credentials.
 
-    Il terzo gradino è ristretto all'utente storico di proposito. Se valesse per
-    tutti, un secondo utente che salva una connessione vuota si ritroverebbe
-    indicizzato — e mostrato — il calendario dell'account Nextcloud condiviso
-    sotto il proprio nome: gli stessi eventi due volte, attribuiti a chi non li
-    ha. Meglio uno skip che si legge nei log.
+    The third step is restricted to the historical user on purpose. If it
+    applied to everyone, a second user saving an empty connection would end up
+    with the shared Nextcloud account's calendar indexed — and shown — under
+    their own name: the same events twice, attributed to someone who does not
+    have them. Better a skip that shows up in the logs.
     """
     cfg = cfg or {}
     nc = nextcloud_cfg or {}
@@ -67,58 +67,61 @@ def creds_for(owner: str, cfg: Dict, nextcloud_cfg: Dict,
 
 
 def dav_root(url: str, user: str = "") -> str:
-    """Radice DAV da un URL di connessione.
+    """DAV root from a connection URL.
 
-    Un URL che contiene già `/dav/` è un percorso CalDAV esplicito e si usa tale
-    e quale; altrimenti si assume la forma Nextcloud, la sola verificata contro
-    un server vero. Gemella di `caldav_home` nell'ingest, che dallo stesso URL
-    ricava la home delle collezioni: qui serve la radice, perché python-caldav
-    arriva ai calendari dal principal.
+    A URL that already contains `/dav/` is an explicit CalDAV path and is used
+    as is; otherwise the Nextcloud form is assumed, the only one verified
+    against a real server. Twin of `caldav_home` in the ingest, which derives
+    the collections home from the same URL: here the root is needed, because
+    python-caldav reaches the calendars from the principal.
     """
     u = (url or "").rstrip("/")
-    # Scoperta RFC 6764 riuscita (`brain_core.dav.ensure`): il server ha dichiarato
-    # dove stanno i calendari, quindi l'URL scritto dalla persona NON è Nextcloud e
-    # non si allunga. Funzione pura: legge solo la cache, mai la rete.
+    # RFC 6764 discovery succeeded (`brain_core.dav.ensure`): the server declared
+    # where the calendars are, so the URL the person wrote is NOT Nextcloud and
+    # is not extended. Pure function: it reads only the cache, never the network.
     if user and dav.cached("caldav", url, user):
         return u
-    # La barra finale si rimette PRIMA del confronto. Cercare `/dav/` in un URL
-    # già ripulito è un caso limite che sbaglia in silenzio: la forma più ovvia
-    # che un utente incolla, `https://host/dav/`, diventa `https://host/dav` e
-    # non contiene più `/dav/` — verrebbe trattata come Nextcloud e allungata a
-    # `https://host/dav/remote.php/dav`, un 404. È il difetto che `caldav_home`
-    # nell'ingest ha ancora, e per cui esiste il test qui accanto.
+    # The trailing slash is put back BEFORE the comparison. Looking for `/dav/`
+    # in an already cleaned URL is an edge case that fails silently: the most
+    # obvious form a user pastes, `https://host/dav/`, becomes `https://host/dav`
+    # and no longer contains `/dav/` — it would be treated as Nextcloud and
+    # extended to `https://host/dav/remote.php/dav`, a 404. It is the defect
+    # that `caldav_home` in the ingest still has, and the reason the test next
+    # to this one exists.
     return u if "/dav/" in f"{u}/" else f"{u}/remote.php/dav"
 
 
 def collections_home(url: str, user: str) -> Tuple[str, str]:
-    """(home delle collezioni calendario, origine) da un URL di connessione.
+    """(calendar collections home, origin) from a connection URL.
 
-    Gemella di `dav_root`, che dà la radice da passare al client: qui serve
-    l'insieme su cui fare PROPFIND Depth:1 per ottenere le collezioni. Stessa
-    regola sul `/dav/` esplicito, e stessa barra rimessa PRIMA del confronto.
+    Twin of `dav_root`, which gives the root to hand to the client: here we need
+    the collection to run PROPFIND Depth:1 on to obtain the collections. Same
+    rule on an explicit `/dav/`, and the same trailing slash put back BEFORE the
+    comparison.
 
-    L'origine torna insieme alla home perché gli href di una risposta DAV sono
-    percorsi assoluti senza schema né host: per farne un URL servono entrambi.
+    The origin comes back together with the home because the hrefs of a DAV
+    response are absolute paths without scheme or host: both are needed to
+    build a URL from them.
     """
     u = (url or "").rstrip("/")
     found = dav.cached("caldav", url, user)
-    if found:      # la scoperta ha trovato il servizio: la home è quella dichiarata dal server
+    if found:      # discovery found the service: the home is the one the server declared
         sp = urlsplit(found.home)
         return found.home, f"{sp.scheme}://{sp.netloc}"
     home = f"{u}/" if "/dav/" in f"{u}/" else f"{u}/remote.php/dav/calendars/{user}/"
     sp = urlsplit(home)
-    # Un URL senza schema non ha un'origine: tornare `://` produrrebbe un URL
-    # rotto che il chiamante userebbe senza accorgersene. Meglio l'URL così
-    # com'è, che almeno fallisce dove si vede.
+    # A URL without a scheme has no origin: returning `://` would produce a
+    # broken URL that the caller would use without noticing. Better the URL as
+    # it is, which at least fails where it can be seen.
     return home, (f"{sp.scheme}://{sp.netloc}" if sp.scheme and sp.netloc else u)
 
 
-# I prefissi di namespace NON sono garantiti: `d:` è quello di Nextcloud, ma
-# `D:` e nessun prefisso sono altrettanto validi in XML. Le espressioni li
-# accettano tutti. Il `(?![^>]*/>)` su displayname esclude il tag auto-chiuso
-# `<d:displayname/>` — senza, la ricerca del tag di chiusura proseguirebbe nel
-# resto della risposta e attribuirebbe a una collezione senza nome il nome di un
-# altro elemento, sbagliando in silenzio invece di lasciare il campo vuoto.
+# Namespace prefixes are NOT guaranteed: `d:` is Nextcloud's, but `D:` and no
+# prefix at all are just as valid in XML. The expressions accept them all. The
+# `(?![^>]*/>)` on displayname excludes the self-closed tag `<d:displayname/>` —
+# without it, the search for the closing tag would continue into the rest of
+# the response and attribute to a nameless collection the name of another
+# element, failing silently instead of leaving the field empty.
 _RESP_RE = re.compile(r"<(?:\w+:)?response[^>]*>(.*?)</(?:\w+:)?response>", re.S | re.I)
 _HREF_RE = re.compile(r"<(?:\w+:)?href[^>]*>([^<]*)</(?:\w+:)?href>", re.I)
 _NAME_RE = re.compile(r"<(?:\w+:)?displayname(?![^>]*/>)[^>]*>(.*?)</(?:\w+:)?displayname>",
@@ -127,36 +130,35 @@ _CTAG_RE = re.compile(r"<(?:\w+:)?getctag[^>]*>([^<]*)</(?:\w+:)?getctag>", re.I
 
 
 def parse_collections(xml: str, home: str) -> List[Tuple[str, str, str]]:
-    """[(href, nome, ctag)] delle collezioni figlie di `home`, dall'XML di un
-    PROPFIND Depth:1.
+    """[(href, name, ctag)] of the child collections of `home`, from the XML of
+    a PROPFIND Depth:1.
 
-    Esiste perché è l'UNICO modo verificato di arrivare a tutte le collezioni.
-    L'alternativa ovvia — `python-caldav`, `client.principal().calendars()` —
-    ricostruisce l'URL di ogni collezione a partire dal DISPLAY NAME, e su un
-    nome che contiene caratteri da codificare produce un URL che il server non
-    risolve. Esempio (nome inventato, forma reale):
+    It exists because it is the ONLY verified way to reach all the collections.
+    The obvious alternative — `python-caldav`, `client.principal().calendars()` —
+    rebuilds each collection's URL from the DISPLAY NAME, and on a name that
+    contains characters to encode it produces a URL the server does not
+    resolve. Example (invented name, real shape):
 
-        href reale   .../admin/Feste%2bnazionali%2b%2528Google%2b...%2529/
+        real href     .../admin/Feste%2bnazionali%2b%2528Google%2b...%2529/
         python-caldav .../admin/Feste%2Bnazionali%2B%28Google%2B...%29/
 
-    `%2528` è un `%28` a sua volta codificato: il nome della collezione contiene
-    davvero la sequenza `%28`, e chi la ricostruisce dal display name la
-    decodifica una volta di troppo. Le collezioni con nomi cosi' — tipicamente
-    gli import da Google Calendar — rispondono **404**; le altre no. Per href
-    passano tutte.
+    `%2528` is a `%28` that was itself encoded: the collection's name really
+    contains the sequence `%28`, and whoever rebuilds it from the display name
+    decodes it once too many. Collections with names like that — typically
+    Google Calendar imports — answer **404**; the others do not. By href they
+    all work.
 
-    Il danno non è il 404: è che chi lo raccoglie lo mette in un campo
-    `calendar_errors` che nessuno legge, e l'endpoint risponde 200 con gli
-    eventi delle sole collezioni sopravvissute. Nella finestra dell'ingest
-    (-45/+400 giorni) sono 22 eventi su 186 che spariscono senza che niente
-    diventi rosso.
+    The harm is not the 404: it is that whoever collects it puts it in a
+    `calendar_errors` field nobody reads, and the endpoint answers 200 with the
+    events of the surviving collections only. In the ingest window (-45/+400
+    days) that is 22 events out of 186 vanishing without anything turning red.
 
-    Non filtra per nome: le collezioni senza `displayname` (inbox, outbox,
-    trashbin) tornano con nome vuoto e decide il chiamante. mem0-api le scarta
-    perché senza nome non sono né mostrabili né selezionabili; l'ingest le tiene
-    perché è ciò che ha sempre fatto e un REPORT su una collezione vuota costa
-    quanto un errore in meno da spiegare (misurato: inbox/outbox/trashbin
-    rispondono 207 con zero eventi).
+    It does not filter by name: collections without a `displayname` (inbox,
+    outbox, trashbin) come back with an empty name and the caller decides.
+    mem0-api discards them because without a name they can be neither shown nor
+    selected; the ingest keeps them because that is what it has always done and
+    a REPORT on an empty collection costs about as much as one less error to
+    explain (measured: inbox/outbox/trashbin answer 207 with zero events).
     """
     base = (urlsplit(home or "").path or (home or "")).rstrip("/")
     out: List[Tuple[str, str, str]] = []
@@ -165,15 +167,14 @@ def parse_collections(xml: str, home: str) -> List[Tuple[str, str, str]]:
         if not href:
             continue
         path = urlsplit(href).path or href
-        # L'unico scarto e' la home stessa: un PROPFIND Depth:1 restituisce
-        # quella e i suoi figli, quindi «non e' la home» basta a dire «e' una
-        # collezione». Verificare in piu' che l'href sia un PREFISSO della home
-        # sembra piu' sicuro e non lo e': il server risponde con i percorsi
-        # SUOI, che non devono coincidere con quelli che abbiamo indovinato
-        # dall'URL di connessione — il nome DAV del principal puo' differire
-        # dall'utente con cui ci si autentica, e dietro un proxy il prefisso
-        # cambia. Un controllo del genere non solleva niente: si limita a
-        # restituire zero collezioni, cioe' un calendario vuoto senza errori.
+        # The only thing discarded is the home itself: a PROPFIND Depth:1 returns
+        # it together with its children, so "is not the home" is enough to say
+        # "is a collection". Additionally checking that the href is a PREFIX of
+        # the home seems safer and is not: the server answers with ITS OWN paths,
+        # which need not match the ones we guessed from the connection URL — the
+        # principal's DAV name may differ from the user one authenticates as, and
+        # behind a proxy the prefix changes. Such a check raises nothing: it just
+        # returns zero collections, i.e. an empty calendar with no errors.
         if path.rstrip("/") == base:
             continue
         name = unescape(next(iter(_NAME_RE.findall(resp)), "")).strip()
@@ -183,11 +184,11 @@ def parse_collections(xml: str, home: str) -> List[Tuple[str, str, str]]:
 
 
 def collection_url(href: str, origin: str) -> str:
-    """URL assoluto di una collezione dall'href della risposta DAV.
+    """Absolute URL of a collection from the DAV response's href.
 
-    L'href va usato TALE E QUALE, senza normalizzarlo: la sua codifica percento
-    è esattamente ciò che distingue una collezione esistente da un 404 (vedi
-    `parse_collections`). Qui si aggiunge solo schema e host quando mancano.
+    The href must be used AS IS, without normalising it: its percent-encoding is
+    exactly what tells an existing collection from a 404 (see
+    `parse_collections`). Only scheme and host are added here when missing.
     """
     h = (href or "").strip()
     return h if h.startswith("http://") or h.startswith("https://") else f"{origin}{h}"
@@ -206,11 +207,11 @@ class CalDAV(Connector):
     reuses = "nextcloud"
 
     fields = [
-        # `required=False` e non True: l'aiuto qui sotto dice di lasciarlo
-        # vuoto, e dal 2026-09-03 il codice lo onora davvero (`caldav_creds`
-        # ripiega sulla connessione Nextcloud dello STESSO utente). Con
-        # `required=True` una configurazione valida risultava "incompleta" nella
-        # UI — un campo obbligatorio che l'aiuto invita a non compilare.
+        # `required=False` and not True: the help below says to leave it empty,
+        # and since 2026-09-03 the code really honours that (`caldav_creds` falls
+        # back on the SAME user's Nextcloud connection). With `required=True` a
+        # valid configuration showed up as "incomplete" in the UI — a required
+        # field that the help tells people not to fill in.
         field("url", "URL CalDAV", "url",
               help="Su Nextcloud lascia vuoto per riusare le credenziali Nextcloud."),
         field("user", "Utente", "text"),
@@ -218,22 +219,22 @@ class CalDAV(Connector):
         field("days_back", "Giorni indietro", "int", default="45"),
         field("days_forward", "Giorni avanti", "int", default="400"),
     ]
-    # Il valore predefinito e' 400 e non 90 perche' da quando le ricorrenze le
-    # espande il server (7a010b1) una ricorrenza annuale entra nel RAG solo se
-    # una sua occorrenza cade nella finestra: con 90 giorni un compleanno di
-    # marzo sparirebbe da giugno a dicembre. Deve restare allineato a
-    # CALDAV_DAYS_FORWARD in mem0-ingest: da quando l'ingest e' per-utente
-    # (2026-09-03) questo campo non e' piu' decorativo — il modulo lo legge da
-    # `cfg`, quindi un 90 prefissato dalla UI accorcerebbe davvero la finestra.
-    # Solo le due finestre hanno una variabile storica: url/utente/password
-    # venivano riusati da Nextcloud, non avevano un env proprio.
+    # The default is 400 and not 90 because, since the server expands
+    # recurrences (7a010b1), a yearly recurrence enters the RAG only if one of
+    # its occurrences falls in the window: with 90 days a March birthday would
+    # vanish from June to December. It must stay aligned with CALDAV_DAYS_FORWARD
+    # in mem0-ingest: since the ingest became per-user (2026-09-03) this field is
+    # no longer decorative — the module reads it from `cfg`, so a 90 preset by
+    # the UI would really shorten the window. Only the two windows have a
+    # historical variable: url/user/password were reused from Nextcloud and had
+    # no env of their own.
     env = {"days_back": "CALDAV_DAYS_BACK", "days_forward": "CALDAV_DAYS_FORWARD"}
     source = "calendar"
     consumers = ["mem0-api", "mem0-ingest"]
 
-    # TODO(migrazione): portare qui `ingest_calendar`. `list()` = REPORT
-    # calendar-query sulla finestra [oggi-days_back, oggi+days_forward], con
-    # l'ETag come version; `fetch()` = parsing del VEVENT.
+    # TODO(migration): port `ingest_calendar` here. `list()` = REPORT
+    # calendar-query over the window [today-days_back, today+days_forward], with
+    # the ETag as the version; `fetch()` = VEVENT parsing.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("caldav.list: vedi ingest_calendar in mem0-ingest/ingest.py")
 

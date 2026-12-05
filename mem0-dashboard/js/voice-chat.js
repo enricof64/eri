@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Real-time voice conversation with ERI (brain-assist; until 2026-10-08 Hermes).
+ * Real-time voice conversation with ERI (brain-assist).
  * Full-screen overlay opened from the FAB: mic → energy VAD → parakeet STT
  * (/voice) → ERI (brain-assist, /assist/v1/chat/completions, OIDC identity) →
  * sentence-chunker → pocket-tts streaming → playback queue. Barge-in with tap.

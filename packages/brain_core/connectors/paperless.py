@@ -39,9 +39,9 @@ class Paperless(Connector):
         n = body.get("count") if isinstance(body, dict) else None
         return {"count": n} if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None
 
-    # TODO(migrazione): portare qui `ingest_paperless`. `list()` =
-    # `/api/documents/` paginato con `modified` come version; `fetch()` = testo
-    # già estratto da Paperless (`content`), niente OCR nostro.
+    # TODO(migration): port `ingest_paperless` here. `list()` =
+    # `/api/documents/` paginated with `modified` as the version; `fetch()` = text
+    # already extracted by Paperless (`content`), no OCR of our own.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("paperless.list: vedi ingest_paperless in mem0-ingest/ingest.py")
 
@@ -51,7 +51,7 @@ class Paperless(Connector):
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the document tags.
 
-        TODO(migrazione): applicare le regole di `user_for_paperless` sui tag in
-        `ref.extra["tags"]`; nessuna corrispondenza → utente predefinito.
+        TODO(migration): apply the rules of `user_for_paperless` to the tags in
+        `ref.extra["tags"]`; no match → default user.
         """
         return ref.owner_hint or conn.owner

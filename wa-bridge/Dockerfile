@@ -2,7 +2,7 @@
 # Contesto di build: la RADICE del repository, come gli altri servizi
 #   docker build -f wa-bridge/Dockerfile .
 # Le dipendenze sono bloccate da go.sum nell'immagine: niente install a
-# runtime (la lezione di Hermes: un `npm install` cancellava la patch a mano
+# runtime (la lezione del vecchio harness: un `npm install` cancellava la patch a mano
 # su Baileys).
 # Base image pinned to version AND digest (docs/dev/pinning.md): a rebuild
 # reproduces the tested image. Bumping it is a deliberate PR.

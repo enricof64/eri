@@ -270,7 +270,7 @@ class TestFetch(Base):
             self.c.read_bytes(conn, ref)
 
 
-# Import tardivo: serve solo per riusare la stessa nota in due classi.
+# Late import: needed only to reuse the same note in two classes.
 TestFetch.NOTE = TestMarkdown.NOTE
 
 

@@ -81,7 +81,7 @@ def record_session(req: SessionRequest, user: str):
     the fallback for recent identical text of `_recent_identical_session()`.
 
     WHY (measured 2026-07-31, two real duplicates in the archive): whoever closes a
-    session closes it more than once. Hermes' second-brain plugin runs
+    session closes it more than once. The optional second-brain plugin of an external agent runs
     with `session_reset: mode: both`, so the session boundary fires both for
     inactivity and at the fixed hour, queues two `pending_session` in the spool and
     writes the same conversation twice — 20 seconds apart, from two

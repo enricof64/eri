@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""End-of-conversation memory (P9 §4.6, the door to Hermes' distillation).
+"""End-of-conversation memory (P9 §4.6, replaces the old harness's distillation).
 
 When a conversation ends, ERI writes to the Second Brain:
 - ONE journal entry with a short summary (tag `assist-chat`);
@@ -7,9 +7,8 @@ When a conversation ends, ERI writes to the Second Brain:
   (address, job, salary...), so that mem0-api's supersession replaces the old
   value instead of accumulating contradictions.
 
-«One channel, one write path»: this module takes the place of Hermes' memory
-provider and its 02:10 and 02:40 crons. They must be switched off in the same
-step in which this one goes `live` (notes at the bottom of the PR).
+«One channel, one write path»: this module takes the place of the old harness's
+memory provider and its nightly crons (removed).
 
 When a conversation is «finished»
 - idle for `MEMORY_END_SESSION_IDLE_S` (default 20 min; WhatsApp has its own
@@ -662,7 +661,7 @@ def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str
 
 def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                  conversation_id: Optional[str] = None, project: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """SAME shape as the Hermes plugin (client.add_memory), so that
+    """SAME shape as the optional memory plugin (client.add_memory), so that
     mem0-api's supersession by fact_key works: `messages` (not `text`),
     `infer: False` (the fact is already distilled), `fact_key` and `source_ui`
     inside `metadata`. SPEC §166: `provenance` names the conversation; who

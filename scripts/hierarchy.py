@@ -12,7 +12,7 @@ client retrieves them like anything else:
                    match scattered atoms poorly.
   L3 "persona"   — one living profile per user, synthesized from the L2s,
                    tagged l3-persona. Gives any client instant orientation in
-                   a single hit, and feeds the Hermes AGENTS.md sync.
+                   a single hit, and can feed an AGENTS.md sync.
 
 Upserts in place (mem0-api POST /v1/memories/hierarchy replaces the existing summary, found in SQL) so there is always
 exactly one L2 per (user, category) and one L3 per user, each carrying `provenance.derived_from` (counts by kind, how many a

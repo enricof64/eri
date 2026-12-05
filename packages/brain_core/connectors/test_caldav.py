@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Da chi arrivano le credenziali del calendario di un utente.
+"""Where a user's calendar credentials come from.
 
-Questa funzione non solleva mai niente: qualunque cosa restituisca, il chiamante
-ci parla e ottiene degli eventi. Sbagliarla significa indicizzare — o mostrare —
-il calendario di una persona sotto il nome di un'altra, con il gate verde. È il
-caso che la PR #8 aveva dichiarato («Bob interrogherebbe il calendario di
-family e non vedrebbe mai il proprio») e che questi test tengono chiuso.
+This function never raises: whatever it returns, the caller talks to it and
+gets events. Getting it wrong means indexing — or showing — one person's
+calendar under another's name, with the gate green. It is the case PR #8 had
+declared ("Bob would query family's calendar and never see his own") and that
+these tests keep closed.
 """
 from brain_core.connectors.caldav import creds_for, dav_root, has_calendar
 
@@ -13,40 +13,40 @@ ENV = ("https://nc.example.org", "alice", "segreto-del-compose")
 
 
 def test_l_utente_storico_ripiega_sull_ambiente():
-    """Il caso che esisteva prima del registro, e che deve continuare a valere:
-    `family` non ha nessuna connessione salvata e usa le NC_* del compose."""
+    """The case that existed before the registry, and must keep holding:
+    `family` has no saved connection and uses the compose's NC_*."""
     assert creds_for("family", {}, {}, ENV, "family") == ENV
 
 
 def test_bob_usa_la_propria_connessione_caldav_non_quella_di_famiglia():
-    """Il difetto vero, quello silenzioso. Con una connessione propria salvata,
-    Bob deve leggere il PROPRIO server, non l'account del compose."""
+    """The real, silent defect. With his own saved connection, Bob must read
+    his OWN server, not the compose account."""
     cfg = {"url": "https://nc.example.org/dav/", "user": "bob", "password": "sua"}
     assert creds_for("bob", cfg, {}, ENV, "family") == (
         "https://nc.example.org/dav", "bob", "sua")
 
 
 def test_bob_riusa_le_sue_credenziali_nextcloud_quando_il_campo_url_e_vuoto():
-    """È ciò che promette l'aiuto del campo URL nel catalogo. Prima del 03/09 il
-    campo era `required=True` e questa configurazione risultava incompleta."""
+    """It is what the URL field's help in the catalog promises. Before 03/09 the
+    field was `required=True` and this configuration showed up as incomplete."""
     nc = {"url": "https://nc.example.org", "user": "bob", "password": "sua-nc"}
     assert creds_for("bob", {}, nc, ENV, "family") == (
         "https://nc.example.org", "bob", "sua-nc")
 
 
 def test_un_utente_senza_connessione_non_eredita_l_account_condiviso():
-    """Il terzo gradino è ristretto al proprietario storico di proposito: se
-    valesse per tutti, ogni utente si vedrebbe l'agenda dell'account condiviso
-    attribuita a sé — gli stessi eventi due volte, sotto due nomi diversi.
-    Meglio una tupla incompleta, che il chiamante salta e logga."""
+    """The third step is restricted to the historical owner on purpose: if it
+    applied to everyone, each user would see the shared account's agenda
+    attributed to themselves — the same events twice, under two names.
+    Better an incomplete tuple, which the caller skips and logs."""
     got = creds_for("bob", {}, {}, ENV, "family")
     assert got == ("", "", "")
     assert not all(got)
 
 
 def test_la_connessione_caldav_batte_quella_nextcloud_campo_per_campo():
-    """I gradini si sovrappongono per campo, non in blocco: un URL CalDAV
-    esplicito con le credenziali Nextcloud è una configurazione legittima."""
+    """The steps overlap per field, not as a block: an explicit CalDAV URL with
+    the Nextcloud credentials is a legitimate configuration."""
     cfg = {"url": "https://altro.example.org/dav/"}
     nc = {"url": "https://nc.example.org", "user": "bob", "password": "sua-nc"}
     assert creds_for("bob", cfg, nc, ENV, "family") == (
@@ -60,45 +60,47 @@ def test_il_proprietario_si_confronta_senza_badare_a_maiuscole_e_spazi():
 def test_dav_root_rispetta_un_percorso_esplicito_e_indovina_solo_nextcloud():
     assert dav_root("https://nc.example.org") == "https://nc.example.org/remote.php/dav"
     assert dav_root("https://nc.example.org/") == "https://nc.example.org/remote.php/dav"
-    # Un URL che nomina già /dav/ non va indovinato: è la forma che serve a chi
-    # non sta su Nextcloud, e appiccicarci /remote.php/dav darebbe un 404.
+    # A URL that already names /dav/ must not be guessed at: it is the form
+    # needed by whoever is not on Nextcloud, and tacking /remote.php/dav onto it
+    # would give a 404.
     assert dav_root("https://cal.example.org/dav/") == "https://cal.example.org/dav"
 
 
-# ── «ha un calendario?» è una domanda diversa da «con quali credenziali?» ─────
+# ── "has a calendar?" is a different question from "with which credentials?" ─
 
 def test_ha_un_calendario_solo_chi_lo_ha_collegato_piu_l_utente_storico():
-    assert has_calendar("family", {}, "family") is True      # il ripiego, sempre
+    assert has_calendar("family", {}, "family") is True      # the fallback, always
     assert has_calendar("bob", {"url": "x"}, "family") is True
     assert has_calendar("bob", {}, "family") is False
 
 
 def test_le_credenziali_nextcloud_da_sole_non_fanno_un_calendario():
-    """Configurazione sintetica, ma è il caso muto che conta.
+    """Synthetic configuration, but it is the silent case that matters.
 
-    Il registro non ha nessuna riga `caldav`; `alice` però ha una connessione
-    `nextcloud` con URL, utente e password identici alle NEXTCLOUD_* del compose.
-    Dedurre il calendario dalle sole credenziali gli attribuirebbe l'agenda che
-    l'ingest indicizza come `family` — tutti i chunk `source='calendar'` — e /v1/ask la mostrerebbe come
-    sua, senza `[shared]`, mentre il layer documenti la mostra condivisa. Stesso
-    appuntamento, due proprietari, nessun errore da nessuna parte.
+    The registry has no `caldav` row; `alice` however has a `nextcloud`
+    connection with URL, user and password identical to the compose's
+    NEXTCLOUD_*. Deducing the calendar from the credentials alone would
+    attribute to her the agenda the ingest indexes as `family` — all the
+    `source='calendar'` chunks — and /v1/ask would show it as hers, without
+    `[shared]`, while the documents layer shows it as shared. Same appointment,
+    two owners, no error anywhere.
     """
     nc_uguale_all_ambiente = {"url": ENV[0], "user": ENV[1], "password": ENV[2]}
     assert has_calendar("alice", {}, "family") is False
-    # e se un giorno collega davvero il proprio calendario lasciando l'URL
-    # vuoto, allora sì: la connessione `caldav` esiste, i campi li riempie
-    # Nextcloud, ed è la configurazione che l'aiuto del campo suggerisce.
+    # and if one day she really links her own calendar leaving the URL empty,
+    # then yes: the `caldav` connection exists, Nextcloud fills the fields, and
+    # it is the configuration the field's help suggests.
     assert has_calendar("alice", {"user": "alice"}, "family") is True
     assert creds_for("alice", {"user": "alice"}, nc_uguale_all_ambiente,
                      ENV, "family") == (ENV[0], "alice", ENV[2])
 
 
-# ── Le collezioni si enumerano per href, non per display name ────────────────
+# ── Collections are enumerated by href, not by display name ──────────────────
 #
-# La risposta qui sotto (nomi inventati) riproduce la forma di una risposta
-# reale: molte collezioni, non tutte con display name, e DUE i cui href sono
-# codificati due volte perché il nome della collezione contiene già
-# delle sequenze percento. È il caso che faceva sparire due calendari.
+# The response below (invented names) reproduces the shape of a real response:
+# many collections, not all with a display name, and TWO whose hrefs are
+# encoded twice because the collection's name already contains percent
+# sequences. It is the case that made two calendars vanish.
 from brain_core.connectors.caldav import (collection_url, collections_home,
                                           parse_collections)
 
@@ -139,18 +141,18 @@ HOME = "https://nc.example.org/remote.php/dav/calendars/admin/"
 
 
 def test_l_href_torna_identico_a_quello_del_server():
-    """IL test di questa funzione, e l'unico modo di vedere il difetto.
+    """THE test of this function, and the only way to see the defect.
 
-    `%2528` è un `%28` a sua volta codificato: il nome della collezione contiene
-    davvero la sequenza `%28`. Chi ricostruisce l'URL dal display name — cioè
-    `python-caldav`, cioè quello che /v1/calendar/* faceva fino al 2026-09-03 —
-    lo decodifica una volta di troppo e chiede `...%2B%28Google%2B...`, che su
-    SabreDAV è **404**. Misurato su dieci calendari veri: otto rispondevano, i
-    due import da Google Calendar no.
+    `%2528` is a `%28` that was itself encoded: the collection's name really
+    contains the sequence `%28`. Whoever rebuilds the URL from the display name
+    — i.e. `python-caldav`, i.e. what /v1/calendar/* did until 2026-09-03 —
+    decodes it once too many and asks for `...%2B%28Google%2B...`, which on
+    SabreDAV is **404**. Measured on ten real calendars: eight answered, the
+    two Google Calendar imports did not.
 
-    Qualunque "normalizzazione" dell'href — riquotarlo, decodificarlo,
-    ricomporlo — riapre esattamente questo buco. Ecco perché il confronto è
-    carattere per carattere e non semantico.
+    Any "normalisation" of the href — re-quoting, decoding, recomposing —
+    reopens exactly this hole. That is why the comparison is character by
+    character and not semantic.
     """
     hrefs = [h for h, _n, _c in parse_collections(PROPFIND_REALE, HOME)]
     assert ("/remote.php/dav/calendars/admin/"
@@ -160,29 +162,29 @@ def test_l_href_torna_identico_a_quello_del_server():
 
 
 def test_ci_sono_tutte_le_collezioni_e_la_home_non_e_una_di_loro():
-    """Il conto è la difesa contro il guasto muto: un filtro troppo stretto non
-    solleva niente, restituisce meno calendari — e un'agenda incompleta si legge
-    come un'agenda vuota, non come un errore."""
+    """The count is the defence against the silent failure: a filter that is too
+    narrow raises nothing, it returns fewer calendars — and an incomplete agenda
+    reads as an empty agenda, not as an error."""
     rows = parse_collections(PROPFIND_REALE, HOME)
     assert len(rows) == 4
     assert all(r[0].rstrip("/") != "/remote.php/dav/calendars/admin" for r in rows)
 
 
 def test_le_collezioni_senza_nome_tornano_col_nome_vuoto():
-    """inbox/outbox/trashbin non hanno display name. Non le scarta il parser:
-    mem0-api le esclude (non sono mostrabili né selezionabili per nome),
-    l'ingest le tiene perché è ciò che ha sempre fatto. La decisione è del
-    chiamante, e va vista nel chiamante."""
+    """inbox/outbox/trashbin have no display name. The parser does not discard
+    them: mem0-api excludes them (they can be neither shown nor selected by
+    name), the ingest keeps them because that is what it has always done. The
+    decision belongs to the caller, and must be seen in the caller."""
     per_href = {h: n for h, n, _c in parse_collections(PROPFIND_REALE, HOME)}
     assert per_href["/remote.php/dav/calendars/admin/inbox/"] == ""
     assert sum(1 for n in per_href.values() if n) == 3
 
 
 def test_il_displayname_autochiuso_non_ruba_il_nome_di_un_altro_elemento():
-    """`<d:displayname/>` è un tag valido e frequente (compare in ogni propstat
-    404). Una ricerca non ancorata proseguirebbe fino alla PRIMA chiusura utile,
-    che può stare in un'altra proprietà o in un'altra risposta: la collezione
-    senza nome ne riceverebbe uno sbagliato, senza che nulla fallisca."""
+    """`<d:displayname/>` is a valid and frequent tag (it shows up in every 404
+    propstat). An unanchored search would continue to the FIRST useful closing
+    tag, which may be in another property or another response: the nameless
+    collection would receive a wrong one, with nothing failing."""
     xml = """<d:multistatus xmlns:d="DAV:">
      <d:response><d:href>/c/vuoto/</d:href>
       <d:propstat><d:prop><d:displayname/></d:prop></d:propstat>
@@ -196,9 +198,9 @@ def test_il_displayname_autochiuso_non_ruba_il_nome_di_un_altro_elemento():
 
 
 def test_i_prefissi_di_namespace_non_sono_garantiti():
-    """`d:` è la scelta di Nextcloud, non una regola: `D:` e nessun prefisso
-    sono XML altrettanto valido. Un parser legato a `d:` restituirebbe zero
-    collezioni contro un altro server — di nuovo, senza errori."""
+    """`d:` is Nextcloud's choice, not a rule: `D:` and no prefix are equally
+    valid XML. A parser tied to `d:` would return zero collections against
+    another server — again, with no errors."""
     xml = ('<D:multistatus xmlns:D="DAV:"><D:response><D:href>/c/uno/</D:href>'
            '<D:propstat><D:prop><D:displayname>Uno</D:displayname></D:prop></D:propstat>'
            '</D:response></D:multistatus>')
@@ -206,9 +208,9 @@ def test_i_prefissi_di_namespace_non_sono_garantiti():
 
 
 def test_il_nome_arriva_deescapizzato():
-    """Il display name viaggia dentro XML: un `&` è `&amp;`. Senza unescape
-    finirebbe così com'è nel select della dashboard e nel confronto per nome
-    che sceglie il calendario su cui scrivere."""
+    """The display name travels inside XML: an `&` is `&amp;`. Without unescape
+    it would end up as is in the dashboard's select and in the name comparison
+    that picks the calendar to write to."""
     xml = ('<d:multistatus xmlns:d="DAV:"><d:response><d:href>/c/x/</d:href>'
            '<d:propstat><d:prop><d:displayname>Casa &amp; Lavoro</d:displayname>'
            '</d:prop></d:propstat></d:response></d:multistatus>')
@@ -216,12 +218,12 @@ def test_il_nome_arriva_deescapizzato():
 
 
 def test_gli_href_del_server_non_devono_somigliare_alla_home_indovinata():
-    """La home la INDOVINIAMO dall'URL di connessione; gli href li dichiara il
-    server. Il nome DAV del principal può non essere l'utente con cui ci si
-    autentica, e dietro un proxy il prefisso cambia. Un parser che pretendesse
-    l'href come prefisso della home tornerebbe zero collezioni: un calendario
-    vuoto, nessun errore. È il caso che due utenti su due Nextcloud diversi
-    riproducono già nella suite dell'ingest."""
+    """We GUESS the home from the connection URL; the hrefs are declared by the
+    server. The principal's DAV name may not be the user one authenticates as,
+    and behind a proxy the prefix changes. A parser that required the href to be
+    a prefix of the home would return zero collections: an empty calendar, no
+    error. It is the case that two users on two different Nextclouds already
+    reproduce in the ingest's suite."""
     xml = ('<d:multistatus xmlns:d="DAV:"><d:response>'
            '<d:href>/remote.php/dav/calendars/admin/personal/</d:href>'
            '<d:propstat><d:prop><d:displayname>Personali</d:displayname></d:prop>'
@@ -234,8 +236,8 @@ def test_gli_href_del_server_non_devono_somigliare_alla_home_indovinata():
 def test_collections_home_e_dav_root_rispondono_alla_stessa_regola():
     assert collections_home("https://nc.example.org", "admin") == (
         "https://nc.example.org/remote.php/dav/calendars/admin/", "https://nc.example.org")
-    # La barra si rimette PRIMA del confronto: `https://host/dav/` ripulito non
-    # contiene più `/dav/` e verrebbe allungato a `/dav/remote.php/dav/...`.
+    # The slash is put back BEFORE the comparison: a cleaned `https://host/dav/`
+    # no longer contains `/dav/` and would be extended to `/dav/remote.php/dav/...`.
     assert collections_home("https://cal.example.org/dav/", "chi") == (
         "https://cal.example.org/dav/", "https://cal.example.org")
 
@@ -244,6 +246,6 @@ def test_collection_url_lascia_stare_gli_href_gia_assoluti():
     assert collection_url("/c/uno/", "https://nc.example.org") == "https://nc.example.org/c/uno/"
     assert collection_url("https://altro.example.org/c/", "https://nc.example.org") == \
         "https://altro.example.org/c/"
-    # e soprattutto NON riquota niente: vedi il primo test di questo blocco.
+    # and above all it does NOT re-quote anything: see the first test of this block.
     assert collection_url("/c/a%2528b%2529/", "https://x.example") == \
         "https://x.example/c/a%2528b%2529/"

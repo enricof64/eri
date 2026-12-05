@@ -7,9 +7,8 @@
 
 # ── himalaya (P9 posta) ─────────────────────────────────────────────────────
 # Binario statico (musl) della release ufficiale, versione FISSATA e
-# verificata con sha256 (archivio E binario). 1.2.0 e' la stessa che usava
-# Hermes (/srv/appdata/hermes/bin/himalaya, sha256 identico): la sua
-# config TOML funziona cosi' com'e'. Aggiornare = cambiare i cinque ARG insieme.
+# verificata con sha256 (archivio E binario). 1.2.0 e' la stessa del vecchio
+# harness (sha256 identico): la sua config TOML funziona cosi' com'e'. Aggiornare = cambiare i cinque ARG insieme.
 # Due architetture (#377, immagini arm64 per Apple Silicon e Raspberry):
 # si scaricano entrambi gli archivi e si tiene quello di TARGETARCH, così
 # ogni checksum resta un ARG fisso. `--version` alla fine esegue il binario

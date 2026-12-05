@@ -8,8 +8,8 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 _PREFIX = "karakeep-"
 _PAGE = 100
 
-# Tetto sulle pagine: la paginazione è a cursore, e un cursore che per un bug
-# del server tornasse sempre uguale girerebbe all'infinito senza questo.
+# Cap on pages: pagination is cursor-based, and a cursor that returned the
+# same value forever because of a server bug would loop endlessly without this.
 _MAX_PAGES = 100
 
 _TRUE = {"1", "true", "si", "sì", "yes", "on"}
@@ -22,9 +22,9 @@ def _flag(conn: Connection, key: str) -> bool:
 def _tag_names(bookmark: dict) -> list:
     """Tag names, whatever shape the API used for them.
 
-    Karakeep serializza i tag come oggetti `{id, name, attachedBy}`, ma il campo
-    è passato per più rinomine dai tempi di Hoarder: accettare anche la lista di
-    stringhe costa una riga e evita che un'istanza vecchia importi tag vuoti.
+    Karakeep serialises tags as objects `{id, name, attachedBy}`, but the field
+    went through several renames since the Hoarder days: accepting a plain list
+    of strings costs one line and keeps an old instance from importing empty tags.
     """
     out = []
     for tag in bookmark.get("tags") or []:
@@ -41,9 +41,9 @@ def _bookmark_ref(b: dict) -> DocRef:
              or content.get("url") or content.get("sourceUrl") or "")
     return DocRef(
         ref_id=f"{_PREFIX}{b.get('id')}",
-        # `modifiedAt` è null finché il segnalibro non viene toccato: senza il
-        # ripiego su `createdAt` la version resterebbe vuota e ogni giro
-        # riscaricherebbe l'intera collezione.
+        # `modifiedAt` is null until the bookmark is touched: without the
+        # fallback on `createdAt` the version would stay empty and every pass
+        # would re-download the whole collection.
         title=str(title).strip() or str(b.get("id", "")),
         version=b.get("modifiedAt") or b.get("createdAt") or "",
         source_date=(b.get("createdAt") or "")[:10],
@@ -64,8 +64,8 @@ def _bookmark_document(ref: DocRef, b: dict, highlights: list) -> Document:
     tags = _tag_names(b) or list(ref.extra.get("tags") or [])
     url = content.get("url") or content.get("sourceUrl") or ref.url
     lines: list = []
-    # Deduplicato: senza titolo il ripiego è l'URL, e la stessa riga ripetuta
-    # in testa al documento è solo rumore per la ricerca.
+    # Deduplicated: without a title the fallback is the URL, and the same line
+    # repeated at the top of the document is just noise for search.
     for value in (ref.title, url, content.get("description"), b.get("summary"),
                   b.get("note"), content.get("text")):
         value = (value or "").strip()
@@ -122,16 +122,16 @@ class Karakeep(Connector):
     async def list(self, conn: Connection) -> list:
         """Every bookmark, cursor-paginated, one DocRef each.
 
-        Senza `includeContent` la risposta resta magra: il testo completo si
-        paga solo in `fetch()`, sui pochi elementi cambiati davvero.
+        Without `includeContent` the response stays lean: the full text is paid
+        for only in `fetch()`, on the few items that really changed.
         """
         import httpx
 
         params = {"limit": _PAGE}
-        # Omettere `archived` è diverso dal passarlo `false`: senza il parametro
-        # Karakeep restituisce tutto, archiviati compresi. DA VERIFICARE su
-        # un'istanza reale — la specifica OpenAPI descrive il filtro ma non dice
-        # cosa succede quando manca.
+        # Omitting `archived` is different from passing `false`: without the
+        # parameter Karakeep returns everything, archived included. TO BE VERIFIED
+        # on a real instance — the OpenAPI spec describes the filter but does not
+        # say what happens when it is missing.
         if not _flag(conn, "archived"):
             params["archived"] = "false"
 
@@ -169,9 +169,9 @@ class Karakeep(Connector):
             highlights: list = []
             if _flag(conn, "highlights"):
                 h = await c.get(f"/api/v1/bookmarks/{bookmark_id}/highlights")
-                # Un segnalibro senza evidenziazioni non deve far fallire il
-                # documento: alcune versioni rispondono 404 invece di una lista
-                # vuota, e il testo del segnalibro vale comunque la pena.
+                # A bookmark without highlights must not make the document fail:
+                # some versions answer 404 instead of an empty list, and the
+                # bookmark's text is worth indexing anyway.
                 if h.status_code == 200:
                     highlights = h.json().get("highlights") or []
         return _bookmark_document(ref, bookmark, highlights)

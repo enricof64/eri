@@ -30,8 +30,8 @@ class Trip(Connector):
         field("token", "API token", "secret", required=True,
               help="TRIP → Impostazioni → API token → crea un token."),
     ]
-    # Nessun ripiego d'ambiente: il token di una persona non diventa mai quello
-    # di un'altra (nemmeno dell'utente primario, a differenza di Mealie).
+    # No environment fallback: one person's token never becomes another's
+    # (not even the primary user's, unlike Mealie).
     env = {}
     consumers = ["brain-assist"]
 

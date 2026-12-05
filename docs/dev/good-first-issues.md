@@ -421,7 +421,7 @@ go in the issue or the pull request.
 >
 > **Files**
 >
-> - `packages/brain_core/connectors/siyuan.py` (the `TODO(migrazione)` stubs raise `NotImplementedError`)
+> - `packages/brain_core/connectors/siyuan.py` (the `TODO(migration)` stubs raise `NotImplementedError`)
 > - `mem0-ingest/ingest_core/sources/notes.py` (`ingest_siyuan`, line ~55)
 > - `packages/brain_core/connectors/CONTRIBUTING.md`
 > - `docs/dev/connectors.md`

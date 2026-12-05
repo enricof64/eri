@@ -26,11 +26,11 @@ from pathlib import Path
 from .base import (SCOPE_PER_USER, SCOPE_SHARED, Connection, Connector,
                    DocRef, Document, field)
 
-# Sorgenti prodotte dal Second Brain stesso: compaiono nelle statistiche ma non
-# sono configurabili, e non devono finire fra i connettori nella UI.
+# Sources produced by the Second Brain itself: they appear in the statistics but
+# are not configurable, and must not show up among the connectors in the UI.
 DERIVED_SOURCES = {"digest", "monica-photo-link"}
 
-# Moduli di servizio della cartella: non sono connettori.
+# Utility modules of the folder: they are not connectors.
 _SKIP = {"base", "registry", "__init__"}
 
 _classes: dict = {}
@@ -40,10 +40,10 @@ CONNECTORS: dict = {}
 def _discover() -> dict:
     """Import every sibling module and collect the Connector subclasses.
 
-    Un modulo che esplode all'import non deve poter spegnere tutti gli altri
-    connettori: l'errore viene rilanciato con il nome del file, perché un
-    connettore che sparisce in silenzio è il modo migliore per accorgersene
-    sei mesi dopo, guardando statistiche vuote.
+    A module that blows up on import must not be able to take down all the
+    other connectors: the error is re-raised with the file name, because a
+    connector that vanishes silently is the best way to find out six months
+    later, looking at empty statistics.
     """
     found: dict = {}
     package = __package__ or "brain_core.connectors"
@@ -58,16 +58,16 @@ def _discover() -> dict:
         for attr in vars(module).values():
             if (isinstance(attr, type) and issubclass(attr, Connector)
                     and attr is not Connector and attr.key
-                    # Solo le classi definite *in quel* modulo: altrimenti un
-                    # `from .base import Connector` o un riuso fra file
-                    # registrerebbe lo stesso connettore due volte.
+                    # Only classes defined *in that* module: otherwise a
+                    # `from .base import Connector` or a reuse across files
+                    # would register the same connector twice.
                     and attr.__module__ == module.__name__):
                 if attr.key in found and found[attr.key] is not attr:
                     raise ValueError(
                         f"chiave duplicata '{attr.key}': {found[attr.key].__module__} "
                         f"e {attr.__module__}")
                 found[attr.key] = attr
-    # `order` decide la posizione nella UI; a parità, ordine alfabetico.
+    # `order` decides the position in the UI; on a tie, alphabetical order.
     return dict(sorted(found.items(), key=lambda kv: (kv[1].order, kv[0])))
 
 
@@ -82,7 +82,7 @@ def reload() -> dict:
 reload()
 
 
-# ── accesso alle classi (parte nuova, non c'era nel modulo vecchio) ──────────
+# ── access to the classes (new part, not in the old module) ─────────────────
 
 # Renamed environment variables: the new name wins, the old one is still read
 # so an existing deployment keeps working without touching its env file.
@@ -122,15 +122,15 @@ def all_connectors() -> dict:
     return dict(_classes)
 
 
-# ── API del vecchio shared/connectors.py (stessi nomi, stesso comportamento) ─
+# ── API of the old shared/connectors.py (same names, same behaviour) ────────
 
 def source_name(key: str) -> str:
-    """Nome con cui l'ingest registra la sorgente (di norma la chiave stessa)."""
+    """Name under which the ingest records the source (normally the key itself)."""
     return CONNECTORS.get(key, {}).get("source", key)
 
 
 def by_source() -> dict:
-    """Indice inverso nome-sorgente → chiave di catalogo."""
+    """Reverse index source-name → catalog key."""
     return {source_name(k): k for k in CONNECTORS}
 
 
@@ -179,7 +179,7 @@ def validate(service: str, config: dict) -> list:
     return problems
 
 
-# ── connettori a più istanze (`multi`) ──────────────────────────────────────
+# ── multi-instance connectors (`multi`) ─────────────────────────────────────
 
 INSTANCE_SEP = ":"
 _INSTANCE_RX = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")

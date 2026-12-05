@@ -27,9 +27,9 @@ class Immich(Connector):
     env = {"url": "IMMICH_URL", "token": "IMMICH_API_KEY", "days": "IMMICH_DAYS"}
     consumers = ["mem0-ingest"]
 
-    # TODO(migrazione): portare qui `_ingest_immich_one`. Attenzione:
-    # `/api/search/metadata` omette exif e persone se non si passa
-    # `withExif`/`withPeople`, ed è paginato a 1000.
+    # TODO(migration): port `_ingest_immich_one` here. Careful:
+    # `/api/search/metadata` omits exif and people unless `withExif`/`withPeople`
+    # is passed, and it is paginated at 1000.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("immich.list: vedi _ingest_immich_one in mem0-ingest/ingest.py")
 

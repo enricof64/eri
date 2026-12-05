@@ -26,8 +26,8 @@ class Wearables(Connector):
            "user_id": "WEARABLES_USER_ID", "days": "WEARABLES_DAYS"}
     consumers = ["mem0-ingest"]
 
-    # TODO(migrazione): portare qui `ingest_wearables`. Un DocRef per giornata;
-    # `user_id` è l'identificativo sulla piattaforma, non l'utente del Brain.
+    # TODO(migration): port `ingest_wearables` here. One DocRef per day;
+    # `user_id` is the identifier on the platform, not the Brain user.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("wearables.list: vedi ingest_wearables in mem0-ingest/ingest.py")
 

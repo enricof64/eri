@@ -29,7 +29,7 @@ let onlyKind = null;  // 'digest' | 'voice' | null
 
 /* An entry's type is read from its tags: it is the only signal the API gives, and
  * each producer sets a stable one (the digest cron, the voice pipeline,
- * Hermes's ingest). Order matters: a voice entry picked up by the digest has
+ * the agent-chat ingest). Order matters: a voice entry picked up by the digest has
  * both tags, and "vocale" is the more specific information.
  *
  * The color is the spec's (README §Journal): voice --cyan,

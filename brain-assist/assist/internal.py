@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Internal server-to-server endpoints (P9 §4.4).
 
-- `POST /v1/internal/push/{route}` — **compatible with Hermes' webhooks**
+- `POST /v1/internal/push/{route}` — **compatible with the old harness's webhooks**
   (`/webhooks/push-<user>`): same body `{"message": "..."}`, same signature
-  `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>`. The scripts
-  that talk to Hermes today change ONLY the URL. Answers **200 only if at least
-  one channel delivered**, otherwise 502 (like Hermes' `deliver_only`),
+  `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>`. Scripts
+  written for the old harness change ONLY the URL. Answers **200 only if at least
+  one channel delivered**, otherwise 502 (like the old harness's `deliver_only`),
   so whoever watches the outcome stops believing they notified.
 - `POST /v1/internal/jobs/{name}` — launched by the host's cron via `hc-run`
   (service token `INTERNAL_TOKEN`). Outcome `{status, delivered, detail}`;
@@ -41,20 +41,20 @@ router = APIRouter(prefix="/v1/internal")
 MAX_BODY = 64 * 1024
 _ROUTE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
-# Hermes routes to cover. `push` (without suffix) is the URL written BY HAND
+# Routes of the old harness to cover. `push` (without suffix) is the URL written BY HAND
 # in monica-avatar-proposal.py, photo-geo-backfill.py and in the default of
-# health_insights.py: on Hermes that route does NOT exist (always 404), here
+# health_insights.py: on the old harness that route did NOT exist (always 404), here
 # it is accepted with the same secret as push-alice, so those pushes
 # start arriving again when the URL is changed.
 # The owner's personal route is called `push-<user_id>` (historically
-# `push-<name>` on Hermes): the name and the secret PUSH_ROUTE_SECRET_PUSH_<ID>
+# `push-<name>` on the old harness): the name and the secret PUSH_ROUTE_SECRET_PUSH_<ID>
 # follow the primary user (assist/owner.py), no names in the source.
 # `user: None` = the primary user, resolved when the route is read.
 DEFAULT_ROUTES: Dict[str, Dict[str, Any]] = {
     "push": {"user": None, "category": "job", "secret_route": "push-{owner}"},
-    # Former Hermes `/webhooks/infra` (P9, shutdown 2026-10-08): host
+    # Former `/webhooks/infra` of the old harness (removed 2026-10-08): host
     # cron (cron-monitor, backup, sb-scripts-drift), diun, n8n
-    # (infra-notify, Error to Hermes Infra) and a possible Healthchecks channel.
+    # (infra-notify, the infra error workflow) and a possible Healthchecks channel.
     # «infra» body instead of `{"message"}`; diun signs with a static token
     # (`X-Gitlab-Token`, busybox without openssl): accepted ONLY on this route.
     "infra": {"user": None, "category": "job", "format": "infra", "token_header": True,
@@ -62,7 +62,7 @@ DEFAULT_ROUTES: Dict[str, Dict[str, Any]] = {
 }
 
 # «Good» outcomes from infra senders: accepted and not notified (on
-# Hermes they all ended up discarded; one success per job per day on the phone
+# the old harness they all ended up discarded; one success per job per day on the phone
 # would be noise: successes are already seen by Healthchecks).
 _INFRA_OK = {"ok", "success", "succeeded", "up", "resolved", "info", ""}
 INFRA_CONTENT_TTL = 3600.0
@@ -171,7 +171,7 @@ def require_internal(request: Request) -> None:
         raise ApiError(401, "auth.invalid", "invalid internal token")
 
 
-# ── firma (identica a Hermes: gateway/platforms/webhook.py) ─────────────────
+# ── firma (HMAC identico al vecchio harness) ─────────────────
 
 def sign(secret: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
@@ -183,7 +183,7 @@ def valid_signature(secret: str, body: bytes, header: str) -> bool:
     return hmac.compare_digest(header.strip().encode(), sign(secret, body).encode())
 
 
-# ── dedup and rate limit (like Hermes, in memory) ───────────
+# ── dedup and rate limit (in memory) ───────────
 _SEEN: Dict[str, float] = {}
 _HITS: Dict[str, list] = {}
 RATE_PER_MIN = 30
@@ -281,7 +281,7 @@ async def push_compat(route: str, request: Request):
     if delivery_id and _dup(f"{route}:{delivery_id}", now):
         return JSONResponse({"status": "duplicate", "delivery_id": delivery_id})
     # Extra fields (optional, absent in today's senders): title,
-    # category, deep link. The minimal body stays Hermes'.
+    # category, deep link. The minimal body stays the legacy one.
     # `approval` is reserved for the real requests of approvals.py: an
     # external sender must not be able to make appear on the phone a notification that
     # looks like an ERI request to approve.

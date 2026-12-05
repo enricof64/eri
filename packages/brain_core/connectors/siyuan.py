@@ -23,16 +23,16 @@ class SiYuan(Connector):
         field("token", "API token", "secret", required=True),
     ]
     env = {"url": "SIYUAN_URL", "token": "SIYUAN_TOKEN"}
-    # Nessun `env` nel routing: i taccuini si configurano dalla UI, uno per uno,
-    # perché ognuno decide anche se distillare memorie.
+    # No `env` in the routing: notebooks are configured from the UI, one by one,
+    # because each one also decides whether to distil memories.
     routing = {"kind": "notebook", "label": "Taccuino",
                "help": "Si configura taccuino per taccuino, con la possibilità "
                        "di attivare la distillazione in memorie."}
     consumers = ["mem0-api", "mem0-ingest"]
 
-    # TODO(migrazione): portare qui `ingest_siyuan`. `list()` = query SQL su
-    # `/api/query/sql` per i documenti dei taccuini abilitati, con `updated`
-    # come version; `fetch()` = export markdown del blocco.
+    # TODO(migration): port `ingest_siyuan` here. `list()` = SQL query on
+    # `/api/query/sql` for the documents of the enabled notebooks, with `updated`
+    # as the version; `fetch()` = markdown export of the block.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("siyuan.list: vedi ingest_siyuan in mem0-ingest/ingest.py")
 
@@ -42,7 +42,7 @@ class SiYuan(Connector):
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the notebook the document lives in.
 
-        TODO(migrazione): leggere la mappa taccuino → utente dalla configurazione
-        di routing salvata dalla UI.
+        TODO(migration): read the notebook → user map from the routing
+        configuration saved by the UI.
         """
         return ref.owner_hint or conn.owner

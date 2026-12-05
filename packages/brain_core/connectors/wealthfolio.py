@@ -20,14 +20,14 @@ class Wealthfolio(Connector):
         field("password", "Password", "secret", required=True),
     ]
     env = {"url": "WEALTHFOLIO_URL", "password": "WEALTHFOLIO_PASSWORD"}
-    # I documenti sono registrati come sorgente `wealth`, non `wealthfolio`:
-    # la chiave di catalogo è il servizio, la sorgente è il dominio del dato.
+    # Documents are recorded under the source `wealth`, not `wealthfolio`:
+    # the catalog key is the service, the source is the data's domain.
     source = "wealth"
     consumers = ["mem0-api"]
 
-    # TODO(migrazione): oggi è consumato solo da mem0-api (lettura a richiesta),
-    # non c'è un ingestore. Implementare list/fetch se e quando il patrimonio
-    # dovrà finire nel RAG come snapshot periodico.
+    # TODO(migration): today it is consumed only by mem0-api (read on demand);
+    # there is no ingestor. Implement list/fetch if and when net worth has to
+    # end up in the RAG as a periodic snapshot.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("wealthfolio.list: nessun ingestore ancora, solo lettura da mem0-api")
 

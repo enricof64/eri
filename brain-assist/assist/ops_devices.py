@@ -17,7 +17,7 @@ effective list is env ∪ this store, and nothing here can remove an env entry.
 Who can change the store, and why it is narrow:
 - ONLY a trusted-proxy identity (the dashboard behind OIDC, principal
   `web:<user>`), never a bearer token. An agent holding one of the person's
-  tokens (Hermes, Open WebUI, a prompt-injected model) must not be able to
+  tokens (another agent, Open WebUI, a prompt-injected model) must not be able to
   promote ITSELF to approver — that would turn the phone approval into a
   formality. Token names cannot contain ':', so `web:` cannot be forged.
 - a person changes only THEIR OWN tokens: the token must belong to them in

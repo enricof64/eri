@@ -43,8 +43,8 @@ from typing import Any
 SCOPE_PER_USER = "per_user"
 SCOPE_SHARED = "shared"
 
-# Tipi di campo ammessi in un descrittore. `validate()` nel registry conosce
-# solo questi: aggiungerne uno significa insegnarglielo lì, in un punto solo.
+# Field types allowed in a descriptor. `validate()` in the registry knows only
+# these: adding one means teaching it there, in one place only.
 FIELD_TYPES = ("text", "url", "secret", "int", "bool")
 
 
@@ -149,13 +149,13 @@ class Connector:
     readable as a declaration.
     """
 
-    # ── identità e presentazione ────────────────────────────────────────────
-    key: str = ""                    # chiave di catalogo, stabile: è nel database
+    # ── identity and presentation ──────────────────────────────────────────
+    key: str = ""                    # catalog key, stable: it is stored in the database
     label: str = ""
     icon: str = ""
     category: str = ""
     summary: str = ""
-    docs: str = ""                   # URL alla documentazione del servizio
+    docs: str = ""                   # URL of the service's documentation
     unlocks: str = ""                # one line, English: what linking it enables in ERI
     scope: str = SCOPE_PER_USER
     # Discovery (install/discover.py, design §19.1): the image names (last path part, no tag) that mean this service and the
@@ -163,39 +163,39 @@ class Connector:
     images: tuple = ()
     default_port: int = 0
 
-    # ── configurazione ──────────────────────────────────────────────────────
+    # ── configuration ──────────────────────────────────────────────────────
     fields: list = []                # [field(...), ...]
-    env: dict = {}                   # campo → variabile d'ambiente storica
-    routing: dict = {}               # regola di attribuzione (solo scope shared)
-    consumers: list = []             # servizi che leggono questo connettore
-    provided_by: str = ""            # servizio di cui usare le env come ripiego (primario)
-    reuses: str = ""                 # chiave di un altro connettore per le credenziali
+    env: dict = {}                   # field → historical environment variable
+    routing: dict = {}               # attribution rule (shared scope only)
+    consumers: list = []             # services that read this connector
+    provided_by: str = ""            # service whose env to use as a fallback (primary)
+    reuses: str = ""                 # key of another connector whose credentials are reused
 
-    # ── più account per persona (es. più caselle di posta) ──────────────────
-    # `multi`: ogni persona può collegare N istanze dello stesso connettore,
-    # ciascuna con un id scelto da lei (`personale`, `lavoro`). Il registro le
-    # salva come righe `<key>:<id>` di brain_user_services; le rotte
-    # `/v1/users/<u>/services/<key>/instances/<id>` le gestiscono, quelle
-    # storiche a una riga restano per i connettori singoli.
-    # `exclusive`: campi booleani veri in al più UNA istanza (es. `default`,
-    # il mittente predefinito): salvarne uno vero spegne gli altri.
+    # ── several accounts per person (e.g. several mailboxes) ───────────────
+    # `multi`: each person can connect N instances of the same connector,
+    # each with an id of their choosing (`personale`, `lavoro`). The registry
+    # stores them as `<key>:<id>` rows of brain_user_services; the routes
+    # `/v1/users/<u>/services/<key>/instances/<id>` manage them, while the
+    # historical one-row routes remain for single-instance connectors.
+    # `exclusive`: boolean fields that may be true in at most ONE instance
+    # (e.g. `default`, the default sender): saving one as true turns the others off.
     multi: bool = False
     max_instances: int = 10
     exclusive: tuple = ()
 
-    # Nome con cui l'ingest registra la sorgente: di norma la chiave, ma
-    # `caldav` scrive `calendar` e `wealthfolio` scrive `wealth`.
+    # Name under which the ingest records the source: normally the key, but
+    # `caldav` writes `calendar` and `wealthfolio` writes `wealth`.
     source: str = ""
 
-    # Il connettore sa provare le proprie credenziali (`probe`): la UI mostra
-    # il pulsante «Prova». Solo True è serializzato, per la parità storica.
+    # The connector can test its own credentials (`probe`): the UI shows the
+    # "Test" button. Only True is serialised, for historical parity.
     testable: bool = False
 
-    # Posizione nel catalogo. Serve solo alla UI; chi ne aggiunge uno può
-    # ignorarla e finisce in fondo, in ordine alfabetico.
+    # Position in the catalog. Used only by the UI; whoever adds a connector can
+    # ignore it and it ends up at the bottom, in alphabetical order.
     order: int = 1000
 
-    # ── metadati derivati ───────────────────────────────────────────────────
+    # ── derived metadata ───────────────────────────────────────────────────
     @classmethod
     def source_name(cls) -> str:
         return cls.source or cls.key
@@ -237,7 +237,7 @@ class Connector:
             out["reuses"] = cls.reuses
         return out
 
-    # ── prova di collegamento (pulsante «Prova» nei moduli collegati) ───────
+    # ── connection test ("Test" button in the connected forms) ────────────
     def probe(self, cfg: dict):
         """The ONE cheap request that proves `cfg` works, or None (no test).
 
@@ -259,7 +259,7 @@ class Connector:
         documents found»), so it can never carry text from the remote server."""
         return None
 
-    # ── configurazione efficace e verifica (facoltativi) ────────────────────
+    # ── effective configuration and verification (optional) ────────────────
     def resolve(self, cfg: dict) -> dict:
         """The configuration a CONSUMER needs, derived from what the person
         typed (e.g. provider presets: an address @gmail.com implies Gmail's
@@ -279,7 +279,7 @@ class Connector:
         `cfg` is the resolved configuration, secrets in clear."""
         return None
 
-    # ── interfaccia di esecuzione ───────────────────────────────────────────
+    # ── execution interface ────────────────────────────────────────────────
     async def list(self, conn: Connection) -> list:
         """Enumerate what exists at the source, as cheaply as the API allows.
 

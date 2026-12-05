@@ -24,9 +24,9 @@ class HiNotes(Connector):
     env = {"url": "HINOTES_URL", "email": "HINOTES_EMAIL", "password": "HINOTES_PASSWORD"}
     consumers = ["mem0-ingest"]
 
-    # TODO(migrazione): portare qui `ingest_hinotes`. Autenticazione a sessione
-    # (login email/password → token), quindi il login va fatto una volta in
-    # `list()` e il token passato in `ref.extra`, non rifatto per ogni fetch.
+    # TODO(migration): port `ingest_hinotes` here. Session authentication
+    # (email/password login → token), so log in once in `list()` and pass the
+    # token in `ref.extra` instead of redoing it for every fetch.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("hinotes.list: vedi ingest_hinotes in mem0-ingest/ingest.py")
 

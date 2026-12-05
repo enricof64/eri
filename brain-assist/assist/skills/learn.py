@@ -4,7 +4,7 @@
 A *learned* skill is a person's own skill (owner = that person) that ERI
 wrote: a short procedure — when to use it, the steps, the checks, the
 pitfalls — for a task that recurs. Facts stay in the memories; this is how
-to DO something. Ported from what works in Hermes (`skill_manage`): save a
+to DO something. Ported from what worked in the old harness (`skill_manage`): save a
 procedure after a multi-step task that succeeded, after the person corrected
 how it was done, after a «Non va» diagnosis whose fix is a way of working,
 or when the person says «ricordati come si fa».

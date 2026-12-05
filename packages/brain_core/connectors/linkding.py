@@ -7,9 +7,9 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 _PREFIX = "linkding-"
 
-# Linkding pagina con `limit`/`offset` in stile Django REST Framework. 100 è il
-# default del server: chiederne di più è accettato ma su istanze piccole (un
-# Raspberry con SQLite) una pagina larga è l'unica richiesta che va in timeout.
+# Linkding paginates with `limit`/`offset`, Django REST Framework style. 100 is
+# the server default: asking for more is accepted, but on small instances (a
+# Raspberry with SQLite) a wide page is the one request that times out.
 _PAGE = 100
 
 _TRUE = {"1", "true", "si", "sì", "yes", "on"}
@@ -23,15 +23,15 @@ def _flag(conn: Connection, key: str) -> bool:
 
 def _bookmark_ref(b: dict) -> DocRef:
     """One bookmark → one DocRef. Pure, so the tests can feed it fake JSON."""
-    # `website_title`/`website_description` sono ciò che linkding ha scraped
-    # dalla pagina, e valgono come ripiego quando l'utente non ha scritto un
-    # titolo suo. Su istanze molto vecchie i due campi non esistono: `.get()`.
+    # `website_title`/`website_description` are what linkding scraped from the
+    # page, and serve as a fallback when the user did not write a title of
+    # their own. On very old instances the two fields do not exist: `.get()`.
     title = (b.get("title") or b.get("website_title") or b.get("url") or "").strip()
     return DocRef(
         ref_id=f"{_PREFIX}{b.get('id')}",
         title=title or str(b.get("id", "")),
-        # `date_modified` cambia a ogni modifica del segnalibro, comprese quelle
-        # fatte dall'utente sui soli tag: è esattamente la version che serve.
+        # `date_modified` changes on every edit of the bookmark, including those
+        # the user makes to the tags alone: it is exactly the version we need.
         version=b.get("date_modified") or "",
         source_date=(b.get("date_added") or "")[:10],
         url=b.get("url") or "",
@@ -50,9 +50,9 @@ def _bookmark_document(ref: DocRef, b: dict) -> Document:
     """
     tags = list(b.get("tag_names") or ref.extra.get("tags") or [])
     lines: list = []
-    # Deduplicato di proposito: quando manca il titolo il ripiego è l'URL, e
-    # senza questo controllo il documento comincia con la stessa riga due volte
-    # — che nel RAG è rumore che compete con sé stesso.
+    # Deduplicated on purpose: when the title is missing the fallback is the URL,
+    # and without this check the document starts with the same line twice —
+    # which in the RAG is noise competing with itself.
     for value in (ref.title, b.get("url") or ref.url, b.get("description"),
                   b.get("website_description"), b.get("notes")):
         value = (value or "").strip()
@@ -98,28 +98,28 @@ class Linkding(Connector):
         field("archived", "Include archived bookmarks", "bool", default="false"),
     ]
 
-    # Connettore nuovo: nessuna variabile d'ambiente storica da onorare, quindi
-    # `env` resta vuota e la configurazione vive solo nel registry.
+    # New connector: no historical environment variable to honour, so `env`
+    # stays empty and the configuration lives only in the registry.
     env = {}
     consumers = ["mem0-ingest"]
 
     async def list(self, conn: Connection) -> list:
         """Every bookmark, paginated, one DocRef each.
 
-        `next` non viene seguito di proposito: linkding lo costruisce come URL
-        assoluto a partire dall'host della richiesta, e dietro un reverse proxy
-        (o dentro la rete docker) quell'host è irraggiungibile da qui. `count` e
-        `offset` sono l'unica paginazione che funziona in entrambi i casi.
+        `next` is deliberately not followed: linkding builds it as an absolute
+        URL from the request's host, and behind a reverse proxy (or inside the
+        docker network) that host is unreachable from here. `count` and
+        `offset` are the only pagination that works in both cases.
         """
-        # Import pigro: il registry importa *tutti* i moduli fratelli all'avvio,
-        # e un `import httpx` in testa spegnerebbe l'intero catalogo — e con
-        # esso la suite offline — su ogni immagine che non ha httpx installato.
+        # Lazy import: the registry imports *all* sibling modules at startup,
+        # and a top-level `import httpx` would take down the whole catalog — and
+        # with it the offline suite — on every image without httpx installed.
         import httpx
 
         base = {"limit": _PAGE}
         if conn.get("query"):
             base["q"] = conn.get("query")
-        # L'archivio è un endpoint separato: `/api/bookmarks/` NON lo include.
+        # The archive is a separate endpoint: `/api/bookmarks/` does NOT include it.
         paths = ["/api/bookmarks/"]
         if _flag(conn, "archived"):
             paths.append("/api/bookmarks/archived/")
@@ -148,9 +148,10 @@ class Linkding(Connector):
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
         """Re-read one bookmark and turn it into a document.
 
-        Rileggerlo costa una richiesta anche se `list()` aveva già tutto: il
-        payload completo di tremila segnalibri tenuto in memoria fra le due fasi
-        costa più della manciata di GET sui pochi che sono cambiati davvero.
+        Re-reading it costs one request even if `list()` already had everything:
+        keeping the full payload of three thousand bookmarks in memory between
+        the two phases costs more than a handful of GETs on the few that really
+        changed.
         """
         import httpx
 
@@ -158,8 +159,8 @@ class Linkding(Connector):
         async with httpx.AsyncClient(
                 base_url=str(conn.get("url")).rstrip("/"), timeout=60,
                 headers={"Authorization": f"Token {conn.get('token')}"}) as c:
-            # Lo slash finale non è opzionale: senza, Django risponde 301 verso
-            # l'URL canonico e httpx non segue i redirect di default.
+            # The trailing slash is not optional: without it Django answers 301 to
+            # the canonical URL and httpx does not follow redirects by default.
             r = await c.get(f"/api/bookmarks/{bookmark_id}/")
             r.raise_for_status()
             return _bookmark_document(ref, r.json())

@@ -29,10 +29,10 @@ class Monica(Connector):
     env = {"url": "MONICA_URL", "token": "MONICA_TOKEN"}
     consumers = ["mem0-api", "mem0-ingest"]
 
-    # TODO(migrazione): portare qui la logica di `ingest_monica` /
-    # `link_photos_to_monica` in mem0-ingest/ingest.py. `list()` = contatti
-    # (`/api/contacts`, paginato, `updated_at` come version); `fetch()` = scheda
-    # contatto + note + attività.
+    # TODO(migration): port the logic of `ingest_monica` /
+    # `link_photos_to_monica` in mem0-ingest/ingest.py here. `list()` = contacts
+    # (`/api/contacts`, paginated, `updated_at` as the version); `fetch()` =
+    # contact card + notes + activities.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("monica.list: vedi ingest_monica in mem0-ingest/ingest.py")
 

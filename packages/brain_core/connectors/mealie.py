@@ -32,13 +32,13 @@ class Mealie(Connector):
         field("token", "API token", "secret", required=True,
               help="Mealie → Profilo → API Tokens → crea un token."),
     ]
-    # Ripiego storico, SOLO per l'utente primario (stessa regola degli altri
-    # connettori per-utente in /v1/internal/connections): il token che prima
-    # stava nell'ambiente di chef-agent.
+    # Historical fallback, ONLY for the primary user (same rule as the other
+    # per-user connectors in /v1/internal/connections): the token that used to
+    # live in chef-agent's environment.
     env = {"token": "MEALIE_TOKEN"}
     consumers = ["brain-assist", "chef-agent"]
 
-    # Nessun ingestore: le credenziali servono a uno strumento, non al RAG.
+    # No ingestor: the credentials serve a tool, not the RAG.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("mealie: nessun ingestore, solo credenziali per ERI Chef")
 

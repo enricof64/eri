@@ -28,8 +28,8 @@ class AFFiNE(Connector):
                "label": "ID workspace"}
     consumers = ["mem0-ingest"]
 
-    # TODO(migrazione): portare qui `ingest_affine`. API GraphQL: `list()` =
-    # workspace + documenti, `fetch()` = export markdown del singolo doc.
+    # TODO(migration): port `ingest_affine` here. GraphQL API: `list()` =
+    # workspaces + documents, `fetch()` = markdown export of a single doc.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("affine.list: vedi ingest_affine in mem0-ingest/ingest.py")
 
@@ -39,7 +39,7 @@ class AFFiNE(Connector):
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the workspace id.
 
-        TODO(migrazione): applicare la mappa di `user_for_affine`
-        (`AFFINE_WS_OWNERS`) su `ref.extra["workspace_id"]`.
+        TODO(migration): apply the map of `user_for_affine`
+        (`AFFINE_WS_OWNERS`) to `ref.extra["workspace_id"]`.
         """
         return ref.owner_hint or conn.owner

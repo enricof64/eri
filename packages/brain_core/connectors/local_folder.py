@@ -38,19 +38,19 @@ TEXT_EXTS = (".md", ".markdown", ".txt", ".org", ".rst")
 PDF_EXTS = (".pdf",)
 DOCX_EXTS = (".docx",)
 
-# Cartelle mai indicizzate, in qualunque punto dell'albero. I nomi che iniziano
-# per punto (.obsidian, .git, .trash, .stfolder…) sono esclusi a parte, per
-# regola; qui stanno quelli che un punto non ce l'hanno: dipendenze, cestini di
-# NAS (Synology `#recycle` e `@eaDir`, Windows `$RECYCLE.BIN`) e i backup di
-# Logseq, che duplicherebbero ogni pagina in una versione vecchia.
+# Folders that are never indexed, anywhere in the tree. Names starting with a
+# dot (.obsidian, .git, .trash, .stfolder…) are excluded separately, by rule;
+# the ones listed here have no dot: dependencies, NAS recycle bins (Synology
+# `#recycle` and `@eaDir`, Windows `$RECYCLE.BIN`) and Logseq's backups, which
+# would duplicate every page in an old version.
 IGNORED_DIRS = {"node_modules", "__pycache__", "venv", "#recycle", "@eadir",
                 "$recycle.bin", "system volume information", "bak"}
 
-# Nomi di file che sembrano segreti, MAI indicizzati. Elenco copiato da
-# `brain-assist/assist/project_local.py` (SECRET_FILES/SECRET_DIRS), perché una
-# libreria non può importare un servizio (CONTRIBUTING); in più `*password*` e
-# `*passwd*`, che in una cartella di appunti sono il nome tipico di un file di
-# password. Se uno dei due elenchi cambia, aggiornare l'altro.
+# File names that look like secrets, NEVER indexed. List copied from
+# `brain-assist/assist/project_local.py` (SECRET_FILES/SECRET_DIRS), because a
+# library cannot import a service (CONTRIBUTING); plus `*password*` and
+# `*passwd*`, which in a notes folder are the typical name of a password file.
+# If one of the two lists changes, update the other.
 SECRET_FILES = (".env", ".env.*", "*.env", "*.pem", "*.key", "id_*", "*.keystore", "*.jks",
                 "*.p12", "*.pfx", "credentials*", "*.kdbx", ".netrc", ".pgpass", ".npmrc",
                 ".pypirc", "*.tfstate", "*.tfstate.*", "*secret*.json", "*.ppk",
@@ -65,14 +65,14 @@ def _secret_name(name: str) -> bool:
     return any(fnmatch.fnmatchcase(low, pat) for pat in SECRET_FILES)
 
 
-# `.nobrain` è la stessa convenzione delle note e di Nextcloud (tag `nobrain`):
-# un file con questo nome in una cartella esclude TUTTO il sottoalbero.
+# `.nobrain` is the same convention as notes and Nextcloud (tag `nobrain`):
+# a file with this name in a folder excludes the WHOLE subtree.
 MARKER = ".nobrain"
 
-# Tetti di sicurezza (il file e il numero di file): un tetto che *taglia in
-# silenzio* l'elenco farebbe sembrare cancellato ciò che sta oltre, e il
-# ciclo dell'ingest lo rimuoverebbe dall'indice. Per questo il superamento del
-# numero di file è un ERRORE (ciclo saltato), non un troncamento.
+# Safety caps (file size and file count): a cap that *silently truncates* the
+# listing would make whatever lies beyond look deleted, and the ingest cycle
+# would remove it from the index. That is why exceeding the file count is an
+# ERROR (cycle skipped), not a truncation.
 DEFAULT_MAX_MB = 25
 HARD_MAX_MB = 200
 DEFAULT_MAX_FILES = 20000
@@ -223,9 +223,9 @@ _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _WIKI_EMBED = re.compile(r"!\[\[([^\]\n]+)\]\]")
 _WIKI = re.compile(r"\[\[([^\]\n]+)\]\]")
 _COMMENT = re.compile(r"%%.*?%%", re.S)
-# #tag come lo legge Obsidian: non dentro una parola o un URL, e con almeno una
-# lettera (così `#1` e `#123` non diventano tag). Il `#` iniziale di un
-# titolo Markdown è seguito da spazio e non combacia.
+# #tag as Obsidian reads it: not inside a word or a URL, and with at least one
+# letter (so `#1` and `#123` do not become tags). The leading `#` of a
+# Markdown heading is followed by a space and does not match.
 _TAG = re.compile(r"(?<![\w/#&\[(])#([^\W\d][\w/-]*|\d+[\w/-]*[^\W\d][\w/-]*)")
 _LOGSEQ_PROP = re.compile(r"^[ \t]*([A-Za-z][\w-]*)::[ \t]*(.*)$", re.M)
 _DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
@@ -389,8 +389,8 @@ class LocalFolder(Connector):
                    "indexing part of it."),
     ]
 
-    # Nuovo, senza variabili storiche per i campi: la radice è dell'operatore
-    # (ERI_LOCAL_FOLDERS_ROOT), non della persona.
+    # New, with no historical variables for the fields: the root belongs to the
+    # operator (ERI_LOCAL_FOLDERS_ROOT), not to the person.
     env = {}
     consumers = ["mem0-ingest"]
 

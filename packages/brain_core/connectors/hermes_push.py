@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Push webhook — outbound webhook for proactive notifications.
 
-The key stays `hermes-push` (rows in the user registry use it). The webhook can
-be brain-assist's `/v1/internal/push/<route>` or, for whoever runs the optional
-Hermes integration (integrations/hermes), Hermes's own push route: same body
-and same HMAC signature.
+The key stays `hermes-push` (rows in the user registry use it; it is a stored
+identifier, not a product reference). The webhook is brain-assist's
+`/v1/internal/push/<route>`, or any receiver that takes the same body and the
+same HMAC signature.
 
-L'unico connettore che *scrive verso l'esterno* invece di leggere: non ha
-documenti da importare, quindi list/fetch restano non implementate per sempre.
-Sta nel catalogo perché condivide tutto il resto — schema dei campi, validazione,
-mascheratura del segreto, UI delle impostazioni.
+The only connector that *writes outward* instead of reading: it has no
+documents to import, so list/fetch stay unimplemented for good.
+It lives in the catalog because it shares everything else: field schema,
+validation, secret masking, the settings UI.
 """
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
@@ -21,8 +21,8 @@ class HermesPush(Connector):
     icon = "🔔"
     category = "notifiche"
     scope = SCOPE_PER_USER
-    summary = "Recapito delle notifiche proattive (webhook push di ERI, o di Hermes se usato)."
-    docs = "https://github.com/NousResearch/hermes-agent"
+    summary = "Recapito delle notifiche proattive (webhook push di ERI, o un ricevitore compatibile)."
+    docs = "https://github.com/enricof64/eri/blob/main/docs/operate/configuration.md"
     unlocks = "Proactive notifications (reminders, the brief) sent to your phone."
     order = 80
 
@@ -30,12 +30,12 @@ class HermesPush(Connector):
         field("url", "URL webhook", "url", required=True),
         field("secret", "HMAC secret", "secret"),
     ]
-    # Legacy names HERMES_PUSH_URL / HERMES_PUSH_SECRET still read (registry.LEGACY_ENV).
+    # Legacy env names HERMES_PUSH_URL / HERMES_PUSH_SECRET are still read (registry.LEGACY_ENV).
     env = {"url": "ERI_PUSH_URL", "secret": "ERI_PUSH_SECRET"}
     consumers = ["mem0-api", "mem0-ingest"]
 
-    # TODO: connettore in uscita — se un giorno servirà un'interfaccia `send()`,
-    # va aggiunta in base.Connector come opzionale, non simulata con list/fetch.
+    # TODO: outbound connector — if a `send()` interface is ever needed, add it
+    # to base.Connector as optional, not simulated with list/fetch.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("hermes-push è un connettore in uscita: non importa documenti")
 

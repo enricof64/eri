@@ -13,8 +13,8 @@ import sys
 import unittest
 from pathlib import Path
 
-# Il package non è (ancora) installato: si importa dal percorso, come farà il
-# container quando `packages/` verrà montato.
+# The package is not (yet) installed: it is imported from the path, as the
+# container will do when `packages/` is mounted.
 _HERE = Path(__file__).resolve().parent
 _PACKAGES = _HERE.parents[1]                     # …/packages
 _ROOT = _HERE.parents[2]                         # …/second-brain
@@ -25,26 +25,26 @@ from brain_core.connectors import registry  # noqa: E402
 from brain_core.connectors.base import (Connection, Connector,  # noqa: E402
                                         DocRef, Document, field)
 
-# Le sorgenti documentali migrate da `shared/connectors.py`: portano dentro
-# documenti, hanno una pipeline, e sono quelle su cui vale il confronto di
-# parità con il catalogo storico.
+# The document sources migrated from `shared/connectors.py`: they bring in
+# documents, they have a pipeline, and they are the ones the parity comparison
+# with the historical catalog applies to.
 LEGACY_SOURCE_KEYS = {
     "nextcloud", "paperless", "siyuan", "affine", "monica", "dawarich",
     "immich", "wearables", "hinotes", "wealthfolio", "caldav", "hermes-push",
 }
 
-# Le sorgenti nate direttamente qui, che nel catalogo storico non esistono e
-# non esisteranno mai: `shared/connectors.py` è congelato, quindi la parità le
-# esclude per costruzione (vedi `TestParity`). Sono anche le uniche con
-# `list()`/`fetch()` davvero implementati — vedi `TestNewConnectors`.
+# The sources born directly here, which do not exist in the historical catalog
+# and never will: `shared/connectors.py` is frozen, so parity excludes them by
+# construction (see `TestParity`). They are also the only ones with
+# `list()`/`fetch()` really implemented — see `TestNewConnectors`.
 NEW_SOURCE_KEYS = {"linkding", "miniflux", "karakeep", "local_folder"}
 
 SOURCE_KEYS = LEGACY_SOURCE_KEYS | NEW_SOURCE_KEYS
 
-# Connettori di sole credenziali per uno STRUMENTO (non sorgenti: niente
-# ingest, niente documenti). Per-utente come le sorgenti personali; nati qui,
-# quindi fuori dalla parità con il catalogo storico. `mealie` = ERI Chef
-# (SPEC §30.6): brain-assist passa a chef-agent il token di chi parla.
+# Credentials-only connectors for a TOOL (not sources: no ingest, no
+# documents). Per-user like the personal sources; born here, hence outside
+# parity with the historical catalog. `mealie` = ERI Chef (SPEC §30.6):
+# brain-assist hands chef-agent the token of whoever is speaking.
 TOOL_KEYS = {"mealie",
              # SPEC §31.3/§31.4: the caller's own Home Assistant (brain-assist
              # home tools) and the services of ERI media (media-agent).
@@ -59,17 +59,17 @@ TOOL_KEYS = {"mealie",
              # SPEC §640: the caller's own TRIP token (header mapped by the operator)
              "trip", "carddav"}
 
-# Tutto ciò che il catalogo storico non ha.
+# Everything the historical catalog does not have.
 NEW_KEYS = NEW_SOURCE_KEYS | TOOL_KEYS
 
-# I modelli: non portano dentro niente, sono ciò con cui il cervello pensa.
-# Stanno nel catalogo per ereditarne form, validazione e mascheramento, ma
-# nessuna pipeline li interroga mai — vedi `test_models_are_not_sources`.
+# The models: they bring in nothing, they are what the brain thinks with. They
+# sit in the catalog to inherit its forms, validation and masking, but no
+# pipeline ever queries them — see `test_models_are_not_sources`.
 MODEL_KEYS = {"llm", "embeddings"}
 
 EXPECTED_KEYS = SOURCE_KEYS | MODEL_KEYS | TOOL_KEYS
 
-# Il perimetro del catalogo storico, l'unico su cui la parità ha senso.
+# The perimeter of the historical catalog, the only one parity makes sense on.
 LEGACY_KEYS = LEGACY_SOURCE_KEYS | MODEL_KEYS
 
 
@@ -94,13 +94,13 @@ class TestDiscovery(unittest.TestCase):
             self.assertIn(meta["scope"], (registry.SCOPE_PER_USER, registry.SCOPE_SHARED), key)
 
     def test_shared_sources_are_the_routed_ones(self):
-        """Fra le *sorgenti*, condivisa e instradata restano la stessa cosa.
+        """Among the *sources*, shared and routed remain the same thing.
 
-        Una sorgente condivisa serve tutti da un'unica credenziale, quindi ha
-        bisogno di una regola che dica di chi è ciascun documento. I modelli
-        sono condivisi per un motivo diverso — sono una proprietà
-        dell'installazione — e non instradano niente: sono esclusi qui e
-        controllati da `test_models_are_not_sources`.
+        A shared source serves everyone from a single credential, so it needs a
+        rule saying whose each document is. The models are shared for a
+        different reason — they are a property of the installation — and route
+        nothing: they are excluded here and checked by
+        `test_models_are_not_sources`.
         """
         shared_sources = set(registry.catalog(registry.SCOPE_SHARED)) - MODEL_KEYS
         self.assertEqual(shared_sources, {"paperless", "siyuan", "affine"})
@@ -108,9 +108,9 @@ class TestDiscovery(unittest.TestCase):
                          (SOURCE_KEYS | TOOL_KEYS) - shared_sources)
 
     def test_orders_do_not_collide(self):
-        """`order` è la posizione nelle impostazioni: due connettori sullo stesso
-        numero si scambiano di posto a ogni scoperta, secondo l'ordine del
-        filesystem, e la pagina cambia da sola fra due riavvii."""
+        """`order` is the position in the settings: two connectors on the same
+        number swap places at every discovery, following the filesystem order,
+        and the page changes by itself between two restarts."""
         orders = {}
         for key, cls in registry.all_connectors().items():
             orders.setdefault(cls.order, []).append(key)
@@ -118,17 +118,16 @@ class TestDiscovery(unittest.TestCase):
         self.assertFalse(collisions, f"order duplicati: {collisions}")
 
     def test_icons_are_a_single_character(self):
-        """L'icona è un carattere, non un asset: la UI la stampa così com'è."""
+        """The icon is a character, not an asset: the UI prints it as is."""
         for key, meta in registry.CONNECTORS.items():
             self.assertEqual(len(meta["icon"]), 1, f"{key}: icona {meta['icon']!r}")
 
     def test_models_are_not_sources(self):
-        """Un modello non deve poter essere scambiato per una sorgente.
+        """A model must not be mistakable for a source.
 
-        Se un modello acquisisse `routing`, la UI gli chiederebbe a chi
-        appartengono i suoi documenti — che non esistono. E se `by_source` lo
-        indicizzasse sotto un nome di sorgente reale, l'ingest tenterebbe di
-        importare da un endpoint di chat.
+        If a model acquired `routing`, the UI would ask whom its documents
+        belong to — which do not exist. And if `by_source` indexed it under a
+        real source name, the ingest would try to import from a chat endpoint.
         """
         for key in MODEL_KEYS:
             meta = registry.CONNECTORS[key]
@@ -186,7 +185,7 @@ class TestValidate(unittest.TestCase):
                          ["connettore sconosciuto: notion"])
 
     def test_empty_values_are_not_validated(self):
-        """Svuotare un campo è un'operazione legittima, non un errore di formato."""
+        """Emptying a field is a legitimate operation, not a format error."""
         self.assertEqual(registry.validate("dawarich", {"url": "", "days": None}), [])
 
     def test_reports_every_problem_at_once(self):
@@ -290,11 +289,12 @@ class TestBaseTypes(unittest.TestCase):
             conn, DocRef("x", owner_hint="bob")), "bob")
 
     def test_list_and_fetch_are_declared_but_not_implemented(self):
-        """Finché la pipeline non è portata, l'assenza deve essere rumorosa.
+        """Until the pipeline is ported, the absence must be loud.
 
-        Vale per i connettori in attesa di migrazione da `mem0-ingest`. Quelli
-        nati qui girano davvero, e chiamarli aprirebbe una connessione di rete
-        dentro una suite che deve restare offline: sono in `NEW_SOURCE_KEYS`.
+        It applies to the connectors awaiting migration from `mem0-ingest`. The
+        ones born here really run, and calling them would open a network
+        connection inside a suite that must stay offline: they are in
+        `NEW_SOURCE_KEYS`.
         """
         import asyncio
         conn = Connection(service="immich", owner="alice")
@@ -306,9 +306,9 @@ class TestBaseTypes(unittest.TestCase):
                 asyncio.run(c.fetch(conn, DocRef("x")))
 
     def test_tool_connectors_hold_only_credentials(self):
-        """`mealie`: per-utente, token obbligatorio, URL facoltativo (vuoto =
-        istanza del server); il ripiego d'ambiente storico vale solo per il
-        token, e /v1/internal/connections lo concede al solo utente primario."""
+        """`mealie`: per-user, token required, URL optional (empty = the server's
+        instance); the historical environment fallback applies only to the
+        token, and /v1/internal/connections grants it to the primary user only."""
         meta = registry.CONNECTORS["mealie"]
         self.assertEqual(meta["scope"], registry.SCOPE_PER_USER)
         self.assertFalse(meta.get("routing"))
@@ -361,7 +361,7 @@ class TestBaseTypes(unittest.TestCase):
                          ["URL istanza: deve iniziare con http:// o https://"])
 
     def test_probes_build_one_authenticated_request(self):
-        """«Prova» (mem0-api sends it, reports only ok + status)."""
+        """"Test" button (mem0-api sends it, reports only ok + status)."""
         I = registry.instance
         self.assertIsNone(I("home_assistant").probe({"token": "t"}))          # no URL: nothing
         self.assertEqual(I("home_assistant").probe({"url": "http://ha:8123/", "token": "t"}),
@@ -395,11 +395,11 @@ class TestBaseTypes(unittest.TestCase):
 
 
 class TestNewConnectors(unittest.TestCase):
-    """I connettori scritti direttamente qui: metadati e trasformazioni pure.
+    """The connectors written directly here: metadata and pure transformations.
 
-    Niente rete e niente httpx: `list()` e `fetch()` fanno le richieste, ma la
-    parte che può sbagliare — che cosa diventa un DocRef, che cosa finisce nel
-    testo indicizzato — è in funzioni di modulo che si nutrono di JSON finto.
+    No network and no httpx: `list()` and `fetch()` make the requests, but the
+    part that can go wrong — what becomes a DocRef, what ends up in the indexed
+    text — lives in module functions fed with fake JSON.
     """
 
     def test_they_are_all_per_user_and_documented(self):
@@ -409,12 +409,12 @@ class TestNewConnectors(unittest.TestCase):
             self.assertTrue(meta.get("docs"), f"{key}: manca il link alla documentazione")
             self.assertTrue(meta["summary"], key)
             self.assertFalse(meta.get("routing"), f"{key} è per-utente, non instrada")
-            # Un connettore nuovo non eredita variabili d'ambiente storiche.
+            # A new connector does not inherit historical environment variables.
             self.assertEqual(meta["env"], {}, key)
 
     def test_only_url_and_token_are_required(self):
-        """`required` è ciò che rende un connettore «incompleto» nella UI: un
-        filtro facoltativo marcato obbligatorio blocca chi non lo vuole usare."""
+        """`required` is what makes a connector "incomplete" in the UI: an
+        optional filter marked as required blocks whoever does not want to use it."""
         for key in NEW_SOURCE_KEYS - {"local_folder"}:
             self.assertEqual(registry.missing_required(key, {}),
                              ["Instance URL", "API token" if key == "linkding" else "API key"],
@@ -440,7 +440,7 @@ class TestNewConnectors(unittest.TestCase):
                     "is_archived": False, "unread": True}
         ref = linkding._bookmark_ref(bookmark)
         self.assertEqual(ref.ref_id, "linkding-42")
-        self.assertEqual(ref.title, "A post")          # ripiego su website_title
+        self.assertEqual(ref.title, "A post")          # fallback on website_title
         self.assertEqual(ref.version, "2026-02-04T16:01:14.275335Z")
         self.assertEqual(ref.source_date, "2026-02-03")
         doc = linkding._bookmark_document(ref, bookmark)
@@ -451,7 +451,7 @@ class TestNewConnectors(unittest.TestCase):
         self.assertTrue(doc.content_hash)
 
     def test_linkding_survives_a_bare_bookmark(self):
-        """Un segnalibro senza titolo né descrizione è normale: resta l'URL."""
+        """A bookmark with neither title nor description is normal: the URL remains."""
         from brain_core.connectors import linkding
         bookmark = {"id": 7, "url": "https://example.org/x"}
         ref = linkding._bookmark_ref(bookmark)
@@ -486,7 +486,7 @@ class TestNewConnectors(unittest.TestCase):
         self.assertTrue(doc.metadata["starred"])
 
     def test_miniflux_document_from_the_cached_payload(self):
-        """`fetch()` riusa il contenuto già scaricato da `list()`: stesso testo."""
+        """`fetch()` reuses the content already downloaded by `list()`: same text."""
         from brain_core.connectors import miniflux
         entry = {"id": 9, "title": "T", "url": "https://ex.org/9",
                  "published_at": "2026-01-05T08:00:00Z", "changed_at": "",
@@ -524,7 +524,7 @@ class TestNewConnectors(unittest.TestCase):
         self.assertIn("Site description", doc.text)
         self.assertIn("> a passage — why", doc.text)
         self.assertNotIn("not indexed", doc.text)      # l'HTML crawled resta fuori
-        self.assertNotIn("ignored", doc.text)          # evidenziazione senza testo
+        self.assertNotIn("ignored", doc.text)          # highlight without text
         self.assertEqual(doc.metadata["tags"], ["ideas", "loose-string"])
         self.assertEqual(doc.metadata["highlights"], 2)
 
@@ -537,8 +537,8 @@ class TestNewConnectors(unittest.TestCase):
         self.assertIn("Just a thought.", karakeep._bookmark_document(ref, bookmark, []).text)
 
     def test_bool_fields_accept_what_validate_accepts(self):
-        """I flag arrivano dalla UI come stringhe, in più grafie: `validate()` le
-        accetta tutte, quindi il connettore deve leggerle tutte."""
+        """Flags arrive from the UI as strings, in several spellings: `validate()`
+        accepts them all, so the connector must read them all."""
         from brain_core.connectors import karakeep
         for value, expected in (("true", True), ("1", True), ("si", True),
                                 ("false", False), ("0", False), ("", False)):

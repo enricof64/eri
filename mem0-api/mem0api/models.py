@@ -104,7 +104,7 @@ class SessionRequest(BaseModel):
     session_id: Optional[str] = None
     # What kind of session it is, when it is not a code one.
     #
-    # WHY it exists: the Hermes plugin has always sent it
+    # WHY it exists: the optional agent plugin has always sent it
     # (`session_type: "hermes_chat"`), but not being declared here pydantic
     # silently dropped it — verified on 2026-08-01, zero rows out of 143
     # carried it. The plugin believed it was marking WhatsApp conversations and

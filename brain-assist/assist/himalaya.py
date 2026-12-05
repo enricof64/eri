@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Mail via the `himalaya` CLI (P9 «posta», owner's decision of 06/10).
 
-Why himalaya and not hand-rolled IMAP: it is what Hermes used, the config is
+Why himalaya and not hand-rolled IMAP: it is what the old harness used, the config is
 ONE TOML file with a block per mailbox (`[accounts.<nome>]`), so
 mailboxes are added one at a time without touching the code.
 
@@ -437,7 +437,7 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
 
 
 # himalaya sends via SMTP and THEN saves a copy in the `sent` folder via IMAP:
-# if the folder does not exist (Stalwart calls it «Sent Items», Hermes's config
+# if the folder does not exist (Stalwart calls it «Sent Items», an older config
 # said «Sent») the process exits with an error AFTER having delivered.
 # Measured on 06/10 (Stalwart log: «Delivery completed», himalaya rc=1).
 _COPY_FAILED = re.compile(r"(?i)\b(?:add|append|save|copy)\b.*\b(?:folder|mailbox)\b|"

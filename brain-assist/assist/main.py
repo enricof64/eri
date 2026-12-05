@@ -314,7 +314,7 @@ app.include_router(skills_router)       # ERI Skills (SPEC §42)
 app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
 app.include_router(inbox.router)        # notification archive («Notifiche» section)
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
-app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato
+app.include_router(internal.router)     # P9: push (legacy-compatible route), jobs, status
 from .erase import router as erase_router  # noqa: E402
 app.include_router(erase_router)       # GDPR art. 17: sweep of the SQLite stores for mem0-api's /v1/admin/erase
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models

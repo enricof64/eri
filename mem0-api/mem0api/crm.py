@@ -425,7 +425,7 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
 async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
                               act = Depends(any_actor)):
     """Contacts tagged `tag` whose birthday (month+day) is today.
-    Used by the Hermes job 'auguri-compleanno' (13:00) and by the morning briefing."""
+    Used by the birthday-greetings job and by the morning briefing."""
     user_id = _guard_scope(act, user_id)
     _crm_ready(user_id)
     from datetime import date as _date

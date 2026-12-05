@@ -473,7 +473,7 @@ async def add_journal_entry(text: str = "", date: str = "", tags: Optional[list]
     defaults to today. Stored verbatim. Use 'text' for the entry body;
     'content' is accepted as an alias of 'text'."""
     text = text or content
-    # Hermes sends metadata={"tags": [...]} — fold into tags
+    # Some agents send metadata={"tags": [...]} — fold into tags
     if metadata and metadata.get("tags"):
         tags = list(set((tags or []) + metadata["tags"]))
     if not text:

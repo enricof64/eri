@@ -9,21 +9,21 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
 _PREFIX = "miniflux-"
 
-# Miniflux restituisce SEMPRE il campo `content` completo in `/v1/entries`: non
-# esiste un parametro per chiedere un elenco magro. Le pagine larghe diventano
-# quindi megabyte di HTML, e 100 è il compromesso che regge anche su un feed di
-# quotidiani con articoli interi.
+# Miniflux ALWAYS returns the full `content` field in `/v1/entries`: there is no
+# parameter to ask for a lean list. Wide pages therefore become megabytes of
+# HTML, and 100 is the compromise that holds even on a feed of newspapers with
+# full articles.
 _PAGE = 100
 
-# Tetto di sicurezza: se la finestra è enorme e l'istanza ha anni di storico,
-# meglio fermarsi che tenere l'ingest occupato per mezz'ora.
+# Safety cap: if the window is huge and the instance has years of history,
+# better to stop than to keep the ingest busy for half an hour.
 _MAX_PAGES = 50
 
 _TRUE = {"1", "true", "si", "sì", "yes", "on"}
 
-# Tag che, chiudendosi o aprendosi, valgono un a capo nel testo estratto.
-# Senza, un articolo diventa un unico paragrafo e il chunking del RAG taglia a
-# caso in mezzo alle frasi.
+# Tags that, when opening or closing, count as a line break in the extracted
+# text. Without them an article becomes a single paragraph and the RAG chunking
+# cuts at random in the middle of sentences.
 _BREAK = {"p", "br", "div", "li", "tr", "blockquote", "pre", "section",
           "article", "figcaption", "h1", "h2", "h3", "h4", "h5", "h6"}
 _DROP = {"script", "style", "noscript"}
@@ -86,15 +86,15 @@ def _entry_ref(e: dict) -> DocRef:
     return DocRef(
         ref_id=f"{_PREFIX}{e.get('id')}",
         title=(e.get("title") or e.get("url") or "").strip() or str(e.get("id", "")),
-        # `changed_at` si muove quando Miniflux riscarica l'articolo o quando
-        # cambia lo stato di lettura; `published_at` è fisso. Serve la prima
-        # come version, la seconda come data del documento.
+        # `changed_at` moves when Miniflux re-fetches the article or when the
+        # read status changes; `published_at` is fixed. The first is needed as
+        # the version, the second as the document's date.
         version=e.get("changed_at") or e.get("published_at") or "",
         source_date=(e.get("published_at") or "")[:10],
         url=e.get("url") or "",
-        # `list()` ha già scaricato il contenuto perché l'API lo impone: tenerlo
-        # qui evita di riscaricare lo stesso HTML in `fetch()`. Se la pipeline
-        # dovesse ricostruire i DocRef da sé, `fetch()` ripiega sulla richiesta.
+        # `list()` already downloaded the content because the API forces it:
+        # keeping it here avoids downloading the same HTML again in `fetch()`. If
+        # the pipeline rebuilt the DocRefs by itself, `fetch()` falls back on a request.
         extra={"content": e.get("content") or "",
                "feed": feed.get("title") or "",
                "author": e.get("author") or "",
@@ -153,16 +153,16 @@ class Miniflux(Connector):
     async def list(self, conn: Connection) -> list:
         """Entries published inside the window, newest first.
 
-        Niente filtro per stato di lettura, ed è una scelta: `status` cambia
-        ogni volta che l'utente apre un articolo, e un elenco che si restringe
-        da solo fa sembrare cancellati alla pipeline documenti che esistono
-        ancora. La finestra è sulla data di pubblicazione, che non si muove.
+        No filter on read status, and that is a choice: `status` changes every
+        time the user opens an article, and a list that shrinks by itself makes
+        the pipeline think documents that still exist were deleted. The window
+        is on the publication date, which does not move.
 
-        La data si filtra qui e non con `published_after` perché quel parametro
-        è comparso in versioni recenti e le build più vecchie accettano solo
-        `after`, con un unix timestamp: ordinare e fermarsi funziona ovunque.
-        DA VERIFICARE su un'istanza reale se convenga passare a `published_after`
-        quando la versione minima supportata sarà più alta.
+        The date is filtered here and not with `published_after` because that
+        parameter appeared in recent versions and older builds accept only
+        `after`, with a unix timestamp: sorting and stopping works everywhere.
+        TO BE VERIFIED on a real instance whether to switch to `published_after`
+        once the minimum supported version is higher.
         """
         import httpx
 
@@ -182,10 +182,10 @@ class Miniflux(Connector):
                 r.raise_for_status()
                 entries = r.json().get("entries") or []
                 for e in entries:
-                    # Confronto fra date ISO come stringhe: lecito perché il
-                    # formato è a lunghezza fissa. Il fuso orario può spostare
-                    # un articolo di qualche ora attorno al bordo, e per una
-                    # finestra di giorni non ha alcuna importanza.
+                    # Comparing ISO dates as strings is fine because the format
+                    # has a fixed length. The time zone can shift an article by a
+                    # few hours around the edge, and for a window of days that
+                    # does not matter.
                     if (e.get("published_at") or "")[:10] < cutoff:
                         return refs
                     refs.append(_entry_ref(e))

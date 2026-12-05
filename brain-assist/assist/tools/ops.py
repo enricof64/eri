@@ -3,7 +3,7 @@
 
 Owner's request: «Fai comandi operativi in sola lettura» (run operational commands, read-only). Design in
 P9-harness-unico.md §4.5. No shell, ever: brain-assist executes nothing
-on the host, it asks the `hermes-ops` broker (the same as Hermes, closed list
+on the host, it asks the `hermes-ops` broker (closed list
 of verbs, fail-closed audit) via SSH with a DEDICATED key.
 
 Layers of defense, each sufficient on its own for the verbs that modify:
@@ -72,7 +72,7 @@ LOG_KEYS = env_list("OPS_LOG_KEYS")
 SCRIPT_KEYS = env_list("OPS_SCRIPT_KEYS")
 HEALTH_KEYS = env_list("OPS_HEALTH_KEYS")
 # SPEC §114: still in the broker's lists (and so still checkable), but stopped
-# on purpose (Hermes, decommissioned 2026-10-08: brain-assist replaced it). A
+# on purpose (the old harness, removed 2026-10-08: brain-assist replaced it). A
 # result that names one says so, so "exited"/"down" is not reported as a fault.
 STOPPED_BY_DESIGN = env_list("OPS_STOPPED_BY_DESIGN")
 STOPPED_NOTE = ("Note: {names} is stopped by design (decommissioned, replaced by ERI): its "

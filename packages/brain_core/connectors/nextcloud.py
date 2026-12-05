@@ -33,11 +33,11 @@ class Nextcloud(Connector):
                        "Tutto il resto va all'utente predefinito."}
     consumers = ["mem0-ingest"]
 
-    # TODO(migrazione): portare qui `_ingest_nextcloud_one`. Due trappole già
-    # pagate: `Depth: infinity` viene troncato o rifiutato dai server WebDAV
-    # (camminare le collection con `Depth: 1` e una coda), e senza
-    # `getlastmodified` nel PROPFIND il distillatore data i documenti al giorno
-    # dell'ingest invece che alla loro data reale.
+    # TODO(migration): port `_ingest_nextcloud_one` here. Two traps already
+    # paid for: `Depth: infinity` is truncated or refused by WebDAV servers
+    # (walk the collections with `Depth: 1` and a queue), and without
+    # `getlastmodified` in the PROPFIND the distiller dates documents to the
+    # day of the ingest instead of their real date.
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("nextcloud.list: vedi _ingest_nextcloud_one in mem0-ingest/ingest.py")
 
@@ -47,8 +47,8 @@ class Nextcloud(Connector):
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the file's top-level folder, falling back to the account.
 
-        TODO(migrazione): applicare le regole di `user_for_nc`. Con un account
-        per persona il proprietario è chi possiede l'account; le regole per
-        cartella servono all'account condiviso di famiglia.
+        TODO(migration): apply the rules of `user_for_nc`. With one account
+        per person the owner is whoever owns the account; the per-folder
+        rules are for the shared family account.
         """
         return ref.owner_hint or conn.owner
