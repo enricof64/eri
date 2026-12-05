@@ -1,0 +1,111 @@
+# Go-public checklist for the owner (GitHub settings and secrets)
+
+What the workflows in this repository assume once it is public, and what only
+the owner can set up. Names only: no secret value is ever written here.
+The day-of runbook is [`going-public.md`](going-public.md); this file is the
+list of GitHub-side steps the workflows depend on. Nothing here is done by a
+workflow or a script.
+
+## 1. Environments
+
+Create two environments (Settings, Environments), each with **Required
+reviewers** (the owner) and, if wanted, "prevent self-review" off while the
+owner is the only maintainer.
+
+| Environment | Used by | Secrets to move there (from repository secrets) |
+| --- | --- | --- |
+| `release` | `android-release.yml`, `desktop-release.yml` | `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS`, `BRAIN_RELEASE_KEY_PASSWORD`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
+| `testflight` | `ios-testflight-chat.yml` | `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_CHAT_IOS_BASE64`, `IOS_PROFILE_CHAT_SHARE_BASE64`, `IOS_PROFILE_CHAT_WIDGETS_BASE64`, `IOS_PROFILE_CHAT_NSE_BASE64`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64` |
+
+Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
+`main` for manual runs), `testflight` to `main` and tags `chat-v*`.
+
+**Order matters for `release`.** `android-release.yml` and `desktop-release.yml`
+do NOT declare `environment: release` yet (a `TODO(go-public)` marks the line).
+First create the environment and move the secrets, then add the line
+`environment: release` to the signing jobs in a pull request. Doing it in the
+other order makes the next release run without its secrets.
+`ios-testflight-chat.yml` already declares `environment: testflight`, so it
+stays blocked until that environment and its secrets exist.
+
+Other secrets stay at repository level: `BRAIN_DEBUG_KEYSTORE_B64`,
+`BRAIN_KEYSTORE_PASSWORD`, `BRAIN_KEY_ALIAS`, `BRAIN_KEY_PASSWORD` (debug
+signing, passed by name to PR builds) and `RENOVATE_TOKEN` (fine-grained PAT,
+repository-scoped; **without** the Workflows scope if the `python-locks` job is
+given its own token).
+
+## 2. Apple material for `testflight`
+
+Export from the Apple Developer account and Keychain Access on the Mac, then
+`base64 -i file | pbcopy` into the secret (never into a file in the repository):
+
+- the **Apple Distribution** certificate with its private key as `.p12`, with a
+  password: `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`;
+- the four **App Store profiles** of ERI Chat, each *named* in the portal as its
+  bundle id (`io.github.enricof64.eri.chat.ios`, `.share`, `.widgets`, `.nse`
+  appended to it): the `IOS_PROFILE_CHAT_*_BASE64` secrets;
+- the 10-character team id: `APPLE_TEAM_ID`;
+- an App Store Connect API key (App Manager role): key id, issuer id and the
+  `.p8` as base64: `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`.
+
+The first run should be a `workflow_dispatch` with `upload` off: it stops after
+`validate`. Upload happens only with `upload` on (from `main`) or on a tag
+`chat-vX.Y.Z`.
+
+## 3. Runners
+
+- Set the repository variable `CI_RUNNER` to `"ubuntu-24.04"` (a JSON string),
+  or delete it: the default is the same.
+- **Deregister the self-hosted runners `eri-1` to `eri-3`** (Settings, Actions,
+  Runners) and stop their containers. This is the real protection of the home
+  network; the label guard in the workflows is not (see `testing-and-ci.md`).
+- Heavy jobs that rely on host paths (`/opt/android-sdk`, `/apk-drop`) fall back
+  to GitHub's tooling; check one `ci:full` run after the switch.
+
+## 4. Pull requests from outside
+
+Settings, Actions, General:
+
+- "Fork pull request workflows from outside collaborators": **Require approval
+  for all outside collaborators**.
+- "Send write tokens to workflows from fork pull requests": **off**.
+- "Send secrets and variables to workflows from fork pull requests": **off**.
+- Workflow permissions: **read repository contents** by default.
+- Allow GitHub Actions to create and approve pull requests: off.
+
+## 5. Allowed actions
+
+Settings, Actions, General, "Actions permissions": allow only GitHub-owned
+actions and the third-party ones this repository uses (`astral-sh/setup-uv`,
+`gradle/actions`, `renovatebot/github-action`, others listed by
+`grep -rh 'uses:' .github | sort -u`), and tick **Require actions to be pinned
+to a full-length commit SHA** (all `uses:` here are already SHA-pinned; the
+gate «Pinned versions» checks it).
+
+## 6. Security features
+
+Settings, Code security: enable **secret scanning**, **push protection**,
+**Dependabot alerts** (Renovate keeps the PRs; alerts add the advisories),
+private vulnerability reporting.
+
+## 7. Rulesets
+
+Settings, Rules, Rulesets (no bypass for anyone except the owner):
+
+- `main`: require a pull request, required status checks (`Checks result` and
+  the `Full CI` status), block force pushes and deletions, linear history.
+- Tags `v*`, `desktop-v*`, `chat-v*`: only the owner can create, and no one can
+  update or delete (a tag triggers a signed release or a TestFlight upload).
+
+## 8. One-off full-history privacy scan
+
+Before flipping visibility, scan **all of history, all branches and tags**, not
+only the tip: `gitleaks detect --log-opts="--all"` for secrets, plus
+`scripts/public-launch-redact-texts.py` for PR/issue/release texts and the
+privacy gate (`docs/dev/privacy-guard.md`) for personal data. Fix by rewriting
+only if something real turns up; rotate any credential that ever appeared.
+
+## 9. Flip visibility
+
+Only after 1 to 8: Settings, General, Danger zone, Change visibility, then the
+runbook of [`going-public.md`](going-public.md) from step D1.

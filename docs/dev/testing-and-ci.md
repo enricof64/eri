@@ -147,9 +147,19 @@ dispatch are unchanged. `pull_request_target` is forbidden. The gate
 reads a variable without the guard, on a literal `self-hosted` label, and on
 `pull_request_target`; copy the expression from any existing job when adding
 one. `images-arm64.yml` (`ARM64_RUNNER`) has no PR trigger and is exempt.
-Still true: when the repository goes public, prefer GitHub-hosted runners for
-`CI_RUNNER` (the guard is a safety net, and a collaborator's PR still runs on
-the self-hosted machine).
+
+**Public repository: the real model.** A fork PR does enter CI: the light checks
+run on it (after the approval GitHub asks for, see below), on GitHub-hosted
+runners, with a read-only token and no secrets. What a fork PR never gets is the
+heavy part, which needs the `ci:full` label a maintainer adds. The runner-label
+guard above is **not** the protection to rely on: the protection is that, before
+the repository goes public, `CI_RUNNER` is set to `ubuntu-24.04` and the
+self-hosted runners are deregistered, so no workflow, whoever triggers it, can
+land on a home machine. The guard only keeps a fork PR off a self-hosted label
+while the runners still exist. Same for the secrets: signing material lives in
+the `release` and `testflight` environments with a required reviewer, and the
+approval of workflow runs from outside collaborators is switched on. The
+owner's steps are in [`go-public-checklist.md`](go-public-checklist.md).
 
 ### Reading a red run
 

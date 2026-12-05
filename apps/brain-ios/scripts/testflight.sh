@@ -28,6 +28,24 @@ case "$APP" in
   *) echo "usage: $0 <brain|chat|note|task> <archive|export|check|validate|upload>" >&2; exit 2 ;;
 esac
 
+# ERI_LOCK_DIR / ERI_TF_WORK_DIR default to the Mac's ~/eri-dev (unchanged); CI points them under the runner's temp dir
+LOCK="${ERI_LOCK_DIR:-$HOME/eri-dev}/.heavy.lock"
+TF_WORK="${ERI_TF_WORK_DIR:-$HOME/eri-dev/tf}"
+KC=""; KC_DIR=""; OLD_KEYCHAINS=""; HAVE_LOCK=0
+cleanup() {
+  set +e
+  if [ -n "$KC" ]; then
+    # put the search list back as it was, then drop the temporary keychain (the login keychain is never unlocked or touched)
+    [ -n "$OLD_KEYCHAINS" ] && eval "security list-keychains -d user -s $OLD_KEYCHAINS" >/dev/null 2>&1
+    security delete-keychain "$KC" >/dev/null 2>&1
+    rm -rf "$KC_DIR"
+  fi
+  [ "${ERI_DIST_TEMP:-0}" = 1 ] && rm -f "${ERI_DIST_P12:-/nonexistent}" "${ERI_DIST_P12_PASS_FILE:-/nonexistent}"
+  [ -n "${ASC_P8_TMP:-}" ] && rm -f "$ASC_P8_TMP"
+  [ "$HAVE_LOCK" = 1 ] && rmdir "$LOCK" 2>/dev/null
+}
+trap cleanup EXIT   # installed BEFORE anything is read or created, so every exit path (also a missing variable below) removes the temporary .p12 / password / key
+
 ENV_FILE="${ERI_TF_ENV:-$HOME/.eri-testflight.env}"
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && . "$ENV_FILE"
@@ -50,24 +68,9 @@ mkdir -p "$WORK"
 # the Kotlin/Native Release link runs out of the default 3 GB heap (observed 2026-11-30 on a 24 GB Mac)
 export ERI_GRADLE_ARGS="${ERI_GRADLE_ARGS:--Dorg.gradle.jvmargs=-Xmx10g -Dkotlin.daemon.jvm.options=-Xmx10g -Pkotlin.daemon.jvmargs=-Xmx10g}"
 
-LOCK="$HOME/eri-dev/.heavy.lock"
-KC=""; KC_DIR=""; OLD_KEYCHAINS=""; HAVE_LOCK=0
-cleanup() {
-  set +e
-  if [ -n "$KC" ]; then
-    # put the search list back as it was, then drop the temporary keychain (the login keychain is never unlocked or touched)
-    [ -n "$OLD_KEYCHAINS" ] && eval "security list-keychains -d user -s $OLD_KEYCHAINS" >/dev/null 2>&1
-    security delete-keychain "$KC" >/dev/null 2>&1
-    rm -rf "$KC_DIR"
-  fi
-  [ "${ERI_DIST_TEMP:-0}" = 1 ] && rm -f "${ERI_DIST_P12:-/nonexistent}" "${ERI_DIST_P12_PASS_FILE:-/nonexistent}"
-  [ -n "${ASC_P8_TMP:-}" ] && rm -f "$ASC_P8_TMP"
-  [ "$HAVE_LOCK" = 1 ] && rmdir "$LOCK" 2>/dev/null
-}
-trap cleanup EXIT
-
 take_lock() {   # one heavy job at a time on this Mac (shared with the other agents)
   local waited=0
+  mkdir -p "$(dirname "$LOCK")"
   while ! mkdir "$LOCK" 2>/dev/null; do
     [ "$waited" -ge 5400 ] && { echo "heavy lock still held after 90 min" >&2; exit 1; }
     sleep 30; waited=$((waited + 30))
@@ -79,7 +82,8 @@ bundle_ids() { echo "$BUNDLE"; for e in $EXTRAS; do echo "$BUNDLE.$e"; done; }
 
 setup_manual_signing() {
   : "${ERI_DIST_P12:?ERI_DIST_P12 not set}"; : "${ERI_DIST_P12_PASS_FILE:?ERI_DIST_P12_PASS_FILE not set}"; : "${ERI_PROFILES_DIR:?ERI_PROFILES_DIR not set}"
-  KC_DIR="$(mktemp -d "$HOME/eri-dev/tf/kc.XXXXXX")"; KC="$KC_DIR/eri-tf.keychain-db"
+  mkdir -p "$TF_WORK"
+  KC_DIR="$(mktemp -d "$TF_WORK/kc.XXXXXX")"; KC="$KC_DIR/eri-tf.keychain-db"
   local pw; pw="$(openssl rand -hex 16)"
   OLD_KEYCHAINS="$(security list-keychains -d user | sed 's/^ *//' | tr '\n' ' ')"
   security create-keychain -p "$pw" "$KC"

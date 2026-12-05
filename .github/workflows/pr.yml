@@ -162,7 +162,13 @@ jobs:
     # Skipped (= ok for "Checks result") when the PR touches nothing Android: see `modo`.
     if: needs.modo.outputs.completo == 'true' && needs.modo.outputs.android == 'true'
     uses: ./.github/workflows/_android-app.yml
-    secrets: inherit
+    # Explicit, not `inherit`: a PR build gets only the DEBUG signing material
+    # (no release keystore, no other secret of the repository).
+    secrets:
+      BRAIN_DEBUG_KEYSTORE_B64: ${{ secrets.BRAIN_DEBUG_KEYSTORE_B64 }}
+      BRAIN_KEYSTORE_PASSWORD: ${{ secrets.BRAIN_KEYSTORE_PASSWORD }}
+      BRAIN_KEY_ALIAS: ${{ secrets.BRAIN_KEY_ALIAS }}
+      BRAIN_KEY_PASSWORD: ${{ secrets.BRAIN_KEY_PASSWORD }}
     permissions:
       contents: read
       pull-requests: read

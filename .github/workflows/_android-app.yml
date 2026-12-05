@@ -99,6 +99,18 @@ on:
           keys of .github/android-apps.json separated by spaces.
         required: true
         type: string
+    # Debug signing only (see SIGNING above). Optional: without them the job
+    # warns on PRs and fails on main. Callers pass them by name (pr.yml) or
+    # with `secrets: inherit` (the push/dispatch callers on main).
+    secrets:
+      BRAIN_DEBUG_KEYSTORE_B64:
+        required: false
+      BRAIN_KEYSTORE_PASSWORD:
+        required: false
+      BRAIN_KEY_ALIAS:
+        required: false
+      BRAIN_KEY_PASSWORD:
+        required: false
 
 jobs:
   # A run on a `train/*` branch (merge train, docs/dev/ci-policy.md) tests the

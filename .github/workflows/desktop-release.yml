@@ -103,6 +103,11 @@ jobs:
           - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # TODO(go-public): add `environment: release` here (required reviewer, and
+    # move the APPLE_* and TAURI_SIGNING_* secrets from repository to that
+    # environment). NOT enabled yet on purpose: until the owner creates the
+    # environment, the next desktop release would run without its signing
+    # secrets. Steps: docs/dev/go-public-checklist.md (section "Environments").
     steps:
       # Skip the whole build when this tag's Release already carries this product's installer for this OS (built by the other path: tag push or dispatch). A failed leg
       # has no asset, so a re-run or a new dispatch still retries it;
@@ -144,7 +149,12 @@ jobs:
       - name: Tauri CLI
         if: steps.have.outputs.skip != 'true'
         shell: bash
-        run: npm install --global @tauri-apps/cli@2.12.4
+        # This job holds the signing secrets: no install scripts of the CLI or of
+        # its dependencies run (the CLI ships a prebuilt binary per platform as
+        # an optional dependency and needs no postinstall). Exact version, no range.
+        run: |
+          npm install --global --ignore-scripts @tauri-apps/cli@2.12.4
+          tauri --version
       - name: Tag matches the app version
         if: steps.have.outputs.skip != 'true' && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != '')
         shell: bash

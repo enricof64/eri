@@ -10,8 +10,9 @@
   runs. Merge only when `Full CI` is green.
 - **One runner.** The heavy jobs queue on a single machine, which is why a push
   must not trigger them and why nobody adds the label twice.
-- **Pull requests from forks never enter anything automatically.** They run the
-  light checks on GitHub-hosted runners with a read-only token. A maintainer
+- **Pull requests from forks never enter the heavy CI automatically.** They run
+  the light checks (after GitHub's approval for outside collaborators) on
+  GitHub-hosted runners with a read-only token and no secrets. A maintainer
   reviews the diff quickly, adds `ci:full`, and merges by hand once `Full CI` is
   green.
 - Before every push: `scripts/precheck.sh` (next section).

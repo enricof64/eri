@@ -13,8 +13,9 @@ name: Renovate
 # work for opening PRs, but PRs it opens do not trigger CI. Setup and why:
 # docs/dev/pinning.md#keeping-pins-fresh.
 # Only scheduled/manual runs on main: no PR code ever runs here with the token.
-# Runner: the repository variable CI_RUNNER like the other workflows, default
-# the GitHub-hosted ubuntu-24.04.
+# Runner: job "renovate" uses the repository variable CI_RUNNER like the other
+# workflows; job "python-locks" is always GitHub-hosted ubuntu-24.04 (it holds a
+# write token and runs repository code).
 
 on:
   schedule:
@@ -68,7 +69,10 @@ jobs:
   python-locks:
     name: Python locks
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    # GitHub-hosted on purpose, NOT vars.CI_RUNNER: this job holds a write token
+    # and runs a script from the repository; it must never share a long-lived
+    # self-hosted host (the workspace and the runner's disk outlive the job).
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -77,7 +81,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          token: ${{ secrets.RENOVATE_TOKEN }}
+          # The token is NOT written into .git/config: the lock script and uv
+          # run with no credential on disk. Only the push step below gets it.
+          persist-credentials: false
       # Same uv version as the pinned image in the script (single source of
       # truth, bumped by Renovate). Native uv because the script's
       # `docker run -v $PWD:/src` cannot bind-mount the runner's workspace
@@ -94,6 +100,11 @@ jobs:
           enable-cache: false
       - name: Refresh locks
         run: UV_NATIVE=1 UPGRADE=all ./scripts/lock-requirements.sh
+      # The ONLY step that sees RENOVATE_TOKEN. The token must NOT have the
+      # "Workflows" scope here: this job only changes requirements.lock files,
+      # and without that scope a bug (or a poisoned lock script) cannot rewrite
+      # .github/workflows. (The "renovate" job above needs Workflows to update
+      # action pins: give that to a separate token if you split them.)
       - name: Open or update the PR
         env:
           GH_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
@@ -106,7 +117,7 @@ jobs:
           git config user.email "29139614+renovate[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
           git commit -qam "chore(deps): refresh Python locks"
-          git push -f origin "$BRANCH"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
           body="Weekly \`UPGRADE=all scripts/lock-requirements.sh\` (workflow Renovate, job python-locks). Review the diff of each requirements.lock; CI rebuilds the images. Not merged automatically."
           if [ -z "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
             gh pr create --head "$BRANCH" --base main --title "chore(deps): refresh Python locks" --body "$body" --label dependencies \
