@@ -29,7 +29,7 @@
     {"q": "Scaricami l'ultima stagione di una serie di fantascienza", "expect": ["media"]},
     {"q": "A che punto è il download del film di ieri?", "expect": ["media"]},
     {"q": "Ho pescato la Torre, il Sole e il Matto: cosa dicono i tarocchi sul lavoro?", "expect": ["Tarot"]},
-    {"q": "Chiara ha una micro-entreprise in Francia: fino a che fatturato resta in franchise en base de TVA?", "expect": ["Francia"]},
+    {"q": "Giulia ha una micro-entreprise in Francia: fino a che fatturato resta in franchise en base de TVA?", "expect": ["Francia"]},
     {"q": "Come funziona la CFE per un micro-entrepreneur e quando si paga l'URSSAF?", "expect": ["Francia"]},
     {"q": "Ho un reddito da lavoro in Francia e uno in Italia: come funzionano le imposte in entrambi i paesi, IVA e TVA incluse?", "expect": ["Italia", "Francia"]},
     {"q": "In regime forfettario posso dedurre le spese del commercialista?", "expect": ["Italia"]},

@@ -76,7 +76,7 @@ socket.getaddrinfo = _no_dns_getaddrinfo
 socket.gethostbyname = _no_dns_gethostbyname
 
 # ── credentials ───────────────────────────────────────────────────────────────
-T_SERVICE = "sbmcp_test_internal_services"      # == BRAIN_REST_TOKEN, scope all
+T_SERVICE = "sbmcp_test_internal_services"      # == BRAIN_REST_TOKEN, scope all  # gitleaks:allow
 T_ALL_PERSONAL = "sbmcp_test_claude_code_all"   # a personal client with scope all
 T_ALICE = "sbmcp_test_alice"                  # alice+family (re-issued finding 19)
 T_BOB = "sbmcp_test_bob"                  # bob+family (phone app, @me)

@@ -8,7 +8,7 @@ import { errorKind } from '../js/chat/errors-model.js';
 
 const P = [
   { id: 'a', name: 'Android', owner: 'enrico', icon: '💡' },
-  { id: 'w', name: 'Chiara Micro Entreprise', owner: 'w-1', space_id: 'ws_1', managed: true },
+  { id: 'w', name: 'Acme Micro Entreprise', owner: 'w-1', space_id: 'ws_1', managed: true },
   { id: 's', name: 'Sys', owner: 'enrico', system: true },
   { id: 'z', name: 'Old', owner: 'enrico', archived: true },
   { id: 'o', name: 'Open WebUI', owner: 'enrico', description: 'chat ui' },

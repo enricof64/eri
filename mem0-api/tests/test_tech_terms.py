@@ -10,9 +10,9 @@ def test_generic_terms_are_entities():
 
 
 def test_extra_terms_come_from_configuration():
-    pat = models._tech_terms_pattern("Acme Bank, Zentrolab")
-    assert pat.findall("paid with acmebank, then Acme  Bank, synced zentrolab") == ["acmebank", "Acme  Bank",
-                                                                                     "zentrolab"]
+    pat = models._tech_terms_pattern("Acme Bank, Examplecorp")
+    assert pat.findall("paid with acmebank, then Acme  Bank, synced examplecorp") == ["acmebank", "Acme  Bank",
+                                                                                     "examplecorp"]
     assert models._tech_terms_pattern("").pattern == models._tech_terms_pattern(" , ").pattern
 
 

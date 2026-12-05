@@ -106,7 +106,7 @@ def blocklist(*pairs):
 
 
 BL = blocklist(("contact", "Élodie Marchetti"), ("phone", "+39 347 812 6614"),
-               ("manual", "zentrolab.io"), ("manual", "192.168.7.42"),
+               ("manual", "examplecorp.io"), ("manual", "192.168.7.42"),
                ("whatsapp", "120363041122334455"), ("manual", "Via dei Tigli 14"))
 
 
@@ -117,7 +117,7 @@ BL = blocklist(("contact", "Élodie Marchetti"), ("phone", "+39 347 812 6614"),
     ('"tel": "00393478126614"', "phone"),               # any spelling of the number
     ("347-812-66-14", "phone"),
     ("393478126614@s.whatsapp.net", "phone"),
-    ("https://assist.zentrolab.io/app", "manual"),       # a subdomain of a listed domain
+    ("https://assist.examplecorp.io/app", "manual"),       # a subdomain of a listed domain
     ("ping 192.168.7.42", "manual"),
     ("ping 192.168.7.420", None),
     ("chat 120363041122334455@g.us", "whatsapp"),
@@ -144,7 +144,7 @@ def test_file_contents_never_contain_values(tmp_path):
     out = tmp_path / "fp.txt"
     bf.write_out(str(out), BL.entries, BL.check)
     text = out.read_text()
-    assert "marchetti" not in text.lower() and "8126614" not in text and "zentrolab" not in text
+    assert "marchetti" not in text.lower() and "8126614" not in text and "examplecorp" not in text
     assert oct(out.stat().st_mode & 0o777) == "0o600"
     entries, check = pg.parse_fingerprints(text)
     assert entries == BL.entries and check == pg.salt_check(SALT)
@@ -204,17 +204,17 @@ def test_missing_blocklist_warns(tmp_path):
 # ── generator sources ──────────────────────────────────────────────────────
 
 def test_manual_file_categories_and_comments():
-    got = list(bf.from_manual(["# a comment", "", "contact: Marco Bianchi", "zentrolab.io  # domain",
+    got = list(bf.from_manual(["# a comment", "", "contact: Marco Bianchi", "examplecorp.io  # domain",
                                "phone: +33 6 71 82 93 14"]))
-    assert got == [("contact", "Marco Bianchi"), ("manual", "zentrolab.io"), ("phone", "+33 6 71 82 93 14")]
+    assert got == [("contact", "Marco Bianchi"), ("manual", "examplecorp.io"), ("phone", "+33 6 71 82 93 14")]
 
 
 def test_multiword_categories_skip_single_words():
     entries, per_cat, skipped = bf.fingerprint(SALT, [("customer", "Luna"), ("customer", "Luna Ferri"),
-                                                      ("manual", "zentrolab"), ("company", "Acme")])
+                                                      ("manual", "examplecorp"), ("company", "Acme")])
     bl = pg.Blocklist(SALT, entries)
     assert skipped == 2 and bl.match("Luna Ferri") == "customer" and bl.match("Luna") is None
-    assert bl.match("zentrolab") == "manual"            # the manual source may list one word
+    assert bl.match("examplecorp") == "manual"            # the manual source may list one word
 
 
 def _plugin(d, name, body, mode=0o755):
@@ -355,7 +355,7 @@ def test_pre_push_skips_commits_already_on_the_remote(repo, monkeypatch):
 
 
 def test_worktree_includes_untracked_files(repo):
-    (repo / "new.txt").write_text("zentrolab.io\n")
+    (repo / "new.txt").write_text("examplecorp.io\n")
     code, err = _main("scan", "--worktree", "--repo", str(repo), "--no-gitleaks")
     assert code == 1 and "new.txt:1" in err
 
@@ -395,7 +395,7 @@ def test_range_accepts_not_remotes(repo):
 
 def test_no_generic_and_ignored_categories():
     cfg = pg.Config(allow=[], skip=[], generic=False, ignore_categories={"manual"})
-    assert pg.scan_line("x.py", 1, "ssh 10.20.30.40 zentrolab.io", cfg, BL) == []
+    assert pg.scan_line("x.py", 1, "ssh 10.20.30.40 examplecorp.io", cfg, BL) == []
     assert [f.rule for f in pg.scan_line("x.py", 1, "Elodie Marchetti", cfg, BL)] == ["fingerprint:contact"]
 
 
@@ -416,7 +416,7 @@ NOISE = bf.Noise(stopwords={"di", "de", "la", "inc", "the"}, common={"apple", "p
     ("contact", "Beta Test", ""),                     # contacts: only stopwords count as common
     ("contact", "Élodie Marchetti", ""),
     ("customer", "Ottavia Brunelleschi", ""),
-    ("customer", "apple.test@zentrolab.io", ""),         # an e-mail is never "common"
+    ("customer", "apple.test@examplecorp.io", ""),         # an e-mail is never "common"
     ("address", "Via Pasqua 12", ""),                    # nor an address
     ("phone", "+39 347 812 6614", ""),
 ])

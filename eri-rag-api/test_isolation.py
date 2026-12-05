@@ -26,8 +26,8 @@ srv = ts.srv
 rest_auth = ts.rest_auth
 REAL_VERIFY = srv._verify_mcp
 
-T_SERVICE = "sbmcp_rag_internal_services"
-T_ALL_PERSONAL = "sbmcp_rag_claude_code_all"
+T_SERVICE = "sbmcp_rag_internal_services"  # gitleaks:allow
+T_ALL_PERSONAL = "sbmcp_rag_claude_code_all"  # gitleaks:allow
 T_ALICE = "sbmcp_rag_alice"
 T_BOB = "sbmcp_rag_bob"
 T_EMPTY = "sbmcp_rag_empty"
