@@ -435,6 +435,24 @@ def test_download_goes_into_the_chat(env):
     assert store().count_conversation("c1-alice") == 1
 
 
+def test_look_show_puts_the_screenshot_in_the_chat(env, monkeypatch):
+    from assist import vision
+    monkeypatch.setattr(vision, "from_bytes", lambda *a, **k: object())
+    from assist.artifacts.store import store
+    c = ctx(conv="shot")
+    run("browser_open", c, url="https://shop.example/contatti")
+    out = run("browser_look", c, show=False)
+    assert "shown to the USER" not in out and len(c.images) == 1
+    assert store().count_conversation("shot-alice") == 0
+    out = run("browser_look", c, show=True)
+    assert "shown to the USER" in out and len(c.images) == 2
+    assert store().count_conversation("shot-alice") == 1
+    # no conversation: no artifact, the model is told
+    c2 = ctx(conv=None)
+    run("browser_open", c2, url="https://shop.example/contatti")
+    assert "cannot be shown" in run("browser_look", c2, show=True)
+
+
 def test_login_and_saved_login(env, client):
     c = ctx()
     out = run("browser_login", c, url="https://shop.example/login")
