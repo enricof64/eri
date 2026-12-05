@@ -13,7 +13,7 @@
   "brain-assist/assist/channels/identity.py": 3,
   "brain-assist/assist/channels/secretary_tools.py": 6,
   "brain-assist/assist/checkins.py": 3,
-  "brain-assist/assist/code/service.py": 1,
+  "brain-assist/assist/code/watcher.py": 1,
   "brain-assist/assist/context.py": 2,
   "brain-assist/assist/dates.py": 3,
   "brain-assist/assist/docstores.py": 2,
