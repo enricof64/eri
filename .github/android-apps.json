@@ -5,6 +5,9 @@
     "module": "androidApp",
     "artifact": "brain-android-debug",
     "workflow": "android-apk.yml",
+    "inputs": {
+      ":core:kanban": ["shared/board-golden"]
+    },
     "paths": [
       "apps/brain-android",
       "shared/board-golden",
@@ -129,6 +132,9 @@
     "module": "app-tasks",
     "artifact": "eri-task-debug",
     "workflow": "android-tasks-apk.yml",
+    "inputs": {
+      ":core:kanban": ["shared/board-golden"]
+    },
     "paths": [
       "apps/brain-android",
       "shared/board-golden",
