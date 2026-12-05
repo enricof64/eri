@@ -441,7 +441,9 @@ def brief(question: str, context: str, recent: Sequence[str], n: int) -> str:
 
 
 SPECIALIST_NOTE = ("Your answer goes back to ERI, not to the person. Never copy personal details into queries "
-                   "to external services (web search, legal or tax databases): search with generic legal terms.")
+                   "to external services (web search, legal or tax databases): search with generic legal terms. "
+                   "The person is the one asking ERI: never name them in the third person (\"a copy for <name>\"); "
+                   "when you mean them, write \"you\" or \"the user\".")
 SPECIALIST_ASK = (" If a fact that changes your answer is missing and cannot be assumed, call ask_caller with ONE "
                   "short question and its reason, then stop (several questions are asked one at a time, never "
                   "bundle them); otherwise state your assumptions. ask_user is not available here: ask_caller is "
