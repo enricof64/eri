@@ -84,3 +84,21 @@ agents, an external workflow engine.
     `brain-assist/tests/cassettes/`, so a personal-looking string or a cassette without
     `synthetic: true` fails CI.
 - Sample: `tests/cassettes/read-url-summary.jsonl` (invented question, example.com page).
+
+### 843.5 Loop eval on cassettes, in CI
+
+- Two eval levels: the LOOP eval (this) answers from cassettes, runs offline and deterministically on every
+  change; the MODEL eval (`python -m assist.eval run`, SPEC §162) stays on demand against the live model when
+  the driver or the prompt changes.
+- `assist/eval/cassettes.py`: each cassette of `brain-assist/tests/cassettes/` is replayed with `Player`
+  through the same `runner.run_case` and scored by the same `cases.score` (the `expect` block in its header),
+  plus a check that the loop did exactly what the cassette says (843.4). A cassette that fails `lint` never runs.
+  `python -m assist.eval cassettes [--dir D] [--case ID] [--json]` prints the usual per-case lines and exits
+  non-zero on a red one; `tests/test_eval_cassettes.py` runs it in the normal brain-assist suite, so CI needs
+  no model and no GPU.
+- Committed cassettes (all synthetic): `direct-answer` (no tool, one step), `read-url-summary` (one tool then an
+  answer), `tool-error-then-answer` (a failing tool, the model answers honestly), `write-is-refused-in-eval`
+  (a write attempt is refused and recorded). The test also proves the eval turns red when the loop stops calling
+  a tool or calls it with other arguments.
+- Not done: cassettes for approvals, the loop guard and consult sub-turns (the player supports them, they need
+  their own recordings); re-recording is a developer step (`Recorder`), never automatic.

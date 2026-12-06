@@ -1,0 +1,2 @@
+{"cassette": 1, "id": "direct-answer", "synthetic": true, "question": "What is two plus two?", "category": "loop", "expect": {"no_tools_at_all": true, "contains": ["4"], "max_steps": 1}}
+{"kind": "llm", "call": "chat_stream", "fp": "12dea96fec205935", "summary": "1 items, roles/calls=user, tool calls=[]", "res": {"message": {"role": "assistant", "content": "Two plus two is 4."}, "usage": {"prompt_tokens": 10, "completion_tokens": 5}, "finish_reason": null}}

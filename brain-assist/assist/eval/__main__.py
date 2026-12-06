@@ -10,6 +10,7 @@
     python -m assist.eval list
     python -m assist.eval verify-bench RUN_ID
     python -m assist.eval rescore RUN_ID          # after correcting an expectation, no model call
+    python -m assist.eval cassettes [--dir DIR] [--case ID ...] [--user ID] [--json]   # SPEC §843.5: the LOOP, no live model
     python -m assist.eval check [--set NAME]      # validate a case file, no model call
     python -m assist.eval dump-prompt --out DIR [--surface chat|pill]   # the real system prompt + tools, for the A/B
 """
@@ -150,11 +151,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     rs.add_argument("--set", default="")
     k = sub.add_parser("check", help="validate a case set (no model call)")
     k.add_argument("--set", default="default")
+    cz = sub.add_parser("cassettes", help="score the agent loop on recorded runs: no live model, no GPU (SPEC §843.5)")
+    cz.add_argument("--dir", default="", help="a folder of *.jsonl cassettes (default: brain-assist/tests/cassettes)")
+    cz.add_argument("--case", action="append", default=[], help="only these cassette ids (file names without .jsonl)")
+    cz.add_argument("--user", default="", help="the principal to run as (default: a synthetic one)")
+    cz.add_argument("--json", action="store_true")
     dp = sub.add_parser("dump-prompt", help="write the real system prompt and tool schemas of a surface (no model call)")
     dp.add_argument("--out", required=True)
     dp.add_argument("--surface", choices=("chat", "pill"), default="chat")
     a = ap.parse_args(argv)
 
+    if a.cmd == "cassettes":
+        from . import cassettes as cz_mod
+        from ..auth import Principal
+        who = a.user or "eval"
+        res = runner.run_sync(cz_mod.run_dir(Principal(who, (who,), "eval", who), a.dir or None, a.case or None))
+        if a.json:
+            print(json.dumps(res, ensure_ascii=False, indent=1, default=str))
+        else:
+            for r in res["results"]:
+                _print_case(r)
+            if res["results"]:
+                _print_totals(res["totals"])
+            else:
+                print("no cassettes found")
+        return 0 if res["ok"] else 1
     if a.cmd == "dump-prompt":
         from . import dump
         print(json.dumps(dump.write(a.out, a.surface), indent=1))
