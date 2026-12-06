@@ -368,7 +368,7 @@ P3 community or later. "Manual" means the manual fallback of 10.7 always works.
 | Confluence | auth, sync | REST API | plan-dependent | none | P3 |
 | Airtable | auth, sync | REST API | free tier | none | P3 |
 | GitHub / GitLab | sync, stats | already in ERI (tickets, repo) | free | none | P1 (existing) |
-| Jira / Linear / Asana / Trello | sync | REST/GraphQL APIs | plan-dependent | none | P3 |
+| Jira / Linear / Asana | sync | REST/GraphQL APIs | plan-dependent | none | P3 |
 | Slack / Teams / Discord | sync, publish | bot APIs | free | workspace admin install | P3 |
 | TikTok | auth, stats, publish | Content Posting and Display APIs, audit required (not verified) | free | app audit | P3 |
 | Pinterest | auth, stats, publish | API v5 (not verified) | free | app approval | P3 |

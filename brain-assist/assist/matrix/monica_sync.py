@@ -389,7 +389,7 @@ async def eligible_contact(room_id: str, state: List[Dict[str, Any]], self_mxid:
 
 # ── extraction + classification (SPEC §190.4: block / tag / queue) ──────────
 #
-# Policy (Enrico, 2026-12-02: it is HIS personal CRM and the people told him
+# Policy (owner decision, 2026-12-02: it is the owner's personal CRM and the people told him
 # these things themselves):
 #   BLOCK (never stored, not even in the review queue; only counted):
 #         credentials, API keys, card / IBAN numbers, ID / passport / tax-code
