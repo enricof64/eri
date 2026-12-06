@@ -279,6 +279,11 @@ def test_apply_refuses_auto_for_a_known_tool_without_readonlyhint(tmp_path, monk
     monkeypatch.setenv("APPROVAL_POLICY_STORE", str(tmp_path / "policy.json"))
     monkeypatch.setenv("OPS_APPROVER_TOKENS", "app-alice")
     monkeypatch.setenv("OPS_OWNERS", "alice")
+    # POST /v1/mcp/servers also schedules a BACKGROUND refresh of the tool list; add_api already awaits its own.
+    # The background one writes `tools_cache` from the fake server whenever the loop gets to it: on a loaded runner
+    # (sharded run) that is AFTER the hand-written cache below, which then loses `inspect_other`, the tool is
+    # "unknown" and the 422 never comes. Only this test overwrites tools_cache, so only here is it switched off.
+    monkeypatch.setattr(registry, "_refresh_later", lambda sid: None)
     add_api(client, env["url"], name="Pantry")
     from assist.mcp_client import store
     srv = store.by_slug("pantry")
