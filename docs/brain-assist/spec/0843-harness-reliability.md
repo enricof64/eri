@@ -102,3 +102,22 @@ agents, an external workflow engine.
   a tool or calls it with other arguments.
 - Not done: cassettes for approvals, the loop guard and consult sub-turns (the player supports them, they need
   their own recordings); re-recording is a developer step (`Recorder`), never automatic.
+
+### 843.6 Durable background jobs: saved steps and a heartbeat
+
+- Two columns on `bg_tasks` (added by the existing migration): `steps_done` (JSON) and `heartbeat` (REAL).
+  Neither is exposed by the API (`_public` is a whitelist).
+- Steps: while a plain read-only job runs (`bgtasks._loop`, tools limited to `BG_TOOLS`), an after-hook
+  (843.1) saves each SUCCESSFUL tool result of that job (clipped to 2000 characters, at most 12). If the
+  process dies and `recover` puts the job back in the queue (existing rule: once, then `failed`), the second
+  attempt starts from those results, handed to the model as an assistant tool call plus `tool` messages, so
+  the data keeps the role the model treats as data, never the user's. Nothing is saved for a tool outside
+  `BG_TOOLS`, so no effect tool is ever replayed and the idempotency table (`idempotency.py`) is not
+  involved: a repeat of a read is harmless. The saved steps are deleted when the job reaches `done` or
+  `failed`.
+- Heartbeat: every running job (all origins) writes `heartbeat` every 30 s. `reap_stale` runs each round of
+  the worker: a `running` row whose heartbeat is older than 180 s and that this process is not running is
+  requeued once, then failed with the same rule as `recover`. Rows with no heartbeat (older versions) and
+  ERI Code task rows (which follow their session) are left alone.
+- Not done: `longjob` already saves one result per sub-task (SPEC §109) and is untouched; a checkpoint inside
+  a single sub-task, and a heartbeat-based kill of a job that is alive but hung (the budgets still do that).

@@ -33,6 +33,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
+from .orchestration import hooks
 from . import extract, llm, longjob, notify, prompt, research_limits, trace, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
@@ -114,6 +115,12 @@ def _db() -> sqlite3.Connection:
     for col in ("conversation_id", "space_id", "requested_by", "meta", "ref", "followup"):
         if col not in cols:
             c.execute(f"ALTER TABLE bg_tasks ADD COLUMN {col} TEXT")
+    # SPEC §843.6: `heartbeat` (epoch seconds, a REAL column so it compares as a number) and `steps_done`
+    # (JSON: the tool results a read-only job already got, so an interrupted run does not start from zero)
+    if "heartbeat" not in cols:
+        c.execute("ALTER TABLE bg_tasks ADD COLUMN heartbeat REAL")
+    if "steps_done" not in cols:
+        c.execute("ALTER TABLE bg_tasks ADD COLUMN steps_done TEXT")
     return c
 
 
@@ -459,15 +466,107 @@ def recover() -> int:
         if (r["attempts"] or 0) < 2:
             _exec("UPDATE bg_tasks SET status='queued' WHERE id=?", (r["id"],))
         else:
-            _exec("UPDATE bg_tasks SET status='failed', error=?, finished=? WHERE id=?",
+            _exec("UPDATE bg_tasks SET status='failed', error=?, finished=?, steps_done=NULL WHERE id=?",
                   ("interrotto due volte da un riavvio", time.time(), r["id"]))
     return len(rows)
 
 
+# SPEC §843.6: a running job writes a heartbeat; a `running` row whose heartbeat went silent while no job of THIS
+# process owns it (a worker that died and was restarted, a row left by a crash the startup `recover` did not see)
+# is requeued once, then failed, exactly like `recover`.
+HEARTBEAT_S = 30.0
+STALE_AFTER_S = 180.0
+_RUNNING: set = set()                      # ids of the jobs this process is running right now
+
+
+async def _beat(tid: str) -> None:
+    while True:
+        _exec("UPDATE bg_tasks SET heartbeat=? WHERE id=? AND status='running'", (time.time(), tid))
+        await asyncio.sleep(HEARTBEAT_S)
+
+
+def _beating(fn):
+    """Keep `bg_tasks.heartbeat` fresh while the job runs (every kind of job, one small task)."""
+    @functools.wraps(fn)
+    async def wrapper(tid: str, *a: Any, **kw: Any):
+        _RUNNING.add(tid)
+        beat = asyncio.ensure_future(_beat(tid))
+        try:
+            return await fn(tid, *a, **kw)
+        finally:
+            beat.cancel()
+            _RUNNING.discard(tid)
+    return wrapper
+
+
+def reap_stale(now: Optional[float] = None) -> int:
+    """Requeue (once) or fail the `running` rows whose heartbeat is older than STALE_AFTER_S and that this process
+    is not running. Rows without a heartbeat (older versions) are left to `recover`. Returns how many it moved."""
+    now = time.time() if now is None else now
+    rows = _exec("SELECT id, attempts FROM bg_tasks WHERE status='running' AND heartbeat IS NOT NULL AND heartbeat<? "
+                 "AND COALESCE(origin,'')!=?", (now - STALE_AFTER_S, ORIGIN_CODE))
+    n = 0
+    for r in rows:
+        if r["id"] in _RUNNING:
+            continue
+        n += 1
+        if (r["attempts"] or 0) < 2:
+            _exec("UPDATE bg_tasks SET status='queued', heartbeat=NULL WHERE id=? AND status='running'", (r["id"],))
+            log.warning("lavoro in background %s: nessun battito, rimesso in coda", r["id"])
+        else:
+            _exec("UPDATE bg_tasks SET status='failed', error=?, finished=?, steps_done=NULL WHERE id=?",
+                  ("interrotto: nessun battito dal lavoro", now, r["id"]))
+            log.warning("lavoro in background %s: nessun battito due volte, fallito", r["id"])
+    if n:
+        _WAKE.set()
+    return n
+
+
 # ── esecuzione ──────────────────────────────────────────────────────────────
 
-async def _loop(p: Principal, goal: str, cfg: Dict[str, Any]) -> tuple:
-    """Loop agentico a sola lettura (`unattended.run`). Ritorna (testo, passi)."""
+STEPS_KEPT = 12              # SPEC §843.6: tool results saved per job
+STEP_OUT_CHARS = 2000
+
+
+def _saved_steps(tid: str) -> List[Dict[str, Any]]:
+    try:
+        rows = _exec("SELECT steps_done FROM bg_tasks WHERE id=?", (tid,))
+        d = json.loads((rows[0]["steps_done"] if rows else None) or "[]")
+    except (ValueError, sqlite3.Error):
+        return []
+    return [x for x in d if isinstance(x, dict) and x.get("id") and x.get("name")] if isinstance(d, list) else []
+
+
+def _save_step(tid: str, ctx: Any, name: str, args: Any, res: Any) -> None:
+    """After-hook of a read-only job: remember each successful tool result (clipped) of THIS job, so a second
+    attempt after a restart starts from them. Tool results are the model's own reads (BG_TOOLS is read-only);
+    they live only until the job finishes (`_finish` clears them)."""
+    call_id, _n, out, ok, _ms, _entry = res
+    if not ok or name not in BG_TOOLS:
+        return
+    cur = _saved_steps(tid)
+    if len(cur) >= STEPS_KEPT:
+        return
+    cur.append({"id": str(call_id), "name": name, "args": args if isinstance(args, dict) else {},
+                "out": str(out)[:STEP_OUT_CHARS]})
+    _exec("UPDATE bg_tasks SET steps_done=? WHERE id=?", (json.dumps(cur, ensure_ascii=False), tid))
+
+
+def _replay_messages(saved: List[Dict[str, Any]]) -> List[dict]:
+    """The saved results as an assistant tool call + the tool answers, in the roles the model trusts them in
+    (data stays in `tool` messages, never promoted to the user's voice)."""
+    if not saved:
+        return []
+    calls = [{"id": s["id"], "type": "function",
+              "function": {"name": s["name"], "arguments": json.dumps(s.get("args") or {}, ensure_ascii=False)}}
+             for s in saved]
+    return [{"role": "assistant", "content": "", "tool_calls": calls}] + [
+        {"role": "tool", "tool_call_id": s["id"], "content": s.get("out") or ""} for s in saved]
+
+
+async def _loop(p: Principal, goal: str, cfg: Dict[str, Any], tid: str = "") -> tuple:
+    """Loop agentico a sola lettura (`unattended.run`). Ritorna (testo, passi).
+    With `tid` (SPEC §843.6) the tool results are saved as they come and a retried job starts from them."""
     from .tools import REGISTRY, ToolContext, enabled, schemas, visible
     from . import egress, spaces
     # No web egress next to the mail/memory readers: nobody watches this run.
@@ -481,7 +580,19 @@ async def _loop(p: Principal, goal: str, cfg: Dict[str, Any]) -> tuple:
     user = "\n".join([prompt.context_block(None), BG_INSTRUCTIONS.format(steps=cfg["steps"]),
                       f"Compito: {goal}"])
     messages: List[dict] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    text, steps, _ = await unattended.run(ctx, messages, tools, names, cfg["model"], cfg["steps"], 4000)
+    hook = None
+    if tid:
+        messages += _replay_messages(_saved_steps(tid))        # empty on a first attempt
+
+        def hook(c, name, args, res, _tid=tid, _ctx=ctx):      # noqa: E306 - only this job's own calls
+            if c is _ctx:
+                _save_step(_tid, c, name, args, res)
+        hooks.add_after(hook)
+    try:
+        text, steps, _ = await unattended.run(ctx, messages, tools, names, cfg["model"], cfg["steps"], 4000)
+    finally:
+        if hook is not None:
+            hooks.remove(hook)
     return text, steps
 
 
@@ -500,6 +611,7 @@ def _traced(fn):
 
 
 @_traced
+@_beating
 async def run_task(tid: str) -> Dict[str, Any]:
     """Esegue UN lavoro (gia' in coda) fino in fondo, notifica e salva."""
     cfg = _cfg()
@@ -540,7 +652,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
             from .agents import consult
             work = consult.run_job(tid, row, p)
         else:
-            work = _loop(p, row["goal"], cfg)
+            work = _loop(p, row["goal"], cfg, tid)
         # 2026-10-25: background work takes the background LLM lane (§26.9);
         # the task copies the context when it is created, so inside the block
         with llm.background():
@@ -598,7 +710,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
     # B11: the outcome is saved BEFORE the deliveries. A history or notify
     # error used to leave the job `running` forever (and counting against
     # the per-user limit).
-    _exec("UPDATE bg_tasks SET status=?, finished=?, result=?, error=?, steps=? WHERE id=?",
+    _exec("UPDATE bg_tasks SET status=?, finished=?, result=?, error=?, steps=?, steps_done=NULL WHERE id=?",
           (status, time.time(), result, error, steps, tid))
     follow = False                       # SPEC §151: ERI carries on in the chat
     if row.get("conversation_id") and not long:
@@ -707,6 +819,7 @@ async def _worker() -> None:
     while True:
         workers.beat("bgtasks")
         try:
+            reap_stale()
             while await process_next():
                 workers.beat("bgtasks")
         except Exception:  # noqa: BLE001 — the worker must not die
