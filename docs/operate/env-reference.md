@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1517 names: A=593, B=210, C=671, D=1, E=42 (class E is not listed below).
+1518 names: A=593, B=210, C=672, D=1, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1262,6 +1262,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MEM0_API_CONTAINER` | install/scripts | `mem0-api` | - |  |
 | `MEM0_PG_CONTAINER` | install/scripts |  | - |  |
 | `MEM0_TECH_TERMS` | mem0-api |  | - |  |
+| `MEM0_TELEMETRY` | mem0-api | `False` | - |  |
 | `MEMORY_CONFLICT_CHECK` | mem0-api | `1` | - |  |
 | `MEMORY_CONFLICT_LLM_DAILY` | mem0-api | `30` | - |  |
 | `MEMORY_CONFLICT_LLM_DELAY_S` | mem0-api | `20` | - |  |
