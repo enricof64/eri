@@ -314,6 +314,9 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
 # ── the job ─────────────────────────────────────────────────────────────────
 
 async def job_mail_autoreply(params: Dict[str, Any]) -> Dict[str, Any]:
+    from . import mail_profile_run, mail_profiles          # lazy: they import this module
+    if mail_profiles.active():                             # SPEC §845: configured profiles replace the single-address run
+        return await mail_profile_run.job(params)
     cfg = _cfg()
     dry = bool(params.get("dry_run")) or cfg["mode"] != "live"
     out: Dict[str, Any] = {"status": "ok", "delivered": 0, "dry_run": dry, "account": cfg["account"],

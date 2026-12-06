@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "profiles": {
+    "support": {
+      "label": "Repository support", "enabled": false, "preset": "repo_support",
+      "address": "support@example.org", "account": "assistant", "project_id": "example-project",
+      "prompt": "Answer in the language of the sender. Prefer linking to the documentation.",
+      "tools": ["repo_search", "code_graph", "faq_spec"], "reply_mode": "draft",
+      "limits": {"per_day": 20, "per_hour": 6, "per_sender_day": 3, "cooldown_h": 24},
+      "triage": {"answer_technical": true, "ack_bug": true, "create_task": true, "notify_owner": true, "request_code_plan": false},
+      "ticket": {"space_id": "space-1", "project_id": "example-project"}
+    },
+    "collab": {
+      "label": "Collaboration", "enabled": false, "preset": "collaboration",
+      "address": "collab@example.org", "account": "assistant", "project_id": "example-project",
+      "reply_mode": "draft", "triage": {"qualify": true, "notify_owner": true, "notify_now": true}
+    },
+    "inbox": {
+      "label": "Documents inbox", "enabled": false, "preset": "inbox_archive",
+      "address": "inbox@example.org", "account": "assistant-inbox", "reply_mode": "notify_only",
+      "triage": {"archive_attachments": true, "notify_owner": true}
+    }
+  },
+  "lists": {"trusted": ["partner@example.org"], "blocked": ["spam.example.net"], "allowed": []},
+  "spam": {"header_score_max": 5.0, "max_links": 5, "llm_verdict": true}
+}

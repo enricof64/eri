@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1547 names: A=602, B=213, C=686, D=4, E=42 (class E is not listed below).
+1553 names: A=604, B=214, C=689, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -378,6 +378,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOCATION_SHARING_STORE` | brain-assist | `/data/location_sharing.json` | - |  |
 | `MAIL_CARD_STORE` | brain-assist | `/data/mail_cards.sqlite` | - |  |
 | `MAIL_OWNERS` | brain-assist |  | configuration |  |
+| `MAIL_PROFILES_STATE` | brain-assist | `/data/mail_profiles_state.json` | - |  |
+| `MAIL_PROFILES_STORE` | brain-assist | `/data/mail_profiles.json` | - |  |
 | `MAIL_RUNTIME_DIR` | brain-assist |  | configuration |  |
 | `MAIL_TRIAGE_DIR` | brain-assist |  | - |  |
 | `MAP_BASEMAP_STORE` | brain-assist | `/data/map_basemap.json` | configuration |  |
@@ -758,6 +760,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
+| `MAIL_AUTOREPLY_ACCOUNTS` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_TRIAGE_DAYS` | brain-assist | `60` | - | System > Instance > Retention |
@@ -1264,6 +1267,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_EXTRA_SMTP_PORTS` | brain_core |  | configuration |  |
 | `MAIL_HIMALAYA_CONFIG` | brain-assist |  | - |  |
 | `MAIL_LEGACY_OWNER` | brain-assist |  | configuration |  |
+| `MAIL_PROFILES_AUDIT` | brain-assist | `/data/mail_profiles_audit.jsonl` | - |  |
+| `MAIL_PROFILES_PROJECT_ROOTS` | brain-assist |  | - |  |
+| `MAIL_PROFILES_REPO_ROOT` | brain-assist |  | - |  |
 | `MAIL_TRIAGE_L3_CAP` | brain-assist | `200` | - |  |
 | `MAIL_TRIAGE_PAUSE_S` | brain-assist | `0.4` | - |  |
 | `MAP_BASEMAP_PUBLIC_PREFIX` | brain-assist | `/assist` | configuration |  |

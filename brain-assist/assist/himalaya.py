@@ -146,6 +146,17 @@ def autoreply_account() -> str:
     return os.getenv("MAIL_AUTOREPLY_ACCOUNT", "").strip().lower()
 
 
+def autoreply_accounts() -> tuple:
+    """Every mailbox the assistant may answer from unattended: `MAIL_AUTOREPLY_ACCOUNTS` (comma separated) plus the single
+    `MAIL_AUTOREPLY_ACCOUNT`. Set by the OPERATOR in the environment only: the web settings pick among these names, they
+    never add one (a profile cannot point the unattended sender at a person's mailbox)."""
+    names = [a.strip().lower() for a in os.getenv("MAIL_AUTOREPLY_ACCOUNTS", "").split(",") if a.strip()]
+    one = autoreply_account()
+    if one and one not in names:
+        names.insert(0, one)
+    return tuple(names)
+
+
 def autoreply_direct_send() -> bool:
     """Opt-in (default OFF): `mail_send` from the assistant's own mailbox sends
     on the user's explicit order without the draft + confirmation step. Off,
@@ -159,8 +170,7 @@ def is_autoreply(acc: Account) -> bool:
     """The assistant's mailbox (sending without confirmation): ONLY from the
     installation config. A mailbox linked by a person with the same name never
     inherits the exception."""
-    name = autoreply_account()
-    return bool(name) and acc.source == "legacy" and acc.name.lower() == name
+    return acc.source == "legacy" and acc.name.lower() in autoreply_accounts()
 
 
 def accounts() -> List[Account]:

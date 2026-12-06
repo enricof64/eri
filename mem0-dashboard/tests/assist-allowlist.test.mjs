@@ -320,6 +320,19 @@ test('SPEC §263: the email card routes pass nginx, nothing next to them does', 
   }
 });
 
+test('SPEC §845: the mail profile routes pass nginx, nothing next to them does', () => {
+  const re = allowRegex();
+  for (const ok of ['mail/profiles', 'mail/profiles/support', 'mail/profiles-lists', 'mail/profiles-spam', 'mail/profiles-audit',
+    'mail/profiles-drafts', 'mail/profiles-drafts/d0123456789ab/approve', 'mail/profiles-drafts/d0123456789ab/reject',
+    'mail/profiles-archive', 'mail/profiles-archive/a0123456789ab/confirm']) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['mail/profiles/Support', 'mail/profiles/a/b', 'mail/profiles-x', 'mail/profiles-drafts/x/approve',
+    'mail/profiles-drafts/d0123456789ab/send', 'mail/profiles-archive/a0123456789ab/delete', 'mail/profiles/']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
 test('the secure setup card routes pass nginx, nothing next to them does', () => {
   const re = allowRegex();
   const id = 'sc_' + '0123456789abcdef'.repeat(2);

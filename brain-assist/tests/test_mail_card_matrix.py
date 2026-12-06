@@ -20,7 +20,7 @@ ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 # module (relative to assist/) -> primitives it may call
 ALLOWED = {
-    "send_raw": {"himalaya.py", "mail_card.py", "proactive/routes.py", "mail_autoreply.py", "tools/mail.py"},
+    "send_raw": {"himalaya.py", "mail_card.py", "proactive/routes.py", "mail_autoreply.py", "mail_profile_run.py", "tools/mail.py"},
     "mint_authority": {"himalaya.py", "mail_card.py", "proactive/routes.py"},
     "save_draft": {"himalaya.py", "mail_card.py"},
     "SendAuthority": {"himalaya.py"},

@@ -270,8 +270,8 @@ def resolve(job_id: str, fallback_model: str = "") -> Resolved:
 
 
 async def chat(job_id: str, fallback_model: str, messages: List[dict], max_tokens: int,
-               timeout: Optional[float] = None, **kw: Any) -> Dict[str, Any]:
-    """`llm.chat` for a background job (no tools; `kw` = `response_format`, `temperature`): the job's model and
+               timeout: Optional[float] = None, tools: Optional[List[dict]] = None, **kw: Any) -> Dict[str, Any]:
+    """`llm.chat` for a background job (no tools unless the caller passes a closed `tools` list; `kw` = `response_format`, `temperature`): the job's model and
     thinking, `max_tokens` raised to make room for the thought. Read the answer from `message.content`, never from
     `reasoning_content`."""
     r = resolve(job_id, fallback_model)
@@ -291,8 +291,8 @@ async def chat(job_id: str, fallback_model: str, messages: List[dict], max_token
     public = bool(job and job.data == "public")
     with (llm.public_data() if public else contextlib.nullcontext()):
         if timeout:
-            return await llm.chat(messages, None, r.model, tokens, timeout, **kw)
-        return await llm.chat(messages, None, r.model, tokens, **kw)
+            return await llm.chat(messages, tools, r.model, tokens, timeout, **kw)
+        return await llm.chat(messages, tools, r.model, tokens, **kw)
 
 
 def extras_for(model_id: str, plan: Dict[str, Any]) -> Dict[str, Any]:

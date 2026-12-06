@@ -102,6 +102,9 @@ means dry run) never gives the model tools or Brain data. Beyond that, in code:
   one daily summary notification. Sender-controlled text in notifications is stripped of control characters
   and URLs.
 
+Several addresses with their own purposes (repository support, collaboration, a documents inbox) are configured as
+[mail profiles](mail-profiles.md).
+
 ## Outlook.com / Microsoft 365: what is needed later
 
 Declared in the catalog (`microsoft`, `auth: ["oauth2"]`, `available: false`),

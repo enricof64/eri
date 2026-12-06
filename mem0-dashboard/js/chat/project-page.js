@@ -68,6 +68,7 @@ export function bodyHtml(p, { agentHtml, memory, visibilityLabel, visibilityHtml
     <button type="button" class="pp-row" data-pp-artifacts><span><strong data-pp-art-title>${escHtml(t('tab.chat.project.page_artifacts'))}</strong></span><span aria-hidden="true">›</span></button>
     <div data-pp-hub></div>
     ${p.brain_project_id && !p.system ? `<section class="pp-card pp-tasks" aria-label="${escHtml(t('tab.progetti.tasks_title'))}"><h3>${escHtml(t('tab.progetti.tasks_title'))}</h3><div data-pp-tasks></div></section>` : ''}
+    ${p.brain_project_id && !p.system ? `<details class="pp-card pp-mail" data-pp-mail><summary>${escHtml(t('tab.sistema.mailprof.title'))}</summary><div data-pp-mail-box></div></details>` : ''}
     <h3 class="pp-section">${escHtml(t('tab.chat.project.page_chats'))}</h3>`;
 }
 
@@ -98,6 +99,13 @@ export function mount(el, p, h) {
   if (p.brain_project_id) import('../wiki/hub-rows.js').then(m => m.mountRows(q('[data-pp-hub]'), p.brain_project_id)).catch(() => {});
   // the project's own tasks (mine, personal): the same card as the Work project home
   if (p.brain_project_id && !p.system) import('../work/project-tasks.js').then(m => m.mount(q('[data-pp-tasks]'), p.brain_project_id, h.userId)).catch(() => {});
+  // SPEC §845: the mail profiles of THIS project (opened on demand; the server answers 403 to anyone but an owner)
+  q('[data-pp-mail]')?.addEventListener('toggle', ev => {
+    if (ev.target.open && !ev.target.dataset.loaded) {
+      ev.target.dataset.loaded = '1';
+      import('../settings/mail-profiles.js').then(m => m.renderMailProfiles(q('[data-pp-mail-box]'), { projectId: p.brain_project_id })).catch(() => {});
+    }
+  });
   const fail = e => toast(h.errorText ? h.errorText(e) : t('tab.chat.project.page_failed'));
 
   // ⋮ menu

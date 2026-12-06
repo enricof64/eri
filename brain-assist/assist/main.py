@@ -78,6 +78,7 @@ from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
 from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
+from .mail_profiles import router as mail_profiles_router
 from .secret_card_routes import disco as discovery_router
 from .secret_card_routes import router as secret_card_router
 from .skills.routes import router as skills_router
@@ -297,6 +298,7 @@ app.include_router(notify.router)       # P9: notification channel preferences
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(discovery_router)      # Level 2 of the setup chat: the discovery file (SPEC §838.8)
 app.include_router(secret_card_router)   # the secure setup card (flag SECRET_CARD)
+app.include_router(mail_profiles_router)   # SPEC §845: mail profiles of the assistant mailboxes (owner only)
 app.include_router(mail_router)         # SPEC §263: the composer card (the person's Send click)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
