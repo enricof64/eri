@@ -499,4 +499,7 @@ register(ServerTool(
                                                  "description": "start character, default 0"}},
      "required": ["url"]},
     _read_url, source="web",
+    # SPEC §843.3: one more try on a 5xx / dropped connection before the model sees the error (not on a timeout:
+    # a slow page stays slow, and the fetch already has its own deadline)
+    retries=1, retry_on=("5xx", "network"),
     ability="read web pages", idempotency="natural"))

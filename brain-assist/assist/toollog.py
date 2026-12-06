@@ -97,7 +97,7 @@ def _quiet() -> bool:
 
 
 def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, Any]],
-         results: Optional[int], ms: Any, ok: bool, err: Any = None) -> Dict[str, Any]:
+         results: Optional[int], ms: Any, ok: bool, err: Any = None, attempts: int = 1) -> Dict[str, Any]:
     """Writes the log line and returns the entry for `timings.tools`."""
     # SPEC §713: a temporary chat never leaves the arguments of a call (a search query is the person's text) in the log
     shown = "-" if _quiet() else summarize_args(tool, args)
@@ -107,12 +107,16 @@ def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, 
             f'ok={"true" if ok else "false"}')
     if not ok:
         line += f" err={_short_err(err)}"
+    if attempts > 1:
+        line += f" attempts={attempts}"
     sp = trace.current()
     if sp is not None:
         line += f" trace={sp.trace_id} span={sp.span_id}"
     log.info(line)
     entry: Dict[str, Any] = {"tool": tool, "name": tool, "source": source or None,
                              "results": results, "ms": ms, "ok": ok}
+    if attempts > 1:
+        entry["attempts"] = attempts
     if sp is not None:
         entry["trace"], entry["span"] = sp.trace_id, sp.span_id
     if not ok:

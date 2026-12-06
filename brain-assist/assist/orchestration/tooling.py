@@ -6,9 +6,12 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import re
 import time
 import uuid
 from typing import Any, Dict, List, Optional
+
+import httpx
 
 from .. import agents, history, idempotency, livebus, llm, steps, toollog, undo_log
 from .. import spaces as spaces_mod
@@ -16,7 +19,8 @@ from ..tools import packs as packs_mod
 from ..mcp_client import broker as broker_mod
 from ..config import settings
 from ..errors import ApiError
-from ..tools import REGISTRY, ToolContext, close_report, open_report
+from ..tools import MAX_RETRIES, REGISTRY, ToolContext, close_report, open_report
+from ..turns import BACKGROUND_CLIENTS
 from .. import egress, timers, untrusted
 from .. import here as here_mod
 from ..eval import fixtures as eval_fixtures
@@ -321,6 +325,63 @@ def note_private(ctx: ToolContext, calls) -> None:
         ctx.private_read = True
 
 
+_SOFT_NETWORK = frozenset({"ConnectError", "ReadError", "WriteError", "RemoteProtocolError", "NetworkError",
+                           "CloseError", "ProxyError"})
+
+
+def _soft_kind(err: Any) -> str:
+    """Class of a «soft» error a tool reported (`report(err=...)`): "5xx", "timeout", "network" or ""."""
+    e = str(err or "")
+    if re.fullmatch(r"http_5\d\d", e):
+        return "5xx"
+    if e.endswith("Timeout") or e == "timeout":
+        return "timeout"
+    return "network" if e in _SOFT_NETWORK else ""
+
+
+def _retries_for(tool: Any, ctx: ToolContext) -> int:
+    """Extra attempts this call may use (SPEC §843.3): 0 unless the tool is read-only AND declared retryable, the
+    turn is not a voice turn, and the surface is one whose latency was accepted (chat, api, background work)."""
+    n = int(getattr(tool, "retries", 0) or 0)
+    if n <= 0 or getattr(tool, "idempotency", "") != idempotency.NATURAL or ctx.voice:
+        return 0
+    if ctx.session is not None and getattr(ctx.session, "client", "") not in BACKGROUND_CLIENTS:
+        return 0
+    return min(n, MAX_RETRIES)
+
+
+async def _run_handler(tool: Any, run_ctx: ToolContext, args: Dict[str, Any], timeout: float, ctx: ToolContext,
+                       rep: Dict[str, Any]) -> Any:
+    """`tool.handler` under its timeout, retried per the tool's declaration. No retry declared = exactly one
+    `wait_for`, as before. The attempt count goes to the tool log (`rep["attempts"]`)."""
+    extra = _retries_for(tool, ctx)
+    attempt = 0
+    while True:
+        attempt += 1
+        rep["attempts"] = attempt
+        left = attempt <= extra
+        try:
+            out = await asyncio.wait_for(tool.handler(run_ctx, args), timeout=timeout)
+        except asyncio.TimeoutError:
+            if not (left and "timeout" in tool.retry_on):
+                raise
+        except ApiError as e:
+            if not (left and e.status_code >= 500 and "5xx" in tool.retry_on):
+                raise
+        except httpx.TimeoutException:
+            if not (left and "timeout" in tool.retry_on):
+                raise
+        except httpx.TransportError:
+            if not (left and "network" in tool.retry_on):
+                raise
+        else:
+            kind = _soft_kind(rep.get("err")) if left else ""
+            if not kind or kind not in tool.retry_on:
+                return out
+            rep.pop("err", None)            # the first attempt's soft error is superseded by the next attempt
+        await asyncio.sleep(max(0.0, min(float(tool.retry_backoff_s), 0.5)))
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     """One tool call. Wraps `_exec_tool_inner` with a trace span and the observer hooks (hooks.py); both
     are no-ops for the call itself."""
@@ -442,7 +503,7 @@ async def _exec_tool_inner(ctx: ToolContext, call: dict) -> tuple:
             else:
                 run_ctx, snap = await _person_ctx(ctx, name)
                 try:
-                    out, ok = await asyncio.wait_for(tool.handler(run_ctx, args), timeout=timeout), True
+                    out, ok = await _run_handler(tool, run_ctx, args, timeout, ctx, rep), True
                 finally:
                     if run_ctx is not ctx:
                         _write_back(ctx, run_ctx, snap)
@@ -505,7 +566,7 @@ async def _exec_tool_inner(ctx: ToolContext, call: dict) -> tuple:
                             tool, plan.key)
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
                          rep.get("source") or (tool.source if tool else "") or name,
-                         args, rep.get("results"), ms, ok, err)
+                         args, rep.get("results"), ms, ok, err, attempts=rep.get("attempts", 1))
     if rep.get("detail"):
         entry["detail"] = rep["detail"]         # SPEC §153.2: «parte 2/3» on the step
     if rep.get("display"):

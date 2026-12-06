@@ -160,6 +160,18 @@ class ToolContext:
     has_private_context: bool = False
     # The model the turn runs on (SPEC 73.9 / audit P-11): finance and health tools are refused on a non-local one.
     model: str = ""
+    # The turn came in by voice (SPEC §843.3): no tool retry, a retry costs latency the person hears.
+    voice: bool = False
+
+
+MAX_RETRIES = 2
+
+
+def check_retry_declaration(tool: "ServerTool") -> None:
+    """A tool with effects must never retry by itself (SPEC §843.3): only `natural` (read-only, idempotent)."""
+    if tool.retries and (tool.retries < 0 or tool.retries > MAX_RETRIES or tool.idempotency != "natural"):
+        raise ValueError(f"{tool.name}: retries={tool.retries} is allowed only for a read-only tool declared "
+                         f"idempotency=\"natural\" (max {MAX_RETRIES}); this one is {tool.idempotency!r}")
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
@@ -223,6 +235,15 @@ class ServerTool:
     # tool that answers a refusal as plain text («Not sent: ...») without raising: that call
     # is released for a retry instead of being remembered as done. None = any normal return.
     idem_ok: Optional[Callable[[str], bool]] = None
+    # SPEC §843.3 — declarative retry, ONLY for a read-only tool (idempotency "natural" and listed in
+    # eval.policy.READ_ONLY: `register` and a test refuse anything else). `retries` = extra attempts
+    # (0 = none, the default; capped at MAX_RETRIES); `retry_on` = which failures qualify:
+    # "5xx" (a server error), "network" (connection dropped), "timeout"; `retry_backoff_s` = pause between
+    # attempts (keep it <= 0.3). Not used on a voice turn or a channel whose latency was not measured.
+    # Worst case a call lasts `timeout_s * (retries + 1)` plus the pauses.
+    retries: int = 0
+    retry_on: Tuple[str, ...] = ("5xx", "network")
+    retry_backoff_s: float = 0.2
 
     def schema(self) -> Dict[str, Any]:
         return {"type": "function", "function": {
@@ -354,6 +375,7 @@ def close_report(token) -> None:
 
 
 def register(tool: ServerTool) -> ServerTool:
+    check_retry_declaration(tool)
     REGISTRY[tool.name] = tool
     return tool
 

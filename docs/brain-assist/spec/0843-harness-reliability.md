@@ -44,3 +44,20 @@ agents, an external workflow engine.
 - Contract: `tests/test_events_contract.py` scans the call sites and fails on an event type or field not
   declared in `events.py`, so the schema cannot drift silently. Client side: a case in
   `mem0-dashboard/tests/stream.test.mjs` and one in the shared Kotlin `WsMessagesTest`.
+
+### 843.3 Declarative retry for read-only tools
+
+- `ServerTool` gains `retries` (extra attempts, default 0, at most `MAX_RETRIES` = 2), `retry_on`
+  (`"5xx"`, `"network"`, `"timeout"`; default `("5xx", "network")`) and `retry_backoff_s` (default 0.2).
+  The dispatcher retries inside the same call, before the model sees the error; `timings.tools[]` and the
+  tool log carry `attempts` when it was more than one. A «soft» error a tool reports with `report(err=...)`
+  counts too (`http_5xx`, a dropped connection), so a tool that answers the model with text still benefits.
+- Only a read-only tool may do it: `register` refuses `retries` on anything but `idempotency="natural"`,
+  the dispatcher ignores it otherwise, and `tests/test_tool_retry.py` requires every tool with `retries` to
+  be in `eval.policy.READ_ONLY`. A `"key"` tool (an effect outside ERI) is never retried: its lease and
+  its `UNKNOWN` outcome (843 does not touch them) already decide what a repeat means.
+- Never on a voice turn (`ToolContext.voice`) and only on `chat`, `api` and unattended background work:
+  the other surfaces (assist, WhatsApp...) wait until their latency is measured.
+- Latency: a call lasts at most `timeout_s * (retries + 1)` plus the pauses. Enabled today only on
+  `read_url` (`retries=1`, on 5xx and dropped connections, not on timeouts: a slow page stays slow).
+  `web_search` is left out on purpose: it has its own «down for a minute» window, a retry would only hit it.
