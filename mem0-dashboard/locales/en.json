@@ -16,7 +16,7 @@
     "main_nav": "Main navigation",
     "more_sections": "More sections",
     "active_user": "Active user",
-    "brand_subtitle": "MEMORY LAYER",
+    "brand_subtitle": "MEMORY LAYER & PERSONAL AGENT",
     "source_link": "Source code · AGPL-3.0",
     "boot_failed": "Startup failed: {message}",
     "tab_load_failed": "Could not load “{tab}”: {message}",
