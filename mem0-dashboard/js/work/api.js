@@ -75,6 +75,10 @@ export const patchProject = (sid, pid, body) => mem(sid, `${S(sid)}/projects/${e
 export const addLink = (sid, pid, link) => mem(sid, `${S(sid)}/projects/${enc(pid)}/links`, { body: link });
 export const removeLink = (sid, pid, kind, ref) =>
   mem(sid, `${S(sid)}/projects/${enc(pid)}/links${qs({ kind, ref })}`, { method: 'DELETE' });
+// Project faces (SPEC §846): what the project is (code, launch, ...); setting them applies each template once
+export const facesCatalog = () => mem('', '/v1/project-faces');
+export const projectFaces = (sid, pid) => mem(sid, `${S(sid)}/projects/${enc(pid)}/faces`);
+export const setProjectFaces = (sid, pid, faces) => mem(sid, `${S(sid)}/projects/${enc(pid)}/faces`, { method: 'PUT', body: { faces } });
 export const members = sid => mem(sid, `${S(sid)}/members`).then(d => d.members || []);
 export const projectMembers = (sid, pid) => mem(sid, `${S(sid)}/projects/${enc(pid)}/members`).then(d => d.members || []);
 

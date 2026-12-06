@@ -36,3 +36,14 @@ Offline: `mem0-api/tests/test_project_faces_api.py` (in-memory double `faces_har
 `test_project_faces_ensure.py`, `brain_core/scopes/test_project_templates.py`, the static migration test.
 Not verified: a live Postgres rehearsal of 0029 and of the concurrent claim (no database in the build
 environment); the SQL of `PgFaceStore` is exercised only through the double.
+
+### 846.3 Web: the project Home (branch `feat/projects-home`)
+
+The project page (Panoramica) of the web dashboard gets a **"What this project is"** card
+(`js/tabs/progetti.js`, pure part `js/work/faces-model.js`): one toggle chip per face from
+`GET /v1/project-faces`; a tap does `PUT …/faces` with the new set and shows what was created
+(documents and goals) and the suggestions the server returned (milestones with dates, routines, link
+kinds to add). Without `can_write` the chips are disabled; a server that does not know the route (404) hides
+the card; 503 `project.faces_unavailable` shows a note. Texts are keys under `tab.progetti.faces.*` in
+`en.json` and `it.json`. Not done: face-driven Home sections beyond this card (pinned documents, milestones,
+people, editorial calendar need their stores first), Android and iOS (not built, not verified).

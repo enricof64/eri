@@ -25,6 +25,7 @@ import { spaces, spaceById, personalSpace, setPageSpace } from '../space-state.j
 import { showTab, state as appState } from '../app.js';
 import * as M from '../work/model.js';
 import * as W from '../work/api.js';
+import * as FM from '../work/faces-model.js';
 import {
   card, empty, note, loading, failed, ticketRow, badge, dot, ago, errText, tabs, chips, who,
 } from '../work/ui.js';
@@ -51,7 +52,7 @@ let root = null;
 let S = { sid: '', projects: [], members: [], open: {}, filter: 'active', pid: '', tab: 'panoramica',
   hub: null, ticketView: (typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches) ? 'board' : 'list', ticketScope: 'open', forks: null, forkView: 'list', graph: null, archLevel: 'services',
   archTrail: [], archSel: null, archVersion: null,
-  all: [], multi: false };
+  all: [], multi: false, faces: null };
 
 let archRefreshTimer = null;
 let mapsTimer = null;
@@ -345,10 +346,57 @@ async function tabOverview() {
     act ? (act.events.length ? '<div class="wk-list">' + act.events.map(eventRow).join('') + '</div>' : empty(t('tab.progetti.activity_none')))
       : sectionError(h, 'activity'));
   const gridHtml = sectionGridHtml(p, h);
+  const facesHtml = await facesCardHtml();
   // my own tasks filed under this project (personal even here); every project has them, base ones have nothing else
   const tasksHtml = card('task_alt', t('tab.progetti.tasks_title'), '', '<div data-ptasks></div>');
   setTimeout(() => PT.mount(root && root.querySelector('[data-ptasks]'), p.id, appState.user), 0);
-  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${tasksHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${facesHtml}${tasksHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+}
+
+// Project faces (SPEC §846): what the project is, and what that adds. The card hides itself on a server that
+// does not know them (404), and says so while the migration is pending (503).
+async function facesCardHtml() {
+  let d, cat = null;
+  try {
+    [d, cat] = await Promise.all([W.projectFaces(S.sid, S.pid), W.facesCatalog().catch(() => null)]);
+  } catch (e) {
+    return e && e.code === 'project.faces_unavailable'
+      ? card('category', t('tab.progetti.faces.title'), '', note(t('tab.progetti.faces.unavailable'))) : '';
+  }
+  const names = FM.faceNames(cat);
+  const on = new Set(d.faces || []);
+  const can = FM.canChange(d);
+  const chipsHtml = names.map(f => {
+    const label = t(`tab.progetti.faces.face.${f}.label`, null, f);
+    const isOn = on.has(f);
+    return `<button type="button" class="wk-chip${isOn ? ' active' : ''}" data-act="face-toggle" data-face="${escHtml(f)}"
+      aria-pressed="${isOn ? 'true' : 'false'}" title="${escHtml(t(`tab.progetti.faces.face.${f}.desc`, null, ''))}"${can ? '' : ' disabled'}>${escHtml(label)}</button>`;
+  }).join('');
+  const sug = S.faces && S.faces.pid === S.pid ? S.faces.rows : null;
+  // plain text first, escaped once where it enters the markup
+  const sugLine = (k, items) => {
+    const head = t(`tab.progetti.faces.suggest_${k}`);
+    return items.length ? '<p>' + escHtml(head + ': ' + items.join(' · ')) + '</p>' : '';
+  };
+  const sugHtml = FM.hasSuggestions(sug) ? `<div class="wk-note"><strong>${escHtml(t('tab.progetti.faces.suggest_title'))}</strong>`
+    + sugLine('milestones', sug.milestones.map(m => m.title + (m.date ? ' (' + m.date + ')' : '')))
+    + sugLine('routines', sug.routines.map(r => r.title))
+    + sugLine('links', sug.links.map(k => t(`tab.progetti.faces.link_kind.${k}`, null, k))) + '</div>' : '';
+  const body = `<div class="wk-chips" role="group" aria-label="${escHtml(t('tab.progetti.faces.title'))}">${chipsHtml}</div>`
+    + (on.size ? '' : note(t('tab.progetti.faces.hint'))) + (can ? '' : note(t('tab.progetti.faces.read_only'))) + sugHtml;
+  return card('category', t('tab.progetti.faces.title'), on.size ? t('tab.progetti.faces.meta', { n: on.size }) : t('tab.progetti.faces.none'), body);
+}
+
+async function toggleFace(face) {
+  const cur = ((await W.projectFaces(S.sid, S.pid)).faces) || [];
+  const next = FM.toggle(cur, face, FM.faceNames(await W.facesCatalog().catch(() => null)));
+  const r = await W.setProjectFaces(S.sid, S.pid, next);
+  const c = FM.appliedCounts(r.applied_now);
+  S.faces = { pid: S.pid, rows: FM.suggestionRows(r.suggestions) };
+  toast(c.docs || c.goals ? t('tab.progetti.faces.saved', c) : t('tab.progetti.faces.saved_none'));
+  S.projects = await W.projects(S.sid);
+  S.hub = null;
+  return renderTab();
 }
 
 function docRow(d) {
@@ -1407,6 +1455,7 @@ async function onClick(e) {
   if (a === 'new-chat') return openInChat({ newChat: true, brainProject: S.pid, space: S.sid });
   if (a === 'new-session') return openInChat({ codeNew: true, space: S.sid });
   if (a === 'new-project') return createProject();
+  if (a === 'face-toggle') return toggleFace(act.dataset.face).catch(err => toast(errText(err)));
   if (a === 'color-clear') return setColor('');
   if (a === 'fork-clean') return cleanForks(act.dataset.fork);
   if (a === 'fork-view') { S.forkView = act.dataset.view === 'graph' ? 'graph' : 'list'; return reloadTab(); }

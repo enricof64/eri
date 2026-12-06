@@ -172,7 +172,7 @@ const INDIRECT = {
   'js/tabs/github-connect.js': [['/v1/github', 'assist']],
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: mem0-api, the person's own Google accounts
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
-  'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0']],
+  'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0'], ['/v1/project-faces', 'mem0']],
   'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],
   'js/tabs/journal.js': [['/v1/journal/', 'mem0']],
   'js/tabs/sessioni.js': [['/v1/sessions/', 'mem0']],

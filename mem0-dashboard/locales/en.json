@@ -7111,6 +7111,64 @@
             "other": "The last diagram failed ({code})."
           }
         }
+      },
+      "faces": {
+        "title": "What this project is",
+        "meta": "{n} selected",
+        "none": "Not set yet",
+        "hint": "Pick one or more. Each brings starter documents and goals the first time, and shapes this page.",
+        "read_only": "Only people who can edit the project can change this.",
+        "saved": "Saved. Created {docs} documents and {goals} goals.",
+        "saved_none": "Saved. Nothing new to create.",
+        "unavailable": "Project types are not available on this server yet.",
+        "suggest_title": "Suggested next",
+        "suggest_milestones": "Milestones to plan",
+        "suggest_routines": "Routines to schedule",
+        "suggest_links": "Links worth adding",
+        "link_kind": {
+          "calendar": "a calendar",
+          "crm_contact": "a contact",
+          "url": "a web page",
+          "repo": "a repository",
+          "tracker": "a tracker",
+          "drive_folder": "a Drive folder",
+          "nextcloud_folder": "a Nextcloud folder",
+          "rag_tag": "a document tag"
+        },
+        "face": {
+          "code": {
+            "label": "Code",
+            "desc": "A code base: tickets, architecture and maps."
+          },
+          "product": {
+            "label": "Product",
+            "desc": "A product: brief, roadmap, alpha and beta."
+          },
+          "business_plan": {
+            "label": "Business plan",
+            "desc": "A plan: assumptions, figures and a revenue target."
+          },
+          "client": {
+            "label": "Client",
+            "desc": "Work for a client: brief, kickoff, delivery, check-ins."
+          },
+          "research": {
+            "label": "Research",
+            "desc": "A question, sources and a findings log."
+          },
+          "launch": {
+            "label": "Launch",
+            "desc": "A launch: plan, messaging, checklist and retrospective."
+          },
+          "comms": {
+            "label": "Communications",
+            "desc": "Posts per channel, an editorial calendar, drafts."
+          },
+          "event": {
+            "label": "Event",
+            "desc": "An event: run sheet, people and dates."
+          }
+        }
       }
     },
     "ticket": {
@@ -7514,7 +7572,9 @@
         "tracker_sync_disabled": "Tracker sync is off on this server.",
         "tracker_webhooks_disabled": "Webhooks are off on this server.",
         "agent_bad_policy": "That policy is not valid.",
-        "project_bad_link": "That folder cannot be linked."
+        "project_bad_link": "That folder cannot be linked.",
+        "project_bad_face": "That project type is not valid.",
+        "project_faces_unavailable": "Project types are not available on this server yet."
       }
     },
     "ago": {

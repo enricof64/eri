@@ -7210,6 +7210,64 @@
             "other": "L’ultimo diagramma non è riuscito ({code})."
           }
         }
+      },
+      "faces": {
+        "title": "Che cos'è questo progetto",
+        "meta": "{n} scelti",
+        "none": "Non ancora impostato",
+        "hint": "Scegline uno o più. Ognuno porta documenti e obiettivi di partenza la prima volta e dà forma a questa pagina.",
+        "read_only": "Solo chi può modificare il progetto può cambiarlo.",
+        "saved": "Salvato. Creati {docs} documenti e {goals} obiettivi.",
+        "saved_none": "Salvato. Niente di nuovo da creare.",
+        "unavailable": "I tipi di progetto non sono ancora disponibili su questo server.",
+        "suggest_title": "Da fare dopo",
+        "suggest_milestones": "Tappe da pianificare",
+        "suggest_routines": "Routine da programmare",
+        "suggest_links": "Collegamenti utili da aggiungere",
+        "link_kind": {
+          "calendar": "un calendario",
+          "crm_contact": "un contatto",
+          "url": "una pagina web",
+          "repo": "un repository",
+          "tracker": "un tracker",
+          "drive_folder": "una cartella Drive",
+          "nextcloud_folder": "una cartella Nextcloud",
+          "rag_tag": "un'etichetta di documenti"
+        },
+        "face": {
+          "code": {
+            "label": "Codice",
+            "desc": "Una base di codice: ticket, architettura e mappe."
+          },
+          "product": {
+            "label": "Prodotto",
+            "desc": "Un prodotto: brief, roadmap, alpha e beta."
+          },
+          "business_plan": {
+            "label": "Piano d'impresa",
+            "desc": "Un piano: ipotesi, cifre e un obiettivo di ricavi."
+          },
+          "client": {
+            "label": "Cliente",
+            "desc": "Lavoro per un cliente: brief, avvio, consegna, verifiche."
+          },
+          "research": {
+            "label": "Ricerca",
+            "desc": "Una domanda, le fonti e un registro dei risultati."
+          },
+          "launch": {
+            "label": "Lancio",
+            "desc": "Un lancio: piano, messaggi, checklist e retrospettiva."
+          },
+          "comms": {
+            "label": "Comunicazione",
+            "desc": "Post per canale, calendario editoriale, bozze."
+          },
+          "event": {
+            "label": "Evento",
+            "desc": "Un evento: scaletta, persone e date."
+          }
+        }
       }
     },
     "ticket": {
@@ -7619,7 +7677,9 @@
         "tracker_sync_disabled": "La sincronizzazione dei tracker è spenta sul server.",
         "tracker_webhooks_disabled": "I webhook sono spenti sul server.",
         "agent_bad_policy": "Quella politica non è valida.",
-        "project_bad_link": "Quella cartella non si può collegare."
+        "project_bad_link": "Quella cartella non si può collegare.",
+        "project_bad_face": "Quel tipo di progetto non è valido.",
+        "project_faces_unavailable": "I tipi di progetto non sono ancora disponibili su questo server."
       }
     },
     "ago": {
