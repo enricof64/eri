@@ -61,3 +61,26 @@ agents, an external workflow engine.
 - Latency: a call lasts at most `timeout_s * (retries + 1)` plus the pauses. Enabled today only on
   `read_url` (`retries=1`, on 5xx and dropped connections, not on timeouts: a slow page stays slow).
   `web_search` is left out on purpose: it has its own «down for a minute» window, a retry would only hit it.
+
+### 843.4 Cassettes: record a run, replay it with no model
+
+- `assist/trace/cassette.py`. A cassette is a JSONL file (header, then one line per model call and per tool
+  call). `Player` answers the loop's model calls from the file and the tools through the existing eval
+  fixtures, so the real loop (routing, guards, fallbacks, tool order) runs offline in milliseconds with no
+  GPU. It tests the loop, not the model. `Cassette.as_case()` gives an eval case, scored by `cases.score`
+  like any other (843.5).
+- Matching is lenient on purpose: a model call is matched by its kind and a fingerprint of the
+  conversation SHAPE (roles in order, and the name and arguments of each tool call), never by the prompt text
+  or the tool results. A prompt edit does not break a cassette; a loop that calls another tool, or the same
+  one with other arguments or in another order, fails with a diff (`CassetteMismatch`).
+- Privacy, for eval and development ONLY:
+  - nothing in the server records a cassette. A `Recorder` is built by a developer script or a test, needs
+    `synthetic=True` (the caller attests the conversation is invented), and captures only the eval turn it
+    runs itself (a context variable scopes it; another turn in the process is never seen);
+  - what is written goes through `scrub` (emails, phone numbers, IPs, IBANs, tokens, long numbers,
+    coordinates, URLs outside `example.*` and every query string); the result of a private-read tool
+    is replaced by a placeholder; the model's reasoning is dropped;
+  - `lint()` re-checks a file and `tests/test_cassettes.py` lints and replays every file in
+    `brain-assist/tests/cassettes/`, so a personal-looking string or a cassette without
+    `synthetic: true` fails CI.
+- Sample: `tests/cassettes/read-url-summary.jsonl` (invented question, example.com page).
