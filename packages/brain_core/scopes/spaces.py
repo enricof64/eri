@@ -828,18 +828,29 @@ LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo", "chat_folder",
 CODE_LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo")
 
 
-def project_capabilities(links: Optional[Iterable[Mapping[str, Any]]]) -> Dict[str, bool]:
+def project_capabilities(links: Optional[Iterable[Mapping[str, Any]]],
+                         faces: Optional[Iterable[str]] = None) -> Dict[str, bool]:
     """What a project can do beyond the BASE (chats, instructions, memory, files and wiki pages,
     sharing and members: always present), derived ONLY from what is linked to it. The single
     definition: mem0-api sends it on every project, brain-assist on every work chat folder, and
     the apps (Android, iOS, web) read these flags — none re-derives them.
 
     A linked code base adds code, architecture and maps; a code base or a tracker link adds
-    tickets and the board."""
+    tickets and the board.
+
+    ``faces`` (design 2026-12-05-business-projects): when given and non-empty, the
+    capabilities the faces switch on are merged in (additive: a face never removes what a
+    link grants, and the ``code`` face also grants the code capabilities). Without faces the
+    result is exactly the link-derived one, so existing clients and tests see no change."""
     kinds = {str((lk or {}).get("kind") or "") for lk in (links or [])}
-    code = bool(kinds & set(CODE_LINK_KINDS))
+    fs = tuple(faces or ())
+    code = bool(kinds & set(CODE_LINK_KINDS)) or "code" in fs
     tickets = code or "tracker" in kinds
-    return {"code": code, "architecture": code, "maps": code, "tickets": tickets, "board": tickets}
+    out = {"code": code, "architecture": code, "maps": code, "tickets": tickets, "board": tickets}
+    if fs:
+        from .project_templates import face_capabilities
+        out.update(face_capabilities(fs))
+    return out
 
 
 #: Kinds whose ref is a folder of the space's Nextcloud account, normalised

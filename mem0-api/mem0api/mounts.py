@@ -337,6 +337,12 @@ except Exception as _e:
     print(f"project docs schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
+    import project_faces as _faces_api
+    _faces_api.FACES["on"] = _faces_api.ensure_project_faces(get_pg_conn) in ("present", "applied")
+except Exception as _e:
+    print(f"project faces schema init failed (will be retried at next start): {type(_e).__name__}")
+
+try:
     # SPEC §74: the 0011 columns exist → deletes of tickets and comments go to the trash
     _tickets_api.TRASH["on"] = _tickets_api.ensure_trash_columns(get_pg_conn) in ("present", "applied")
 except Exception as _e:
