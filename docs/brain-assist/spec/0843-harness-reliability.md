@@ -25,3 +25,22 @@ agents, an external workflow engine.
 
 - Verified offline by `tests/test_trace_hooks.py`: id format, parent/child links, resume of a stored id, header,
   tool-log shape, hook isolation, job inheritance. Offline.
+
+### 843.2 Typed stream events, `v` and `seq`
+
+- `assist/events.py` declares every message a turn streams (`SCHEMA`: type, required and optional
+  fields, `open` for `done`/`turn_state`/`device_action`, which grow with features) and the
+  connection-level ones (`ready`, `pong`...). `validate(ev)` returns the problems of an event; it never
+  raises and is not on the hot path (a debug log only).
+- `TurnRun.emit` adds two fields to each event, additively: `v` (schema version, `1`) and `seq`
+  (1, 2, 3... per turn). An event replayed on `attach` keeps the `seq` it first had, so a client can
+  see a gap or a duplicate. Events sent straight on the connection (the `ready` handshake, `pong`, the
+  reply to a `cancel`, errors raised before a turn exists) carry no `seq`: a client must treat both
+  fields as optional.
+- Clients checked before the change: the Kotlin apps (Android, and iOS through the shared module) decode
+  with `BrainJson` (`ignoreUnknownKeys`) and no `ServerMessage` has a `v` or `seq` property; the
+  dashboard's `TurnState.apply` reads fields by name; neither fails on an extra field. Other WebSocket
+  protocols (the dictation socket) are untouched.
+- Contract: `tests/test_events_contract.py` scans the call sites and fails on an event type or field not
+  declared in `events.py`, so the schema cannot drift silently. Client side: a case in
+  `mem0-dashboard/tests/stream.test.mjs` and one in the shared Kotlin `WsMessagesTest`.

@@ -158,3 +158,20 @@ test('a live Deep Research of the chat on screen is adopted only when idle (SPEC
   assert.equal(adoptsResearchTurn({ ...msg, turn_id: 'followup-1' }, null, 'c1'), false);
   assert.equal(adoptsResearchTurn({ ...msg, type: 'status' }, null, 'c1'), false);
 });
+
+test('additive `v` and `seq` on stream events change nothing (SPEC §843.2)', () => {
+  const s = new TurnState('t1');
+  const plain = [
+    { type: 'status', turn_id: 't1', text: 'Searching…' },
+    { type: 'text_delta', turn_id: 't1', delta: 'Hel' },
+    { type: 'text_delta', turn_id: 't1', delta: 'lo' },
+    { type: 'done', turn_id: 't1', conversation_id: 'c1', message_id: 'm9', timings: {} },
+  ];
+  const t = new TurnState('t1');
+  plain.forEach(m => s.apply(m));
+  plain.forEach((m, i) => t.apply({ ...m, v: 1, seq: i + 1 }));
+  assert.equal(t.text, s.text);
+  assert.equal(t.text, 'Hello');
+  assert.equal(t.done, s.done);
+  assert.equal(t.messageId, 'm9');
+});

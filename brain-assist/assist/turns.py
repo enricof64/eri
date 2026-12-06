@@ -32,7 +32,7 @@ import time
 import weakref
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from . import livebus, notify
+from . import events, livebus, notify
 from .history import service as history
 
 log = logging.getLogger("brain-assist.turns")
@@ -79,6 +79,7 @@ class TurnRun:
         self.text = ""
         self.status_text = ""
         self.events: List[dict] = []
+        self.seq = 0                        # SPEC §843.2: grows by one per emitted event
         self.status = "streaming"
         self.started_at = time.time()
         self.task: Any = None
@@ -101,6 +102,11 @@ class TurnRun:
 
     # ── messages ────────────────────────────────────────────────────────────
     async def emit(self, obj: dict) -> None:
+        self.seq += 1
+        events.stamp(obj, self.seq)         # additive `v` + `seq` (SPEC §843.2); a replay keeps its first seq
+        if log.isEnabledFor(logging.DEBUG):
+            for problem in events.validate(obj):
+                log.debug("event contract: %s", problem)
         livebus.on_emit(self, obj)          # SPEC §221: one dict lookup when nobody watches
         t = obj.get("type")
         if t == "text_delta":

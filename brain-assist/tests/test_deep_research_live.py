@@ -82,7 +82,7 @@ def test_a_viewer_sees_brief_searches_reads_and_the_report(client, fake, pushes)
     assert done["status"] == "done"
     sent = conn.ws.sent
     tid = "research-" + row["id"]
-    assert sent[0] == {"type": "turn_started", "turn_id": tid, "conversation_id": cid}
+    assert sent[0] == {"type": "turn_started", "turn_id": tid, "conversation_id": cid, "v": 1, "seq": 1}   # SPEC §843.2
     steps = [m["step"] for m in sent if m["type"] == "step"]
     assert steps[0] == {"id": "brief", "kind": "text", "text": "Cerco: storia del faro di Capo Esempio",
                        "phase": "interim", "seg": 0}

@@ -262,6 +262,14 @@ class WsMessagesTest {
         assertEquals(ServerMessage.AckHint("t1", 800, null), WsCodec.decodeServer("""{"type":"ack_hint","turn_id":"t1","after_ms":800,"x":1}"""))
     }
 
+    /** SPEC §843.2: the server adds `v` and `seq` to every turn event; old and new apps must read it as before. */
+    @Test fun additiveVersionAndSeqAreIgnored() {
+        val m = WsCodec.decodeServer("""{"type":"text_delta","turn_id":"t1","delta":"Ciao","v":1,"seq":7}""")
+        val d = assertIs<ServerMessage.TextDelta>(m)
+        assertEquals("t1", d.turnId)
+        assertEquals("Ciao", d.delta)
+    }
+
     @Test fun newerServerTypesStayUnknown() {
         // a type this app does not know, with the fields of the family: ignored, never a crash
         for (raw in listOf(
