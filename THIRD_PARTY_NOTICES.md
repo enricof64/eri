@@ -238,6 +238,7 @@ this scan should be repeated before each release.
 | `ollama` | MIT | `xlrd` | BSD-3-Clause |
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
 | `openpyxl` | MIT | `playwright` | Apache-2.0 |
+| `pyyaml` | MIT | | |
 | `pytest-xdist` | MIT | `execnet` (its dependency) | MIT |
 | `pytest-timeout` | MIT | | |
 | `numpy` | BSD-3-Clause | `zstandard` | BSD-3-Clause |
@@ -373,6 +374,7 @@ licences bind whoever deploys them; read them before you do.
 | [speaches](https://github.com/speaches-ai/speaches) with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | The optional `voice` compose profile: speech-to-text only | MIT / MIT (the `Systran/faster-whisper-*` weights: MIT) |
 | Kokoro-82M, Whisper, Parakeet | STT/TTS endpoints in the evaluation scripts | Apache-2.0 / MIT / CC-BY-4.0 |
 | [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Retired 2026-12-01 (SPEC §810)**: it was the agent memory of coding agents, behind `agentmemory-gateway`; coding sessions are now captured natively and nothing of it is built or shipped. History: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
+| [ClamAV](https://www.clamav.net) (`clamav/clamav`, pinned by digest) | The optional `attachments` compose profile: antivirus daemon (`clamd`) and signature updater (`freshclam`) for inbound e-mail attachments, run as separate containers talking over a socket; pulled from upstream at `up`, never modified, rebuilt or redistributed here. The signatures are downloaded at runtime from the ClamAV mirrors | GPL-2.0-only (separate process, no linking: no effect on ERI's licence) |
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
 | `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |
 | `michaelf34/infinity` | Reranker server | MIT; the model it serves has its own licence |

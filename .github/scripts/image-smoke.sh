@@ -151,6 +151,27 @@ case "$SVC" in
     cmd python -m browser_agent.credential_selftest --mutation-control
     start -e BROWSER_AGENT_TOKEN=smoke-not-a-real-token
     ;;
+  attachment-gate)
+    # The gate parses nothing itself (the static scan below proves it imports no Pillow/pypdf/PyYAML): the real CMD
+    # must start (token set, a sandbox image NAME only, no Docker endpoint needed until a scan) and answer its
+    # health check (clamd is absent here, so "degraded" is a 200 all the same).
+    imports attachment_gate.server brain_core.attachments.pipeline
+    cmd docker --version
+    start -e ATTACH_GATE_TOKEN=smoke-not-a-real-token -e ATTACH_SANDBOX_IMAGE=smoke/attachment-sandbox:none -e ATTACH_STATE_DIR=/tmp
+    ;;
+  attachment-sandbox)
+    # The real worker, offline, as the gate runs it (no network, read-only root, unprivileged user): a header
+    # line + bytes in, one JSON line out, for a text file, a PNG and a PDF.
+    imports brain_core.attachments.worker brain_core.attachments.extractors
+    say "worker: one JSON line per attachment"
+    out=$(printf '{"v":1,"name":"n.txt"}\nhello' | timeout "$T" docker run -i --rm --network none --read-only \
+      --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --user 65532:65532 --cap-drop ALL "$IMG")
+    echo "$out"
+    echo "$out" | grep -q '"ok": true' || { say "worker did not accept a plain text file"; exit 1; }
+    echo "$out" | grep -q '"text": "hello"' || { say "worker did not return the text"; exit 1; }
+    timeout "$T" docker run --rm --network none --read-only --user 65532:65532 --cap-drop ALL --entrypoint python "$IMG" -c \
+      'import io,json,PIL.Image as I; from brain_core.attachments import worker, policy; b=io.BytesIO(); I.new("RGB",(4,4)).save(b,"PNG"); r=json.loads(worker.run_job("a.png",b.getvalue(),policy.Limits())); assert r["ok"] and r["images"], r; print("png ok")'
+    ;;
   code-docker-proxy)
     imports docker_proxy.server
     import_ -- docker_proxy.server

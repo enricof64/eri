@@ -17,5 +17,7 @@
   {"name": "noop-bridge",       "percorsi": ["noop-bridge/Dockerfile", "noop-bridge/requirements.lock", "noop-bridge/noop_bridge"]},
   {"name": "finance-agent",     "dockerfile": "integrations/wealthfolio/server/Dockerfile", "percorsi": ["integrations/wealthfolio/server/Dockerfile", "integrations/wealthfolio/server/requirements.lock", "integrations/wealthfolio/server/finance_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]},
   {"name": "health-agent",      "dockerfile": "integrations/open-wearables/server/Dockerfile", "percorsi": ["integrations/open-wearables/server/Dockerfile", "integrations/open-wearables/server/requirements.lock", "integrations/open-wearables/server/health_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]},
-  {"name": "matrix-login-proxy", "percorsi": ["matrix-login-proxy/Dockerfile", "matrix-login-proxy/requirements.lock", "matrix-login-proxy/login_proxy"]}
+  {"name": "matrix-login-proxy", "percorsi": ["matrix-login-proxy/Dockerfile", "matrix-login-proxy/requirements.lock", "matrix-login-proxy/login_proxy"]},
+  {"name": "attachment-gate",    "percorsi": ["attachment-gate/Dockerfile", "attachment-gate/requirements.lock", "attachment-gate/attachment_gate", "packages/brain_core/__init__.py", "packages/brain_core/attachments", ":(exclude)packages/brain_core/test_attachments.py"]},
+  {"name": "attachment-sandbox", "percorsi": ["attachment-sandbox/Dockerfile", "attachment-sandbox/requirements.lock", "packages/brain_core/__init__.py", "packages/brain_core/attachments"]}
 ]

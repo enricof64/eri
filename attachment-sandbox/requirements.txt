@@ -1,0 +1,4 @@
+# The only third-party code that parses hostile bytes. It runs inside the throw-away sandbox container only.
+Pillow>=10  # HPND licence: re-encodes images (no EXIF/ICC/text chunks), bounded pixels
+pypdf>=7,<8  # BSD-3: text of PDFs; >=7 for the Configuration limits API, without executing anything; pure Python
+PyYAML>=6  # MIT: SafeLoader events only, aliases/anchors/tags refused first

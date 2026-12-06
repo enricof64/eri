@@ -1069,3 +1069,68 @@ def test_secretary_list_reads_only_the_tail(tmp_path, monkeypatch):
         for i in range(60000):
             f.write(json.dumps({"ts": i, "message": "y" * 100}) + "\n")   # ~8 MB
     assert [r["ts"] for r in st.list_messages(3)] == [59999, 59998, 59997]
+
+
+# ── SPEC §844.3: media goes through attachment-gate before it is used ───────
+
+def _gate(monkeypatch, verdicts):
+    """Gate on, scan() faked: returns the next Verdict and records the calls."""
+    from assist import attachment_gate as g
+    calls = []
+    monkeypatch.setattr(g, "enabled", lambda: True)
+
+    def scan(owner, name, data, **kw):
+        calls.append({"owner": owner, "name": name, "size": len(data), **kw})
+        return verdicts.pop(0)
+    monkeypatch.setattr(g, "scan", scan)
+    return calls
+
+
+def _stt_calls(fake):
+    return [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"]
+
+
+def test_wa_owner_voice_note_is_scanned_av_only_then_transcribed(wa, fake, monkeypatch):
+    from assist import attachment_gate as g
+    calls = _gate(monkeypatch, [g.Verdict("delivered", mode="av_only", reason="av_only")])
+    fake.stt_text = "Buongiorno."
+    fake.llm_reply("ok")
+    run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"OggS-finto").decode(),
+                      media_mime="audio/ogg; codecs=opus")))
+    assert len(calls) == 1 and calls[0]["channel"] == "whatsapp" and calls[0]["trust"] == "trusted"
+    assert calls[0]["media_kind"] == "audio" and "4915550001" not in str(calls[0]) and "336000" not in str(calls[0]["sender"])
+    assert len(_stt_calls(fake)) == 1
+
+
+def test_wa_infected_voice_note_is_never_transcribed(wa, fake, monkeypatch):
+    from assist import attachment_gate as g
+    _gate(monkeypatch, [g.Verdict("blocked", reason="malware")])
+    out = run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"x").decode())))
+    assert out is None and _stt_calls(fake) == [] and not fake.llm_requests
+    assert wa.stats["media_dropped"] == 1
+
+
+def test_wa_stranger_media_needs_a_text_first_then_the_gate_decides(wa, fake, monkeypatch):
+    from assist import attachment_gate as g
+    calls = _gate(monkeypatch, [g.Verdict("rejected", reason="audio_not_supported")])
+    audio = base64.b64encode(b"OggS-finto").decode()
+    # unrequested: never even reaches the gate
+    other = "4915550002@s.whatsapp.net"
+    assert run(wa.handle(msg(other, other, kind="audio", media_b64=audio, media_mime="audio/ogg"))) is None
+    assert calls == [] and _stt_calls(fake) == []
+    # after the number wrote text, the media is vetted as a stranger's, and the gate refuses audio
+    fake.llm_reply("Hello, how can I help?")
+    run(wa.handle(msg(STRANGER, STRANGER, "hello")))
+    assert run(wa.handle(msg(STRANGER, STRANGER, kind="audio", media_b64=audio, media_mime="audio/ogg"))) is None
+    assert len(calls) == 1 and calls[0]["trust"] == "unknown" and calls[0]["channel"] == "whatsapp"
+    assert _stt_calls(fake) == []
+
+
+def test_wa_gate_off_keeps_the_old_behaviour(wa, fake, monkeypatch):
+    from assist import attachment_gate as g
+    monkeypatch.delenv("ATTACH_GATE_URL", raising=False)
+    assert not g.enabled()
+    fake.stt_text = "Ciao."
+    fake.llm_reply("ok")
+    run(wa.handle(msg(ERIN, ERIN, kind="audio", media_b64=base64.b64encode(b"OggS-finto").decode())))
+    assert len(_stt_calls(fake)) == 1

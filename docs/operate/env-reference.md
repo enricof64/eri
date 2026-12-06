@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1518 names: A=593, B=210, C=672, D=1, E=42 (class E is not listed below).
+1541 names: A=602, B=212, C=681, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -63,9 +63,18 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_TRUSTED_PROXIES` | brain-assist |  | - |  |
 | `ASSIST_URL` | brain_core, code-runner, eri-coding-mcp, install/scripts, mem0-api | `http://localhost:8792` | - |  |
 | `ASSIST_WS_MAX_PER_USER` | brain-assist |  | - |  |
+| `ATTACH_DOCKER_HOST` | (compose only) |  | example (commented) |  |
 | `ATTACH_FILES_DIR` | brain-assist |  | - |  |
+| `ATTACH_GATE_TOKEN` | attachment-gate, brain-assist |  | example (commented) |  |
+| `ATTACH_GATE_TOKEN_FILE` | brain-assist |  | - |  |
+| `ATTACH_GATE_URL` | brain-assist |  | example (commented) |  |
 | `ATTACH_LINK_SECRET` | brain-assist |  | - |  |
+| `ATTACH_SANDBOX_IMAGE` | attachment-gate | `${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri` | example (commented) |  |
+| `ATTACH_SANDBOX_MEMORY` | attachment-gate | `512m` | example (commented) |  |
+| `ATTACH_SANDBOX_TIMEOUT_S` | attachment-gate | `40` | example (commented) |  |
+| `ATTACH_STATE_DIR` | attachment-gate |  | - |  |
 | `ATTACH_STORE` | brain-assist | `1` | - |  |
+| `ATTACH_TRUSTED_MODE` | brain_core | `av_only` | example (commented) |  |
 | `AUTH_MODE` | shared | `bearer` | - |  |
 | `AUTOTAG_API_KEY` | mem0-ingest |  | - |  |
 | `AUTOTAG_BASE_URL` | mem0-ingest |  | - |  |
@@ -647,6 +656,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_MODELS_ALLOWED` | brain-assist |  | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `ASSIST_MODEL_DEEP` | brain-assist, brain_core, install/scripts | `eri-high` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `ASSIST_MODEL_LABEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
+| `ATTACH_AUDIT_RETENTION_DAYS` | attachment-gate | `90` | example (commented) | System > Instance > Retention |
+| `ATTACH_RETENTION_DAYS` | attachment-gate | `14` | example (commented) | System > Instance > Retention |
 | `AUTOTAG_ENABLED` | mem0-ingest | `1` | - | Settings > Features (rows driven by features.py) |
 | `BATCH_MODEL` | brain-assist, brain_core, install/scripts, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
 | `BATCH_MODEL_LOCAL` | brain_core | `True` | - | Settings > Models (model registry) / Instance settings |
@@ -896,11 +907,19 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_WS_MAX_PER_IP` | brain-assist |  | - |  |
 | `ATTACHMENT_OCR` | brain-assist | `auto` | - |  |
 | `ATTACHMENT_OCR_MAX_PAGES` | brain-assist |  | - |  |
+| `ATTACH_GATE_TIMEOUT_S` | brain-assist | `150` | - |  |
+| `ATTACH_MAX_BYTES` | brain_core | `10485760` | example (commented) |  |
+| `ATTACH_MAX_IMAGE_PIXELS` | brain_core | `24000000` | example (commented) |  |
+| `ATTACH_MAX_PARALLEL` | attachment-gate | `2` | example (commented) |  |
+| `ATTACH_MAX_PDF_PAGES` | brain_core | `50` | example (commented) |  |
+| `ATTACH_MAX_TEXT_CHARS` | brain_core | `20000` | example (commented) |  |
 | `ATTACH_MEM_MAX_BYTES` | brain-assist |  | - |  |
+| `ATTACH_PURGE_LOOP` | attachment-gate | `1` | - |  |
 | `ATTACH_RATE_PER_MIN` | brain-assist | `600` | - |  |
 | `ATTACH_STORE_MAX_BYTES` | brain-assist |  | - |  |
 | `ATTACH_THUMB_PX` | brain-assist | `480` | - |  |
 | `ATTACH_TTL_S` | brain-assist | `600` | - |  |
+| `ATTACH_WA_OWNER` | brain-assist |  | example (commented) |  |
 | `AUTORESUME_DEBOUNCE_S` | brain-assist | `3.0` | - |  |
 | `AUTORESUME_MAX_CHAIN` | brain-assist | `2` | - |  |
 | `AUTORESUME_MAX_CONCURRENT` | brain-assist | `1` | - |  |
@@ -976,6 +995,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CHEF_YTDLP` | integrations/mealie |  | - |  |
 | `CHEF_YTDLP_COOKIES` | integrations/mealie |  | - |  |
 | `CITE_CLIENTS` | brain-assist | `chat` | - |  |
+| `CLAMD_ADDRESS` | attachment-gate |  | - |  |
 | `CODE_APPROVAL_TIMEOUT_S` | code-runner |  | - |  |
 | `CODE_AUTO_MAX_LLM_CALLS` | code-runner |  | - |  |
 | `CODE_AUTO_MAX_WALL_S` | code-runner |  | - |  |
@@ -1513,4 +1533,7 @@ to move class B into the admin UI is SPEC section "env audit".
 
 | Variable | Read by | Default | Documented in | Where it would live / note |
 |---|---|---|---|---|
+| `CLAMAV_NO_CLAMD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
+| `CLAMAV_NO_FRESHCLAMD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
+| `CLAMAV_NO_MILTERD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
 | `LLM_MODEL_FAST` | brain_core |  | .env.example | legacy alias of FAST_MODEL (instance settings) |

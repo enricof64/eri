@@ -229,6 +229,13 @@ jobs:
         working-directory: eri-coding-mcp
         run: python -m pytest tests -q -ra --tb=short
 
+      # attachment-gate: the HTTP front of the e-mail attachment pipeline. The pipeline itself
+      # (policy, extractors, clamd client, store) is tested in packages/brain_core/test_attachments.py.
+      # clamd is a fake that speaks the real INSTREAM protocol; the sandbox runs in-process.
+      - name: Test attachment-gate
+        working-directory: attachment-gate
+        run: python -m pytest tests -q -ra --tb=short
+
       - name: Explain the failure
         if: failure()
         run: |
@@ -254,6 +261,7 @@ jobs:
             echo "| Test matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
             echo "| Test health-agent | \`cd integrations/open-wearables/server && python -m pytest tests -q\` |"
             echo "| Test noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
+            echo "| Test attachment-gate | \`cd attachment-gate && python -m pytest tests -q\` |"
             echo "| Test mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
             echo "| Test eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
             echo

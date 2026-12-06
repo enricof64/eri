@@ -35,7 +35,7 @@ from ..lang import default_lang
 from ..router import think_command
 from ..server_texts import t as tx
 from ..untrusted import neutralise
-from . import identity, wa_mentions
+from . import identity, wa_media, wa_mentions
 
 log = logging.getLogger("brain-assist.whatsapp")
 
@@ -189,6 +189,7 @@ class WhatsAppChannel:
         sec = conf.whatsapp.secretary
         self.limiter = identity.RateLimiter(sec.rate_per_hour, sec.rate_per_day)
         # contatti fidati: stessa finestra scorrevole, limiti piu' alti
+        self.media = wa_media.MediaVetter()
         self.limiter_trusted = identity.RateLimiter(sec.trusted_rate_per_hour, sec.trusted_rate_per_day)
         self.after = 0
         self.boot = ""          # B4: the bridge process our `after` belongs to
@@ -224,6 +225,7 @@ class WhatsAppChannel:
         if dec.action != "reply":
             self._ignore(dec.reason)
             return None
+        self.media.note_text(msg)
         chat = msg.get("chat", "")
         if dec.role in ("owner", "partner") and not msg.get("is_group") and dec.sender_identity is not None:
             # «sì / rimanda / no» to a check-in (ERI Health therapies): answered
@@ -298,6 +300,17 @@ class WhatsAppChannel:
         text = (msg.get("text") or "").strip()
         image = None
         voice = False
+        if msg.get("media_b64"):
+            # SPEC §844.3: nothing is transcribed, resized or shown to a model before the attachment gate has
+            # scanned it (and, for a stranger, opened it in the sandbox). Off unless ATTACH_GATE_URL is set.
+            trusted = dec.role in ("owner", "partner") or dec.trusted
+            vet = await asyncio.to_thread(self.media.vet, msg, trusted)
+            if vet.action == "drop":
+                self.stats["media_dropped"] = self.stats.get("media_dropped", 0) + 1
+                self._ignore("media_" + vet.reason)
+                msg = {**msg, "media_b64": None}
+                if kind == "audio":
+                    return None
         if kind == "audio":
             raw = base64.b64decode(msg.get("media_b64") or "") if msg.get("media_b64") else b""
             if not raw:

@@ -76,6 +76,7 @@
 #      docker compose --profile code up -d    # codegraph, for the code world
 #      docker compose --profile rerank up -d  # reranker (cross-encoder, ~5 GB)
 #      docker compose --profile whatsapp up -d  # wa-bridge, WhatsApp channel
+#      docker compose --profile attachments up -d  # safe inbound e-mail attachments (ClamAV + sandbox)
 #      (also: chef, finance, health, convert, browser — see
 #      the service blocks)
 #
@@ -541,7 +542,7 @@ services:
     restart: unless-stopped
     # `browser`: the internal network of ERI's browser (SPEC §157, --profile
     # browser). Listed with `default` (which it was on implicitly before).
-    networks: [default, browser]
+    networks: [default, browser, attachments]
     security_opt:
       - no-new-privileges:true
     # A deploy does not truncate in-flight responses: on shutdown brain-assist
@@ -652,6 +653,12 @@ services:
       CONVERT_URL: ${CONVERT_URL:-}
       # SPEC §107: OCR add-on URL (only feeds the «OCR documenti» row of /v1/integrations)
       OCR_PROXY_URL: ${OCR_PROXY_URL:-}
+      # Inbound e-mail attachments go ONLY through attachment-gate (profile `attachments`): empty = off,
+      # and brain-assist then never opens them. Same token as the gate's ATTACH_GATE_TOKEN.
+      ATTACH_GATE_URL: ${ATTACH_GATE_URL:-}
+      ATTACH_GATE_TOKEN: ${ATTACH_GATE_TOKEN:-}
+      # Namespace of this WhatsApp account in the gate's quarantine and audit (one bridge = one account)
+      ATTACH_WA_OWNER: ${ATTACH_WA_OWNER:-}
       # #354: OpenUI cards (mostra_ui) for the chat apps; with OPENUI_WHATSAPP=1
       # also on WhatsApp, as a PNG drawn by Gotenberg (OPENUI_RENDER_URL, default
       # CONVERT_URL); text when the image is not ready in OPENUI_PNG_TIMEOUT_S.
@@ -1529,6 +1536,146 @@ services:
     networks: [browser, default]
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  Attachment gate — safe handling of inbound e-mail attachments, optional
+  # ───────────────────────────────────────────────────────────────────────────
+  #  Design, threat model and what is NOT guaranteed:
+  #  docs/design/2026-12-06-mail-attachment-sandbox.md. Enable it with:
+  #
+  #   1. docker compose --profile attachments-image build attachment-sandbox   (or pull it)
+  #   2. set ATTACH_GATE_TOKEN (openssl rand -hex 32) and ATTACH_DOCKER_HOST
+  #      (a RESTRICTED Docker endpoint, see the design doc: never the raw socket)
+  #   3. docker compose --profile attachments up -d
+  #
+  #  An attachment never reaches the agent as a file. attachment-gate quarantines it, has clamd scan it,
+  #  opens it in a one-shot `attachment-sandbox` container (no network, read-only, no capabilities) and
+  #  returns a bounded, validated extract that brain-assist shows as UNTRUSTED data with its provenance.
+  #
+  #  Verified 2026-12-06 with the pinned image: real signatures, EICAR detected through the gate's client.
+  #  Networks: `attachments` is `internal: true`. The gate and clamd sit ONLY there (no way out); brain-assist
+  #  joins it to call the gate.
+  #  The signature updater is the only container of the feature with outbound access, and it holds no data.
+  attachment-gate:
+    logging: *default-logging
+    profiles: ["attachments"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/attachment-gate:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: attachment-gate/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    mem_limit: 512m
+    pids_limit: 128
+    environment:
+      ATTACH_GATE_TOKEN: ${ATTACH_GATE_TOKEN:-}
+      # The Docker endpoint that launches the one-shot sandbox. A restricted proxy, never /var/run/docker.sock.
+      DOCKER_HOST: ${ATTACH_DOCKER_HOST:-}
+      ATTACH_SANDBOX_IMAGE: ${ATTACH_SANDBOX_IMAGE:-${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/attachment-sandbox:${SB_TAG:-latest}}
+      CLAMD_ADDRESS: tcp://attachment-clamav:3310
+      ATTACH_STATE_DIR: /state
+      ATTACH_RETENTION_DAYS: ${ATTACH_RETENTION_DAYS:-14}
+      ATTACH_AUDIT_RETENTION_DAYS: ${ATTACH_AUDIT_RETENTION_DAYS:-90}
+      # av_only (default): a trusted sender's file is virus-scanned but not opened in the sandbox; sandbox: strangers' rules for everyone
+      ATTACH_TRUSTED_MODE: ${ATTACH_TRUSTED_MODE:-av_only}
+      ATTACH_MAX_BYTES: ${ATTACH_MAX_BYTES:-10485760}
+      ATTACH_MAX_TEXT_CHARS: ${ATTACH_MAX_TEXT_CHARS:-20000}
+      ATTACH_MAX_PDF_PAGES: ${ATTACH_MAX_PDF_PAGES:-50}
+      ATTACH_MAX_IMAGE_PIXELS: ${ATTACH_MAX_IMAGE_PIXELS:-24000000}
+      ATTACH_MAX_PARALLEL: ${ATTACH_MAX_PARALLEL:-2}
+      ATTACH_SANDBOX_MEMORY: ${ATTACH_SANDBOX_MEMORY:-512m}
+      ATTACH_SANDBOX_TIMEOUT_S: ${ATTACH_SANDBOX_TIMEOUT_S:-40}
+    volumes:
+      - attachment-state:/state
+    # ONLY the internal network: the gate holds the hostile originals and can start containers, so it has no
+    # route out. brain-assist joins `attachments` to call it; the restricted Docker proxy (ATTACH_DOCKER_HOST)
+    # must be reachable from here too (join `attachments`, or a unix socket in a shared volume).
+    networks: [attachments]
+  attachment-clamav:
+    logging: *default-logging
+    profiles: ["attachments"]
+    # clamd only: the signature updater is a separate container, so this one needs no outbound access at all.
+    image: clamav/clamav:1.5.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      # read-write: the entrypoint expects to own it and a :ro mount made it exit (verified)
+      - clamav-db:/var/lib/clamav
+    mem_limit: 3g
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Run as the image's own `clamav` user (uid 100) from the start: then the root-only chown/chmod steps of the
+    # entrypoint are skipped and NO capability is needed (verified: `cap_drop: ALL` as root dies on the first
+    # chown). The directories it writes are tmpfs owned by that user.
+    user: "100:101"
+    tmpfs:
+      - /run/clamav:uid=100,gid=101
+      - /var/lock:uid=100,gid=101
+      - /var/log/clamav:uid=100,gid=101
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      start_period: 180s
+      retries: 3
+    networks: [attachments]
+  attachment-freshclam:
+    logging: *default-logging
+    profiles: ["attachments"]
+    image: clamav/clamav:1.5.5@sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
+    restart: unless-stopped
+    # Only freshclam: it downloads signatures from the ClamAV mirrors (HTTPS) and holds no attachment.
+    # Limit its egress to the mirrors on the host firewall (a compose network cannot filter by domain).
+    environment:
+      CLAMAV_NO_CLAMD: "true"
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    mem_limit: 512m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Run as the image's own `clamav` user (uid 100) from the start: then the root-only chown/chmod steps of the
+    # entrypoint are skipped and NO capability is needed (verified: `cap_drop: ALL` as root dies on the first
+    # chown). The directories it writes are tmpfs owned by that user.
+    user: "100:101"
+    tmpfs:
+      - /run/clamav:uid=100,gid=101
+      - /var/lock:uid=100,gid=101
+      - /var/log/clamav:uid=100,gid=101
+    networks: [default]
+  # Build/pull target ONLY: the gate starts this image per attachment, it never runs as a service.
+  # The run flags below are the same ones the gate passes (packages/brain_core/attachments/sandbox.py).
+  attachment-sandbox:
+    logging: *default-logging
+    profiles: ["attachments-image"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/attachment-sandbox:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: attachment-sandbox/Dockerfile
+    restart: "no"
+    network_mode: none
+    read_only: true
+    user: "65532:65532"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  wa-bridge — ERI's WhatsApp channel (SPEC §8.3), optional
   # ───────────────────────────────────────────────────────────────────────────
   # Go sidecar (whatsmeow): a LINKED DEVICE of ERI's number. Kept separate
@@ -1673,8 +1820,13 @@ volumes:
   browser-agent-data: # ERI's browser: saved logins, encrypted (only with --profile browser)
   radicale-data:      # CalDAV accounts + calendars (only with --profile calendar)
   wa-bridge-data:     # wa-bridge: session.db of the linked device (only with --profile whatsapp)
+  attachment-state:   # attachment-gate: quarantine + audit log (only with --profile attachments); originals expire after ATTACH_RETENTION_DAYS
+  clamav-db:          # ClamAV signatures, written by attachment-freshclam, read by attachment-clamav
 
 networks:
+  # attachment-gate <-> clamd: no route out of it (internal), nothing else is attached.
+  attachments:
+    internal: true
   # SPEC §157: ERI's browser lives here, with brain-assist; no route out but
   # browser-egress (also on `default`). Created even without the profile (empty).
   browser:

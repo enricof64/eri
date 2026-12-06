@@ -34,6 +34,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
 | `integrations/mealie/`, `integrations/wealthfolio/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
+| `attachment-gate/`, `attachment-sandbox/` | Inbound e-mail attachments (SPEC §844, profile `attachments`): the gate (quarantine, clamd, audit, launches the sandbox) and the throw-away worker image; the pure logic is `packages/brain_core/attachments/`. The agent never opens an attachment |
 | `browser-agent/` | ERI's browser (SPEC §157): headless Chromium (Playwright) that the `browser_*` tools drive, and its egress proxy (`browser-egress`) |
 | `eri-pi/` | The `eri` CLI (`cli/`, Pi re-bodied) and the ERI layer on Pi shared with ERI Code (`core/`): npm workspace, TypeScript. ADR 0006, SPEC §93 |
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |

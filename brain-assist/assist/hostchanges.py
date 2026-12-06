@@ -39,9 +39,10 @@ ERI_SERVICES = frozenset({
     "postgres", "mem0-api", "eri-rag-api", "reranker", "mem0-mcp", "brain-assist", "eri-coding-mcp", "mem0-dashboard", "mem0-ingest",
     "brain-auth", "brain-mcp-oauth", "coding-mcp-oauth", "codegraph", "chef-agent", "finance-agent", "health-agent", "gotenberg",
     "radicale", "caldav", "searxng", "browser-agent", "browser-egress", "wa-bridge", "radicale-config", "caldav-proxy",
-    "searxng-settings", "browser"})
+    "searxng-settings", "browser", "attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-sandbox",
+    "attachments"})
 # Never published on a host port (databases and internal buses), never given a new mount.
-NEVER_PUBLISH = frozenset({"postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "mem0-mcp",
+NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "mem0-mcp",
                            "eri-coding-mcp", "brain-mcp-oauth", "coding-mcp-oauth"})
 MOUNT_SERVICES = frozenset({"mem0-ingest"})                    # the folder-of-notes connector reads /data/folders
 PUBLISH_SERVICES = frozenset({"mem0-dashboard"})

@@ -6,8 +6,11 @@
 # are triaged, drop `continue-on-error` and make "Dependency audit" a required check.
 #
 # It runs weekly (new advisories appear without any change of ours), on a manual dispatch, and on a pull request
-# that touches a lockfile. GitHub-hosted runner on purpose: nothing of ours is needed, and a pull request from a
-# fork must never reach the self-hosted one.
+# that touches a lockfile. Runner: same selection as the other workflows. Our own events (schedule, dispatch, a
+# pull request from this repository) use `vars.CI_RUNNER`; a pull request from a fork gets the GitHub-hosted runner
+# and must never reach the self-hosted one. 2026-12-06: the jobs used to be hard-wired to the hosted runner and
+# failed in 2 seconds with no step run ("recent account payments have failed or your spending limit needs to be
+# increased"): the cause was GitHub billing, not the audit, and it hit only the workflows that ask for a hosted runner.
 name: Dependency audit
 
 on:
@@ -30,7 +33,7 @@ concurrency:
 jobs:
   python:
     name: pip-audit
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -58,7 +61,7 @@ jobs:
 
   npm:
     name: npm audit
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
