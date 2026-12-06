@@ -77,6 +77,29 @@ def test_searxng_provider_keeps_answers_and_infobox(fake, monkeypatch):
     assert r.answers == ["42"] and r.infoboxes[0]["infobox"] == "Box" and r.results[0]["content"] == "searx snippet"
 
 
+def test_searxng_news_cue_adds_news_category_first(fake, monkeypatch):
+    _env(monkeypatch, None, SEARXNG_URL="http://searx")
+    generic = {"results": [{"title": "Prenome Julie", "url": "https://g.example/1", "content": "generic"}]}
+    news = {"results": [{"title": "Agression de Julie Martinez", "url": "https://n.example/1", "content": "article"}]}
+    cats = []
+
+    def h(req):
+        c = req.url.params.get("categories")
+        cats.append(c)
+        return httpx.Response(200, json=news if c == "news" else generic)
+    fake.routes["GET searx/search"] = h
+    r = _run(websearch.search("agression Julie Martinez"))
+    assert cats == [None, "news"]
+    assert [x["url"] for x in r.results] == ["https://n.example/1", "https://g.example/1"]
+
+
+def test_searxng_news_pass_failure_keeps_general(fake, monkeypatch):
+    _env(monkeypatch, None, SEARXNG_URL="http://searx")
+    fake.routes["GET searx/search"] = lambda req: (
+        httpx.Response(500) if req.url.params.get("categories") == "news" else httpx.Response(200, json=SEARX))
+    assert _run(websearch.search("news oggi")).results[0]["content"] == "searx snippet"
+
+
 def test_brave_language_rejected_retries_without(fake, monkeypatch):
     _env(monkeypatch, "brave", BRAVE_API_KEY=KEY)
     urls = []

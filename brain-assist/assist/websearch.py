@@ -149,9 +149,23 @@ async def _send(provider: str, method: str, url: str, **kw: Any) -> httpx.Respon
 
 
 # ── providers ───────────────────────────────────────────────────────────────
+# Recent events live in SearXNG's "news" category: the general one is often answered
+# by one engine only (the others are captcha/blocked) and returns generic pages.
+_NEWS_CUE = re.compile(
+    r"\b(news|notizie|notizia|ultime|ultima ora|oggi|ieri|stanotte|attualit|actualit|dernier|aujourd|hier"  # i18n:allow multilingual search cue words, not shown to anyone
+    r"|today|yesterday|latest|breaking|agress|attacc|aggression|assault|attack|arrest|incident|morto|morta|"
+    r"mort|died|killed|sciopero|grève|strike|elezion|election|202[5-9])", re.I)
+
+
+def _rows(d: Dict[str, Any]) -> List[Dict[str, str]]:
+    return [{"title": str(x.get("title") or ""), "url": str(x.get("url") or ""),
+             "content": str(x.get("content") or "")}
+            for x in (d.get("results") or []) if isinstance(x, dict)]
+
+
 async def _searxng(q: str, lang: str, n: int, s: Any) -> SearchResponse:
-    r = await _send(SEARXNG, "GET", f"{s.searxng_url}/search",
-                    params={"q": q, "format": "json", "language": lang, "safesearch": 0})
+    base = {"q": q, "format": "json", "language": lang, "safesearch": 0}
+    r = await _send(SEARXNG, "GET", f"{s.searxng_url}/search", params=base)
     if r.status_code >= 400:
         raise _fail_for(r.status_code, SEARXNG)
     d = _json(r, SEARXNG)
@@ -160,9 +174,22 @@ async def _searxng(q: str, lang: str, n: int, s: Any) -> SearchResponse:
         out.answers.append(a if isinstance(a, str) else str(a.get("answer", "")))
     for ib in (d.get("infoboxes") or [])[:1]:
         out.infoboxes.append({"infobox": str(ib.get("infobox", "")), "content": _clip(ib.get("content"))})
-    out.results = [{"title": str(x.get("title") or ""), "url": str(x.get("url") or ""),
-                    "content": str(x.get("content") or "")}
-                   for x in (d.get("results") or []) if isinstance(x, dict)][:n]
+    general = _rows(d)
+    news: List[Dict[str, str]] = []
+    cue = bool(_NEWS_CUE.search(q))
+    if cue or not general:
+        try:
+            rn = await _send(SEARXNG, "GET", f"{s.searxng_url}/search", params={**base, "categories": "news"})
+            if rn.status_code < 400:
+                news = _rows(_json(rn, SEARXNG))
+        except SearchError:
+            news = []   # the news pass is a bonus: the general answer still stands
+    seen, merged = set(), []
+    for x in (news + general) if cue else (general + news):
+        if x["url"] and x["url"] not in seen:
+            seen.add(x["url"])
+            merged.append(x)
+    out.results = merged[:n]
     return out
 
 
