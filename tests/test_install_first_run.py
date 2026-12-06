@@ -121,3 +121,13 @@ def test_every_migration_applies_to_an_empty_database_and_creates_the_first_run_
         assert rep["pending"] == 0 and rep["drifted"] == 0
     finally:
         conn.close()
+
+
+def test_rag_api_holds_the_stack_service_token():
+    """Smoke test 2026-12-06: install.sh generates a hex BRAIN_REST_TOKEN, mem0-api registers it as the row
+    `internal-services`, but eri-rag-api only looks up `sbmcp_` tokens in the table and otherwise compares with its
+    own BRAIN_REST_TOKEN. Without that env every internal call answered 403 "not authenticated" (ingest jobs,
+    /rag/ through the dashboard) and the hardening probes rolled back to REST_AUTH_MODE=log."""
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    env = compose["services"]["eri-rag-api"]["environment"]
+    assert "BRAIN_REST_TOKEN" in env

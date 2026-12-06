@@ -407,6 +407,11 @@ services:
       # header is IGNORED even with TRUST=1 (any token holder could forge an admin's address).
       # Falls back to ASSIST_PROXY_SECRET, which install.sh already generates.
       BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
+      # The stack's own bearer. Without it a hex BRAIN_REST_TOKEN (what install.sh generates, registered by mem0-api
+      # as the row `internal-services`) passes the token check but this service cannot resolve it to an actor
+      # (only `sbmcp_` tokens are looked up in the table): every internal call (ingest jobs, ingest-status, the
+      # dashboard's /rag/ routes) answered 403 "not authenticated", and `install.sh` rolled the hardening back.
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # Tokens allowed on the queues (jobs/distill/ingest-status), by name.
       BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
       # Workspaces (SPEC §50): same value as mem0-api. Off =
