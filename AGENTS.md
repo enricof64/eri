@@ -6,8 +6,12 @@ kept short. The task-oriented guides are in [`docs/dev/`](docs/dev/README.md).
 
 ## What this project is
 
-ERI is a **self-hosted, multi-user personal memory** plus an assistant
-on top of it. Connectors pull a person's files, documents, photos, calendar,
+ERI is a **self-hosted, multi-user platform for an everyday personal agent**:
+chat, agents, voice, projects and tasks, with web, Android, iOS and desktop
+clients. It started as a portable memory layer that any MCP client can plug
+into, and that layer is still its core. Its modules are native, and several can be
+backed by an external service (tasks run on ERI's own store or on Vikunja);
+planned integrations are not features until they exist. Connectors pull a person's files, documents, photos, calendar,
 notes and contacts into PostgreSQL/pgvector. Hybrid search (vectors, full text,
 RRF, then a reranker) answers questions over that data. The data is exposed to
 AI clients over MCP and REST, and to its own assistant, **brain-assist** ("ERI"),

@@ -8,7 +8,7 @@
 <h1 align="center">ERI Brain</h1>
 
 <p align="center">
-  <b>A private memory and an assistant that actually knows you. Self-hosted, local-first.</b>
+  <b>A self-hosted platform for your everyday personal agent, built on a portable memory. Local-first.</b>
 </p>
 
 <p align="center">
@@ -19,17 +19,36 @@
   <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg"></a>
 </p>
 
-ERI Brain gathers what is already scattered across the services you run (files, scans, photos,
-calendar, notes, contacts, mail) into one private memory you can question in plain language.
-It serves that memory to any [MCP](https://modelcontextprotocol.io/) client and to its own
-assistant, with a web chat, Android apps, desktop apps, voice and WhatsApp on top. It is built
-for a person or a household that already self-hosts a few things: everything stays on your
-machine, you pick the model (any OpenAI-compatible endpoint, local or cloud), and each person
-gets an assistant that only ever touches *their* accounts.
+ERI Brain is a self-hosted platform for the personal agent you use every day: chat, agents, a
+voice assistant, projects and tasks, on the web, Android, iOS and desktop. Underneath it sits a
+memory layer that gathers what is already scattered across the services you run (files, scans,
+photos, calendar, notes, contacts, mail) into one place you can question in plain language, and
+that any [MCP](https://modelcontextprotocol.io/) client can use too. It is built for a person or a
+household that already self-hosts a few things: everything stays on your machine, you pick the
+model (any OpenAI-compatible endpoint, local or cloud), and each person gets an assistant that
+only ever touches *their* accounts. It is aimed at daily use and small projects; a separate
+Team product is a future direction, not something you can install today.
+
+ERI is modular. Memory, tasks, notes, calendar and chat are native modules that work on their
+own; for several of them you can instead plug in an external service (tasks run on ERI's own
+store or on a tracker you already use, such as Vikunja). Connectors are single files and models
+are interchangeable. More integrations are a direction, not a
+feature: the [status table](#what-works-today) says what exists.
+
+## History: how it started
+
+ERI began as a portable memory layer and nothing more: a "brain" that connects over MCP to
+whatever agent harness you use, so that changing platform means neither reconfiguring anything
+nor losing what the system learned about you. That still works today, and it is still the most
+mature part: Claude Code, Cursor, Hermes, Open WebUI or any MCP client can use the Brain without
+ERI's own assistant. Over time it grew into the platform described above (its own assistant,
+agents, voice, projects, tasks and apps), keeping the same principle: native modules plus
+external services you can plug in. Why it is built this way, question by question: the
+[Architecture FAQ](docs/ARCHITECTURE-FAQ.md) and the [architecture map](docs/ARCHITECTURE.md).
 
 > [!TIP]
-> **Already use Hermes, Claude Code, Cursor or Open WebUI? Keep them.** ERI Brain is the document and
-> multi-user memory layer you plug into them, not a replacement:
+> **Already use Hermes, Claude Code, Cursor or Open WebUI? Keep them.** You can use ERI Brain only as
+> the document and multi-user memory layer you plug into them:
 > - **Hermes Agent**: [`integrations/hermes`](integrations/hermes/README.md) is a native memory provider
 >   (persona and relevant memories in every conversation, durable facts written back, per-person scopes).
 > - **Claude Code, Cursor, Gemini CLI and any MCP client**: point them at `http://<host>:8767/mcp`
