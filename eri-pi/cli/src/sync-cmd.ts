@@ -16,7 +16,7 @@ const T = {
   it: {
     status: "Mirror delle sessioni: {state}",
     on: "attivo",
-    off: "spento (`eri sync enable`)",
+    off: "spento: non invia nulla finche' non esegui `eri sync enable`",
     paused: "in pausa (`eri sync resume`)",
     server: "Server: {server} · mirror {srv}",
     srvOn: "abilitato",
@@ -35,7 +35,7 @@ const T = {
   en: {
     status: "Session mirror: {state}",
     on: "on",
-    off: "off (`eri sync enable`)",
+    off: "off: nothing is sent until you run `eri sync enable`",
     paused: "paused (`eri sync resume`)",
     server: "Server: {server} · mirror {srv}",
     srvOn: "enabled",
@@ -78,13 +78,14 @@ export async function syncCommand(sub: string, flags: { here?: boolean; ci?: boo
       if (flags.here) {
         mkdirSync(join(cwd, ".eri"), { recursive: true });
         writeFileSync(marker, "");
-      } else writeSyncState(dir, { ...state, [sub === "pause" ? "paused" : "disabled"]: true });
+      } else writeSyncState(dir, { ...state, [sub === "pause" ? "paused" : "disabled"]: true, ...(sub === "disable" ? { optedIn: false } : {}) });
       out(s.done);
       return EXIT_OK;
     case "resume":
     case "enable":
       if (flags.here) rmSync(marker, { force: true });
-      else writeSyncState(dir, { ...state, paused: false, disabled: false, ...(flags.ci ? { ci: true } : {}) });
+      else if (sub === "enable") writeSyncState(dir, { ...state, optedIn: true, paused: false, disabled: false, ...(flags.ci ? { ci: true } : {}) });
+      else writeSyncState(dir, { ...state, paused: false });
       out(s.done);
       return EXIT_OK;
     case "purge": {
@@ -105,7 +106,7 @@ export async function syncCommand(sub: string, flags: { here?: boolean; ci?: boo
       return EXIT_OK;
     }
     case "status": {
-      const mine = state.disabled ? s.off : state.paused ? s.paused : s.on;
+      const mine = !state.optedIn || state.disabled ? s.off : state.paused ? s.paused : s.on;
       out(fill(s.status, { state: mine }));
       if (client) {
         const en = await client.enabled();
@@ -131,7 +132,7 @@ export async function doctorCommand(dir: string, lang: Lang, io: Io, extra: stri
   const st = readSyncState(dir, io.env);
   const client = server && token ? new SyncClient({ server, token, dir, env: io.env, version: ERI_VERSION, fetch: io.fetch }) : null;
   const en = client ? await client.enabled() : null;
-  lines.push(`${en ? "✓" : "·"} sync: ${st.disabled ? "disabled" : st.paused ? "paused" : "on"} · server ${en === null ? "unknown" : en ? "mirrors" : "does not mirror"}`);
+  lines.push(`${en ? "✓" : "·"} sync: ${!st.optedIn || st.disabled ? "off (opt-in: eri sync enable)" : st.paused ? "paused" : "on"} · server ${en === null ? "unknown" : en ? "mirrors" : "does not mirror"}`);
   io.stdout.write(`${lines.join("\n")}\n`);
   return lines.some((l) => l.startsWith("✗")) ? 1 : EXIT_OK;
 }

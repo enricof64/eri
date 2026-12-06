@@ -56,7 +56,7 @@ describe("eri sync", () => {
   it("pause, resume, disable, enable change only the local state", async () => {
     const dir = agent();
     const t = io(server([]));
-    for (const [sub, key, val] of [["pause", "paused", true], ["resume", "paused", false], ["disable", "disabled", true], ["enable", "disabled", false]] as const) {
+    for (const [sub, key, val] of [["pause", "paused", true], ["resume", "paused", false], ["disable", "disabled", true], ["enable", "optedIn", true]] as const) {
       assert.equal(await syncCommand(sub, {}, dir, "en", t.x, "0.0.0"), 0);
       assert.equal(readSyncState(dir)[key], val, sub);
     }
@@ -69,8 +69,14 @@ describe("eri sync", () => {
     const dir = agent();
     const t = io(server([], false));
     assert.equal(await syncCommand("status", {}, dir, "en", t.x, "0.0.0"), 0);
-    assert.match(t.out(), /Session mirror: on/);
+    assert.match(t.out(), /Session mirror: off: nothing is sent until you run `eri sync enable`/, "opt-in: off on a fresh machine");
     assert.match(t.out(), /not enabled by the server/);
+    await syncCommand("enable", {}, dir, "en", t.x, "0.0.0");
+    const t2 = io(server([], true));
+    await syncCommand("status", {}, dir, "en", t2.x, "0.0.0");
+    assert.match(t2.out(), /Session mirror: on/);
+    await syncCommand("disable", {}, dir, "en", t2.x, "0.0.0");
+    assert.equal(readSyncState(dir).optedIn, false);
     assert.match(t.out(), /Machine: /);
   });
 
@@ -118,7 +124,7 @@ describe("eri doctor", () => {
     const t = io(server([]));
     assert.equal(await doctorCommand(dir, "en", t.x, ["config: x"], "0.0.0"), 0);
     assert.match(t.out(), /✓ .*eri-nothink/);
-    assert.match(t.out(), /sync: on · server mirrors/);
+    assert.match(t.out(), /sync: off \(opt-in: eri sync enable\) · server mirrors/);
   });
   it("exit 1 when not logged in", async () => {
     const t = io(server([]));

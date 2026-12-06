@@ -92,7 +92,7 @@ eri commands:
   eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
   eri sync status|pause|resume|enable|disable|purge [--here] [--ci]
                           The read-only mirror of this terminal's sessions to your ERI server
-                          (SPEC §253): on by default when the server enables it; --here = this folder
+                          (SPEC §253): OFF until "eri sync enable", and only when the server offers it; --here = this folder
                           (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
   eri remote enable|disable|status
                           Let a signed-in web session send a message to this terminal's session (SPEC §580):

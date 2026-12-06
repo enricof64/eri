@@ -59,3 +59,12 @@ need to pass `include=cli`, render a read-only row and hide the composer (follow
 Remote control, anything that executes commands remotely, work spaces, the summaries into the coding journal, the usage tap for paid models in the
 relay (finding of the design: `local_llm.py` does not record paid spend), the advisor in the CLI. **Owner action:** if a reverse proxy in front of brain-assist allowlists paths (as it may for `/v1/code/llm/`), `/v1/code/cli/` must be added to it; nothing in this repository does. Not verified: a real server and a real terminal session.
 
+
+### 253.5 Amendment: the mirror is OPT-IN
+
+Decision: nothing of a terminal session is uploaded until the person runs **`eri sync enable`** on that machine (the first version mirrored by default once the server
+enabled it, with a notice and an opt-out). `sync.json` has `optedIn` (false on a fresh machine); `enable` sets it (and clears `paused`/`disabled`), `disable` clears it;
+`pause`/`resume` keep their meaning; `--here` markers and `exclude` folders still narrow an enabled mirror. `eri sync status` and `eri doctor` say "off: nothing is sent until
+you run `eri sync enable`". The consent notice still appears at the first upload and says what is copied and how to stop. The server flag `CODE_CLI_SYNC` stays off in code
+defaults (the operator turns it on): both must be on. **Migration:** a machine that was already mirroring under the old default stops until `eri sync enable` is run once.
+Tests: `eri-pi/core/test/sync.test.ts` (a fresh machine and a never-enabled one send nothing), `eri-pi/cli/test/sync-cmd.test.ts`.

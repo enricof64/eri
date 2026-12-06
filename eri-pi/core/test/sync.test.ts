@@ -129,7 +129,7 @@ const reset = () => rmSync(join(dir, "sync"), { recursive: true, force: true });
 describe("capture", () => {
   it("mirrors messages, tool calls and results, idempotently and resumably", async () => {
     reset();
-    writeSyncState(dir, { ...readSyncState(dir), paused: false, disabled: false, noticeShown: true });
+    writeSyncState(dir, { ...readSyncState(dir), optedIn: true, paused: false, disabled: false, noticeShown: true });
     const srv = fakeServer();
     const pi = setup(srv);
     const entries: Entry[] = [user(1, "list files"), asst(2, "ok", [{ id: "c1", name: "bash", arguments: { command: "ls" } }]), result(3, "c1", "bash", "a.txt\nb.txt")];
@@ -152,18 +152,19 @@ describe("capture", () => {
     for (const l of srv.log) assert.equal(l.headers.authorization, `Bearer ${TOKEN}`);
   });
 
-  it("sends nothing for a session on another provider, in print mode, when paused, disabled or opted out", async () => {
+  it("sends nothing for a session on another provider, in print mode, before `eri sync enable`, when paused, disabled or opted out", async () => {
     const entries = [user(1, "hi"), asst(2, "yo")];
     const cases: [string, Record<string, unknown>, (() => void) | null][] = [
       ["provider", { model: { provider: "anthropic", id: "x" } }, null],
       ["print", { mode: "print" }, null],
+      ["never enabled (opt-in)", {}, () => writeSyncState(dir, { ...readSyncState(dir), optedIn: false })],
       ["paused", {}, () => writeSyncState(dir, { ...readSyncState(dir), paused: true })],
       ["disabled", {}, () => writeSyncState(dir, { ...readSyncState(dir), paused: false, disabled: true })],
       ["no-sync file", {}, () => { writeSyncState(dir, { ...readSyncState(dir), disabled: false }); mkdirSync(join(proj, ".eri"), { recursive: true }); writeFileSync(join(proj, ".eri", "no-sync"), ""); }],
     ];
     for (const [name, extra, prep] of cases) {
       reset();
-      writeSyncState(dir, { ...readSyncState(dir), paused: false, disabled: false, noticeShown: true });
+      writeSyncState(dir, { ...readSyncState(dir), optedIn: true, paused: false, disabled: false, noticeShown: true });
       prep?.();
       const srv = fakeServer();
       const pi = setup(srv);
@@ -173,7 +174,16 @@ describe("capture", () => {
       assert.equal(srv.log.filter((l) => l.method === "POST").length, 0, name);
     }
     rmSync(join(proj, ".eri"), { recursive: true, force: true });
-    writeSyncState(dir, { ...readSyncState(dir), paused: false, disabled: false });
+    writeSyncState(dir, { ...readSyncState(dir), optedIn: true, paused: false, disabled: false });
+  });
+
+  it("a fresh machine is opt-in: the default state mirrors nothing", () => {
+    const fresh = mkdtempSync(join(tmpdir(), "eri-sync-fresh-"));
+    try {
+      assert.equal(readSyncState(fresh).optedIn, false);
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
   });
 
   it("folderExcluded: .eri/no-sync up the tree and exclude folders", () => {
@@ -280,7 +290,7 @@ describe("hardening", () => {
 
   it("the consent notice is not used up while nothing is mirrored", async () => {
     reset();
-    writeSyncState(dir, { ...readSyncState(dir), noticeShown: false, paused: false, disabled: false });
+    writeSyncState(dir, { ...readSyncState(dir), noticeShown: false, optedIn: true, paused: false, disabled: false });
     const off = fakeServer({ enabled: false });
     const e1: Entry[] = [user(1, "hi")];
     const a = ctxFor(e1);
@@ -304,11 +314,11 @@ describe("hardening", () => {
     assert.ok(on.log.some((l) => l.method === "POST"), "the next flush uploads");
     // print mode shows nothing and uploads nothing
     reset();
-    writeSyncState(dir, { ...readSyncState(dir), noticeShown: false });
+    writeSyncState(dir, { ...readSyncState(dir), optedIn: true, noticeShown: false });
     const p = ctxFor([user(1, "hi")], { mode: "print" });
     await begin(setup(fakeServer()), p.ctx, [user(1, "hi")]);
     assert.equal(readSyncState(dir).noticeShown, false);
-    writeSyncState(dir, { ...readSyncState(dir), noticeShown: true });
+    writeSyncState(dir, { ...readSyncState(dir), optedIn: true, noticeShown: true });
   });
 
   it("stops mirroring at the first turn on another provider, and never resumes", async () => {

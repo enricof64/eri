@@ -30,6 +30,8 @@ import { Redactor } from "./redact.ts";
 export interface SyncState {
   machineId: string;
   machineName: string;
+  /** The person ran `eri sync enable`: nothing is mirrored before (opt-in, owner decision 2026-11-16). */
+  optedIn?: boolean;
   paused?: boolean;
   disabled?: boolean;
   noticeShown?: boolean;
@@ -52,6 +54,7 @@ export function readSyncState(dir: string, env: NodeJS.ProcessEnv = process.env)
   return {
     machineId: typeof raw.machineId === "string" && raw.machineId ? raw.machineId : randomUUID(),
     machineName: typeof raw.machineName === "string" && raw.machineName ? raw.machineName : (env.ERI_DEVICE_NAME || hostname()).slice(0, 60),
+    optedIn: raw.optedIn === true,
     paused: raw.paused === true,
     disabled: raw.disabled === true,
     noticeShown: raw.noticeShown === true,
@@ -217,7 +220,8 @@ export function installSync(pi: ExtensionAPI, o: SyncOptions): { idle: () => Pro
   async function flush(ctx: ExtensionContext, final = false): Promise<void> {
     if (stopped) return;
     const state = readSyncState(o.dir, o.env);
-    if (state.disabled || state.paused) return status(ctx, state.paused ? "sync ◌ (paused)" : undefined);
+    if (!state.optedIn || state.disabled) return status(ctx, undefined);      // opt-in: nothing without `eri sync enable`
+    if (state.paused) return status(ctx, "sync ◌ (paused)");
     if (ctx.mode !== "tui" && !state.ci) return;
     if (ctx.model?.provider !== "eri") return;
     if (folderExcluded(ctx.cwd, state, home)) return status(ctx, "sync ◌ (folder opted out)");

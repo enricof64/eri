@@ -61,7 +61,7 @@ Run `eri --help` for the options. Then run `eri -p "ciao"`: you should get one a
 
 ## Terminal sessions in ERI Chat/Code (read-only)
 
-When the server sets `CODE_CLI_SYNC=1`, `eri` copies its sessions to your server after each turn, so you see them in the dashboard's
+Off until you run `eri sync enable` on that machine, and only when the server sets `CODE_CLI_SYNC=1`: then `eri` copies its sessions to your server after each turn, so you see them in the dashboard's
 ERI Code list (a «Terminal» card, read-only). Known secrets are masked on your machine before sending (environment variables, `.env`
 files, tokens, keys, git-ignored files): a heuristic, not a guarantee. Only sessions on ERI's models are copied, and not sessions that
 existed before it was turned on.
