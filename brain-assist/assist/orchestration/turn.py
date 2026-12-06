@@ -37,7 +37,7 @@ from ..agents.service import CHANNEL_ONLY
 from .. import desktops
 from .. import share as share_mod
 from ..eval import policy as eval_policy
-from .. import ephemeral
+from .. import ephemeral, trace
 from ..builder import turnguard
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
@@ -488,6 +488,7 @@ def _tool_context(p: Principal, sess: Session, text: str, turn_id: str, channel:
                       # SPEC §218: the client's turn id is the same on a re-send; REST has none
                       idem_scope=_idem_scope(turn_id, text, channel, consult))
     ctx.user_image = image
+    ctx.trace_id = trace.trace_id()
     if binding is not None and not binding.read_only:
         ctx.conversation = {"id": binding.conversation_id, "owner": binding.owner}
     elif ephemeral.active(channel) and not channel.get("consult"):
@@ -925,6 +926,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         channel = {**(channel or {}), ephemeral.KEY: True}
         deep = False
         quiet = ephemeral.QUIET.set(True)
+    tr_tok = trace.begin(inherit=consult)        # a consult sub-turn continues its caller's trace
     try:
         return await _start_turn(
             p, sess, text, context, model, on_delta, on_status, turn_id, t0, extra_timings, image, allowed_tools,
@@ -932,6 +934,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             client, agent_id, on_event, ask_answer, mode, image_model, agent_draft, agent_servers, deep, thinking,
             reasoning_level, consult, reply_to, eph, style)
     finally:
+        trace.end(tr_tok)
         if quiet is not None:
             ephemeral.QUIET.reset(quiet)
 

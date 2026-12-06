@@ -22,6 +22,7 @@ vanish. The app reads the state with `GET /v1/app/tasks-bg`.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import logging
 import os
@@ -32,7 +33,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
 
-from . import extract, llm, longjob, notify, prompt, research_limits, unattended, workers
+from . import extract, llm, longjob, notify, prompt, research_limits, trace, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -182,6 +183,9 @@ def enqueue(p: Principal, goal: str, origin: str = "assist",
     goal = (goal or "").strip()
     if not goal:
         raise ApiError(422, "bg.empty", "empty goal")
+    sp = trace.current()
+    if sp is not None and not (meta or {}).get("trace_id"):
+        meta = {**(meta or {}), "trace_id": sp.trace_id}      # the job continues the turn that queued it
     if not _cfg()["enabled"]:
         raise ApiError(503, "bg.disabled", "background tasks are disabled")
     if same is not None:
@@ -481,6 +485,21 @@ async def _loop(p: Principal, goal: str, cfg: Dict[str, Any]) -> tuple:
     return text, steps
 
 
+def _traced(fn):
+    """Run a job inside the trace of the turn that queued it (a fresh trace when it has none)."""
+    @functools.wraps(fn)
+    async def wrapper(tid: str, *a: Any, **kw: Any):
+        row = get(tid)
+        tok = trace.begin(trace=str(_meta(row).get("trace_id") or "")) if row is not None else None
+        try:
+            return await fn(tid, *a, **kw)
+        finally:
+            if tok is not None:
+                trace.end(tok)
+    return wrapper
+
+
+@_traced
 async def run_task(tid: str) -> Dict[str, Any]:
     """Esegue UN lavoro (gia' in coda) fino in fondo, notifica e salva."""
     cfg = _cfg()

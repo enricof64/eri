@@ -33,6 +33,7 @@ class ToolContext:
     session: Any = None          # orchestrator.Session
     user_text: str = ""
     turn_id: str = ""            # only for the tool log
+    trace_id: str = ""           # our own W3C-shaped trace id of the turn (assist/trace); ids only, never content
     # /v1/ask search started early at the beginning of the turn (see
     # orchestrator): if the model asks for ask_brain it is reused.
     speculative: Dict[str, Any] = field(default_factory=dict)

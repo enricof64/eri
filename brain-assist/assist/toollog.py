@@ -17,6 +17,8 @@ import re
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
+from . import trace
+
 log = logging.getLogger("brain_assist.tools")
 
 ARGS_MAX = 120
@@ -105,9 +107,14 @@ def emit(turn: str, user: str, tool: str, source: str, args: Optional[Dict[str, 
             f'ok={"true" if ok else "false"}')
     if not ok:
         line += f" err={_short_err(err)}"
+    sp = trace.current()
+    if sp is not None:
+        line += f" trace={sp.trace_id} span={sp.span_id}"
     log.info(line)
     entry: Dict[str, Any] = {"tool": tool, "name": tool, "source": source or None,
                              "results": results, "ms": ms, "ok": ok}
+    if sp is not None:
+        entry["trace"], entry["span"] = sp.trace_id, sp.span_id
     if not ok:
         entry["err"] = _short_err(err)
     return entry

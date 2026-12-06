@@ -21,7 +21,8 @@ from .. import egress, timers, untrusted
 from .. import here as here_mod
 from ..eval import fixtures as eval_fixtures
 from ..eval import policy as eval_policy
-from .. import ephemeral
+from .. import ephemeral, trace
+from . import hooks
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 from .state import Session, TurnState, _confirm_text, log
@@ -321,6 +322,24 @@ def note_private(ctx: ToolContext, calls) -> None:
 
 
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
+    """One tool call. Wraps `_exec_tool_inner` with a trace span and the observer hooks (hooks.py); both
+    are no-ops for the call itself."""
+    tok = trace.begin(inherit=True) if trace.current() is not None else None
+    try:
+        if not hooks.active():
+            return await _exec_tool_inner(ctx, call)
+        name = (call.get("function") or {}).get("name", "")
+        args = _call_args(call)
+        await hooks.run_before(ctx, name, args)
+        res = await _exec_tool_inner(ctx, call)
+        await hooks.run_after(ctx, name, args, res)
+        return res
+    finally:
+        if tok is not None:
+            trace.end(tok)
+
+
+async def _exec_tool_inner(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
     t0 = time.perf_counter()

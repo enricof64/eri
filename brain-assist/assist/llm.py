@@ -15,7 +15,7 @@ from brain_core import llm_guard
 
 import logging
 
-from . import http, model_sampling, sampling, stt_filter, thinking, thinking_presets, toolcall_text
+from . import http, model_sampling, trace, sampling, stt_filter, thinking, thinking_presets, toolcall_text
 from .config import settings
 from .errors import ApiError
 from .lang import SERVER_DEFAULT, resolve
@@ -32,7 +32,9 @@ def _scrub(text: str) -> str:
 
 def _h() -> dict:
     k = settings().litellm_key
-    return {"Authorization": f"Bearer {k}"} if k else {}
+    h = {"Authorization": f"Bearer {k}"} if k else {}
+    h.update(trace.headers())          # `traceparent` of the current turn (empty outside one)
+    return h
 
 
 def _is_cloud(model: Optional[str]) -> bool:
