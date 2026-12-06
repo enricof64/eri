@@ -44,7 +44,9 @@ backend.type = "imap"
 def _m(mid, frm, subject, body="Ciao", headers=None, flags=None, att=False, date="2026-10-06 10:00"):
     name, addr = frm
     h = {"From": f"{name} <{addr}>", "Subject": subject, "Message-ID": f"<{mid}-{addr}>",
-         "To": "owner@example.com", "Date": date}
+         "To": "owner@example.com", "Date": date,
+         "Authentication-Results": "mx.example.com; spf=pass smtp.mailfrom=" + addr.split("@")[1]
+                                   + "; dkim=pass header.d=" + addr.split("@")[1]}
     h.update(headers or {})
     return {"id": str(mid), "flags": flags or [], "subject": subject,
             "from": {"name": name, "addr": addr}, "date": date, "has_attachment": att,

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1541 names: A=602, B=212, C=681, D=4, E=42 (class E is not listed below).
+1547 names: A=602, B=213, C=686, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -756,6 +756,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_MODEL` | brain_core, docs, install/scripts, integrations/mealie, mem0-api, mem0-ingest | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
 | `LOCAL_MODELS` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
+| `MAIL_AUTOREPLY_` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
@@ -1246,10 +1247,15 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOG_STT_TEXT` | brain-assist |  | - |  |
 | `LOOP_LAG_WORKER` | brain-assist | `1` | - |  |
 | `MAIL_ALLOW_PRIVATE_CIDRS` | brain_core |  | - |  |
+| `MAIL_AUTOREPLY_ALLOW` | (tests only) |  | - |  |
+| `MAIL_AUTOREPLY_AUTHSERV_ID` | (tests only) |  | - |  |
+| `MAIL_AUTOREPLY_DENY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MAX_PER_DAY` | (tests only) |  | - |  |
+| `MAIL_AUTOREPLY_MAX_PER_HOUR` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MAX_PER_RUN` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MODE` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_NEVER_REPLY` | (tests only) |  | - |  |
+| `MAIL_AUTOREPLY_REQUIRE_AUTH` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_SENDER_PER_DAY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_STATE` | (tests only) |  | - |  |
 | `MAIL_CARD_SENDS_PER_MIN` | brain-assist |  | - |  |

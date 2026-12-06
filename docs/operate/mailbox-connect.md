@@ -84,6 +84,24 @@ process).
 - Adding a provider is one entry in `packages/brain_core/mail_providers.py`
   (hosts, TLS, steps in it/en, deep link, failure hints) and its test.
 
+## Assistant mailbox auto-reply: safety knobs
+
+The `mail-autoreply` job (off unless `MAIL_AUTOREPLY_MODE=live`; any other value, `off` included,
+means dry run) never gives the model tools or Brain data. Beyond that, in code:
+
+- **Fail-closed sender check**: the mail needs the `Authentication-Results` of your own MX with a
+  positive `dkim=pass` or `spf=pass` aligned with the From domain, and no DMARC failure. A missing header
+  is a rejection. `MAIL_AUTOREPLY_REQUIRE_AUTH=0` relaxes this to "reject explicit failures only";
+  `MAIL_AUTOREPLY_AUTHSERV_ID` pins the header to your MX's authserv-id.
+- Limits: `MAIL_AUTOREPLY_MAX_PER_HOUR` (10), `MAX_PER_DAY` (20), `SENDER_PER_DAY` (3), `MAX_PER_RUN` (5),
+  one reply per thread per 24 h. The state file is shared by all of them and written atomically.
+- `MAIL_AUTOREPLY_ALLOW` (only these) and `MAIL_AUTOREPLY_DENY` (never these, wins): comma-separated
+  addresses or domains, subdomains included.
+- The reply goes only to the From address; a Reply-To is never followed.
+- Every discarded mail is recorded (reason, sender domain, time; no subject or body) and the owner gets
+  one daily summary notification. Sender-controlled text in notifications is stripped of control characters
+  and URLs.
+
 ## Outlook.com / Microsoft 365: what is needed later
 
 Declared in the catalog (`microsoft`, `auth: ["oauth2"]`, `available: false`),

@@ -32,13 +32,13 @@ def test_foreign_session_id_answers_like_a_missing_one_even_on_ephemeral_mismatc
         state.SESSIONS.pop(s.id, None)
 
 
-def test_reply_to_of_another_domain_is_not_followed():
+def test_reply_to_is_never_followed():
     """3.3b"""
     env = types.SimpleNamespace(from_addr="Mallory <mallory@evil.example>")
     h = {"from": "Mallory <mallory@evil.example>", "reply-to": "victim@bank.example"}
     assert mail_autoreply._reply_target(h, env) == "mallory@evil.example"
-    h["reply-to"] = "support@evil.example"
-    assert mail_autoreply._reply_target(h, env) == "support@evil.example"
+    h["reply-to"] = "support@evil.example"                      # same domain: still ignored (From only, 2026-12-06)
+    assert mail_autoreply._reply_target(h, env) == "mallory@evil.example"
     assert mail_autoreply._reply_target({}, env) == "mallory@evil.example"
 
 

@@ -20,8 +20,16 @@ Protections (in code, before the LLM):
 - **honest signature, added by the code**: every reply ends with «ERI,
   assistente AI di <nome> — risposta automatica» (in the language of the
   reply), whatever the model wrote;
-- at most `MAIL_AUTOREPLY_MAX_PER_DAY` (default 20) replies per day in
-  total: a loop with another responder stops by itself;
+- at most `MAIL_AUTOREPLY_MAX_PER_DAY` (default 20) replies per day and
+  `MAIL_AUTOREPLY_MAX_PER_HOUR` (default 10) per hour in total: a loop with another
+  responder stops by itself;
+- **fail-closed sender verification**: the mail must carry the `Authentication-Results` of our own
+  MX with a positive, aligned SPF or DKIM (`MAIL_AUTOREPLY_REQUIRE_AUTH`, default on;
+  `MAIL_AUTOREPLY_AUTHSERV_ID` pins the header to our MX's authserv-id);
+- `MAIL_AUTOREPLY_ALLOW` (when set: ONLY these senders/domains are answered) and
+  `MAIL_AUTOREPLY_DENY` (never answered, wins over ALLOW); entries are `user@host` or `domain`
+  (subdomains included);
+- the reply goes ONLY to the From address (a Reply-To is never followed);
 - `MAIL_AUTOREPLY_NEVER_REPLY`: other addresses (comma-separated) never to
   reply to, besides our mailboxes (e.g. other addresses of the owner);
 - **one reply per thread** every `MAIL_AUTOREPLY_THREAD_COOLDOWN_H` hours
@@ -32,9 +40,16 @@ Protections (in code, before the LLM):
   double one);
 - first run without state = only a «baseline»: the mails already
   present are marked without replying to any (no burst on the backlog);
-- `MAIL_AUTOREPLY_MODE` = `dry_run` (default!) | `live`: in trial everything is computed and
+- `MAIL_AUTOREPLY_MODE` = `dry_run` (default!) | `live` (any other value, e.g. `off`, counts as not live): in trial everything is computed and
   returned (drafts included) but nothing is sent, nothing is notified and no state is
   written. Also `{"dry_run": true}` in the body.
+- **every discard is recorded** (reason, sender domain, time; never subject or body) in the
+  state and rolled up in ONE daily notice to the owner, so a legitimate mail dropped by a rule or by
+  the model's «spam» verdict is discoverable. What discards a mail, in order: our own mailboxes /
+  automatic or bulk mail / spam flag (`mail_rules.automated_reason`); failed or missing sender
+  authentication; deny/allow lists; thread cooldown and per-sender cap; finally the LLM `spam`
+  verdict, which is reserved for unsolicited advertising or an obvious scam (an odd, blunt or
+  badly written but genuine request is NOT spam: it gets the acknowledgement);
 - never mark as read (peek): the mailbox stays as it is.
 
 State: `MAIL_AUTOREPLY_STATE` (default `/data/mail_autoreply_state.json`; if it
@@ -75,14 +90,10 @@ STATE_LEGACY = "/data/mail_jarvis_state.json"
 
 
 def _reply_target(h, env) -> str:
-    """Whom an automatic reply goes to: the From address. A Reply-To is followed ONLY when it is on the same
-    domain as From: a hostile sender could otherwise name any third party there and make ERI write to it
-    (security audit 2026-12-04, 3.3b)."""
-    frm = mail_rules.addr_of(h.get("from") or env.from_addr)
-    rt = mail_rules.addr_of(h.get("reply-to") or "")
-    if rt and frm and rt.rpartition("@")[2] == frm.rpartition("@")[2]:
-        return rt
-    return frm or rt
+    """Whom an automatic reply goes to: ONLY the From address. A Reply-To is never followed: a hostile
+    sender could name any third party there and make ERI write to it (backscatter; security audit
+    2026-12-04, 3.3b, tightened 2026-12-06)."""
+    return mail_rules.addr_of(h.get("from") or env.from_addr)
 
 
 def env(key: str, default: str = "") -> str:
@@ -115,6 +126,11 @@ def _cfg() -> Dict[str, Any]:
             return int(env(k, str(d)))
         except ValueError:
             return d
+    def _s(k: str, d: str) -> str:
+        return env(k, d)
+
+    def _list(k: str) -> tuple:
+        return tuple(a.strip().lower() for a in re.split(r"[,\s]+", env(k, "")) if a.strip())
     return {"account": himalaya.autoreply_account(),
             "mode": mode(),
             "state": _state_path(),
@@ -122,6 +138,10 @@ def _cfg() -> Dict[str, Any]:
             "per_sender_day": _i("SENDER_PER_DAY", 3),
             "max_per_run": _i("MAX_PER_RUN", 5),
             "max_per_day": _i("MAX_PER_DAY", 20),
+            "max_per_hour": _i("MAX_PER_HOUR", 10),
+            "require_auth": _s("REQUIRE_AUTH", "1").strip().lower() not in ("0", "false", "no", "off"),
+            "authserv": _s("AUTHSERV_ID", "").strip(),
+            "allow": _list("ALLOW"), "deny": _list("DENY"),
             "never": tuple(a.strip().lower() for a in env("NEVER_REPLY", "").split(",")
                            if "@" in a),
             "lookback_days": _i("LOOKBACK_DAYS", 3),
@@ -144,16 +164,36 @@ def _load(path: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _save(path: str, d: Dict[str, Any]) -> None:
+MAX_DISCARDS = 1000
+
+
+def _prune(d: Dict[str, Any]) -> None:
+    """Drop old entries IN PLACE. The state dict and the `seen`/`threads`/`senders` dicts the job holds
+    are the same objects for the whole run: replacing them here (as an earlier version did) detached
+    the job's aliases and lost every write after the first send (red-team V1, 2026-12-06)."""
     cut = time.time() - KEEP_DAYS * 86400
-    d["seen"] = {k: v for k, v in (d.get("seen") or {}).items() if v.get("ts", 0) >= cut}
-    d["threads"] = {k: v for k, v in (d.get("threads") or {}).items() if v >= cut}
-    d["senders"] = {k: [t for t in v if t >= cut] for k, v in (d.get("senders") or {}).items()}
-    d["senders"] = {k: v for k, v in d["senders"].items() if v}
+    seen, threads, senders = (d.setdefault(k, {}) for k in ("seen", "threads", "senders"))
+    for k in [k for k, v in seen.items() if not isinstance(v, dict) or v.get("ts", 0) < cut]:
+        del seen[k]
+    for k in [k for k, v in threads.items() if v < cut]:
+        del threads[k]
+    for k in list(senders):
+        senders[k][:] = [t for t in senders[k] if t >= cut]
+        if not senders[k]:
+            del senders[k]
+    disc = d.setdefault("discards", [])
+    disc[:] = [x for x in disc if x.get("ts", 0) >= cut][-MAX_DISCARDS:]
+
+
+def _save(path: str, d: Dict[str, Any]) -> None:
+    """Prune in place and write atomically (unique temp file, fsync, rename)."""
+    _prune(d)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
 
 
@@ -194,7 +234,11 @@ SYSTEM = (
     "Answer ONLY with a JSON object: "
     '{{"reply": "<text of the reply>", "kind": "message|question|appointment|complex|spam", '
     '"summary": "<for {name}, in <<language>>: who is writing and what they want, 1-2 sentences>"}}. '
-    "kind=spam if it is advertising or a scam (in that case an empty reply).")
+    "kind=spam ONLY for unsolicited advertising or an obvious scam (empty reply): an ordinary question or "
+    "request, even blunt or oddly written, is not spam.\n"
+    "Never invent names: use only names that appear in the e-mail itself or {name}. Do not add a surname, "
+    "title, role or honorific (Dr., Prof., Mr...) that the e-mail does not contain; if the sender's name is "
+    "unclear, use a plain greeting without a name.")
 
 
 def _fallback(name: str, lang_fr: bool) -> str:
@@ -289,6 +333,38 @@ def _skip(out: Dict[str, Any], why: str) -> None:
     out["skipped"][why] = out["skipped"].get(why, 0) + 1
 
 
+def _discard(state: Dict[str, Any], dry: bool, why: str, env: himalaya.Envelope, now: float) -> None:
+    """Record a discarded mail: reason, sender DOMAIN and time only (never subject, name or body)."""
+    dom = (env.from_addr.rpartition("@")[2] or "?")[:80]
+    log.info("mail-autoreply: scartata (%s) da dominio %s", why, dom)
+    if not dry:
+        state.setdefault("discards", []).append({"ts": now, "why": why, "dom": dom})
+
+
+async def _digest(cfg: Dict[str, Any], state: Dict[str, Any], now: float, out: Dict[str, Any]) -> None:
+    """ONE notice per day to the owner: how many mails were discarded and why (counts and sender
+    domains, no content). Sent by the first live run of a new day, only if something was discarded."""
+    today = date.today().isoformat()
+    if state.get("digest_day") == today:
+        return
+    since = state.get("digest_ts", 0)
+    items = [x for x in state.get("discards", []) if x.get("ts", 0) > since]
+    state["digest_day"], state["digest_ts"] = today, now
+    if not items:
+        return
+    by: Dict[str, Dict[str, int]] = {}
+    for x in items:
+        d = by.setdefault(x.get("why", "?"), {})
+        d[x.get("dom", "?")] = d.get(x.get("dom", "?"), 0) + 1
+    lines = [f"- {why}: {sum(d.values())} ({', '.join(sorted(d, key=lambda k: -d[k])[:4])})"
+             for why, d in sorted(by.items(), key=lambda kv: -sum(kv[1].values()))]
+    body = (f"{len(items)} unanswered emails in the last 24 h (no content stored):\n"
+            + "\n".join(lines[:8]) + "\nIf a legitimate email is missing, check the mailbox.")
+    res = await notify.notify(cfg["owner"], {"title": "Riepilogo mail scartate da ERI", "body": body},
+                              category="message", source="mail-autoreply")
+    out["digest"] = {"discarded": len(items), "delivered": bool(res.delivered)}
+
+
 async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                out: Dict[str, Any]) -> Dict[str, Any]:
     state = _load(cfg["state"])
@@ -339,28 +415,41 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             mark("baseline")
             _skip(out, "linea di base (primo giro)")
             continue
-        why = mail_rules.automated_reason(h, own + cfg["never"])
+        sender = _reply_target(h, env)
+        why = (mail_rules.automated_reason(h, own + cfg["never"])
+               or mail_rules.auth_reason(h, cfg["require_auth"], cfg["authserv"]))
+        if not why and mail_rules.addr_matches(sender, cfg["deny"]):
+            why = "mittente in lista di blocco"
+        if not why and cfg["allow"] and not mail_rules.addr_matches(sender, cfg["allow"]):
+            why = "sender not on the allow list"
         if why:
             mark("skip")
             item["reason"] = why
             _skip(out, why)
+            _discard(state, dry, why, env, now)
             continue
         th = _thread(h, env)
-        sender = _reply_target(h, env)
         if now - threads.get(th, 0) < cfg["cooldown_h"] * 3600:
             mark("skip")
             item["reason"] = "discussione già risposta di recente"
             _skip(out, item["reason"])
+            _discard(state, dry, item["reason"], env, now)
             continue
         recent = [t for t in senders.get(sender, []) if now - t < 86400]
         if len(recent) >= cfg["per_sender_day"]:
             mark("skip")
             item["reason"] = "troppe risposte a questo mittente oggi"
             _skip(out, item["reason"])
+            _discard(state, dry, item["reason"], env, now)
             continue
-        today = [t for v in senders.values() for t in v if now - t < 86400]
-        if len(today) + (sent_this_run if dry else 0) >= cfg["max_per_day"]:
+        sent_ts = [t for v in senders.values() for t in v]
+        pending = sent_this_run if dry else 0          # live sends are already in `senders`
+        if len([t for t in sent_ts if now - t < 86400]) + pending >= cfg["max_per_day"]:
             _skip(out, "limite giornaliero raggiunto")   # NOT marked: retry tomorrow
+            item["action"] = "deferred"
+            continue
+        if len([t for t in sent_ts if now - t < 3600]) + pending >= cfg["max_per_hour"]:
+            _skip(out, "limite orario raggiunto")        # NOT marked: retry next hour
             item["action"] = "deferred"
             continue
         if sent_this_run >= cfg["max_per_run"]:
@@ -373,12 +462,18 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             mark("skip")
             item["reason"] = "spam (LLM)"
             _skip(out, "spam (LLM)")
+            _discard(state, dry, "spam (LLM)", env, now)
             continue
         reply["reply"] = sign(reply["reply"], cfg["owner_name"])
-        subj = env.subject or "(senza oggetto)"
+        subj = mail_rules.strip_ctrl(env.subject, 200) or "(senza oggetto)"      # CR/LF would be a header injection
         subj = subj if re.match(r"^\s*(re|r)\s*:", subj, re.I) else f"Re: {subj}"
-        notify_body = (f"Da {env.sender()[:120]} — «{env.subject[:120]}»\n"
-                       + (reply["summary"] or "Messaggio da leggere.")
+        # Everything below that came from the sender is cleaned: no CR/LF, no control or bidi characters, no
+        # live URLs, capped (red-team V4). The summary is model text about attacker text: same treatment.
+        name = mail_rules.clean_text(env.from_name, 40)
+        who = f"{name} <{sender}>" if name else sender
+        notify_title = f"Mail esterna non verificata: {mail_rules.clean_text(who, 80)}"
+        notify_body = (f"Da {mail_rules.clean_text(who, 120)} — «{mail_rules.clean_text(env.subject, 100)}»\n"
+                       + (mail_rules.clean_text(reply["summary"], 300) or "Messaggio da leggere.")
                        + f"\nHo risposto con una ricevuta. (casella {acc.email}, #{env.id})")
         if dry:
             item.update(would_reply_to=sender, subject=subj[:120], reply=reply["reply"],
@@ -406,8 +501,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
         threads[th] = now
         senders.setdefault(sender, []).append(now)
         _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
-        res = await notify.notify(cfg["owner"], {"title": f"Mail a ERI da {env.sender()[:60]}",
-                                                 "body": notify_body}, category="message",
+        res = await notify.notify(cfg["owner"], {"title": notify_title, "body": notify_body}, category="message",
                                  source="mail-autoreply")
         if res.delivered:
             out["notified"] += 1
@@ -415,6 +509,10 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
         else:
             out["status"] = "undelivered"
     if not dry:
+        if not baseline:
+            await _digest(cfg, state, now, out)
+        else:
+            state["digest_day"], state["digest_ts"] = date.today().isoformat(), now
         _save(cfg["state"], state)
     out["baseline"] = baseline
     if any(i.get("action") == "send_failed" for i in out["items"]):

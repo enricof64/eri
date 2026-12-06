@@ -46,6 +46,84 @@ def auth_fail(headers: Dict[str, str]) -> bool:
     return bool(re.search(r"\bspf=(?:fail|softfail)\b", ar) and re.search(r"\bdkim=(?:fail|none)\b", ar))
 
 
+def _aligned(a: str, b: str) -> bool:
+    """Relaxed DMARC-style alignment: same domain, or one is a subdomain of the other."""
+    a, b = (a or "").strip().lower().strip("."), (b or "").strip().lower().strip(".")
+    return bool(a and b) and (a == b or a.endswith("." + b) or b.endswith("." + a))
+
+
+_AR_RES = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)([^;]*)", re.I)
+_AR_PROP = re.compile(r"(?:header\.d|header\.from|smtp\.mailfrom)\s*=\s*\"?<?(?:[^@\s;\">]*@)?([a-z0-9.-]+)", re.I)
+
+
+def auth_reason(headers: Dict[str, str], require: bool = True, authserv: str = "") -> Optional[str]:
+    """FAIL-CLOSED sender verification, from the Authentication-Results our own MX stamped.
+
+    Returns the reason NOT to trust the sender, or None when the mail is positively authenticated:
+    at least one `dkim=pass` or `spf=pass` whose domain (header.d / smtp.mailfrom, when stated) is
+    aligned with the From domain, and no `dmarc=fail`. A missing header is a rejection unless
+    `require` is false (then only an explicit failure rejects, the pre-2026-12 behaviour).
+    `authserv`, when set, must be the authserv-id the header starts with: a forged header added
+    by the sender does not carry our MX's id (a sender-supplied line is never at the top)."""
+    ar = _h(headers, "Authentication-Results")
+    if not ar:
+        return "autenticazione assente (nessun Authentication-Results)" if require else None
+    if authserv and ar.split(";", 1)[0].strip().lower() != authserv.strip().lower():
+        return "Authentication-Results not from our server"
+    if auth_fail(headers):
+        return "SPF/DKIM/DMARC falliti"
+    if not require:
+        return None
+    frm_dom = addr_of(_h(headers, "From")).rpartition("@")[2]
+    ok = False
+    for method, result, rest in _AR_RES.findall(ar):
+        method, result = method.lower(), result.lower()
+        if method == "dmarc" and result != "pass" and result != "none":
+            return "DMARC failed"
+        if method in ("spf", "dkim") and result == "pass":
+            m = _AR_PROP.search(rest)
+            if m is None or _aligned(m.group(1), frm_dom):
+                ok = True
+    return None if ok else "SPF/DKIM not verified or not aligned with the sender"
+
+
+def addr_matches(addr: str, patterns) -> bool:
+    """`addr` against a list of rules: `user@host` (exact) or `domain` / `@domain` / `*.domain`
+    (that domain and its subdomains)."""
+    addr = (addr or "").strip().lower()
+    dom = addr.rpartition("@")[2]
+    for p in patterns or ():
+        p = p.strip().lower()
+        if not p:
+            continue
+        if "@" in p and not p.startswith("@"):
+            if addr == p:
+                return True
+            continue
+        p = p.lstrip("@").lstrip("*").lstrip(".")
+        if p and (dom == p or dom.endswith("." + p)):
+            return True
+    return False
+
+
+_URL = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]+")
+
+
+def strip_ctrl(s: str, limit: int) -> str:
+    """Control characters (CR/LF included) and bidi tricks to a space; length capped. Keeps URLs."""
+    return re.sub(r"\s+", " ", _CTRL.sub(" ", str(s or ""))).strip()[:limit]
+
+
+def clean_text(s: str, limit: int) -> str:
+    """Attacker-controlled text for a human-facing notification: control characters (CR/LF
+    included) and bidi tricks become a space, URLs are neutralised, length is capped."""
+    s = _URL.sub("[link]", str(s or ""))
+    s = _CTRL.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:limit]
+
+
 def spam_flag(headers: Dict[str, str]) -> bool:
     return (_h(headers, "X-Spam-Flag").upper().startswith("YES")
             or _h(headers, "X-Spam-Status").lower().startswith("yes"))
