@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -149,7 +150,10 @@ fun ModelPickerSheet(
     var more by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val lang = deviceLanguage()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.bg) {
+    // A drag that starts while the sheet is still sliding open fights the opening animation (the sheet "jumps" and sticks
+    // half way): the gestures only count once it has settled fully open.
+    val settled = sheet.currentValue == SheetValue.Expanded && sheet.targetValue == SheetValue.Expanded
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.bg, sheetGesturesEnabled = settled) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             val title = stringResource(when (screen) {
                 PickerScreen.MODEL -> Res.string.picker_title
