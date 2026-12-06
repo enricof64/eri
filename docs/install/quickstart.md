@@ -11,6 +11,8 @@ Time: about 10 minutes when the images can be downloaded, 15-25 minutes when
 they are built on your machine. Web search is optional and has its own page:
 [web-search.md](web-search.md).
 
+![The essential install in 30 seconds: ./install.sh -y, from the first check to "ERI is running" (synthetic demo run, no personal data)](../assets/install-essential.gif)
+
 ## Core, full, or one piece at a time
 
 ERI is modular. Start from the **core** and add pieces; **full** is the
