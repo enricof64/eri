@@ -665,11 +665,20 @@ class MemoryTicketStore:
 
 # ── A minimal app with the real routers ──────────────────────────────────────
 
+def _faces_kwargs(faces_store) -> Dict[str, Any]:
+    import project_faces as faces_api
+    faces_api.FACES["on"] = faces_store is not None
+    if faces_store is None:
+        return {}
+    return {"get_faces": lambda: faces_store, "new_doc_id": faces_store.new_doc_id,
+            "new_goal_id": faces_store.new_goal_id}
+
+
 def build_client(space_store, ticket_store, get_registry: Callable[[], Mapping[str, Any]],
                  env: Optional[Dict[str, str]] = None, doc_store=None,
                  memories: Optional[Dict[str, List[Dict[str, Any]]]] = None,
                  sync_store=None, trash: bool = True, goals: bool = True,
-                 board: bool = True) -> TestClient:
+                 board: bool = True, faces_store=None) -> TestClient:
     env = {"SPACES_ENABLED": "1"} if env is None else env
     api.TRASH["on"] = trash          # SPEC §74: 0011 applied (the default since)
     api.GOALS["on"] = goals          # SPEC §106.1: 0013 applied (the default since)
@@ -702,7 +711,17 @@ def build_client(space_store, ticket_store, get_registry: Callable[[], Mapping[s
     app.include_router(projects_api.make_router(
         get_store=lambda: space_store, any_actor=any_actor, get_registry=get_registry,
         spaces_router=spaces_router, ticket_count=lambda pid: ticket_store.ticket_count(pid),
-        doc_count=(lambda pid: doc_store.doc_count(pid)) if doc_store is not None else None))
+        doc_count=(lambda pid: doc_store.doc_count(pid)) if doc_store is not None else None,
+        **_faces_kwargs(faces_store)))
+    if faces_store is not None:
+        # design 2026-12-05-business-projects: faces and templates (0029)
+        import project_faces as faces_api
+        for internal in (False, True):
+            app.include_router(faces_api.make_router(
+                get_store=lambda: faces_store, get_space_store=lambda: space_store,
+                any_actor=api.internal_actor(require_service, get_registry) if internal else any_actor,
+                spaces_router=spaces_router, internal=internal, env=env,
+                new_doc_id=faces_store.new_doc_id, new_goal_id=faces_store.new_goal_id))
     app.include_router(api.make_router(
         get_store=lambda: ticket_store, get_space_store=lambda: space_store, any_actor=any_actor,
         spaces_router=spaces_router, env=env))

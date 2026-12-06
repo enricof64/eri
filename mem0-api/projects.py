@@ -71,6 +71,9 @@ class ProjectCreate(BaseModel):
     instructions: str = Field(default="", max_length=8000)
     color: Optional[str] = None
     links: List[LinkBody] = Field(default_factory=list, max_length=50)
+    #: design 2026-12-05-business-projects: the faces of the project (code, launch, ...);
+    #: their templates are applied once, right after the project is created
+    faces: List[str] = Field(default_factory=list, max_length=8)
 
 
 class ProjectPatch(BaseModel):
@@ -107,11 +110,18 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
                 spaces_router, refresh: Callable[[], None] = lambda: None,
                 require_service=None,
                 ticket_count: Optional[Callable[[str], int]] = None,
-                doc_count: Optional[Callable[[str], int]] = None) -> APIRouter:
+                doc_count: Optional[Callable[[str], int]] = None,
+                get_faces: Optional[Callable[[], Any]] = None,
+                new_doc_id: Optional[Callable[[], str]] = None,
+                new_goal_id: Optional[Callable[[], str]] = None,
+                goals_on: Callable[[], bool] = lambda: True) -> APIRouter:
     """`spaces_router` is spaces.make_router()'s router: its `load_space`
     (membership + flag, 404 for non-members) and `space_audit` are reused.
     `ticket_count(project_id)` (SPEC §58): a project with tickets is not
-    deleted (archive it, or delete its tickets first)."""
+    deleted (archive it, or delete its tickets first).
+    `get_faces()` (design 2026-12-05-business-projects): the faces store, or None while
+    migration 0029 is not applied; the project view then carries ``faces`` and the face
+    capabilities, and ``faces`` on create applies their templates."""
     router = APIRouter()
     load = spaces_router.load_space
     audit = spaces_router.space_audit
@@ -138,7 +148,12 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
             raise _err(404, "project.not_found", "project not found")
         return p
 
-    def view(p: Mapping[str, Any], ms, links: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    def faces_store():
+        import project_faces as _pf
+        return get_faces() if (get_faces is not None and _pf.FACES["on"]) else None
+
+    def view(p: Mapping[str, Any], ms, links: Optional[List[Dict[str, Any]]] = None,
+             faces_by: Optional[Mapping[str, List[str]]] = None) -> Dict[str, Any]:
         out = {k: p.get(k) for k in ("id", "space_id", "slug", "key", "name", "description",
                                      "status", "legacy_slug", "created_by", "created_at",
                                      "updated_at")}
@@ -148,7 +163,16 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
             out["links"] = links
             # What the UI and the tools derive from the attachments (§2.4).
             out["has_repo"] = any(lk["kind"] in ("repo", "code_path") for lk in links)
-            out["capabilities"] = sp.project_capabilities(links)
+            fs = faces_by.get(p["id"], []) if faces_by is not None else None
+            if fs is None and faces_store() is not None:
+                fs = faces_store().faces(p["id"])
+            if fs is None:
+                out["capabilities"] = sp.project_capabilities(links)
+            else:
+                from project_faces import effective_faces
+                eff = effective_faces(fs, links)
+                out["faces"] = list(fs)
+                out["capabilities"] = sp.project_capabilities(links, eff)
         return out
 
     def legacy_fields(s: Mapping[str, Any], p: Mapping[str, Any], links: List[Dict[str, Any]],
@@ -168,8 +192,10 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
     def list_projects(space_id: str, act=Depends(any_actor)):
         s, ms = load(space_id, act)
         rows = [p for p in get_store().list_projects(s["id"]) if readable(ms, p)]
+        fst = faces_store()
+        by = fst.faces_many([p["id"] for p in rows]) if fst is not None else None
         return {"space_id": s["id"],
-                "projects": [view(p, ms, get_store().links(p["id"])) for p in rows]}
+                "projects": [view(p, ms, get_store().links(p["id"]), by) for p in rows]}
 
     @router.post("/v1/spaces/{space_id}/projects", status_code=201)
     def create_project(space_id: str, req: ProjectCreate, act=Depends(any_actor)):
@@ -196,6 +222,15 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
             raise _err(409, "project.slug_taken", f"slug '{slug}' is already used in this space")
         if key and st.project_key_taken(s["id"], key):
             raise _err(409, "project.key_taken", f"key '{key}' is already used in this space")
+        faces: List[str] = []
+        if req.faces:
+            from brain_core.scopes import project_templates as _pt
+            try:
+                faces = list(_pt.normalize_faces(req.faces))
+            except _pt.FaceError as e:
+                raise _err(422, e.code, str(e))
+            if faces_store() is None or new_doc_id is None or new_goal_id is None:
+                raise _err(503, "project.faces_unavailable", "project faces are not available yet")
         links = [_link(lk.model_dump()) for lk in req.links]
         legacy = None
         if mirrors_legacy(s):
@@ -214,8 +249,13 @@ def make_router(*, get_store: Callable[[], Any], any_actor, get_registry: Callab
         st.create_project(row, links, legacy)
         if color:
             st.update_project(row["id"], {"color": color})
+        if faces:
+            import project_faces as _pf
+            _pf.set_faces(faces_store(), row, act.user_id, faces,
+                          can_goals=sp.can(ms, sp.C_TICKETS_WRITE, row["id"]),
+                          new_doc_id=new_doc_id, new_goal_id=new_goal_id, goals_on=goals_on())
         refresh()
-        audit(s["id"], act, "project.create", row["id"], slug=slug)
+        audit(s["id"], act, "project.create", row["id"], slug=slug, **({"faces": faces} if faces else {}))
         return view(st.get_project(s["id"], row["id"]) or row, ms, st.links(row["id"]))
 
     @router.get("/v1/spaces/{space_id}/projects/{project_id}")

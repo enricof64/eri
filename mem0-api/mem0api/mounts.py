@@ -101,11 +101,29 @@ _ticket_store = _tickets_api.PgTicketStore(get_pg_conn)
 import project_docs as _docs_api  # noqa: E402
 _doc_store = _docs_api.PgDocStore(get_pg_conn)
 
+# Project faces and templates (design 2026-12-05-business-projects, migration 0029)
+import project_faces as _faces_api  # noqa: E402
+from brain_core.scopes import spaces as _sp_core  # noqa: E402
+from brain_core.scopes import tickets as _tk_core  # noqa: E402
+from ticketing.common import GOALS as _GOALS  # noqa: E402
+_face_store = _faces_api.PgFaceStore(get_pg_conn)
+
+
+def _new_doc_id() -> str:
+    return _docs_api.DOC_PREFIX + _sp_core.new_ulid()
+
+
+def _new_goal_id() -> str:
+    return _tk_core.new_ticket_id().replace("tk_", "tg_")
+
+
 router.include_router(_projects_api.make_router(
     get_store=lambda: _space_store, any_actor=any_actor, get_registry=lambda: registry(),
     spaces_router=_spaces_router, refresh=lambda: _refresh_registry(),
     require_service=require_service, ticket_count=lambda pid: _ticket_store.ticket_count(pid),
-    doc_count=lambda pid: _doc_store.doc_count(pid)))
+    doc_count=lambda pid: _doc_store.doc_count(pid),
+    get_faces=lambda: _face_store, new_doc_id=_new_doc_id, new_goal_id=_new_goal_id,
+    goals_on=lambda: _GOALS["on"]))
 
 router.include_router(_tickets_api.make_router(
     get_store=lambda: _ticket_store, get_space_store=lambda: _space_store,
@@ -126,6 +144,15 @@ for _internal in (False, True):
         any_actor=(_tickets_api.internal_actor(require_service, lambda: registry())
                    if _internal else any_actor),
         spaces_router=_spaces_router, list_memories=_list_space_memories, internal=_internal))
+
+# Faces routes: for people, and for brain-assist as the person (internal)
+for _internal in (False, True):
+    router.include_router(_faces_api.make_router(
+        get_store=lambda: _face_store, get_space_store=lambda: _space_store,
+        any_actor=(_tickets_api.internal_actor(require_service, lambda: registry())
+                   if _internal else any_actor),
+        spaces_router=_spaces_router, internal=_internal, new_doc_id=_new_doc_id,
+        new_goal_id=_new_goal_id, goals_on=lambda: _GOALS["on"]))
 
 # Tracker sync (SPEC §68): brain-assist polls the forge with the space's
 # credential and writes each remote issue here in one transaction.
@@ -337,7 +364,6 @@ except Exception as _e:
     print(f"project docs schema init failed (will be retried at next start): {type(_e).__name__}")
 
 try:
-    import project_faces as _faces_api
     _faces_api.FACES["on"] = _faces_api.ensure_project_faces(get_pg_conn) in ("present", "applied")
 except Exception as _e:
     print(f"project faces schema init failed (will be retried at next start): {type(_e).__name__}")
