@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1553 names: A=604, B=214, C=689, D=4, E=42 (class E is not listed below).
+1554 names: A=604, B=214, C=690, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1406,6 +1406,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PRIVACY_GUARD_FINGERPRINTS` | install/scripts | `/nonexistent` | - |  |
 | `PRIVACY_GUARD_VERBOSE` | install/scripts |  | - |  |
 | `PROACTIVE_WORKER` | brain-assist | `1` | - |  |
+| `PROJECT_AGENT_MEMORY` | brain-assist | `caller` | example (commented) |  |
 | `PROJECT_FOLDER_CODE_ROOT` | brain-assist |  | - |  |
 | `PROJECT_FOLDER_LOCAL_GREP_MATCHES` | brain-assist |  | - |  |
 | `PROJECT_FOLDER_LOCAL_ROOTS` | brain-assist |  | - |  |

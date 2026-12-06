@@ -323,6 +323,9 @@ def tool_allowed(p: Any, name: str, *, device: bool = False, extra: bool = False
     project-scoped member: a server is not filtered by project). With
     `SPACE_PERSONAL_TOOLS=read` the read-only personal tools are also allowed in an
     UNSHARED space, never in unattended work (`unattended=True`)."""
+    if getattr(p, "project_agent", None) is not None:
+        from .project_agents import policy as _pa   # project agent turn: closed list, narrowed scopes
+        return _pa.tool_allowed(p, name, device=device, extra=extra)
     if getattr(p, "shared_folder", None):
         from . import shared_folders        # SPEC §805.5: a shared folder's closed list
         return shared_folders.tool_allowed(p, name, device=device, extra=extra)

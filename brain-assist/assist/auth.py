@@ -117,6 +117,9 @@ class Principal:
     # SPEC §805: set only on the principal of a turn in a SHARED chat folder
     # (the folder id): shared scope only, a closed tool list.
     shared_folder: Optional[str] = None
+    # Design 2026-12-05-business-projects §11: set only on the principal of a PROJECT AGENT
+    # turn (project_agents.policy.TurnPolicy): memory scopes already narrowed, a closed tool list.
+    project_agent: Optional[Any] = None
     # Trusted-proxy identity source (SPEC §39.6, §26.3): `oidc` = a real login
     # on the dashboard's OIDC port (e-mail verified by oauth2-proxy), `lan` =
     # the break-glass identity of the LAN port (no login at all), "" = a
