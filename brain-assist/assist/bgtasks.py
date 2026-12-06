@@ -515,7 +515,7 @@ def reap_stale(now: Optional[float] = None) -> int:
             log.warning("lavoro in background %s: nessun battito, rimesso in coda", r["id"])
         else:
             _exec("UPDATE bg_tasks SET status='failed', error=?, finished=?, steps_done=NULL WHERE id=?",
-                  ("interrotto: nessun battito dal lavoro", now, r["id"]))
+                  ("interrupted: no heartbeat from the job", now, r["id"]))
             log.warning("lavoro in background %s: nessun battito due volte, fallito", r["id"])
     if n:
         _WAKE.set()
