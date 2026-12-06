@@ -15,6 +15,8 @@ Reading order for a newcomer: this page, then
 [`AGENTS.md`](../AGENTS.md) (hard rules), then the guide for the part you
 touch in [`dev/`](dev/README.md). The shorter request-lifecycle walk-through is
 [`dev/architecture.md`](dev/architecture.md); the request diagrams are at the end of this page.
+For the reasons behind the design (why so many services, why the MCP servers are
+standalone, why one harness) read the [Architecture FAQ](ARCHITECTURE-FAQ.md).
 
 ## 1. The big picture
 

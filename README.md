@@ -161,7 +161,7 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 |---|---|
 | Install and run it | [Quickstart](docs/install/quickstart.md), [Self-hosting](docs/self-hosting.md), [Upgrade](docs/operate/upgrade.md) |
 | Know what it can do and what each feature needs | [What ERI can do](docs/guide/features.md), [Using ERI](docs/guide/using-eri.md) |
-| Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [the assistant and agents](docs/guide/assistant.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
+| Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [Architecture FAQ: why it is built this way](docs/ARCHITECTURE-FAQ.md), [the assistant and agents](docs/guide/assistant.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
 | Configure it | [`.env.essential`](.env.essential), [`.env.example`](.env.example), [`.env.full`](.env.full), [environment reference](docs/operate/env-reference.md), [configuration](docs/operate/configuration.md) |
 | Secure it and keep my data | [Privacy and security](docs/privacy-and-security.md), [erasure, export and compliance documents](docs/privacy/README.md), [authentication](docs/guide/authentication.md), [deploy and backup](docs/deploy/README.md) |
 | Connect my services or my own model | [Connectors and models](docs/guide/connectors-and-models.md), [connector catalog](packages/brain_core/connectors/README.md) |
