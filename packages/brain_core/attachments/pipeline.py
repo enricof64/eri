@@ -71,6 +71,15 @@ class Pipeline:
             if dec.kind not in plan.allowed_kinds:
                 return done("rejected", channels.R_NOT_ALLOWED)
 
+        if plan.mode == channels.MODE_AV_ONLY and channel == "mail":
+            # A trusted mail sender is not opened in the sandbox, but an executable, archive or Office file is never
+            # "delivered", whoever sent it: the type allowlist applies in every mode for mail. (Chat media has its own
+            # per-kind rules in channels.plan, and trusted voice notes are not a format the sandbox knows.)
+            dec = policy.decide(name, data, plan.limits)
+            if isinstance(dec, policy.Reject):
+                return done("rejected", dec.reason)
+            a.kind = dec.kind
+
         res: AvResult = self.av.scan(data)                       # 3. antivirus, fails closed
         a.av_status, a.av_signature = res.status, res.signature
         if res.status == "infected":
@@ -80,7 +89,7 @@ class Pipeline:
 
         if plan.mode == channels.MODE_AV_ONLY:
             # A trusted sender: scanned, NOT opened here. The caller uses the file itself, as it did before.
-            a.kind = "unchecked"
+            a.kind = a.kind or "unchecked"
             a.sandbox_status = "skipped_trusted"
             return done("delivered", "av_only")
 

@@ -648,3 +648,15 @@ def test_job_daily_cap_and_never_reply_list(mbox, fake, notes, monkeypatch):
     assert "nostra casella" in reasons["1"]
     assert r["replied"] == 1 and "limite giornaliero raggiunto" in r["skipped"]
     assert len(mbox.sent()) == 1
+
+
+def test_parse_read_attachment_names_are_bare_labels():
+    """himalaya --preview prints the temp path it would save to (`/tmp/x.pdf`); the label must be the bare name, or
+    the attachment gate refuses every file as a path traversal (found end to end, 2026-12-07)."""
+    from assist import himalaya
+    txt = ("From: a@b.c\n\nhello\n"
+           '<#part type=application/pdf filename="/tmp/notes.pdf"><#/part>\n'
+           '<#part type=text/plain filename="C:\\Users\\x\\log.txt"><#/part>\n'
+           '<#part type=text/plain filename="plain.txt"><#/part>\n'
+           '<#part type=text/plain filename="/tmp/"><#/part>')
+    assert himalaya.parse_read(txt).attachments == ["notes.pdf", "log.txt", "plain.txt"]

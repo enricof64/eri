@@ -148,3 +148,22 @@ def test_archive_without_attachment_bytes_archives_nothing(w):  # noqa: F811
     arch = Archive()
     run(mr.job({}, backend=w.backend, sinks=pa.Sinks(archive=arch)))          # default source has no bytes: not_opened
     assert not arch.stored and not mr.list_pending_archive()
+
+
+def _collab_profile(**tri):
+    return {"preset": "repo_support", "reply_mode": "draft", "triage": dict({"qualify": True, "notify_now": True, "notify_owner": False}, **tri)}
+
+
+def _verdict(clear):
+    return {"unsure": False, "kind": "collaboration", "is_bug": False, "clear": clear}
+
+
+def test_repo_support_clear_collaboration_notifies_at_once_without_questions():
+    assert mr.pa.plan(_collab_profile(), _verdict(True)) == ["notify_owner"]
+    prof = _collab_profile()
+    assert mr.reply_allowed(prof, dict(_verdict(True), reply="The owner will read it."), ["notify_owner"])
+
+
+def test_repo_support_incomplete_collaboration_is_qualified_first():
+    assert mr.pa.plan(_collab_profile(), _verdict(False)) == ["qualify"]
+    assert mr.reply_allowed(_collab_profile(), dict(_verdict(False), reply="Who are you?"), ["qualify"])

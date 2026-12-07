@@ -184,7 +184,11 @@ def test_compose_passes_the_docs_switch_and_publish_specs():
 def test_the_host_broker_and_the_docker_socket_are_opt_in():
     default = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
     assert "code-hostd" not in default and "code-docker-proxy" not in default
-    assert not any("docker.sock" in str(v.get("volumes", "")) for v in default.values())
+    # nothing that starts by default may hold the socket; a profile-only service (the attachments profile's restricted
+    # proxy, isolated mode, see docs/design/2026-12-06-mail-attachment-sandbox.md) is opt-in
+    assert not any("docker.sock" in str(v.get("volumes", "")) for v in default.values() if not v.get("profiles"))
+    assert [k for k, v in default.items() if "docker.sock" in str(v.get("volumes", ""))] in ([], ["attachment-docker-proxy"])
+    assert default["attachment-docker-proxy"]["profiles"] == ["attachments"] and default["attachment-docker-proxy"]["network_mode"] == "none"
     code = yaml.safe_load((ROOT / "docker-compose.code.yml").read_text())["services"]
     assert code["code-hostd"]["profiles"] == ["code-host"]
 

@@ -54,7 +54,7 @@ MAX_OUT = 2_000_000          # bytes read from stdout: a huge mail does not fill
 # Allowed subcommands. Everything else (flag, move, delete, copy, template,
 # attachment, account configure…) is rejected before launching the process.
 _ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("message", "save"),
-            ("folder", "list")}
+            ("folder", "list"), ("attachment", "download")}
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "Precedence", "Auto-Submitted",
@@ -236,6 +236,9 @@ def _check_argv(args: Sequence[str]) -> None:
         # The lock for "never mark as read": a read without --preview
         # would apply the Seen flag. It must not be able to start, not even by mistake.
         raise MailError("message read senza --preview: rifiutato")
+    if sub == ("attachment", "download") and "--downloads-dir" not in args:
+        # Never into the default downloads directory: only into the private temp dir of fetch_attachment().
+        raise MailError("attachment download senza --downloads-dir: rifiutato")
 
 
 def _clean_err(raw: bytes) -> str:
@@ -376,16 +379,55 @@ def parse_read(text: str) -> Message:
     for m in _PART.finditer(body):
         fn = _FNAME.search(m.group(1))
         if fn:
-            atts.append(fn.group(1).strip()[:120])
+            # himalaya prints the path it would save the file to (`/tmp/notes.pdf`), not the sender's bare name. A file
+            # name is only a label: keep the last path component, otherwise the gate rightly refuses every attachment
+            # as a path traversal.
+            base = fn.group(1).strip().replace("\\", "/").rsplit("/", 1)[-1].strip()
+            if base:
+                atts.append(base[:120])
     body = _PART.sub("", body)
     body = re.sub(r"<#/part>", "", body, flags=re.I)
     return Message(headers=headers, body=body.strip(), attachments=atts)
 
 
+MAX_ATTACHMENT = int(os.getenv("MAIL_ATTACH_MAX_BYTES", "15000000") or 15000000)
+
+
+async def fetch_attachment(acc: Union[str, Account], mid: str, name: str, *, folder: str = "INBOX") -> Optional[bytes]:
+    """Bytes of ONE attachment of a message, or None (missing, too big, unreadable).
+
+    himalaya downloads every attachment of the message into a private temp dir that is removed afterwards. Nothing is
+    opened or executed here: the bytes go straight to the quarantine/antivirus gate. The message is not marked as read.
+    """
+    import tempfile
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
+        raise MailError("id del messaggio non valido")
+    want = os.path.basename(str(name or "").replace("\\", "/"))
+    if not want:
+        return None
+    with tempfile.TemporaryDirectory(prefix="mailatt-") as d:
+        os.chmod(d, 0o700)
+        await run(["attachment", "download", "--account", _name(acc), "--folder", folder,
+                   "--downloads-dir", d, str(mid)], json_out=False, timeout=60.0,
+                  acc=acc if isinstance(acc, Account) else None)
+        files = [f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f)) and not os.path.islink(os.path.join(d, f))]
+        pick = next((f for f in files if f == want), None)
+        if pick is None:
+            stem, ext = os.path.splitext(want)
+            pick = next((f for f in files if f.startswith(stem) and f.endswith(ext)), None)
+        if pick is None:
+            return None
+        path = os.path.join(d, pick)
+        if os.path.getsize(path) > MAX_ATTACHMENT:
+            return None
+        with open(path, "rb") as fh:
+            return fh.read()
+
+
 async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INBOX",
                        headers: Sequence[str] = HEADERS) -> Message:
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
-        raise MailError("id del messaggio non valido")
+        raise MailError("invalid message id")
     args = ["message", "read", "--preview", "--account", _name(acc), "--folder", folder]
     for h in headers:
         args += ["--header", h]

@@ -47,6 +47,17 @@ class NoBytes:
         return None
 
 
+class HimalayaSource:
+    """Downloads the bytes through himalaya (private temp dir, size cap). A failure is `not_opened`, never an exception."""
+
+    async def fetch(self, acc: Any, message_id: str, name: str) -> Optional[bytes]:
+        from . import himalaya
+        try:
+            return await himalaya.fetch_attachment(acc, message_id, name)
+        except himalaya.MailError:
+            return None
+
+
 class BlockingScanner:
     av_only_supported = False
 
@@ -70,7 +81,7 @@ class GateScanner:
 
 async def process(owner: str, acc: Any, message_id: str, names: List[str], sender: str, trusted: bool,
                   source: Optional[AttachmentSource] = None, scanner: Optional[AttachmentScanner] = None) -> List[Outcome]:
-    source, scanner = source or NoBytes(), scanner or default_scanner()
+    source, scanner = source or default_source(), scanner or default_scanner()
     out: List[Outcome] = []
     for name in names[:MAX_FILES]:
         data = await source.fetch(acc, message_id, name)
@@ -88,3 +99,7 @@ async def process(owner: str, acc: Any, message_id: str, names: List[str], sende
 
 def default_scanner() -> AttachmentScanner:
     return GateScanner()
+
+
+def default_source() -> AttachmentSource:
+    return HimalayaSource()

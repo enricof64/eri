@@ -1548,8 +1548,8 @@ services:
   #  docs/design/2026-12-06-mail-attachment-sandbox.md. Enable it with:
   #
   #   1. docker compose --profile attachments-image build attachment-sandbox   (or pull it)
-  #   2. set ATTACH_GATE_TOKEN (openssl rand -hex 32) and ATTACH_DOCKER_HOST
-  #      (a RESTRICTED Docker endpoint, see the design doc: never the raw socket)
+  #   2. set ATTACH_GATE_TOKEN (openssl rand -hex 32) and ATTACH_SANDBOX_IMAGE (pinned by digest); the
+  #      restricted Docker endpoint is attachment-docker-proxy below, never the raw socket
   #   3. docker compose --profile attachments up -d
   #
   #  An attachment never reaches the agent as a file. attachment-gate quarantines it, has clamd scan it,
@@ -1581,8 +1581,9 @@ services:
     environment:
       ATTACH_GATE_TOKEN: ${ATTACH_GATE_TOKEN:-}
       # The Docker endpoint that launches the one-shot sandbox. A restricted proxy, never /var/run/docker.sock.
-      DOCKER_HOST: ${ATTACH_DOCKER_HOST:-}
-      ATTACH_SANDBOX_IMAGE: ${ATTACH_SANDBOX_IMAGE:-${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/attachment-sandbox:${SB_TAG:-latest}}
+      DOCKER_HOST: ${ATTACH_DOCKER_HOST:-unix:///run/docker-proxy/docker.sock}
+      # Pinned by DIGEST (repo@sha256:... or the image id): the proxy refuses any other reference. Empty = the gate and the proxy refuse to start (the profile is off by default, so this must not be a required variable).
+      ATTACH_SANDBOX_IMAGE: ${ATTACH_SANDBOX_IMAGE:-}
       CLAMD_ADDRESS: tcp://attachment-clamav:3310
       ATTACH_STATE_DIR: /state
       ATTACH_RETENTION_DAYS: ${ATTACH_RETENTION_DAYS:-14}
@@ -1598,10 +1599,48 @@ services:
       ATTACH_SANDBOX_TIMEOUT_S: ${ATTACH_SANDBOX_TIMEOUT_S:-40}
     volumes:
       - attachment-state:/state
+      - attachment-docker-sock:/run/docker-proxy
+    depends_on: [attachment-docker-proxy]
     # ONLY the internal network: the gate holds the hostile originals and can start containers, so it has no
     # route out. brain-assist joins `attachments` to call it; the restricted Docker proxy (ATTACH_DOCKER_HOST)
     # must be reachable from here too (join `attachments`, or a unix socket in a shared volume).
     networks: [attachments]
+  # The restricted Docker endpoint of the gate: the same image as code-docker-proxy in ISOLATED mode. It is the
+  # only holder of the host socket for this feature and answers on a unix socket in a private volume shared with
+  # the gate (no network at all). It allows ONE create shape: the pinned sandbox image running its pinned command,
+  # network none, no bind mount, read-only root, non-root numeric user, all capabilities dropped, no-new-privileges,
+  # memory/pids/cpu ceilings and the three ulimits at their caps. Everything else is refused (rules.py, tests/test_isolated.py).
+  attachment-docker-proxy:
+    logging: *default-logging
+    profiles: ["attachments"]
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/code-docker-proxy:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: code-docker-proxy/Dockerfile
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    environment:
+      ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
+      DOCKER_PROXY_ISOLATED: "1"
+      DOCKER_PROXY_LISTEN: unix:///run/docker-proxy/docker.sock
+      # 666 on a socket that lives in a volume only the gate and this proxy mount (the gate runs as uid 10002)
+      DOCKER_PROXY_SOCKET_MODE: "666"
+      DOCKER_PROXY_IMAGES: ${ATTACH_SANDBOX_IMAGE:-}
+      DOCKER_PROXY_PINNED_ARGV: "python -m brain_core.attachments.worker"
+      DOCKER_PROXY_LABEL: eri.attachment.sandbox
+      DOCKER_PROXY_NAME_PREFIXES: eri-attach-
+      DOCKER_PROXY_MAX_MEMORY: ${ATTACH_SANDBOX_MEMORY:-512m}
+      DOCKER_PROXY_MAX_CPUS: "1"
+      DOCKER_PROXY_MAX_PIDS: "64"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - attachment-docker-sock:/run/docker-proxy
   attachment-clamav:
     logging: *default-logging
     profiles: ["attachments"]
@@ -1827,6 +1866,7 @@ volumes:
   radicale-data:      # CalDAV accounts + calendars (only with --profile calendar)
   wa-bridge-data:     # wa-bridge: session.db of the linked device (only with --profile whatsapp)
   attachment-state:   # attachment-gate: quarantine + audit log (only with --profile attachments); originals expire after ATTACH_RETENTION_DAYS
+  attachment-docker-sock:  # unix socket of attachment-docker-proxy, shared with attachment-gate only
   clamav-db:          # ClamAV signatures, written by attachment-freshclam, read by attachment-clamav
 
 networks:

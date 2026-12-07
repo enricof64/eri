@@ -115,3 +115,15 @@ def test_channel_and_trust_headers_select_the_policy(tmp_path):
     rows = c.get("/v1/history", headers=hdr()).json()["items"]
     assert {(x["channel"], x["trust"], x["mode"]) for x in rows} >= {("whatsapp", "trusted", "av_only"),
                                                                       ("mail", "unknown", "sandbox")}
+
+
+def test_trusted_mail_sender_still_cannot_deliver_an_executable_or_archive(tmp_path):
+    """av_only skips the sandbox, not the type allowlist: a trusted sender's .exe / zip is refused for mail."""
+    c, pl = client(tmp_path)
+    pl.trusted_mode = "av_only"
+    h = lambda name: hdr(extra={"X-Attach-Trust": "trusted", "X-Attach-Name": name})   # noqa: E731
+    for name, body in (("x.exe", b"MZ" + b"\0" * 60), ("a.zip", b"PK\x03\x04" + b"\0" * 60), ("n.txt", b"\x7fELF" + b"\0" * 60)):
+        r = c.post("/v1/scan", content=body, headers=h(name)).json()
+        assert r["verdict"] == "rejected", (name, r)
+    r = c.post("/v1/scan", content=b"plain note", headers=h("n.txt")).json()      # a normal file is still av_only
+    assert r["verdict"] == "delivered" and r["mode"] == "av_only" and r["kind"] == "text"

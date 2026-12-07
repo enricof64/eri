@@ -336,6 +336,26 @@ def check_security_opts(opts: Any) -> None:
         raise Denied("SecurityOpt must include no-new-privileges")
 
 
+# Isolated mode: the only ulimits a sandbox may set, with their ceilings (soft and hard). All of them LOWER what the
+# process can do; -1 (unlimited) and anything unknown is refused.
+_ULIMIT_CAPS = {"nofile": 1024, "core": 0, "fsize": 64 * 1024 * 1024}
+
+
+def check_ulimits(v: Any) -> None:
+    if not isinstance(v, list):
+        raise Denied("Ulimits must be a list")
+    for u in v:
+        if not isinstance(u, dict) or set(u) - {"Name", "Soft", "Hard"}:
+            raise Denied("invalid ulimit entry")
+        name = u.get("Name")
+        if name not in _ULIMIT_CAPS:
+            raise Denied(f"ulimit not allowed: {str(name)[:30]}")
+        for k in ("Soft", "Hard"):
+            n = _int(u.get(k), f"ulimit {name} {k}")
+            if not 0 <= n <= _ULIMIT_CAPS[name]:
+                raise Denied(f"ulimit {name} {k} out of range")
+
+
 def _check_host_config(hc: Any, cfg: Config) -> None:
     if not isinstance(hc, dict):
         raise Denied("HostConfig is required")
@@ -378,6 +398,10 @@ def _check_host_config(hc: Any, cfg: Config) -> None:
         "Runtime": lambda v: need(v == "runc", f"runtime not allowed: {v}"),
         "ContainerIDFile": lambda v: None,  # client side only
     }
+    if cfg.isolated:
+        # No bind mount at all, whatever the roots; Ulimits only to LOWER what the sandbox may do.
+        validators["Binds"] = lambda v: need(False, "bind mounts are not allowed (isolated mode)")
+        validators["Ulimits"] = check_ulimits
     for k, v in hc.items():
         if _empty(v):
             continue
@@ -439,6 +463,10 @@ def check_create(body: Any, cfg: Config) -> None:
         v = body.get(k)
         if v is not None and not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
             raise Denied(f"{k} must be a list of strings")
+    if cfg.isolated:
+        argv = list(body.get("Entrypoint") or []) + list(body.get("Cmd") or [])
+        if tuple(argv) != cfg.pinned_argv:
+            raise Denied("the sandbox image may only run its pinned command")
     _check_host_config(body.get("HostConfig"), cfg)
     net = body["HostConfig"].get("NetworkMode")
     check_networking(body.get("NetworkingConfig"), net)

@@ -1,6 +1,6 @@
 # Attachment sandbox for mail and WhatsApp (2026-12-06)
 
-SPEC §844. Status: implemented and tested; the WhatsApp hook is in brain-assist (off until the gate is configured);
+SPEC §844. Status: implemented, tested and run end to end on a real stack (2026-12-07); the WhatsApp hook is in brain-assist (off until the gate is configured);
 **not yet wired into a mail tool** (see "What remains").
 
 ## Why
@@ -133,12 +133,56 @@ downloaded. Until then the bytes are in the bridge's memory and queue (already c
 
 ## Deployment
 
-The gate needs a Docker endpoint to start the sandbox. **Do not give it the raw Docker socket and do not give any
-Docker access to brain-assist.** Point `ATTACH_DOCKER_HOST` at a restricted proxy that allows only: create with the
-sandbox image and the flags above (network `none`, read-only, caps dropped, no mounts), start, attach, wait, kill,
-remove, and list by the sandbox label. The gate is on the internal network only, so the proxy must join
-`attachments` too (or be reached through a unix socket in a shared volume). `code-docker-proxy` has that shape, but today it refuses to start without bind
-roots and a non-`none` network, so a small change (or a second policy mode) is needed first; this PR does not touch it.
+The gate needs a Docker endpoint to start the sandbox. **It never gets the raw Docker socket, and brain-assist gets no
+Docker access at all.** The `attachments` profile includes `attachment-docker-proxy`: the same image as
+`code-docker-proxy`, started in **isolated mode** (`DOCKER_PROXY_ISOLATED=1`), on a unix socket in a volume shared only
+with the gate (the proxy has no network). In that mode it accepts exactly one create shape:
+
+- the sandbox image **pinned by digest** (`ATTACH_SANDBOX_IMAGE`, `repo@sha256:...` or an image id) running its **pinned
+  command** (`python -m brain_core.attachments.worker`), nothing else;
+- `NetworkMode none`, **no bind mount, no volume**, read-only root, tmpfs with `noexec,nosuid,nodev` (size-capped),
+  numeric non-root user, `CapDrop ALL`, `no-new-privileges` only (no `seccomp=unconfined`, no `apparmor=unconfined`),
+  memory (no swap), pids and CPU ceilings, and the three ulimits `nofile`, `core`, `fsize` at or below small caps;
+- the label `eri.attachment.sandbox` and a name starting `eri-attach-`.
+
+Start/attach/wait/kill/remove work only on containers that carry that label; the container list is forced to the label.
+Exec, archive/cp, build, pull, volumes, networks, events, commit, prune, swarm and every other endpoint are refused.
+Rules and tests: `code-docker-proxy/docker_proxy/rules.py`, `tests/test_isolated.py`. The code-runner instance of the
+proxy is unchanged (isolated mode is opt-in and refuses to start without a digest-pinned image and a pinned command).
+
+## Verified end to end (2026-12-07)
+
+Real stack (gate, clamd, freshclam, isolated Docker proxy, one-shot sandbox) on the production host, images built from
+this branch, signatures fresh. About 100 hostile or benign files through the gate, 100+ crafted requests against the proxy, 37
+gate API probes, and 10 real mails with attachments through the profile mail job (dry run).
+
+- Benign files (png, pdf, markdown, json, yaml, toml, csv, text, code) come back `delivered` with the extract inside a
+  per-file random-nonce `UNTRUSTED_ATTACHMENT` block. A broken gate also "blocks" everything, so every block was checked
+  for its reason code.
+- Blocked or rejected with the expected reason: EICAR (`malware`, also appended after a PNG or PDF, and inside a zip),
+  archives and Office (`archive`, `office_document`), executables by magic whatever the name (`executable`), shebang
+  scripts, SVG/HTML/XML/RTF, double extensions, traversal / bidi / control-character / over-long names, extension and
+  magic mismatch, PDF with JavaScript / Launch / EmbeddedFile / SubmitForm / GoToR (also `#xx`-escaped names and an object
+  stream behind an xref stream; the sandbox alone refuses them, without clamd), encrypted PDF, declared-size PNG
+  bombs, a 1 GiB flate content stream, YAML aliases / anchors / merge keys / `!!python` tags, JSON and TOML nested 50k+
+  deep, oversize bodies (declared and chunked).
+- Cleaned in the extract: ANSI/OSC, bidi controls, zero-width and tag characters; PNG metadata (EXIF, text chunks) is gone
+  because the image is re-drawn.
+- Known limits seen: clamd matches EICAR only as a whole file, so EICAR embedded in a text file is `delivered` (the extract is
+  inert text); a PDF with an unreferenced stream is delivered (nothing active).
+- Proxy: 100 crafted requests (privileged, binds, host network, cap-add, unconfined seccomp/apparmor, host pid/ipc/uts,
+  devices, root user, writable root, huge memory/pids/cpus/ulimits, exec tmpfs, other images, other commands, missing
+  label, wrong name, volumes, exec, archive, build, pull, volume/network create, prune, events, kill / rm / logs / inspect /
+  update / rename / restart of unlabelled containers, path tricks) were all refused; the list is forced to labelled containers.
+- Sandbox container with the gate's exact flags: uid 65532, `CapEff` 0, `NoNewPrivs` 1, seccomp filter on, read-only
+  root, `/tmp` noexec, no network (connect and DNS fail), no Docker socket, `unshare`/`mount`/`setuid`/`chroot` refused,
+  fork bomb stopped at the pids limit (63 of 64), memory hog OOM-killed at 512 MiB.
+- Found and fixed while doing this: a trusted mail sender's `.exe` was `delivered` in `av_only` mode (the type allowlist
+  now applies to mail in every mode); himalaya prints `/tmp/<name>` for attachments, which the gate refused as path
+  traversal, so every attachment of a profile mail was rejected (the label is now the bare name).
+- Note: a process that calls `ptrace(PTRACE_TRACEME)` inside the sandbox stops itself and `docker rm -f` on it hangs until
+  the process is killed on the host. Only code already running in the container can do that; the gate's timeout kill
+  would need `kill -9` on the host for such a container.
 
 ## Threat model
 
@@ -162,7 +206,7 @@ mailbox, who controls file bytes, names, MIME types and the sender line.
 ## What is NOT guaranteed
 
 - Egress control of `attachment-freshclam`: it can reach any HTTPS host until the host firewall limits it to the ClamAV mirrors.
-- That the feature can be switched on today: it needs a restricted Docker endpoint, which does not exist yet.
+- Text attachments in mail: `himalaya message read` shows `text/*` parts (plain text, markdown, logs) as part of the message body, so they reach the model through the body path (untrusted, JSON-wrapped, size-capped), not through the gate. Binary attachments (pdf, images) are listed as parts and go through the gate. Reading the raw message and handing every attachment to the gate would close this.
 - Absolute safety. A sandbox escape, a clamd bug or a parser bug in the sandbox image can still hurt; the design limits the
   blast radius to one disposable container with no network and no data.
 - Detection of prompt injection. Delivered text is untrusted and must stay that way: do not let it approve a tool call.
@@ -176,9 +220,8 @@ mailbox, who controls file bytes, names, MIME types and the sender line.
 
 ## What remains
 
-1. Wire `attachment_gate.scan` into the mail-reading path once a tool downloads attachment bytes (today
-   `himalaya.parse_read` lists names only and never fetches content).
-2. Restricted Docker endpoint for the gate (see Deployment).
+1. ~~Wire the gate into the mail path~~ done for profile mails (`mail_profile_attach`); not for the interactive mail tool.
+2. ~~Restricted Docker endpoint for the gate~~ done: `attachment-docker-proxy` (see Deployment).
 3. Compose-level smoke of the whole profile (`up`, gate to clamd over the internal network). The clamd client and the
    container flags were exercised for real, one container at a time.
 4. A custom seccomp profile, if the default proves too wide.

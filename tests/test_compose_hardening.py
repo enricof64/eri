@@ -22,7 +22,10 @@ CAP_DROP_SERVICES = {"chef-agent", "finance-agent", "health-agent"}
 # Services allowed to run privileged, add capabilities or mount the Docker
 # socket, each with the reason. Empty on purpose: the services that do need
 # the socket (code-docker-proxy, code-runner) are not part of these files.
-PRIVILEGE_EXCEPTIONS: dict[str, str] = {}
+PRIVILEGE_EXCEPTIONS: dict[str, str] = {
+    "attachment-docker-proxy": "profile `attachments` only: the isolated-mode proxy is the sole holder of the socket for the gate; "
+                               "no network, read-only, cap_drop ALL, one create shape (docs/design/2026-12-06-mail-attachment-sandbox.md)",
+}
 
 
 def _services(path=COMPOSE):

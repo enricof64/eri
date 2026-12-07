@@ -89,17 +89,24 @@ class Preset:
 _LIM = {"per_day": 20, "per_hour": 6, "per_sender_day": 3, "cooldown_h": 24}
 PRESETS: Dict[str, Preset] = {
     "repo_support": Preset(
-        "Repository support", tuple(TOOLS), ("answer_technical", "ack_bug", "create_task", "notify_owner", "request_code_plan"),
-        ("answer_technical", "ack_bug", "create_task", "notify_owner"), "draft",
+        "Repository support", tuple(TOOLS), ("answer_technical", "ack_bug", "create_task", "notify_owner", "request_code_plan", "qualify", "notify_now"),
+        ("answer_technical", "ack_bug", "create_task", "notify_owner", "qualify", "notify_now"), "draft",
         "This address is the technical support channel of the project's public repository. Technical question: answer on the "
         "merits using the read tools, and cite the files you used (path, and a link if the repository URL is known). Serious bug "
         "report: say so in `triage.is_bug` with a severity, thank the reporter and say whether you could confirm it. Never promise "
-        "a date or a fix.", dict(_LIM)),
+        "a date or a fix. This is an open-source project: there is NO support contract, NO SLA and NO guaranteed response time. If "
+        "someone asks for paid support, an SLA, a deadline or a guarantee, answer it yourself, briefly and politely: none exists, help is "
+        "best effort through this address and the public issue tracker; do not set `unsure` for that. For a commercial licence quote what "
+        "the README says and add that the maintainer decides. A proposal to collaborate or contribute: do not accept or refuse. If it is "
+        "incomplete (a generic wish such as \"I would like to collaborate\" is incomplete), ask two or three short qualifying questions (who, what, what already built), put them in `triage.questions` and set `triage.clear` to false. If it is "
+        "already clear and concrete (it names who they are AND what exactly they want to do AND how or when), set `triage.clear` to true and `unsure` to false, ask no questions and reply "
+        "only that the owner will read it; make no promise of a call or an answer date.", dict(_LIM)),
     "collaboration": Preset(
         "Collaboration and contributions", (), ("qualify", "notify_owner", "notify_now"), ("qualify", "notify_owner"), "draft",
         "This address receives proposals to collaborate or contribute. Do not accept or refuse anything. Ask two or three short "
         "qualifying questions (who they are, what they want to do, what they have already built). If the proposal is already "
-        "clear and concrete, say so in `triage.clear`.", dict(_LIM, per_day=10)),
+        "clear and concrete (who, what, when, how), set `triage.clear` to true and `unsure` to false: a proposal that needs the owner's "
+        "decision is NOT a doubt. Reply only that the owner will read it; make no promise of a call or an answer date.", dict(_LIM, per_day=10)),
     "inbox_archive": Preset(
         "Inbox for documents", (), ("archive_attachments", "notify_owner"), ("notify_owner",), "notify_only",
         "This address receives documents the owner forwards to be filed. Do not reply to the sender unless the reply mode says "

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1554 names: A=604, B=214, C=690, D=4, E=42 (class E is not listed below).
+1560 names: A=609, B=214, C=691, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -63,13 +63,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_TRUSTED_PROXIES` | brain-assist |  | - |  |
 | `ASSIST_URL` | brain_core, code-runner, eri-coding-mcp, install/scripts, mem0-api | `http://localhost:8792` | - |  |
 | `ASSIST_WS_MAX_PER_USER` | brain-assist |  | - |  |
-| `ATTACH_DOCKER_HOST` | (compose only) |  | example (commented) |  |
+| `ATTACH_DOCKER_HOST` | (compose only) | `unix:///run/docker-proxy/docker.sock` | - |  |
 | `ATTACH_FILES_DIR` | brain-assist |  | - |  |
 | `ATTACH_GATE_TOKEN` | attachment-gate, brain-assist |  | example (commented) |  |
 | `ATTACH_GATE_TOKEN_FILE` | brain-assist |  | - |  |
 | `ATTACH_GATE_URL` | brain-assist |  | example (commented) |  |
 | `ATTACH_LINK_SECRET` | brain-assist |  | - |  |
-| `ATTACH_SANDBOX_IMAGE` | attachment-gate | `${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri` | example (commented) |  |
+| `ATTACH_SANDBOX_IMAGE` | attachment-gate |  | example (commented) |  |
 | `ATTACH_SANDBOX_MEMORY` | attachment-gate | `512m` | example (commented) |  |
 | `ATTACH_SANDBOX_TIMEOUT_S` | attachment-gate | `40` | example (commented) |  |
 | `ATTACH_STATE_DIR` | attachment-gate |  | - |  |
@@ -224,11 +224,16 @@ to move class B into the admin UI is SPEC section "env audit".
 | `DOCKER_HOST` | code-runner |  | - |  |
 | `DOCKER_PROXY_BIND_ROOTS` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_IMAGES` | code-docker-proxy |  | - |  |
+| `DOCKER_PROXY_ISOLATED` | code-docker-proxy |  | - |  |
+| `DOCKER_PROXY_LABEL` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_LISTEN` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_MAX_CPUS` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_MAX_MEMORY` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_MAX_PIDS` | code-docker-proxy |  | - |  |
+| `DOCKER_PROXY_NAME_PREFIXES` | code-docker-proxy |  | - |  |
 | `DOCKER_PROXY_NETWORKS` | code-docker-proxy |  | - |  |
+| `DOCKER_PROXY_PINNED_ARGV` | code-docker-proxy |  | - |  |
+| `DOCKER_PROXY_SOCKET_MODE` | code-docker-proxy |  | - |  |
 | `DOCS_INDEX_DIR` | docs-index | `/index` | configuration |  |
 | `DOCS_INDEX_TOKEN` | docs-index, eri-coding-mcp |  | configuration |  |
 | `DOCS_INDEX_URL` | eri-coding-mcp |  | configuration |  |
@@ -1250,6 +1255,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOG_STT_TEXT` | brain-assist |  | - |  |
 | `LOOP_LAG_WORKER` | brain-assist | `1` | - |  |
 | `MAIL_ALLOW_PRIVATE_CIDRS` | brain_core |  | - |  |
+| `MAIL_ATTACH_MAX_BYTES` | brain-assist | `15000000` | - |  |
 | `MAIL_AUTOREPLY_ALLOW` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_AUTHSERV_ID` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_DENY` | (tests only) |  | - |  |

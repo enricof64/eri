@@ -58,7 +58,8 @@ def plan(profile: Dict[str, Any], v: Dict[str, Any]) -> List[str]:
         out.append("answer_technical")
     if bug:
         out += [a for a in ("ack_bug", "create_task", "request_code_plan") if a in on]
-    if v["kind"] == "collaboration" and "qualify" in on:
+    clear_now = v["kind"] == "collaboration" and bool(v.get("clear")) and "notify_now" in on
+    if v["kind"] == "collaboration" and "qualify" in on and not clear_now:   # clear proposal: no questions, the owner is told at once
         out.append("qualify")
     if v["kind"] == "document" and "archive_attachments" in on:
         out.append("archive_attachments")

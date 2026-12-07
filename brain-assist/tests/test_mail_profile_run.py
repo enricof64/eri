@@ -290,8 +290,15 @@ def test_notify_only_and_unsure_send_nothing(w):
 def test_unparsable_model_answer_is_unsure_no_reply(w):
     start(w)
     w.add(1)
-    w.script = [{"content": "I am a pirate, arr"}]
+    w.script = [{"content": "I am a pirate, arr"}, {"content": "still a pirate"}]      # the one retry fails too
     assert go(w)["replied"] == 0 and not w.sent
+
+
+def test_prose_answer_gets_one_retry_for_the_json(w):
+    start(w)
+    w.add(1)
+    w.script = [{"content": "Sure, happy to help!"}]            # the retry gets the default valid verdict
+    assert go(w)["replied"] == 1 and len(w.chat_calls) == 2
 
 
 def test_action_switched_off_means_no_reply_for_that_kind(w):
@@ -346,3 +353,35 @@ def test_attachment_pipeline_never_skips_the_scan():
             return att.Outcome("a.pdf", "delivered", scanned=False)
     assert run(att.process("e", ACC, "1", ["a.pdf"], "s", False, Src(), Liar()))[0].verdict == "blocked"
     assert run(att.process("e", ACC, "1", ["a.pdf"], "s", False))[0].verdict == "not_opened"
+
+
+def test_fetch_attachment_private_dir_and_cap(tmp_path, monkeypatch):
+    """himalaya's attachment download: only into a temp dir, the right file is picked, an oversized one is refused."""
+    import asyncio
+    import pytest
+    from assist import himalaya
+    fake = tmp_path / "himalaya"
+    fake.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = "--downloads-dir" ] && d="$2"; shift; done\n'
+                    'printf PDFDATA > "$d/a.pdf"; printf other > "$d/b.txt"; head -c 50 /dev/zero > "$d/big.bin"\n')
+    fake.chmod(0o755)
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("")
+    monkeypatch.setenv("HIMALAYA_BIN", str(fake))
+    monkeypatch.setenv("MAIL_HIMALAYA_CONFIG", str(cfg))
+    assert asyncio.run(himalaya.fetch_attachment("assistant", "12", "a.pdf")) == b"PDFDATA"
+    assert asyncio.run(himalaya.fetch_attachment("assistant", "12", "../../etc/a.pdf")) == b"PDFDATA"
+    assert asyncio.run(himalaya.fetch_attachment("assistant", "12", "missing.doc")) is None
+    monkeypatch.setattr(himalaya, "MAX_ATTACHMENT", 10)
+    assert asyncio.run(himalaya.fetch_attachment("assistant", "12", "big.bin")) is None
+    with pytest.raises(himalaya.MailError):
+        asyncio.run(himalaya.run(["attachment", "download", "--account", "x", "1"]))
+
+
+def test_repo_search_falls_back_to_words_and_ranks_by_path(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "mail-profiles.md").write_text("# Mail profiles\nThe tool allowlist is enforced in code.\n")
+    (tmp_path / "other.py").write_text("def unrelated():\n    return 1\n")
+    b = tl.RepoCheckoutBackend(str(tmp_path))
+    r = run(b.run("repo_search", "which file decides the tool allowlist of a mail profile", project_id=None))
+    assert r.splitlines()[0].startswith("docs/mail-profiles.md") and "other.py" not in r
+    assert run(b.run("repo_search", "zzzqqq nothing", project_id=None)) == "No match."

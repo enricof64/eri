@@ -109,7 +109,48 @@ class RepoCheckoutBackend:
                                 return "\n".join(out)
             except OSError:
                 continue
-        return "\n".join(out) or "No match."
+        return "\n".join(out) or self._fuzzy(root, q, only_docs=(tool == "faq_spec"), code=(tool == "code_graph"))
+
+    _STOP = {"the", "and", "for", "how", "what", "which", "where", "does", "that", "this", "with", "from", "into", "can", "you", "your",
+             "are", "not", "any", "have", "has", "use", "used", "about", "when", "why", "who", "come", "dove", "che", "per", "con", "una"}
+
+    def _fuzzy(self, root: str, q: str, *, only_docs: bool, code: bool) -> str:
+        """No exact phrase: rank files by how many DIFFERENT words of the query they hold (a word in the path counts triple)
+        and show the best lines of the best files. Words are matched whole, so `mail` does not light up `email` noise."""
+        words = sorted({w.lower() for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", q.replace("/", " ")) if w.lower() not in self._STOP})[:8]
+        if not words:
+            return "No match."
+        pats = {w: re.compile(r"(?<![A-Za-z0-9])" + re.escape(w) + r"(?![A-Za-z0-9])|" + re.escape(w.replace("_", "-")), re.I) for w in words}
+        scored: List[Any] = []
+        for rel, full in self._files(root, only_docs=only_docs):
+            try:
+                if os.path.getsize(full) > 400_000:
+                    continue
+                hit_words, lines = set(), []
+                low_rel = rel.lower().replace("-", "_")
+                for w in words:
+                    if w.replace("-", "_") in low_rel:
+                        hit_words.add(w)
+                path_bonus = 3 * len(hit_words)
+                with open(full, encoding="utf-8", errors="replace") as f:
+                    for n, line in enumerate(f, 1):
+                        got = [w for w, pt in pats.items() if pt.search(line)]
+                        if got:
+                            hit_words.update(got)
+                            lines.append((len(got), n, line.strip()[:160]))
+                if hit_words:
+                    lines.sort(key=lambda t: (-t[0], t[1]))
+                    scored.append((len(hit_words) + path_bonus, rel, lines[:3]))
+            except OSError:
+                continue
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        out: List[str] = []
+        for _, rel, lines in scored[:6]:
+            for _c, n, text in lines:
+                out.append(f"{rel}:{n}: {text}")
+            if not lines:
+                out.append(f"{rel}: (name matches)")
+        return "\n".join(out[:25]) or "No match."
 
 
 _DEFAULT: Dict[str, Any] = {}
