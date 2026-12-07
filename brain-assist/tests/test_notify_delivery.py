@@ -213,3 +213,26 @@ def test_ack_records_when_the_app_showed_it_and_stats_summarise(fake, tmp_path, 
     st = inbox.delivery_stats(1)["apps"]["chat"]
     assert st["sent"] == 2 and st["shown"] == 1 and st["median_s"] == 2.5 and st["shown_rate"] == 0.5
     assert r2.notification_id
+
+
+# ── archived chats stay silent ──────────────────────────────────────────────
+
+def test_a_notification_about_an_archived_chat_is_archived_but_never_pushed(_env):
+    from assist.history import service as history
+    st = history.store()
+    conv = st.create_conversation("erin", "chat", title="Old thread", title_source="user", category="chat")
+    link = f"brain://chat/{conv['id']}"
+    st.set_user_state(conv["id"], "erin", {"archived": True})
+    quiet = run(notify.notify("erin", {"title": "Answer", "body": "x", "deep_link": link}, channel="push",
+                              category="message", source="job:x", immediate=True))
+    assert quiet.delivered and quiet.notification_id and not _env
+    assert quiet.channels == {"archived": {"ok": True, "silent": True}}
+    # approvals and timers still ring
+    run(notify.notify("erin", {"title": "Approve?", "body": "x", "deep_link": link, "type": "approval"},
+                      channel="push", category="message", source="job:x", immediate=True))
+    assert len(_env) == 1
+    # an unarchived chat rings
+    st.set_user_state(conv["id"], "erin", {"archived": False})
+    run(notify.notify("erin", {"title": "Answer 2", "body": "y", "deep_link": link}, channel="push",
+                      category="message", source="job:y", immediate=True))
+    assert len(_env) == 2

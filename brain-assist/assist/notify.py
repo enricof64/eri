@@ -44,6 +44,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
@@ -445,6 +446,30 @@ def _clean_payload(payload: Dict[str, Any], category: str) -> Dict[str, Any]:
 OPEN_LOCK_SOURCES = ("timer",)
 
 
+_CHAT_LINK = re.compile(r"^brain://chat/([A-Za-z0-9_-]{1,64})(?:[?#].*)?$")
+
+
+def archived_chat(uid: str, deep_link: Optional[str]) -> bool:
+    """True when `deep_link` opens a conversation the person has archived (their own archive, or the
+    conversation's when it is not shared). An archived chat stays in the notification archive (the
+    person sees it there) but never rings the phone. Any doubt -> False: a missed silence is better than
+    a lost notification."""
+    m = _CHAT_LINK.match(str(deep_link or ""))
+    if not m:
+        return False
+    try:
+        from .history import service as history
+        st = history.store()
+        cid = m.group(1)
+        conv = st.get_conversation(cid)
+        if not conv:
+            return False
+        return bool(st.get_user_state(cid, uid).get("archived") or conv.get("archived"))
+    except Exception:  # noqa: BLE001 — the check must never block a delivery
+        log.exception("archived-chat check failed")
+        return False
+
+
 def lockscreen_mode() -> str:
     """`generic` (default, SPEC §769): the Android apps show a generic text on the lock
     screen and the full one once unlocked. `full`: the full text on the lock screen too
@@ -554,6 +579,17 @@ async def notify(user_id: str, payload: Dict[str, Any], channel: Optional[str] =
         return res
     if res.notification_id:
         clean["notification_id"] = res.notification_id
+    # An archived chat is silent: the row stays in the notification archive, nothing is pushed.
+    # An approval or a timer is never held back (it needs the person now).
+    if (not reopened and str(clean.get("type") or "") not in ("approval", "approval_result")
+            and str(src) not in OPEN_LOCK_SOURCES and archived_chat(uid, clean.get("deep_link"))):
+        res.channels = {"archived": {"ok": True, "silent": True}}
+        res.delivered = True
+        inbox.set_delivery(res.notification_id, True, res.channels, None, app=res.app)
+        STATS["archived_silent"] = STATS.get("archived_silent", 0) + 1
+        log.info("notifica a %s su chat archiviata: solo nell'archivio (%s)", uid, src)
+        _count(res)
+        return res
 
     # A retry of the SAME notification (the briefing every 15 minutes) goes only to the devices that did not get it (§792)
     already = inbox.sent_devices_of(res.notification_id) if reopened else set()
