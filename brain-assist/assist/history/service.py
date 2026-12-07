@@ -325,6 +325,15 @@ def _visible(cid: str, acc: Access) -> Dict[str, Any]:
     return conv  # type: ignore[return-value]
 
 
+def _inherit_wa_archive(b: "Binding", conv: Dict[str, Any]) -> None:
+    """A new conversation in a WhatsApp chat archived on the phone starts archived (so it stays silent)."""
+    chat = str((b.meta or {}).get("chat") or "")
+    if b.channel == "whatsapp" and b.new and chat:
+        from .. import wa_archive
+        if wa_archive.inherits_archive(chat):
+            wa_archive.start_archived(conv["id"], chat)
+
+
 def view(conv: Dict[str, Any], acc: Optional[Access]) -> Dict[str, Any]:
     """Overlay the member's own pin/archive on a shared conversation."""
     if acc is not None and acc.per_member(conv["owner"]):
@@ -849,6 +858,7 @@ def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
                                           channel_key=b.channel_key, read_only=b.read_only,
                                           model=None, meta=b.meta, space_id=b.space_id,
                                           author=b.author, visibility=b.visibility)
+        _inherit_wa_archive(b, conv)
         if input_kind == "voice" and not (conv.get("meta") or {}).get("voice"):
             st.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "voice": True}})
         # 2026-10-25 (A3): dedup by turn_id: reuse user message if it already exists
@@ -919,6 +929,7 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
                                       channel_key=b.channel_key, read_only=b.read_only, model=model,
                                       meta=b.meta, space_id=b.space_id, author=b.author,
                                       visibility=b.visibility)
+        _inherit_wa_archive(b, conv)
     calls = tool_calls_of(turn_messages)
     device = set(getattr(sess, "device_tools", {}) or {})
     names = [n for n, _ in calls if n]

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waSyncAction"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -191,6 +192,7 @@ func (f *fakeWA) SendImage(_ context.Context, chat string, img []byte, mime, cap
 }
 func (f *fakeWA) Typing(context.Context, string, bool, bool) error         { return nil }
 func (f *fakeWA) MarkRead(context.Context, string, string, []string) error { return nil }
+func (f *fakeWA) SetArchived(context.Context, string, bool) error          { return nil }
 func (f *fakeWA) StartPairing(context.Context) error                       { return nil }
 func (f *fakeWA) PairCode(context.Context, string) (string, error)         { return "ABCD-1234", nil }
 func (f *fakeWA) CurrentQR() string                                        { return "" }
@@ -557,5 +559,16 @@ func TestQueueMediaByteBudget(t *testing.T) {
 	}
 	if first.MediaB64 != "" || first.MediaError == "" {
 		t.Fatalf("il più vecchio deve perdere il payload con un errore: %+v", first.MediaError)
+	}
+}
+
+func TestArchiveEventBecomesAnInboundOfKindArchive(t *testing.T) {
+	b := &Bridge{queue: NewQueue(10)}
+	chat := types.NewJID("33612345678", types.DefaultUserServer)
+	b.onArchive(&events.Archive{JID: chat, Timestamp: time.Unix(1700000000, 0),
+		Action: &waSyncAction.ArchiveChatAction{Archived: proto.Bool(true)}})
+	items := b.queue.Wait(context.Background(), 0, time.Millisecond)
+	if len(items) != 1 || items[0].Kind != "archive" || items[0].Chat != chat.String() || items[0].Archived == nil || !*items[0].Archived {
+		t.Fatalf("unexpected: %+v", items)
 	}
 }

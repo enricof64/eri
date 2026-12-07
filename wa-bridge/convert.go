@@ -20,7 +20,7 @@ type Inbound struct {
 	IsGroup    bool     `json:"is_group"`
 	PushName   string   `json:"push_name,omitempty"`
 	Timestamp  int64    `json:"timestamp"`
-	Kind       string   `json:"kind"` // text | audio | image | other
+	Kind       string   `json:"kind"` // text | audio | image | other | archive
 	Text       string   `json:"text,omitempty"`
 	Mentioned  []string `json:"mentioned,omitempty"`
 	MentionsMe bool     `json:"mentions_me"`
@@ -31,6 +31,8 @@ type Inbound struct {
 	MediaMime  string   `json:"media_mime,omitempty"`
 	MediaB64   string   `json:"media_b64,omitempty"`
 	MediaError string   `json:"media_error,omitempty"`
+	// Archived is set only on Kind "archive": the chat was archived (true) or unarchived (false) on another device.
+	Archived *bool `json:"archived,omitempty"`
 }
 
 // Skip dice se un evento non deve arrivare a brain-assist: messaggi nostri,

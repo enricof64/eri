@@ -24,6 +24,7 @@ type WA interface {
 	SendImage(ctx context.Context, chat string, img []byte, mime, caption string) (string, error)
 	Typing(ctx context.Context, chat string, on, audio bool) error
 	MarkRead(ctx context.Context, chat, sender string, ids []string) error
+	SetArchived(ctx context.Context, chat string, archived bool) error
 	StartPairing(ctx context.Context) error
 	PairCode(ctx context.Context, phone string) (string, error)
 	CurrentQR() string
@@ -84,6 +85,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("POST /send-image", a.authLimit(maxImageBody, a.sendImage))
 	mux.HandleFunc("POST /typing", a.auth(a.typing))
 	mux.HandleFunc("POST /read", a.auth(a.read))
+	mux.HandleFunc("POST /archive", a.auth(a.archive))
 	mux.HandleFunc("POST /pair/start", a.auth(a.pairStart))
 	mux.HandleFunc("POST /pair/code", a.auth(a.pairCode))
 	mux.HandleFunc("GET /pair/qr", a.auth(a.pairQR))
@@ -303,6 +305,22 @@ func (a *API) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.wa.MarkRead(r.Context(), in.Chat, in.Sender, in.IDs); err != nil {
+		sendErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *API) archive(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Chat     string `json:"chat"`
+		Archived *bool  `json:"archived"`
+	}
+	if err := decode(r, &in); err != nil || in.Chat == "" || in.Archived == nil {
+		fail(w, http.StatusUnprocessableEntity, "request.invalid", "chat and archived are required")
+		return
+	}
+	if err := a.wa.SetArchived(r.Context(), in.Chat, *in.Archived); err != nil {
 		sendErr(w, err)
 		return
 	}

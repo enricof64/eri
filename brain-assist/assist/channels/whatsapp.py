@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 
-from .. import http, llm, orchestrator, vision, workers
+from .. import http, llm, orchestrator, vision, wa_archive, workers
 from ..errors import ApiError
 from ..lang import default_lang
 from ..router import think_command
@@ -155,6 +155,9 @@ class Bridge:
         except BridgeError:
             pass   # cosmetico
 
+    async def archive(self, chat: str, archived: bool) -> None:
+        await self._post("/archive", {"chat": chat, "archived": bool(archived)}, timeout=15)
+
     async def read(self, chat: str, sender: str, ids: List[str]) -> None:
         try:
             await self._post("/read", {"chat": chat, "sender": sender, "ids": ids}, timeout=5)
@@ -212,12 +215,27 @@ class WhatsAppChannel:
         self.group_last: Dict[str, Dict[str, float]] = {}
 
     # ── ingresso ────────────────────────────────────────────────────────────
+    def _on_archive(self, msg: Dict[str, Any]) -> None:
+        """A chat was archived/unarchived on the phone: its conversations follow (wa_archive)."""
+        if msg.get("archived") is None:
+            return None
+        try:
+            n = wa_archive.from_whatsapp(msg.get("chat", ""), bool(msg["archived"]), self.conf.owner_user_id)
+            if n:
+                log.info("whatsapp: chat %s on the phone -> %d conversation(s) %s", "archived" if msg["archived"] else "unarchived",
+                         n, "archived" if msg["archived"] else "unarchived")
+        except Exception:  # noqa: BLE001 — an archive flag must never stop the channel
+            log.exception("whatsapp: archive state not mirrored")
+        return None
+
     def _ignore(self, reason: str) -> None:
         self.stats["ignored"][reason] = self.stats["ignored"].get(reason, 0) + 1
         log.info("whatsapp: messaggio ignorato (%s)", reason)
 
     async def handle(self, msg: Dict[str, Any]) -> Optional[str]:
         """Handles a message; returns the reply text (or None)."""
+        if msg.get("kind") == "archive":
+            return self._on_archive(msg)
         self.stats["last_inbound_at"] = int(time.time())
         dec = identity.resolve(self.conf, msg)
         if msg.get("is_group"):

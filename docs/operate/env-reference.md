@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1560 names: A=609, B=214, C=691, D=4, E=42 (class E is not listed below).
+1561 names: A=610, B=214, C=691, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -609,6 +609,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_URL` | (compose only) | `http://127.0.0.1:8884` | - |  |
 | `WA_ALERT_NTFY_TOKEN` | (compose only) |  | - |  |
 | `WA_ALERT_NTFY_URL` | (compose only) |  | - |  |
+| `WA_ARCHIVE_STORE` | brain-assist | `/data/wa_chat_archive.json` | - |  |
 | `WA_BRIDGE_TOKEN` | brain-assist |  | - |  |
 | `WA_TOKEN_FAMIGLIA` | (tests only) |  | - |  |
 | `WA_TRUSTED_STORE` | brain-assist | `/data/wa-trusted.json` | - |  |

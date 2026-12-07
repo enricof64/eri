@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
@@ -184,7 +185,37 @@ func (b *Bridge) onEvent(evt any) {
 		log.Printf("associazione riuscita")
 	case *events.Message:
 		b.onMessage(e)
+	case *events.Archive:
+		b.onArchive(e)
 	}
+}
+
+// onArchive passes a chat's archive state on to brain-assist (kind "archive"). It also fires for the
+// archive/unarchive this bridge sent itself (SendAppState resyncs): brain-assist ignores a state it already has.
+func (b *Bridge) onArchive(e *events.Archive) {
+	if e == nil || e.Action == nil || e.JID.IsEmpty() {
+		return
+	}
+	c := e.JID.ToNonAD()
+	if c.Server == types.BroadcastServer || c.Server == types.NewsletterServer {
+		return
+	}
+	archived := e.Action.GetArchived()
+	b.queue.Push(Inbound{Chat: c.String(), IsGroup: c.Server == types.GroupServer, Timestamp: e.Timestamp.Unix(),
+		Kind: "archive", Archived: &archived})
+}
+
+// SetArchived archives or unarchives [chat] on the phone (app state patch).
+func (b *Bridge) SetArchived(ctx context.Context, chat string, archived bool) error {
+	cli, err := b.ready()
+	if err != nil {
+		return err
+	}
+	c, err := parseJID(chat)
+	if err != nil {
+		return err
+	}
+	return cli.SendAppState(ctx, appstate.BuildArchive(c.ToNonAD(), archived, time.Time{}, nil))
 }
 
 func (b *Bridge) self() []types.JID {

@@ -657,6 +657,10 @@ async def patch_conversation(cid: str, req: ConversationPatch,
     svc.store().update_conversation(cid, upd)
     if mine:
         svc.store().set_user_state(cid, acc.viewer, mine)
+    if "archived" in mine or "archived" in upd:
+        # a WhatsApp chat archived here is archived on the phone too (and the other way round: wa_archive)
+        from .. import wa_archive
+        await wa_archive.to_whatsapp(conv, bool((mine if shared else upd)["archived"]))
     if dest is not None:
         conv, _ = await svc.readable(cid, p)
         return await chat_move.move(conv, acc, dest)
