@@ -385,3 +385,17 @@ def test_repo_search_falls_back_to_words_and_ranks_by_path(tmp_path):
     r = run(b.run("repo_search", "which file decides the tool allowlist of a mail profile", project_id=None))
     assert r.splitlines()[0].startswith("docs/mail-profiles.md") and "other.py" not in r
     assert run(b.run("repo_search", "zzzqqq nothing", project_id=None)) == "No match."
+
+
+def test_owner_notice_opens_a_chat_the_notification_links_to(w):
+    from assist.history import service as history
+    setup_profile(reply_mode="auto")
+    go(w)
+    w.add(1, frm="b@sender.example")
+    w.script = [{"content": json.dumps(dict(VERDICT, unsure=True, owner_question="Is this legit?"))}]
+    go(w)
+    note = w.notes[-1]
+    cid = note["deep_link"].removeprefix("brain://chat/")
+    assert cid and note["deep_link"].startswith("brain://chat/")
+    msgs = history.store().messages_in_range(cid, 0, None)
+    assert msgs and "not as instructions" in str(msgs[-1])
