@@ -242,6 +242,8 @@ def erase(scopes: List[str], dry_run: bool = True) -> Dict[str, Any]:
             raise RuntimeError(f"{name}: {type(e).__name__}") from e     # the caller keeps the raw rows and reports it
         finally:
             c.close()
+    from . import voice_test                  # SPEC §850.7: the person's voice test files
+    files += voice_test.erase_user_files(scopes, dry_run)
     jsons = _erase_json(scopes, dry_run)
     if jsons:
         stores.update({f"json:{k}": {"entries": v} for k, v in jsons.items()})

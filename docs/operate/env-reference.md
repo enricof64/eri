@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1565 names: A=612, B=215, C=692, D=4, E=42 (class E is not listed below).
+1568 names: A=613, B=216, C=693, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -607,6 +607,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_CHAT_MODEL` | (compose only) |  | - |  |
 | `VOICE_CHAT_VOICE` | (compose only) |  | - |  |
 | `VOICE_PROFILE_STORE` | brain-assist |  | - |  |
+| `VOICE_TEST_DIR` | brain-assist |  | - |  |
 | `VOICE_URL` | (compose only) | `http://127.0.0.1:8884` | - |  |
 | `WA_ALERT_NTFY_TOKEN` | (compose only) |  | - |  |
 | `WA_ALERT_NTFY_URL` | (compose only) |  | - |  |
@@ -848,6 +849,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VDIR_PROFILE` | vdirsyncer | `owner` | - | Settings > Features / Instance settings |
 | `VERIFY_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `VISION_MODEL` | brain_core, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
+| `VOICE_TEST_RETENTION_DAYS` | brain-assist | `30` | - | System > Instance > Retention |
 | `WEARABLES_DAYS` | brain_core, mem0-ingest | `21` | - | System > Instance > Retention |
 | `WEATHER_ENABLED` | brain-assist, install/scripts |  | - | Settings > Features row `weather` |
 | `WEATHER_HOME_NAME` | brain-assist |  | configuration | System > Instance |
@@ -1525,6 +1527,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_EARLY_STT` | brain-assist |  | - |  |
 | `VOICE_METRICS` | brain-assist | `True` | - |  |
 | `VOICE_SHADOW_PARTIALS` | brain-assist | `True` | - |  |
+| `VOICE_TEST_MAX_MB` | brain-assist | `200` | - |  |
 | `VOICE_WARM_CALENDAR` | brain-assist | `0` | - |  |
 | `VOICE_WARM_TTL_S` | brain-assist | `45` | - |  |
 | `WA_ALERT_REPEAT_S` | brain-assist |  | - |  |

@@ -20,12 +20,13 @@ import java.util.Locale
 /**
  * «Registra sessione di test»: while it is on, everything the microphone hears in an Assist
  * session is written to a WAV (16 kHz mono) on the phone, with a text log of what the voice
- * logic did, with times. When the session ends both files are copied to Download/ERI-voce-test/.
- * Nothing is uploaded. It is meant to be replayed by `scripts/voice-eval`. The log carries
- * turn ids, times and scores, no transcript.
+ * logic did, with times. When the session ends both files are copied to Download/ERI-voce-test/
+ * and kept in the app's own folder (30 days) so the person can send them to the server on purpose
+ * («Invia al server», SPEC §850.7). Nothing is uploaded by the recorder itself. It is meant to be
+ * replayed by `scripts/voice-eval`. The log carries turn ids, times and scores, no transcript.
  */
-class TestSessionRecorder(private val context: Context) {
-    private val dir = File(context.cacheDir, "voice-test").apply { mkdirs() }
+class TestSessionRecorder(private val context: Context, private val onSaved: () -> Unit = {}) {
+    private val dir = sessionsDir(context)
     private val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
     private val wavFile = File(dir, "voce-$stamp.wav")
     private val logFile = File(dir, "voce-$stamp.log.txt")
@@ -56,6 +57,7 @@ class TestSessionRecorder(private val context: Context) {
         }
         if (wavFile.isFile) export(wavFile, "audio/wav")
         if (logFile.isFile) export(logFile, "text/plain")
+        runCatching { onSaved() }
     }
 
     private fun header(dataBytes: Long): ByteArray {
@@ -73,13 +75,15 @@ class TestSessionRecorder(private val context: Context) {
             }
             val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
             context.contentResolver.openOutputStream(uri)?.use { o -> src.inputStream().use { it.copyTo(o) } }
-            src.delete()
             Log.i(TAG, "test session saved: Download/$FOLDER/${src.name}")
         }.onFailure { Log.w(TAG, "test session not exported: ${it.message}") }
     }
 
     companion object {
         const val FOLDER = "ERI-voce-test"
+
+        /** The app's own copy of the sessions (not backed up, not cleared by the OS): what «Invia al server» reads. */
+        fun sessionsDir(context: Context): File = File(context.noBackupFilesDir, "voice-test").apply { mkdirs() }
         private const val TAG = "BrainVoice"
     }
 }

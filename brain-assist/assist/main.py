@@ -37,6 +37,7 @@ from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
 from .locked_ask import router as locked_ask_router
+from .voice_test import router as voice_test_router
 from .voice_profile import router as voice_profile_router
 from .gifs import router as gifs_router
 from . import approval_policy, approvals, auth_exchange, desktop_login, desktops, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
@@ -114,6 +115,11 @@ async def _lifespan(_app):
         suspended.purge()
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
+    try:                                      # SPEC §850.7: voice test files past their retention
+        from . import voice_test
+        voice_test.purge()
+    except Exception:  # noqa: BLE001 — never blocks the start
+        logging.getLogger("brain-assist").exception("voice-test purge")
     # a wake phrase the catalogue no longer has is rewritten once to the default (SPEC §178.5)
     try:
         if app_settings.heal_store():
@@ -327,6 +333,7 @@ app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknow
 app.include_router(calls.caller_router)  # P7a: /v1/app/caller (caller card, number index)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
+app.include_router(voice_test_router)    # SPEC §850.7: /v1/app/voice-test (opt-in test-session upload)
 app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
 app.include_router(voice_profile_router)  # SPEC §850.6: /v1/app/voice-profile (one encrypted profile per person, all devices)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)

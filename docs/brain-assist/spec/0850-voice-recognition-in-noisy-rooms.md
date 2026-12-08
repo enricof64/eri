@@ -114,3 +114,23 @@ devices (and on a desktop client later); nobody records it twice.
   (a laptop microphone sounds different) is possible with the same API, as more centroids.
 - **Tests.** `tests/test_voice_profile.py` (per-user isolation, encryption at rest, cross-user row refused, no key = 503, merge, replace, validation, erasure sweep) and
   `VoiceProfileSyncTest` (merge, wire mapping, pull/push, offline, delete).
+
+### 850.7 Test sessions go to the server while the switch is on (2026-12-08, branch `feat/voice-test-upload`)
+
+«Record a test session» (850.3) saves a WAV and a log on the phone. So the audio can be analysed on the server (`scripts/voice-eval/replay.py`, Whisper), **while that
+switch is on each session is also sent to the person's ERI server when it ends**; while it is off nothing is sent. The voice already goes to the server for STT/TTS, so there
+is no per-session prompt and no separate switch: the switch's own description says it («also sent to your ERI server, deleted after 30 days; it holds the voices of people around you»).
+
+- **Phone.** The recorder keeps its own copy of each session in the app's no-backup folder (30 days) besides the one in Download/ERI-voce-test. When a session ends the app
+  uploads it (log first, then audio); a failed upload (no network) stays «not sent yet» and is retried when the next session starts, when the voice card is opened, and after the next
+  session ends, **only while the switch is on**. The card lists the last sessions with their state and two actions: **Delete from the server** (once sent) and **Delete from the phone**.
+  The pure naming/bookkeeping is `TestSessions` (commonMain, `TestSessionsTest`).
+- **Server** (`brain-assist/assist/voice_test.py`, `tests/test_voice_test.py`), with the person's own token:
+  `POST /v1/app/voice-test/files` (raw body, name in `X-File-Name`), `GET /v1/app/voice-test/files`, `DELETE /v1/app/voice-test/files/{name}`, `DELETE /v1/app/voice-test/files`.
+  - Names: only `voce-YYYYMMDD-HHMMSS.wav` and `voce-YYYYMMDD-HHMMSS.log.txt`; never a path. The body must be what the name says (RIFF/WAVE header; UTF-8 text without NUL).
+  - Size: `VOICE_TEST_MAX_MB` (default 200) per file, enforced while streaming; a partial file is removed.
+  - Storage: `VOICE_TEST_DIR` (default `<DATA_DIR>/voice-test`), `<dir>/<user_id>/`, files 0600, folders 0700. A person lists and deletes only their own; there is no admin read path.
+  - Retention: `VOICE_TEST_RETENTION_DAYS` (default 30): older files are deleted at startup and whenever anyone uses the endpoint.
+  - Never indexed: the module imports nothing of the Brain, memory, RAG or ingest (a test asserts it); the logs record the file name and size, never content or the user id.
+  - Erasure: `erase()` (GDPR art. 17) removes the person's folder too.
+- **Not done.** Streaming the upload from disk (the file is read into memory: a 30 minute session is about 57 MB); resuming an interrupted upload; a Wi-Fi-only rule; iOS and the other apps.

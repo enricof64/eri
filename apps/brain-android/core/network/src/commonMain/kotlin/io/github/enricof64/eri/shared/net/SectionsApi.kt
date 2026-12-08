@@ -308,6 +308,26 @@ class SectionsApi(
     suspend fun lockedAsk(question: String, categories: List<String>): LockedAskResult =
         send("/v1/app/locked-ask", Verb.POST, LockedAskBody(question, categories), LockedAskBody.serializer(), LockedAskResult.serializer())
 
+    // ── Voice test sessions (SPEC §850.7): while the test switch is on ───────────
+    /** One recorded test file (`voce-YYYYMMDD-HHMMSS.wav` or `.log.txt`): raw bytes, the name in `X-File-Name`. */
+    suspend fun voiceTestUpload(name: String, bytes: ByteArray): VoiceTestUploaded =
+        decode(call {
+            http.post("$baseUrl/v1/app/voice-test/files") {
+                auth()
+                header("X-File-Name", name)
+                contentType(ContentType.Application.OctetStream)
+                setBody(bytes)
+                timeout { requestTimeoutMillis = 10 * 60_000L; socketTimeoutMillis = 10 * 60_000L }
+            }
+        }, VoiceTestUploaded.serializer())
+
+    suspend fun voiceTestList(): VoiceTestList =
+        getJson("/v1/app/voice-test/files", VoiceTestList.serializer())
+
+    suspend fun voiceTestDelete(name: String) {
+        call { http.delete("$baseUrl/v1/app/voice-test/files/${seg(name)}") { auth() } }
+    }
+
     /**
      * Voice profile (SPEC §850.6): the caller's own, one per person, shared by all of their devices. Embeddings only.
      * Null when the server has none (404).
@@ -606,6 +626,21 @@ data class LockedAskResult(
     @kotlinx.serialization.SerialName("needs_unlock") val needsUnlock: Boolean = true,
 )
 
+@kotlinx.serialization.Serializable
+data class VoiceTestUploaded(
+    val name: String = "",
+    val bytes: Long = 0,
+    @kotlinx.serialization.SerialName("retention_days") val retentionDays: Double = 30.0,
+)
+
+@kotlinx.serialization.Serializable
+data class VoiceTestFile(val name: String, val bytes: Long = 0, val modified: Long = 0)
+
+@kotlinx.serialization.Serializable
+data class VoiceTestList(
+    val files: List<VoiceTestFile> = emptyList(),
+    @kotlinx.serialization.SerialName("retention_days") val retentionDays: Double = 30.0,
+)
 // ── Voice profile (SPEC §850.6) ──────────────────────────────────────────────
 @kotlinx.serialization.Serializable
 data class VoiceCentroidWire(val lang: String, val condition: String, val vector: List<Float>, val addedAt: Long)

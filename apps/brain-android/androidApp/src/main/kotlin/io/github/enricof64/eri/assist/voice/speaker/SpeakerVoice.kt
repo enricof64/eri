@@ -4,6 +4,7 @@ package io.github.enricof64.eri.assist.voice.speaker
 import android.content.Context
 import android.util.Log
 import io.github.enricof64.eri.R
+import io.github.enricof64.eri.approvals.ApprovalsCore
 import io.github.enricof64.eri.assist.voice.MicCapture
 import io.github.enricof64.eri.assist.voice.LazySileroVad
 import io.github.enricof64.eri.assist.voice.offline.PackStatus
@@ -20,6 +21,8 @@ import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGateConfig
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerProfile
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerProfileStore
 import io.github.enricof64.eri.shared.assist.voice.speaker.TakeProblem
+import io.github.enricof64.eri.shared.assist.voice.speaker.TestSession
+import io.github.enricof64.eri.shared.assist.voice.speaker.TestSessions
 import io.github.enricof64.eri.shared.assist.voice.speaker.TakeQuality
 import io.github.enricof64.eri.shared.download.DownloadState
 import io.github.enricof64.eri.shared.download.FileDownload
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -163,7 +167,84 @@ class SpeakerVoice(
         return SpeakerGate(cfg, p, verifier, submit = worker::submit, log = log)
     }
 
-    fun newRecorder(): TestSessionRecorder? = if (_testMode.value) TestSessionRecorder(context) else null
+    fun newRecorder(): TestSessionRecorder? {
+        if (!_testMode.value) return null
+        appScope.launch { retryPending() }      // what an earlier session could not send (no network)
+        return TestSessionRecorder(context) { onSessionSaved() }
+    }
+
+    // ── test sessions: with «Registra sessione di test» on, each one goes to the server (SPEC §850.7) ──
+
+    private val _sessions = MutableStateFlow<List<TestSession>>(emptyList())
+    val testSessions: StateFlow<List<TestSession>> = _sessions.asStateFlow()
+    private val sending = HashSet<String>()
+
+    private fun sessionsDir() = TestSessionRecorder.sessionsDir(context)
+
+    /** Re-reads the folder and drops what is older than [TestSessions.RETENTION_DAYS] (the server keeps the same). */
+    fun refreshSessions() {
+        val dir = sessionsDir()
+        val cutoff = System.currentTimeMillis() - TestSessions.RETENTION_DAYS * 86_400_000L
+        dir.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
+        _sessions.value = TestSessions.scan(dir.listFiles()?.map { TestSessions.Entry(it.name, it.length()) }.orEmpty())
+    }
+
+    private fun onSessionSaved() {
+        refreshSessions()
+        appScope.launch { retryPending() }
+    }
+
+    /** Sends every session that is not on the server yet; a failure leaves it for the next time. Only while the switch is on. */
+    suspend fun retryPending() {
+        if (!_testMode.value) return
+        refreshSessions()
+        for (s in TestSessions.pending(_sessions.value)) uploadSession(s.stamp)
+    }
+
+    /** Sends the log, then the audio, of one session. null = done (or already running); otherwise the reason. */
+    private suspend fun uploadSession(stamp: String): String? = withContext(Dispatchers.IO) {
+        synchronized(sending) { if (!sending.add(stamp)) return@withContext null }
+        val dir = sessionsDir()
+        try {
+            val api = ApprovalsCore.api(context, null) ?: return@withContext context.getString(R.string.speaker_send_no_profile)
+            for (name in TestSessions.filesOf(stamp)) {
+                val f = File(dir, name)
+                if (f.isFile) api.voiceTestUpload(name, f.readBytes())
+            }
+            File(dir, TestSessions.uploadedMarker(stamp)).writeText("1")
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "test session upload: ${e.message}")
+            e.message ?: e::class.java.simpleName
+        } finally {
+            synchronized(sending) { sending.remove(stamp) }
+            refreshSessions()
+        }
+    }
+
+    /** Removes the session's files from the server (the phone's copy stays). null = done. */
+    suspend fun deleteSessionOnServer(stamp: String): String? = withContext(Dispatchers.IO) {
+        val api = ApprovalsCore.api(context, null) ?: return@withContext context.getString(R.string.speaker_send_no_profile)
+        try {
+            for (name in TestSessions.filesOf(stamp)) runCatching { api.voiceTestDelete(name) }
+            File(sessionsDir(), TestSessions.uploadedMarker(stamp)).delete()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e::class.java.simpleName
+        } finally {
+            refreshSessions()
+        }
+    }
+
+    fun deleteSessionOnPhone(stamp: String) {
+        val dir = sessionsDir()
+        (TestSessions.filesOf(stamp) + TestSessions.uploadedMarker(stamp)).forEach { File(dir, it).delete() }
+        refreshSessions()
+    }
 
     // ── model download (27.9 MB, on demand) ───────────────────────────────────────
 

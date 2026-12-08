@@ -27,7 +27,7 @@
     <string name="speaker_strict_note">Strict ignores other voices more, but may fail to recognise you when you speak very quietly or far from the phone.</string>
     <string name="speaker_delete_all">Delete my voice fingerprint everywhere</string>
     <string name="speaker_test_title">Record a test session</string>
-    <string name="speaker_test_note">To measure: while it is on, every conversation with ERI is saved on this phone (microphone audio and a log of timings) in Download/%1$s. Nothing is sent anywhere. Turn it off when you are done.</string>
+    <string name="speaker_test_note">To measure: while it is on, every conversation with ERI is recorded (microphone audio and a log of timings), saved in Download/%1$s and also sent to your ERI server when you stop (only you can see it, it never enters your memory or search, it is deleted after 30 days). The audio also holds the voices of people around you. Turn it off when you are done.</string>
     <string name="speaker_consent_title">Your voice fingerprint</string>
     <string name="speaker_consent_body">ERI will compute a fingerprint of your voice: a series of numbers, not a recording (the audio is not saved). It is biometric data: it is stored encrypted on your own ERI server and shared with your devices, so you record it once. It goes to nobody else, and no other user (not even an administrator) can read or delete it. It is used only to tell whether it is you speaking. You can delete it everywhere at any time from here. Do you agree?</string>
     <string name="speaker_consent_ok">I agree</string>
@@ -71,4 +71,9 @@
     <string name="speaker_locked_use">Answer when locked, if it is my voice</string>
     <string name="speaker_locked_personal">Also read my calendar, tasks and contacts</string>
     <string name="speaker_locked_needs">Turn on voice recognition (with your voice recorded) first.</string>
+    <string name="speaker_send_row_pending">%1$s · %2$s · not sent yet</string>
+    <string name="speaker_send_row_sent">%1$s · %2$s · sent</string>
+    <string name="speaker_send_delete_server">Delete from the server</string>
+    <string name="speaker_send_delete_phone">Delete from the phone</string>
+    <string name="speaker_send_no_profile">No ERI account is signed in on this phone.</string>
 </resources>

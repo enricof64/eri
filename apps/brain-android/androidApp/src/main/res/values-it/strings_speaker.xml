@@ -27,7 +27,7 @@
     <string name="speaker_strict_note">Rigorosa ignora più voci altrui, ma può non riconoscerti quando parli molto piano o lontano.</string>
     <string name="speaker_delete_all">Cancella la mia impronta vocale ovunque</string>
     <string name="speaker_test_title">Registra sessione di test</string>
-    <string name="speaker_test_note">Per misurare: mentre è acceso, ogni conversazione con ERI viene salvata su questo telefono (audio del microfono e registro dei tempi) in Download/%1$s. Non viene inviato nulla. Spegnilo quando hai finito.</string>
+    <string name="speaker_test_note">Per misurare: mentre è acceso, ogni conversazione con ERI viene registrata (audio del microfono e registro dei tempi), salvata in Download/%1$s e inviata anche al tuo server ERI quando smetti (la vedi solo tu, non entra mai nella tua memoria né nella ricerca, viene cancellata dopo 30 giorni). L\'audio contiene anche le voci di chi ti sta intorno. Spegnilo quando hai finito.</string>
     <string name="speaker_consent_title">La tua impronta vocale</string>
     <string name="speaker_consent_body">ERI calcolerà un\'impronta della tua voce: una serie di numeri, non una registrazione (l\'audio non viene salvato). È un dato biometrico: è conservata cifrata sul tuo server ERI e condivisa con i tuoi dispositivi, così la registri una volta sola. Non va a nessun altro e nessun altro utente (nemmeno un amministratore) può leggerla o cancellarla. La usa solo per capire se a parlare sei tu. Puoi cancellarla ovunque in qualsiasi momento da qui. Acconsenti?</string>
     <string name="speaker_consent_ok">Acconsento</string>
@@ -71,4 +71,9 @@
     <string name="speaker_locked_use">Rispondi da bloccato, se è la mia voce</string>
     <string name="speaker_locked_personal">Leggi anche agenda, attività e contatti</string>
     <string name="speaker_locked_needs">Prima accendi il riconoscimento della voce (con la tua voce registrata).</string>
+    <string name="speaker_send_row_pending">%1$s · %2$s · non ancora inviata</string>
+    <string name="speaker_send_row_sent">%1$s · %2$s · inviata</string>
+    <string name="speaker_send_delete_server">Cancella dal server</string>
+    <string name="speaker_send_delete_phone">Cancella dal telefono</string>
+    <string name="speaker_send_no_profile">Su questo telefono non c\'è nessun account ERI collegato.</string>
 </resources>

@@ -48,6 +48,7 @@ import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentPlan
 import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentStep
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerCondition
+import io.github.enricof64.eri.shared.assist.voice.speaker.TestSessions
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,6 +101,11 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
     val testMode by sv.testMode.collectAsStateWithLifecycle()
     val lockedUse by sv.lockedUse.collectAsStateWithLifecycle()
     val lockedPersonal by sv.lockedPersonal.collectAsStateWithLifecycle()
+    val sessions by sv.testSessions.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(setOf<String>()) }
+    var sendMessage by remember { mutableStateOf<String?>(null) }
+    val uiScope = rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(Unit) { sv.refreshSessions(); sv.retryPending() }
     val model by sv.model.collectAsStateWithLifecycle()
     val profile by sv.profile.collectAsStateWithLifecycle()
     var showConsent by remember { mutableStateOf(false) }
@@ -233,6 +239,34 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                     )
                 }
                 Switch(checked = testMode, onCheckedChange = { sv.setTestMode(it) })
+            }
+
+            if (sessions.isNotEmpty()) {
+                sendMessage?.let {
+                    Spacer(Modifier.height(Space.sm))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                sessions.take(5).forEach { sess ->
+                    Spacer(Modifier.height(Space.sm))
+                    val size = android.text.format.Formatter.formatShortFileSize(ctx, sess.wavBytes + sess.logBytes)
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(if (sess.uploaded) R.string.speaker_send_row_sent else R.string.speaker_send_row_pending, TestSessions.pretty(sess.stamp), size),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            if (sess.uploaded) {
+                                TextButton(enabled = sess.stamp !in busy, onClick = {
+                                    busy = busy + sess.stamp; sendMessage = null
+                                    uiScope.launch { sendMessage = sv.deleteSessionOnServer(sess.stamp); busy = busy - sess.stamp }
+                                }) { Text(stringResource(R.string.speaker_send_delete_server)) }
+                            }
+                            TextButton(onClick = { sv.deleteSessionOnPhone(sess.stamp) }) {
+                                Text(stringResource(R.string.speaker_send_delete_phone), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -42,8 +42,14 @@ When done, **turn off "Record test session"**.
 ## 4. Where the files go
 
 `Download/ERI-voce-test/` (Files app → Download): for each session a `voce-YYYYMMDD-HHMMSS.wav` (microphone audio, 16 kHz mono) and a
-`voce-YYYYMMDD-HHMMSS.log.txt` (timings, turns, scores, verifier cost). **They never leave the phone.** Copy them to your PC yourself (USB/Files).
-The WAV contains your voice and the voices around you: do not put it in a repo or a chat; delete it when the test is over.
+`voce-YYYYMMDD-HHMMSS.log.txt` (timings, turns, scores, verifier cost). The WAV contains your voice and
+the voices around you: do not put it in a repo or a chat; delete it when the test is over.
+
+**They also go to the server.** While «Record a test session» is on, each session is sent to your ERI server when you stop (if the upload fails, e.g. no
+network, it is retried later; nothing is sent while the switch is off). On the server the files are only yours, never enter your memory or search, and are deleted after
+30 days. In the same card the last sessions are listed with **Delete from the server** and **Delete from the phone**. They land in
+`<DATA_DIR>/voice-test/<your user id>/` inside the brain-assist container (`VOICE_TEST_DIR`, `VOICE_TEST_MAX_MB`, `VOICE_TEST_RETENTION_DAYS` change the folder, the size cap and the retention).
+Remember the audio holds the voices of the people around you.
 
 ## 5. The numbers
 
