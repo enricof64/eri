@@ -110,7 +110,7 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"lights?\b", r"turn (?:on|off)\b", r"thermostat", r"heating\b", r"cameras?\b",
                    r"smart home", r"home assistant", r"privacy mode", r"burglar alarm")),
-    Pack("mail", ("mail_search", "mail_read", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust"),
+    Pack("mail", ("mail_search", "mail_read", "mail_show", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust"),
          "mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts",
          rules=("mail",),
          words=_rx(r"whatsapp", r"fidat", r"\bpec\b", r"messaggi non lett", r"mailbox", r"unread\b")),

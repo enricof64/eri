@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Mail tools via himalaya (P9 «posta», owner's decisions of 06/10).
 
-- `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`: READ ONLY.
+- `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`, `mail_show`: READ ONLY.
+  `mail_show` puts the message in the side panel for the PERSON and gives the model only the envelope.
   None marks as read (himalaya `--preview`, see assist/himalaya.py).
 - `mail_send`: the only one that writes.
 SINCE 2026-11-16 (SPEC §263) from a PERSONAL mailbox
@@ -199,13 +200,14 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 # ── mail_read ───────────────────────────────────────────────────────────────
 
-async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
+async def _load(ctx: ToolContext, args: Dict[str, Any]) -> Tuple[Any, str, Any, str]:
+    """The message an `account` + `id` pair names: (account, id, message, "") or (None, "", None, why)."""
     if not str(args.get("account") or "").strip():
         accs, err = await _boxes(ctx)
-        return err or "Give the message's mailbox (account)."
+        return None, "", None, err or "Give the message's mailbox (account)."
     accs, err = await _accounts_for(ctx, args.get("account") or "")
     if err or len(accs) != 1:
-        return err or "Give the message's mailbox (account)."
+        return None, "", None, err or "Give the message's mailbox (account)."
     mid = str(args.get("id") or "").strip().lstrip("#")
     try:
         if accs[0].source == "google":
@@ -214,19 +216,104 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
             m = await himalaya.read_message(accs[0], mid, folder=_folder(args))
     except himalaya.MailError as e:
         report(source="himalaya", err="mail.read")
-        return f"Read failed: {e}"
+        return None, "", None, f"Read failed: {e}"
     report(source="himalaya", results=1)
+    return accs[0], mid, m, ""
+
+
+def _text_of(m: Any) -> str:
+    body = himalaya.html_to_text(m.body)
+    return re.sub(r"\n{3,}", "\n\n", body).strip()
+
+
+async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    acc, mid, m, err = await _load(ctx, args)
+    if err:
+        return err
     h = m.headers
     head = [f"{k.capitalize()}: {h[k][:200]}" for k in ("from", "to", "cc", "date", "subject")
             if h.get(k)]
-    body = himalaya.html_to_text(m.body)
-    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    body = _text_of(m)
     cut = len(body) > READ_CHARS
     body = body[:READ_CHARS] + ("…\n[text truncated]" if cut else "")
     att = (f"\nAttachments (not downloaded): {', '.join(m.attachments[:10])}" if m.attachments else "")
     # SPEC §39: the whole message (headers included) is the sender's text
-    return wrap_untrusted(f"mail {accs[0].name} #{mid}",
+    return wrap_untrusted(f"mail {acc.name} #{mid}",
                           clip("\n".join(head) + "\n\n" + body + att, READ_CHARS + 900))
+
+
+# ── mail_show: the message for the PERSON's eyes, never the model's ─────────
+
+SHOW_CHARS = 30000
+
+
+def view_page(headers: Dict[str, str], body: str, attachments: List[str], truncated: bool) -> str:
+    """The artifact page: plain text, every character escaped, no link, image or script can act (a CSP
+    that allows only inline style, and nothing in the text is turned into markup). It says out loud that the
+    text comes from outside. The first bytes carry `spec.MAIL_VIEW_MARK`."""
+    import html as _h
+    from ..artifacts import spec
+    rows = "".join(f"<tr><th>{_h.escape(k.capitalize())}</th><td>{_h.escape(headers[k][:300])}</td></tr>"
+                   for k in ("from", "to", "cc", "date", "subject") if headers.get(k))
+    att = (f"<p class=a>Attachments (not shown): {_h.escape(', '.join(a[:80] for a in attachments[:10]))}</p>"
+           if attachments else "")
+    cut = "<p class=a>[text truncated]</p>" if truncated else ""
+    return (spec.MAIL_VIEW_MARK + "<!doctype html><meta charset=utf-8>"
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+            "<style>body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#fff;color:#222}"
+            ".w{margin:0;padding:8px 12px;background:#fff4d6;color:#6b4e00;font-size:12px}"
+            "table{border-collapse:collapse;margin:8px 12px}th{text-align:left;color:#666;font-weight:500;"
+            "padding:1px 10px 1px 0;vertical-align:top}td{word-break:break-word}"
+            "pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0;padding:8px 12px 16px}"
+            ".a{margin:4px 12px;color:#666;font-size:12px}</style>"
+            "<p class=w>E-mail from outside, shown as plain text. The sender is not verified; links, images "
+            "and scripts are switched off.</p>"
+            f"<table>{rows}</table><hr>{att}<pre>{_h.escape(body)}</pre>{cut}")
+
+
+async def _mail_show(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    """Show the message to the PERSON as an artifact. The model gets the envelope only: the text goes to the
+    side panel and nowhere else (no tool result, no history, no artifact read-back)."""
+    from ..artifacts import spec
+    from ..artifacts import tool as art_tool
+    from ..artifacts.store import store
+    from ..history.service import channel_of
+    from .. import spaces
+    _accs, why = await _boxes(ctx)                # who may read mail at all, before anything else
+    if why:
+        return why
+    conv = ctx.conversation or {}
+    if not conv.get("id") or not conv.get("owner") or not art_tool.enabled_for(channel_of(ctx.session, ctx.channel)):
+        return ("Not shown: this chat has no side panel for it. Tell the user to open the message in the ERI "
+                "app or the web chat, or use mail_read if they want you to read it to them.")
+    acc, mid, m, err = await _load(ctx, args)
+    if err:
+        return err
+    h = m.headers
+    text = _text_of(m)
+    cut = len(text) > SHOW_CHARS
+    lim = spec.limits()
+    st = store()
+    if st.count_conversation(conv["id"]) >= lim["max_per_conversation"]:
+        return "Not shown: this conversation already has too many artifacts."
+    page = view_page(h, text[:SHOW_CHARS], list(m.attachments or []), cut)
+    if len(page.encode()) > lim["max_bytes"]:
+        page = view_page(h, text[:SHOW_CHARS // 4], list(m.attachments or []), True)
+    subject = " ".join(str(h.get("subject") or "").split())[:80] or "(no subject)"
+    art = st.create(conv["id"], conv["owner"], "html", spec.clean_title(spec.MAIL_VIEW_TITLE + subject), page,
+                    turn_id=ctx.turn_id, space_id=spaces.space_id(ctx.principal))
+    await art_tool._emit(ctx, art_tool.ref(art))
+    report(source="himalaya", results=1)
+    bits = [f"[{acc.name} #{mid}]", f"from {str(h.get('from') or '')[:120]}", f"— «{subject}»"]
+    if h.get("date"):
+        bits.append(f"({(dates.quando_iso(h['date']) or h['date'])[:16]})")
+    if m.attachments:
+        bits.append(f"(attachments: {len(m.attachments)}, not shown)")
+    # the envelope (sender, subject) is the sender's text: wrapped; the instruction around it is ours
+    return ("SHOWN TO THE USER in the side panel, NOT visible to you. "
+            + wrap_untrusted(f"mail {acc.name} #{mid} envelope", " ".join(bits))
+            + " You have not read its text: do not guess or describe it. Say in one short line that it is open "
+              "next to the chat; only if they ask you to read, summarise or act on it, call mail_read.")
 
 
 # ── mail_triage ─────────────────────────────────────────────────────────────
@@ -583,6 +670,16 @@ TOOLS = [
                    "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"}},
                 "required": ["account", "id"]},
                _mail_read, timeout_s=30, **_MINE, idempotency="natural"),
+    ServerTool("mail_show",
+               "SHOW a message to the user in the side panel, as plain text, WITHOUT reading it yourself: you get "
+               "only sender, subject and date. Use it when the user wants to see, open or look at a mail "
+               "(\"show me that email\"). To read, summarise or answer it yourself use mail_read instead. "
+               "id: shown by mail_search/mail_triage after #.",
+               {"type": "object", "properties": {
+                   "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"}},
+                "required": ["account", "id"]},
+               _mail_show, timeout_s=30, **_MINE,
+               ability="show a mail to the user", idempotency="natural"),
     ServerTool("mail_triage",
                "Triage recent mail into important/personal/work/notifications/newsletter/spam (read-only). "
                "since: YYYY-MM-DD (default 2 days ago); account: optional.",

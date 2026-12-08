@@ -16,7 +16,7 @@ from ..errors import ApiError
 
 BUILTIN_READ = frozenset({
     "ask_brain", "task_list", "calendar_list", "contact_info", "home_state", "weather",
-    "web_search", "read_url", "deep_research", "research_status", "mail_search", "mail_read",
+    "web_search", "read_url", "deep_research", "research_status", "mail_search", "mail_read", "mail_show",
     "mail_accounts", "camera_look", "location", "stato_server", "calendar_free", "agenda_brief",
     "nearby_places", "load_skill", "background_task_status", "ticket_list", "ticket_get",
     "github_repos", "github_issues", "aderenza_terapia", "github_repo",

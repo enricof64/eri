@@ -13,6 +13,15 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 TYPES = ("html", "svg", "mermaid", "markdown", "code", "chart")
+# A mail shown to the PERSON by `mail_show`: an html artifact whose text the model must never read back
+# (an outside sender wrote it). The marker is the first bytes of the page; every path that could hand an
+# artifact's content to the model (read, update, replay, listings) checks it.
+MAIL_VIEW_MARK = '<meta name="eri-mail-view" content="1">'
+MAIL_VIEW_TITLE = "Mail: "
+
+
+def is_mail_view(content: Any) -> bool:
+    return MAIL_VIEW_MARK in str(content or "")[:400]
 # SPEC §81: BINARY artifacts, made by a server tool (`convert_file`) from real
 # bytes, never written by the model: the version stores the bytes, and its
 # `content` is a short text summary for the model and the code view.

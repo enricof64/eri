@@ -193,6 +193,8 @@ def replay(refs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             v = None
         if v is None or len(v["content"]) > HISTORY_CHARS:
             continue
+        if spec.is_mail_view(v["content"]):
+            continue                    # a mail shown to the person: never back into the model's context
         if v["type"] not in spec.TYPES or v.get("data") is not None:
             # SPEC §81: a converted file is not something the model wrote; a
             # replayed «create pdf» call would be imitated with a summary as content
@@ -225,11 +227,23 @@ def context_line(cid: Optional[str]) -> str:
         return ""
     if not arts:
         return ""
-    items = "; ".join(f"{a['id']} v{a['latest_version']} {a['type']} «{a['title']}»"
+    items = "; ".join(f"{a['id']} v{a['latest_version']} {a['type']} «{_listed_title(a)}»"
                       + _outline(a) for a in arts[-10:])
     return ("(Artifacts of this conversation — to change one, call artifact with action=update, "
             "its id and old_text + new_text for each change; if you do not see its content "
             f"above, action=read first; never drop parts the user did not ask to remove: {items})")
+
+
+def _listed_title(a: Dict[str, Any]) -> str:
+    """The title as the model may see it: a mail shown to the person carries the sender's subject, and the
+    model is not told it (the subject is outside text, and this list is not wrapped as such)."""
+    if str(a.get("title") or "").startswith(spec.MAIL_VIEW_TITLE):
+        try:
+            if spec.is_mail_view((store().version(a["id"]) or {}).get("content")):
+                return "e-mail shown to the person"
+        except Exception:  # noqa: BLE001
+            return "e-mail shown to the person"
+    return str(a.get("title") or "")
 
 
 def _outline(a: Dict[str, Any]) -> str:
@@ -302,13 +316,17 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
             if not arts:
                 return "No artifacts in this conversation."
             return "\n".join(f"- {a['id']} v{a['latest_version']} {a['type']}"
-                             f"{'/' + a['language'] if a.get('language') else ''}: {a['title']}"
+                             f"{'/' + a['language'] if a.get('language') else ''}: {_listed_title(a)}"
                              for a in arts)
         if action == "read":
             art = _resolve(cid, args)
             if art is None:
                 return "Artifact not found in this conversation: use action=list."
             text = (st.version(art["id"]) or {}).get("content", "")
+            if spec.is_mail_view(text):
+                report(source="artifacts", err="mail_view")
+                return ("This artifact is an e-mail shown to the person: its text is not available to you. "
+                        "If they want you to read or summarise that message, use mail_read on it.")
             try:
                 off = max(0, int(args.get("offset") or 0))
             except (TypeError, ValueError):
@@ -524,6 +542,8 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
     if art is None:
         raise spec.ArtifactInvalid("artifact not found in this conversation (use action=list, "
                                    "or action=create for a new one)")
+    if spec.is_mail_view((st.version(art["id"]) or {}).get("content")):
+        raise spec.ArtifactInvalid(f"{art['id']} is an e-mail shown to the person: it cannot be edited")
     if spec.is_binary(art["type"]):
         raise spec.ArtifactInvalid(f"{art['id']} is a converted file ({art['type']}): it cannot "
                                    "be edited; change its source and call convert_file / create_office_file again")

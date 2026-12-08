@@ -266,7 +266,7 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # with it (it used to be outside CANONICAL and never offered)
              "background_task_status", "mail_search",
              # P9 mail (himalaya): at the tail, owner only
-             "mail_read", "mail_triage", "mail_send", "mail_accounts",
+             "mail_read", "mail_triage", "mail_show", "mail_send", "mail_accounts",
              # telecamere (07/10): in coda, mai al segretario
              "camera_look",
              # posizione (2026-10-07): in coda, stessa ragione
