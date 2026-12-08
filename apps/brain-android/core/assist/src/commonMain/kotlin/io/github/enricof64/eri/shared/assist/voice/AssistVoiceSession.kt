@@ -14,6 +14,7 @@ import io.github.enricof64.eri.shared.assist.vision.TurnImageProvider
 import io.github.enricof64.eri.shared.device.ConfirmationPrompt
 import io.github.enricof64.eri.shared.device.ConfirmEdits
 import io.github.enricof64.eri.shared.assist.car.CarDisplay
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGate
 import io.github.enricof64.eri.shared.device.DeviceAgent
 import io.github.enricof64.eri.shared.device.DeviceToolResult
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -408,6 +409,13 @@ class AssistVoiceSession(
      * voice (question said, answer heard, buttons kept). Null = buttons only.
      */
     private val voiceConfirm: VoiceConfirmPort? = null,
+    /**
+     * Voice recognition (docs/design/2026-12-08-voice-in-noise.md): "is this the owner's voice?"
+     * for the end of the turn, the discard of a turn made of other people's voices, and the
+     * barge-in. Null (the default, and whenever the person did not turn it on) = exactly the
+     * behaviour without it. It never sits on the audio path: it reads its latest score.
+     */
+    private val speakerGate: SpeakerGate? = null,
 ) {
     private val _state = MutableStateFlow(VoiceState(micAvailable = capture != null))
     val state: StateFlow<VoiceState> = _state.asStateFlow()
@@ -992,6 +1000,8 @@ class AssistVoiceSession(
         // but the user may well be talking over it
         val cue = listen != Listen.STREAMING && now < cueUntil
         val speech = vad.isSpeech(frame)
+        // voice recognition: copies the frame into its ring buffer, never waits for the verifier
+        if (!cue) speakerGate?.onFrame(frame, speech)
         if (speech && !cue) lastSpeechAt = now
         val db = Pcm.dbfs(frame)
         val level = Pcm.level(frame)
@@ -1040,12 +1050,13 @@ class AssistVoiceSession(
             }
             Listen.STREAMING -> {
                 outAudio(Pcm.toBytes(frame))
-                val user = nearField.onFrame(speech, db)
+                val near = nearField.onFrame(speech, db, strong = evidence.isStrong(speech, db))
+                val user = speakerGate?.frameIsUser(speech, near) ?: near
                 evidence.count(evidence.isStrong(user, db))
                 if (user) turn?.let { it.voiceMs += config.endpointer.frameMs }
                 when (endpointer.onFrame(user)) {
                     EndpointEvent.SPEECH_END, EndpointEvent.MAX_LENGTH ->
-                        if (evidence.enough) closeVoiceTurn() else discardVoiceTurn()
+                        if (turnIsReal()) closeVoiceTurn() else discardVoiceTurn()
                     else -> pauseHint(user)
                 }
             }
@@ -1054,7 +1065,7 @@ class AssistVoiceSession(
                 val out = if (cue) maxOf(playback.level(), CUE_OUT_LEVEL) else playback.level()
                 // SPEC §174: a voice far below the user's own (a TV, people in
                 // the room) never cancels the turn ERI is answering
-                if (bargeGate.onFrame(speech && nearField.isNear(db), level, out)) {
+                if (bargeGate.onFrame(speech && nearField.isNear(db) && (speakerGate?.allowsBargeIn() ?: true), level, out)) {
                     log("barge-in")
                     interruptCurrent()
                     openVoiceTurn(overCueFrom = if (cue) frameNo - bargeGate.runFrames + 1 else null)
@@ -1123,6 +1134,7 @@ class AssistVoiceSession(
         listen = Listen.STREAMING
         bargeGate.reset()
         nearField.reset()
+        speakerGate?.beginTurn()
         trimPreRoll(overCueFrom)
         evidence.startTurn(preRollStrong.count { it })
         preRollStrong.clear()
@@ -1151,7 +1163,7 @@ class AssistVoiceSession(
             t.paused = false
             endpointer.setEndSilence(null)
             runCatching { out(ClientMessage.AudioResume(t.id)) }
-        } else if (!t.paused && endpointer.silenceMs >= config.pauseHintMs && evidence.enough &&
+        } else if (!t.paused && endpointer.silenceMs >= config.pauseHintMs && turnIsReal() &&
             t.voiceMs >= config.pauseMinVoiceMs
         ) {
             t.paused = true
@@ -1174,7 +1186,7 @@ class AssistVoiceSession(
         endpointer.setEndSilence(ms)
         log("fine frase ${if (complete) "probabile" else "improbabile"} (stt ${m.sttMs} ms): silenzio di chiusura $ms ms, già ${endpointer.silenceMs} ms")
         if (endpointer.silenceMs >= ms) {
-            if (evidence.enough) closeVoiceTurn() else discardVoiceTurn()
+            if (turnIsReal()) closeVoiceTurn() else discardVoiceTurn()
         }
     }
 
@@ -1187,6 +1199,7 @@ class AssistVoiceSession(
     private suspend fun discardVoiceTurn() {
         val t = turn ?: return
         if (listen != Listen.STREAMING) return
+        speakerGate?.let { g -> log("turno ${t.id}: ${if (g.turnAccepted()) "voce utente" else "solo voci di altri"}; ${g.logLine()}") }
         log("turno ${t.id} scartato: ${evidence.speechMs} ms di voce vicina sopra il fondo (${evidence.floorDb?.toInt()} dBFS), servono ${evidence.minSpeechMs}")
         t.retried = true     // nessun evento: per la chat questo turno non c'è
         t.finished = true
@@ -1202,9 +1215,13 @@ class AssistVoiceSession(
         beginListening(if (listeningFollowup) config.followupMs else config.firstListenMs, followup = listeningFollowup)
     }
 
+    /** Enough real voice, and (with voice recognition on) not only other people's voices. */
+    private fun turnIsReal(): Boolean = evidence.enough && (speakerGate?.turnAccepted() ?: true)
+
     private suspend fun closeVoiceTurn() {
         val t = turn ?: return
         if (listen != Listen.STREAMING) return
+        speakerGate?.let { log("turno ${t.id}: ${it.logLine()}") }
         discardedTurns = 0
         t.audioEndAt = clock()
         t.lastSpeechAt = lastSpeechAt

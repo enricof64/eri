@@ -16,6 +16,8 @@ import io.github.enricof64.eri.shared.assist.voice.VoiceEvent
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
 import io.github.enricof64.eri.shared.assist.voice.TurnOptions
 import io.github.enricof64.eri.shared.assist.voice.VoiceState
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGate
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGateConfig
 import io.github.enricof64.eri.shared.device.ConfirmEdits
 import io.github.enricof64.eri.shared.device.DeviceAgent
 import io.github.enricof64.eri.shared.device.DeviceErrors
@@ -132,6 +134,7 @@ private class Rig(
     turnOptions: (() -> TurnOptions)? = null,
     frames: ((Long) -> ShortArray)? = null,
     voiceConfirm: VoiceConfirmPort? = null,
+    speakerGate: SpeakerGate? = null,
 ) {
     val transport = FakeTransport()
     val playback = FakePlayback()
@@ -151,6 +154,7 @@ private class Rig(
         onMicActive = { micActive = it },
         turnOptions = turnOptions,
         voiceConfirm = voiceConfirm,
+        speakerGate = speakerGate,
     )
     val events = mutableListOf<VoiceEvent>()
     init { test.backgroundScope.launch { session.events.collect { events += it } } }
@@ -1201,5 +1205,36 @@ class VoiceSessionTest {
         r.transport.server(ServerMessage.Done(id))
         runCurrent()
         assertEquals("Fatto.", r.events.filterIsInstance<VoiceEvent.TurnCompleted>().single().answer)
+    }
+
+    // ── Voice recognition (docs/design/2026-12-08-voice-in-noise.md) ────────────────
+
+    private val OWNER_FRAME = ShortArray(512) { if (it % 2 == 0) 8000 else -8000 }
+    private val NEIGHBOUR_FRAME = ShortArray(512) { if (it % 2 == 0) 3000 else -3000 }
+
+    /** The owner speaks 0.5-1.5 s, then a neighbour keeps talking near the phone, close in level (within 20 dB). */
+    private fun ownerThenNeighbour(t: Long): ShortArray = when {
+        t in 500..1500 -> OWNER_FRAME
+        t in 1501..12_000 -> NEIGHBOUR_FRAME
+        else -> SILENCE
+    }
+
+    @Test fun withoutVoiceRecognitionANeighbourKeepsTheTurnOpen() = runTest {
+        val r = Rig(this, { true }, frames = ::ownerThenNeighbour)
+        r.session.start()
+        runCurrent()
+        advanceTimeBy(6_000)
+        assertTrue(r.transport.all<ClientMessage.AudioStart>().isNotEmpty())
+        assertTrue(r.transport.all<ClientMessage.AudioEnd>().isEmpty(), "the level-based gate cannot tell the neighbour from the owner")
+    }
+
+    @Test fun withVoiceRecognitionTheTurnClosesWhenOnlyAnotherVoiceIsLeft() = runTest {
+        val gate = SpeakerGate(SpeakerGateConfig(), GATE_PROFILE, FakeVerifier(), submit = { it() })
+        val r = Rig(this, { true }, frames = ::ownerThenNeighbour, speakerGate = gate)
+        r.session.start()
+        runCurrent()
+        advanceTimeBy(6_000)
+        assertEquals(1, r.transport.all<ClientMessage.AudioEnd>().size, "closed although the neighbour is still talking")
+        assertTrue(r.transport.all<ClientMessage.Cancel>().isEmpty(), "the owner did speak: the turn is real, not discarded")
     }
 }

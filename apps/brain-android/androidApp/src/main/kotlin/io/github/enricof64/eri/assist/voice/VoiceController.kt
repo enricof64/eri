@@ -7,6 +7,7 @@ import android.util.Log
 import io.github.enricof64.eri.BuildConfig
 import io.github.enricof64.eri.assist.earcons.EarconDriver
 import io.github.enricof64.eri.assist.local.SystemSpeaker
+import io.github.enricof64.eri.assist.voice.speaker.RecordingCapture
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.shared.assist.vision.TurnImageProvider
 import io.github.enricof64.eri.shared.assist.voice.AssistVoiceSession
@@ -57,7 +58,11 @@ class VoiceController(
         appContext.getExternalFilesDir(null)?.let { File(it, "voice-test.wav") }?.takeIf { it.isFile }
     } else null
 
-    private val capture: AudioCapture = testWav?.let { WavFileCapture(it) } ?: MicCapture(appContext)
+    /** «Registra sessione di test» (Impostazioni → Riconoscimento della mia voce): null se spento. */
+    private val recorder = app.speakerVoice.newRecorder()
+
+    private val capture: AudioCapture = (testWav?.let { WavFileCapture(it) } ?: MicCapture(appContext))
+        .let { c -> recorder?.let { RecordingCapture(c, it) } ?: c }
 
     /** P4: voce delle risposte dei livelli 0-1 dette dalla sessione (TextToSpeech di sistema). */
     private val speaker = SystemSpeaker(appContext)
@@ -90,6 +95,8 @@ class VoiceController(
         playback = playback,
         agent = app.deviceAgent,
         config = VoiceConfig(),
+        // voice recognition: null (= nothing changes) unless the person turned it on and enrolled
+        speakerGate = app.speakerVoice.gateOrNull { Log.i(TAG, it); recorder?.log(it) },
         onMicActive = { active ->
             if (active) VoiceCaptureService.start(appContext) else VoiceCaptureService.stop(appContext)
             // Modalità comunicazione solo finché il microfono è aperto (ascolto,
@@ -97,7 +104,7 @@ class VoiceController(
             // torna normale anche se la chat resta aperta.
             if (testWav == null) { if (active) route.enter() else route.exit() }
         },
-        log = { Log.i(TAG, it) },
+        log = { Log.i(TAG, it); recorder?.log(it) },
         contextProvider = { currentContext() },
         // P3: il contesto (con lo schermo del momento) riparte a ogni turno.
         contextEveryTurn = true,
@@ -161,6 +168,7 @@ class VoiceController(
 
     fun close() {
         runCatching { earcons?.release() }
+        runCatching { recorder?.finish() }
         speaker.shutdown()
         route.exit()
         session.close { scope.cancel() }

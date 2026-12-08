@@ -93,6 +93,12 @@ class AppContainer(context: Context) : BrainServices {
     /** SPEC §16.9: the on-device brain cache lent (with the model) to ERI Chat offline. */
     val brainCache = io.github.enricof64.eri.localbrain.BrainCacheStore(context, this)
     /** P4b: voce offline (STT/TTS/parola di attivazione sul telefono, pacchetti dei modelli, connect ibrido). */
+    /** Voice recognition («è la voce del proprietario?»): flag, model, the owner's own profile, test-session recorder. Off by default. */
+    val speakerVoice = io.github.enricof64.eri.assist.voice.speaker.SpeakerVoice(
+        context, appScope, downloads,
+        wifiOnly = { offlineVoice.settings.value.wifiOnly },
+        userKey = { profiles.state.value.active?.let { it.userId ?: it.id } ?: "local" },
+    )
     val offlineVoice = OfflineVoice(context, appScope, downloads).also { ov ->
         // P4a ↔ P4b: sul telefono rispondono le regole e il modello locale, non più l'eco.
         ov.brain = LocalOfflineBrain(

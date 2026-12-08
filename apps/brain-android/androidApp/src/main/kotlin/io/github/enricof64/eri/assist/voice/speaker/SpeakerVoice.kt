@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package io.github.enricof64.eri.assist.voice.speaker
+
+import android.content.Context
+import android.util.Log
+import io.github.enricof64.eri.R
+import io.github.enricof64.eri.assist.voice.MicCapture
+import io.github.enricof64.eri.assist.voice.LazySileroVad
+import io.github.enricof64.eri.assist.voice.offline.PackStatus
+import io.github.enricof64.eri.download.DownloadCenter
+import io.github.enricof64.eri.shared.assist.voice.Pcm
+import io.github.enricof64.eri.shared.assist.voice.speaker.ConflatedWorker
+import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentMath
+import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentStep
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerCentroid
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGate
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGateConfig
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerProfile
+import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerProfileStore
+import io.github.enricof64.eri.shared.assist.voice.speaker.TakeProblem
+import io.github.enricof64.eri.shared.assist.voice.speaker.TakeQuality
+import io.github.enricof64.eri.shared.download.DownloadState
+import io.github.enricof64.eri.shared.download.FileDownload
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Why a recorded step was not accepted (the UI shows the text). */
+enum class EnrollmentProblem { NO_MODEL, NO_MIC, NOTHING_HEARD, TOO_SHORT, CLIPPING, NOISY, TOO_LITTLE_VOICE, INCOHERENT }
+
+/** What one recorded step produced. */
+data class EnrollmentResult(val ok: Boolean, val problem: EnrollmentProblem? = null, val detail: String? = null)
+
+/**
+ * Voice recognition on this phone (docs/design/2026-12-08-voice-in-noise.md): the on/off
+ * flag, the model (downloaded on demand), the owner's profile, enrollment and the test-session
+ * recorder. OFF by default. The profile is biometric data: it is a file in the app's
+ * `noBackupFilesDir` (excluded from Android backups), keyed by the user, never synced,
+ * never logged, never exported. Only embeddings are stored, never the enrollment audio.
+ */
+class SpeakerVoice(
+    private val context: Context,
+    private val appScope: CoroutineScope,
+    private val downloads: DownloadCenter,
+    private val wifiOnly: () -> Boolean,
+    /** The user this phone is signed in as (the profile's `user_id`; the profile id if the server did not say). */
+    private val userKey: () -> String,
+) {
+    private val prefs = context.getSharedPreferences("voice_speaker", Context.MODE_PRIVATE)
+    private val modelDir = File(context.noBackupFilesDir, "speaker-model").apply { mkdirs() }
+    val modelFile: File get() = File(modelDir, SpeakerModel.FILE)
+
+    private val _enabled = MutableStateFlow(prefs.getBoolean("enabled", false))
+    private val _strict = MutableStateFlow(prefs.getBoolean("strict", false))
+    private val _testMode = MutableStateFlow(prefs.getBoolean("test_mode", false))
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+    val strict: StateFlow<Boolean> = _strict.asStateFlow()
+    val testMode: StateFlow<Boolean> = _testMode.asStateFlow()
+
+    private val _model = MutableStateFlow<PackStatus>(if (modelFile.isFile) PackStatus.Installed else PackStatus.Missing)
+    val model: StateFlow<PackStatus> = _model.asStateFlow()
+
+    private val _profile = MutableStateFlow<SpeakerProfile?>(null)
+    val profile: StateFlow<SpeakerProfile?> = _profile.asStateFlow()
+
+    val verifier = SherpaSpeakerVerifier { modelFile }
+    private val worker by lazy { ConflatedWorker(appScope) }
+
+    init { reload() }
+
+    // ── flags ───────────────────────────────────────────────────────────────────
+
+    fun setEnabled(v: Boolean) { _enabled.value = v; prefs.edit().putBoolean("enabled", v).apply() }
+    fun setStrict(v: Boolean) { _strict.value = v; prefs.edit().putBoolean("strict", v).apply() }
+    fun setTestMode(v: Boolean) { _testMode.value = v; prefs.edit().putBoolean("test_mode", v).apply() }
+
+    // ── profile (per user, private) ──────────────────────────────────────────────
+
+    private fun store(): SpeakerProfileStore = FileProfileStore(File(context.noBackupFilesDir, "speaker-profile"), userKey())
+
+    fun reload() { _profile.value = store().load()?.takeIf { it.modelId == SpeakerModel.ID } }
+
+    /** Deletes the owner's voice profile (and turns the feature off). Nothing else holds a copy. */
+    fun deleteProfile() {
+        store().delete()
+        _profile.value = null
+        setEnabled(false)
+    }
+
+    fun deleteLanguage(lang: String) {
+        val p = _profile.value ?: return
+        val q = p.withoutLanguage(lang)
+        if (q.isEmpty) deleteProfile() else { store().save(q); _profile.value = q }
+    }
+
+    /** True when the gate can run: on, model present, a profile made with this model. */
+    fun usable(): Boolean = _enabled.value && modelFile.isFile && _profile.value?.let { !it.isEmpty && it.modelId == SpeakerModel.ID } == true
+
+    /** A gate for one voice session, or null (= the session behaves as without the feature). */
+    fun gateOrNull(log: (String) -> Unit): SpeakerGate? {
+        if (!usable()) return null
+        val p = _profile.value ?: return null
+        verifier.report = log
+        val cfg = if (_strict.value) SpeakerGateConfig(acceptAt = 0.55f, rejectAt = 0.35f) else SpeakerGateConfig()
+        return SpeakerGate(cfg, p, verifier, submit = worker::submit, log = log)
+    }
+
+    fun newRecorder(): TestSessionRecorder? = if (_testMode.value) TestSessionRecorder(context) else null
+
+    // ── model download (27.9 MB, on demand) ───────────────────────────────────────
+
+    private fun id() = "voce:speaker-model"
+
+    fun downloadModel() {
+        val spec = FileDownload(SpeakerModel.URL, SpeakerModel.SHA256, SpeakerModel.BYTES, modelFile.path)
+        downloads.run(id(), SpeakerModel.TITLE, spec) { report ->
+            try {
+                var ok = false
+                downloads.download(spec, wifiOnly = wifiOnly).collect { st ->
+                    report(st, null)
+                    when (st) {
+                        is DownloadState.Running -> _model.value = PackStatus.Downloading(st.fraction, st.done)
+                        is DownloadState.Waiting -> _model.value = PackStatus.Waiting(st.fraction, st.done, st.message)
+                        DownloadState.Verifying -> _model.value = PackStatus.Verifying
+                        is DownloadState.Failed -> _model.value = PackStatus.Failed(st.message)
+                        is DownloadState.Done -> ok = true
+                    }
+                }
+                if (ok) _model.value = PackStatus.Installed
+            } catch (e: CancellationException) {
+                _model.value = if (modelFile.isFile) PackStatus.Installed else PackStatus.Missing
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "speaker model: ${e.message}")
+                _model.value = PackStatus.Failed(context.getString(R.string.speaker_download_failed, e.message ?: e::class.java.simpleName))
+            }
+        }
+    }
+
+    fun deleteModel() {
+        downloads.cancel(id())
+        verifier.release()
+        modelFile.delete()
+        File(modelFile.path + ".part").delete()
+        _model.value = PackStatus.Missing
+        setEnabled(false)
+    }
+
+    // ── enrollment ────────────────────────────────────────────────────────────────
+
+    /** Creates the (empty) profile at the moment the person gives the explicit consent. */
+    fun giveConsent() {
+        if (_profile.value == null) {
+            val p = SpeakerProfile(userKey(), SpeakerModel.ID, System.currentTimeMillis())
+            store().save(p)
+            _profile.value = p
+        }
+    }
+
+    /**
+     * Records one guided step (until [maxMs], or until [stop] says so) and, if it is good, adds
+     * its centroid to the profile. The audio exists only in memory and is dropped here.
+     */
+    suspend fun recordStep(
+        step: EnrollmentStep,
+        maxMs: Int = 18_000,
+        stop: StateFlow<Boolean>,
+        onProgress: (voicedMs: Int, level: Float) -> Unit,
+    ): EnrollmentResult = withContext(Dispatchers.Default) {
+        if (!modelFile.isFile) return@withContext EnrollmentResult(false, EnrollmentProblem.NO_MODEL)
+        val vad = LazySileroVad(context)
+        val frames = ArrayList<ShortArray>()
+        val voiced = ArrayList<Boolean>()
+        try {
+            MicCapture(context).frames().takeWhile { !stop.value && frames.size * 32 < maxMs }.collect { f ->
+                frames += f
+                val v = vad.isSpeech(f)
+                voiced += v
+                onProgress(voiced.count { it } * 32, Pcm.level(f))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@withContext EnrollmentResult(false, EnrollmentProblem.NO_MIC, e.message ?: e::class.java.simpleName)
+        } finally {
+            vad.close()
+        }
+        if (frames.isEmpty()) return@withContext EnrollmentResult(false, EnrollmentProblem.NOTHING_HEARD)
+        val samples = frames.sumOf { it.size }
+        val clipped = frames.sumOf { f -> f.count { it >= 32_000 || it <= -32_000 } }
+        val loud = frames.indices.filter { voiced[it] }.map { Pcm.dbfs(frames[it]) }
+        val rest = frames.indices.filter { !voiced[it] }.map { Pcm.dbfs(frames[it]) }
+        val snr = if (loud.isNotEmpty() && rest.size >= 10) loud.average() - rest.average() else null
+        val q = TakeQuality.evaluate(voiced.count { it } * 32, clipped.toFloat() / samples, snr, step.condition.id == "noisy")
+        if (!q.ok) return@withContext EnrollmentResult(false, when (q.problem) {
+            TakeProblem.CLIPPING -> EnrollmentProblem.CLIPPING
+            TakeProblem.NOISY -> EnrollmentProblem.NOISY
+            else -> EnrollmentProblem.TOO_SHORT
+        })
+        // windows of 1.5 s every 0.75 s, only where the voice dominates
+        val win = 47
+        val hop = 23
+        val embs = ArrayList<FloatArray>()
+        var s = 0
+        while (s + win <= frames.size) {
+            if ((s until s + win).count { voiced[it] } >= win * 6 / 10) {
+                val pcm = ShortArray(win * 512)
+                for (i in 0 until win) frames[s + i].copyInto(pcm, i * 512)
+                verifier.embed(pcm)?.let { embs += it }
+            }
+            s += hop
+        }
+        val cen = EnrollmentMath.centroid(embs) ?: return@withContext EnrollmentResult(false, EnrollmentProblem.TOO_LITTLE_VOICE)
+        if (EnrollmentMath.coherence(embs, cen) < EnrollmentMath.MIN_COHERENCE) {
+            return@withContext EnrollmentResult(false, EnrollmentProblem.INCOHERENT)
+        }
+        val base = _profile.value ?: SpeakerProfile(userKey(), SpeakerModel.ID, System.currentTimeMillis())
+        val next = base.withCentroid(SpeakerCentroid(step.lang, step.condition.id, cen.toList(), System.currentTimeMillis()))
+        store().save(next)
+        _profile.value = next
+        EnrollmentResult(true)
+    }
+
+    private companion object {
+        const val TAG = "BrainVoice"
+    }
+}
+
+/** One JSON file per user under the app's no-backup directory. Nobody else's file is ever touched. */
+private class FileProfileStore(private val dir: File, user: String) : SpeakerProfileStore {
+    private val file = File(dir, user.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json")
+
+    override fun load(): SpeakerProfile? = runCatching { if (file.isFile) SpeakerProfile.decode(file.readText()) else null }.getOrNull()
+
+    override fun save(profile: SpeakerProfile) {
+        dir.mkdirs()
+        val tmp = File(dir, file.name + ".tmp")
+        tmp.writeText(profile.encode())
+        tmp.renameTo(file)
+    }
+
+    override fun delete() {
+        file.delete()
+        File(dir, file.name + ".tmp").delete()
+    }
+}

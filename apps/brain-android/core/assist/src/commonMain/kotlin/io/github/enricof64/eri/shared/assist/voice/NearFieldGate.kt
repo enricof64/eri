@@ -54,10 +54,19 @@ class NearFieldGate(
      */
     fun isNear(db: Double): Boolean = dropDb <= 0.0 || userFrames < warmupFrames || db >= userDb - dropDb
 
-    /** [speech] = verdetto della VAD, [db] = livello del frame (Pcm.dbfs). true = voce dell'utente. */
-    fun onFrame(speech: Boolean, db: Double): Boolean {
+    /**
+     * [speech] = verdetto della VAD, [db] = livello del frame (Pcm.dbfs). true = voce dell'utente.
+     *
+     * [strong] (default true = come prima): il frame è voce sopra il fondo di almeno
+     * il margine di [SpeechEvidence]. Un frame di voce NON forte durante il
+     * riscaldamento (brusio lontano prima che l'utente cominci) conta come utente ma non
+     * entra nella stima del livello: altrimenti la stima parte dal brusio e
+     * l'utente che parla piano dopo viene scartato (diagnosi del 08/12).
+     */
+    fun onFrame(speech: Boolean, db: Double, strong: Boolean = true): Boolean {
         if (!speech) return false
         if (dropDb <= 0.0) return true
+        if (!strong && userFrames < warmupFrames) return true
         if (userFrames >= warmupFrames && db < userDb - dropDb) {
             dropped++
             userDb -= decayDb

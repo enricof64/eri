@@ -71,4 +71,13 @@ class NearFieldGateTest {
         repeat(2) { assertEquals(EndpointEvent.NONE, e.onFrame(true)) }
         assertEquals(EndpointEvent.SPEECH_START, e.onFrame(true))         // 96 ms: prima apertura invariata
     }
+
+    @Test fun faintChatterBeforeTheUserDoesNotSetTheLevel() {
+        val g = NearFieldGate()
+        repeat(10) { assertTrue(g.onFrame(true, -45.0, strong = false)) }   // counted as voice, not learned
+        kotlin.test.assertNull(g.userLevelDb)
+        repeat(8) { assertTrue(g.onFrame(true, -20.0, strong = true)) }
+        assertEquals(-20.0, g.userLevelDb!!, 0.5)
+        assertFalse(g.onFrame(true, -50.0, strong = false), "far voice is dropped once the user's level is known")
+    }
 }

@@ -199,6 +199,9 @@ fun ProfileSheet(
             Spacer(Modifier.height(Space.md))
             // P4b: voce offline (STT/TTS sul telefono, modalità privata, parola di attivazione)
             OfflineVoiceCard()
+            Spacer(Modifier.height(Space.md))
+            // voice in noisy rooms: «Riconoscimento della mia voce» (experimental, off by default)
+            SpeakerVoiceCard()
         }
     }
 
