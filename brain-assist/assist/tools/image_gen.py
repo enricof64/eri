@@ -663,7 +663,7 @@ register(ServerTool(
     "image, labelled as such). Use it only when the user asks for a picture, drawing, illustration or "
     "photo-like image. Write 'prompt' as a concrete visual description (subject, setting, style, light, "
     "composition); it is sent to the image model as written, so add nothing personal the user did not say. "
-    "A picture can take from half a minute to a few minutes. Real people's photos are not edited by this tool.",
+    "A picture can take from half a minute to a few minutes.",
     {"type": "object", "properties": {
         "prompt": {"type": "string", "description": "what the picture shows (the model's own wording, visual, concrete)"},
         "size": {"type": "string", "enum": list(SIZES),
