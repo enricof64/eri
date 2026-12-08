@@ -106,7 +106,8 @@ def test_budget_bounds_the_text(fake, monkeypatch):
 def test_read_only_in_eval_and_offered_after_python():
     assert policy.allowed("leggi_documento")
     from assist.tools import CANONICAL
-    assert CANONICAL[-4:] == ["python", "leggi_documento", "camera_privacy", "generate_image"]   # §187, §711 after it
+    assert CANONICAL[-7:] == ["python", "leggi_documento", "camera_privacy", "generate_image",   # §187, §711 after it
+                              "hub_search", "hub_describe", "hub_propose_install"]               # §852 after those
 
 
 def test_ocr_cents_note_only_on_bare_amount_columns(fake):

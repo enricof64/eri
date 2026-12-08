@@ -151,6 +151,11 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    r"generate (?:an? |some )?(?:image|picture|photo|illustration|drawing|logo)",
                    r"(?:draw|paint|sketch) (?:me )?(?:an? |the )", r"make (?:me )?(?:an? )?(?:image|picture|illustration)",
                    r"text-to-image", r"image generation")),
+    # SPEC §852: the public Hub. The pack index line (in the system prompt) is the whole hint that the Hub exists;
+    # the tools are read as text only when a hard or specialised task, or the word «skill»/«hub», calls for them.
+    Pack("hub", ("hub_search", "hub_describe", "hub_propose_install"),
+         "hub — find a ready-made skill or agent preset in the public Hub for a hard or specialised task, and offer to install it",
+         words=_rx(r"\bhub\b", r"\bskills?\b", r"(?:existing|ready[- ]made) (?:skill|agent)", r"agent preset")),
     Pack("filing", ("paperless_upload", "nextcloud_upload"),
          "filing — file attachments to Paperless or Nextcloud",
          # not the router's `files` rule: «cartella», «carica» alone are everyday words

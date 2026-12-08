@@ -105,8 +105,9 @@ async def _raw_bytes(url: str) -> Optional[bytes]:
     return f.body
 
 
-async def _get(url: str) -> Optional[str]:
-    """The text at `url`; None for a 404; ApiError for anything refused."""
+async def _get(url: str, limit: Optional[int] = None) -> Optional[str]:
+    """The text at `url`; None for a 404; ApiError for anything refused. `limit`: the size cap
+    (default `max_bytes()`, a SKILL.md; the hub index passes its own)."""
     from ..tools import web
     try:
         auth = github_auth(url)
@@ -120,8 +121,9 @@ async def _get(url: str) -> Optional[str]:
         return None
     if f.status >= 400:
         raise ApiError(502, "skills.import_fetch", f"{urlsplit(url).hostname} answered HTTP {f.status}")
-    if len(f.body) >= max_bytes():
-        raise ApiError(413, "skills.import_too_large", f"the file is larger than {max_bytes()} bytes")
+    cap = limit or max_bytes()
+    if len(f.body) >= cap:
+        raise ApiError(413, "skills.import_too_large", f"the file is larger than {cap} bytes")
     try:
         text = f.body.decode("utf-8")
     except UnicodeDecodeError:

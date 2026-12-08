@@ -5719,6 +5719,11 @@
               "long": "Longer than an ERI procedure (4000 characters): consider shortening it."
             }
           },
+          "hub": {
+            "title": "The Hub",
+            "lead": "ERI knows the public Hub exists. When a task is hard it can look for a ready-made skill or agent and offer it to you. It installs nothing: you decide on a card (Approve / Deny), and the scripts a skill bundles stay off.",
+            "toggle": "ERI may suggest skills and agents from the Hub"
+          },
           "files": {
             "title": "Bundled files",
             "summary": "{n} files · {size}",

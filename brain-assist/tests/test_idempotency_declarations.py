@@ -57,6 +57,7 @@ NATURAL = {
     "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
     "ticket_update", "weather", "web_search", "whatsapp_trust",
+    "hub_search", "hub_describe", "hub_propose_install",   # SPEC §852: a proposal only shows a card (duplicates refused)
 }
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {

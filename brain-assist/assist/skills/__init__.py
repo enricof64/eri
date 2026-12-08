@@ -204,6 +204,11 @@ CREATE TABLE skill_flags (
 ALTER TABLE skills ADD COLUMN scripts_ok INTEGER NOT NULL DEFAULT 0;  -- 1 = the owner confirmed its bundled scripts
 UPDATE skills SET scripts_ok=1 WHERE id IN (SELECT skill_id FROM skill_files);  -- already installed with files: unchanged
 """),
+    # Hub discovery (SPEC §852): may ERI search the public hub and suggest an item for this person?
+    # NULL = the install's default (HUB_DISCOVERY, on). Additive only.
+    (10, "skill_hub_suggest", """
+ALTER TABLE skill_prefs ADD COLUMN hub_suggest INTEGER;
+"""),
 ]
 
 # SPEC §831: the built-in «response style» skill is opt-in. Stores created before that
@@ -732,6 +737,22 @@ def learn_pref(user_id: str) -> Optional[bool]:
 def set_learn_pref(user_id: str, on: Optional[bool]) -> None:
     store().exec("INSERT INTO skill_prefs (user_id, learn, updated_at) VALUES (?,?,?) "
                  "ON CONFLICT(user_id) DO UPDATE SET learn=excluded.learn, updated_at=excluded.updated_at",
+                 (user_id, None if on is None else int(bool(on)), time.time()))
+
+
+def hub_suggest_pref(user_id: str) -> Optional[bool]:
+    """The person's own choice for Hub suggestions (SPEC §852), None = the install's default."""
+    try:
+        r = store().rows("SELECT hub_suggest FROM skill_prefs WHERE user_id=?", (user_id,))
+    except sqlite3.Error:
+        return None
+    return None if not r or r[0]["hub_suggest"] is None else bool(r[0]["hub_suggest"])
+
+
+def set_hub_suggest_pref(user_id: str, on: Optional[bool]) -> None:
+    store().exec("INSERT INTO skill_prefs (user_id, hub_suggest, updated_at) VALUES (?,?,?) "
+                 "ON CONFLICT(user_id) DO UPDATE SET hub_suggest=excluded.hub_suggest, "
+                 "updated_at=excluded.updated_at",
                  (user_id, None if on is None else int(bool(on)), time.time()))
 
 

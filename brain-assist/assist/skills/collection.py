@@ -45,7 +45,7 @@ import httpx
 from ..errors import ApiError
 from . import files as _files
 from . import infer_target, limits, parse_skill_md, sha256
-from .importer import LICENCE_FILES, RAW, _get, _licence_line, _raw_bytes
+from .importer import LICENCE_FILES, RAW, _get, _licence_line, _raw_bytes, github_auth
 
 API = "https://api.github.com"
 _URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?"
@@ -71,6 +71,23 @@ _REFS = re.compile(r"(^|[\s(`\[])(references|reference|resources|assets|template
 def max_skills() -> int:
     try:
         return max(1, int(os.getenv("SKILLS_COLLECTION_MAX") or 200))
+    except ValueError:
+        return 200
+
+
+def index_max_bytes() -> int:
+    """`SKILLS_HUB_INDEX_MAX_BYTES`: the size cap of a hub's `index.json` (default 1.9 MB, just under the
+    2 MB that `tools.web.fetch` reads: a larger index is cut, so it is refused, never half-read)."""
+    try:
+        return max(131072, int(os.getenv("SKILLS_HUB_INDEX_MAX_BYTES") or 1_900_000))
+    except ValueError:
+        return 1_900_000
+
+
+def max_hub_agents() -> int:
+    """`HUB_AGENTS_MAX`: the agent presets read from one hub index (default 200)."""
+    try:
+        return max(1, int(os.getenv("HUB_AGENTS_MAX") or 200))
     except ValueError:
         return 200
 
@@ -359,7 +376,7 @@ def parse_index(text: str, lang: Optional[str] = None) -> Dict[str, Any]:
             continue
         aid = str(a.get("id") or "").strip()
         loc = str(a.get("path") or a.get("url") or "").strip()
-        if not _HUB_ID.match(aid) or aid in seen_a or not _safe_loc(loc) or len(agents) >= 50:
+        if not _HUB_ID.match(aid) or aid in seen_a or not _safe_loc(loc) or len(agents) >= max_hub_agents():
             continue
         seen_a.add(aid)
         variants = _variants(a)
@@ -400,17 +417,53 @@ async def _hub_from(url: str, commit: str = "", lang: Optional[str] = None) -> T
     GitHub repository/folder with an `index.json` at its top, or the https
     address of an index."""
     if is_index_url(url):
-        text = await _get(url.strip())
+        text = await _get(url.strip(), index_max_bytes())
         if text is None:
             raise ApiError(404, "skills.import_not_found", "no index at that address")
         return None, "", url.strip(), parse_index(text, lang)
     r = parse(url)
     commit = commit or await commit_of(r)
     idx = _raw(r, commit, r.path, HUB_INDEX)
-    text = await _get(idx)
+    text = await _get(idx, index_max_bytes())
     if text is None:
         raise ApiError(404, "skills.import_not_found", "no index.json in that repository or folder")
     return r, commit, idx, parse_index(text, lang)
+
+
+async def index_if_changed(url: str, last: Dict[str, str], lang: Optional[str] = None) -> Optional[Tuple[
+        Optional[Repo], str, str, Dict[str, Any], Dict[str, str]]]:
+    """The hub index only when it changed since `last` (the validators returned by the previous call), else None.
+    A GitHub hub: the branch's commit is the validator (one small API call, the index is not downloaded when it
+    is the same). An address of an index: a conditional GET (`If-None-Match`, 304 = unchanged). Returns
+    `(repo, commit, base, index, validators)`."""
+    from ..tools import web
+    if is_index_url(url):
+        etag = (last or {}).get("etag", "")
+        headers = {**github_auth(url), **({"If-None-Match": etag} if etag else {})}
+        try:
+            f = await web.fetch(url.strip(), headers=headers or None)
+        except ValueError as e:
+            raise ApiError(422, "skills.import_blocked", str(e)) from None
+        except httpx.HTTPError as e:
+            raise ApiError(502, "skills.import_fetch", f"cannot fetch {urlsplit(url).hostname}: "
+                           f"{type(e).__name__}") from None
+        if f.status == 304:
+            return None
+        if f.status >= 400:
+            raise ApiError(502, "skills.import_fetch", f"{urlsplit(url).hostname} answered HTTP {f.status}")
+        if len(f.body) >= index_max_bytes():
+            raise ApiError(413, "skills.import_too_large", f"the index is larger than {index_max_bytes()} bytes")
+        try:
+            text = f.body.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ApiError(422, "skills.import_not_text", "the index is not UTF-8 text") from None
+        return None, "", url.strip(), parse_index(text, lang), {"etag": f.etag}
+    r = parse(url)
+    commit = await commit_of(r)
+    if commit and commit == (last or {}).get("commit"):
+        return None
+    r, commit, base, idx = await _hub_from(url, commit, lang)
+    return r, commit, base, idx, {"commit": commit}
 
 
 async def _hub_download(base: str, items: List[Dict[str, Any]], repo_lic: str) -> List[Dict[str, Any]]:

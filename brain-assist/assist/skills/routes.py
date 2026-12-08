@@ -18,8 +18,8 @@ from . import collection as collection_mod
 from . import importer
 from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPE_PERSONAL, SCOPES, SHARED, TARGET_BOTH, TARGET_CHAT,
                TARGET_CODE, TARGETS, Entry, builtins, count_owned, create, default_scope, delete, entries,
-               find, learn_pref, learned_limits, limits, mark_seen, owned_sources, prompt_parts, set_default,
-               set_default_scope, set_hub, set_learn_pref, set_state, update, usage, version, versions, view)
+               find, hub_suggest_pref, learn_pref, learned_limits, limits, mark_seen, owned_sources, prompt_parts, set_default,
+               set_default_scope, set_hub, set_hub_suggest_pref, set_learn_pref, set_state, update, usage, version, versions, view)
 from . import file_content, files_digest, files_meta, files_with_content, set_files, set_scripts_ok
 from .files import has_scripts, safe_path
 from . import learn as learn_mod
@@ -70,6 +70,14 @@ class SettingsIn(BaseModel):
     default_scope: Optional[str] = None
     learn: Optional[bool] = None          # SPEC §159: may ERI write procedures for me
     learn_reset: bool = False             # back to the install's default
+    hub_suggest: Optional[bool] = None    # SPEC §852: may ERI search the Hub and offer me an item
+    hub_suggest_reset: bool = False       # back to the install's default
+
+
+def _hub_discovery(user_id: str) -> Dict[str, Any]:
+    from ..hub import discovery
+    return {"enabled": discovery.enabled_for(user_id), "default": discovery.default_on(),
+            "custom": hub_suggest_pref(user_id) is not None}
 
 
 def _learning(user_id: str) -> Dict[str, Any]:
@@ -90,7 +98,12 @@ async def put_settings(req: SettingsIn, p: Principal = Depends(require_principal
         set_learn_pref(p.user_id, None)
     elif req.learn is not None:
         set_learn_pref(p.user_id, req.learn)
-    return {"default_scope": default_scope(p.user_id), "learning": _learning(p.user_id)}
+    if req.hub_suggest_reset:
+        set_hub_suggest_pref(p.user_id, None)
+    elif req.hub_suggest is not None:
+        set_hub_suggest_pref(p.user_id, req.hub_suggest)
+    return {"default_scope": default_scope(p.user_id), "learning": _learning(p.user_id),
+            "hub_discovery": _hub_discovery(p.user_id)}
 
 
 def _check_text(name: Optional[str], description: Optional[str], body: Optional[str],
@@ -132,7 +145,8 @@ async def _listing(p: Principal) -> Dict[str, Any]:
     return {"skills": out, "can_manage": admin, "limits": {**limits(), "collection": collection_mod.max_skills(),
                                                            "per_person": collection_mod.max_per_person()},
             "modes": list(MODES), "scopes": list(SCOPES), "targets": list(TARGETS),
-            "default_scope": default_scope(p.user_id), "learning": _learning(p.user_id)}
+            "default_scope": default_scope(p.user_id), "learning": _learning(p.user_id),
+            "hub_discovery": _hub_discovery(p.user_id)}
 
 
 @router.get("")

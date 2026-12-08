@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1568 names: A=613, B=216, C=693, D=4, E=42 (class E is not listed below).
+1573 names: A=613, B=217, C=697, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -757,6 +757,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HEALTH_GEN_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `HEALTH_INSIGHTS_LANGUAGE` | install/scripts |  | - | Settings > Features / Instance settings |
 | `HOME_PERSONAL_PATTERN` | brain-assist |  | configuration | System > Instance |
+| `HUB_PROPOSALS_PER_HOUR` | brain-assist | `6` | - | Settings > Models > Budgets |
 | `IMAGE_EDIT_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `IMAGE_GEN_MAX_PER_HOUR` | brain_core | `0` | configuration | Settings > Models > Budgets |
 | `IMAGE_MODEL` | brain_core |  | configuration | Settings > Models (model registry) / Instance settings |
@@ -1218,7 +1219,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HOME_PARTNER_DOMAINS` | brain-assist |  | configuration |  |
 | `HOME_PARTNER_ENTITIES` | brain-assist |  | configuration |  |
 | `HOME_PRIVATE_AREAS` | brain-assist |  | configuration |  |
+| `HUB_AGENTS_MAX` | brain-assist |  | - |  |
 | `HUB_ALLOW_UNVERIFIED_WRITES` | brain-assist |  | - |  |
+| `HUB_DISCOVERY` | brain-assist | `on` | - |  |
+| `HUB_DISCOVERY_CACHE` | brain-assist |  | - |  |
 | `HYGIENE_ARCHIVE` | install/scripts |  | configuration |  |
 | `IDEMPOTENCY_TTL_H` | brain-assist |  | - |  |
 | `IMAGE_GEN` | brain-assist | `off` | configuration |  |
@@ -1465,6 +1469,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SKILLS_FILES_MAX` | brain-assist | `128` | - |  |
 | `SKILLS_FILES_MAX_BYTES` | brain-assist |  | - |  |
 | `SKILLS_FILE_MAX_BYTES` | brain-assist |  | - |  |
+| `SKILLS_HUB_INDEX_MAX_BYTES` | brain-assist |  | - |  |
 | `SKILLS_IMPORT_MAX_BYTES` | brain-assist | `131072` | configuration |  |
 | `SKILLS_LEARN` | brain-assist | `on` | - |  |
 | `SKILLS_LEARNED_LISTED` | brain-assist | `20` | - |  |

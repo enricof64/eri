@@ -329,6 +329,7 @@ class Fetched:
     ctype: str
     charset: str
     body: bytes
+    etag: str = ""
 
 
 async def _fetch_once(target: netguard.Target, budget: float,
@@ -376,7 +377,8 @@ async def fetch(url: str, headers: Optional[Dict[str, str]] = None) -> Fetched:
             url = _strip_fragment(urljoin(url, resp.headers["location"]))
             continue
         return Fetched(url=url, status=resp.status_code, ctype=resp.headers.get("content-type", ""),
-                       charset=resp.charset_encoding or "utf-8", body=body)
+                       charset=resp.charset_encoding or "utf-8", body=body,
+                       etag=resp.headers.get("etag", ""))
     raise ValueError(f"too many redirects (max {MAX_REDIRECTS})")
 
 

@@ -26,6 +26,7 @@ READ_ONLY = frozenset({
     "contact_info", "home_state", "weather", "web_search", "read_url",
     "research_status", "background_task_status", "mail_search", "mail_read", "mail_show",
     "mail_accounts", "location", "nearby_places", "stato_server", "load_skill",
+    "hub_search", "hub_describe",
     "cerca_wiki", "leggi_wiki", "percorso", "isocrona", "github_repo",
     "github_repos", "github_issues", "elenca_documenti", "conta_documenti",
     "python", "ask_user", "consult_agent", "ask_caller", "project_files", "ticket_list",

@@ -309,7 +309,9 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # camera privacy on/off with confirmation (SPEC §187): in coda
              "camera_privacy",
              # picture generation (SPEC §711): in coda; offered only when configured and to the people enabled
-             "generate_image"]
+             "generate_image",
+             # the public Hub (SPEC §852): search, describe, offer an install card; in coda
+             "hub_search", "hub_describe", "hub_propose_install"]
 # `artifact` (SPEC §18) is NOT here: `artifacts.tool.offer` appends it after
 # everything else, and only for chat clients.
 

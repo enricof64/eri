@@ -23,7 +23,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..skills import collection
 from ..skills import routes as skills_routes
-from . import catalog, permissions
+from . import catalog, discovery, permissions
 
 router = APIRouter(prefix="/v1/hub")
 
@@ -127,6 +127,25 @@ async def get_catalog(kind: Optional[str] = Query(None), lang: Optional[str] = Q
                                    languages=x["languages"], sha256=x["sha256"] or None, installed_id=sid))
     return {"hubs": hubs, "items": items,
             "unverified_writes_allowed": permissions.unverified_writes_allowed()}
+
+
+@router.get("/discover")
+async def discover(q: str = Query(..., min_length=2, max_length=200), kind: Optional[str] = Query(None),
+                   limit: int = Query(8, ge=1, le=20), p: Principal = Depends(require_principal)):
+    """SPEC §852: a keyword search over the cached copy of the hubs' indexes, for the clients that
+    suggest Hub items themselves (ERI Code, QuERI). Read-only; installing stays `POST /install`
+    (or the approval card of `hub_propose_install`). Third-party text, shortened."""
+    skills_routes._person(p)
+    _kind(kind)
+    if not discovery.enabled_for(p.user_id):
+        return {"enabled": False, "items": []}
+    data = await discovery.corpus()
+    items = [{"hub": h["hub"], "kind": h["kind"], "id": h["id"], "name": discovery.clean(h["name"], 80),
+              "description": discovery.clean(h["description"], 300), "tags": [discovery.clean(t, 30) for t in h["tags"]],
+              "licence": discovery.clean(h["licence"], 60) or None, "official": h["official"],
+              "has_scripts": h["has_scripts"], "files": h["files"]}
+             for h in discovery.search(data, q, kind, limit)]
+    return {"enabled": True, "items": items, "fetched": data.get("fetched") or None}
 
 
 # ── one item: what it is and what it may do ─────────────────────────────────

@@ -113,11 +113,20 @@ function learnedHtml(list) {
       : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.sk.learn.empty'))}</p>`) + '</section>';
 }
 
+/** SPEC §852: the switch that lets ERI search the Hub and offer an item (it installs nothing by itself). */
+function hubSuggestHtml() {
+  const H = (K.data && K.data.hub_discovery) || { enabled: true };
+  return `<section class="chat-gal-sec st-sk-hub"><h3>${escHtml(t('tab.chat.studio.sk.hub.title'))}</h3>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.hub.lead'))}</p>
+    <div class="chat-auto-row"><label class="chat-check"><input type="checkbox" data-sk-c="hub-suggest"${H.enabled ? ' checked' : ''}>
+      ${escHtml(t('tab.chat.studio.sk.hub.toggle'))}</label></div></section>`;
+}
+
 /** My skills: what ERI learned, the loose ones, then one section per imported collection. */
 function personalHtml(all) {
   const { learned, others: list } = SK.splitLearned(all);
   const { loose, collections } = SK.byCollection(list);
-  let out = learnedHtml(learned) + `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.origin.personal'))}</h3>`
+  let out = learnedHtml(learned) + hubSuggestHtml() + `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.origin.personal'))}</h3>`
     + (loose.length ? '<ul class="st-agents">' + loose.map(card).join('') + '</ul>'
       : (collections.length ? '' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.sk.mine_empty'))}</p>`))
     + '</section>';
@@ -632,6 +641,14 @@ async function setLearning(on) {
   } catch (e) { fail(e); redraw(); }
 }
 
+async function setHubSuggest(on) {
+  try {
+    const r = await assist('/v1/skills/settings', { method: 'PUT', body: { hub_suggest: on } });
+    if (K.data) K.data.hub_discovery = r.hub_discovery;
+    redraw();
+  } catch (e) { fail(e); redraw(); }
+}
+
 async function remove(id) {
   const s = (K.data.skills || []).find(x => x.id === id);
   if (!s || !confirm(t('tab.chat.studio.sk.delete_confirm', { name: s.name }))) return;
@@ -700,6 +717,7 @@ export function onChange(e) {
   else if (c.dataset.skC === 'side') { K.side = c.value; redraw(); }
   else if (c.dataset.skC === 'default-scope') setDefaultScope(c.value);
   else if (c.dataset.skC === 'learn') setLearning(c.checked);
+  else if (c.dataset.skC === 'hub-suggest') setHubSuggest(c.checked);
   else if (c.dataset.skC === 'default') setDefault(id, c.checked);
   else if (c.dataset.skC === 'col-scripts' && K.col) {
     const set = new Set(K.col.scripts || []);

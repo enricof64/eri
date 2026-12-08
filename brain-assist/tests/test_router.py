@@ -31,7 +31,8 @@ def test_offers_all_server_and_device_tools():
                         "python",  # exact calculations (SPEC §158)
                         "leggi_documento",  # reading inside one document (SPEC §163)
                         "camera_privacy",  # camera privacy mode (SPEC §187)
-                        "generate_image"]  # picture generation (SPEC §711), off unless configured
+                        "generate_image",  # picture generation (SPEC §711), off unless configured
+                        "hub_search", "hub_describe", "hub_propose_install"]  # the public Hub (SPEC §852)
             if n in REGISTRY]
     assert r.server_tools[-len(tail):] == tail
     assert r.device_tools == ["set_timer", "call"]

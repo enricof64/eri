@@ -5795,6 +5795,11 @@
               "long": "Più lunga di una procedura di ERI (4000 caratteri): valuta di accorciarla."
             }
           },
+          "hub": {
+            "title": "L'Hub",
+            "lead": "ERI sa che l'Hub pubblico esiste. Quando un compito è difficile può cercare una skill o un agente già pronti e proporteli. Non installa nulla: decidi tu su una scheda (Approva / Rifiuta) e gli script inclusi in una skill restano spenti.",
+            "toggle": "ERI può suggerire skill e agenti dall'Hub"
+          },
           "files": {
             "title": "File allegati",
             "summary": "{n} file · {size}",

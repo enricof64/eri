@@ -129,7 +129,8 @@ def test_last_in_canonical_and_in_ops_group():
         "elenca_documenti", "conta_documenti", "estrai_da_documenti", "save_skill",   # save_skill: §159
         "python", "leggi_documento",   # leggi_documento: §163
         "camera_privacy",   # camera privacy mode: §187
-        "generate_image"]   # picture generation: §711
+        "generate_image",   # picture generation: §711
+        "hub_search", "hub_describe", "hub_propose_install"]   # the public Hub: §852
     assert "ops" in route("riavvia il container mem0-api").groups
 
 
