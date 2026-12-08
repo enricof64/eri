@@ -28,9 +28,23 @@ CODEX_EVENTS = {"SessionStart": ("startup|resume", 3), "UserPromptSubmit": (None
                 "PostToolUse": ("^(Bash|apply_patch)$", 2), "Stop": (None, 2), "SessionEnd": (None, 1)}
 
 
+def python_for_hooks() -> str:
+    """The interpreter a hook will run. `sys.executable` can be the real binary behind a wrapper that sets
+    LD_LIBRARY_PATH (the persistent runtime of the reference server): it then dies with a missing libpython and
+    every hook fails silently. Use it only if it starts in a clean environment, else the `python3` of the PATH."""
+    import subprocess
+    try:
+        if subprocess.run([sys.executable, "-c", "pass"], env={"PATH": os.environ.get("PATH", "")},
+                          capture_output=True, timeout=10).returncode == 0:
+            return sys.executable
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return shutil.which("python3") or sys.executable
+
+
 def hook_command(client: str, command: str = "") -> str:
     exe = " ".join(shlex.quote(x) for x in shlex.split(command)) if command else \
-        f"{shlex.quote(sys.executable)} {shlex.quote(os.path.join(HERE, 'bin', 'eri-capture'))}"
+        f"{shlex.quote(python_for_hooks())} {shlex.quote(os.path.join(HERE, 'bin', 'eri-capture'))}"
     return f"{MARK} {exe} hook {client}"
 
 

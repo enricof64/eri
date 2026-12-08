@@ -4,7 +4,7 @@
 The CLI holds a device token, not a capture token, and never talks to mem0-api: this window checks the token's
 person (`principal.user_id`, never a body field: `extra="forbid"`), forces `client = "queri"`, rate-limits, and
 forwards to mem0-api `/v1/capture/*` with the service credential naming that person. Off unless
-`CODE_CLI_CAPTURE=1`. The CLI sends events (prompts, tool names with in-project paths, assistant text, already redacted
+`CODE_CLI_CAPTURE` (on unless `0`). The CLI sends events (prompts, tool names with in-project paths, assistant text, already redacted
 on the device) and a close: the server summarises, the CLI never sends a summary of its own.
 """
 from __future__ import annotations
@@ -30,7 +30,8 @@ _ID = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 
 
 def enabled() -> bool:
-    return os.environ.get("CODE_CLI_CAPTURE", "") in ("1", "true", "yes")
+    """On by default (SPEC §810); `CODE_CLI_CAPTURE=0` switches the server window off."""
+    return os.environ.get("CODE_CLI_CAPTURE", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def reset() -> None:

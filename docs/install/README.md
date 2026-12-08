@@ -10,6 +10,9 @@ pages only add what differs per platform. No model endpoint of your own?
 | macOS (Docker Desktop, OrbStack) | [macos.md](macos.md) | `generic` (default) |
 | Unraid 7.x | [unraid.md](unraid.md) | `unraid` |
 
+Record your coding sessions (Claude Code, Codex, Pi, QuERI, ERI Code):
+[code-session-capture.md](code-session-capture.md).
+
 One set of images (multi-arch, amd64 and arm64) runs on every platform. What
 differs is (a) a few host paths, which are variables in `.env`, and (b) the
 host platform profile below.

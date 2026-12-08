@@ -182,7 +182,7 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 
 | I want to… | Read |
 |---|---|
-| Install and run it | [Quickstart](docs/install/quickstart.md), [Self-hosting](docs/self-hosting.md), [Upgrade](docs/operate/upgrade.md) |
+| Install and run it | [Quickstart](docs/install/quickstart.md), [Self-hosting](docs/self-hosting.md), [Upgrade](docs/operate/upgrade.md), [Record coding sessions](docs/install/code-session-capture.md) |
 | Know what it can do and what each feature needs | [What ERI can do](docs/guide/features.md), [Using ERI](docs/guide/using-eri.md) |
 | Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [Architecture FAQ: why it is built this way](docs/ARCHITECTURE-FAQ.md), [the assistant and agents](docs/guide/assistant.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
 | Configure it | [`.env.essential`](.env.essential), [`.env.example`](.env.example), [`.env.full`](.env.full), [environment reference](docs/operate/env-reference.md), [configuration](docs/operate/configuration.md) |

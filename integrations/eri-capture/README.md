@@ -13,6 +13,8 @@ bin/eri-capture doctor | flush | configure | install | uninstall
 
 ## Setup
 
+Short version: `./install.sh --url URL --token-file FILE` (see `docs/install/code-session-capture.md`). Step by step:
+
 1. Mint a **capture** token (only reaches `/v1/capture/*`, revocable, listed with the other tokens):
    `POST /v1/mcp-tokens/ {"name": "capture-laptop", "capabilities": ["code.capture"], "expires_days": 365}`.
    Save it in a file readable only by you.

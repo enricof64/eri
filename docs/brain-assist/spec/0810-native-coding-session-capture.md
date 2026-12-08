@@ -66,7 +66,7 @@ Config: `ERI_CAPTURE_URL`, `ERI_CAPTURE_TOKEN` or `ERI_CAPTURE_TOKEN_FILE`, `ERI
 reference server, so set `ERI_CAPTURE_HOME` to a persistent path there**). Nothing is ever read from the settings of a CLI.
 
 **QuERI** (`eri-pi/core/src/capture.ts`, same rules, no new dependency) sends redacted events and a close through brain-assist's narrow window `POST /v1/code/cli/capture/{events,end}`
-(device token, bound to the token's person, `client` forced to `queri`, `extra="forbid"`, 60 requests/min, off unless `CODE_CLI_CAPTURE=1`); the server summarises, the CLI never sends a summary.
+(device token, bound to the token's person, `client` forced to `queri`, `extra="forbid"`, 60 requests/min, on by default since 2026-12-08, `CODE_CLI_CAPTURE=0` switches the window off); the server summarises, the CLI never sends a summary.
 Nothing is written to disk by the CLI and a failed batch is dropped. **ERI Code** already ends a session with a journal entry (§25.14); its lessons now come from `GET /v1/capture/lessons`
 (flag `CODE_CAPTURE_LESSONS`, on by default; `CODE_AGENTMEMORY_URL` stays as a fallback only while the old store exists).
 

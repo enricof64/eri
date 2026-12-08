@@ -1016,7 +1016,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_CAPTURE_LESSONS` | brain-assist | `1` | - |  |
 | `CODE_CLI_BRAIN` | brain-assist |  | - |  |
 | `CODE_CLI_BRAIN_WRITE` | brain-assist |  | - |  |
-| `CODE_CLI_CAPTURE` | brain-assist |  | - |  |
+| `CODE_CLI_CAPTURE` | brain-assist | `1` | - |  |
 | `CODE_CLI_REMOTE` | brain-assist |  | - |  |
 | `CODE_CLI_REMOTE_NOTIFY` | brain-assist | `1` | - |  |
 | `CODE_CLI_REMOTE_Q_TTL` | brain-assist | `45` | - |  |

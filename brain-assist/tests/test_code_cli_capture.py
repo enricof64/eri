@@ -29,8 +29,10 @@ def capw(client, env, fake, monkeypatch):  # noqa: F811
     cli_capture.reset()
 
 
-def test_off_unless_enabled(client, capw, monkeypatch):
-    monkeypatch.setenv("CODE_CLI_CAPTURE", "")
+def test_on_by_default_off_when_switched_off(client, capw, monkeypatch):
+    monkeypatch.delenv("CODE_CLI_CAPTURE", raising=False)
+    assert cli_capture.enabled()
+    monkeypatch.setenv("CODE_CLI_CAPTURE", "0")
     r = client.post("/v1/code/cli/capture/events", json=EV, headers=CLI)
     assert r.status_code == 404 and r.json()["error"]["code"] == "cli_capture.disabled" and capw == []
 
