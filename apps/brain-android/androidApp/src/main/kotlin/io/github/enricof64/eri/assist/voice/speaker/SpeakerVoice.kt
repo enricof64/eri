@@ -43,8 +43,9 @@ data class EnrollmentResult(val ok: Boolean, val problem: EnrollmentProblem? = n
  * Voice recognition on this phone (docs/design/2026-12-08-voice-in-noise.md): the on/off
  * flag, the model (downloaded on demand), the owner's profile, enrollment and the test-session
  * recorder. OFF by default. The profile is biometric data: it is a file in the app's
- * `noBackupFilesDir` (excluded from Android backups), keyed by the user, never synced,
- * never logged, never exported. Only embeddings are stored, never the enrollment audio.
+ * `noBackupFilesDir` (excluded from Android backups), keyed by the user, never logged,
+ * never exported. Only embeddings are stored, never the enrollment audio. It is the person's ONE profile,
+ * kept encrypted on their own ERI server and cached here ([SpeakerProfileSync], SPEC §850.6).
  */
 class SpeakerVoice(
     private val context: Context,
@@ -70,6 +71,23 @@ class SpeakerVoice(
     private val _lockedPersonal = MutableStateFlow(prefs.getBoolean("locked_personal", false))
     val lockedUse: StateFlow<Boolean> = _lockedUse.asStateFlow()
     val lockedPersonal: StateFlow<Boolean> = _lockedPersonal.asStateFlow()
+
+    // One profile per person, shared by all of their devices (SPEC §850.6). `shared` = the person agreed to keep
+    // it on their ERI server; `onChanged` / `onDeleted` are wired to [SpeakerProfileSync] by the application.
+    private val _shared = MutableStateFlow(prefs.getBoolean("shared", false))
+    val shared: StateFlow<Boolean> = _shared.asStateFlow()
+    var onChanged: ((SpeakerProfile, Boolean) -> Unit)? = null
+    var onDeleted: (() -> Unit)? = null
+    fun setShared(v: Boolean) { _shared.value = v; prefs.edit().putBoolean("shared", v).apply() }
+    fun userId(): String = userKey()
+
+    /** Takes a profile that came from the server (new device) or was merged with it. Never starts the feature. */
+    fun adopt(p: SpeakerProfile) {
+        if (p.modelId != SpeakerModel.ID) return
+        store().save(p)
+        _profile.value = p
+        setShared(true)
+    }
 
     private val _model = MutableStateFlow<PackStatus>(if (modelFile.isFile) PackStatus.Installed else PackStatus.Missing)
     val model: StateFlow<PackStatus> = _model.asStateFlow()
@@ -119,15 +137,18 @@ class SpeakerVoice(
 
     /** Deletes the owner's voice profile (and turns the feature off). Nothing else holds a copy. */
     fun deleteProfile() {
+        val wasShared = _shared.value
         store().delete()
         _profile.value = null
         setEnabled(false)
+        setShared(false)
+        if (wasShared) onDeleted?.invoke()
     }
 
     fun deleteLanguage(lang: String) {
         val p = _profile.value ?: return
         val q = p.withoutLanguage(lang)
-        if (q.isEmpty) deleteProfile() else { store().save(q); _profile.value = q }
+        if (q.isEmpty) deleteProfile() else { store().save(q); _profile.value = q; onChanged?.invoke(q, true) }
     }
 
     /** True when the gate can run: on, model present, a profile made with this model. */
@@ -192,6 +213,8 @@ class SpeakerVoice(
             store().save(p)
             _profile.value = p
         }
+        // the consent text says the fingerprint is kept on the person's ERI server and shared with their devices
+        setShared(true)
     }
 
     /**
@@ -255,6 +278,7 @@ class SpeakerVoice(
         val next = base.withCentroid(SpeakerCentroid(step.lang, step.condition.id, cen.toList(), System.currentTimeMillis()))
         store().save(next)
         _profile.value = next
+        onChanged?.invoke(next, false)
         EnrollmentResult(true)
     }
 

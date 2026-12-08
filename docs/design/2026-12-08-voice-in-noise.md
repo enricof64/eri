@@ -268,9 +268,9 @@ hard cut.
   how to delete it. Consent can be withdrawn at any time; withdrawing deletes it.
 - It is **never sent to a third party**, never logged, never in diagnostics, crash
   reports or exported settings; tests must check that nothing derived from it
-  appears there. Sync between a person's own devices, if wanted, goes through their own
-  ERI server, end-to-end between their devices, as an opt-in, and is removed by the same
-  delete action.
+  appears there. The profile is one per person on all their devices: it is kept on their
+  own ERI server (encrypted at rest, only the caller's own profile is ever served) and cached on
+  each device (decided 2026-12-08, SPEC §850.6); the same delete action removes it everywhere.
 - Settings → Voice → «Riconoscimento della mia voce» (off by default): status per
   language and condition, add a recording, re-do, **delete my voice profile**,
   sensitivity (Standard / Strict), "use only when it is noisy" (default on). One shared

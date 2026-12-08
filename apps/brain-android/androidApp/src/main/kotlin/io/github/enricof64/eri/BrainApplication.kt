@@ -28,6 +28,9 @@ import io.github.enricof64.eri.shared.profile.ProfileDefaults
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Contenitore delle dipendenze, a mano: tre oggetti non valgono un framework di DI. */
 class AppContainer(context: Context) : BrainServices {
@@ -99,6 +102,20 @@ class AppContainer(context: Context) : BrainServices {
         wifiOnly = { offlineVoice.settings.value.wifiOnly },
         userKey = { profiles.state.value.active?.let { it.userId ?: it.id } ?: "local" },
     )
+    /** SPEC §850.6: the voice profile is one per person, kept on their server and cached on each device. */
+    val speakerSync = io.github.enricof64.eri.assist.voice.speaker.SpeakerProfileSync(
+        speakerVoice, appScope, context.getSharedPreferences("voice_speaker", Context.MODE_PRIVATE),
+        api = {
+            profiles.state.value.active?.let { p -> profiles.token(p.id)?.let { t -> io.github.enricof64.eri.shared.net.SectionsApi(p.serverUrl, t, http) } }
+        },
+    ).also { sync ->
+        speakerVoice.onChanged = { p, replace -> sync.pushAsync(p, replace) }
+        speakerVoice.onDeleted = { sync.deleteEverywhereAsync() }
+        // app start and every login / profile switch: bring the server's profile here
+        appScope.launch {
+            profiles.state.map { it.active?.id }.distinctUntilChanged().collect { sync.pull() }
+        }
+    }
     val offlineVoice = OfflineVoice(context, appScope, downloads).also { ov ->
         // P4a ↔ P4b: sul telefono rispondono le regole e il modello locale, non più l'eco.
         ov.brain = LocalOfflineBrain(

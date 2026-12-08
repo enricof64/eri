@@ -308,6 +308,24 @@ class SectionsApi(
     suspend fun lockedAsk(question: String, categories: List<String>): LockedAskResult =
         send("/v1/app/locked-ask", Verb.POST, LockedAskBody(question, categories), LockedAskBody.serializer(), LockedAskResult.serializer())
 
+    /**
+     * Voice profile (SPEC §850.6): the caller's own, one per person, shared by all of their devices. Embeddings only.
+     * Null when the server has none (404).
+     */
+    suspend fun voiceProfile(): VoiceProfileGot? = try {
+        getJson("/v1/app/voice-profile", VoiceProfileGot.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    /** Uploads the profile; the server merges by language (newest wins) unless [replace], and returns the result. */
+    suspend fun putVoiceProfile(profile: VoiceProfileWire, replace: Boolean = false): VoiceProfileGot =
+        send("/v1/app/voice-profile", Verb.PUT, VoiceProfilePut(profile, replace), VoiceProfilePut.serializer(), VoiceProfileGot.serializer())
+
+    /** Deletes the profile on the server for good. */
+    suspend fun deleteVoiceProfile(): JsonElement =
+        decode(call { http.delete("$baseUrl/v1/app/voice-profile") { auth() } }, JsonElement.serializer())
+
     /** Eventi fra `from` e `to` (ISO), ricorrenze già espanse dal server. */
     suspend fun calendar(from: String, to: String): io.github.enricof64.eri.shared.model.CalendarRange =
         getJson("/v1/app/calendar", io.github.enricof64.eri.shared.model.CalendarRange.serializer()) {
@@ -587,3 +605,21 @@ data class LockedAskResult(
     val answer: String = "",
     @kotlinx.serialization.SerialName("needs_unlock") val needsUnlock: Boolean = true,
 )
+
+// ── Voice profile (SPEC §850.6) ──────────────────────────────────────────────
+@kotlinx.serialization.Serializable
+data class VoiceCentroidWire(val lang: String, val condition: String, val vector: List<Float>, val addedAt: Long)
+
+@kotlinx.serialization.Serializable
+data class VoiceProfileWire(
+    val modelId: String,
+    val consentAt: Long,
+    val dim: Int = 0,
+    val centroids: List<VoiceCentroidWire> = emptyList(),
+)
+
+@kotlinx.serialization.Serializable
+data class VoiceProfilePut(val profile: VoiceProfileWire, val replace: Boolean = false)
+
+@kotlinx.serialization.Serializable
+data class VoiceProfileGot(val profile: VoiceProfileWire, val updatedAt: Long = 0)

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Un solo profilo vocale per persona, condiviso fra tutti i suoi dispositivi (SPEC §850.6). -->
+    <string name="speaker_sync_shared">Tenuta sul tuo server ERI e condivisa con i tuoi dispositivi. Funziona offline da una copia su questo telefono.</string>
+    <string name="speaker_sync_syncing">Sincronizzo la tua impronta vocale…</string>
+    <string name="speaker_sync_offline">Non raggiungo il tuo server ERI. Questo telefono continua con la sua copia e sincronizza dopo.</string>
+    <string name="speaker_sync_model_mismatch">L\'impronta sul server è stata fatta con un modello vocale diverso da quello di questa app. Registra di nuovo la voce qui.</string>
+    <string name="speaker_sync_local_only">Questa impronta è solo su questo telefono. Puoi tenerla sul tuo server ERI, così tutti i tuoi dispositivi usano la stessa.</string>
+    <string name="speaker_sync_share">Condividi con i miei dispositivi</string>
+</resources>

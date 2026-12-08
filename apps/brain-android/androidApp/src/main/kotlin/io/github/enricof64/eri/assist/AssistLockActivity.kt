@@ -282,7 +282,7 @@ class AssistLockActivity : ComponentActivity() {
     private suspend fun askFromLockScreen(question: String, categories: List<String>, lang: String): Boolean {
         status = getString(io.github.enricof64.eri.R.string.lock_asking)
         val r = withTimeoutOrNull(25_000) {
-            runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, null)?.lockedAsk(question, categories) } }
+            runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, container.profiles.state.value.active?.id)?.lockedAsk(question, categories) } }
                 .onFailure { log("lock-screen ask failed: ${it.message}") }.getOrNull() // i18n-ok: log line
         }
         if (r == null || r.needsUnlock || r.answer.isBlank()) {

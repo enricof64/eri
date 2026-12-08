@@ -177,6 +177,7 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                     }
                 }
             }
+            SpeakerSyncRow()
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 OutlinedButton(
                     enabled = model == PackStatus.Installed,

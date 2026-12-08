@@ -11,7 +11,7 @@ Design and rationale: `docs/design/2026-12-08-voice-in-noise.md`, SPEC §850.
 ## 2. Enroll your voice (once, ~3 minutes)
 
 1. **Download the model** (28 MB, once, preferably on Wi-Fi).
-2. **Record my voice** → read and tap *I consent* (the voiceprint stays on the phone; audio is not stored).
+2. **Record my voice** → read and tap *I consent* (the voiceprint is stored encrypted on your ERI server and shared with your devices; audio is not stored).
 3. Five steps of ~12 seconds each: normal, quiet, loud, far (phone on the table), with TV/radio playing low. The text to read is on
    screen; if a step is rejected (too short, too noisy) the app says why: repeat it.
 4. You can add more languages later ("Add a language…"). For languages without a script, speak freely for ~20 s.

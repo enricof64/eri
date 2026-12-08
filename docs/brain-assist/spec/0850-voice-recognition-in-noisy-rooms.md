@@ -21,8 +21,9 @@ enrolled embeddings, **off the audio path**, and three decisions use the latest 
   (3) **barge-in**: a voice judged "somebody else" never interrupts ERI. Turn opening is NOT delayed (the first window needs ~0.4 s of voice):
   a turn opens as before and the gate acts on it. Each use has its own switch in `SpeakerGateConfig`.
 - **Profile** (`SpeakerProfile`): per user (`user_id`), `modelId`, `consentAt`, centroids `{lang, condition, vector}`; at most 4 per
-  (language, condition). Embeddings only, never audio. Android: a JSON file in `noBackupFilesDir` (out of backups), one file per user, never
-  synced, never in settings sync, logs or diagnostics. Nobody but the user can read or delete it (no API exists for it; there is no admin path).
+  (language, condition). Embeddings only, never audio. Android: a local cache, a JSON file in `noBackupFilesDir` (out of backups), one file per user,
+  never in settings sync, logs or diagnostics. The profile is the person's ONE profile on all their devices, kept on their own ERI server (§850.6).
+  Nobody but the user can read or delete it (the API only ever serves the caller's own profile; there is no admin path).
 - **Enrollment** (`EnrollmentPlan`): five guided conditions (normal, quiet, loud, far, noisy) for the first language, three for each added one;
   reading scripts for `it`, `en`, `fr` (three sentences each), free speech of ~20 s for any other language (the models are text-independent).
   A take needs ≥ 8 s of voice, < 2 % clipping and SNR ≥ 15 dB (not for the noisy step); its windows (1.5 s every 0.75 s, ≥ 60 % voiced) must be
@@ -83,3 +84,33 @@ and web searches**, Siri-style. Nothing changes for the unlocked dialogue, which
   apply (the panel is the existing `showWhenLocked` activity; nothing bypasses the keyguard). The unlock after an answered question does not ask it again.
 - **Not done / to measure.** Accuracy on a recorded imitation or a played-back recording (a replay attack is possible and is why sensitive rows never open); the
   real ms of `verifyClipIsOwner` on the phone (logged: `lock screen voice check: n windows, score=…`); the lock screen of ERI Chat; iOS; home devices.
+
+### 850.6 One profile per person, on all their devices
+
+Decision (owner, 2026-12-08): the voice profile is **per user, not per device**. A fingerprint recorded on the phone also works on the person's other
+devices (and on a desktop client later); nobody records it twice.
+
+- **Server** (`brain-assist/assist/voice_profile.py`). `GET` / `PUT` / `DELETE /v1/app/voice-profile`, no id in the URL: they act on the authenticated
+  caller's own row and nothing else (a work-space or shared-folder principal gets 403; there is no listing and no admin route). The body is
+  `{profile: {modelId, consentAt, dim, centroids: [{lang, condition, vector, addedAt}]}, replace?}`. Embeddings only. Encrypted at rest with
+  AES-256-GCM through the same key ring as the other secrets (`MCP_SECRET_KEY[_FILE]`), AAD bound to the user id (a row copied under another user does not open);
+  with no key nothing is stored (503). Store `VOICE_PROFILE_STORE` (default `$DATA_DIR/voice-profile.sqlite`, `secure_delete` on, `VACUUM` after a delete); it has a
+  `user_id` column, so the user erasure sweep (`erase.py`) removes it. Never logged (one audit line per write/delete: user id and a count, no number of the
+  vector), never indexed in the Brain, never sent to a model. Limits: 64 centroids, 1024 dims, one dimension per profile.
+- **Merge** (the same rule on the server, `voice_profile.merge`, and in the apps, `SpeakerProfileMerge`): per language the side whose newest centroid is newer
+  wins that whole language, the languages of both sides are kept; a different `modelId` cannot be merged (embeddings are not comparable) and the newer side
+  replaces the other. `replace: true` skips the merge: it is how a device removes a language everywhere.
+- **Client** (`core:assist` commonMain `VoiceProfileSync`, portable to desktop; Android `SpeakerProfileSync`). After each enrollment step the profile is uploaded and
+  the merged result adopted; on app start, login / profile switch and when the card opens, the server's profile is pulled. A new device adopts it and downloads
+  the model (28 MB, Wi-Fi-only setting respected) if missing; the feature itself stays OFF until the person turns it on there. A server profile made with another
+  model than the app's is reported, not used («record your voice again here»). The local copy is the cache: everything works offline, and a failed sync only
+  shows a status line.
+- **Consent.** The enrollment consent text now says the fingerprint is stored encrypted on the person's own ERI server and shared with their devices. A profile
+  recorded before this (consent given for «stays on this phone») is NOT uploaded until the person taps «Share with my devices»; a pull never mixes the server's
+  profile into such a local one.
+- **Delete everywhere.** «Delete my voice fingerprint everywhere» deletes the local copy and the server's row; if the server cannot be reached the deletion is
+  remembered (`pending_delete`) and retried before any pull, so a deleted profile never comes back from the server. Deleting one language pushes the reduced profile with `replace`.
+- **Not built.** The desktop/web engine itself (microphone, ONNX model, enrollment screen): only the portable logic exists; iOS; a per-device extra enrollment
+  (a laptop microphone sounds different) is possible with the same API, as more centroids.
+- **Tests.** `tests/test_voice_profile.py` (per-user isolation, encryption at rest, cross-user row refused, no key = 503, merge, replace, validation, erasure sweep) and
+  `VoiceProfileSyncTest` (merge, wire mapping, pull/push, offline, delete).

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1564 names: A=611, B=215, C=692, D=4, E=42 (class E is not listed below).
+1565 names: A=612, B=215, C=692, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -606,6 +606,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VISION_URL` | mem0-ingest | `http://llama-cpp:8082/v1` | - |  |
 | `VOICE_CHAT_MODEL` | (compose only) |  | - |  |
 | `VOICE_CHAT_VOICE` | (compose only) |  | - |  |
+| `VOICE_PROFILE_STORE` | brain-assist |  | - |  |
 | `VOICE_URL` | (compose only) | `http://127.0.0.1:8884` | - |  |
 | `WA_ALERT_NTFY_TOKEN` | (compose only) |  | - |  |
 | `WA_ALERT_NTFY_URL` | (compose only) |  | - |  |
