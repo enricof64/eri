@@ -93,4 +93,6 @@
     <string name="lock_unlock_cancelled">Sblocco annullato.</string>
     <string name="lock_unlock_failed">Non riesco a chiedere lo sblocco.</string>
     <string name="lock_title">ERI · telefono bloccato</string>
+    <string name="lock_asking">Chiedo a ERI…</string>
+    <string name="lock_answered_here">Risposto da bloccato · voce riconosciuta</string>
 </resources>

@@ -11,6 +11,8 @@ import io.github.enricof64.eri.download.DownloadCenter
 import io.github.enricof64.eri.shared.assist.voice.Pcm
 import io.github.enricof64.eri.shared.assist.voice.speaker.ConflatedWorker
 import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentMath
+import io.github.enricof64.eri.shared.assist.voice.speaker.LockedPolicy
+import io.github.enricof64.eri.shared.assist.voice.speaker.LockedVoiceCheck
 import io.github.enricof64.eri.shared.assist.voice.speaker.EnrollmentStep
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerCentroid
 import io.github.enricof64.eri.shared.assist.voice.speaker.SpeakerGate
@@ -63,6 +65,12 @@ class SpeakerVoice(
     val strict: StateFlow<Boolean> = _strict.asStateFlow()
     val testMode: StateFlow<Boolean> = _testMode.asStateFlow()
 
+    // «Da bloccato» (SPEC §850.5): both off by default; only ever consulted by the lock-screen panel.
+    private val _lockedUse = MutableStateFlow(prefs.getBoolean("locked_use", false))
+    private val _lockedPersonal = MutableStateFlow(prefs.getBoolean("locked_personal", false))
+    val lockedUse: StateFlow<Boolean> = _lockedUse.asStateFlow()
+    val lockedPersonal: StateFlow<Boolean> = _lockedPersonal.asStateFlow()
+
     private val _model = MutableStateFlow<PackStatus>(if (modelFile.isFile) PackStatus.Installed else PackStatus.Missing)
     val model: StateFlow<PackStatus> = _model.asStateFlow()
 
@@ -79,6 +87,29 @@ class SpeakerVoice(
     fun setEnabled(v: Boolean) { _enabled.value = v; prefs.edit().putBoolean("enabled", v).apply() }
     fun setStrict(v: Boolean) { _strict.value = v; prefs.edit().putBoolean("strict", v).apply() }
     fun setTestMode(v: Boolean) { _testMode.value = v; prefs.edit().putBoolean("test_mode", v).apply() }
+    fun setLockedUse(v: Boolean) { _lockedUse.value = v; prefs.edit().putBoolean("locked_use", v).apply() }
+    fun setLockedPersonal(v: Boolean) { _lockedPersonal.value = v; prefs.edit().putBoolean("locked_personal", v).apply() }
+
+    /** The policy in force: nothing is allowed unless voice recognition itself is usable (on, model, profile). */
+    fun lockedPolicy(): LockedPolicy =
+        if (usable()) LockedPolicy(enabled = _lockedUse.value, personal = _lockedPersonal.value) else LockedPolicy()
+
+    /**
+     * Is the voice in [pcm] (16 kHz mono, the speech of one lock-screen question) the owner's? Blocking
+     * (about 10-40 ms per 1.5 s window): call from a background dispatcher, next to the transcription,
+     * never from the audio loop. False when anything is missing or unsure: the caller then asks to unlock.
+     */
+    fun verifyClipIsOwner(pcm: ShortArray): Boolean {
+        if (!usable()) return false
+        val p = _profile.value ?: return false
+        val scores = LockedVoiceCheck.windows(pcm.size).mapNotNull { r ->
+            verifier.embed(pcm.copyOfRange(r.first, r.last + 1))?.let { p.score(it) }
+        }
+        val clip = LockedVoiceCheck.clipScore(scores)
+        val accept = if (_strict.value) 0.55f else SpeakerGateConfig().acceptAt
+        Log.i(TAG, "lock screen voice check: ${scores.size} windows, score=${clip?.let { "%.2f".format(it) }} accept>=${maxOf(accept, LockedVoiceCheck.MIN_ACCEPT)}")
+        return LockedVoiceCheck.isOwner(clip, accept)
+    }
 
     // ── profile (per user, private) ──────────────────────────────────────────────
 

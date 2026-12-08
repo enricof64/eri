@@ -301,6 +301,13 @@ class SectionsApi(
             if (lat != null && lon != null) { parameter("lat", lat); parameter("lon", lon) }
         }
 
+    /**
+     * Lock screen (SPEC §850.5): one question for the server's closed, read-only toolset. [categories] are the
+     * ones the person allowed from the lock screen; the server can only narrow them further.
+     */
+    suspend fun lockedAsk(question: String, categories: List<String>): LockedAskResult =
+        send("/v1/app/locked-ask", Verb.POST, LockedAskBody(question, categories), LockedAskBody.serializer(), LockedAskResult.serializer())
+
     /** Eventi fra `from` e `to` (ISO), ricorrenze già espanse dal server. */
     suspend fun calendar(from: String, to: String): io.github.enricof64.eri.shared.model.CalendarRange =
         getJson("/v1/app/calendar", io.github.enricof64.eri.shared.model.CalendarRange.serializer()) {
@@ -570,3 +577,13 @@ class SectionsApi(
         }
     }
 }
+
+@kotlinx.serialization.Serializable
+data class LockedAskBody(val question: String, val categories: List<String>)
+
+/** [needsUnlock] true (also when the server could not answer) = ask the person to unlock. */
+@kotlinx.serialization.Serializable
+data class LockedAskResult(
+    val answer: String = "",
+    @kotlinx.serialization.SerialName("needs_unlock") val needsUnlock: Boolean = true,
+)

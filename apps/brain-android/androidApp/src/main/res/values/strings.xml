@@ -97,4 +97,6 @@
     <string name="lock_unlock_cancelled">Unlock cancelled.</string>
     <string name="lock_unlock_failed">I cannot ask for the unlock.</string>
     <string name="lock_title">ERI · phone locked</string>
+    <string name="lock_asking">Asking ERI…</string>
+    <string name="lock_answered_here">Answered from the lock screen · your voice was recognised</string>
 </resources>

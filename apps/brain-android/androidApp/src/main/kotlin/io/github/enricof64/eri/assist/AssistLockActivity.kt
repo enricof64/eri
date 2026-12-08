@@ -62,6 +62,10 @@ import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import io.github.enricof64.eri.shared.assist.voice.speaker.LockedRoute
+import io.github.enricof64.eri.shared.assist.voice.speaker.LockedRouting
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +102,10 @@ class AssistLockActivity : ComponentActivity() {
     private var ttsReady = false
     private var unlockAsked = false
     private var handedOver = false
+    /** The last spoken question came from the owner's voice (SPEC §850.5); typed text never does. */
+    private var ownerVoice = false
+    /** The last question was answered here by the server (so unlocking must not ask it again). */
+    private var answeredHere = false
 
     private val userPresent = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -175,7 +183,7 @@ class AssistLockActivity : ComponentActivity() {
             if (text.isNullOrBlank()) {
                 status = getString(io.github.enricof64.eri.R.string.lock_heard_nothing)
             } else {
-                ask(text)
+                ask(text, spoken = true)
             }
         }
     }
@@ -211,14 +219,24 @@ class AssistLockActivity : ComponentActivity() {
             for (f in speech) { f.copyInto(out, o); o += f.size }
         }
         val ov = container.offlineVoice
-        return withContext(Dispatchers.Default) { ov.stt.transcribe(pcm, 16_000, ov.voiceLang()).text }
+        val sv = container.speakerVoice
+        // Only when the person turned «Da bloccato» on: the voice check runs next to the transcription, so it adds no wait.
+        val check = sv.lockedPolicy().enabled
+        return coroutineScope {
+            val owner = if (check) async(Dispatchers.Default) { runCatching { sv.verifyClipIsOwner(pcm) }.getOrDefault(false) } else null
+            val text = withContext(Dispatchers.Default) { ov.stt.transcribe(pcm, 16_000, ov.voiceLang()).text }
+            ownerVoice = owner?.await() == true
+            text
+        }
     }
 
     // ── Turno ───────────────────────────────────────────────────────────────
 
-    private fun ask(text: String) {
+    private fun ask(text: String, spoken: Boolean = false) {
         heard = text
         answer = ""
+        answeredHere = false
+        if (!spoken) ownerVoice = false
         val turn = KeyguardAssist.classify(text)
         log("domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { " (${it.why})" } ?: ""}")
         lifecycleScope.launch {
@@ -249,11 +267,34 @@ class AssistLockActivity : ComponentActivity() {
                     reply(if (r.ok) m.say else (r.error ?: getString(io.github.enricof64.eri.R.string.lock_failed)), m.lang)
                 }
                 is LockedTurn.NeedsUnlock -> {
+                    // SPEC §850.5: a recognised owner, the setting on, an open question: the server answers from a closed read-only toolset.
+                    // Anything else (and any doubt, failure or timeout) is the usual unlock prompt.
+                    val route = LockedRouting.route(container.speakerVoice.lockedPolicy(), turn, ownerVoice, text)
+                    if (route is LockedRoute.AskServer && askFromLockScreen(text, route.categories, turn.lang)) return@launch
                     reply(KeyguardAssist.unlockPrompt(turn.lang), turn.lang)
                     askUnlock(text)
                 }
             }
         }
+    }
+
+    /** True when the server answered here. False = could not or must not: the caller asks to unlock. */
+    private suspend fun askFromLockScreen(question: String, categories: List<String>, lang: String): Boolean {
+        status = getString(io.github.enricof64.eri.R.string.lock_asking)
+        val r = withTimeoutOrNull(25_000) {
+            runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, null)?.lockedAsk(question, categories) } }
+                .onFailure { log("lock-screen ask failed: ${it.message}") }.getOrNull() // i18n-ok: log line
+        }
+        if (r == null || r.needsUnlock || r.answer.isBlank()) {
+            log("lock-screen ask: unlock needed (server replied=${r != null})") // i18n-ok: log line
+            status = ""
+            return false
+        }
+        log("answered from the lock screen (voice recognised, categories=$categories)") // i18n-ok: log line
+        answeredHere = true
+        reply(r.answer, lang)
+        status = getString(io.github.enricof64.eri.R.string.lock_answered_here)
+        return true
     }
 
     private fun reply(text: String, lang: String) {
@@ -362,7 +403,7 @@ class AssistLockActivity : ComponentActivity() {
         }
     }
 
-    private fun unlockNeeded(): Boolean = heard.isNotBlank() && KeyguardAssist.classify(heard) is LockedTurn.NeedsUnlock
+    private fun unlockNeeded(): Boolean = heard.isNotBlank() && !answeredHere && KeyguardAssist.classify(heard) is LockedTurn.NeedsUnlock
 
     private fun sendTyped() {
         val t = typed.trim()

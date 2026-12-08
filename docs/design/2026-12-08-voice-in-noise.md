@@ -7,7 +7,7 @@ Status: phases 0-1 implemented behind a flag (SPEC §850); phases 2-3 and the ex
 Built (SPEC §850): the near-field fix (phase 0, on for everyone); the **speaker gate** (phase 1: `SpeakerGate` in commonMain, three uses in
 `AssistVoiceSession`, off by default; wired in ERI Brain's pill, not yet in ERI Chat's voice or dictation); multilingual guided **enrollment** with
 per-user, consent-gated, embeddings-only profiles; the **settings card**; the **test-session recorder** and `scripts/voice-eval/` for tonight's recordings
-(guide: `docs/operate/voice-test-recordings.md`). Not built: lock-screen use, home devices, denoise, extraction.
+(guide: `docs/operate/voice-test-recordings.md`). Lock-screen use: built in a follow-up (SPEC §850.5). Not built: home devices, denoise, extraction.
 
 **Model choice** (all runnable with sherpa-onnx 1.13.8, which the app already links; sizes and times measured on this server, a desktop i7-14700K,
 ONNX Runtime CPU, **1 thread**; a phone is several times slower, so the app logs the real wall and CPU ms per window):

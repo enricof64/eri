@@ -66,4 +66,9 @@
     <string name="speaker_p_little">Troppo poca voce utile: riprova.</string>
     <string name="speaker_p_incoherent">La registrazione non è coerente (più voci, o troppo rumore): riprova.</string>
     <string name="speaker_download_failed">Download non riuscito: %1$s</string>
+    <string name="speaker_locked_title">Da bloccato</string>
+    <string name="speaker_locked_note">A telefono bloccato ERI può rispondere a domande generali e ricerche web se riconosce la tua voce. Inviare, chiamare, pagare, cancellare, comandare casa e porte e tutto ciò che ha conseguenze chiede sempre lo sblocco. Ora, data, meteo, timer e sveglie funzionano come prima. Una voce si può imitare, quindi resta spento finché non lo accendi tu.</string>
+    <string name="speaker_locked_use">Rispondi da bloccato, se è la mia voce</string>
+    <string name="speaker_locked_personal">Leggi anche agenda, attività e contatti</string>
+    <string name="speaker_locked_needs">Prima accendi il riconoscimento della voce (con la tua voce registrata).</string>
 </resources>

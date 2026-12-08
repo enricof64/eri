@@ -98,6 +98,8 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
     val enabled by sv.enabled.collectAsStateWithLifecycle()
     val strict by sv.strict.collectAsStateWithLifecycle()
     val testMode by sv.testMode.collectAsStateWithLifecycle()
+    val lockedUse by sv.lockedUse.collectAsStateWithLifecycle()
+    val lockedPersonal by sv.lockedPersonal.collectAsStateWithLifecycle()
     val model by sv.model.collectAsStateWithLifecycle()
     val profile by sv.profile.collectAsStateWithLifecycle()
     var showConsent by remember { mutableStateOf(false) }
@@ -195,6 +197,25 @@ fun SpeakerVoiceCard(modifier: Modifier = Modifier) {
                 stringResource(R.string.speaker_strict_note),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Spacer(Modifier.height(Space.md))
+            Text(stringResource(R.string.speaker_locked_title), style = MaterialTheme.typography.labelLarge)
+            Text(
+                stringResource(R.string.speaker_locked_note),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val lockedOk = enabled && ready
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.speaker_locked_use), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = lockedUse && lockedOk, enabled = lockedOk, onCheckedChange = { sv.setLockedUse(it) })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.speaker_locked_personal), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = lockedPersonal && lockedUse && lockedOk, enabled = lockedOk && lockedUse, onCheckedChange = { sv.setLockedPersonal(it) })
+            }
+            if (!lockedOk) {
+                Text(stringResource(R.string.speaker_locked_needs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
             if (profile != null) {
                 Spacer(Modifier.height(Space.md))

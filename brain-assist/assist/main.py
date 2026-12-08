@@ -36,6 +36,7 @@ from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
+from .locked_ask import router as locked_ask_router
 from .gifs import router as gifs_router
 from . import approval_policy, approvals, auth_exchange, desktop_login, desktops, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
@@ -325,6 +326,7 @@ app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknow
 app.include_router(calls.caller_router)  # P7a: /v1/app/caller (caller card, number index)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(gifs_router)         # ERI Messaggi: GIF search proxied for the phone (off without GIF_PROVIDER/GIF_API_KEY)
+app.include_router(locked_ask_router)    # SPEC §850.5: /v1/app/locked-ask (lock screen, read-only closed toolset)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consent to location sharing
 app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
