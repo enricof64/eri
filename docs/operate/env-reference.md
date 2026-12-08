@@ -1458,7 +1458,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SIYUAN_PROJECTS_NOTEBOOK_ID` | install/scripts, mem0-api |  | configuration |  |
 | `SKILLS_ALWAYS_MAX_CHARS` | brain-assist | `6000` | configuration |  |
 | `SKILLS_COLLECTION_MAX` | brain-assist |  | - |  |
-| `SKILLS_FILES_MAX` | brain-assist | `64` | - |  |
+| `SKILLS_FILES_MAX` | brain-assist | `128` | - |  |
 | `SKILLS_FILES_MAX_BYTES` | brain-assist |  | - |  |
 | `SKILLS_FILE_MAX_BYTES` | brain-assist |  | - |  |
 | `SKILLS_IMPORT_MAX_BYTES` | brain-assist | `131072` | configuration |  |

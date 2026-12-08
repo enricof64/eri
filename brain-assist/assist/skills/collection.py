@@ -7,8 +7,11 @@ A collection repository (obra/superpowers, K-Dense-AI/scientific-agent-skills,
 - `preview(url)` pins the repository's commit, finds the skills, downloads
   ONLY each `SKILL.md` (and the repository's licence file) at that commit and
   returns a per-skill review summary: name, description, size, sha256,
-  licence, notes (bundled scripts and references are not fetched, risky or
-  non-commercial ones are flagged and not preselected). Nothing is stored.
+  licence, notes (bundled scripts and references are not fetched from a plain
+  repository; risky or non-commercial ones are flagged and not preselected).
+  A hub skill that ships a whole folder (SPEC §184) also gets a `folder`
+  summary: files, bytes, scripts, and the digest the install must present.
+  Nothing is stored.
 - `fetch_selected(…)` downloads again, at the SAME commit, only the skills
   the person ticked and keeps those whose text is the one they reviewed
   (same sha256).
@@ -40,8 +43,9 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from ..errors import ApiError
+from . import files as _files
 from . import infer_target, limits, parse_skill_md, sha256
-from .importer import LICENCE_FILES, RAW, _get, _licence_line
+from .importer import LICENCE_FILES, RAW, _get, _licence_line, _raw_bytes
 
 API = "https://api.github.com"
 _URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?"
@@ -324,6 +328,8 @@ def parse_index(text: str, lang: Optional[str] = None) -> Dict[str, Any]:
         tags = [str(t)[:30] for t in (it.get("tags") or [])][:10]
         # §42.11: what the index declares, else coding skills (tag `code`) → ERI Code
         target = infer_target(str(it.get("name") or sid), it.get("targets") or it.get("target"), tags)
+        meta_loc = str(it.get("meta") or "").strip()
+        bundle = it.get("bundle") if isinstance(it.get("bundle"), dict) else {}
         src = it.get("source")
         if isinstance(src, dict):       # {kind: original|adapted|verbatim, upstream, upstream_licence, …}
             kind = str(src.get("kind") or "")[:20]
@@ -341,7 +347,12 @@ def parse_index(text: str, lang: Optional[str] = None) -> Dict[str, Any]:
                       "authors": [str(a)[:80] for a in (it.get("authors") or []) if isinstance(a, (str, int))][:5],
                       "sha256": (v.get("sha256") if v else str(it.get("sha256") or "")).lower()[:64],
                       "tokens": it.get("tokens") if isinstance(it.get("tokens"), int) and not v else None,
-                      "tags": tags, "target": target})
+                      "tags": tags, "target": target,
+                      # SPEC §184: the folder the skill ships, listed with sha256 in its meta.json
+                      "meta": meta_loc if _safe_loc(meta_loc) else "",
+                      "bundle_files": bundle.get("files") if isinstance(bundle.get("files"), int) else 0,
+                      "bundle_bytes": bundle.get("bytes") if isinstance(bundle.get("bytes"), int) else 0,
+                      "has_scripts": bool(it.get("has_scripts"))})
     agents, seen_a = [], set()
     for a in data.get("agents") or []:
         if not isinstance(a, dict):
@@ -439,6 +450,80 @@ async def _hub_download(base: str, items: List[Dict[str, Any]], repo_lic: str) -
     return list(await asyncio.gather(*(one(h) for h in items)))
 
 
+# ── the whole folder of a hub skill (SPEC §184) ─────────────────────────────
+
+_TOP_SKILL = re.compile(r"^SKILL(\.[a-z]{2}(-[A-Z]{2})?)?\.md$")
+
+
+def _has_folder(h: Dict[str, Any]) -> bool:
+    """The index says the skill ships more than its SKILL.md text."""
+    return bool(h.get("meta")) and (h.get("bundle_files") or 0) > 1
+
+
+async def _manifest(base: str, h: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+    """(files to fetch, refused): the skill's `meta.json` (same commit as the
+    index) lists every file with sha256 and size; the hub's own files and the
+    top-level SKILL texts are left out. Raises ApiError when unreadable."""
+    loc = h["meta"] if h["meta"].lower().startswith("https://") else urljoin(base, h["meta"])
+    text = await _get(loc)
+    try:
+        meta = json.loads(text) if text is not None else None
+    except ValueError:
+        meta = None
+    if not isinstance(meta, dict) or meta.get("id") != h["id"] or not isinstance(meta.get("files"), list):
+        raise ApiError(422, "skills.files_manifest", f"the hub gives no valid file list for {h['id'][:60]}")
+    entries = [f for f in meta["files"] if isinstance(f, dict) and not _TOP_SKILL.match(str(f.get("path") or ""))]
+    return _files.plan(entries)
+
+
+def _folder_of(base: str, h: Dict[str, Any]) -> str:
+    loc = h["loc"] if h["loc"].lower().startswith("https://") else urljoin(base, h["loc"])
+    return loc.rsplit("/", 1)[0] + "/"
+
+
+async def _folder_summary(base: str, h: Dict[str, Any]) -> Dict[str, Any]:
+    """What the review shows about a skill's folder: counts, whether it holds
+    scripts, which, and the digest the install must present again."""
+    try:
+        want, refused = await _manifest(base, h)
+    except ApiError as e:
+        return {"count": 0, "bytes": 0, "has_scripts": bool(h.get("has_scripts")), "scripts": [],
+                "files_sha256": None, "refused": [], "error": e.code}
+    scripts = [f["path"] for f in want if _files.is_script(f["path"])]
+    return {"count": len(want), "bytes": sum(f["bytes"] for f in want), "has_scripts": bool(scripts),
+            "scripts": scripts[:30], "files_sha256": _files.digest(want) if want else None,
+            "refused": refused[:50], "error": None}
+
+
+async def _download_folder(base: str, h: Dict[str, Any], reviewed: str) -> Dict[str, Any]:
+    """The files of a hub skill, each one's BYTES checked against the sha256
+    of the list the person reviewed. Nothing is run. `{files, scripts}` or
+    ApiError (409: changed or tampered)."""
+    want, _ = await _manifest(base, h)
+    if _files.digest(want) != reviewed:
+        raise ApiError(409, "skills.import_changed", "the skill's files changed since the preview: review them again")
+    root = _folder_of(base, h)
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def one(f: Dict[str, Any]) -> Dict[str, Any]:
+        async with sem:
+            raw = await _raw_bytes(urljoin(root, f["path"]))
+        if raw is None:
+            raise ApiError(404, "skills.files_missing", f"missing in the hub: {f['path'][:120]}")
+        if len(raw) != f["bytes"] or hashlib.sha256(raw).hexdigest() != f["sha256"]:
+            raise ApiError(409, "skills.files_hash_mismatch", f"{f['path'][:120]} does not match the hub's sha256")
+        text = _files.decode(raw)
+        if text is None:
+            raise ApiError(422, "skills.files_binary", f"{f['path'][:120]} is not UTF-8 text")
+        return {"path": f["path"], "content": text}
+
+    got = await asyncio.gather(*(one(f) for f in want))
+    kept, refused = _files.check(got)
+    if refused:
+        raise ApiError(422, "skills.files_refused", f"refused: {refused[0]['path'][:120]} ({refused[0]['reason']})")
+    return {"files": kept, "scripts": _files.has_scripts(kept)}
+
+
 async def _has_index(r: Repo, commit: str) -> bool:
     top = await _tree(r, commit, r.path, False)
     return bool(top) and any(e["path"] == HUB_INDEX and e.get("type") == "blob" for e in top)
@@ -514,8 +599,22 @@ async def _hub_preview(url: str, r: Optional[Repo], commit: str, base: str,
                        idx: Dict[str, Any], lang: Optional[str] = None) -> Dict[str, Any]:
     lic = await repo_licence(r, commit) if r is not None else ""
     cap = max_skills()
-    items = await _hub_download(base, idx["skills"][:cap], lic)
+    chosen = idx["skills"][:cap]
+    items = await _hub_download(base, chosen, lic)
     agents = await _agent_cards(base, idx["agents"], lang)
+    by_id = {h["id"]: h for h in chosen}
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def folder(it: Dict[str, Any]) -> None:
+        h = by_id.get(it["path"])
+        if h is None or not _has_folder(h) or it["error"]:
+            return
+        async with sem:
+            it["folder"] = await _folder_summary(base, h)
+        if it["folder"]["has_scripts"]:
+            it["notes"].append("contains_scripts")      # shown with a confirmation (§184)
+
+    await asyncio.gather(*(folder(it) for it in items))
     out = []
     for it in items:
         it["selected"] = not it["error"] and not any(n in it["notes"] for n in UNSELECTED)
@@ -605,7 +704,8 @@ async def hub_agent(url: str, commit: str, aid: str, lang: Optional[str] = None)
     return r, a, await hub_agent_preset(base, a)
 
 
-async def _hub_selected(url: str, commit: str, wanted: Dict[str, str], lang: Optional[str] = None) -> Tuple[
+async def _hub_selected(url: str, commit: str, wanted: Dict[str, str], lang: Optional[str] = None,
+                        files_reviewed: Optional[Dict[str, str]] = None) -> Tuple[
         str, List[Dict[str, Any]], List[Dict[str, Any]]]:
     if not is_index_url(url) and not _SHA.match(commit or ""):
         raise ApiError(422, "skills.collection_commit", "commit: the 40-hex commit of the preview")
@@ -623,6 +723,14 @@ async def _hub_selected(url: str, commit: str, wanted: Dict[str, str], lang: Opt
         else:
             if r is not None:      # updates follow the branch, not the reviewed commit
                 it["source_url"] = it["source_url"].replace(f"/{commit}/", f"/{r.ref}/", 1)
+            reviewed = (files_reviewed or {}).get(it["path"])
+            if reviewed is not None:      # SPEC §184: the whole folder, as reviewed
+                try:
+                    got = await _download_folder(base, by[it["path"]], reviewed)
+                except ApiError as e:
+                    skipped.append({"path": it["path"], "reason": e.code})
+                    continue
+                it["files"], it["has_scripts"] = got["files"], got["scripts"]
             keep.append(it)
     label = (r.label + (f"/{r.path}" if r.path else "")) if r is not None else \
         (urlsplit(url).netloc + urlsplit(url).path)[:200]
@@ -630,14 +738,17 @@ async def _hub_selected(url: str, commit: str, wanted: Dict[str, str], lang: Opt
 
 
 async def fetch_selected(url: str, commit: str, folder: str, wanted: Dict[str, str],
-                         kind: str = "skills", lang: Optional[str] = None) -> Tuple[
+                         kind: str = "skills", lang: Optional[str] = None,
+                         files_reviewed: Optional[Dict[str, str]] = None) -> Tuple[
                              str, List[Dict[str, Any]], List[Dict[str, Any]]]:
     """(collection label, skills to store, skipped): the ticked paths (hub:
-    ids), at the reviewed commit, kept only when the text is the reviewed one."""
+    ids), at the reviewed commit, kept only when the text is the reviewed one.
+    `files_reviewed` (hub): per id, the digest of the folder the person reviewed;
+    those skills come with their whole folder (each file's sha256 checked)."""
     if len(wanted) > max_skills():
         raise ApiError(422, "skills.collection_too_many", f"at most {max_skills()} skills per import")
     if kind == "hub" or is_index_url(url):
-        return await _hub_selected(url, commit, wanted, lang)
+        return await _hub_selected(url, commit, wanted, lang, files_reviewed)
     r = parse(url)
     if not _SHA.match(commit or ""):
         raise ApiError(422, "skills.collection_commit", "commit: the 40-hex commit of the preview")

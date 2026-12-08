@@ -5,8 +5,8 @@ An Agent Skills folder often holds more than `SKILL.md`: references the text tel
 ### 184.1 What a bundled file is
 
 - **Text only**: UTF-8 without NUL bytes, with a text extension (`md`, `txt`, `json`, `yaml`, `toml`, `csv`, `xml`, `html`, `js`/`cjs`/`mjs`/`ts`, `py`, `sh`, `sql`, templates…) or a known name without one (`LICENSE`, `Makefile`…). Images, archives and other binaries are skipped.
-- **Safe relative paths** (`assist/skills/files.py`, `safe_path`): `/`-separated, at most 4 parts and 200 characters, each part `[A-Za-z0-9_][A-Za-z0-9._-]*` (so no `..`, no hidden file or folder, no absolute path, no backslash), never `node_modules/` or `__pycache__/`, never the top-level `SKILL.md`.
-- **Limits** (env): `SKILLS_FILES_MAX` (64) files per skill, `SKILLS_FILE_MAX_BYTES` (512 KiB) each, `SKILLS_FILES_MAX_BYTES` (2 MiB) together. Applied in path order, so the same folder always keeps the same files.
+- **Safe relative paths** (`assist/skills/files.py`, `safe_path`): `/`-separated, at most 5 parts and 200 characters, each part `[A-Za-z0-9_][A-Za-z0-9._-]*` (so no `..`, no hidden file or folder, no absolute path, no backslash), never `node_modules/` or `__pycache__/`, never the top-level `SKILL.md`.
+- **Limits** (env): `SKILLS_FILES_MAX` (128) files per skill, `SKILLS_FILE_MAX_BYTES` (1 MiB) each, `SKILLS_FILES_MAX_BYTES` (5 MiB) together (raised 2026-12-08, §184.9: a real design skill is 88 files and 3.8 MB). Applied in path order, so the same folder always keeps the same files.
 - **Never run by ERI.** Nothing in brain-assist executes a file. A file is untrusted text, like the skill body: when ERI reads one in chat it arrives inside `wrap_untrusted` (§39). In ERI Code a script among them is just a file in the agent's folder: it runs only if the agent runs it, inside the session's sandbox, under the session's policy (§25), with no new privileges.
 
 ### 184.2 Import from GitHub
@@ -23,7 +23,7 @@ An Agent Skills folder often holds more than `SKILL.md`: references the text tel
 - **Update** `POST /v1/skills/{id}/update`.
   - The check adds `current_files_sha256` and `files_changed`. `changed` is true when the text **or** the files changed. A failed listing never counts as «files gone».
   - With `apply`: `files_sha256` given → the same check, then the stored files are replaced (`""` clears them). Omitted → the stored files are kept.
-- Collections and hub installs (§42.8, §42.9, §42.12) are unchanged: text only.
+- Collections of plain GitHub repositories (§42.8) are unchanged: text only. Hub installs: §184.9.
 
 ### 184.3 Store and API
 
@@ -90,3 +90,16 @@ In an ERI Code session the agent finds it listed and reads `HUNTING.md`, `report
   - `SkillSpec` validation.
 - Dashboard `tests/skills.test.mjs`: the size format, the summary, the reasons, `reviewedFiles`, and the it/en strings. The §169 allowlist test covers `skills/<id>/file`.
 
+### 184.9 Whole folders from the hub, scripts behind a confirmation (2026-12-08)
+
+The hub (§42.9) keeps third-party skills **verbatim**: the upstream folder byte for byte, with the hub's own `meta.json` listing every file with `path`, `bytes`, `sha256`, and the index flagging `has_scripts` and `bundle: {files, bytes}`. Installing one now copies the whole folder.
+
+- **Review** (`POST /v1/skills/collection/preview`): a hub skill with more than its SKILL text gets `folder: {count, bytes, has_scripts, scripts[≤30], files_sha256, refused[], error}` and, when it holds scripts, the note `contains_scripts`. The list comes from the skill's `meta.json` (same commit as the index; its `id` must be the skill's). No file of the folder is downloaded by a review. `files.plan` applies `safe_path`, text-only and the limits to the list; unsafe paths, binaries and symlink-like entries are `refused`, never fetched.
+- **Install** (`POST /v1/skills/collection`): each item takes `files_sha256` (the digest reviewed; omitted = the text only, as before) and `scripts_ok` (the person confirmed the scripts). The server re-reads the list, the digest must match (409 `skills.import_changed`), every file is fetched at the reviewed commit and its **bytes must match the listed sha256 and size** (`skills.files_hash_mismatch`), and one bad file refuses the whole skill. The import answer says `files`, `has_scripts`, `scripts_ok` per skill. Nothing is executed on import.
+- **Scripts.** A script is a file with a script suffix (`files.SCRIPT_SUFFIXES`, the hub's list) or anywhere under `scripts/`. Migration 9: `skills.scripts_ok` (default 0); skills that already had files keep running them (set to 1 once).
+  - **Chat never sees a script**: not in the file line of `load_skill`, not readable with `file=`.
+  - **ERI Code and QuERI** (the sessions that have a shell; `for_code`) get a skill's scripts only while `scripts_ok` is on; texts and data go regardless of it.
+  - `POST /v1/skills/{id}/scripts {enabled}` is the confirmation (or its withdrawal); 422 `skills.no_scripts` for a skill without scripts. `GET /v1/skills/{id}` adds `has_scripts`, `scripts_ok` and `script` per file.
+  - An update that changes the files (§184.2) turns `scripts_ok` off again.
+- **Per surface**: the existing `target` (chat | code | both, §42.11) still decides where a skill is active; the scripts rule above is on top of it.
+- **Still to do**: the Studio screens (the «contains scripts» warning with the explicit yes before installing, the per-skill switch) and the same for plain GitHub collections.

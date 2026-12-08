@@ -109,7 +109,7 @@ def test_skill_file_path_refuses_traversal_and_links(tmp_path):
     from code_runner.sessions import skill_file_path
     d = tmp_path / "s"
     d.mkdir()
-    for bad in ("", "../x", "/abs", "a/../../x", ".git/config", "a\\b", "a//b", "a/b/c/d/e", "SKILL.md", "x\x00"):
+    for bad in ("", "../x", "/abs", "a/../../x", ".git/config", "a\\b", "a//b", "a/b/c/d/e/f", "SKILL.md", "x\x00"):
         assert skill_file_path(str(d), bad) is None, bad
     assert skill_file_path(str(d), "refs/a.md") == os.path.join(os.path.realpath(d), "refs", "a.md")
     out = tmp_path / "outside"
@@ -129,4 +129,4 @@ def test_skillspec_files_validated():
         with pytest.raises(ValidationError):
             SkillSpec(id="a-0000", body="x", files=[{"path": bad, "content": ""}])
     with pytest.raises(ValidationError):
-        SkillSpec(id="a-0000", body="x", files=[{"path": f"f{i}.md", "content": ""} for i in range(65)])
+        SkillSpec(id="a-0000", body="x", files=[{"path": f"f{i}.md", "content": ""} for i in range(129)])

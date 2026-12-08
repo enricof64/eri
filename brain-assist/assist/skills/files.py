@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 # one path component: no leading dot (no hidden files, no `.`/`..`), a safe charset
 _PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
-MAX_DEPTH = 4
+MAX_DEPTH = 5
 MAX_PATH = 200
 # text formats kept; anything else is skipped at import (binaries, images, archives)
 TEXT_EXT = frozenset((
@@ -31,6 +31,57 @@ TEXT_EXT = frozenset((
 TEXT_NAMES = frozenset(("LICENSE", "LICENCE", "NOTICE", "COPYING", "README", "AUTHORS", "CHANGELOG",
                         "Makefile", "Dockerfile", "Justfile"))
 SKIP_DIRS = frozenset(("node_modules", "__pycache__"))
+# files that RUN when something starts them: a skill that bundles one «contains scripts». Same list
+# as the hub's `has_scripts` (eri-hub tools/build_index.py), plus anything under a `scripts/` folder.
+SCRIPT_SUFFIXES = frozenset((".sh", ".bash", ".zsh", ".py", ".js", ".cjs", ".mjs", ".ts", ".rb", ".pl",
+                             ".ps1", ".bat", ".cmd", ".php", ".go", ".rs", ".lua", ".exe", ".jar", ".wasm"))
+
+
+def is_script(path: str) -> bool:
+    """A file that is (or lives among) scripts: never shown to Chat, and sent
+    to ERI Code only once the person confirmed the skill's scripts."""
+    low = (path or "").lower()
+    name = low.rsplit("/", 1)[-1]
+    return ("." + name.rsplit(".", 1)[-1] in SCRIPT_SUFFIXES if "." in name else False) \
+        or "scripts/" in f"/{low}"
+
+
+def has_scripts(files: Iterable[Dict[str, Any]]) -> bool:
+    return any(is_script(str(f.get("path") or "")) for f in files or [])
+
+
+def plan(entries: Any) -> Tuple[List[Dict[str, Any]], List[Dict[str, str]]]:
+    """Which files of a manifest (`[{path, bytes, sha256}]`, no content yet)
+    may be fetched: the same rules and limits as `check`, applied in path
+    order. Returns (wanted, refused)."""
+    lim = limits()
+    wanted: List[Dict[str, Any]] = []
+    refused: List[Dict[str, str]] = []
+    total = 0
+    seen = set()
+    for f in sorted([x for x in (entries or []) if isinstance(x, dict)], key=lambda x: str(x.get("path") or "")):
+        p = safe_path(f.get("path"))
+        n = f.get("bytes")
+        sh = str(f.get("sha256") or "").lower()
+        if p is None:
+            refused.append({"path": str(f.get("path") or "")[:MAX_PATH], "reason": "path"})
+        elif p in seen:
+            refused.append({"path": p, "reason": "duplicate"})
+        elif not is_text_name(p):
+            refused.append({"path": p, "reason": "not_text"})
+        elif not isinstance(n, int) or isinstance(n, bool) or n < 0 or not re.fullmatch(r"[0-9a-f]{64}", sh):
+            refused.append({"path": p, "reason": "manifest"})
+        elif n > lim["file"]:
+            refused.append({"path": p, "reason": "too_large"})
+        elif len(wanted) >= lim["count"]:
+            refused.append({"path": p, "reason": "too_many"})
+        elif total + n > lim["total"]:
+            refused.append({"path": p, "reason": "total"})
+        else:
+            seen.add(p)
+            total += n
+            wanted.append({"path": p, "bytes": n, "sha256": sh})
+    return wanted, refused
 
 
 def _int_env(name: str, default: int) -> int:
@@ -42,9 +93,9 @@ def _int_env(name: str, default: int) -> int:
 
 def limits() -> Dict[str, int]:
     """`count` files per skill, `file` bytes each, `total` bytes together."""
-    return {"count": _int_env("SKILLS_FILES_MAX", 64),
-            "file": _int_env("SKILLS_FILE_MAX_BYTES", 512 * 1024),
-            "total": _int_env("SKILLS_FILES_MAX_BYTES", 2 * 1024 * 1024)}
+    return {"count": _int_env("SKILLS_FILES_MAX", 128),
+            "file": _int_env("SKILLS_FILE_MAX_BYTES", 1024 * 1024),
+            "total": _int_env("SKILLS_FILES_MAX_BYTES", 5 * 1024 * 1024)}
 
 
 def sha256(text: str) -> str:

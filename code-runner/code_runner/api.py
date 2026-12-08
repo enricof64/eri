@@ -399,7 +399,7 @@ class SkillFile(BaseModel):
     """A text file a skill bundles (SPEC §184): data next to its SKILL.md.
     The path is checked again when written (sessions.skill_file_path)."""
     path: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")
-    content: str = Field(max_length=512 * 1024)
+    content: str = Field(max_length=1024 * 1024)
 
 
 class SkillSpec(BaseModel):
@@ -411,7 +411,7 @@ class SkillSpec(BaseModel):
     # §42.11: always (in the system prompt) | on_request (listed) | catalog (hidden)
     mode: str = Field("catalog", pattern=r"^(always|on_request|catalog)$")
     # §184: bundled text files (older brain-assist: none)
-    files: List[SkillFile] = Field(default_factory=list, max_length=64, repr=False)
+    files: List[SkillFile] = Field(default_factory=list, max_length=128, repr=False)
 
 
 class CreateIn(BaseModel):

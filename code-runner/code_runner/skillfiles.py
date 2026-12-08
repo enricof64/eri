@@ -17,9 +17,9 @@ from . import engine as engines
 SKILL_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 SKILLS_MAX_TOTAL = 2_000_000      # characters of all bodies of one session
 # SPEC §184: the files skills bundle (text, data): per skill and per session
-SKILL_FILES_MAX = 64
-SKILL_FILE_MAX_BYTES = 512 * 1024
-SKILL_FILES_MAX_BYTES = 2 * 1024 * 1024
+SKILL_FILES_MAX = 128
+SKILL_FILE_MAX_BYTES = 1024 * 1024
+SKILL_FILES_MAX_BYTES = 5 * 1024 * 1024
 SKILLS_FILES_MAX_TOTAL = 16 * 1024 * 1024
 _SKILL_FILE_PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
 
@@ -27,12 +27,12 @@ _SKILL_FILE_PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$")
 def skill_file_path(skill_dir: str, rel: str) -> Optional[str]:
     """The absolute path for a bundled file inside `skill_dir`, or None when
     `rel` is not a safe relative path (no absolute path, no `..`, no hidden
-    part, at most 4 parts, not SKILL.md itself) or would leave the folder
+    part, at most 5 parts, not SKILL.md itself) or would leave the folder
     through a symlink. Nothing is created here."""
     if not isinstance(rel, str) or not rel or len(rel) > 200 or "\\" in rel or "\x00" in rel:
         return None
     parts = rel.split("/")
-    if len(parts) > 4 or not all(_SKILL_FILE_PART.match(x) for x in parts):
+    if len(parts) > 5 or not all(_SKILL_FILE_PART.match(x) for x in parts):
         return None
     if len(parts) == 1 and parts[0].lower() == "skill.md":
         return None

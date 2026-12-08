@@ -20,8 +20,8 @@ from . import (DESC_CHARS, MODES, NAME_CHARS, SCOPE_PERSONAL, SCOPES, SHARED, TA
                TARGET_CODE, TARGETS, Entry, builtins, count_owned, create, default_scope, delete, entries,
                find, learn_pref, learned_limits, limits, mark_seen, owned_sources, prompt_parts, set_default,
                set_default_scope, set_hub, set_learn_pref, set_state, update, usage, version, versions, view)
-from . import file_content, files_digest, files_meta, files_with_content, set_files
-from .files import safe_path
+from . import file_content, files_digest, files_meta, files_with_content, set_files, set_scripts_ok
+from .files import has_scripts, safe_path
 from . import learn as learn_mod
 
 router = APIRouter(prefix="/v1/skills")
@@ -687,6 +687,8 @@ async def update_from_source(sid: str, req: UpdateIn, p: Principal = Depends(req
                  "licence": pv["licence"] or "", "version": pv["version"] or pv["ref"] or ""})
     if req.files_sha256 is not None:
         set_files(sid, pv.get("files") or [])
+        if files_changed:
+            set_scripts_ok(sid, False)      # new files: any script needs the owner's yes again (§184)
     e = next(x for x in entries(p.user_id) if x.skill.id == sid)
     return view(e, p.user_id, admin, body=True)
 
@@ -723,6 +725,10 @@ async def collection_preview(req: CollectionPreviewIn, p: Principal = Depends(re
 class CollectionItem(BaseModel):
     path: str
     sha256: str                   # of the text the person reviewed
+    # SPEC §184 (hub skills that ship a folder): the digest of the files the person reviewed; none =
+    # the text only. `scripts_ok`: the person confirmed the scripts in it (they stay off otherwise).
+    files_sha256: Optional[str] = None
+    scripts_ok: bool = False
 
 
 class CollectionIn(BaseModel):
@@ -755,7 +761,9 @@ async def collection_import(req: CollectionIn, p: Principal = Depends(require_pr
                        f"at most {collection_mod.max_per_person()} skills each: delete some first")
     label, keep, skipped = await collection_mod.fetch_selected(
         req.url, req.commit or "", req.folder, {i.path: i.sha256 for i in req.items}, req.kind,
-        (req.lang or "")[:16] or None)
+        (req.lang or "")[:16] or None,
+        {i.path: i.files_sha256 for i in req.items if i.files_sha256 is not None})
+    confirmed = {i.path for i in req.items if i.scripts_ok}
     have = owned_sources(owner)
     hub_kind = req.kind == "hub" or collection_mod.is_index_url(req.url)
     if hub_kind:
@@ -774,6 +782,10 @@ async def collection_import(req: CollectionIn, p: Principal = Depends(require_pr
                    source_url=it["source_url"], licence=it["licence"] or "",
                    version=it["version"] or (req.commit or "")[:12], collection=label,
                    target=it.get("target") or TARGET_BOTH)
+        if it.get("files"):           # SPEC §184: the whole folder; scripts stay off unless confirmed
+            set_files(s.id, it["files"])
+            if it.get("has_scripts") and it["path"] in confirmed:
+                set_scripts_ok(s.id, True)
         if hub_kind:      # SPEC §42.12: where it came from and its base
             set_hub(s.id, f"{where}/{it['path']}" + (f"@{req.commit}" if req.commit else ""),
                     it["version"] or None, s.sha256, it["body"])
@@ -782,9 +794,30 @@ async def collection_import(req: CollectionIn, p: Principal = Depends(require_pr
         else:
             set_state(p.user_id, s.id, enabled=bool(req.enabled))
         made.append({"id": s.id, "name": s.name, "path": it["path"], "chars": s.chars, "mode": mode,
-                     "target": s.target})
+                     "target": s.target, "files": len(it.get("files") or []),
+                     "has_scripts": bool(it.get("has_scripts")),
+                     "scripts_ok": bool(it.get("has_scripts") and it["path"] in confirmed)})
     return {"collection": label, "commit": req.commit or None, "mode": req.mode or "catalog",
             "imported": made, "skipped": skipped}
+
+
+class ScriptsIn(BaseModel):
+    enabled: bool                 # true = «yes, these scripts may run in ERI Code / QuERI»
+
+
+@router.post("/{sid}/scripts")
+async def confirm_scripts(sid: str, req: ScriptsIn, p: Principal = Depends(require_principal)):
+    """The explicit confirmation of the scripts a skill bundles (SPEC §184),
+    or its withdrawal. Scripts reach only ERI Code and QuERI (never Chat),
+    and only while this is on."""
+    _person(p)
+    admin = await authz.is_admin(p)
+    _editable(sid, p, admin)
+    if req.enabled and not has_scripts(files_meta(sid)):
+        raise ApiError(422, "skills.no_scripts", "this skill bundles no scripts")
+    set_scripts_ok(sid, req.enabled)
+    e = next(x for x in entries(p.user_id) if x.skill.id == sid)
+    return view(e, p.user_id, admin, body=True)
 
 
 class BulkIn(BaseModel):

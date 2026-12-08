@@ -199,6 +199,11 @@ CREATE TABLE skill_flags (
   updated_at REAL NOT NULL
 );
 """),
+    # Scripts a skill bundles (SPEC §184): off until the person confirmed them. Additive only.
+    (9, "skill_scripts_ok", """
+ALTER TABLE skills ADD COLUMN scripts_ok INTEGER NOT NULL DEFAULT 0;  -- 1 = the owner confirmed its bundled scripts
+UPDATE skills SET scripts_ok=1 WHERE id IN (SELECT skill_id FROM skill_files);  -- already installed with files: unchanged
+"""),
 ]
 
 # SPEC §831: the built-in «response style» skill is opt-in. Stores created before that
@@ -212,7 +217,7 @@ LEGACY_STYLE_VERSIONS = range(1, 8)
 # catalog may hold hundreds of skills; bodies are read one by one, when needed).
 _LIGHT = ("id, owner, name, description, mode, source_url, licence, version, sha256, created_by, "
           "created_at, updated_at, collection, target, hub_ref, hub_version, base_sha256, learned, learned_ctx, "
-          "seen_at, length(body) AS chars")
+          "seen_at, scripts_ok, length(body) AS chars")
 
 
 def _int_env(name: str, default: int) -> int:
@@ -342,6 +347,7 @@ class Skill:
     learned: str = ""             # SPEC §159: why ERI wrote it ("" = a person did)
     learned_ctx: str = ""         # JSON
     seen_at: float = 0.0
+    scripts_ok: bool = False      # the owner confirmed the scripts it bundles (SPEC §184)
 
     @property
     def loaded(self) -> bool:
@@ -495,7 +501,8 @@ def _row_skill(r: Dict[str, Any]) -> Skill:
                  size=int(r.get("chars") or 0) if light else -1,
                  hub_ref=r.get("hub_ref") or "", hub_version=r.get("hub_version") or "",
                  base_sha256=r.get("base_sha256") or "", learned=r.get("learned") or "",
-                 learned_ctx=r.get("learned_ctx") or "", seen_at=r.get("seen_at") or 0.0)
+                 learned_ctx=r.get("learned_ctx") or "", seen_at=r.get("seen_at") or 0.0,
+                 scripts_ok=bool(r.get("scripts_ok")))
 
 
 def stored(sid: str) -> Optional[Skill]:
@@ -756,6 +763,11 @@ def set_files(sid: str, files: Any) -> List[Dict[str, str]]:
     finally:
         c.close()
     return refused
+
+
+def set_scripts_ok(sid: str, on: bool) -> None:
+    """The owner's explicit confirmation (or its withdrawal) of the scripts a skill bundles."""
+    store().exec("UPDATE skills SET scripts_ok=? WHERE id=?", (1 if on else 0, sid))
 
 
 def files_meta(sid: str) -> List[Dict[str, Any]]:
@@ -1155,7 +1167,7 @@ FILES_LIST_MAX = 64
 def files_line(sid: str) -> str:
     """One line naming the files a skill bundles (SPEC §184), or "" for none.
     Paths are checked (`files.safe_path`): a fixed charset, no markup."""
-    meta = [] if not sid else files_meta(sid)
+    meta = [] if not sid else [f for f in files_meta(sid) if not _files.is_script(f["path"])]
     if not meta:
         return ""
     names = ", ".join(f["path"] for f in meta[:FILES_LIST_MAX])
@@ -1171,9 +1183,9 @@ def load_text(s: Skill) -> str:
 
 def load_file_text(s: Skill, path: str, max_chars: int) -> str:
     """One bundled file of a skill, as data (SPEC §184), cut at `max_chars`."""
-    content = None if s.builtin else file_content(s.id, path)
+    content = None if s.builtin or _files.is_script(path) else file_content(s.id, path)   # Chat: no scripts
     if content is None:
-        meta = files_meta(s.id) if not s.builtin else []
+        meta = [f for f in files_meta(s.id) if not _files.is_script(f["path"])] if not s.builtin else []
         names = ", ".join(f["path"] for f in meta[:FILES_LIST_MAX]) or "none"
         return f"Skill {s.id} has no file «{path[:120]}». Its files: {names}"
     cut = content if len(content) <= max_chars else content[:max_chars] + "\n[… truncated]"
@@ -1265,7 +1277,7 @@ def for_code(user_id: str, work: bool = False) -> List[Dict[str, Any]]:
             item: Dict[str, Any] = {"id": s.id, "name": s.name[:80], "description": s.description[:300],
                                     "body": full.body, "mode": mode}
             if not s.builtin:
-                fs = files_with_content(s.id)
+                fs = [f for f in files_with_content(s.id) if s.scripts_ok or not _files.is_script(f["path"])]
                 size = sum(int(f["bytes"]) for f in fs)
                 if fs and files_total + size <= CODE_MAX_FILES_BYTES:
                     files_total += size
@@ -1315,6 +1327,11 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False,
         # SPEC §184: the files it bundles (content: GET /v1/skills/{id}/file)
         out["files"] = [] if s.builtin else files_meta(s.id)
         out["files_sha256"] = _files.digest(out["files"]) if out["files"] else None
+        for f in out["files"]:
+            f["script"] = _files.is_script(f["path"])
+        # scripts run only in ERI Code / QuERI, and only once the owner confirmed them
+        out["has_scripts"] = any(f["script"] for f in out["files"])
+        out["scripts_ok"] = bool(s.scripts_ok)
     # Hub metadata (SPEC §42.12): only present when hub_ref is set
     if s.hub_ref:
         out["hub"] = {"ref": s.hub_ref, "version": s.hub_version or None, "base_sha256": s.base_sha256 or None}

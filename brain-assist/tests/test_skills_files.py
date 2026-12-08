@@ -25,7 +25,7 @@ FILES = {"HUNTING.md": "# Hunting\nLook for trust boundaries.\n", "report-schema
          "nul.txt": "a\x00b"}
 TREE = [{"path": "SKILL.md", "type": "blob", "size": 100}, {"path": "refs", "type": "tree"},
         {"path": "logo.png", "type": "blob", "size": 10}, {"path": "link.md", "type": "blob", "mode": "120000"},
-        {"path": "big.md", "type": "blob", "size": 600 * 1024}, {"path": ".github/ci.yml", "type": "blob"},
+        {"path": "big.md", "type": "blob", "size": 1100 * 1024}, {"path": ".github/ci.yml", "type": "blob"},
         {"path": "vendor", "type": "commit"}]
 
 
@@ -136,7 +136,8 @@ def test_chat_lists_files_and_reads_one_as_data(client, repo):
     repo.llm_reply("fatto")
     client.post("/v1/assist", headers=HA, json={"text": "usa la skill audit"})
     tools = [m["content"] for m in repo.llm_requests[-1]["messages"] if m.get("role") == "tool"]
-    assert "Files bundled with this skill (4;" in tools[0] and "HUNTING.md, refs/notes.md" in tools[0]
+    assert "Files bundled with this skill (3;" in tools[0] and "HUNTING.md, refs/notes.md" in tools[0]
+    assert "validate.cjs" not in tools[0].split("Files bundled")[1]                # Chat never sees a script (§184)
     assert "Look for trust boundaries." in tools[1] and "<dati_esterni" in tools[1]
     assert tools[1].count("</dati_esterni>") == 1
 
@@ -144,9 +145,13 @@ def test_chat_lists_files_and_reads_one_as_data(client, repo):
 def test_for_code_carries_the_files(client, repo):
     sid = _import(client, _preview(client), target="code").json()["id"]
     got = {x["id"]: x for x in skills.for_code("alice")}
+    # SPEC §184: the script (validate.cjs) stays home until the owner confirms it
+    assert [f["path"] for f in got[sid]["files"]] == ["HUNTING.md", "refs/notes.md", "report-schema.json"]
+    assert "files" not in got["adhd-focus"]
+    assert client.post(f"/v1/skills/{sid}/scripts", headers=HA, json={"enabled": True}).status_code == 200
+    got = {x["id"]: x for x in skills.for_code("alice")}
     assert [f["path"] for f in got[sid]["files"]] == ["HUNTING.md", "refs/notes.md", "report-schema.json",
                                                      "validate.cjs"]
-    assert "files" not in got["adhd-focus"]
 
 
 def test_update_from_source_sees_changed_files(client, repo):
@@ -184,7 +189,7 @@ def test_store_enforces_limits_and_paths(client, repo, monkeypatch):
 def test_safe_path():
     for ok in ("a.md", "refs/a.md", "a/b/c/d.json", "LICENSE", "validate-findings.test.cjs"):
         assert sfiles.safe_path(ok) == ok
-    for bad in ("", "/a", "a/", "../a", "a/../b", "./a", ".a", "a//b", "a/b/c/d/e", "node_modules/x.js",
+    for bad in ("", "/a", "a/", "../a", "a/../b", "./a", ".a", "a//b", "a/b/c/d/e/f", "node_modules/x.js",
                 "skill.md", "a\\b", "x" * 201, None, 3):
         assert sfiles.safe_path(bad) is None, bad
     assert sfiles.is_text_name("x.cjs") and sfiles.is_text_name("LICENSE") and not sfiles.is_text_name("x.png")
