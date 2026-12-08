@@ -97,6 +97,10 @@ external services you can plug in. Why it is built this way, question by questio
 
 You need Docker and an OpenAI-compatible model endpoint (or `--with-models`, below).
 
+<p align="center">
+  <img src="docs/assets/install-essential.gif" width="720" alt="The essential install in 30 seconds: ./install.sh -y, from the first check to \"ERI is running\" (synthetic demo run, no personal data)">
+</p>
+
 ```bash
 git clone --depth 1 https://github.com/enricof64/eri.git && cd eri
 cp .env.essential .env        # fill the three model lines
