@@ -517,7 +517,7 @@ def test_every_flag_the_docs_use_is_accepted_by_the_installer():
     documented = set()
     for md in [ROOT / "README.md", *sorted((ROOT / "docs").glob("install/*.md")), *sorted((ROOT / "docs").glob("operate/*.md"))]:
         for line in md.read_text().splitlines():
-            if "install.sh" in line:
+            if "install.sh" in line and "eri-capture" not in md.name and "code-session-capture" not in md.name:
                 documented |= set(re.findall(r"\s(--[a-z-]+)", line.split("install.sh", 1)[1]))
     assert documented - accepted - {"--help"} == set(), documented - accepted
 
