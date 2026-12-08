@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1561 names: A=610, B=214, C=691, D=4, E=42 (class E is not listed below).
+1563 names: A=611, B=214, C=692, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -609,6 +609,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_URL` | (compose only) | `http://127.0.0.1:8884` | - |  |
 | `WA_ALERT_NTFY_TOKEN` | (compose only) |  | - |  |
 | `WA_ALERT_NTFY_URL` | (compose only) |  | - |  |
+| `WA_ALERT_STATE` | brain-assist | `/data/wa_alert_state.json` | - |  |
 | `WA_ARCHIVE_STORE` | brain-assist | `/data/wa_chat_archive.json` | - |  |
 | `WA_BRIDGE_TOKEN` | brain-assist |  | - |  |
 | `WA_TOKEN_FAMIGLIA` | (tests only) |  | - |  |
@@ -1524,6 +1525,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_SHADOW_PARTIALS` | brain-assist | `True` | - |  |
 | `VOICE_WARM_CALENDAR` | brain-assist | `0` | - |  |
 | `VOICE_WARM_TTL_S` | brain-assist | `45` | - |  |
+| `WA_ALERT_REPEAT_S` | brain-assist |  | - |  |
 | `WEALTHFOLIO_CONTAINER` | install/scripts |  | - |  |
 | `WEALTHFOLIO_OWNER` | mem0-api |  | configuration |  |
 | `WEARABLES_OWNER` | install/scripts, mem0-api, mem0-ingest, noop-bridge | `${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |

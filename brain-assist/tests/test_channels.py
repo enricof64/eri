@@ -100,6 +100,7 @@ def wa(fake, monkeypatch, tmp_path):
     monkeypatch.setenv("WA_BRIDGE_TOKEN", "bridge-token-0123456789")
     monkeypatch.setenv("SECRETARY_STORE", str(tmp_path / "msgs.jsonl"))
     monkeypatch.setenv("WA_TRUSTED_STORE", str(tmp_path / "wa-trusted.json"))
+    monkeypatch.setenv("WA_ALERT_STATE", str(tmp_path / "wa-alert.json"))
     fake.add_token("sbmcp_wa_erin", "erin+family", ["erin", "family"], name="wa-erin")
     fake.add_token("sbmcp_wa_cleo", "cleo+family", ["cleo", "family"], name="wa-cleo")
     fake.add_token("sbmcp_wa_family", "family", ["family"], name="wa-famiglia")
@@ -646,12 +647,48 @@ def test_logged_out_triggers_notify_once(wa, fake):
     assert uid == "erin" and "scollegato" in payload["title"]
     # l'allarme su WhatsApp giu' non puo' passare da WhatsApp
     assert channel == "push" and category == "alert"
-    # torna connesso, poi cade di nuovo: nuovo avviso subito
+    # torna connesso (un avviso breve), poi cade di nuovo: nuovo avviso subito
     wa.fake_bridge.health = {"state": "connected"}
     run(wa.check_health())
+    assert len(wa.notified) == 2 and "di nuovo collegato" in wa.notified[1][1]["title"]
     wa.fake_bridge.health = {"state": "logged_out"}
     run(wa.check_health())
+    assert len(wa.notified) == 3
+
+
+def test_pairing_attempts_do_not_raise_the_alarm_again(wa, fake):
+    """Each pair-code attempt flips the bridge pairing <-> logged_out (timeout): one outage, one alarm."""
+    wa.fake_bridge.health = {"state": "logged_out", "detail": "nessuna sessione salvata"}
+    run(wa.check_health())
+    for _ in range(3):
+        wa.fake_bridge.health = {"state": "pairing", "detail": "finestra aperta"}
+        run(wa.check_health())
+        wa.fake_bridge.health = {"state": "logged_out", "detail": "finestra di associazione chiusa: timeout"}
+        run(wa.check_health())
+    assert len(wa.notified) == 1
+
+
+def test_the_alarm_survives_a_restart_and_repeats_after_the_interval(wa, fake, monkeypatch):
+    """A deploy of brain-assist must not re-alarm an outage already reported; a long outage repeats."""
+    from assist.channels import whatsapp
+    wa.fake_bridge.health = {"state": "logged_out"}
+    run(wa.check_health())
+    assert len(wa.notified) == 1
+    again = whatsapp.WhatsAppChannel(wa.conf, wa.bridge)          # same disk, fresh process
+    again.fake_bridge = wa.fake_bridge
+    run(again.check_health())
+    assert len(wa.notified) == 1
+    monkeypatch.setenv("WA_ALERT_REPEAT_S", "60")
+    again.alerted["logged_out"] -= 120                            # 2 minutes of silence
+    run(again.check_health())
     assert len(wa.notified) == 2
+    assert whatsapp.alert_repeat_s() == 60 and whatsapp.ALERT_REPEAT_S == 24 * 3600
+
+
+def test_connected_without_an_earlier_alarm_sends_no_notice(wa, fake):
+    wa.fake_bridge.health = {"state": "connected"}
+    run(wa.check_health())
+    assert wa.notified == []
 
 
 def test_bridge_unreachable_alerts_after_three_checks(wa, fake):

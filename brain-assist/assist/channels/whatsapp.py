@@ -20,6 +20,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -39,8 +40,42 @@ from . import identity, wa_media, wa_mentions
 
 log = logging.getLogger("brain-assist.whatsapp")
 
-ALERT_REPEAT_S = 6 * 3600
+ALERT_REPEAT_S = 24 * 3600     # default; WA_ALERT_REPEAT_S overrides it (see alert_repeat_s)
 UNREACHABLE_ALERT_AFTER = 3
+
+def alert_repeat_s() -> float:
+    """How long one outage stays quiet before the alarm is repeated (default 24 h)."""
+    try:
+        v = float(os.environ.get("WA_ALERT_REPEAT_S", ""))
+    except ValueError:
+        return float(ALERT_REPEAT_S)
+    return v if v > 0 else float(ALERT_REPEAT_S)
+
+
+def _alert_state_path() -> str:
+    return os.environ.get("WA_ALERT_STATE", "/data/wa_alert_state.json")
+
+
+def _load_alerted() -> Dict[str, float]:
+    """The alarms already sent, kept on disk: a restart of brain-assist (a deploy) must not
+    re-raise the alarm of an outage the owner has already been told about."""
+    try:
+        with open(_alert_state_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        return {str(k): float(v) for k, v in d.items()} if isinstance(d, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _save_alerted(d: Dict[str, float]) -> None:
+    tmp = _alert_state_path() + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, _alert_state_path())
+    except OSError:
+        log.warning("whatsapp: alarm state not saved")
+
 
 NOTE_PRIVATE = ("WhatsApp, text chat (not read aloud): short replies; short lists are fine; "
                 "no tables or heavy markdown (at most *bold*).")
@@ -202,7 +237,7 @@ class WhatsAppChannel:
                                       "voice_in": 0, "voice_out": 0, "notify_failed": 0,
                                       "last_inbound_at": None, "last_reply_ok_at": None}
         self.bridge_state: Dict[str, Any] = {"state": "unknown", "checked_at": None, "unreachable": 0}
-        self.alerted: Dict[str, float] = {}
+        self.alerted: Dict[str, float] = _load_alerted()
         self.tasks: List[asyncio.Task] = []
         # chat -> (sent at, [choices], card ref) of the last card (#354);
         # a choice is {"kind": "followup", "text"} or {"kind": "action", "id", "label"}
@@ -686,9 +721,10 @@ class WhatsAppChannel:
 
     async def _alert(self, key: str, title: str, body: str) -> None:
         now = time.time()
-        if now - self.alerted.get(key, 0) < ALERT_REPEAT_S:
+        if now - self.alerted.get(key, 0) < alert_repeat_s():
             return
         self.alerted[key] = now
+        _save_alerted(self.alerted)
         from .. import notify as notify_mod
         # Push only: the alarm is precisely about WhatsApp not working.
         res = await notify_mod.notify(self.conf.owner_user_id, {"title": title, "body": body},
@@ -722,9 +758,21 @@ class WhatsAppChannel:
             await self._alert("logged_out", tx("wa_loggedout_title"),
                               tx("wa_loggedout_body", state=st["state"], detail=st.get("detail", "")))
         elif st["state"] == "connected":
-            self.alerted.pop("logged_out", None)
-            self.alerted.pop("unreachable", None)
+            was_down = "logged_out" in self.alerted
+            cleared = [self.alerted.pop(k, None) for k in ("logged_out", "unreachable")]
+            if any(c is not None for c in cleared):
+                _save_alerted(self.alerted)
+            if was_down:
+                await self._reconnected()
+        # any other state (pairing, disconnected, starting) is neither a new outage nor the end
+        # of one: a pairing window opening or timing out must not alarm again
         return st
+
+    async def _reconnected(self) -> None:
+        from .. import notify as notify_mod
+        await notify_mod.notify(self.conf.owner_user_id,
+                                {"title": tx("wa_reconnected_title"), "body": tx("wa_reconnected_body")},
+                                "push", category="alert", source="wa-bridge")
 
     async def monitor_loop(self) -> None:
         while True:
