@@ -1304,6 +1304,7 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False,
         out["learned"] = {"why": s.learned, "new": not s.seen_at and s.owner == user_id,
                           "conversation_id": ctx.get("conversation_id"), "agent_id": ctx.get("agent_id"),
                           "source": ctx.get("source"), "notes": ctx.get("notes") or [],
+                          "evidence": ctx.get("evidence"),
                           **_last_by(s.id)}
         out["usage"] = {"uses": int(u.get("uses") or 0), "bad": int(u.get("bad") or 0),
                         "corrections": int(u.get("corrections") or 0),

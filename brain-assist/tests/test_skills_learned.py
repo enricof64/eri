@@ -397,3 +397,43 @@ def test_hermes_import_script_picks_what_was_learned_here(tmp_path):
     assert dict(skipped) == {".archive/old/SKILL.md": "archived", "misc/never-used/SKILL.md": "local, never used",
                              "productivity/docx/SKILL.md": "bundled", "research/arxiv/SKILL.md": "bundled"}
     assert len(mod.collect(root, False, False, 40000, all_local=True)[0]) == 3
+
+
+def test_description_must_name_the_trigger(people):
+    with pytest.raises(learn.Refused) as e:
+        _save(description="Sums receipts by category.")
+    assert e.value.code == "skills.learn_trigger"
+    assert not learn.has_trigger("Helps with reports when needed")
+    assert learn.has_trigger("Use when the user asks for a report. Sums it.")
+    assert learn.has_trigger("  use this skill when a deploy fails")
+    _save()                                   # the usual «Use when …» description still passes
+
+
+def test_work_space_procedures_hold_no_private_details(people):
+    for leak in ("Send it to alice@example.com.", "Open http://192.168.1.50/admin.",
+                 "Call +33 6 12 34 56 78 first.", "Log in to nas.home.arpa."):
+        assert learn.looks_private(leak), leak
+        with pytest.raises(learn.Refused) as e:
+            _save(name=f"Report {abs(hash(leak))}", body=BODY + "\n- " + leak, scope=skills.SCOPE_WORK)
+        assert e.value.code == "skills.learn_private"
+    assert not learn.looks_private("Use 192.0.2.1 or the example.com docs; version 1.2.3.4 of the tool")
+    # a personal procedure is the person's own: not refused for it
+    _save(name="Personal note", body=BODY + "\n- Ask alice@example.com.", scope=skills.SCOPE_PERSONAL)
+
+
+def test_review_keeps_the_evidence_and_shows_it(people):
+    raw = json.dumps({"action": "create", "id": "", "name": "Monthly expense report",
+                      "description": "Use when the user asks for the monthly expense report. Sums receipts.",
+                      "body": BODY, "reason": "task",
+                      "evidence": "The user asked for the report and the steps in turns 2-3 worked."})
+    d = learn.parse(raw)
+    assert d and d["evidence"].startswith("The user asked")
+    props = learn.schema()["json_schema"]["schema"]
+    assert "evidence" in props["required"] and "evidence" in props["properties"]
+    assert "evidence" in learn.REVIEW and "CLAUDE.md" in learn.REVIEW
+    # a legacy reply with no evidence still parses
+    assert learn.parse(json.dumps({"action": "none"}))["evidence"] == ""
+    action, s = _save(ctx={"conversation_id": "c1", "evidence": "turns 2-3"})
+    assert action == "created"
+    e = next(x for x in skills.entries("alice") if x.skill.id == s.id)
+    assert skills.view(e, "alice", False)["learned"]["evidence"] == "turns 2-3"

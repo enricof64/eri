@@ -84,6 +84,25 @@ def looks_secret(text: str) -> bool:
     return any(rx.search(text or "") for rx in _SECRETS)
 
 
+_PRIVATE = [re.compile(p) for p in (
+    r"[\w.+-]+@[\w-]+\.[\w.-]+",                                      # an e-mail address
+    r"(?<![\w.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\w.])",  # a LAN address
+    r"(?<!\w)\+\d[\d ().-]{7,}\d",                                        # an international phone number
+    r"(?i)\b[\w-]+\.(?:local|lan|internal|home\.arpa)\b",              # a private host name
+)]
+
+
+def looks_private(text: str) -> bool:
+    """A work-space procedure is read by the whole space: no e-mail address, LAN address,
+    phone number or private host name in it (Beacon's rule for memory that becomes a skill)."""
+    return any(rx.search(text or "") for rx in _PRIVATE)
+
+
+def has_trigger(description: str) -> bool:
+    """The description decides WHEN the skill is loaded, so it must name the trigger."""
+    return bool(re.match(r"(?i)\s*use (this )?(skill )?when\b", description or ""))
+
+
 def writes_today(user_id: str, now: Optional[float] = None) -> int:
     t = (now if now is not None else time.time()) - 86400
     r = store().rows("SELECT COUNT(*) AS n FROM skill_versions v JOIN skills s ON s.id = v.skill_id "
@@ -146,6 +165,13 @@ def save(user_id: str, *, name: str, description: str, body: str, why: str, sid:
         raise Refused("skills.learn_secret", "It contains something that looks like a credential "
                       "(token, password, key): never store secrets in a procedure. Remove it and refer "
                       "to where the secret is kept instead.")
+    if why != "import" and not has_trigger(description):
+        raise Refused("skills.learn_trigger", "The description must start with «Use when …» and name the trigger "
+                      "(a request, a command, an error): it decides when the procedure is loaded. Rewrite it.")
+    if scope == SCOPE_WORK and why != "import" and looks_private(f"{name}\n{description}\n{body}"):
+        raise Refused("skills.learn_private", "It holds an e-mail address, a LAN address, a phone number or a "
+                      "private host name, and a work-space procedure is read by the whole space. Remove it "
+                      "and say where to find it instead.")
     if why != "import" and writes_today(user_id, now) >= daily_max():
         raise Refused("skills.learn_daily_max", "Enough procedures saved today: nothing saved. Do not retry.")
     if sid:
@@ -227,15 +253,17 @@ REVIEW = """You maintain the PROCEDURAL memory of ERI, a personal assistant: sho
 
 Save (action "create") only when the conversation shows a multi-step task that ended well and is likely to recur, or a way of working the user asked for or corrected ("no, si fa così"). Fix (action "update", with the id) when a procedure listed below was used or is about this task and the conversation shows it is wrong, incomplete or outdated. Otherwise action "none" — that is the usual answer.
 
+A procedure must be grounded in THIS conversation: say in "evidence" which steps or correction in it justify the procedure (one sentence, no quotes of personal data). Prefer a workflow, a convention or the cause of a failure that keeps coming back; a gotcha tied to one file or one incident stays out. Do not save what the project's own docs (CLAUDE.md, AGENTS.md, README) already say.
+
 Never save: facts about the user (those are memories), a one-off answer, trivia, anything that is true only today, secrets (tokens, passwords, keys), and personal details beyond what the steps need. Do not save what ERI already does by default.
 
 The procedure, in English:
 - name: 2-6 words, the task (e.g. "Monthly expense report").
-- description: one line, "Use when <trigger>. <what it does>." (max 200 characters).
+- description: one line, "Use when <trigger>. <what it does>." (max 200 characters). The trigger is what decides when the procedure is loaded, so name it concretely (a request, a command, an error text), never "when needed".
 - body: Markdown, under 2500 characters, with the sections "## When to use", "## Steps" (numbered, naming ERI's tools), "## Checks" and "## Pitfalls" (only those with content).
 For "update" return the WHOLE new text (keep what was right).
 
-Answer ONLY with JSON: {"action": "none"|"create"|"update", "id": "", "name": "", "description": "", "body": "", "reason": "task"|"correction"}
+Answer ONLY with JSON: {"action": "none"|"create"|"update", "id": "", "name": "", "description": "", "body": "", "reason": "task"|"correction", "evidence": ""}
 
 Procedures the user already has:
 {existing}
@@ -249,10 +277,11 @@ def schema() -> Dict[str, Any]:
     s = {"type": "string"}
     return {"type": "json_schema", "json_schema": {"name": "procedure", "strict": True, "schema": {
         "type": "object", "additionalProperties": False,
-        "required": ["action", "id", "name", "description", "body", "reason"],
+        "required": ["action", "id", "name", "description", "body", "reason", "evidence"],
         "properties": {"action": {"type": "string", "enum": ["none", "create", "update"]},
                        "id": s, "name": s, "description": s, "body": s,
-                       "reason": {"type": "string", "enum": ["task", "correction"]}}}}}
+                       "reason": {"type": "string", "enum": ["task", "correction"]},
+                       "evidence": s}}}}
 
 
 def _render(turns: List[Dict[str, Any]], who: str, chars: int = 12000) -> str:
@@ -278,7 +307,7 @@ def parse(raw: str) -> Optional[Dict[str, str]]:
         return None
     if not isinstance(d, dict) or d.get("action") not in ("none", "create", "update"):
         return None
-    return {k: str(d.get(k) or "") for k in ("action", "id", "name", "description", "body", "reason")}
+    return {k: str(d.get(k) or "") for k in ("action", "id", "name", "description", "body", "reason", "evidence")}
 
 
 def model() -> str:
@@ -320,7 +349,8 @@ async def review_episode(user_id: str, turns: List[Dict[str, Any]], *, who: str 
         # a «create» that looks like an existing procedure is refused (learn_similar): the
         # reviewer saw only its name, and replacing a text it did not read would lose steps
         action, s = save(user_id, name=d["name"], description=d["description"], body=d["body"],
-                         why=reason, sid=sid, scope=scope, ctx=ctx)
+                         why=reason, sid=sid, scope=scope,
+                         ctx={**(ctx or {}), "evidence": _clean(d["evidence"], 300)})
         log.info("procedura %s per %s: %s (%s)", action, user_id, s.id, reason)
         return {"action": action, "id": s.id, "name": s.name, "why": reason}
     except Refused as e:
