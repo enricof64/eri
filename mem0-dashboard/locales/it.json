@@ -5716,7 +5716,8 @@
               "hidden_chars": "caratteri nascosti",
               "shell_pipe": "curl | sh",
               "duplicate": "doppione",
-              "hub_sha_mismatch": "testo diverso dall'indice"
+              "hub_sha_mismatch": "testo diverso dall'indice",
+              "contains_scripts": "contiene script"
             },
             "agents_title": "Agenti dell'hub ({n})",
             "agent_install": "Installa agente",
@@ -5797,7 +5798,7 @@
           "files": {
             "title": "File allegati",
             "summary": "{n} file · {size}",
-            "hint": "Testo salvato con la skill, mai eseguito. In ERI Code sono accanto al SKILL.md; in chat ERI può leggerne uno quando la skill lo cita.",
+            "hint": "Testo salvato con la skill. In ERI Code sono accanto al SKILL.md; in chat ERI può leggerne uno quando la skill lo cita. Gli script girano solo in ERI Code e QuERI, e solo dopo il tuo consenso.",
             "skipped_title": "Non presi",
             "open": "Mostra",
             "loading": "Caricamento…",
@@ -5814,6 +5815,18 @@
               "not_found": "non trovato",
               "other": "non preso"
             }
+          },
+          "scripts": {
+            "title": "Script",
+            "warn": "Questa skill include {n} script: {names}. Sono salvati come testo e non vengono mai eseguiti all'importazione. Se li consenti, possono girare solo in ERI Code e QuERI, mai in chat.",
+            "allow_install": "Consenti i suoi script in ERI Code e QuERI",
+            "allow": "Consenti gli script",
+            "where": "Gli script girano solo in ERI Code e QuERI, mai in chat. Un aggiornamento che cambia i file li spegne di nuovo.",
+            "state_on": "Consentiti: ERI Code e QuERI possono eseguire gli script di questa skill.",
+            "state_off": "Spenti: gli script non vengono dati a nessuna sessione; testi e dati sì.",
+            "confirm": "Consentire gli script di «{name}» in ERI Code e QuERI?",
+            "on": "Script consentiti",
+            "off": "Script spenti"
           }
         },
         "update_available": "Aggiornamento disponibile",

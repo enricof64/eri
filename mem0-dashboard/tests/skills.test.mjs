@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { skillGroups, promptState, fitsAlways, skillBody, MODES, fold, matches, byCollection,
   collectionBody, tickedTokens, agentNeeds, reaches, TARGETS, splitLearned, learnedBadges, usageLine,
-  undoConfirmKey, LEARN_WHY } from '../js/chat/skills.js';
+  undoConfirmKey, LEARN_WHY, folderScripts } from '../js/chat/skills.js';
 import { readFileSync } from 'node:fs';
 
 test('groups by origin, server order kept, unknown origins dropped', () => {
@@ -148,5 +148,39 @@ test('bundled files (§184): every reason and note has an it/en string', async (
     for (const r of [...Object.values(FILE_REASONS), 'other']) assert.ok(sk.files.reason[r], `${l}: files.reason.${r}`);
     for (const k of ['note_files', 'note_files_skipped', 'note_files_unavailable']) assert.ok(sk.imp[k], `${l}: imp.${k}`);
     for (const k of ['title', 'summary', 'hint', 'skipped_title', 'open', 'loading']) assert.ok(sk.files[k], `${l}: files.${k}`);
+  }
+});
+
+test('folder skills (§184): the reviewed digest goes with the install, scripts only when that skill was confirmed', () => {
+  const folder = { count: 91, bytes: 3_800_000, has_scripts: true, scripts: ['scripts/search.py', 'scripts/core.py'],
+    files_sha256: 'dig1', refused: [], error: null };
+  const pv = { url: 'https://hub.example/index.json', kind: 'hub', skills: [
+    { path: 'ui-ux-pro-max', sha256: 'x', folder, notes: ['contains_scripts'] },
+    { path: 'plain', sha256: 'y', folder: { count: 2, bytes: 10, has_scripts: false, scripts: [], files_sha256: 'dig2', error: null } },
+    { path: 'broken', sha256: 'z', folder: { count: 0, has_scripts: true, files_sha256: null, error: 'skills.hub_files' } },
+    { path: 'text', sha256: 'w' }] };
+  const all = ['ui-ux-pro-max', 'plain', 'broken', 'text'];
+  const off = collectionBody(pv, all).items;
+  assert.deepEqual(off[0], { path: 'ui-ux-pro-max', sha256: 'x', files_sha256: 'dig1' });   // no yes: scripts stay off
+  assert.deepEqual(off[1], { path: 'plain', sha256: 'y', files_sha256: 'dig2' });
+  assert.deepEqual(off[2], { path: 'broken', sha256: 'z' });                                 // no usable digest: text only
+  assert.deepEqual(off[3], { path: 'text', sha256: 'w' });
+  const on = collectionBody(pv, all, { scripts: ['ui-ux-pro-max', 'plain', 'broken'] }).items;
+  assert.equal(on[0].scripts_ok, true);
+  assert.equal(on[1].scripts_ok, undefined);                                                 // nothing to confirm there
+  assert.equal(on[2].scripts_ok, undefined);
+  assert.deepEqual(folderScripts(pv.skills[0]), { n: 2, names: ['scripts/search.py', 'scripts/core.py'] });
+  assert.deepEqual(folderScripts(pv.skills[1]), { n: 0, names: [] });
+  assert.deepEqual(folderScripts(null), { n: 0, names: [] });
+});
+
+test('the scripts texts exist in both languages with the same placeholders', () => {
+  for (const lang of ['en', 'it']) {
+    const sk = JSON.parse(readFileSync(new URL(`../locales/${lang}.json`, import.meta.url), 'utf8')).tab.chat.studio.sk;
+    for (const k of ['title', 'warn', 'allow_install', 'allow', 'where', 'state_on', 'state_off', 'confirm', 'on', 'off']) {
+      assert.ok(sk.scripts[k], `${lang} scripts.${k}`);
+    }
+    assert.ok(sk.col.note.contains_scripts);
+    assert.match(sk.scripts.warn, /\{n\}.*\{names\}/);
   }
 });

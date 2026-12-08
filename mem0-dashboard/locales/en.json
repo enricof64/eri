@@ -5640,7 +5640,8 @@
               "hidden_chars": "hidden characters",
               "shell_pipe": "curl | sh",
               "duplicate": "duplicate",
-              "hub_sha_mismatch": "text differs from the index"
+              "hub_sha_mismatch": "text differs from the index",
+              "contains_scripts": "contains scripts"
             },
             "agents_title": "Hub agents ({n})",
             "agent_install": "Install agent",
@@ -5721,7 +5722,7 @@
           "files": {
             "title": "Bundled files",
             "summary": "{n} files · {size}",
-            "hint": "Text stored with the skill, never run. In ERI Code they sit next to the SKILL.md; in chat ERI can read one when the skill refers to it.",
+            "hint": "Text stored with the skill. In ERI Code they sit next to the SKILL.md; in chat ERI can read one when the skill refers to it. Scripts run only in ERI Code and QuERI, and only once you allow them.",
             "skipped_title": "Not taken",
             "open": "Show",
             "loading": "Loading…",
@@ -5738,6 +5739,18 @@
               "not_found": "not found",
               "other": "not taken"
             }
+          },
+          "scripts": {
+            "title": "Scripts",
+            "warn": "This skill ships {n} script(s): {names}. They are stored as text and never run on import. If you allow them, they can run only in ERI Code and QuERI, never in chat.",
+            "allow_install": "Allow its scripts in ERI Code and QuERI",
+            "allow": "Allow scripts",
+            "where": "Scripts run only in ERI Code and QuERI, never in chat. An update that changes the files turns this off again.",
+            "state_on": "Allowed: ERI Code and QuERI may run this skill's scripts.",
+            "state_off": "Off: the scripts are not given to any session; the texts and data still are.",
+            "confirm": "Allow the scripts of «{name}» to run in ERI Code and QuERI?",
+            "on": "Scripts allowed",
+            "off": "Scripts turned off"
           }
         },
         "update_available": "Update available",

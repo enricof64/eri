@@ -169,14 +169,36 @@ function card(s) {
 function viewHtml(s) {
   const back = `<div class="chat-auto-row"><button type="button" class="btn" data-sk="back">← ${escHtml(t('tab.chat.studio.sub.skills'))}</button>
     <strong>${escHtml(s.name)}</strong></div>`;
-  if (s.editable) return back + learnedNotes(s) + updateHtml(s) + formHtml(s) + filesHtml(s.files, [], s.id) + versionsHtml(s);
+  if (s.editable) return back + learnedNotes(s) + updateHtml(s) + formHtml(s) + filesHtml(s.files, [], s.id) + scriptsHtml(s) + versionsHtml(s);
   const src = s.source || {};
   const meta = [src.licence && t('tab.chat.studio.sk.licence', { licence: src.licence }),
     src.version && t('tab.chat.studio.sk.version', { version: src.version })].filter(Boolean);
   return back + `${s.description ? `<p class="chat-auto-dim">${escHtml(s.description)}</p>` : ''}
     ${meta.length ? `<p class="chat-auto-dim">${escHtml(meta.join(' · '))}</p>` : ''}
     ${src.url ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.source'))} <code class="chat-auto-mono">${escHtml(src.url)}</code></p>` : ''}
-    <pre class="st-skill-body">${escHtml(s.body || '')}</pre>` + filesHtml(s.files, [], s.id);
+    <pre class="st-skill-body">${escHtml(s.body || '')}</pre>` + filesHtml(s.files, [], s.id) + scriptsHtml(s);
+}
+
+/** SPEC §184: the per-skill «Allow scripts» switch. Off until the owner says yes; Code and QuERI only. */
+function scriptsHtml(s) {
+  if (!s.has_scripts) return '';
+  const names = (s.files || []).filter(f => f.script).map(f => f.path);
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.sk.scripts.title'))}</h3>
+    <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.sk.scripts.where'))}</p>
+    <p class="chat-auto-dim"><code class="chat-auto-mono">${escHtml(names.slice(0, 8).join(', ') + (names.length > 8 ? ' …' : ''))}</code></p>
+    <label class="chat-check"><input type="checkbox" data-sk-c="scripts" data-id="${escHtml(s.id)}"${s.scripts_ok ? ' checked' : ''}${s.editable ? '' : ' disabled'}${K.busy ? ' disabled' : ''}>
+      ${escHtml(t('tab.chat.studio.sk.scripts.allow'))}</label>
+    ${note(t(s.scripts_ok ? 'tab.chat.studio.sk.scripts.state_on' : 'tab.chat.studio.sk.scripts.state_off'), s.scripts_ok ? 'warn' : 'idle')}</section>`;
+}
+
+async function setScripts(id, enabled) {
+  if (enabled && !confirm(t('tab.chat.studio.sk.scripts.confirm', { name: (K.cur && K.cur.name) || '' }))) { redraw(); return; }
+  K.busy = true; redraw();
+  try {
+    K.cur = await assist(`/v1/skills/${enc(id)}/scripts`, { body: { enabled: !!enabled } });
+    toast(t(enabled ? 'tab.chat.studio.sk.scripts.on' : 'tab.chat.studio.sk.scripts.off'));
+    await load();
+  } catch (e) { fail(e); } finally { K.busy = false; redraw(); }
 }
 
 /** SPEC §159: why ERI wrote it, and what to check in a candidate from another agent. */
@@ -369,8 +391,20 @@ async function checkUpdate(id, apply = false) {
 
 // ── a whole repository / hub index as a catalog (SPEC §42.8.1, §42.9) ─────
 
-const COL_NOTE_TONE = { risk_offensive: 'warn', licence_noncommercial: 'warn', licence_copyleft: 'warn',
+const COL_NOTE_TONE = { contains_scripts: 'warn', risk_offensive: 'warn', licence_noncommercial: 'warn', licence_copyleft: 'warn',
   hidden_chars: 'warn', shell_pipe: 'warn', hub_sha_mismatch: 'warn', no_licence: 'warn', duplicate: 'idle' };
+
+function scriptsPreviewHtml(s, ticked) {
+  const sc = SK.folderScripts(s);
+  const f = s.folder;
+  const sum = f && !f.error && f.count
+    ? '<div class="chat-auto-dim">' + escHtml(t('tab.chat.studio.sk.files.summary', { n: f.count, size: SK.fmtBytes(f.bytes) })) + '</div>' : '';
+  if (!sc.n) return sum;
+  const on = !!((K.col && K.col.scripts) || []).includes(s.path);
+  return sum + note(t('tab.chat.studio.sk.scripts.warn', { n: sc.n, names: sc.names.join(', ') }), 'warn')
+    + `<label class="chat-check"><input type="checkbox" data-sk-c="col-scripts" data-path="${escHtml(s.path)}"${on ? ' checked' : ''}${ticked ? '' : ' disabled'}>
+      ${escHtml(t('tab.chat.studio.sk.scripts.allow_install'))}</label>`;
+}
 
 function colItemHtml(s, ticked) {
   const notes = (s.notes || []).map(n => badge(t(`tab.chat.studio.sk.col.note.${n}`), COL_NOTE_TONE[n] || 'idle')).join('');
@@ -387,6 +421,7 @@ function colItemHtml(s, ticked) {
     + (s.error ? badge(t('tab.chat.studio.sk.col.error', { code: s.error }), 'warn') : '') + notes + `</div>
     ${s.description ? `<div class="chat-auto-dim">${escHtml(s.description)}</div>` : ''}
     <div class="chat-auto-dim">${escHtml(meta.join(' · '))} · <code class="chat-auto-mono">${escHtml(s.path)}</code></div>
+    ` + scriptsPreviewHtml(s, ticked) + `
     ${s.excerpt ? `<details><summary>${escHtml(t('tab.chat.studio.sk.col.excerpt'))}</summary><pre class="st-skill-body">${escHtml(s.excerpt)}</pre></details>` : ''}
   </li>`;
 }
@@ -486,7 +521,7 @@ export async function submitCollection(form) {
   const f = new FormData(form);
   const url = String(f.get('url') || '').trim();
   const filter = String(f.get('filter') || '').trim();
-  K.col = { url, filter, preview: null, ticked: [] };
+  K.col = { url, filter, preview: null, ticked: [], scripts: [] };
   K.busy = true; redraw();
   try {
     const pv = await assist('/v1/skills/collection/preview', { body: { url, filter, lang } });
@@ -502,13 +537,13 @@ async function collectionAdd() {
   const q = sel => document.querySelector(sel);
   const body = SK.collectionBody(C.preview, C.ticked, { lang, mode: q('.sk-col-mode')?.value || '',
     enabled: !!q('.sk-col-enabled')?.checked, shared: admin() && !!q('.sk-col-shared')?.checked,
-    defaultOn: !!q('.sk-col-default')?.checked });
+    defaultOn: !!q('.sk-col-default')?.checked, scripts: C.scripts || [] });
   if (body.error) { toast(t(body.error)); return; }
   K.busy = true; redraw();
   try {
     const r = await assist('/v1/skills/collection', { body });
     toast(t('tab.chat.studio.sk.col.done', { n: r.imported.length, skipped: r.skipped.length }));
-    K.col = { url: C.url, filter: C.filter, preview: null, ticked: [], result: r };
+    K.col = { url: C.url, filter: C.filter, preview: null, ticked: [], scripts: [], result: r };
     await load();
   } catch (e) { fail(e); } finally { K.busy = false; redraw(); }
 }
@@ -666,10 +701,17 @@ export function onChange(e) {
   else if (c.dataset.skC === 'default-scope') setDefaultScope(c.value);
   else if (c.dataset.skC === 'learn') setLearning(c.checked);
   else if (c.dataset.skC === 'default') setDefault(id, c.checked);
+  else if (c.dataset.skC === 'col-scripts' && K.col) {
+    const set = new Set(K.col.scripts || []);
+    if (c.checked) set.add(c.dataset.path); else set.delete(c.dataset.path);
+    K.col.scripts = [...set];
+    redraw();
+  } else if (c.dataset.skC === 'scripts') setScripts(id, c.checked);
   else if (c.dataset.skC === 'col-tick' && K.col) {
     const set = new Set(K.col.ticked || []);
     if (c.checked) set.add(c.dataset.path); else set.delete(c.dataset.path);
     K.col.ticked = [...set];
+    K.col.scripts = (K.col.scripts || []).filter(x => set.has(x));
     redraw();
   }
   return true;

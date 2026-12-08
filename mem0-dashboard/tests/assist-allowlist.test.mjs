@@ -402,3 +402,11 @@ test('nginx does not let the agent webhook through, and still lets its managemen
     assert.ok(re.test('/assist/v1/' + ok), ok);
   }
 });
+
+test('SPEC §184: a skill\'s scripts switch passes nginx, nothing next to it does', () => {
+  const re = allowRegex();
+  assert.ok(re.test('/assist/v1/skills/ui-ux-pro-max/scripts'));
+  for (const no of ['skills/ui-ux-pro-max/scripts/x', 'skills/UI/scripts', 'skills//scripts', 'skills/a/script', 'skills/a/scripts/']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});

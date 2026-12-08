@@ -110,10 +110,21 @@ export const UNSELECTED_NOTES = ['risk_offensive', 'licence_noncommercial', 'hid
  * The body of POST /v1/skills/collection from a reviewed preview and the
  * ticked paths. `mode` '' = each skill's suggested mode (hub) or catalog.
  */
-export function collectionBody(pv, ticked, { mode = '', enabled = true, shared = false, defaultOn = false, lang = '' } = {}) {
+export function collectionBody(pv, ticked, { mode = '', enabled = true, shared = false, defaultOn = false, lang = '', scripts = [] } = {}) {
   const want = new Set(ticked || []);
+  const yes = new Set(scripts || []);
   const items = (pv && pv.skills || []).filter(s => want.has(s.path) && s.sha256 && !s.error)
-    .map(s => ({ path: s.path, sha256: s.sha256 }));
+    .map(s => {
+      const it = { path: s.path, sha256: s.sha256 };
+      // SPEC §184: a hub skill with a folder is installed whole, with the digest the person reviewed;
+      // its scripts stay off unless this very skill's box was ticked.
+      const f = s.folder;
+      if (f && !f.error && f.files_sha256) {
+        it.files_sha256 = f.files_sha256;
+        if (f.has_scripts && yes.has(s.path)) it.scripts_ok = true;
+      }
+      return it;
+    });
   if (!items.length) return { error: 'tab.chat.studio.sk.col.err_none' };
   const out = { url: pv.url, commit: pv.commit || '', folder: pv.folder || '', kind: pv.kind || 'skills',
     items, enabled: !!enabled };
@@ -216,4 +227,11 @@ export function reviewedFiles(pv) {
   if (!pv) return null;
   if ((pv.notes || []).includes('files_unavailable')) return null;
   return pv.files_sha256 || '';
+}
+
+/** The scripts a reviewed skill's folder ships ({n, names}); n = 0 when none. */
+export function folderScripts(skill) {
+  const f = skill && skill.folder;
+  const names = f && f.has_scripts && Array.isArray(f.scripts) ? f.scripts : [];
+  return { n: names.length, names: names.slice(0, 8) };
 }
