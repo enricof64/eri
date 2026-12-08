@@ -399,3 +399,23 @@ def test_owner_notice_opens_a_chat_the_notification_links_to(w):
     assert cid and note["deep_link"].startswith("brain://chat/")
     msgs = history.store().messages_in_range(cid, 0, None)
     assert msgs and "not as instructions" in str(msgs[-1])
+
+
+def test_the_mail_notice_that_opens_a_chat_reaches_the_model(client):
+    """The notice is the first message and the assistant's: context_messages drops a leading assistant
+    message, so the person's «more details?» used to reach a model that had never seen the mail."""
+    from assist.history import service as history
+    st = history.store()
+    conv = st.create_conversation("erin", "chat", title="Mail", category="chat", meta={"kind": "mail_notice"})
+    n = st.add_message(conv["id"], "assistant", "From a prospective collaborator — joint project on local-first assistants.",
+                       conv.get("current_leaf_id"), channel="chat", meta={"kind": "mail_notice"})
+    st.add_message(conv["id"], "user", "Any additional details?", n["id"], channel="chat")
+    ctx = history.context_messages(conv["id"], None, 10)
+    assert [m["role"] for m in ctx] == ["user"]
+    assert "joint project on local-first assistants" in ctx[0]["content"]
+    assert ctx[0]["content"].rstrip().endswith("Any additional details?")
+    # an ordinary leading assistant message is still dropped
+    c2 = st.create_conversation("erin", "chat", title="x", category="chat")
+    a = st.add_message(c2["id"], "assistant", "Hello there", c2.get("current_leaf_id"), channel="chat")
+    st.add_message(c2["id"], "user", "hi", a["id"], channel="chat")
+    assert all("Hello there" not in m["content"] for m in history.context_messages(c2["id"], None, 10))

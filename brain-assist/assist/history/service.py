@@ -517,6 +517,13 @@ def context_messages(cid: str, upto: Optional[str], turns: int,
                 out.extend(replay(refs))
             out.append({"role": "assistant", "content": m["content"], "_mid": m["id"]})
             continue
+        if m["role"] == "assistant" and not out and (m.get("meta") or {}).get("kind") == "mail_notice":
+            # a notice the assistant posted to open the chat (the mail summary): the person answers it,
+            # so the model must read it. A leading assistant message is dropped below, so it is carried
+            # as context of the first user message instead (it is shown unchanged in the app)
+            m = {**m, "role": "user",
+                 "content": "[Context: the notice that opened this conversation, written by the assistant]\n"
+                            + (m.get("content") or "") + "\n\n[The person now writes:]"}
         if out and out[-1]["role"] == m["role"]:
             out[-1]["content"] += "\n" + m["content"]
             out[-1]["_mid"] = m["id"]
