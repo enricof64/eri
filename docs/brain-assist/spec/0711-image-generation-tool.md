@@ -8,7 +8,7 @@ that API works the same. No provider and no licence is hard-wired; the installer
 chooses. Operator guide, including serving Qwen-Image-2.1 locally:
 `docs/operate/image-generation.md`.
 
-Not done, on purpose: image editing, an image-to-image input, a gallery, video, a UI
+Not done, on purpose: a gallery, video, a UI
 change (see 711.4), pricing per image in the paid ledger (711.3), and
 Nemotron-Labs-Image-30B (autoregressive, vLLM only, no quantisations).
 
@@ -86,6 +86,36 @@ not a PNG; there is no «regenerate» or «save» button (asking ERI again is th
 regenerate; the caption shows the prompt); the artifact view loads the whole data URI
 (up to 8 MiB of image, about 11 MB of page).
 
+### 711.6 Editing and replicating a picture (2026-12-08)
+
+`generate_image` also edits. `IMAGE_EDIT_MODEL=<LiteLLM alias>` turns it on (empty = the tool
+answers that editing is not configured and nothing is sent anywhere). New argument
+`source_image`: `attached` (the photo the person sent with THIS message, `ctx.user_image`) or the
+id of a picture made earlier in the same conversation (`art_…`, owner and conversation checked,
+the picture read from the artifact's latest version). Anything else is refused.
+
+- **Request**: `POST {base}/images/edits`, multipart: `model` (the edit alias, set by the
+  administrator, never by the language model), `prompt`, `n`, `response_format`, `seed` when given,
+  `size` only when the model asked for one (default: the photo keeps its own shape) and the picture
+  as `image[]`. The answer is read exactly like a generation (b64 or allowed url, size cap, format
+  sniffing, artifact with the «AI-generated» caption).
+- **Any photo** may be edited, people included: it is the person's own request and the photo goes to
+  the local alias only. The earlier sentence «real people's photos are not edited» was removed in #1123.
+- **Composer image mode** with a photo attached edits it by default (`source_image` empty).
+- **Paid or cloud alias** (`IMAGE_MODELS_PAID` names it, or its registry says so): the same «yes» in a
+  later message as a generation, and the confirmation text says the photo is sent to that service.
+  The photo exists only in the turn that carried it, so the draft keeps it in memory until the yes
+  (10 minutes, never written to disk).
+- **Limits** are the generation's (hourly images, one at a time, byte cap, formats).
+- **Verified here (2026-12-08)**: Qwen-Image 2.1 Turbo is a unified generate+edit model; with the
+  Qwen3-VL vision projector (`--llm_vision`) the existing `sd-server` edits through
+  `/v1/images/edits` (multipart `image[]`; the legacy single `image` field fails with «missing
+  reference image slots»). A synthetic picture, «turn the red ball green»: 768×768, 14.6 s including
+  the model load, the rest of the picture unchanged. No separate Qwen-Image-Edit-2511 (22 GB Q8)
+  is needed.
+- **Clients**: nothing changes for a photo sent in the chat. The composer already sends the photo
+  with the message; a dedicated «edit» entry is a possible UI follow-up.
+
 ### 711.5 Tests and what is verified
 
 `tests/test_image_gen.py`, with a fake Images API and a few bytes of fake PNG/JPEG/WebP:
@@ -97,3 +127,4 @@ seed, prompt limits; the seed retry; custom base without LiteLLM's key; limits a
 confirmation (same turn, non-yes, other person, single use, budget); the audit line
 without the prompt; the dashboard row; pack words. Not verified: any real backend,
 Qwen-Image-2.1 on the server's GPUs, llama-swap/LiteLLM blocks of the operator guide.
+Editing: `tests/test_image_gen.py` «editing» block (off without an edit model, attached photo → `/images/edits` multipart with no `size`, no photo, image mode, earlier picture, another conversation's picture, bad `source_image`, paid edit keeping the photo until the yes).

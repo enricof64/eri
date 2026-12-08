@@ -649,3 +649,96 @@ def test_models_saved_in_the_dashboard_feed_the_picker_and_the_environment_wins(
         assert image_gen.default_model() == "pinned"
     finally:
         instance._apply({"stored": {}})
+
+
+# ── editing: `source_image` → POST /images/edits (SPEC §711.4) ───────────────
+
+@pytest.fixture
+def edit(on, fake, monkeypatch):
+    monkeypatch.setenv("IMAGE_EDIT_MODEL", "local-image-edit")
+    seen = []
+
+    def route(req: httpx.Request) -> httpx.Response:
+        seen.append({"content": req.content, "ctype": req.headers.get("content-type", ""),
+                     "auth": req.headers.get("authorization")})
+        return httpx.Response(200, json={"data": [{"b64_json": b64(PNG)}]})
+
+    fake.routes["POST llm/v1/images/edits"] = route
+    route.seen = seen
+    return route
+
+
+def photo(raw=JPEG):
+    from assist import vision
+    return vision.TurnImage(mime="image/jpeg", b64=b64(raw), source="upload", width=64, height=48,
+                            nbytes=len(raw), ms=0.0)
+
+
+def test_editing_is_off_without_an_edit_model(on):
+    c = ctx()
+    c.user_image = photo()
+    out = gen(c, source_image="attached")
+    assert "editing is not configured" in out and on.seen == []
+
+
+def test_edit_the_attached_photo(edit, on):
+    c = ctx(text="make the sky pink")
+    c.user_image = photo()
+    out = gen(c, prompt="make the sky pink, keep everything else", source_image="attached")
+    assert out.startswith("Generated") and "edited from the attached photo" in out
+    assert on.seen == [] and len(edit.seen) == 1                       # never the generations endpoint
+    req = edit.seen[0]
+    assert req["ctype"].startswith("multipart/form-data")
+    assert b'name="image[]"' in req["content"] and JPEG in req["content"]
+    assert b'name="model"' in req["content"] and b"local-image-edit" in req["content"]
+    assert b'name="size"' not in req["content"]                        # the photo keeps its own shape
+    assert len(store().by_conversation("c1")) == 1
+
+
+def test_edit_without_a_photo(edit):
+    out = gen(ctx(), source_image="attached")
+    assert "no photo attached" in out and edit.seen == []
+
+
+def test_composer_image_mode_with_a_photo_edits_it(edit, on):
+    c = ctx(text="same but at night")
+    c.image_mode, c.user_image = True, photo()
+    out = gen(c, prompt="same scene at night")
+    assert "edited from the attached photo" in out and len(edit.seen) == 1 and on.seen == []
+
+
+def test_edit_an_earlier_picture_of_this_conversation(edit):
+    out1 = gen(ctx(turn="t1"), n=1)
+    assert out1.startswith("Generated")
+    art = store().by_conversation("c1")[0]
+    out2 = gen(ctx(turn="t2"), prompt="make it red", source_image=art["id"])
+    assert "edited from an earlier picture" in out2 and len(edit.seen) == 1
+    assert len(store().by_conversation("c1")) == 2
+
+
+def test_another_conversations_picture_is_not_found(edit):
+    other = store().create("c2", "erin", "html", "x", '<img src="data:image/png;base64,%s">' % b64(PNG))
+    out = gen(ctx(), source_image=other["id"])
+    assert "not found in this conversation" in out and edit.seen == []
+
+
+def test_bad_source_image_value(edit):
+    assert "source_image must be" in gen(ctx(), source_image="../../etc/passwd") and edit.seen == []
+
+
+def test_paid_edit_keeps_the_photo_until_the_yes(edit, on, monkeypatch):
+    from assist import paid_models
+    monkeypatch.setenv("IMAGE_MODELS_PAID", "local-image-edit")
+    monkeypatch.setattr(paid_models, "ensure_budget", lambda m, p: None)
+    monkeypatch.setattr(paid_models, "record", lambda *a, **k: None)
+    c = ctx(text="edit my photo")
+    c.user_image = photo()
+    out = gen(c, source_image="attached")
+    assert out.startswith("NOT DONE YET") and "foto viene inviata" in c.confirm["text"] and edit.seen == []
+    done = gen(ctx(text="yes", turn="t2"), confirm_id=c.confirm["id"])         # no photo on this turn
+    assert done.startswith("Generated") and len(edit.seen) == 1 and JPEG in edit.seen[0]["content"]
+
+
+def test_the_tool_declares_source_image():
+    p = REGISTRY["generate_image"].parameters["properties"]
+    assert "source_image" in p and "source_image" in REGISTRY["generate_image"].idem_fields

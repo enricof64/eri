@@ -116,6 +116,39 @@ Its documented fields are `prompt`, `n`, `size` (`WxH`), `output_format`; the an
 without it and tells the model the seed was ignored; if it silently ignores it, results simply
 are not reproducible.
 
+## Editing and replicating photos
+
+Qwen-Image 2.1 (and its Turbo) is one model for generating and editing. For editing, `sd-server` needs the
+Qwen3-VL vision projector next to the text encoder: `mmproj-Qwen3VL-8B-Instruct-F16.gguf` from
+[Qwen/Qwen3-VL-8B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) (1.1 GB), passed
+as `--llm_vision`. Give the editing block its own llama-swap entry (same weights, same group as the
+generation block, so only one is loaded) and its own LiteLLM alias with `mode: image_edit`:
+
+```yaml
+  qwen-image-edit:
+    unlisted: true
+    ttl: 120
+    cmd: >-
+      /opt/beellama/sd-server --listen-ip 127.0.0.1 --listen-port ${PORT}
+      --diffusion-model /models/qwen-image/qwen-image-2.1-turbo-Q8_0.gguf
+      --vae /models/qwen-image/qwen_image_2.1_vae_bf16.safetensors
+      --llm /models/qwen-image/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf
+      --llm_vision /models/qwen-image/mmproj-Qwen3VL-8B-Instruct-F16.gguf
+      --flash-attn on --steps 8 --cfg-scale 1.0 --sampling-method euler --sigmas qwen-image-2.1-turbo
+    checkEndpoint: /v1/models
+```
+
+```yaml
+  - model_name: local-image-edit
+    litellm_params: {model: "openai/qwen-image-edit", api_base: "http://llama-swap:8080/v1", api_key: "none"}
+    model_info: {mode: image_edit}
+```
+
+Then `IMAGE_EDIT_MODEL=local-image-edit`. If your LiteLLM keys list their allowed models, add the alias to
+the key ERI uses. The photo is sent as multipart `image[]`; a single `image` field is read by `sd-server`
+as an init image and fails on this model. Measured on 2 × RTX 5060 Ti: a 768×768 edit in about 15 s
+including the model load.
+
 ## A paid cloud model in the picker
 
 The composer's «Generate image» picker lists exactly the models you enable, and marks the billed

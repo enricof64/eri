@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1563 names: A=611, B=214, C=692, D=4, E=42 (class E is not listed below).
+1564 names: A=611, B=215, C=692, D=4, E=42 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -755,6 +755,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HEALTH_GEN_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `HEALTH_INSIGHTS_LANGUAGE` | install/scripts |  | - | Settings > Features / Instance settings |
 | `HOME_PERSONAL_PATTERN` | brain-assist |  | configuration | System > Instance |
+| `IMAGE_EDIT_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `IMAGE_GEN_MAX_PER_HOUR` | brain_core | `0` | configuration | Settings > Models > Budgets |
 | `IMAGE_MODEL` | brain_core |  | configuration | Settings > Models (model registry) / Instance settings |
 | `IMAGE_MODELS` | brain_core |  | configuration | Settings > Models (model registry) / Instance settings |
