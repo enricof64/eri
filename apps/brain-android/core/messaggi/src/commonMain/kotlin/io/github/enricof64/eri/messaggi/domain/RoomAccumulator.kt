@@ -615,7 +615,7 @@ class RoomAccumulator(
      * landing the owner's own WhatsApp-sent messages on a *ghost* of his own number
      * (`@whatsapp_lid-...`) instead of double-puppeting them as [myUserId] — double puppeting
      * itself works correctly for the vast majority of rooms/messages (verified in Postgres:
-     * `@enrico` is the sender in ~99% of portals), so this is a narrow, still-active bridge gap
+     * the account's own MXID is the sender in ~99% of portals), so this is a narrow, still-active bridge gap
      * in a few specific 1:1s, not a missing/disabled double-puppet configuration overall. Past
      * events are immutable — no bridge command re-attributes a sender after the fact (checked:
      * `!wa help` lists no such command) — so this is the only way to display them correctly.

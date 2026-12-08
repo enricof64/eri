@@ -6,7 +6,7 @@ native wiki (SPEC §806) acting as the primary user, and SiYuan is no longer cal
 over a `WikiService` + an actor, so it is tested with the in-memory service (no network, no database).
 
 Rules worth knowing:
-* a notebook NAME maps to a wiki through `KNOWLEDGE_WIKI_MAP` (`Jarvis=shared:family/jarvis,...`);
+* a notebook NAME maps to a wiki through `KNOWLEDGE_WIKI_MAP` (`Notes=shared:household/notes,Projects=personal:alice/projects`, example names);
 * `note` is a real upsert: the chain of titles is resolved page by page (a page with children is
   `dir/_index.md`), missing parents are created, an existing leaf is updated in place and never duplicated
   (SiYuan's `createDocWithMd` created a copy on every call);
@@ -22,7 +22,9 @@ import time
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-DEFAULT_MAP = "Jarvis=shared:family/jarvis,Projects=personal:enrico/projects,Casa=shared:family/casa"
+# No people baked in: a deployment names its own wikis (the space of a person is `personal:<user id>`).
+# Empty = no notebook mapped; project docs then answer a clear 422 until `Projects=<space>/<slug>` is set.
+DEFAULT_MAP = ""
 _TRUE = ("1", "true", "yes", "on")
 
 
@@ -45,7 +47,7 @@ def siyuan_retired(env: Optional[Dict[str, str]] = None) -> bool:
 def parse_map(raw: Optional[str] = None) -> Dict[str, Tuple[str, str]]:
     """`Name=space/slug,...` -> {name: (space, slug)}. A malformed entry is skipped."""
     out: Dict[str, Tuple[str, str]] = {}
-    for part in (os.getenv("KNOWLEDGE_WIKI_MAP") or DEFAULT_MAP if raw is None else raw).split(","):
+    for part in ((os.getenv("KNOWLEDGE_WIKI_MAP") or DEFAULT_MAP) if raw is None else raw).split(","):
         name, _, target = part.partition("=")
         space, _, slug = target.strip().rpartition("/")
         if name.strip() and space and slug:

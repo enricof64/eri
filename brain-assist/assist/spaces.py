@@ -201,7 +201,7 @@ def _learn(ctx: "SpaceContext") -> None:
     """Remember which space owns a work scope. ONLY work scopes: a placeholder
     context (`stub`) carries the PERSON as its `scope_id` until `recheck` replaces
     it, and learning that made every later service call naming the person
-    (`user_id=enrico`) carry the work space's header, so mem0-api refused the
+    (`user_id=alice`) carry the work space's header, so mem0-api refused the
     person's own data (403 on Oggi, Agenda, widget...) until a restart."""
     for scope in (ctx.scope_id, ctx.agent_scope):
         if scope and is_work_scope(scope):

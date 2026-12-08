@@ -102,7 +102,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `INGEST_SIYUAN` | no | `on` | `off` = mem0-ingest skips the SiYuan job (status `retired`) and never purges its documents; native wiki pages reach the RAG as source `wiki` |
 | `WIKI_SIYUAN_SOURCE` | no | `on` | `off` = brain-assist advertises no SiYuan notebooks/hits to the apps and the dashboard Wiki tab points to the native wiki (the server also reports `siyuan_source: false` on `/v1/knowledge/tree`) |
 | `KNOWLEDGE_BACKEND` | no | `siyuan` | `wiki` = mem0-api `/v1/knowledge/*` (notes, append, search, docs, tree, project docs) is served from the native wiki in-process, as the primary user; SiYuan is not called. Unset = rollback |
-| `KNOWLEDGE_WIKI_MAP` | no | `Jarvis=shared:family/jarvis,Projects=personal:enrico/projects,Casa=shared:family/casa` | Notebook name -> wiki (`space/slug`) for `KNOWLEDGE_BACKEND=wiki`; `SIYUAN_DEFAULT_NOTEBOOK` names the default entry, `Projects` holds one page per project (`project_slug`) |
+| `KNOWLEDGE_WIKI_MAP` | no | (empty) | Notebook name -> wiki (`space/slug`) for `KNOWLEDGE_BACKEND=wiki`, for example `Notes=shared:household/notes,Projects=personal:alice/projects` (a person's space is `personal:<user id>`); `SIYUAN_DEFAULT_NOTEBOOK` names the default entry, `Projects` holds one page per project (`project_slug`) |
 | `GRAPH_WIKI_SOURCE` | no | `off` | `on` = the knowledge graph (and the `ask` linked-pages filter) uses native wiki pages as its document source instead of SiYuan; reference wikis and `graph: false` pages stay out. `GRAPH_EXCLUDE_SOURCES=siyuan` stops SiYuan docs in the graph |
 | `AFFINE_URL` | no | (empty) | AFFiNE URL (notes and whiteboards) |
 | `AFFINE_TOKEN` | no | (empty) | AFFiNE API token |

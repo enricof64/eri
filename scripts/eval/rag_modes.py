@@ -39,7 +39,7 @@ import sys
 import time
 import urllib.request
 
-USERS = ["enrico", "family"]          # the calling person's scopes; other people's data is never sampled
+USERS = [u.strip() for u in os.environ.get("EVAL_USERS", "alice,family").split(",") if u.strip()]  # the calling person's scopes (env EVAL_USERS); other people's data is never sampled
 MODES = ["fts", "vec", "hybrid", "rerank"]
 K_RRF = 60
 

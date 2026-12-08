@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1573 names: A=613, B=217, C=697, D=4, E=42 (class E is not listed below).
+1575 names: A=613, B=217, C=698, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -358,7 +358,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `IMMICH_API_KEY` | brain_core, install/scripts, mem0-ingest |  | example (commented), configuration |  |
 | `IMMICH_URL` | brain_core, mem0-ingest |  | example (commented), configuration |  |
 | `INGEST_LIVENESS_FILE` | mem0-ingest | `/tmp/ingest-alive` | - |  |
-| `INGEST_USER` | install/scripts, mem0-ingest | `enrico` | example (commented), configuration |  |
+| `INGEST_USER` | install/scripts, mem0-ingest | `alice` | example (commented), configuration |  |
 | `INSIGHTS_MAX_PER_USER` | install/scripts | `5` | - |  |
 | `INTERNAL_TOKEN` | brain-assist |  | configuration |  |
 | `INTERNAL_TOKEN_FILE` | brain-assist |  | - |  |
@@ -1155,6 +1155,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `EVAL_DRY` | brain-assist |  | - |  |
 | `EVAL_KOKORO` | brain-assist | `http://whisper-gpu:8000/v1` | - |  |
 | `EVAL_POCKET` | brain-assist | `http://pocket-tts-proxy:8000/v1` | - |  |
+| `EVAL_USERS` | install/scripts |  | - |  |
 | `EXTRACT_MAX_DOCS` | brain-assist |  | - |  |
 | `FACT_KEY_GLOBAL_CLASSES` | brain_core |  | - |  |
 | `FACT_KEY_SALT` | brain_core | `eri-fact-key` | - |  |

@@ -63,7 +63,7 @@ def mirror_text(markdown_dir: str, user: str, primary: str, source: str, doc_id:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--user", required=True)
-    ap.add_argument("--primary", default=os.getenv("INGEST_USER", "enrico"), help="user whose mirror lives in markdown/<source>/")
+    ap.add_argument("--primary", default=os.getenv("INGEST_USER", "alice"), help="user whose mirror lives in markdown/<source>/")
     ap.add_argument("--out", required=True, help="report path (outside the repository)")
     ap.add_argument("--pg-container", default=_secrets.pg_container(), help="default from PG_CONTAINER / the compose name")
     ap.add_argument("--markdown-dir", default=os.getenv("MARKDOWN_DIR", ""), help="host path of the Markdown mirrors (or MARKDOWN_DIR)")

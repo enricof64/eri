@@ -88,7 +88,7 @@ private fun dayLabel(day: java.time.LocalDate): String {
  * this sense either) — the bug this fixes was counting ALL distinct senders including the owner's
  * own account/ghost: a 1:1 WhatsApp room with the live own-ghost-attribution quirk (see
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.isOwnGhost]'s doc) can carry THREE
- * distinct MXIDs — `@enrico`, one of his own ghosts, and the other party — for what is still, to
+ * distinct MXIDs — the account MXID (`@alice:example.org`), one of its own ghosts, and the other party — for what is still, to
  * the owner, a conversation with exactly one other person. `> 1`, not `> 2`: a true 1:1 has exactly
  * one non-mine sender; two or more means an actual group. */
 internal fun isGroupConversation(messages: List<ChatMessage>): Boolean =

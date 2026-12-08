@@ -91,7 +91,7 @@ enum class RoomSource {
  * `sender == <this account's own MXID>` **or** for one of the owner's own WhatsApp-ghost ids — see
  * [RoomAccumulator.isOwnGhost]'s doc, which supersedes the earlier assumption in this file (the
  * one that follows was checked, and does NOT hold): double-puppeting is NOT broadly disabled —
- * verified in Postgres, `@enrico` is the sender of ~99% of his own portal messages — but a small,
+ * verified in Postgres, the account's own MXID (`@alice:example.org`) is the sender of ~99% of its own portal messages — but a small,
  * still-active handful of specific 1:1 portals keep landing his own WhatsApp-sent messages on a
  * ghost of his own number instead, confirmed ongoing as of 2026-11-09 (ghost-sender timestamps
  * right up to the same day, interleaved with correctly-attributed ones in the very same room —

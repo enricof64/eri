@@ -63,11 +63,12 @@ ZIP_BYTES = 20 * 1024 * 1024     # the server refuses a zip above 32 MiB
 SOURCE_KEYS = ("source", "source_id", "source_box", "source_hpath", "source_updated", "source_sha")
 
 # Where each notebook goes unless --map says otherwise: notebook name -> (space, slug, kind). Names are matched
-# case-insensitively; a notebook without a rule is skipped with a message (never guessed).
+# case-insensitively; a notebook without a rule is skipped with a message (never guessed). The defaults are
+# example names: pass your own with --map (a person's space is `personal:<user id>`).
 DEFAULT_MAP = {
-    "jarvis": ("shared:family", "jarvis", "server"),
-    "projects": ("personal:enrico", "projects", "custom"),
-    "casa": ("shared:family", "casa", "home"),
+    "notes": ("shared:household", "notes", "server"),
+    "projects": ("personal:alice", "projects", "custom"),
+    "home": ("shared:household", "home", "home"),
 }
 
 

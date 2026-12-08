@@ -58,10 +58,11 @@ def test_switch_defaults_keep_the_old_behaviour():
     assert not kw.siyuan_retired({"KNOWLEDGE_BACKEND": "wiki"})            # still read: not retired
 
 
-def test_default_map_names_the_three_notebooks(monkeypatch):
+def test_default_map_is_empty_and_the_env_names_the_notebooks(monkeypatch):
     monkeypatch.delenv("KNOWLEDGE_WIKI_MAP", raising=False)
-    assert kw.parse_map() == {"Jarvis": ("shared:family", "jarvis"), "Projects": ("personal:enrico", "projects"),
-                              "Casa": ("shared:family", "casa")}
+    assert kw.parse_map() == {}                       # no people baked in
+    monkeypatch.setenv("KNOWLEDGE_WIKI_MAP", "Notes=shared:household/notes,Projects=personal:alice/projects")
+    assert kw.parse_map() == {"Notes": ("shared:household", "notes"), "Projects": ("personal:alice", "projects")}
     assert kw.parse_map("bad,X=nospace,Y=a:b/c") == {"Y": ("a:b", "c")}
 
 

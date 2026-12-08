@@ -65,6 +65,40 @@ directly. How it works, in short:
 - **Check before a pull request:** `node scripts/i18n-check.mjs` and
   `node scripts/i18n-lint.mjs`.
 
+## Repository map
+
+One repository, one folder per part. The long version, with the files that matter and the reason for each choice, is
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); this is the one-screen index of the top level.
+
+| Folder | What it is |
+|---|---|
+| `brain-assist/` | The assistant: chat, agents, tools, voice, skills, mail and channels (the OpenAI-compatible API) |
+| `mem0-api/` | The REST API of the Second Brain: people, tokens, scopes, memories, journal, notes, projects |
+| `mem0-ingest/` | Scheduled import of every connected service into search and memory |
+| `mem0-mcp/`, `eri-coding-mcp/` | The two MCP servers: personal memory, and coding sessions with the code graph |
+| `eri-rag-api/` | Document search: chunking, vector + full-text search, reranking |
+| `mem0-dashboard/` | The web dashboard (served as static files, no build step) |
+| `packages/` | Shared Python library `brain_core`: auth, scopes, connectors (one file per service), migrations, retrieval |
+| `shared/` | Small modules copied into several images, and fixtures read by Python, JavaScript and Kotlin |
+| `apps/` | Clients: Kotlin Multiplatform Android and shared core, iOS shells (Swift), desktop shells (Tauri) |
+| `eri-pi/` | TypeScript workspace: the ERI layer on the Pi agent engine, and the `eri` command line (QuERI) |
+| `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: the session runner and its policy, the per-prompt sandbox image, the Docker allow-list proxy |
+| `browser-agent/` | ERI's headless browser and its egress proxy |
+| `attachment-gate/`, `attachment-sandbox/` | Scanning and opening mail and chat attachments in a sandbox |
+| `wa-bridge/`, `matrix-login-proxy/`, `noop-bridge/` | Messaging and data bridges: WhatsApp, Matrix login, wearable data |
+| `vdirsyncer/`, `codegraph/` | Small sidecars: contacts sync, code-graph image |
+| `integrations/` | Code that runs on other hosts or behind specialised agents: capture of coding sessions, a Hermes memory plugin, tool servers |
+| `models/` | The model catalogue and the helper the installer uses to pick models for your hardware |
+| `docs-index/` | Builds the offline documentation index that ERI Code searches |
+| `install/`, `install.sh` | The installer, upgrade and hardening scripts, and the post-install smoke checks |
+| `scripts/` | Repository tooling: pre-checks, linters, privacy guard, backups, the changelog generator |
+| `tests/` | Repository-level tests for shared code, scripts and cross-service rules |
+| `i18n/`, `weblate/` | Translation sources and the (inactive) Weblate setup |
+| `docs/` | The documentation, the SPEC (`docs/brain-assist/spec/`), design notes and decision records |
+| `design/` | Icon sources |
+| `secrets/` | Local-only key material created by the installer (the contents are never committed) |
+| `LICENSES/` | The text of every licence that applies (SPDX) |
+
 ## Ground rules
 
 - **No new dependencies without a strong reason.** The standard library plus
