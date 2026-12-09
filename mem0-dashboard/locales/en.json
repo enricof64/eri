@@ -5685,6 +5685,7 @@
               "import": "imported: to review"
             },
             "new": "new",
+            "proven": "proven",
             "unused": "not used for a while",
             "contested": "to review: answers marked «Not right»",
             "never_used": "Not used yet",

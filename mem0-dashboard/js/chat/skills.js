@@ -175,6 +175,8 @@ export function learnedBadges(s) {
   const why = LEARN_WHY.includes(s.learned.why) ? s.learned.why : 'task';
   const out = [{ key: `tab.chat.studio.sk.learn.why.${why}`, tone: 'idle' }];
   if (s.learned.new) out.push({ key: 'tab.chat.studio.sk.learn.new', tone: 'ok' });
+  // SPEC §159.8: read several times, never contested: it stays in the prompt whatever its age
+  else if (s.learned.state === 'proven') out.push({ key: 'tab.chat.studio.sk.learn.proven', tone: 'ok' });
   if (s.stale === 'contested') out.push({ key: 'tab.chat.studio.sk.learn.contested', tone: 'warn' });
   else if (s.stale === 'unused') out.push({ key: 'tab.chat.studio.sk.learn.unused', tone: 'warn' });
   return out;

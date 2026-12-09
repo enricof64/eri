@@ -687,6 +687,67 @@ def stale_state(s: Skill, u: Optional[Dict[str, Any]], now: Optional[float] = No
     return None
 
 
+# ── confidence and promotion (SPEC §159.8) ─────────────────────────────────
+
+# How much a procedure is trusted when it is written, by the reason it was written. A person who
+# said «remember how to do this» or corrected ERI has vouched for it already.
+START_CONFIDENCE = {"explicit": 0.6, "correction": 0.5, "diagnosis": 0.4, "task": 0.3, "import": 0.2}
+CONFIRM_GAIN = 0.15          # each confirmed use closes this fraction of the way to 1
+BAD_FACTOR = 0.6             # each answer marked «Non va» that used it
+CORRECTION_FACTOR = 0.8      # each time ERI had to correct it
+IDLE_HALF_LIFE_DAYS = 90     # beyond `stale_days` unused, the confidence halves this often
+
+
+def confidence_on() -> bool:
+    """SKILLS_LEARNED_CONFIDENCE (default on): rank and keep learned procedures by what they earned.
+    Off = the §159.3 rule only (newest first, archived by age)."""
+    return os.getenv("SKILLS_LEARNED_CONFIDENCE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def proven_uses() -> int:
+    """Confirmed uses (read and not marked «Non va») that make a procedure proven."""
+    return max(1, _int_env("SKILLS_LEARNED_PROVEN_USES", 3))
+
+
+def is_proven(u: Optional[Dict[str, Any]]) -> bool:
+    """Proven: read at least `proven_uses()` times and never contested nor corrected."""
+    u = u or {}
+    uses, bad = int(u.get("uses") or 0), int(u.get("bad") or 0)
+    return bad == 0 and int(u.get("corrections") or 0) == 0 and uses >= proven_uses()
+
+
+def confidence(s: Skill, u: Optional[Dict[str, Any]], now: Optional[float] = None) -> float:
+    """0..1, deterministic, no model call: starts from why the procedure was written, rises with every
+    confirmed use, falls with every «Non va» and correction, and fades when it sits unused (a proven one
+    does not fade: a yearly task is still a good procedure)."""
+    u = u or {}
+    uses, bad = int(u.get("uses") or 0), int(u.get("bad") or 0)
+    corrections = int(u.get("corrections") or 0)
+    c0 = START_CONFIDENCE.get(s.learned or "task", START_CONFIDENCE["task"])
+    confirmed = max(0, uses - bad)
+    c = 1.0 - (1.0 - c0) * (1.0 - CONFIRM_GAIN) ** confirmed
+    c *= BAD_FACTOR ** bad * CORRECTION_FACTOR ** corrections
+    if not is_proven(u):
+        t = now if now is not None else time.time()
+        last = max(s.created_at or 0.0, float(u.get("last_used_at") or 0.0))
+        idle = (t - last) / 86400.0 - learned_limits()["stale_days"]
+        if idle > 0:
+            c *= 0.5 ** (idle / IDLE_HALF_LIFE_DAYS)
+    return round(max(0.0, min(1.0, c)), 2)
+
+
+def learned_state(s: Skill, u: Optional[Dict[str, Any]], now: Optional[float] = None) -> Optional[str]:
+    """What Studio shows: `contested`, `unused`, `proven`, `new` (not opened yet) or `learning`."""
+    if not s.learned:
+        return None
+    st = stale_state(s, u, now)
+    if st:
+        return st
+    if is_proven(u):
+        return "proven"
+    return "new" if not s.seen_at else "learning"
+
+
 def day_start(now: Optional[float] = None) -> float:
     """Local midnight (the install's time zone) of `now`."""
     from datetime import datetime
@@ -700,15 +761,46 @@ def day_start(now: Optional[float] = None) -> float:
     return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
 
 
+_DAY_SCORES: Dict[Tuple[str, float], Dict[str, Tuple[float, float, bool]]] = {}
+
+
+def reset_day_scores() -> None:
+    """Forget the frozen scores (tests; a restart does the same)."""
+    _DAY_SCORES.clear()
+
+
+def _day_scores(user_id: str, ds: float, es: List[Entry], use: Dict[str, Dict[str, Any]],
+                now: Optional[float]) -> Dict[str, Tuple[float, bool]]:
+    """skill id → (confidence, proven), frozen for the local day at the first call: the learned block
+    stays the same, byte for byte, through the day (a use that happens at noon cannot reorder the prompt
+    in the middle of a conversation); the next day it counts. A restart recomputes it."""
+    memo = _DAY_SCORES.setdefault((user_id, ds), {})
+    for k in [k for k in _DAY_SCORES if k[0] == user_id and k[1] != ds]:
+        del _DAY_SCORES[k]
+    out: Dict[str, Tuple[float, bool]] = {}
+    for e in es:
+        m = memo.get(e.skill.id)
+        if m is None or m[0] != (e.skill.created_at or 0.0):     # a deleted id written again is another procedure
+            u = use.get(e.skill.id)
+            m = memo[e.skill.id] = (e.skill.created_at or 0.0, confidence(e.skill, u, now), is_proven(u))
+        out[e.skill.id] = (m[1], m[2])
+    return out
+
+
 def learned_split(user_id: str, es: List[Entry], now: Optional[float] = None
                   ) -> Tuple[List[Entry], List[Entry], List[Entry]]:
     """The on-request learned procedures of a person: (listed in the prompt,
     learned today — listed from tomorrow, out of the prompt — archived or over
     the cap). Listing waits for the next day so that ERI writing a procedure
-    does not change the cached prompt in the middle of a conversation."""
+    does not change the cached prompt in the middle of a conversation.
+
+    Confidence (§159.8, on by default): over the cap the procedures with the most confidence stay (ties:
+    the newest), and a proven one is never archived by age. Off: the newest stay."""
     lim = learned_limits()
     ds = day_start(now)
     use = usage(user_id)
+    conf = confidence_on()
+    scores = _day_scores(user_id, ds, es, use, now) if conf else {}
     ok: List[Entry] = []
     today: List[Entry] = []
     out: List[Entry] = []
@@ -718,11 +810,21 @@ def learned_split(user_id: str, es: List[Entry], now: Optional[float] = None
             today.append(e)
             continue
         last = max(s.created_at or 0.0, float((use.get(s.id) or {}).get("last_used_at") or 0.0))
-        (out if last < ds - lim["archive_days"] * 86400 else ok).append(e)
+        old = last < ds - lim["archive_days"] * 86400
+        if old and conf and scores.get(s.id, (0.0, False))[1]:
+            old = False                       # promoted: proven procedures do not age out
+        (out if old else ok).append(e)
     if len(ok) > lim["listed"]:
-        # the newest stay: a fixed rule, so the same set lists the same lines
-        out = ok[:-lim["listed"]] + out
-        ok = ok[-lim["listed"]:]
+        if conf:
+            rank = sorted(ok, key=lambda e: (scores.get(e.skill.id, (0.0, False))[0], e.skill.created_at or 0.0),
+                          reverse=True)
+            keep = {e.skill.id for e in rank[:lim["listed"]]}
+            out = [e for e in ok if e.skill.id not in keep] + out
+            ok = [e for e in ok if e.skill.id in keep]      # block order unchanged: oldest first
+        else:
+            # the newest stay: a fixed rule, so the same set lists the same lines
+            out = ok[:-lim["listed"]] + out
+            ok = ok[-lim["listed"]:]
     return ok, today, out
 
 
@@ -1338,6 +1440,7 @@ def view(e: Entry, user_id: str, admin: bool, body: bool = False,
                           "conversation_id": ctx.get("conversation_id"), "agent_id": ctx.get("agent_id"),
                           "source": ctx.get("source"), "notes": ctx.get("notes") or [],
                           "evidence": ctx.get("evidence"),
+                          "confidence": confidence(s, u), "state": learned_state(s, u),
                           **_last_by(s.id)}
         out["usage"] = {"uses": int(u.get("uses") or 0), "bad": int(u.get("bad") or 0),
                         "corrections": int(u.get("corrections") or 0),

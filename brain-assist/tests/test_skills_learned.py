@@ -30,6 +30,7 @@ def people(fake, monkeypatch, tmp_path):
     fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human", "is_admin": True},
                   {"user_id": "bob", "display_name": "Bob", "kind": "human"}]
     learn.STATS.update({k: 0 for k in learn.STATS})
+    skills.reset_day_scores()
     yield fake
 
 
@@ -437,3 +438,97 @@ def test_review_keeps_the_evidence_and_shows_it(people):
     assert action == "created"
     e = next(x for x in skills.entries("alice") if x.skill.id == s.id)
     assert skills.view(e, "alice", False)["learned"]["evidence"] == "turns 2-3"
+
+
+# ── confidence and promotion (SPEC §159.8) ──────────────────────────────────
+
+def _use(sid, n=1, bad=0):
+    for _ in range(n):
+        skills.note_used("alice", sid)
+    for _ in range(bad):
+        skills.note_bad("alice", sid)
+
+
+def _conf(sid):
+    return skills.confidence(skills.stored(sid), skills.usage("alice").get(sid))
+
+
+def test_confidence_rises_with_confirmed_uses_and_falls_when_contested(people):
+    _a, s = _save()
+    assert _conf(s.id) == 0.3                                   # written from a task: not vouched for yet
+    _use(s.id, 3)
+    assert _conf(s.id) == 0.57 and skills.is_proven(skills.usage("alice")[s.id])
+    assert skills.learned_state(skills.stored(s.id), skills.usage("alice")[s.id]) in ("proven", "new")
+    skills.note_bad("alice", s.id)
+    assert _conf(s.id) < 0.4 and not skills.is_proven(skills.usage("alice")[s.id])
+    _a, c = _save(name="Quarterly plan", description="Use when planning the quarter.", why="correction",
+                  force_new=True)
+    assert _conf(c.id) == 0.5                                   # a correction by the person starts higher
+
+
+def test_unused_fades_but_a_proven_procedure_does_not(people):
+    _a, s = _save()
+    _a, p = _save(name="Quarterly plan", description="Use when planning the quarter.", force_new=True)
+    _use(p.id, 3)
+    base_s, base_p = _conf(s.id), _conf(p.id)
+    _age(s.id, 200)
+    _age(p.id, 200)
+    assert _conf(s.id) < base_s / 2 and _conf(p.id) == base_p
+
+
+def test_over_the_cap_the_proven_one_stays_and_the_newer_unproven_leaves(client, people, monkeypatch):
+    monkeypatch.setenv("SKILLS_LEARNED_LISTED", "1")
+    _a, old = _save()
+    _a, new = _save(name="Weekly plan", description="Use when planning the week.", force_new=True)
+    _age(old.id, 5)
+    _age(new.id, 1)
+    _use(old.id, 3)
+    sys_a = _system(client, people)
+    assert old.id in sys_a and new.id not in sys_a and skills.HEAD_CATALOG in sys_a
+    # off: the old rule, the newest stays
+    monkeypatch.setenv("SKILLS_LEARNED_CONFIDENCE", "0")
+    sys_b = _system(client, people)
+    assert new.id in sys_b and old.id not in sys_b
+
+
+def test_a_proven_procedure_does_not_age_out_but_an_unproven_one_does(client, people):
+    _a, a = _save()
+    _a, b = _save(name="Weekly plan", description="Use when planning the week.", force_new=True)
+    _age(a.id, 300)
+    _age(b.id, 300)
+    skills.store().exec("UPDATE skill_usage SET last_used_at=? WHERE skill_id=?", (time.time() - 250 * 86400, a.id))
+    _use(a.id, 3)
+    skills.store().exec("UPDATE skill_usage SET last_used_at=? WHERE skill_id=?", (time.time() - 250 * 86400, a.id))
+    sys_a = _system(client, people)
+    assert a.id in sys_a and b.id not in sys_a                  # a: proven, long idle, still listed
+
+
+def test_the_learned_block_does_not_move_during_the_day(client, people):
+    _a, a = _save()
+    _a, b = _save(name="Weekly plan", description="Use when planning the week.", force_new=True)
+    _age(a.id, 3)
+    _age(b.id, 2)
+    skills_cap = pytest.MonkeyPatch()
+    skills_cap.setenv("SKILLS_LEARNED_LISTED", "1")
+    try:
+        first = _system(client, people)
+        assert b.id in first and a.id not in first               # equal confidence: the newest stays
+        _use(a.id, 4)                                            # a proves itself at noon
+        assert _system(client, people) == first                  # the cached prompt does not move
+        skills.reset_day_scores()                                # tomorrow
+        again = _system(client, people)
+        assert a.id in again and b.id not in again
+    finally:
+        skills_cap.undo()
+
+
+def test_the_view_shows_confidence_and_state(client, people):
+    _a, s = _save()
+    _use(s.id, 3)
+    v = next(x for x in client.get("/v1/skills", headers=HA).json()["skills"] if x["id"] == s.id)
+    assert v["learned"]["confidence"] == 0.57 and v["learned"]["state"] == "proven"
+    _a, c = _save(name="Weekly plan", description="Use when planning the week.", force_new=True)
+    skills.note_bad("alice", c.id)
+    skills.note_bad("alice", c.id)
+    v = next(x for x in client.get("/v1/skills", headers=HA).json()["skills"] if x["id"] == c.id)
+    assert v["learned"]["state"] == "contested"

@@ -66,3 +66,19 @@ Web, Studio → Skill: a section «Procedure imparate da ERI» first among my sk
 
 **Tests.** `brain-assist/tests/test_skills_learned.py` (the tool end to end, the gate, similar → improve by id, listed from tomorrow at the end with a byte-stable prefix, cap and archive to catalog, usage and stale, versions/revert/undo, first version of an old skill, export zip, candidates off, end-of-conversation review create/update/none and never overwriting unread text, memory_end wiring and dry run, «Non va» procedure and bad marks, agents/consult/spaces sets, the Hermes seed script); CANONICAL-order tests and goldens updated (tool block only); `mem0-dashboard/tests/skills.test.mjs` (learned helpers, nginx routes); Android `SkillsApiTest.learnedProcedureDecodes`.
 
+### 159.8 Confidence and promotion (2026-12-09)
+
+**Why.** The cap of §159.3 kept the newest `SKILLS_LEARNED_LISTED` (20) procedures, so a procedure the person relied on for months was pushed out of the prompt by twenty newer ones nobody had used, and one used once a year was archived after `SKILLS_LEARNED_ARCHIVE_DAYS`. The idea is the «instinct» of [Everything Claude Code](https://github.com/affaan-m/ECC) (a learned behaviour carries a confidence that rises when confirmed and falls when contradicted, and is promoted when confirmed enough), reduced to what ERI already counts (`skill_usage`: uses, «Non va», corrections). No model call, no schema change.
+
+**Confidence** (`skills.confidence`, 0–1, deterministic): it starts from why the procedure was written (`explicit` 0.6, `correction` 0.5, `diagnosis` 0.4, `task` 0.3, `import` 0.2: a person who said «remember this» or corrected ERI has vouched for it), closes 15 % of the way to 1 with each confirmed use (read and not marked «Non va»), is multiplied by 0.6 for each answer marked «Non va» that used it and by 0.8 for each correction, and, unless proven, halves every 90 days of non-use beyond `SKILLS_LEARNED_STALE_DAYS`.
+
+**Promotion.** A procedure is **proven** when it has at least `SKILLS_LEARNED_PROVEN_USES` (3) confirmed uses and never a «Non va» nor a correction (`skills.is_proven`). A proven procedure (1) is never archived by age, (2) does not fade, and (3) over the cap competes by confidence, so it stays ahead of newer unproven ones. A single «Non va» ends the promotion until it earns it again. Nothing is deleted or rewritten: promotion only decides what is listed.
+
+**Listing.** `learned_split` keeps the procedures with the most confidence when there are more than the cap (ties: the newest) and lists them in the same order as before (oldest first). The scores are **frozen per local day** at the first prompt of the day (`_day_scores`): a use at noon cannot reorder the learned block in the middle of a conversation, so the cached prefix of §159.3 holds; tomorrow it counts. A restart recomputes them. `SKILLS_LEARNED_CONFIDENCE=0` restores the §159.3 rule exactly (newest stay, archive by age). A person with fewer procedures than the cap and none unused for 120 days sees the same system prompt byte for byte as before.
+
+**API and Studio.** `GET /v1/skills` and `GET /v1/skills/{id}`: `learned.confidence` (0–1) and `learned.state` (`new` | `learning` | `proven` | `contested` | `unused`; the existing `stale` field is unchanged). Studio → Skill shows a «proven» badge next to «new» and the «to review» badges (web; the Android list keeps its current tags).
+
+**Config.** `SKILLS_LEARNED_CONFIDENCE` (default on), `SKILLS_LEARNED_PROVEN_USES` (3).
+
+**Not done.** Promotion to a shared or project-wide skill, and lessons from code sessions, stay approval-based proposals (design: `docs/design/2026-12-08-lessons-and-session-handoff.md`, B1).
+

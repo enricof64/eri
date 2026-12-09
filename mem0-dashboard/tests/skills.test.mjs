@@ -106,6 +106,8 @@ test('learned procedures: own group, badges, usage line, undo text', () => {
     'tab.chat.studio.sk.learn.contested']);
   assert.equal(learnedBadges({ learned: { why: 'weird' }, stale: 'unused' })[0].key, 'tab.chat.studio.sk.learn.why.task');
   assert.equal(learnedBadges({ learned: { why: 'task' }, stale: 'unused' })[1].tone, 'warn');
+  assert.equal(learnedBadges({ learned: { why: 'task', state: 'proven' } })[1].key, 'tab.chat.studio.sk.learn.proven');
+  assert.equal(learnedBadges({ learned: { why: 'task', state: 'learning' } }).length, 1);
   assert.ok(LEARN_WHY.includes('diagnosis') && LEARN_WHY.includes('import'));
   assert.equal(usageLine({ usage: { uses: 0 } }).key, 'tab.chat.studio.sk.learn.never_used');
   const u = usageLine({ usage: { uses: 3, last_used_at: 1767225600 } });

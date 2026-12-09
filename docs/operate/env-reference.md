@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1580 names: A=613, B=217, C=703, D=4, E=43 (class E is not listed below).
+1582 names: A=613, B=217, C=705, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1478,8 +1478,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SKILLS_HUB_INDEX_MAX_BYTES` | brain-assist |  | - |  |
 | `SKILLS_IMPORT_MAX_BYTES` | brain-assist | `131072` | configuration |  |
 | `SKILLS_LEARN` | brain-assist | `on` | - |  |
+| `SKILLS_LEARNED_CONFIDENCE` | brain-assist | `1` | - |  |
 | `SKILLS_LEARNED_LISTED` | brain-assist | `20` | - |  |
 | `SKILLS_LEARNED_MAX_CHARS` | brain-assist | `4000` | - |  |
+| `SKILLS_LEARNED_PROVEN_USES` | brain-assist | `3` | - |  |
 | `SKILLS_LEARN_DAILY_MAX` | brain-assist | `5` | - |  |
 | `SKILLS_LEARN_MIN_TOOLS` | brain-assist | `4` | - |  |
 | `SKILLS_MAX_CHARS` | brain-assist | `40000` | example (commented), configuration |  |
