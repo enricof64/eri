@@ -619,3 +619,57 @@ def test_official_badge_needs_the_github_host():
     assert catalog.is_official("https://github.com/enricof64/eri-hub.git")
     assert not catalog.is_official("https://evil.example/github.com/enricof64/eri-hub/index.json")
     assert not catalog.is_official("http://github.com/enricof64/eri-hub")
+
+
+# ── a hub split into part indexes (`more`, SPEC §852) ────────────────────────
+
+def _part_skill(sid, tags=("collection:cmds", "command")):
+    return {"id": sid, "name": sid, "description": f"The {sid} command.", "languages": ["en"], "mode": "on_request",
+            "version": "1", "licence": "MIT", "tags": list(tags), "sha256": "a" * 64,
+            "path": f"skills/{sid}/SKILL.md", "variants": {}, "source": {"kind": "original"}}
+
+
+def _with_part(world, part, more=None):
+    world.state["index"]["more"] = more or [{"path": "index-cmds.json", "collection": "cmds", "skills": len(part["skills"]),
+                                              "agents": 0}]
+    world.routes["GET hub.example/v2/index-cmds.json"] = lambda r: httpx.Response(
+        200, text=json.dumps(part), headers={"content-type": "application/json"})
+
+
+def test_a_part_index_adds_its_items_to_the_hub(client, multi):  # noqa: F811
+    part = {"format": "second-brain-hub/index", "version": 1, "repo": "x/y",
+            "skills": [_part_skill("cmd-aside"), _part_skill("cmd-plan")], "agents": []}
+    _with_part(multi, part)
+    ids = [s["path"] for s in client.post("/v1/skills/collection/preview", headers=HA,
+                                           json={"url": URL2, "lang": "en"}).json()["skills"]]
+    assert "focus" in ids and "cmd-aside" in ids and "cmd-plan" in ids
+
+
+def test_an_index_without_more_reads_exactly_as_before(client, multi):  # noqa: F811
+    ids = [s["path"] for s in client.post("/v1/skills/collection/preview", headers=HA,
+                                           json={"url": URL2, "lang": "en"}).json()["skills"]]
+    assert ids == ["focus"]
+
+
+def test_a_missing_or_unsafe_part_is_skipped_not_fatal(client, multi):  # noqa: F811
+    part = {"format": "second-brain-hub/index", "version": 1, "repo": "x/y", "skills": [_part_skill("cmd-aside")], "agents": []}
+    more = [{"path": "index-gone.json"}, {"path": "../index-cmds.json"}, {"path": "https://evil.example/index-x.json"},
+            {"path": "skills/focus/SKILL.md"}, {"path": "index-cmds.json"}, "index-cmds.json", 7]
+    _with_part(multi, part, more=more)
+    multi.routes["GET hub.example/v2/index-gone.json"] = lambda r: httpx.Response(404, text="not found")
+    ids = [s["path"] for s in client.post("/v1/skills/collection/preview", headers=HA,
+                                           json={"url": URL2, "lang": "en"}).json()["skills"]]
+    assert ids == ["focus", "cmd-aside"]
+
+
+def test_parts_cannot_chain_and_an_id_is_never_replaced(client, multi):  # noqa: F811
+    clash = _part_skill("focus")
+    clash["name"] = "impostor"
+    part = {"format": "second-brain-hub/index", "version": 1, "repo": "x/y",
+            "skills": [clash, _part_skill("cmd-aside")], "agents": [],
+            "more": [{"path": "index-deeper.json"}]}
+    _with_part(multi, part)
+    multi.routes["GET hub.example/v2/index-deeper.json"] = lambda r: (_ for _ in ()).throw(AssertionError("a part's `more` was followed"))
+    d = client.post("/v1/skills/collection/preview", headers=HA, json={"url": URL2, "lang": "en"}).json()
+    names = {s["path"]: s["name"] for s in d["skills"]}
+    assert names["focus"] == "focus" and "cmd-aside" in names and len(d["skills"]) == 2

@@ -30,6 +30,13 @@ hub on demand** and **offer** an item; the person decides with one tap. Design n
   descriptions (`GET /v1/hub/discover` at most 20 items), `hub_describe` one item. The refresh is **conditional**: a GitHub hub is downloaded
   only when its branch commit moved (one small API call otherwise), an index address with `If-None-Match` (304 = unchanged); the validators are
   kept next to the compact copy. The Studio preview's 200-item cap (`SKILLS_COLLECTION_MAX`) does not apply to discovery.
+- **A hub split into parts** (`more`): when one index would outgrow the size cap, a hub gives a collection its own file `index-<name>.json`
+  (same format) in the same folder and lists it under `more` in `index.json` (`[{path, collection, skills, agents}]`). The server reads the
+  main index, then each listed part (at most 8, same commit, same `SKILLS_HUB_INDEX_MAX_BYTES` cap, a plain `index-<name>.json` name only: never
+  a path or an address; a part cannot list further parts) and adds their items; an id the main index already has is never replaced. A part that
+  cannot be read is skipped with a warning, the rest of the hub stays usable. An older server ignores `more` (unknown keys are ignored) and
+  sees exactly the items the main index lists. The conditional refresh of a GitHub hub is by branch commit, so it covers the parts; an index
+  address checks the main file's `ETag` only. The official hub uses this for its 99 slash-command skills (`collection:ecc-commands`).
 - **REST for the other clients**: `GET /v1/hub/discover?q=&kind=&limit=` (a person's token, read-only, the same cache and setting) for ERI Code and
   QuERI, which suggest items themselves; installing stays `POST /v1/hub/install` (§42.12) or the card.
 

@@ -33,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -46,6 +47,8 @@ from ..errors import ApiError
 from . import files as _files
 from . import infer_target, limits, parse_skill_md, sha256
 from .importer import LICENCE_FILES, RAW, _get, _licence_line, _raw_bytes, github_auth
+
+log = logging.getLogger("brain-assist.skills.collection")
 
 API = "https://api.github.com"
 _URL = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?"
@@ -411,6 +414,49 @@ def _requires(raw: Any) -> Dict[str, Any]:
             "connectors": strs(r.get("connectors")), "device": bool(r.get("device"))}
 
 
+# A big hub splits a collection into its own index file and lists it under `more` in index.json (SPEC §852).
+# Only the main index may list parts; a part is a file `index-<name>.json` in the SAME folder as the main index
+# (never a path or an address), read at the same commit with the same size cap.
+MAX_INDEX_PARTS = 8
+_PART_PATH = re.compile(r"^index-[a-z0-9-]{1,40}\.json$")
+
+
+async def _with_parts(text: str, base: str, lang: Optional[str], parsed: Dict[str, Any]) -> Dict[str, Any]:
+    """`parsed` plus the items of the part indexes named by `more` in the main index `text`. A part that cannot be
+    read is skipped with a warning: the hub stays usable without it. A reader that never calls this sees exactly
+    the items the main index lists."""
+    try:
+        more = (json.loads(text) or {}).get("more")
+    except (ValueError, AttributeError):
+        return parsed
+    if not isinstance(more, list):
+        return parsed
+    seen = {s["id"] for s in parsed["skills"]}
+    seen_a = {a["id"] for a in parsed["agents"]}
+    for m in more[:MAX_INDEX_PARTS]:
+        path = str(m.get("path") or "") if isinstance(m, dict) else ""
+        if not _PART_PATH.match(path):
+            continue
+        try:
+            body = await _get(urljoin(base, path), index_max_bytes())
+            part = parse_index(body, lang) if body is not None else None
+        except ApiError as e:
+            log.warning("hub part index %s unreadable (%s): skipped", path, e.code)
+            continue
+        if part is None:
+            log.warning("hub part index %s not found: skipped", path)
+            continue
+        for sk in part["skills"]:
+            if sk["id"] not in seen:
+                seen.add(sk["id"])
+                parsed["skills"].append(sk)
+        for ag in part["agents"]:
+            if ag["id"] not in seen_a and len(parsed["agents"]) < max_hub_agents():
+                seen_a.add(ag["id"])
+                parsed["agents"].append(ag)
+    return parsed
+
+
 async def _hub_from(url: str, commit: str = "", lang: Optional[str] = None) -> Tuple[
         Optional[Repo], str, str, Dict[str, Any]]:
     """(repo or None, commit, base URL the paths are relative to, index). A
@@ -420,14 +466,14 @@ async def _hub_from(url: str, commit: str = "", lang: Optional[str] = None) -> T
         text = await _get(url.strip(), index_max_bytes())
         if text is None:
             raise ApiError(404, "skills.import_not_found", "no index at that address")
-        return None, "", url.strip(), parse_index(text, lang)
+        return None, "", url.strip(), await _with_parts(text, url.strip(), lang, parse_index(text, lang))
     r = parse(url)
     commit = commit or await commit_of(r)
     idx = _raw(r, commit, r.path, HUB_INDEX)
     text = await _get(idx, index_max_bytes())
     if text is None:
         raise ApiError(404, "skills.import_not_found", "no index.json in that repository or folder")
-    return r, commit, idx, parse_index(text, lang)
+    return r, commit, idx, await _with_parts(text, idx, lang, parse_index(text, lang))
 
 
 async def index_if_changed(url: str, last: Dict[str, str], lang: Optional[str] = None) -> Optional[Tuple[
@@ -457,7 +503,7 @@ async def index_if_changed(url: str, last: Dict[str, str], lang: Optional[str] =
             text = f.body.decode("utf-8")
         except UnicodeDecodeError:
             raise ApiError(422, "skills.import_not_text", "the index is not UTF-8 text") from None
-        return None, "", url.strip(), parse_index(text, lang), {"etag": f.etag}
+        return None, "", url.strip(), await _with_parts(text, url.strip(), lang, parse_index(text, lang)), {"etag": f.etag}
     r = parse(url)
     commit = await commit_of(r)
     if commit and commit == (last or {}).get("commit"):
