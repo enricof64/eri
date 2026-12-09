@@ -26,7 +26,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
                orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
-from . import desktops
+from . import desktops, speech_text
 from . import ephemeral
 from . import share as share_mod
 from . import pill_profiles
@@ -219,9 +219,12 @@ class Speaker:
                     self.first_piece_ms = round((time.perf_counter() - self.t0) * 1000)
                 oq: asyncio.Queue = asyncio.Queue()
                 await sem.acquire()
+                # SPEC §853: `pieces` keeps the WRITTEN text (what is stored and what
+                # `heard_until` splits); only the engine gets the spoken form.
                 piece = [text, 0]
                 self.pieces.append(piece)
-                jobs.append(asyncio.create_task(self._synth(text, oq, sem, piece)))
+                jobs.append(asyncio.create_task(
+                    self._synth(speech_text.speakable(text, default_lang()), oq, sem, piece)))
                 order.put_nowait(oq)
             order.put_nowait(None)
 
