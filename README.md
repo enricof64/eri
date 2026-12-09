@@ -98,7 +98,8 @@ external services you can plug in. Why it is built this way, question by questio
 You need Docker and an OpenAI-compatible model endpoint (or `--with-models`, below).
 
 <p align="center">
-  <img src="docs/assets/install-essential.gif" width="720" alt="The essential install in 30 seconds: ./install.sh -y, from the first check to \"ERI is running\" (synthetic demo run, no personal data)">
+  <img src="docs/assets/ui-demo.gif" width="800" alt="A 30-second tour: ./install.sh, the welcome assistant, the get-to-know-each-other interview, the Today page, a memory saved and recalled in the chat, and the Memories tab (synthetic data)">
+  <br><sub>30 seconds, sped up, on a fresh throw-away install: three lines in <code>.env</code>, <code>./install.sh</code>, the interview, one memory saved and recalled. The real UI with synthetic data and a scripted stand-in model so it can be repeated: <code>scripts/readme-demo/record.sh</code> regenerates it.</sub>
 </p>
 
 ```bash

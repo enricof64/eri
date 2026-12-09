@@ -1,0 +1,111 @@
+{
+ "interview": [
+  {
+   "match": "language do you prefer",
+   "json": {
+    "facts": [
+     {
+      "category": "communication_style",
+      "key": "primary_language",
+      "cardinality": "single",
+      "text": "Alice prefers to talk in English, with short direct answers.",
+      "status": "current",
+      "basis": "stated_by_user",
+      "confidence": "high",
+      "first_seen": null,
+      "last_seen": null,
+      "evidence": "English, please. Short and direct."
+     }
+    ],
+    "slots": [
+     "primary_language"
+    ]
+   }
+  },
+  {
+   "match": "normal weekday",
+   "json": {
+    "facts": [
+     {
+      "category": "routines",
+      "key": "wake_time",
+      "cardinality": "single",
+      "text": "Alice gets up at 6:30.",
+      "status": "current",
+      "basis": "stated_by_user",
+      "confidence": "high",
+      "first_seen": null,
+      "last_seen": null,
+      "evidence": "I get up at 6:30"
+     },
+     {
+      "category": "places",
+      "key": "home_city",
+      "cardinality": "single",
+      "text": "Alice lives in Lyon and cycles to the office.",
+      "status": "current",
+      "basis": "stated_by_user",
+      "confidence": "high",
+      "first_seen": null,
+      "last_seen": null,
+      "evidence": "cycle to the office in Lyon"
+     }
+    ],
+    "people": [
+     {
+      "name": "Sam",
+      "relationship": "partner",
+      "facts": [
+       "has dinner with Alice every evening"
+      ],
+      "birthday": null,
+      "confidence": "high",
+      "last_seen": null
+     }
+    ],
+    "slots": [
+     "wake_time",
+     "work_pattern"
+    ]
+   }
+  }
+ ],
+ "chat": [
+  {
+   "match": "remember that",
+   "tool": {
+    "name": "remember",
+    "arguments": {
+     "fact": "Alice prefers green tea to coffee.",
+     "evidence": "I prefer green tea to coffee",
+     "category": "personal"
+    }
+   },
+   "reply": "Done, I will remember that you prefer green tea to coffee."
+  },
+  {
+   "match": "prefer to drink",
+   "tool": {
+    "name": "ask_brain",
+    "arguments": {
+     "query": "drink preference tea or coffee"
+    }
+   },
+   "reply": "I don't have that yet.",
+   "reply_if": {
+    "contains": "green tea",
+    "reply": "You prefer green tea to coffee, you told me a moment ago.",
+    "else": "I don't know that yet: tell me and I will remember it."
+   }
+  }
+ ],
+ "default": "Sure.",
+ "memory": [
+  {
+   "match": "green tea",
+   "memory": [
+    "Alice prefers green tea to coffee"
+   ]
+  }
+ ]
+}
