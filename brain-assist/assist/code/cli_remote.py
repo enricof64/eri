@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
+from .. import strong_caller as _strong
 from . import cli_sync
 from . import service as svc
 
@@ -181,7 +182,7 @@ def _audit(owner: str, actor: str, action: str, machine: str = "", session: str 
 
 # ── who ──────────────────────────────────────────────────────────────────────
 
-_CLI_NAME = re.compile(r"^(eri-cli-[a-z0-9_.-]+-.+|app-[a-z0-9_.-]+-eri-cli-.+)$")
+_CLI_NAME = _strong.CLI_NAME
 
 
 def _on() -> None:
@@ -197,25 +198,10 @@ def _owner_client(p: Principal) -> None:
     svc.require_code(p)
 
 
-def web_login(p: Principal) -> bool:
-    """The owner's browser with a real login: `web:<owner>` + `identity_source == "oidc"` (the rule of
-    `approvals.web_approver`, SPEC §26.3, without its OPS_OWNERS list: who may use ERI Code is `require_code`'s call).
-    Never `lan:`, never an unrestricted principal."""
-    return (not p.unrestricted and p.token_name == f"web:{p.user_id}"
-            and getattr(p, "identity_source", "") == "oidc")
+web_login = _strong.web_login
 
 
-def _driver_names(p: Principal) -> None:
-    """The client rules of `driver`, without the feature switch and ERI Code's gate (SPEC §771.1.2)."""
-    name = (p.token_name or "").strip().lower()
-    if p.unrestricted or not name or name.startswith("lan:") or getattr(p, "identity_source", "") == "lan":
-        raise ApiError(403, "remote.not_allowed", "this client may not drive a machine")
-    if name.startswith("web:"):
-        if not web_login(p):
-            raise ApiError(403, "remote.not_allowed", "a browser must be signed in with the identity provider")
-        return
-    if _CLI_NAME.match(name):
-        raise ApiError(403, "remote.not_allowed", "a machine token cannot drive a machine")
+_driver_names = _strong.names_ok
 
 
 def driver(p: Principal) -> None:

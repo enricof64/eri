@@ -300,6 +300,13 @@ async def create(req: CreateIn, p: Principal = Depends(require_principal)):
 
     # Resolve code_mode from legacy parameters
     code_mode, plan_tasks = svc.resolve_mode(req.code_mode, req.session_mode, req.permission_mode, req.plan_tasks)
+    if not (req.code_mode or req.session_mode or req.permission_mode):
+        # SPEC §857: no level asked: the person's default for new sessions. An automatic default still needs the confirmation
+        # of the request (`auto_confirmed`), never applied behind the person's back
+        from .. import safety_settings, spaces as _sp
+        want = safety_settings.effective(str(_sp.person(p) or p.user_id))["default_autonomy"]
+        if want in ("classic", "plan") or (want in ("semi_auto", "full_auto") and req.auto_confirmed):
+            code_mode = want
 
     # Check for legacy auto/bypass without confirmation
     legacy_auto = (req.session_mode == "auto" or req.permission_mode in ("auto", "bypass"))

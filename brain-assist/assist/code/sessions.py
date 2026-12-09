@@ -102,7 +102,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
                  planner_reasoning: Optional[str] = None,
                  host_off: bool = False) -> Dict[str, Any]:
     import uuid
-    from .. import spaces
+    from .. import safety_settings, spaces
     from . import memory
     from . import model_choice
     from .. import model_registry
@@ -139,7 +139,9 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
            "model": models[0]["id"], "planner_model": models[1]["id"] if planner else None,
            # no task: the runner takes the title from the first message
            "models": models, "check": check, "title": title if task else "",
-           "meta": {"source": "brain-assist", "context_policy": context_policy()},
+           "meta": {"source": "brain-assist", "context_policy": context_policy(),
+                    # SPEC §857: what this person lets Classic do without asking (the runner validates it again)
+                    "classic_params": safety_settings.runner_params(str(spaces.person(p) or p.user_id))},
            "context": ctx, "context_info": ctx_info, "code_mode": code_mode, "plan_tasks": bool(plan_tasks),
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}

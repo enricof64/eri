@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1593 names: A=614, B=220, C=712, D=4, E=43 (class E is not listed below).
+1594 names: A=615, B=220, C=712, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -538,6 +538,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `REST_AUTH_FAIL_LIMIT` | shared | `60` | - |  |
 | `REST_AUTH_MAX_DB_VERIFY` | shared | `6` | - |  |
 | `REST_AUTH_MODE` | install/scripts, mem0-api, shared | `enforce` | example (commented), configuration |  |
+| `SAFETY_SETTINGS_STORE` | brain-assist | `/data/safety_settings.json` | - |  |
 | `SB_API_PORT` | (compose only) | `8050` | example (commented) |  |
 | `SB_AUTH_PORT` | install/scripts | `127.0.0.1:4180` | configuration |  |
 | `SB_BRAIN_ASSIST_PORT` | install/scripts | `127.0.0.1:8790` | example (commented) |  |

@@ -601,6 +601,24 @@
     "graph_repo": "app",
     "id": "<id12>",
     "meta": {
+     "classic_params": {
+      "default_autonomy": "classic",
+      "human_gate_default": true,
+      "known_hosts_extra": [],
+      "own_toolchain": [
+       "cargo",
+       "git_local",
+       "git_read",
+       "go",
+       "js_scripts",
+       "js_tests",
+       "linters",
+       "make",
+       "pytest",
+       "python_tools"
+      ],
+      "relaxed": true
+     },
      "context_policy": {
       "condense_at": 0.8,
       "margin_cloud": 0.0,
@@ -649,6 +667,24 @@
     "graph_repo": "app",
     "id": "<id2>",
     "meta": {
+     "classic_params": {
+      "default_autonomy": "classic",
+      "human_gate_default": true,
+      "known_hosts_extra": [],
+      "own_toolchain": [
+       "cargo",
+       "git_local",
+       "git_read",
+       "go",
+       "js_scripts",
+       "js_tests",
+       "linters",
+       "make",
+       "pytest",
+       "python_tools"
+      ],
+      "relaxed": true
+     },
      "context_policy": {
       "condense_at": 0.8,
       "margin_cloud": 0.0,

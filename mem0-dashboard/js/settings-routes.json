@@ -240,6 +240,17 @@
         "card": "proactive"
       }
     },
+    "sicurezza": {
+      "legacy": "sicurezza",
+      "admin": {
+        "page": "me-chat",
+        "card": "safety"
+      },
+      "member": {
+        "page": "me-chat",
+        "card": "safety"
+      }
+    },
     "telefono": {
       "legacy": "telefono",
       "admin": {

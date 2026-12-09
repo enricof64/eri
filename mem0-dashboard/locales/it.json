@@ -306,7 +306,8 @@
         "interview": "Conosciamoci",
         "importchats": "Importa le chat",
         "funzioni": "Funzioni",
-        "setup": "Chat di configurazione"
+        "setup": "Chat di configurazione",
+        "sicurezza": "Sicurezza di ERI Code"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -2413,6 +2414,96 @@
         "err_address_format": "Non sembra un indirizzo email.",
         "err_account": "Scegli la casella dell'assistente.",
         "err_ticket": "Imposta spazio e progetto dei task, oppure spegni l'azione task."
+      },
+      "safety": {
+        "intro": "Cosa fa Classic senza chiedere, per te. Gli stessi valori sono usati da ERI Chat, ERI Code e QuERI. Nulla qui può abbassare le protezioni elencate in fondo.",
+        "saved": "Salvato.",
+        "error": "Impossibile caricare le impostazioni di sicurezza: {message}",
+        "not_allowed": "Modificale dal tuo browser con accesso effettuato o dalla tua app, non da un client condiviso o automatico.",
+        "save": "Salva",
+        "relaxed": {
+          "title": "Meno domande",
+          "label": "Fai il lavoro della sessione senza chiedere",
+          "note": "Classic esegue senza chiedere installazioni e codice nella sandbox, un download semplice da un host noto, comandi di sola lettura dei forge, test e build nella cartella della sessione, e una riscrittura della storia dopo uno snapshot. Spento = chiede per tutto, come prima."
+        },
+        "hosts": {
+          "title": "Host noti in più per i download semplici",
+          "intro": "Un GET semplice (curl, wget) verso questi host, oltre ai forge di codice e ai registri dei pacchetti, non chiede. Un nome di host pubblico per riga.",
+          "count": "{n} di {max}",
+          "invalid": "Non è un nome di host pubblico: {items}"
+        },
+        "tools": {
+          "title": "Comandi della cartella della sessione",
+          "intro": "Test, build e controlli che girano nella cartella della sessione senza chiedere. Attivi o disattivi interi gruppi; non puoi aggiungere un comando.",
+          "note": "Tutto ciò che è fuori da questi gruppi, o fuori dalla cartella, chiede ancora."
+        },
+        "tool": {
+          "pytest": "pytest",
+          "python_tools": "python -m ruff, black, mypy, unittest",
+          "linters": "linter e formattatori (ruff, eslint, prettier, tsc…)",
+          "js_tests": "test JavaScript (vitest, jest, npm test)",
+          "js_scripts": "npm run test, build, lint, format",
+          "go": "go test, build, vet",
+          "cargo": "cargo test, build, check, clippy",
+          "make": "make test, build, lint",
+          "git_read": "git status, diff, log",
+          "git_local": "git add, commit, stash"
+        },
+        "defaults": {
+          "title": "Predefiniti per il lavoro nuovo",
+          "level": "Livello di una nuova sessione o di un nuovo crew",
+          "level_note": "Un livello automatico ti chiede comunque di confermarlo ogni volta che viene usato.",
+          "gate": "Un membro del crew a «chiedi per ogni azione» aspetta la mia revisione",
+          "gate_note": "Disattiva per lasciarli proseguire; un membro che hai segnato per aspettare aspetta comunque."
+        },
+        "level": {
+          "classic": "Chiedi per ogni azione",
+          "plan": "Prima un piano",
+          "semi_auto": "Semi-auto",
+          "full_auto": "Full auto"
+        },
+        "locked": {
+          "title": "Protezioni che nessuna impostazione può abbassare",
+          "intro": "Sono fisse in ERI. Le vedi qui per sapere cosa è sempre attivo.",
+          "armed": "Cosa attiva la guardia contro la fuga di dati (poi le richieste verso l'esterno chiedono):",
+          "not_armed": "Cosa non la attiva:",
+          "hard": "Sempre attive:"
+        },
+        "armed": {
+          "brain_memories": "leggere le tue memorie",
+          "agent_memory": "leggere la memoria degli agenti",
+          "coding_sessions_journal": "il diario delle sessioni di codice",
+          "tickets_and_work_context": "ticket e contesto di lavoro",
+          "host_read": "leggere un file sul server",
+          "host_exec": "eseguire un comando sul server",
+          "artifacts": "i tuoi artefatti",
+          "listing_of_a_denied_path": "elencare una cartella protetta"
+        },
+        "not_armed": {
+          "code_graph": "il grafo del codice",
+          "offline_docs": "la documentazione offline",
+          "listing_of_a_readable_folder": "elencare una cartella leggibile"
+        },
+        "hard": {
+          "deny_list": "l'elenco dei comandi vietati",
+          "secret_scan": "la scansione dei segreti",
+          "protected_paths": "i percorsi protetti",
+          "remote_machine_rules": "le regole per le tue macchine remote",
+          "privacy_guard": "la guardia della privacy prima di un push"
+        },
+        "audit": {
+          "title": "Modifiche recenti",
+          "none": "Nessuna modifica finora.",
+          "by_web": "browser",
+          "by_app": "app"
+        },
+        "field": {
+          "relaxed": "meno domande",
+          "known_hosts_extra": "host in più",
+          "own_toolchain": "comandi della cartella",
+          "default_autonomy": "livello predefinito",
+          "human_gate_default": "predefinito del gate"
+        }
       }
     },
     "journal": {
@@ -8356,6 +8447,11 @@
       "setup": {
         "title": "Chat di configurazione",
         "sub": "Configura ERI parlando; niente viene salvato"
+      },
+      "safety": {
+        "title": "Sicurezza di ERI Code",
+        "sub": "Cosa fa senza chiedere",
+        "help": "Le stesse scelte valgono in ERI Chat, ERI Code e QuERI. Le protezioni che nulla può abbassare sono elencate sotto, non modificabili."
       }
     }
   },

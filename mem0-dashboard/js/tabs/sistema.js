@@ -26,6 +26,7 @@ import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
+import { renderSafety } from './safety-settings.js';
 import { spacesEnabled } from '../space-state.js';
 import { V2_KEY, v2Enabled } from './settings-pages-model.js';
 import { renderImportAi } from './import-ai.js';
@@ -115,6 +116,8 @@ const SECTIONS = [
   // earcons, calls, screen privacy), edited here first; the phones' own
   // switches listed read-only per device.
   { id: 'telefono',     admin: false, group: 'personale' },
+  // SPEC §857: what Classic does without asking (ERI Chat, ERI Code, QuERI), per person; the protections no setting lowers, explained
+  { id: 'sicurezza',    admin: false, group: 'personale' },
   // Former main-nav sections (DESIGN.md §4: «Utenti and Accessi become
   // sub-sections»): who may read whose memories (js/tabs/accessi.js) and an
   // administrator configuring another person's modules — for everyone else,
@@ -222,6 +225,7 @@ async function renderLegacyInto(id, body) {
     else if (id === 'chat')       await renderChatPrefs(body);
     else if (id === 'proattivo')  await renderProattivo(body);
     else if (id === 'telefono')   await renderAppSettings(body);
+    else if (id === 'sicurezza')  await renderSafety(body);
     else if (id === 'panoramica')  await renderPanoramica(body);
     else if (id === 'servizi')     await renderServizi(body);
     else if (id === 'modelli')     await renderModelli(body);

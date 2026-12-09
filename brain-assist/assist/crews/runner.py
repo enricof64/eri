@@ -126,6 +126,8 @@ class Run:
         self.material: List[Tuple[str, str]] = []
         self.round = 0
         self.gates: Dict[str, Dict[str, Any]] = {}
+        from .. import safety_settings
+        self.implied_gate = bool(safety_settings.effective(str(getattr(p, 'user_id', '') or ''))['human_gate_default'])      # SPEC §857
         self.human_ok: Dict[str, bool] = {}
         self.approved: Optional[bool] = None
         self.by_id = {s["id"]: s for s in [crew["lead"], *crew["slots"]]}
@@ -186,7 +188,7 @@ class Run:
 
     async def member(self, sid: str, task: str, material: List[Tuple[str, str]]) -> str:
         out = await self._do_member(sid, task, material)
-        if not model.gated(self.crew, self.by_id[sid]):
+        if not model.gated(self.crew, self.by_id[sid], self.implied_gate):
             return out
         return await self.gated(sid, out)
 

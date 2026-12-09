@@ -139,7 +139,7 @@ def effective(crew: Dict[str, Any], slot: Dict[str, Any]) -> str:
     return slot.get("consent") or crew.get("autonomy") or "classic"
 
 
-def gated(crew: Dict[str, Any], slot: Dict[str, Any]) -> bool:
+def gated(crew: Dict[str, Any], slot: Dict[str, Any], implied: bool = True) -> bool:
     """Does the run wait for a person after this member? (SPEC §854.11) `human_gate` says so; so does the level `classic`:
     a coding or remote member at its effective level classic (the crew's default or its own), or a chat member explicitly set to classic.
     Never the lead."""
@@ -147,6 +147,8 @@ def gated(crew: Dict[str, Any], slot: Dict[str, Any]) -> bool:
         return False
     if slot.get("human_gate"):
         return True
+    if not implied:                      # SPEC §857: the person turned «classic implies the gate» off; only the explicit flag counts
+        return False
     if slot.get("kind") in ("coding", "remote"):
         return effective(crew, slot) == "classic"
     return slot.get("consent") == "classic"

@@ -120,7 +120,11 @@ async def list_crews(project_id: Optional[str] = None, p: Principal = Depends(re
 @router.post("", status_code=201)
 async def create_crew(body: CrewBody, p: Principal = Depends(require_principal)):
     need()
-    f = model.clean(body.model_dump(exclude_none=True), _model_ok(p))
+    data = body.model_dump(exclude_none=True)
+    if "autonomy" not in data:                       # SPEC §857: the person's default level for a new crew
+        from .. import safety_settings
+        data["autonomy"] = safety_settings.effective(_who(p)[0])["default_autonomy"]
+    f = model.clean(data, _model_ok(p))
     _strong(p, f)
     return _view(p, store.create(*_who(p), f))
 
