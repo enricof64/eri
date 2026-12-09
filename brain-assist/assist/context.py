@@ -201,6 +201,12 @@ def cfg() -> Dict[str, Any]:
         "backoff_s": max(1.0, _num("CONTEXT_CONDENSE_BACKOFF_S", 60)),
         "backoff_max_s": max(1.0, _num("CONTEXT_CONDENSE_BACKOFF_MAX_S", 3600)),
         "window_refresh_s": max(30.0, _num("CONTEXT_WINDOW_REFRESH_S", LOOKUP_TTL_S)),
+        # SPEC §851: reversible, hierarchical summary (OFF = the single rolling summary of §34)
+        "hist": _flag("CONTEXT_HISTORY", "off"),
+        "hist_prefetch": _flag("CONTEXT_HISTORY_PREFETCH", "on"),
+        "block_tokens": int(min(1500, max(120, _num("CONTEXT_BLOCK_TOKENS", 350)))),
+        "block_merge_at": max(2, int(_num("CONTEXT_BLOCK_MERGE_AT", 5))),
+        "block_merge_n": max(2, int(_num("CONTEXT_BLOCK_MERGE_N", 3))),
     }
 
 
@@ -664,6 +670,149 @@ async def summarize(previous: str, records: Sequence[Dict[str, Any]],
     return _clip(text, c["summary_chars"])
 
 
+# ── reversible, hierarchical summary (SPEC §851) ─────────────────────────────
+#
+# The summary text is a list of BLOCKS, each headed `[#b7 L0]`: level 0 = a small summary of the
+# turns that left the context in ONE condensation, level 1 = the merge of the oldest level-0 blocks
+# (and of the previous level-1 block). A condensation only APPENDS a block: the bytes before it do not
+# change, so the cached prefix of the conversation survives; the prefix changes only on a merge, which
+# happens once every `CONTEXT_BLOCK_MERGE_N` condensations. The messages stay in the history store, and
+# `conversation_blocks` says which ones each block stands for, so `expand_history` can give them back.
+# A summary without block heads (written by §34) is read as ONE level-1 block, `b0`.
+# Inspired by the model-driven incremental hierarchical compression of
+# https://github.com/ranxianglei/billion-context (ideas only; no code taken).
+
+BLOCK_HEAD = re.compile(r"^\[#(b\d+) L([01])\]\s*$", re.M)
+HIST_HINT = ("Blocks are marked [#bN]. To get the exact original messages of a block back call "
+             "expand_history(block=\"bN\"); to find something that is not in the summary call "
+             "search_history(query=...). Do this before saying you do not remember.")
+
+BLOCK_PROMPT = (
+    "Summarise this part of a conversation between a user and their assistant. The summary REPLACES "
+    "these messages in the assistant's context (the originals can be fetched again if needed), so it "
+    "must say what was asked, decided, and found.\n\n"
+    "Keep, in short factual lists: decisions and requests; facts, names, dates, numbers, quantities; "
+    "codes, commands, links and references (copy them exactly); preferences; open questions and to-dos. "
+    "Drop pleasantries. Invent nothing. Never include passwords, tokens, keys or the content of "
+    "e-mails. Write in the language of the conversation, at most {chars} characters. Answer ONLY with "
+    "the summary.\n\nMessages:\n{conversation}")
+
+MERGE_PROMPT = (
+    "Merge these summaries of consecutive parts of ONE conversation into a single, shorter summary "
+    "(oldest first). Keep every decision, fact, name, number, code, command, link and open to-do; "
+    "copy exact values; drop repetition and what was later superseded. Invent nothing. Write in the "
+    "language of the summaries, at most {chars} characters. Answer ONLY with the merged summary.\n\n"
+    "Summaries:\n{blocks}")
+
+
+@dataclass
+class Block:
+    id: str
+    level: int
+    text: str
+
+
+def parse_blocks(summary: str) -> List[Block]:
+    """The blocks of a summary text; a text without heads is one level-1 block `b0`."""
+    s = (summary or "").strip()
+    if not s:
+        return []
+    heads = list(BLOCK_HEAD.finditer(s))
+    if not heads:
+        return [Block("b0", 1, s)]
+    out = []
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(s)
+        out.append(Block(m.group(1), int(m.group(2)), s[m.end():end].strip()))
+    return out
+
+
+def join_blocks(blocks: Sequence[Block]) -> str:
+    return "\n\n".join(f"[#{b.id} L{b.level}]\n{b.text}" for b in blocks)
+
+
+def _next_block_id(blocks: Sequence[Block]) -> str:
+    return "b%d" % (1 + max([int(b.id[1:]) for b in blocks] + [0]))
+
+
+async def condense_blocks(previous: str, records: Sequence[Dict[str, Any]],
+                          call: Optional[Caller] = None, model: Optional[str] = None
+                          ) -> Tuple[str, Dict[str, Any]]:
+    """The hierarchical condensation: ONE LLM call for the new level-0 block (only the turns that
+    leave the context, not the old summary), and, when there are more than `CONTEXT_BLOCK_MERGE_AT`
+    level-0 blocks, one more call that folds the oldest `CONTEXT_BLOCK_MERGE_N` of them into the
+    level-1 block. Returns (summary text, `{new, merged}`); raises like `summarize`."""
+    c = cfg()
+    model = model or c["model"]
+    call = call or _call_llm
+    blocks = parse_blocks(_redact(previous or ""))
+    convo = _transcript(records, c["input_chars"])
+    if not convo:
+        return join_blocks(blocks), {"new": None, "merged": None}
+    raw = await call(BLOCK_PROMPT.format(chars=c["block_tokens"] * 4, conversation=convo), model)
+    text = _redact(_THINK.sub("", raw or "")).strip()
+    if not text:
+        raise ValueError("empty summary")
+    new = Block(_next_block_id(blocks), 0, _clip(text, c["block_tokens"] * 4))
+    blocks.append(new)
+    meta: Dict[str, Any] = {"new": new.id, "merged": None}
+    l0 = [b for b in blocks if b.level == 0]
+    if len(l0) > c["block_merge_at"]:
+        kids = l0[:c["block_merge_n"]]
+        l1 = next((b for b in blocks if b.level == 1), None)
+        parts = ([l1] if l1 else []) + kids
+        merged_raw = await call(MERGE_PROMPT.format(
+            chars=c["summary_chars"], blocks="\n\n".join(f"[{b.id}]\n{b.text}" for b in parts)), model)
+        merged = _redact(_THINK.sub("", merged_raw or "")).strip()
+        if not merged:
+            raise ValueError("empty summary")
+        into = l1.id if l1 else kids[0].id
+        gone = {b.id for b in parts}
+        rebuilt = [Block(into, 1, _clip(merged, c["summary_chars"]))]
+        rebuilt += [b for b in blocks if b.id not in gone]
+        blocks = rebuilt
+        meta["merged"] = {"into": into, "children": [b.id for b in kids], "had_l1": l1 is not None}
+    return join_blocks(blocks), meta
+
+
+async def condense(previous: str, records: Sequence[Dict[str, Any]], call: Optional[Caller] = None,
+                   span: Tuple[Optional[str], Optional[str]] = (None, None)
+                   ) -> Tuple[str, Dict[str, Any]]:
+    """The one entry both the in-turn path and the background job use. Flag off: the §34 rolling
+    summary. Flag on: blocks (`condense_blocks`). The second value is what `persist_blocks` stores."""
+    if not cfg()["hist"]:
+        return await summarize(previous, records, call=call), {}
+    summary, meta = await condense_blocks(previous, records, call=call)
+    meta["span"] = span
+    return summary, meta
+
+
+def persist_blocks(cid: Optional[str], meta: Dict[str, Any]) -> None:
+    if not cid or not meta or not meta.get("new"):
+        return
+    from .history import service as history
+    first, last = meta.get("span") or (None, None)
+    put = [{"id": meta["new"], "level": 0, "first_id": first, "last_id": last}]
+    merged = meta.get("merged")
+    if merged:
+        rows = {b["block_id"]: b for b in history.blocks_of(cid)}
+        kids = [rows.get(k) for k in merged["children"]]
+        old1 = rows.get(merged["into"])
+        # a level-1 block covers from the start (first = None for the legacy summary) to its last child
+        start = old1.get("first_id") if old1 else (None if merged.get("had_l1") else (kids[0] or {}).get("first_id"))
+        end = (kids[-1] or {}).get("last_id")
+        put.append({"id": merged["into"], "level": 1, "first_id": start, "last_id": end})
+    history.save_blocks(cid, put, merged)
+
+
+def first_mid(groups: Sequence[Sequence[Dict[str, Any]]]) -> Optional[str]:
+    for g in groups:
+        for m in g:
+            if m.get("_mid"):
+                return str(m["_mid"])
+    return None
+
+
 # ── the summary inside the model's messages ──────────────────────────────────
 
 def summary_messages(summary: str) -> List[Dict[str, Any]]:
@@ -671,6 +820,10 @@ def summary_messages(summary: str) -> List[Dict[str, Any]]:
     never stored, never counted as a turn, stripped before the LLM call)."""
     if not (summary or "").strip():
         return []
+    if cfg()["hist"] and BLOCK_HEAD.search(summary):
+        return [{"role": "user", "content": SUMMARY_OPEN + summary.strip() + "\n\n" + HIST_HINT + "]",
+                 "_ctx": "summary"},
+                {"role": "assistant", "content": SUMMARY_ACK, "_ctx": "summary"}]
     return [{"role": "user", "content": SUMMARY_OPEN + summary.strip() + "]", "_ctx": "summary"},
             {"role": "assistant", "content": SUMMARY_ACK, "_ctx": "summary"}]
 
@@ -883,7 +1036,8 @@ async def fit(sess: Any, model: str, fixed: int, window: int, force: bool = Fals
     if on_status is not None:
         await on_status(STATUS_TEXT)
     try:
-        summary = await summarize(previous, records_from_groups(dropped), call=call)
+        summary, bmeta = await condense(previous, records_from_groups(dropped), call=call,
+                                        span=(first_mid(dropped), last_mid(dropped)))
     except Exception as e:  # noqa: BLE001
         log.warning("context: condensation failed (%s)", type(e).__name__)
         info["error"] = type(e).__name__
@@ -899,6 +1053,7 @@ async def fit(sess: Any, model: str, fixed: int, window: int, force: bool = Fals
     if cid and upto:
         from .history import service as history
         history.save_condensed(cid, summary, upto)
+        persist_blocks(cid, bmeta)
     info.update(condensed=True, dropped=info["dropped"] + len(dropped), after=p.after,
                 upto_id=upto, summary_chars=len(summary), reason=p.reason)
     info.pop("background", None)
@@ -922,6 +1077,7 @@ class Job:
     upto_obj: Any
     reason: str
     call: Optional[Caller] = None
+    first_id: Optional[str] = None      # SPEC §851: first message the new block stands for
     done: asyncio.Event = field(default_factory=asyncio.Event)
     result: Dict[str, Any] = field(default_factory=dict)
 
@@ -966,7 +1122,8 @@ def schedule(sess: Any, model: str, fixed: int, window: int, cid: Optional[str] 
                   base=sess.summary or "", base_upto=base_upto,
                   records=records_from_groups(dropped), dropped=len(dropped),
                   upto_id=last_mid(dropped), upto_obj=dropped[-1][-1],
-                  reason="precondense" if p.reason == "threshold" else p.reason, call=call)
+                  reason="precondense" if p.reason == "threshold" else p.reason, call=call,
+                  first_id=first_mid(dropped))
         _ensure_worker()
         _INFLIGHT[key] = job
         _BG["queue"].put_nowait(job)
@@ -1019,7 +1176,8 @@ async def _run_job(job: Job) -> None:
                 job.result = {"skipped": "stale"}
                 return
             try:
-                summary = await summarize(job.previous, job.records, call=job.call)
+                summary, bmeta = await condense(job.previous, job.records, call=job.call,
+                                                span=(job.first_id, job.upto_id))
             except Exception as e:  # noqa: BLE001
                 log.warning("context: background condensation failed (%s)", type(e).__name__)
                 note_failure(job.key, job.cid)
@@ -1032,6 +1190,7 @@ async def _run_job(job: Job) -> None:
             if job.cid and job.upto_id:
                 from .history import service as history
                 history.save_condensed(job.cid, summary, job.upto_id)
+                persist_blocks(job.cid, bmeta)
             note_success(job.key, job.cid)
             job.sess.condense_ready = {"summary": summary, "base": job.base,
                                        "upto_id": job.upto_id, "upto_obj": job.upto_obj,

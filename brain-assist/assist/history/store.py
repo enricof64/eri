@@ -861,6 +861,26 @@ class SqliteStore(HistoryStore):
                      "condense_retry_at=excluded.condense_retry_at, updated_at=excluded.updated_at",
                      (cid, int(failures), retry_at, time.time()))
 
+    # ── blocks of the summary (SPEC §851) ────────────────────────────────────
+
+    def get_blocks(self, cid: str) -> List[Dict[str, Any]]:
+        return self.execute("SELECT * FROM conversation_blocks WHERE conversation_id=? "
+                            "ORDER BY created_at, block_id", (cid,))
+
+    def put_block(self, cid: str, block_id: str, level: int, first_id: Optional[str],
+                  last_id: Optional[str]) -> None:
+        self.execute("INSERT INTO conversation_blocks (conversation_id, block_id, level, first_id, "
+                     "last_id, created_at) VALUES (?,?,?,?,?,?) "
+                     "ON CONFLICT(conversation_id, block_id) DO UPDATE SET level=excluded.level, "
+                     "first_id=excluded.first_id, last_id=excluded.last_id, merged_into=NULL",
+                     (cid, block_id, int(level), first_id, last_id, time.time()))
+
+    def mark_merged(self, cid: str, children: Sequence[str], into: str) -> None:
+        for b in children:
+            if b != into:
+                self.execute("UPDATE conversation_blocks SET merged_into=? WHERE conversation_id=? "
+                             "AND block_id=?", (into, cid, b))
+
     def set_context_usage(self, cid: str, usage: Dict[str, Any]) -> None:
         self.execute("INSERT INTO conversation_context (conversation_id, usage, updated_at) "
                      "VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET "

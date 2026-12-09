@@ -30,6 +30,8 @@ EXCEPTIONS = {
     **{t: "the public Hub (SPEC §852): needs a configured hub and, to install, an approval card; covered by tests/test_hub_discovery.py"
        for t in ("hub_search", "hub_describe", "hub_propose_install")},
     "load_skill": BACKLOG,
+    **{t: "offered only with CONTEXT_HISTORY on and a block summary in the context (SPEC §851): covered by tests/test_context_blocks.py"
+       for t in ("search_history", "expand_history")},
     "agent_notes_rewrite": BACKLOG,
     **{t: "owner-only, off by default (ARCHITECT_ENABLED): covered by tests/test_architect.py, not by an eval case"
        for t in ("agent_blueprint", "agent_draft", "agent_create", "agent_update", "agent_copy", "mcp_register",

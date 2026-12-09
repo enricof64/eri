@@ -69,7 +69,11 @@ not compliance.
 - **[llama.cpp](https://github.com/ggml-org/llama.cpp)** and
   **[LiteLLM](https://github.com/BerriAI/litellm)**: local models served behind
   an OpenAI-compatible endpoint is what "bring your own model" means here.
-
+- **[billion-context](https://github.com/ranxianglei/billion-context)** by ranxianglei (MIT, with an attribution term),
+  and its paper on model-driven incremental hierarchical compression. The idea that a summary should be made
+  of small blocks the model can fold and unfold, instead of one summary rewritten every time, shaped the
+  reversible block summary of SPEC §851. No code was taken from it: ERI's version is its own, built on the
+  existing history store. See also [acp-kernel](https://github.com/ranxianglei/acp-kernel).
 ## Voice and the phone
 
 - **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)** by the k2-fsa

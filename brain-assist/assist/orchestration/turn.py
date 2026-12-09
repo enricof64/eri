@@ -19,6 +19,7 @@ from ..tools import code_task as code_task_tool
 from ..tools import code_arch, code_diagram
 from ..tools import packs as packs_mod
 from ..tools import agent_notes as agent_notes_tool
+from ..tools import history_tools
 from ..agents import notes as agent_notes
 from ..tools import github as github_tools
 from ..config import settings, tool_packs_mode
@@ -276,6 +277,8 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools = followups.offer(r.server_tools, history.channel_of(sess, channel))
         # OpenUI cards (#354): LAST, chat clients, only with OPENUI_ENABLED.
         r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
+        # SPEC §851: with CONTEXT_HISTORY on and a block summary in the context, the two history tools, last
+        r.server_tools = history_tools.offer(r.server_tools, sess)
         # SPEC §422: an agent with its scratchpad notes on gets agent_notes_rewrite, last (a real turn of
         # that agent only; AgentTurn.allows refuses it again at execution)
         if agent_notes.turn_has_notes(agent):
@@ -538,6 +541,10 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
                   if agent_notes.turn_has_notes(agent) else None)
     proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
                  if proj is not None else None)
+    # SPEC §851: with the history tools offered (flag on, block summary in the context) the harness looks the
+    # message up in the folded part first, instead of waiting for the model to decide to call search_history.
+    hist_task = (asyncio.create_task(history_tools.prefetch_block(ctx, text))
+                 if s.prefetch and history_tools.SEARCH in r.server_tools else None)
     brain_task = None
     if r.brain_intent and s.prefetch:
         specific = [g for g in r.groups if g not in ("brain", "contacts", "remember")]
@@ -578,6 +585,11 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
             blocks.append(f"[Already read ({name}):\n{out}]")
             if name not in PUBLIC_TOOLS:
                 ctx.has_private_context = True       # audit V4-C1
+    if hist_task is not None:
+        hb = await hist_task
+        if hb:
+            blocks.append(hb)
+            ctx.has_private_context = True           # audit V4-C1
     if know_task is not None:
         kb = await know_task
         if kb:

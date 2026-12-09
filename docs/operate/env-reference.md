@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1575 names: A=613, B=217, C=698, D=4, E=43 (class E is not listed below).
+1579 names: A=613, B=217, C=702, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1090,10 +1090,14 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CONSULT_TIMEOUT_S` | brain-assist |  | - |  |
 | `CONTAINER_UPDATES_PRERELEASE` | install/scripts |  | - |  |
 | `CONTEXT_BG_CONDENSE` | brain-assist |  | configuration |  |
+| `CONTEXT_BLOCK_MERGE_AT` | brain-assist |  | - |  |
+| `CONTEXT_BLOCK_MERGE_N` | brain-assist |  | - |  |
 | `CONTEXT_CONDENSE_AT` | brain-assist |  | configuration |  |
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | brain-assist |  | configuration |  |
 | `CONTEXT_CONDENSE_BACKOFF_S` | brain-assist |  | configuration |  |
 | `CONTEXT_CONDENSE_INPUT_CHARS` | brain-assist |  | configuration |  |
+| `CONTEXT_HISTORY` | brain-assist | `off` | - |  |
+| `CONTEXT_HISTORY_PREFETCH` | brain-assist | `on` | - |  |
 | `CONTEXT_MARGIN` | brain-assist |  | configuration |  |
 | `CONTEXT_MARGIN_CLOUD` | brain-assist |  | configuration |  |
 | `CONTEXT_MAX_TURNS` | brain-assist |  | configuration |  |

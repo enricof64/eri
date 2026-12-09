@@ -351,6 +351,23 @@ CREATE INDEX ix_crm_fact_note ON crm_fact_state(user_id, note_id);
 -- SPEC §842: the «Style» stop (-2..+2) new chats of the project start at. NULL = none (stop 0, or the model's).
 ALTER TABLE projects ADD COLUMN default_style INTEGER;
 """),
+    (19, "conversation_blocks", """
+-- SPEC §851 (evolved context compression): the blocks of a conversation's summary. A block is a
+-- small summary (level 0) of a range of turns, or the merge of the oldest ones (level 1). The summary
+-- text the model sees carries the block ids; this table says WHICH messages each block stands for
+-- (`first_id`/`last_id`, NULL first = from the start), so `expand_history` can return them verbatim.
+-- The messages themselves are never deleted: compression here is reversible.
+CREATE TABLE conversation_blocks (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  block_id TEXT NOT NULL,
+  level INTEGER NOT NULL,
+  first_id TEXT,
+  last_id TEXT,
+  merged_into TEXT,
+  created_at REAL NOT NULL,
+  PRIMARY KEY (conversation_id, block_id)
+);
+"""),
 ]
 
 

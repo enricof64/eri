@@ -42,7 +42,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
 
 from .. import steps as _steps
@@ -1191,6 +1191,32 @@ def save_condensed(cid: str, summary: str, upto_id: str) -> bool:
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: condensed summary not stored (%s)", cid)
         return False
+
+
+def save_blocks(cid: str, put: Sequence[Dict[str, Any]], merged: Optional[Dict[str, Any]] = None) -> bool:
+    """Record the blocks a condensation made (SPEC §851): `put` = rows `{id, level, first_id, last_id}`,
+    `merged` = `{into, children}` when the oldest blocks were folded into a level-1 block.
+    Never raises (the summary text is the truth for the model; this only serves `expand_history`)."""
+    try:
+        st = store()
+        if st.get_conversation(cid) is None:
+            return False
+        for b in put:
+            st.put_block(cid, str(b["id"]), int(b["level"]), b.get("first_id"), b.get("last_id"))
+        if merged:
+            st.mark_merged(cid, list(merged["children"]), str(merged["into"]))
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("HISTORY: summary blocks not stored (%s)", cid)
+        return False
+
+
+def blocks_of(cid: str) -> List[Dict[str, Any]]:
+    try:
+        return store().get_blocks(cid)
+    except Exception:  # noqa: BLE001
+        log.exception("HISTORY: summary blocks not readable (%s)", cid)
+        return []
 
 
 def context_upto(cid: str) -> Optional[str]:

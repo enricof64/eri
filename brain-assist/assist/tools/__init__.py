@@ -515,3 +515,7 @@ if "artifact" in REGISTRY and not REGISTRY["artifact"].ability:
 from . import architect as _architect_tools  # noqa: E402,F401  (ERI Architect, SPEC §811; owner only, outside CANONICAL)
 from . import agent_notes  # noqa: E402,F401  (agent_notes_rewrite, SPEC §422: offered only by `offer()`)
 from . import secret_card_tool as _secret_card_tool  # noqa: E402,F401  (flag SECRET_CARD)
+from . import history_tools as _history_tools  # noqa: E402  (a leaf module, SPEC §851)
+for _name, _desc, _params, _fn in _history_tools.SPECS:
+    register(ServerTool(_name, _desc, _params, getattr(_history_tools, _fn), source="history", idempotency="natural",
+                        timeout_s=10, read_only=True))
