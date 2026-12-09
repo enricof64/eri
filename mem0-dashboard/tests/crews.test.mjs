@@ -112,7 +112,7 @@ test('two buttons: New crew starts an empty crew, Choose from template opens the
   assert.equal((src.match(/data-crew-new=""/g) || []).length, 1, 'one New crew button, shared by the list and its empty state');
   assert.equal((src.match(/data-crew-gallery=""/g) || []).length, 1);
   assert.doesNotMatch(src, /from_template|crew-empty/);
-  assert.match(src, /call\('\/templates'\)/);                                    // the gallery asks the server, which reads the Hub
+  assert.match(src, /templatesPath\(\)/);                                    // the gallery asks the server, which reads the Hub
   assert.match(src, /data-crew-template="\$\{escHtml\(tp\.id\)\}"/); assert.match(src, /tab\.crews\.src\./);
   const css = readFileSync(new URL('../css/crews.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,6}\b|rgba?\(/, 'only the dashboard tokens');

@@ -7,12 +7,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List
 
-from . import model
+from . import autotranslate, model
 
 log = logging.getLogger("brain-assist.crews.hub_templates")
 
 
-async def listing() -> List[Dict[str, Any]]:
+async def listing(lang: Any = None) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     seen = set()
     try:
@@ -26,7 +26,7 @@ async def listing() -> List[Dict[str, Any]]:
             c = model.clean_template(c)                  # the cache is a file: validated again on the way out
             if c and c["id"] not in seen:
                 seen.add(c["id"])
-                out.append({**c, "hub": hid, "official": bool(hub.get("official"))})
+                out.append({**c, "lang": "en", "hub": hid, "official": bool(hub.get("official"))})
     if "coding" not in seen:
-        out.append(dict(model.CODING_TEMPLATE))
-    return out
+        out.append({**model.CODING_TEMPLATE, "lang": "en"})
+    return autotranslate.apply(out, lang)

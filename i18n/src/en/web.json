@@ -7236,5 +7236,14 @@
   "tab.crews.gallery_hint": "Ready-made crews from the ERI Hub. Pick one, then choose the installed agent for each role.",
   "tab.crews.src.eri": "ERI",
   "tab.crews.src.validated": "Validated",
-  "tab.crews.src.community": "Community"
+  "tab.crews.src.community": "Community",
+  "tab.crews.rolename.planner": "Planner",
+  "tab.crews.rolename.writer": "Writer",
+  "tab.crews.rolename.reviewer": "Reviewer",
+  "tab.crews.rolename.lead": "Lead",
+  "tab.crews.auto_translated": "auto-translated",
+  "tab.crews.original": "original",
+  "tab.crews.show_original": "Show the original text",
+  "tab.crews.show_translation": "Show the translation",
+  "tab.crews.translating": "translating…"
 }

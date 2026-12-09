@@ -7,17 +7,18 @@
 import { assist } from '../chat/client.js';
 import { errMessage } from '../api.js';
 import { escHtml, spinner, empty, agoText, icon } from '../ui.js';
-import { t } from '../i18n.js';
+import { t, has, lang } from '../i18n.js';
 import * as M from './crews-model.js';
 
 let root;
-let S = { crews: [], modes: [], templates: [], lastRun: {}, view: 'list', draft: null, crewId: '', run: null, job: '', timer: null, msg: '' };
+let S = { showOrig: new Set(), pollN: 0, crews: [], modes: [], templates: [], lastRun: {}, view: 'list', draft: null, crewId: '', run: null, job: '', timer: null, msg: '' };
 
+const templatesPath = () => `/templates?lang=${encodeURIComponent(lang)}`;     // the texts come in the person's language (SPEC §854.18)
 const call = (path, opts = {}) => assist('/v1/crews' + path, { space: false, ...opts });
 
 /** One GET, shared by the section and the menu probe. */
 export async function probe() {
-  return call('/templates');
+  return call(templatesPath());
 }
 
 const opt = (v, label, cur) => `<option value="${escHtml(v)}"${v === cur ? ' selected' : ''}>${escHtml(label)}</option>`;
@@ -87,18 +88,23 @@ function listView() {
 /** The gallery: the crew templates ERI fetches from the Hub (SPEC §854.18). Tapping one fills the editor; the person then picks the installed agent for each role. */
 function galleryView() {
   const cardsHtml = S.templates.map(tp => {
-    const slots = (tp.slots || []).map(x => M.normalizeSlot(x));
-    const ids = (tp.flow && tp.flow.steps) || [];
+    // the Hub is English: its texts come auto-translated (SPEC §854.18) and the person can flip a card to the original
+    const orig = !!tp.auto_translated && S.showOrig.has(tp.id) && !!tp.original;
+    const shown = orig ? { name: tp.original.name, description: tp.original.description, roles: tp.original.roles } : { name: tp.name, description: tp.description, roles: Object.fromEntries((tp.slots || []).map(x => [x.id, x.role])) };
+    // a member's human label replaces its id on screen (the id stays internal): the dashboard's own translation of a well-known role, else the id
+    const labelOf = Object.fromEntries((tp.slots || []).map(x => [x.id, has(`tab.crews.rolename.${x.id}`) ? t(`tab.crews.rolename.${x.id}`) : String(x.id)]));
+    const slots = (tp.slots || []).map(x => ({ ...M.normalizeSlot(x), role: shown.roles[x.id] || '', label: labelOf[x.id] }));
+    const ids = ((tp.flow && tp.flow.steps) || []).map(id => labelOf[id] || id);
     const rolesHtml = slots.map(x => {
       const whereHtml = whereBadge(x.kind);
-      return `<li>${whereHtml} <b>${escHtml(x.id)}</b>${x.role ? ` <span class="cw-note">${escHtml(x.role)}</span>` : ''}</li>`;
+      return `<li class="cw-role"><div class="cw-role-head"><b>${escHtml(x.label)}</b>${whereHtml}</div>${x.role ? `<div class="cw-note">${escHtml(x.role)}</div>` : ''}</li>`;
     }).join('');
     const tplFlowHtml = flowVisual(tp.flow && tp.flow.type, ids, tp.flow && tp.flow.max_rounds);
-    const chipsHtml = memberChips(slots);
-    const srcHtml = sourceBadge(tp);
+    const chipsHtml = memberChips(slots.map(x => ({ ...x, id: x.label })));
+    const srcHtml = sourceBadge(tp) + autoBadge(tp, orig);
     return `<div class="cw-card cw-choice">
-      <div class="cw-card-top"><div class="cw-card-title">${escHtml(tp.name || tp.id)}</div>${srcHtml}</div>
-      ${tp.description ? `<div class="cw-note">${escHtml(tp.description)}</div>` : ''}
+      <div class="cw-card-top"><div class="cw-card-title">${escHtml(shown.name || tp.id)}</div><span class="cw-badges">${srcHtml}</span></div>
+      ${shown.description ? `<div class="cw-note">${escHtml(shown.description)}</div>` : ''}
       <div class="cw-chips">${chipsHtml}</div>
       ${tplFlowHtml}
       <ul class="cw-roles">${rolesHtml}</ul>
@@ -110,6 +116,15 @@ function galleryView() {
     <button type="button" class="btn btn-sm" data-back="">${icon('arrow_back', { size: 16 })} ${escHtml(t('tab.crews.back'))}</button></div>
     ${S.msg ? `<div class="cw-note settings-err">${escHtml(S.msg)}</div>` : ''}
     <div class="cw-list">${cardsHtml}</div></div>`;
+}
+
+/** «Auto-translated» (the Hub is English) with a toggle to the original; a template still being translated says so. */
+function autoBadge(tp, orig) {
+  if (tp.auto_translated) {
+    const lbl = orig ? t('tab.crews.show_translation') : t('tab.crews.show_original');
+    return `<button type="button" class="cw-badge cw-auto" data-crew-orig="${escHtml(tp.id)}" aria-pressed="${orig ? 'true' : 'false'}" title="${escHtml(lbl)}">${icon('translate', { size: 14 })}${escHtml(orig ? t('tab.crews.original') : t('tab.crews.auto_translated'))}</button>`;
+  }
+  return tp.translating ? `<span class="cw-badge cw-auto">${escHtml(t('tab.crews.translating'))}</span>` : '';
 }
 
 /** Where the template comes from: ERI's own, validated by ERI, or the community's. A template that did not come from a hub is ERI's. */
@@ -240,8 +255,18 @@ function draftOf(c) {
     slots: n.slots, flow: n.flow, max_parallel: n.max_parallel };
 }
 
+/** The gallery's data; translations the server is still making arrive on the next reads (a few tries, never blocking the screen). */
+function refreshTemplates() {
+  clearTimeout(S.tTimer);
+  return call(templatesPath()).then(r => { S.templates = r.templates || S.templates; }).catch(() => {}).then(() => {
+    if (S.view !== 'gallery' || !root || !root.isConnected) return;
+    paint();
+    if (S.templates.some(x => x.translating) && S.pollN < 8) { S.pollN += 1; S.tTimer = setTimeout(refreshTemplates, 3000); }
+  });
+}
+
 async function reload() {
-  const [l, m, tp] = await Promise.all([call(''), call('/modes'), call('/templates').catch(() => ({ templates: [] }))]);
+  const [l, m, tp] = await Promise.all([call(''), call('/modes'), call(templatesPath()).catch(() => ({ templates: [] }))]);
   S.crews = (l.crews || []).map(c => ({ ...c, ...M.normalizeCrew(c) }));
   S.modes = m.modes || [];
   S.templates = tp.templates || [];
@@ -270,11 +295,15 @@ function onClick(ev) {
   const b = ev.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (d.crewOrig !== undefined) {
+    if (S.showOrig.has(d.crewOrig)) S.showOrig.delete(d.crewOrig); else S.showOrig.add(d.crewOrig);
+    return paint();
+  }
   if (d.crewGallery !== undefined) {
-    S.view = 'gallery'; S.msg = '';
+    S.view = 'gallery'; S.msg = ''; S.pollN = 0;
     paint();
     // live from the Hub through the server (cached, with the shipped template as the offline fallback)
-    return call('/templates').then(r => { S.templates = r.templates || S.templates; }).catch(() => {}).then(() => { if (S.view === 'gallery') paint(); });
+    return refreshTemplates();
   }
   if (d.crewNew !== undefined) {
     S.crewId = ''; S.run = null; S.job = ''; S.view = 'edit';
@@ -286,7 +315,10 @@ function onClick(ev) {
     if (!tp) return;
     // the template names Hub agents (`agent_hub`): the person picks the installed agent for each member
     S.crewId = ''; S.run = null; S.job = ''; S.view = 'edit';
-    S.draft = draftOf({ ...tp, lead: { ...tp.lead, agent: '' }, slots: tp.slots.map(s => ({ ...s, agent: '' })) });
+    // what runs stays English: the draft takes the original role texts; the translation is only what the person reads
+    const o = tp.auto_translated && tp.original ? tp.original : null;
+    S.draft = draftOf({ ...tp, lead: { ...tp.lead, agent: '', ...(o ? { role: o.lead_role } : {}) },
+      slots: tp.slots.map(s => ({ ...s, agent: '', ...(o ? { role: o.roles[s.id] ?? s.role } : {}) })) });
     return paint();
   }
   if (d.crewEdit) {
@@ -294,7 +326,7 @@ function onClick(ev) {
     S.crewId = d.crewEdit; S.run = null; S.job = ''; S.view = 'edit'; S.draft = draftOf(c);
     return paint();
   }
-  if (d.back !== undefined) { S.view = 'list'; S.msg = ''; clearTimeout(S.timer); return paint(); }
+  if (d.back !== undefined) { S.view = 'list'; S.msg = ''; clearTimeout(S.timer); clearTimeout(S.tTimer); return paint(); }
   if (d.add !== undefined) { S.draft.slots.push(M.newSlot(S.draft.slots)); return paint(); }
   if (d.rm !== undefined) { S.draft = M.removeSlot(S.draft, S.draft.slots[Number(d.rm)].id); return paint(); }
   if (d.save !== undefined) {

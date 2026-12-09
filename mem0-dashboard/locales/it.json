@@ -7589,7 +7589,18 @@
         "eri": "ERI",
         "validated": "Verificato",
         "community": "Comunità"
-      }
+      },
+      "rolename": {
+        "planner": "Pianificatore",
+        "writer": "Scrittore",
+        "reviewer": "Revisore",
+        "lead": "Coordinatore"
+      },
+      "auto_translated": "tradotto in automatico",
+      "original": "originale",
+      "show_original": "Mostra il testo originale",
+      "show_translation": "Mostra la traduzione",
+      "translating": "traduzione in corso…"
     }
   },
   "connector": {

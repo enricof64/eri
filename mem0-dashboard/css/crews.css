@@ -56,3 +56,8 @@
 .cw-src[data-src="eri"] { background: var(--t1); color: var(--bg); }
 .cw-src[data-src="validated"] { color: var(--aqua); }
 .cw-src[data-src="community"] { color: var(--amber); }
+.cw-role { display: flex; flex-direction: column; gap: 3px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cw-role:first-child { border-top: 0; padding-top: 0; }
+.cw-role-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cw-auto { cursor: pointer; border: 1px solid var(--line2); color: var(--lilac); }
+span.cw-auto { cursor: default; }

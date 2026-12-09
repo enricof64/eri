@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1594 names: A=615, B=220, C=712, D=4, E=43 (class E is not listed below).
+1598 names: A=615, B=221, C=715, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -763,6 +763,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HEALTH_INSIGHTS_LANGUAGE` | install/scripts |  | - | Settings > Features / Instance settings |
 | `HOME_PERSONAL_PATTERN` | brain-assist |  | configuration | System > Instance |
 | `HUB_PROPOSALS_PER_HOUR` | brain-assist | `6` | - | Settings > Models > Budgets |
+| `HUB_TRANSLATE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `IMAGE_EDIT_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `IMAGE_GEN_MAX_PER_HOUR` | brain_core | `0` | configuration | Settings > Models > Budgets |
 | `IMAGE_MODEL` | brain_core |  | configuration | Settings > Models (model registry) / Instance settings |
@@ -1238,8 +1239,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HOME_PRIVATE_AREAS` | brain-assist |  | configuration |  |
 | `HUB_AGENTS_MAX` | brain-assist |  | - |  |
 | `HUB_ALLOW_UNVERIFIED_WRITES` | brain-assist |  | - |  |
+| `HUB_AUTOTRANSLATE` | brain-assist | `on` | - |  |
 | `HUB_DISCOVERY` | brain-assist | `on` | - |  |
 | `HUB_DISCOVERY_CACHE` | brain-assist |  | - |  |
+| `HUB_TRANSLATIONS_CACHE` | brain-assist |  | - |  |
+| `HUB_TRANSLATIONS_MAX` | brain-assist |  | - |  |
 | `HYGIENE_ARCHIVE` | install/scripts |  | configuration |  |
 | `IDEMPOTENCY_TTL_H` | brain-assist |  | - |  |
 | `IMAGE_GEN` | brain-assist | `off` | configuration |  |

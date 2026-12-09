@@ -7489,7 +7489,18 @@
         "eri": "ERI",
         "validated": "Validated",
         "community": "Community"
-      }
+      },
+      "rolename": {
+        "planner": "Planner",
+        "writer": "Writer",
+        "reviewer": "Reviewer",
+        "lead": "Lead"
+      },
+      "auto_translated": "auto-translated",
+      "original": "original",
+      "show_original": "Show the original text",
+      "show_translation": "Show the translation",
+      "translating": "translating…"
     }
   },
   "connector": {

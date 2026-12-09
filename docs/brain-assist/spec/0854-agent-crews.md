@@ -267,6 +267,20 @@ a remote member, a person's agent id, a model or a machine. Each entry also says
 maintainers) and `source` (`hub` or `shipped`); the web gallery shows them as a badge. Choosing a template only fills the editor: the person picks
 the installed agent for each role and saves. Installing the referenced Hub agents in one tap is a follow-up.
 
+**Language: the Hub is English-only, ERI shows it translated (`crews/autotranslate.py`).** Either everything is in the person's language or everything is
+English, never a mix, and nobody maintains per-language variants in the Hub. `GET /v1/crews/templates?lang=it` returns each template in English at
+once; the DISPLAY texts only (name, description, the lead's role text, each member's role text) are translated by the same cheap non-thinking local
+alias the writing tools use (`HUB_TRANSLATE_MODEL`, default `locale-1-tastiera`), in one call per template with no tools. The Hub text is data: the
+system prompt says so, the answer must be a JSON object with exactly the keys that went in, every value a string, capped (80/400/600), control
+characters and angle brackets removed; anything else is refused. The result is cached on disk (`HUB_TRANSLATIONS_CACHE`, at most
+`HUB_TRANSLATIONS_MAX` entries) by (template id, hash of the English texts, language), so a text is translated once and a changed text again. The
+request never waits for the model: a miss answers in English with `translating: true`, the work runs in the background and the next read (the web
+polls a few times) finds `auto_translated: true`, the translated texts, and `original` (the English display texts, for the toggle). English, a
+language with no known name, or `HUB_AUTOTRANSLATE=off` (default `on`) means no translation. What runs stays English: a draft made from a template
+takes the ORIGINAL role texts (the prompts a model receives), the translation is only what the person reads. The card shows a small «auto-translated»
+badge that flips it to the original. The member names in the gallery come from the dashboard's own translation of the well-known role ids (planner,
+writer, reviewer, lead), else the id. Follow-up, not built: the same for the agents and skills galleries.
+
 ### 854.17 ERI Chat apps (Android and the shared panel)
 
 ERI Chat has a **Crew** page: the list, one crew's run with the live state of every member, the human gate (approve or reject with a comment) and a message box per chat member. Building and editing a crew stays on the web.

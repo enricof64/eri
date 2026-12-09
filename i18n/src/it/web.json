@@ -7350,5 +7350,14 @@
   "tab.crews.gallery_hint": "Crew già pronti dall'ERI Hub. Ne scegli uno, poi indichi l'agente installato per ogni ruolo.",
   "tab.crews.src.eri": "ERI",
   "tab.crews.src.validated": "Verificato",
-  "tab.crews.src.community": "Comunità"
+  "tab.crews.src.community": "Comunità",
+  "tab.crews.rolename.planner": "Pianificatore",
+  "tab.crews.rolename.writer": "Scrittore",
+  "tab.crews.rolename.reviewer": "Revisore",
+  "tab.crews.rolename.lead": "Coordinatore",
+  "tab.crews.auto_translated": "tradotto in automatico",
+  "tab.crews.original": "originale",
+  "tab.crews.show_original": "Mostra il testo originale",
+  "tab.crews.show_translation": "Mostra la traduzione",
+  "tab.crews.translating": "traduzione in corso…"
 }

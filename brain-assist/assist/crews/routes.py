@@ -90,9 +90,10 @@ def _view(p: Principal, c: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 @router.get("/templates")
-async def templates(p: Principal = Depends(require_principal)):
+async def templates(lang: Optional[str] = None, p: Principal = Depends(require_principal)):
+    """The gallery: the Hub's texts in English, auto-translated into `lang` when it is cached (SPEC §854.18)."""
     need()
-    return {"templates": await hub_templates.listing()}
+    return {"templates": await hub_templates.listing((lang or "")[:16] or None)}
 
 
 @router.get("/modes")
