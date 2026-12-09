@@ -266,11 +266,29 @@ def test_no_model_facing_module_imports_it():
     offenders = []
     for f in root.rglob("*.py"):
         rel = f.relative_to(root).as_posix()
-        if rel in ("code/cli_remote.py", "code/__init__.py", "main.py"):
+        if rel in ("code/cli_remote.py", "code/__init__.py", "main.py", "crews/remote_slot.py"):
             continue
         if re.search(r"cli_remote", f.read_text(encoding="utf-8")):
             offenders.append(rel)
     assert offenders == []
+
+
+def test_only_the_crews_runner_side_may_import_the_crew_remote_slot_and_the_runner():
+    """`crews.remote_slot` is the one door to the machines and `crews.runner` drives it: besides the crews package, only the
+    background-job body (via `crews.job`) and the scheduler's crew branch (`crews.schedule`) may import them (SPEC §854.4)."""
+    root = pathlib.Path(cli_remote.__file__).resolve().parents[1]
+    allowed = {"bgtasks.py", "schedules/runner.py"}
+    offenders = []
+    for f in root.rglob("*.py"):
+        rel = f.relative_to(root).as_posix()
+        if rel.startswith("crews/") or rel in allowed:
+            continue
+        if re.search(r"crews\.(remote_slot|runner)|from \.crews import[^\n]*\b(remote_slot|runner)\b|from \.+crews\.(remote_slot|runner)", f.read_text(encoding="utf-8")):
+            offenders.append(rel)
+    assert offenders == []
+    for rel in allowed:                                   # and those two only reach it through the narrow modules
+        src = (root / rel).read_text(encoding="utf-8")
+        assert "remote_slot" not in src
 
 
 def test_it_is_not_among_the_tools_the_model_sees():
@@ -537,3 +555,135 @@ def test_a_board_drag_does_not_starve_approvals(client, remote):
         assert ctl(client, mid, session, f"nonce-c-{i:05d}", kind="mode", mode="plan").status_code == 200
     # ... and board messages still go through, in their own bucket and queue
     assert ctl(client, mid, session, "nonce-bd-0001", kind="board", rev=0, ops=[{"op": "run"}]).status_code == 200
+
+
+# ── SPEC §854.4: a crew's remote slot ────────────────────────────────────────
+
+def _erin(name="app-erin", **kw):
+    from assist.auth import Principal
+    return Principal("erin", ("erin", "family"), name, "erin+family", **kw)
+
+
+def test_crew_optin_is_web_login_only_and_off_by_default(client, remote):
+    a, session = live(client)
+    mid = a["machine_id"]
+    assert client.get("/v1/code/cli/remote/machines", headers=PHONE).json()["results"][0]["crew_ok"] is False
+    for h in (PHONE, LAN, NOSRC, CLI):                    # no phone, no LAN, no unproven proxy identity, never a machine
+        assert client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=h, json={"enabled": True}).status_code == 403
+    r = client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    assert r.status_code == 200 and r.json()["machine"]["crew_ok"] is True
+    assert client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=CLEO_WEB, json={"enabled": True}).status_code == 404
+    with pytest.raises(Exception):
+        client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True, "x": 1}).raise_for_status()
+
+
+def test_crew_cannot_drive_without_the_machine_optin_or_as_a_stranger(client, remote):
+    import asyncio
+    from assist.errors import ApiError
+    a, session = live(client)
+    client.get(f"/v1/code/cli/remote/poll?sid={SID}&wait=0&proto=2&state=idle&mode=classic", headers=mh(CLI, a["secret"]))
+    mid = a["machine_id"]
+    with pytest.raises(ApiError) as e:
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x"))
+    assert e.value.code == "remote.crew_not_allowed"
+    client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    with pytest.raises(ApiError) as e:                      # unrestricted: ERI Code's own gate (or ours) refuses
+        asyncio.run(cli_remote.crew_drive(_erin(unrestricted=True), mid, "x"))
+    assert e.value.code in ("remote.not_allowed", "code.forbidden")
+    from assist.auth import Principal
+    with pytest.raises(ApiError) as e:                      # another person's principal: not found, never «not allowed»
+        asyncio.run(cli_remote.crew_drive(Principal("cleo", ("cleo",), "app-cleo", "cleo"), mid, "x"))
+    assert e.value.code == "remote.not_found"
+    with pytest.raises(ApiError) as e:
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x", mode="yolo"))
+    assert e.value.code == "remote.bad_mode"
+    with pytest.raises(ApiError) as e:                      # the automatic modes need the explicit confirmation, as in ERI Code
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x", mode="full_auto"))
+    assert e.value.code == "remote.auto_confirm"
+
+
+def test_crew_drive_sends_the_mode_then_the_prompt_and_returns_the_answer(client, remote):
+    import asyncio
+    import json as _json
+    a, session = live(client)
+    mid = a["machine_id"]
+    client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    pollj_ = lambda **q: client.get(f"/v1/code/cli/remote/poll?sid={SID}&wait=0&proto=2&" + "&".join(f"{k}={v}" for k, v in q.items()),
+                                    headers=mh(CLI, a["secret"]))
+    pollj_(state="idle", mode="classic")
+
+    async def machine():
+        # plays the CLI: takes what is queued, acks it, says it is running, then idle with an answer in the mirror
+        seen = []
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            rows = cli_remote._q("SELECT id, kind, status FROM cli_remote_inbox WHERE machine_id=?", (mid,))
+            for r in rows:
+                if r["status"] == "queued":
+                    cli_remote._exec("UPDATE cli_remote_inbox SET status='accepted' WHERE id=?", (r["id"],))
+                    seen.append(r["kind"])
+                    if r["kind"] == "prompt":
+                        cli_remote._exec("UPDATE cli_machines SET state='running' WHERE id=?", (mid,))
+                        await asyncio.sleep(0.05)
+                        c = cli_sync._db()
+                        with c:
+                            c.execute("INSERT INTO cli_events (session_id,event_id,seq,ts,kind,body,bytes) VALUES (?,?,?,?,?,?,?)",
+                                      (session, "e1", 5, 1.0, "message", _json.dumps({"role": "assistant", "text": "done: 3 files"}), 10))
+                        c.close()
+                        cli_remote._exec("UPDATE cli_machines SET state='idle' WHERE id=?", (mid,))
+                        return seen
+        return seen
+
+    async def both():
+        m = asyncio.ensure_future(machine())
+        out = await cli_remote.crew_drive(_erin(), mid, "run the tests", mode="plan", timeout_s=20, poll_s=0.02)
+        return out, await m
+    out, seen = asyncio.run(both())
+    assert out == "done: 3 files" and seen == ["mode", "prompt"]          # the consent mode first, then the prompt
+    audit = client.get("/v1/code/cli/remote/audit", headers=PHONE).json()
+    acts = [x["action"] for x in (audit.get("results") or audit.get("audit") or [])]
+    assert "crew.send" in acts and "crew.mode" in acts and "run the tests" not in str(audit)
+
+
+def test_crew_drive_times_out_and_interrupts(client, remote):
+    import asyncio
+    from assist.errors import ApiError
+    a, session = live(client)
+    mid = a["machine_id"]
+    client.get(f"/v1/code/cli/remote/poll?sid={SID}&wait=0&proto=2&state=idle&mode=classic", headers=mh(CLI, a["secret"]))
+    client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    with pytest.raises(ApiError) as e:
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x", timeout_s=0.2, poll_s=0.05))
+    assert e.value.code == "remote.crew_timeout"
+    kinds = [r["kind"] for r in cli_remote._q("SELECT kind FROM cli_remote_inbox WHERE machine_id=?", (mid,))]
+    assert "interrupt" in kinds
+
+
+def test_crew_needs_a_machine_that_speaks_protocol_2(client, remote):
+    import asyncio
+    from assist.errors import ApiError
+    a, session = live(client)                                   # polled without `proto`: protocol 1 (prompts only)
+    mid = a["machine_id"]
+    client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    with pytest.raises(ApiError) as e:
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x"))
+    assert e.value.code == "remote.unsupported"
+
+
+def test_the_machines_previous_mode_is_put_back_even_after_a_timeout_and_the_audit_names_the_crew(client, remote):
+    import asyncio
+    from assist.errors import ApiError
+    a, session = live(client)
+    mid = a["machine_id"]
+    client.get(f"/v1/code/cli/remote/poll?sid={SID}&wait=0&proto=2&state=idle&mode=semi_auto", headers=mh(CLI, a["secret"]))
+    client.post(f"/v1/code/cli/remote/machines/{mid}/crew", headers=WEB, json={"enabled": True})
+    with pytest.raises(ApiError) as e:
+        asyncio.run(cli_remote.crew_drive(_erin(), mid, "x", mode="plan", timeout_s=0.2, poll_s=0.05, ref="crew=cr_x run=r1"))
+    assert e.value.code == "remote.crew_timeout"
+    rows = cli_remote._q("SELECT kind, payload FROM cli_remote_inbox WHERE machine_id=? ORDER BY ts", (mid,))
+    modes = [json.loads(r["payload"])["mode"] for r in rows if r["kind"] == "mode"]
+    assert modes == ["plan", "semi_auto"]                          # asked for plan, then the person's own semi_auto is back
+    audit = client.get("/v1/code/cli/remote/audit", headers=PHONE).json()
+    rows_ = audit.get("results") or audit.get("audit") or []
+    assert any(x["action"] == "crew.mode" and "crew=cr_x run=r1" in (x.get("detail") or "") for x in rows_)
+    assert any("restore" in (x.get("detail") or "") for x in rows_) and "x" not in [x.get("detail") for x in rows_ if x["action"] == "crew.send"]

@@ -152,6 +152,10 @@ def _assistant_name() -> str:
 async def resolve_agent(p: Principal, agent_id: Optional[str]) -> AgentSpec:
     if is_default_agent(agent_id):
         return AgentSpec(id="eri", name=_assistant_name())
+    from ..crews import schedule as crew_schedule
+    if crew_schedule.is_crew(agent_id):
+        # SPEC §854.5: a crew is a schedule target; the run is the crew's flow (see `run_one`)
+        return AgentSpec(id=str(agent_id), name=str(crew_schedule.find(p, str(agent_id)).get("name") or "Crew"))
     fn = _resolver()
     if fn is None:
         raise ApiError(422, "schedule.agent_unknown", f"agent '{agent_id}' is not available")
@@ -421,8 +425,13 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
                 # SPEC §425: the run counts in today's runs only now, past every check that can skip it (off: no-op)
                 agents_caps.note_start(agent.id, time.time())
             await reliability.wait_idle()                   # SPEC §424: a person's turn goes first
-            text, steps, used, model = await asyncio.wait_for(
-                _loop(p, sch, agent, c, cid, usage=usage_dict, run_id=rid), timeout=limit)
+            if agent.id.startswith("crew:"):
+                from ..crews import schedule as crew_schedule
+                text = await asyncio.wait_for(crew_schedule.run(p, sch, rid), timeout=limit)
+                steps, used, model = 0, [], None
+            else:
+                text, steps, used, model = await asyncio.wait_for(
+                    _loop(p, sch, agent, c, cid, usage=usage_dict, run_id=rid), timeout=limit)
             if not text:
                 status, error = "failed", t("empty")
         except asyncio.TimeoutError:

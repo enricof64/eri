@@ -167,6 +167,7 @@ def _free_name(name: str, taken: set) -> str:
 def _meta_of(preset: Dict[str, Any], base: Optional[Dict[str, Any]], dropped: List[str]) -> Dict[str, Any]:
     meta = svc.with_summary(dict(base or {}), preset.get("summary"))
     meta = svc.with_keywords(meta, preset.get("keywords"))
+    meta = svc.with_runs_on(meta, preset.get("runs_on"))
     lang = studio.norm_lang(preset.get("lang"))
     variants = studio.languages(preset)
     if lang and lang in variants:

@@ -85,3 +85,11 @@ offline 409, live-session rule, revoke and rotation, hashed secret and content-f
 allowlist test, i18n and UI lints.
 **Not verified:** a real server behind the reverse proxy, a real `eri` TUI with a real model (that `pi.sendUserMessage` starts the turn and `agent_end` follows), sleep/wake of a laptop,
 the composer in a browser (never rendered).
+
+### 580.9 Amended by §854 (a crew's remote slot)
+
+§580.2's «not a tool» stands for every model. One narrow door is added for the **crew runner** (deterministic code): `cli_remote.crew_drive`, under a per-machine
+opt-in given from the browser with a real login and a per-slot opt-in with ERI Code's consent levels (default `classic`). The structure test now allows
+`crews/remote_slot.py` as the only other importer. Details: §854.4.
+
+Security review follow-up (§854.16): the door `crew_driver` for creating/changing/confirming/starting such a crew, `crew_machine` with ERI Code's own gate and the protocol-2 requirement, the machine's earlier mode restored in a `finally`, audit rows with the crew and run ids, and an import test that lets only `crews.*`, the job body and the scheduler reach `remote_slot`/`runner`.

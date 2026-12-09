@@ -623,7 +623,8 @@ def new_sub(p: Any, main: Any) -> Any:
 async def _sub_turn(p: Any, a: Dict[str, Any], text: str, *, main: Any, channel: Dict[str, Any],
                     turn_id: str, on_event: Any = None, image: Any = None,
                     max_steps: Optional[int] = None, timeout: Optional[float] = None,
-                    sub: Any = None, ask_back: bool = False) -> Any:
+                    sub: Any = None, ask_back: bool = False,
+                    model: Optional[str] = None) -> Any:
     from .. import orchestrator
     c = cfg()
     sub = sub if sub is not None else new_sub(p, main)
@@ -647,7 +648,7 @@ async def _sub_turn(p: Any, a: Dict[str, Any], text: str, *, main: Any, channel:
     try:
         return await asyncio.wait_for(orchestrator.start_turn(
             p, sub, text, turn_id=turn_id, t0=time.perf_counter(), agent_id=a["id"], channel=ch,
-            client=sub.client, on_event=on_event, consult=True, image=image),
+            client=sub.client, on_event=on_event, consult=True, image=image, model=model),
             timeout=timeout or c["timeout_s"])
     finally:
         DEPTH.reset(tok)

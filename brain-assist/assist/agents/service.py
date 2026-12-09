@@ -261,7 +261,7 @@ def copy_to_space(src: Dict[str, Any], tp: Any, keep_name: Optional[str] = None)
     if dropped:
         meta["unmapped_tools"] = dropped
     sm = src.get("meta") or {}
-    for k in ("summary", "keywords"):
+    for k in ("summary", "keywords", "runs_on"):
         if sm.get(k):
             meta[k] = sm[k]
     fields["meta"] = meta
@@ -407,6 +407,8 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["summary"] = meta["summary"]        # SPEC §117: its line in ERI's roster
     if meta.get("keywords"):
         out["keywords"] = list(meta["keywords"])   # SPEC §154: ERI's routing hint
+    if meta.get("runs_on") == "code":
+        out["runs_on"] = "code"                  # SPEC §854.2 (absent = chat, the default: today's answers do not change)
     if meta.get("unmapped_tools"):
         out["unmapped_tools"] = meta["unmapped_tools"]
     # §17.8: the language it is in and the ones it can switch to
@@ -462,6 +464,23 @@ def with_keywords(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
         out["keywords"] = kw
     else:
         out.pop("keywords", None)
+    return out
+
+
+RUNS_ON = ("chat", "code")
+
+
+def with_runs_on(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
+    """`meta` with where the agent runs (SPEC §854.2): `code` = on ERI Code (a worktree), else `chat` (the
+    default, stored as nothing). An unknown value is a 422 so a typo never silently means chat."""
+    out = dict(meta or {})
+    v = str(raw or "").strip().lower()
+    if v and v not in RUNS_ON:
+        raise ApiError(422, "agents.runs_on_invalid", "runs_on: chat or code")
+    if v == "code":
+        out["runs_on"] = "code"
+    else:
+        out.pop("runs_on", None)
     return out
 
 

@@ -398,6 +398,9 @@ async def _on_done(r: Dict[str, Any], ev: Dict[str, Any], buf: List[Dict[str, An
         history_add(r.get("conversation_id"), "assistant", risky_summary,
                    {"code": {"risky": risky_list}})
 
+    if not ev.get("more"):
+        from ..crews import code_slot       # SPEC §854: a crew's coding slot may be waiting for this run
+        await code_slot.on_run_done(r, ev)
     if r.get("ticket_id") and not ev.get("more"):
         # SPEC §85: ERI replies in its ticket, once per finished run
         from ..tickets import eri_work

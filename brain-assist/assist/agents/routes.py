@@ -32,6 +32,7 @@ class AgentIn(BaseModel):
     summary: Optional[str] = Field(None, max_length=400)
     # SPEC §154: words that suggest this agent to ERI (a per-turn hint)
     keywords: Optional[List[str]] = Field(None, max_length=60)
+    runs_on: Optional[str] = Field(None, max_length=8)   # SPEC §854.2: chat (default) or code
     emoji: Optional[str] = Field(None, max_length=32)
     color: Optional[str] = Field(None, max_length=16)
     instructions: Optional[str] = Field(None, max_length=20000)
@@ -327,6 +328,7 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     people = data.pop("shared_with", None)
     summary = data.pop("summary", None)
     keywords = data.pop("keywords", None)
+    runs_on = data.pop("runs_on", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
     has_notes, notes_raw = "notes" in data, data.pop("notes", None)
     fields = svc.validate(data, p)
@@ -338,6 +340,8 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
         fields["meta"] = svc.with_summary(fields.get("meta"), summary)
     if keywords:
         fields["meta"] = svc.with_keywords(fields.get("meta"), keywords)
+    if runs_on:
+        fields["meta"] = svc.with_runs_on(fields.get("meta"), runs_on)
     if agency:
         fields["meta"] = autonomy.with_agency(fields.get("meta"), agency, acc=acc, store=svc.store(), owner=owner,
                                               space_id=acc.space_id)
@@ -587,6 +591,7 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     has_people, people = "shared_with" in data, data.pop("shared_with", None)
     has_summary, summary = "summary" in data, data.pop("summary", None)
     has_kw, keywords = "keywords" in data, data.pop("keywords", None)
+    has_ro, runs_on = "runs_on" in data, data.pop("runs_on", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
     has_notes, notes_raw = "notes" in data, data.pop("notes", None)
     fields: Dict[str, Any] = svc.validate(data, p, partial=True)
@@ -594,6 +599,8 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
         fields["meta"] = svc.with_summary(before.get("meta"), summary)
     if has_kw:
         fields["meta"] = svc.with_keywords(fields.get("meta", before.get("meta")), keywords)
+    if has_ro:
+        fields["meta"] = svc.with_runs_on(fields.get("meta", before.get("meta")), runs_on)
     if agency:
         fields["meta"] = autonomy.with_agency(fields.get("meta", before.get("meta")), agency, acc=acc,
                                               store=svc.store(), owner=before["owner"],
@@ -645,6 +652,7 @@ async def restore_version(aid: str, n: int, p: Principal = Depends(require_princ
     fields, dropped = studio.portable(v["snapshot"], p, keep_visibility=True)
     meta = svc.with_summary(before.get("meta"), v["snapshot"].get("summary"))
     meta = svc.with_keywords(meta, v["snapshot"].get("keywords"))
+    meta = svc.with_runs_on(meta, v["snapshot"].get("runs_on"))
     lg = studio.norm_lang(v["snapshot"].get("lang"))
     if lg and lg in (meta.get("i18n") or {}):
         meta["lang"] = lg

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""A crew's coding slot (SPEC §854.1): an ERI Code session in a worktree of the crew's project, behind `CREWS_CODE_SLOTS`.
+
+Everything is ERI Code's own: `code_task.checkout` (the project's checkout and §55 permissions) and `croutes.create`
+(code permission, model rules, approvals to the person's phone). The slot only chooses the mode, from ERI Code's own
+list (`classic` by default; `semi_auto`/`full_auto` need `auto_confirmed`, and `full_auto` still asks its own approval).
+The run ends with the watcher's «run done» event (`on_run_done`, called from `code/watcher.py`)."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from typing import Any, Dict
+
+from ..errors import ApiError
+
+log = logging.getLogger("brain-assist.crews.code")
+_WAIT: Dict[str, "asyncio.Future[Dict[str, Any]]"] = {}
+_DONE: Dict[str, Dict[str, Any]] = {}          # a run that ended before the runner started waiting (bounded)
+
+
+def enabled() -> bool:
+    return os.getenv("CREWS_CODE_SLOTS", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def timeout_s() -> float:
+    try:
+        return max(60.0, min(14400.0, float(os.getenv("CREWS_CODE_TIMEOUT_S", "1800"))))
+    except ValueError:
+        return 1800.0
+
+
+async def on_run_done(r: Dict[str, Any], ev: Dict[str, Any]) -> bool:
+    """Called by the watcher when a session's run ended (no follow-up queued). True = a crew slot was waiting."""
+    sid = str(r.get("id") or "")
+    if ev.get("more") or not sid:
+        return False
+    fut = _WAIT.get(sid)
+    if fut is not None and not fut.done():
+        fut.set_result(ev)
+        return True
+    if sid in _WAIT:
+        return False
+    if len(_DONE) > 64:
+        _DONE.clear()
+    _DONE[sid] = ev
+    return False
+
+
+async def run(p: Any, crew: Dict[str, Any], slot: Dict[str, Any], text: str) -> str:
+    if not enabled():
+        raise ApiError(409, "crews.code_slots_off", "coding slots are not enabled on this server (CREWS_CODE_SLOTS)")
+    from ..code import routes as croutes
+    from ..tickets import eri_work
+    from ..tools import code_task
+    pid = crew.get("project_id")
+    if not pid:
+        raise ApiError(422, "crews.no_project", "a coding slot needs the crew to be attached to a project")
+    cands = await code_task.candidates(p)
+    c = next((x for x in cands if x.get("id") == pid), None)
+    if c is None:
+        raise ApiError(404, "crews.project_not_found", "the crew's project is not available to you")
+    pw, how, reason = await code_task.checkout(p, c)
+    if reason is not None:
+        raise ApiError(409, f"crews.code_{reason}", code_task.REASONS[reason])
+    from . import model
+    mode = model.effective(crew, slot)
+    # the crew's one-time confirmation (checked by `runner.preflight`) is the `auto_confirmed` ERI Code asks for
+    body = croutes.CreateIn(task=text, title=(f"{crew['name']} · {slot['id']}")[:80], code_mode=mode,
+                            auto_confirmed=mode in ("semi_auto", "full_auto"), openspec_init=mode == "plan", host_off=True,
+                            project_id=None if c.get("personal") else c.get("id"), **how)
+    out = await croutes.create(body, pw)
+    sid = str(out.get("id") or "")
+    fut: "asyncio.Future[Dict[str, Any]]" = asyncio.get_running_loop().create_future()
+    _WAIT[sid] = fut
+    try:
+        ev = _DONE.pop(sid, None) or await asyncio.wait_for(fut, timeout=timeout_s())
+    except asyncio.TimeoutError:
+        raise ApiError(504, "crews.code_timeout", "the coding session did not finish in time (it keeps running in ERI Code)")
+    finally:
+        _WAIT.pop(sid, None)
+    pr = str(ev.get("pr_url") or "") or None
+    return eri_work._summary(ev, pr)

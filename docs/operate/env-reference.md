@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1582 names: A=613, B=217, C=705, D=4, E=43 (class E is not listed below).
+1592 names: A=614, B=220, C=711, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -207,6 +207,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CORS_ORIGINS` | eri-rag-api, install/scripts, mem0-api | `http://localhost:8769` | example (commented), configuration |  |
 | `CREDENTIAL_ALLOWED_ORIGINS` | browser-agent |  | - |  |
 | `CREDENTIAL_DIR` | browser-agent |  | - |  |
+| `CREWS_STORE` | brain-assist | `/data/crews.sqlite` | - |  |
 | `CRON_MONITOR` | (compose only) |  | - |  |
 | `DASHBOARD_LAN_HOSTS` | (compose only) |  | - |  |
 | `DATABASE_URL` | brain_core, install/scripts |  | - |  |
@@ -752,6 +753,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GRAPH_PRUNE_DAYS` | mem0-api | `45` | - | System > Instance > Knowledge graph |
 | `GRAPH_REFERENCE_PAGES` | mem0-api | `100` | - | System > Instance > Knowledge graph |
 | `GRAPH_REFERENCE_PDF_PAGES` | mem0-api | `40` | - | System > Instance > Knowledge graph |
+| `GRAPH_REFRESH_INDEX` | brain-assist | `/graphs/index.json` | - | System > Instance > Knowledge graph |
+| `GRAPH_REFRESH_PER_HOUR` | brain-assist | `3` | - | System > Instance > Knowledge graph |
+| `GRAPH_REFRESH_QUEUE` | brain-assist |  | - | System > Instance > Knowledge graph |
 | `GRAPH_WIKI_SOURCE` | mem0-api | `off` | configuration | System > Instance > Knowledge graph |
 | `HEALTH_EMBED_MODEL` | integrations/open-wearables |  | - | Settings > Models (model registry) / Instance settings |
 | `HEALTH_GEN_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -1110,6 +1114,12 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CONVERT_PAPER` | brain-assist |  | configuration |  |
 | `CONVERT_TIMEOUT_S` | brain-assist | `90` | configuration |  |
 | `CREDENTIAL_HANDOFF` | brain-assist, browser-agent |  | - |  |
+| `CREWS_CODE_SLOTS` | brain-assist |  | - |  |
+| `CREWS_CODE_TIMEOUT_S` | brain-assist | `1800` | - |  |
+| `CREWS_GATE_TIMEOUT_S` | brain-assist | `900` | - |  |
+| `CREWS_MAX_PARALLEL` | brain-assist |  | - |  |
+| `CREWS_MAX_SLOTS` | brain-assist |  | - |  |
+| `CREWS_REMOTE_TIMEOUT_S` | brain-assist | `900` | - |  |
 | `CRM_FACT_SALT` | brain_core |  | - |  |
 | `CRON_METRICS_JOB` | install/scripts | `cron_eri` | configuration |  |
 | `DATA_PERMS` | brain-assist |  | - |  |

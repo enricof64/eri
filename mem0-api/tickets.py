@@ -231,6 +231,11 @@ def _register_helpers(router: APIRouter, ns: SimpleNamespace) -> None:
         u = str(value or "").strip().lower()
         if not u:
             return None
+        if tk.is_crew_actor(u):
+            # SPEC §854.5: a crew is assigned by brain-assist when it starts the crew, like ERI
+            if not internal or not via(act).startswith("eri"):
+                raise _err(422, "tickets.crew_by_action", "a crew is assigned by starting it, not by a plain edit")
+            return u
         if u == tk.ERI_ACTOR:
             # SPEC §85: ERI is assigned by brain-assist when it starts working
             # («Fai lavorare ERI»), never by a plain edit
@@ -568,7 +573,8 @@ def _register_tickets(router: APIRouter, ns: SimpleNamespace) -> None:
             ch["status"], ch["status_category"] = stt.id, stt.category
         if "assignee" in given:
             # an editor that sends every field back keeps ERI as it is
-            same_eri = str(req.assignee or "").strip().lower() == tk.ERI_ACTOR == t.get("assignee")
+            same_eri = (str(req.assignee or "").strip().lower() == t.get("assignee")
+                        and (t.get("assignee") == tk.ERI_ACTOR or tk.is_crew_actor(t.get("assignee"))))
             ch["assignee"] = t["assignee"] if same_eri else check_assignee(s, pid, req.assignee, act)
         if "labels" in given:
             ch["labels"] = clean(tk.clean_labels, req.labels or [])

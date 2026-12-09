@@ -138,6 +138,7 @@ _MIGRATE = (   # phase 1 of SPEC §771, on stores created by §580
     "ALTER TABLE cli_machines ADD COLUMN proto INTEGER NOT NULL DEFAULT 1",
     "ALTER TABLE cli_remote_inbox ADD COLUMN kind TEXT NOT NULL DEFAULT 'prompt'",
     "ALTER TABLE cli_remote_inbox ADD COLUMN payload TEXT",
+    "ALTER TABLE cli_machines ADD COLUMN crew_ok INTEGER NOT NULL DEFAULT 0",       # SPEC §854.4: a crew may drive it
 )
 
 
@@ -204,12 +205,8 @@ def web_login(p: Principal) -> bool:
             and getattr(p, "identity_source", "") == "oidc")
 
 
-def driver(p: Principal) -> None:
-    """Who may DRIVE a machine (SPEC §771.1.2): the owner's own clients only. The browser with a real login, or a
-    device token of the same person that ERI Code itself accepts (app, ERI Chat). Not `lan:`, not an unrestricted
-    token, not a proxied identity without the `oidc` source, not an agent's token (outside ERI Code's client
-    patterns), not a CLI machine token (a machine does not drive machines)."""
-    _owner_client(p)
+def _driver_names(p: Principal) -> None:
+    """The client rules of `driver`, without the feature switch and ERI Code's gate (SPEC §771.1.2)."""
     name = (p.token_name or "").strip().lower()
     if p.unrestricted or not name or name.startswith("lan:") or getattr(p, "identity_source", "") == "lan":
         raise ApiError(403, "remote.not_allowed", "this client may not drive a machine")
@@ -219,6 +216,23 @@ def driver(p: Principal) -> None:
         return
     if _CLI_NAME.match(name):
         raise ApiError(403, "remote.not_allowed", "a machine token cannot drive a machine")
+
+
+def driver(p: Principal) -> None:
+    """Who may DRIVE a machine (SPEC §771.1.2): the owner's own clients only. The browser with a real login, or a
+    device token of the same person that ERI Code itself accepts (app, ERI Chat). Not `lan:`, not an unrestricted
+    token, not a proxied identity without the `oidc` source, not an agent's token (outside ERI Code's client
+    patterns), not a CLI machine token (a machine does not drive machines)."""
+    _owner_client(p)
+    _driver_names(p)
+
+
+def crew_driver(p: Principal) -> None:
+    """SPEC §854.4: who may create, change, confirm or start a crew that drives a machine or runs a member automatically:
+    the same clients as `driver`, in the personal space; the machine feature need not be on (a coding-only crew)."""
+    if getattr(p, "space", None) is not None:
+        raise ApiError(403, "remote.not_allowed", "this is done from the person's own session, in the personal space")
+    _driver_names(p)
 
 
 def _machine_token(p: Principal) -> str:
@@ -281,6 +295,7 @@ def _public(m: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": m["id"], "name": m["name"] or "", "armed": bool(m["armed"]), "revoked": bool(m["revoked_at"]),
             "online": _online(m), "last_seen": m["last_seen"], "session": m["live_session"] or "",
             "state": _state(m), "mode": m.get("mode") or "", "modes": list(MODES),
+            "crew_ok": bool(m.get("crew_ok")),
             "read_only": proto < 2}          # a machine that speaks protocol 2 follows the session's permission mode
 
 
@@ -811,3 +826,136 @@ async def stream(sid: str, request: Request, after: int = Query(-1, ge=-1),
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# ── SPEC §854.4: a crew's remote slot ────────────────────────────────────────
+# §580.2 said «not a tool» and kept every model-facing module away from this file. That stays true: the model of a
+# crew member never reaches a machine. What changes is ONE narrow door for the crew RUNNER (deterministic code, not a
+# model), which acts for the owner under TWO explicit consents the owner gave beforehand:
+#   * per machine: `POST …/machines/{mid}/crew {enabled}` from the browser with a real login (`web_login`, the same
+#     rule as a sender), off by default, revoked with the machine;
+#   * per slot: `opt_in` and the consent level chosen in the crew (the SAME modes as ERI Code: classic, plan,
+#     semi_auto, full_auto; classic by default, the two automatic ones need `auto_confirmed` exactly as there).
+# The crew's principal must be the machine's owner, personal space, not unrestricted. Nothing else of this file is
+# reachable from a crew: the payload is the same closed `prompt`/`mode`/`interrupt` messages, with the same limits,
+# the secret check and the audit (no content). In `classic` the machine asks the person for every action (the
+# approval requests of §771 reach the phone); a crew never answers them.
+
+class CrewIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    enabled: bool
+
+
+@router.post("/v1/code/cli/remote/machines/{mid}/crew")
+async def crew_optin(mid: str, body: CrewIn, p: Principal = Depends(require_principal)):
+    _owner_client(p)
+    if not web_login(p):
+        raise ApiError(403, "remote.web_only", "only the owner's browser, signed in with the identity provider, may allow crews")
+    m = _own_machine(mid, p)
+    _exec("UPDATE cli_machines SET crew_ok=? WHERE id=?", (int(body.enabled), m["id"]))
+    _audit(p.user_id, p.token_name, "crew.optin" if body.enabled else "crew.optout", m["id"], "", "")
+    return {"machine": _public(_own_machine(mid, p))}
+
+
+def crew_machine(p: Principal, mid: str) -> Dict[str, Any]:
+    """The machine a crew may drive for `p`, or the precise refusal (checked again at every message)."""
+    _owner_client(p)                  # feature on, personal space, and who may use ERI Code (as for a person's own message)
+    if p.unrestricted:
+        raise ApiError(403, "remote.not_allowed", "a crew drives a machine only for its owner, in the personal space")
+    m = _own_machine(mid, p)
+    if m["revoked_at"] or not m["armed"]:
+        raise ApiError(409, "remote.not_armed", "remote control is not enabled on that machine")
+    if not m.get("crew_ok"):
+        raise ApiError(403, "remote.crew_not_allowed", "this machine has not been allowed to take work from a crew")
+    if int(m.get("proto") or 1) < 2:
+        raise ApiError(409, "remote.unsupported", "that machine's eri is too old for a crew (update it)")
+    if not _online(m):
+        raise ApiError(409, "remote.offline", "that machine is not connected (check the VPN and the terminal)")
+    if not m["live_session"]:
+        raise ApiError(409, "remote.not_live", "no session is running on that machine")
+    return m
+
+
+def _crew_send(p: Principal, m: Dict[str, Any], kind: str, ref: str = "", **fields: Any) -> str:
+    body = MessageIn(session=m["live_session"], nonce="crew-" + secrets.token_hex(8), kind=kind, **fields)
+    text = ""
+    payload = None
+    if kind == "prompt":
+        text = _CTRL.sub("", body.text or "").strip()
+        if not text:
+            raise ApiError(422, "remote.empty", "empty message")
+        if cli_sync._leaks(text):
+            raise ApiError(422, "remote.secret", "the message looks like it contains a secret; not sent")
+        _rate(_sends, p.user_id, SEND_PER_MIN)
+        n = _q("SELECT COUNT(*) AS n FROM cli_remote_inbox WHERE machine_id=? AND kind='prompt' AND status IN ('queued','delivered')",
+               (m["id"],))[0]["n"]
+        if n >= MAX_QUEUED:
+            raise ApiError(429, "remote.busy", "that machine still has messages waiting")
+    else:
+        if kind == "mode":
+            if body.mode in ("semi_auto", "full_auto") and not body.auto_confirmed:
+                raise ApiError(422, "remote.auto_confirm", "Semi-auto and Full-auto need confirmation (auto_confirmed: true)")
+            payload = {"mode": body.mode}
+        _rate(_controls, p.user_id, CONTROL_PER_MIN)
+    out = _enqueue(p, m, body, text, payload)
+    extra = f" {ref}" if ref else ""          # crew and run ids: never content
+    _audit(p.user_id, "crew", {"prompt": "crew.send", "mode": "crew.mode", "interrupt": "crew.interrupt"}[kind],
+           m["id"], body.session, ({"prompt": f"len={len(text)}", "mode": f"mode={body.mode}", "interrupt": ""}[kind] + extra).strip())
+    return out["id"]
+
+
+async def crew_drive(p: Principal, mid: str, text: str, mode: str = "classic", auto_confirmed: bool = False,
+                     timeout_s: float = 900.0, poll_s: float = 2.0, ref: str = "") -> str:
+    """Send ONE prompt to the machine in the slot's consent `mode` and wait for the session to go idle; returns the
+    assistant's last message after it. A timeout interrupts the machine and raises 504. The machine's previous permission mode
+    is put back at the end, whatever happened (the crew never leaves a machine more permissive than it found it); `ref` is
+    «crew=<id> run=<id>» for the audit rows."""
+    if mode not in MODES:
+        raise ApiError(422, "remote.bad_mode", "mode: one of " + ", ".join(MODES))
+    m = crew_machine(p, mid)
+    base = (_q("SELECT COALESCE(MAX(seq), -1) AS s FROM cli_events WHERE session_id=?", (m["live_session"],)) or [{"s": -1}])[0]["s"]
+    before = m.get("mode") if m.get("mode") in MODES else ""
+    changed = False
+    try:
+        if (before or "classic") != mode:
+            _crew_send(p, m, "mode", ref=ref, mode=mode, auto_confirmed=bool(auto_confirmed))
+            changed = True
+        rid = _crew_send(p, m, "prompt", ref=ref, text=text)
+        return await _wait(p, mid, rid, base, timeout_s, poll_s, ref)
+    finally:
+        if changed and before:
+            try:                                       # the person's own earlier setting: restoring it needs no new confirmation
+                _crew_send(p, _own_machine(mid, p), "mode", ref=(ref + " restore").strip(), mode=before, auto_confirmed=True)
+            except ApiError:
+                pass
+
+
+async def _wait(p: Principal, mid: str, rid: str, base: int, timeout_s: float, poll_s: float, ref: str) -> str:
+    m = _own_machine(mid, p)
+    deadline = time.monotonic() + timeout_s
+    started = False
+    while time.monotonic() < deadline:
+        await asyncio.sleep(poll_s)
+        m = _own_machine(mid, p)
+        if m["revoked_at"] or not m["armed"] or not m.get("crew_ok"):
+            raise ApiError(409, "remote.crew_revoked", "the machine was revoked or the crew's access withdrawn")
+        row = _q("SELECT status FROM cli_remote_inbox WHERE id=?", (rid,))
+        st = row[0]["status"] if row else "expired"
+        if st in ("expired", "rejected", "failed"):
+            raise ApiError(409, "remote.not_delivered", "the machine did not take the message")
+        if st in ("delivered", "accepted") and _state(m) == "running":
+            started = True
+        if st in ("delivered", "accepted") and _state(m) == "idle" and (started or time.monotonic() > deadline - timeout_s + 3 * poll_s):
+            msg = _q("SELECT body FROM cli_events WHERE session_id=? AND seq>? AND kind='message' ORDER BY seq DESC LIMIT 20",
+                     (m["live_session"], base))
+            for r in msg:
+                b = json.loads(r["body"])
+                if b.get("role") == "assistant" and str(b.get("text") or "").strip():
+                    return _mask(str(b["text"]))[:12000]
+            if started:
+                return ""
+    try:
+        _crew_send(p, _own_machine(mid, p), "interrupt", ref=ref)
+    except ApiError:
+        pass
+    raise ApiError(504, "remote.crew_timeout", "the machine did not finish in time (interrupted)")

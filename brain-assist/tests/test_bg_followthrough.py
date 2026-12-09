@@ -176,7 +176,7 @@ def test_continuation_waits_for_the_running_turn(client, fake):
 
 
 def test_follow_through_kinds():
-    assert set(bgtasks.FOLLOW_THROUGH) == {"assist", bgtasks.ORIGIN_EXTRACT, bgtasks.ORIGIN_CONSULT}
+    assert set(bgtasks.FOLLOW_THROUGH) == {"assist", bgtasks.ORIGIN_EXTRACT, bgtasks.ORIGIN_CONSULT, bgtasks.ORIGIN_CREW}
     assert turns.AUTO_TURN_PREFIXES == ("approval-", autoresume.JOB_PREFIX)
 
 

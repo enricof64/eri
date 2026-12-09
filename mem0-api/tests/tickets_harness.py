@@ -1432,6 +1432,26 @@ def scenario_eri(c: TestClient, w: Mapping[str, Any]) -> None:
                json={"title": "x", "assignee": eri})
     assert code(r) == "tickets.eri_by_action"
 
+    # SPEC §854.5: a crew is an agent assignee on the same terms as ERI: internal door only, kept by an editor
+    crew = "agent:crew:cr_0123456789ab"
+    r = c.patch(url, headers=H("bob"), json={"assignee": crew, "version": t["version"]})
+    assert r.status_code == 422 and code(r) == "tickets.crew_by_action"
+    r = c.patch(iurl, headers=SVC, params={"as_user": "bob", "via": "mcp:tok1"},
+                json={"assignee": crew, "version": t["version"]})
+    assert code(r) == "tickets.crew_by_action"
+    r = c.patch(iurl, headers=SVC, params={"as_user": "bob", "via": "eri:crew"},
+                json={"assignee": "agent:crew:nope", "version": t["version"]})
+    assert r.status_code == 422 and code(r) == "tickets.bad_assignee"
+    r = c.patch(iurl, headers=SVC, params={"as_user": "bob", "via": "eri:crew"},
+                json={"assignee": crew, "version": t["version"]})
+    assert r.status_code == 200 and r.json()["assignee"] == crew
+    r2 = c.patch(url, headers=H("bob"), json={"assignee": crew, "title": "renamed", "version": r.json()["version"]})
+    assert r2.status_code == 200 and r2.json()["assignee"] == crew
+    r3 = c.patch(iurl, headers=SVC, params={"as_user": "bob", "via": "eri:crew"},
+                 json={"assignee": "", "version": r2.json()["version"]})
+    assert r3.status_code == 200 and not r3.json()["assignee"]
+    t = c.get(url, headers=H("bob")).json()
+
     # brain-assist, for bob: ERI assigned, «In corso»
     r = c.patch(iurl, headers=SVC, params=as_bob,
                 json={"assignee": eri, "status": "in_progress", "version": t["version"]})

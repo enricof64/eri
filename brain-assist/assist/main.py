@@ -70,6 +70,8 @@ from .tasks.internal_api import router as tasks_internal_router
 from .items.routes import router as items_router, internal as items_internal_router
 from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
+from .crews.routes import router as crews_router
+from .graph_refresh import router as graph_refresh_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
 from .browser.routes import router as browser_router
@@ -370,6 +372,8 @@ app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(project_memory_router)  # memory of a shared work project, through the space scope
 app.include_router(shared_folders_router)  # shared chat folders (SPEC §805, SHARED_FOLDERS)
 app.include_router(live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
+app.include_router(graph_refresh_router)   # a graph refresh after an approval (SPEC §854.14)
+app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
 app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(agent_notes_router)  # an agent's scratchpad notes: view, edit, undo (SPEC §422)

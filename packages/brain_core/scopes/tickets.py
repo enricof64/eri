@@ -40,6 +40,14 @@ TRUST: Tuple[str, ...] = ("member", "guest", "external")
 ERI_ACTOR = "agent:eri"
 
 
+_CREW_ACTOR_RE = re.compile(r"agent:crew:cr_[0-9a-f]{12}")
+
+
+def is_crew_actor(who: Any) -> bool:
+    """SPEC §854.5: a crew as an assignee (``agent:crew:cr_<12 hex>``). Like ERI it is an agent, not a person."""
+    return bool(_CREW_ACTOR_RE.fullmatch(str(who or "").strip().lower()))
+
+
 def is_agent(who: Any) -> bool:
     """An agent author / assignee (``agent:…``), not a person."""
     return str(who or "").startswith("agent:")
