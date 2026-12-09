@@ -1,0 +1,68 @@
+{
+  "lang": "es",
+  "name": "Señales de ERI (español)",
+  "events": {
+    "greet": [
+      {
+        "id": "buenos_dias",
+        "text": "Buenos días.",
+        "when": [
+          "morning"
+        ]
+      },
+      {
+        "id": "buenas_tardes",
+        "text": "Buenas tardes.",
+        "when": [
+          "afternoon"
+        ]
+      },
+      {
+        "id": "buenas_noches",
+        "text": "Buenas noches.",
+        "when": [
+          "evening",
+          "night"
+        ]
+      },
+      {
+        "id": "aqui_estoy",
+        "text": "Aquí estoy."
+      }
+    ],
+    "ack": [
+      {
+        "id": "entendido",
+        "text": "Entendido."
+      },
+      {
+        "id": "un_momento",
+        "text": "Un momento."
+      },
+      {
+        "id": "enseguida",
+        "text": "Enseguida."
+      }
+    ],
+    "done": [
+      {
+        "id": "ya_esta",
+        "text": "Ya está hecho."
+      },
+      {
+        "id": "tarea_completada",
+        "text": "Tarea completada."
+      }
+    ],
+    "error": [
+      {
+        "id": "no_ha_funcionado",
+        "text": "Eso no ha funcionado."
+      },
+      {
+        "id": "hay_problema",
+        "text": "Hay un problema."
+      }
+    ]
+  }
+}

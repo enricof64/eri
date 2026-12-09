@@ -2,6 +2,7 @@
 
 Goal: measure how often ERI fails in a noisy place with speaker verification **off** and **on**, using the same questions, and get numbers.
 Design and rationale: `docs/design/2026-12-08-voice-in-noise.md`, SPEC §850.
+This is about recognising **your** voice when you speak. ERI's own speaking voice and its voice cues are a different thing: see [voices.md](voices.md).
 
 ## 1. Install the test app
 

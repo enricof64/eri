@@ -1,0 +1,68 @@
+{
+  "lang": "en",
+  "name": "ERI cues (English)",
+  "events": {
+    "greet": [
+      {
+        "id": "good_morning",
+        "text": "Good morning.",
+        "when": [
+          "morning"
+        ]
+      },
+      {
+        "id": "good_afternoon",
+        "text": "Good afternoon.",
+        "when": [
+          "afternoon"
+        ]
+      },
+      {
+        "id": "good_evening",
+        "text": "Good evening.",
+        "when": [
+          "evening",
+          "night"
+        ]
+      },
+      {
+        "id": "welcome_back",
+        "text": "Welcome back."
+      }
+    ],
+    "ack": [
+      {
+        "id": "right_away",
+        "text": "Right away."
+      },
+      {
+        "id": "one_moment",
+        "text": "One moment."
+      },
+      {
+        "id": "let_me_check",
+        "text": "Let me check."
+      }
+    ],
+    "done": [
+      {
+        "id": "thats_done",
+        "text": "That's done."
+      },
+      {
+        "id": "task_completed",
+        "text": "Task completed."
+      }
+    ],
+    "error": [
+      {
+        "id": "didnt_work",
+        "text": "That didn't work."
+      },
+      {
+        "id": "went_wrong",
+        "text": "Something went wrong."
+      }
+    ]
+  }
+}

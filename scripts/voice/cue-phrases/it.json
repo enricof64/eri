@@ -1,0 +1,68 @@
+{
+  "lang": "it",
+  "name": "Segnali di ERI (italiano)",
+  "events": {
+    "greet": [
+      {
+        "id": "buongiorno",
+        "text": "Buongiorno.",
+        "when": [
+          "morning"
+        ]
+      },
+      {
+        "id": "buon_pomeriggio",
+        "text": "Buon pomeriggio.",
+        "when": [
+          "afternoon"
+        ]
+      },
+      {
+        "id": "buonasera",
+        "text": "Buonasera.",
+        "when": [
+          "evening",
+          "night"
+        ]
+      },
+      {
+        "id": "sono_qui",
+        "text": "Sono qui, dimmi pure."
+      }
+    ],
+    "ack": [
+      {
+        "id": "ricevuto",
+        "text": "Ricevuto."
+      },
+      {
+        "id": "un_momento",
+        "text": "Un momento."
+      },
+      {
+        "id": "ci_penso_io",
+        "text": "Subito, ci penso io."
+      }
+    ],
+    "done": [
+      {
+        "id": "completato",
+        "text": "Completato."
+      },
+      {
+        "id": "ho_finito",
+        "text": "Ho finito."
+      }
+    ],
+    "error": [
+      {
+        "id": "andato_storto",
+        "text": "Qualcosa è andato storto."
+      },
+      {
+        "id": "problema",
+        "text": "Temo ci sia un problema."
+      }
+    ]
+  }
+}

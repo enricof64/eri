@@ -18,6 +18,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [notifications.md](notifications.md) | Which app shows which notification, what the lock screen shows, the three switches and how to roll each back, what to check on a phone. |
 | [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. |
 | [publish-eri-cli.md](publish-eri-cli.md) | Publishing a new `eri` CLI release on your server: build, copy the tarball, update `latest.json`, rollback. |
+| [voices.md](voices.md) | How ERI speaks, giving it a voice of your own (reference audio, cloning profiles), and building and shipping the voice-cue pack («Good morning.», «One moment.») to the phones in any language; what the design cannot do yet. |
 | [image-generation.md](image-generation.md) | Turning on `generate_image`: variables, who gets it, limits, costs, serving Qwen-Image-2.1 locally (stable-diffusion.cpp + llama-swap) or a cloud API. |
 | [eri-architect.md](eri-architect.md) | Turning on ERI Architect: what it can and cannot do, the approval cards, secrets, the deny-list, rollback. |
 | [temporary-chat.md](temporary-chat.md) | What a temporary chat keeps, what it turns off, and what ERI cannot promise (LiteLLM, the model's RAM cache, web search). |

@@ -546,6 +546,8 @@ Off by default; see [image-generation.md](image-generation.md).
 
 ## brain-assist: earcons, voice cues (SPEC §41)
 
+How to build a pack with your own voice, in any language, and put it on the server: [voices.md](voices.md).
+
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
 | `EARCONS_DIR` | no | `/earcons` | Directory of the voice-cue pack; unset = feature off |

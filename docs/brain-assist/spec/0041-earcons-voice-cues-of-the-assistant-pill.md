@@ -44,6 +44,11 @@ texts.
 It never reaches the phone (not in the view, not in `version`); the server uses it to clean
 voice transcripts (§41.5).
 
+**Building and shipping a pack** (any language, your own voice): `docs/operate/voices.md` and
+`scripts/voice/make_cue_pack.py` (renders the phrases through the speech endpoint, keeps the best take, trims,
+normalises, writes this manifest with the `text`s). The design is one pack per installation, with no language
+field; the smallest follow-ups are listed in §6 of that guide.
+
 ### 41.2 Who gets it
 
 - `EARCONS_USERS` (CSV of user ids; empty = the installation's owner, `authz.owners`): only

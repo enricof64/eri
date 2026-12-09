@@ -1,0 +1,68 @@
+{
+  "lang": "de",
+  "name": "ERI-Signale (Deutsch)",
+  "events": {
+    "greet": [
+      {
+        "id": "guten_morgen",
+        "text": "Guten Morgen.",
+        "when": [
+          "morning"
+        ]
+      },
+      {
+        "id": "guten_tag",
+        "text": "Guten Tag.",
+        "when": [
+          "afternoon"
+        ]
+      },
+      {
+        "id": "guten_abend",
+        "text": "Guten Abend.",
+        "when": [
+          "evening",
+          "night"
+        ]
+      },
+      {
+        "id": "ich_bin_da",
+        "text": "Ich bin da."
+      }
+    ],
+    "ack": [
+      {
+        "id": "verstanden",
+        "text": "Verstanden."
+      },
+      {
+        "id": "einen_moment",
+        "text": "Einen Moment bitte."
+      },
+      {
+        "id": "mache_ich",
+        "text": "Mache ich sofort."
+      }
+    ],
+    "done": [
+      {
+        "id": "erledigt",
+        "text": "Erledigt."
+      },
+      {
+        "id": "das_ist_erledigt",
+        "text": "Das ist erledigt."
+      }
+    ],
+    "error": [
+      {
+        "id": "nicht_geklappt",
+        "text": "Das hat nicht geklappt."
+      },
+      {
+        "id": "schiefgelaufen",
+        "text": "Da ist etwas schiefgelaufen."
+      }
+    ]
+  }
+}

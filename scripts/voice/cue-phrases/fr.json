@@ -1,0 +1,68 @@
+{
+  "lang": "fr",
+  "name": "Signaux d'ERI (français)",
+  "events": {
+    "greet": [
+      {
+        "id": "bonjour",
+        "text": "Bonjour, me voici.",
+        "when": [
+          "morning"
+        ]
+      },
+      {
+        "id": "bon_apres_midi",
+        "text": "Bon après-midi.",
+        "when": [
+          "afternoon"
+        ]
+      },
+      {
+        "id": "bonsoir",
+        "text": "Bonsoir, me voici.",
+        "when": [
+          "evening",
+          "night"
+        ]
+      },
+      {
+        "id": "je_suis_la",
+        "text": "Je suis là, dites-moi."
+      }
+    ],
+    "ack": [
+      {
+        "id": "tout_de_suite",
+        "text": "Tout de suite."
+      },
+      {
+        "id": "un_instant",
+        "text": "Un instant."
+      },
+      {
+        "id": "cest_note",
+        "text": "C'est noté."
+      }
+    ],
+    "done": [
+      {
+        "id": "cest_fait",
+        "text": "C'est fait."
+      },
+      {
+        "id": "termine",
+        "text": "Opération terminée."
+      }
+    ],
+    "error": [
+      {
+        "id": "pas_fonctionne",
+        "text": "Cela n'a pas fonctionné."
+      },
+      {
+        "id": "probleme",
+        "text": "Il y a un problème."
+      }
+    ]
+  }
+}
