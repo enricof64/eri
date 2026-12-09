@@ -35,10 +35,20 @@ MATRIX = [
     (("bash", {"command": "git pull --ff-only origin main"}), ("auto", "deny", "auto", "auto")),
     (("bash", {"command": "pytest -q"}), ("allow", "deny", "allow", "allow")),
     (("edit", {"path": "/work/a.py"}), ("allow", "deny", "allow", "allow")),
-    (("bash", {"command": "pip install requests"}), ("phone", "deny", "auto", "auto")),
-    (("bash", {"command": "python3 -c 'print(1)'"}), ("phone", "deny", "auto", "auto")),
+    # SPEC §855: Classic no longer asks for the session's own sandbox work or a history rewrite (a snapshot comes first) ...
+    (("bash", {"command": "pip install requests"}), ("auto", "deny", "auto", "auto")),
+    (("bash", {"command": "python3 -c 'print(1)'"}), ("auto", "deny", "auto", "auto")),
+    (("bash", {"command": "git reset --hard HEAD"}), ("auto", "deny", "auto", "auto")),
+    # ... nor for a plain GET to a host the owner knows, nor a forge CLI that only reads; an unknown host, a body, a method
+    # other than GET, a forge write and a package publish still ask
+    (("bash", {"command": "curl https://pypi.org/simple/requests/"}), ("auto", "deny", "auto", "auto")),
     (("bash", {"command": "curl https://example.com"}), ("phone", "deny", "auto", "auto")),
-    (("bash", {"command": "git reset --hard HEAD"}), ("phone", "deny", "auto", "auto")),
+    (("bash", {"command": "curl -X POST https://pypi.org/x"}), ("phone", "deny", "auto", "auto")),
+    (("bash", {"command": "curl -d x https://pypi.org/x"}), ("phone", "deny", "auto", "auto")),
+    (("bash", {"command": "gh pr view 12"}), ("auto", "deny", "auto", "auto")),
+    (("bash", {"command": "gh pr merge 12"}), ("phone", "deny", "auto", "auto")),
+    (("bash", {"command": "gh api -X POST repos/o/r/issues"}), ("phone", "deny", "auto", "auto")),
+    (("bash", {"command": "npm publish"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": "rm -rf /tmp/../etc"}), ("phone", "deny", "auto", "auto")),
     (("bash", {"command": BRANCH_PUSH}), ("phone", "deny", "runner", "runner")),
     (("bash", {"command": "git push origin main"}), ("phone", "deny", "phone", "runner")),
@@ -186,7 +196,17 @@ def test_ask_lists():
     assert set(A.asks("semi_auto")) == {A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.HOST_DESTRUCTIVE,
                                         A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_UNKNOWN,
                                         A.DEPENDENCY, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE}
-    assert A.LOCAL not in A.asks("classic") and len(A.asks("classic")) == len(A.CATEGORIES) - 1
+    # SPEC §855: Classic asks for what leaves the session's own sandbox/worktree or is hard to reverse, nothing else
+    free = {A.LOCAL, A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE}
+    assert set(A.asks("classic")) == set(A.CATEGORIES) - free and A.CLASSIC_FREE == free
+    for cat in (A.PUSH_BRANCH, A.PUSH_DEFAULT, A.FORCE_PUSH, A.MERGE_DEFAULT, A.MERGE_OTHER, A.HOST_WRITE, A.HOST_EXEC, A.HOST_DESTRUCTIVE,
+                A.HOST_UNCHECKED, A.HOST_BOOT, A.HOST_PROTECTED_READ, A.EXFIL_KNOWN, A.EXFIL_UNKNOWN, A.DEPENDENCY, A.HOST_SERVICE,
+                A.HOST_DATA, A.HOST_MOVE, A.MCP_WRITE, A.DELETE_OUTSIDE, A.CHILD_AGENT, A.SANDBOX):
+        assert A.verdict("classic", cat) == "ask", cat
+    for cat in free:
+        assert all(A.verdict(m, cat) == "auto" for m in ("classic", "plan", "semi_auto", "full_auto")), cat
+    assert A.verdict("plan", A.PUSH_BRANCH) == "ask" and A.verdict("plan", A.HOST_OWN) == "auto"        # Plan, once approved, asks like Classic
+    assert not (A.RISKY & {A.LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN}) and A.SANDBOX_LOCAL in A.RISKY and A.GIT_REWRITE in A.RISKY
     assert A.verdict("full_auto", A.DEPENDENCY) == "block"
     assert A.push_target(["git", "push"], "eri/x") == ("eri/x", False)
     assert A.push_target(["git", "push", "origin", "HEAD:main"], "eri/x") == ("main", False)
@@ -566,3 +586,142 @@ def test_merge_follows_the_ask_list(full_env, monkeypatch):  # noqa: F811
 def _h(msg):
     """hostd.handle as the runner would call it: the approval carries the runner's signature."""
     return hostd.handle({**msg, "meta": hostd.sign(msg["req"], msg.get("meta") or {})})
+
+
+# ── SPEC §855: Classic stops interrupting the session's own work ─────────
+
+def test_host_own_helpers(tmp_path):
+    from code_runner import autorules as R
+    W = (str(tmp_path / "wt"),)
+    (tmp_path / "wt").mkdir()
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "wt" / "link").symlink_to(tmp_path / "outside")
+    ok = lambda c, cwd=W[0]: R.host_own_exec(c, cwd, W)
+    for good in ("pytest -q", "python3 -m pytest tests/ -x", "ruff check .", "npm test", "npm run build", "go test ./...",
+                 "cargo clippy", "git status", "git diff --stat", "cd %s && npm run lint" % W[0], "pytest > out.txt 2>&1",
+                 "pytest 2>&1 | tail -5", "git -C %s log -3" % W[0]):
+        assert ok(good), good
+    for bad in ("git push", "docker ps", "rm -rf build", "npm install", "npm run deploy", "python3 script.py", "make install",
+                "cd /etc && ls", "pytest ../other", "pytest /etc", "pytest > /tmp/o", "pytest; curl x.test", "echo $(id)",
+                "FOO=1 pytest", "./run.sh", "~/bin/x", "sudo pytest", "git -C /srv/other status", "pytest | sh"):
+        assert not ok(bad), bad
+    assert not R.host_own_exec("pytest", "/srv/other", W) and not R.host_own_exec("pytest", W[0], ())
+    w = lambda p: R.host_own_write(p, W)
+    assert w(W[0] + "/src/a.py") and w(W[0] + "/new/dir/b.txt")
+    for bad in (W[0] + "/.git/config", W[0] + "/.env", W[0] + "/../outside/x", "/etc/passwd", "wt/a.py", W[0] + "/link/x"):
+        assert not w(bad), bad                               # outside, .git, a secret file, relative, or out through a symlink
+
+
+def test_classic_does_the_sessions_own_server_work_and_still_asks_for_the_rest(env, host, monkeypatch):  # noqa: F811
+    (host / "srv").mkdir(exist_ok=True)
+    m = Manager()
+    asked, ran = [], []
+
+    async def ask(sess, tool, reason, args, remember_key=None, **_kw):
+        asked.append(args)
+        return False, "rid", "no"
+
+    async def call(action, req, meta, signed=False):
+        if action == "preview":
+            return {"reason": f"{req['op']} on the server", "args": req.get("command") or req.get("path"),
+                    **({"target": req["path"]} if req["op"] == "write" else {})}
+        ran.append((req.get("command") or req.get("path"), meta.get("approval", "").split(":")[0]))
+        return {"ok": True, "output": "ok"}
+
+    m._ask_owner, m._host_call = ask, call
+    wt = "/projects/server"
+    ops = [{"op": "exec", "command": "pytest -q", "cwd": wt},                       # own: tests
+           {"op": "exec", "command": "npm run build", "cwd": wt},                   # own: build
+           {"op": "write", "path": wt + "/src/a.py", "content": "x"},                # own: a file of the worktree
+           {"op": "exec", "command": "pytest ../other", "cwd": wt},                 # leaves the worktree
+           {"op": "exec", "command": "python3 script.py", "cwd": wt},               # an arbitrary program
+           {"op": "write", "path": "/srv/app.conf", "content": "x"},                 # a host path outside
+           {"op": "exec", "command": "docker restart app", "cwd": wt}]              # a service
+
+    async def go():
+        sess = _host_session(m, "classic")
+        for op in ops:
+            await m._host(sess, {"req": dict(op)})
+        return sess
+    sess = asyncio.run(go())
+    assert asked == ["pytest ../other", "python3 script.py", "/srv/app.conf", "docker restart app"]
+    assert ran == [("pytest -q", "semiauto"), ("npm run build", "semiauto"), (wt + "/src/a.py", "semiauto")]    # hostd re-checks the id
+    assert not [r for r in sess.meta.get("risky_run", []) if r["category"] == "host_own"]                      # the session's own work is not news
+
+
+def test_classic_never_relaxes_what_it_may_not(env, host, monkeypatch):  # noqa: F811
+    """A secret read, /boot, a destructive command, a push, a merge, a service restart, an outbound write and an MCP write
+    all still ask in Classic."""
+    from code_runner import asklist as A
+    for cat in (A.HOST_PROTECTED_READ, A.HOST_BOOT, A.HOST_DESTRUCTIVE, A.HOST_UNCHECKED, A.PUSH_BRANCH, A.PUSH_DEFAULT, A.FORCE_PUSH,
+                A.MERGE_DEFAULT, A.MERGE_OTHER, A.HOST_SERVICE, A.HOST_DATA, A.HOST_MOVE, A.DEPENDENCY, A.MCP_WRITE, A.EXFIL_KNOWN,
+                A.EXFIL_UNKNOWN, A.DELETE_OUTSIDE, A.CHILD_AGENT):
+        assert A.verdict("classic", cat) == "ask", cat
+    assert fullauto.host_exec_class("cat /srv/app/.env")[0] != "host_exec"
+    from code_runner import autorules as R
+    assert not R.host_own_exec("cat /srv/app/.env", "/projects/server", ("/projects/server",))
+    assert not R.host_own_exec("echo x > /boot/config/go", "/projects/server", ("/projects/server",))
+
+
+@requires_git
+def test_classic_rewrites_history_after_a_snapshot(full_env, monkeypatch):  # noqa: F811
+    """`git reset --hard` in the session's worktree no longer asks in Classic: the worktree is snapshotted first."""
+    _gh_repo(full_env["root"])
+    m = manager_with([ScriptPipe([])])
+    _wire(m, [])
+
+    async def go():
+        sess = await m.create("owner", "worktree", "", "eri-nothink", MODELS, path="repo", start=False, code_mode="classic")
+        (full_env["root"] / sess.ws.path / "new.txt").write_text("work in progress\n")
+        return sess, await m._decide(sess, {"tool": "bash", "args": {"command": "git reset --hard HEAD"}})
+
+    sess, out = asyncio.run(go())
+    assert out == {"allow": True}
+    row = [r for r in sess.meta.get("risky_run", []) if r["category"] == "git_rewrite"]
+    assert row and row[0]["how"] == "auto" and row[0].get("safety", {}).get("ref")     # logged for the end-of-run summary, with its snapshot
+
+
+def test_querying_the_code_graph_does_not_arm_the_exfiltration_guard(env):  # noqa: F811
+    """SPEC §855: the code graph and the offline docs are code, not private data; the sessions journal, the tickets and the
+    brain still arm the guard (and every other private read is unchanged)."""
+    from code_runner import autorules as R
+    from code_runner.policy import Policy
+    m = Manager()
+    pol = m.policy
+    for tool, args in (("eri-coding_query_graph", {"repo": "r", "question": "q"}), ("eri-coding_explain_node", {"repo": "r", "node": "n"}),
+                       ("eri-coding_list_repos", {}), ("mcp", {"tool": "eri-coding_get_graph_report", "repo": "r"})):
+        assert pol.reads_private(tool, args), tool                  # the policy (shared with the CLI) is untouched
+        assert R.code_context_read(pol, tool, args), tool           # the runner does not count it
+    assert R.code_context_read(pol, "host_ls", {"path": "/mnt/cache/projects/x"})            # a listing of a readable folder: names only
+    assert not R.code_context_read(pol, "host_ls", {"path": "/root/.ssh"}) and not R.code_context_read(pol, "host_ls", {"path": "rel"})
+    for tool, args in (("eri-coding_recall_coding_sessions", {}), ("eri-coding_get_ticket", {"key": "X-1"}), ("eri-brain_search_memories", {"query": "x"}),
+                       ("eri-coding_work_context", {}), ("agentmemory_recall", {}), ("host_read", {"path": "/etc/x"})):
+        assert not R.code_context_read(pol, tool, args), tool
+
+
+@requires_git
+def test_the_guard_arms_on_the_brain_but_not_on_the_code_graph(full_env, monkeypatch):  # noqa: F811
+    _gh_repo(full_env["root"])
+    m = manager_with([ScriptPipe([])])
+    _wire(m, [])
+
+    async def go():
+        a = await m.create("owner", "worktree", "", "eri-nothink", MODELS, path="repo", start=False, code_mode="classic")
+        b = await m.create("owner", "worktree", "", "eri-nothink", MODELS, path="repo", start=False, code_mode="classic")
+        return a, b
+    a, b = asyncio.run(go())
+    assert m.s.full_access
+    m._note_private(a, "eri-coding_query_graph", {"repo": "r", "question": "how?"})
+    m._note_private(b, "eri-brain_search_memories", {"query": "x"})
+    assert not a.meta.get("private_read") and b.meta.get("private_read") is True
+
+
+def test_the_kill_switch_puts_classic_back(monkeypatch):
+    from code_runner import asklist as A
+    monkeypatch.setenv("CODE_CLASSIC_RELAXED", "0")
+    for cat in (A.SANDBOX_LOCAL, A.NET_READ, A.FORGE_READ, A.HOST_OWN, A.GIT_REWRITE):
+        assert A.verdict("classic", cat) == "ask" and A.verdict("plan", cat) == "ask", cat
+        assert A.verdict("semi_auto", cat) == "auto" and A.verdict("full_auto", cat) == "auto", cat      # the other levels never change
+    assert A.verdict("classic", A.LOCAL) == "auto"
+    from code_runner import autorules as R
+    assert not R.code_context_read(Manager().policy, "host_ls", {"path": "/mnt/cache/projects/x"})

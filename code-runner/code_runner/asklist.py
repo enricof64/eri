@@ -52,18 +52,27 @@ DEPENDENCY = "dependency"              # stop/recreate/delete a container ERI Co
 HOST_SERVICE = "host_service"          # stop/restart/kill/up of a service that is not a dependency (SPEC §744)
 HOST_DATA = "host_data"                # a write to a database through its CLI (SPEC §744)
 HOST_MOVE = "host_move"                # mv/cp that moves or overwrites in a service folder (SPEC §744)
+# SPEC §855: the work Classic no longer interrupts. All four are auto in every mode (they are not in any ask list).
+SANDBOX_LOCAL = "sandbox_local"        # a package install / one-shot runner / inline interpreter in the sandbox (no private read armed)
+NET_READ = "net_read"                  # a plain GET (curl/wget) to a host the owner knows, no body, no upload
+FORGE_READ = "forge_read"              # `gh pr view`, `gh issue list`…: a forge CLI that only reads
+HOST_OWN = "host_own"                  # a server command or write confined to the session's OWN worktree (tests, build, lint, git add/commit)
 
 CATEGORIES = (LOCAL, SANDBOX, CHILD_AGENT, MCP_WRITE, DELETE_OUTSIDE, GIT_REWRITE, PUSH_BRANCH, PUSH_DEFAULT,
               FORCE_PUSH, MERGE_DEFAULT, MERGE_OTHER, HOST_WRITE, HOST_EXEC, HOST_DESTRUCTIVE, HOST_UNCHECKED,
               HOST_BOOT, HOST_PROTECTED_READ, EXFIL_KNOWN, EXFIL_UNKNOWN, DEPENDENCY,
-              HOST_SERVICE, HOST_DATA, HOST_MOVE)
-# what goes into the end-of-run summary when it ran without a tap
-RISKY = frozenset(CATEGORIES) - {LOCAL}
+              HOST_SERVICE, HOST_DATA, HOST_MOVE, SANDBOX_LOCAL, NET_READ, FORGE_READ, HOST_OWN)
+# SPEC §855: what Classic does without asking. Reads, work inside the session's own sandbox/worktree, and a git history
+# rewrite (the worktree is snapshotted first, so it can be undone). Everything that leaves the worktree, changes a shared or
+# production system, publishes, merges, spends or is hard to reverse still asks.
+CLASSIC_FREE = frozenset({LOCAL, SANDBOX_LOCAL, NET_READ, FORGE_READ, HOST_OWN, GIT_REWRITE})
+# what goes into the end-of-run summary when it ran without a tap (a read or the session's own work is not news)
+RISKY = frozenset(CATEGORIES) - {LOCAL, NET_READ, FORGE_READ, HOST_OWN}
 
 # ── the ask lists ──────────────────────────────────────────────────────────
 ASK = {
-    # every risky action; never reads / local work / read-only commands / fetch
-    "classic": frozenset(CATEGORIES) - {LOCAL},
+    # every risky action; never reads / the session's own work / read-only commands / fetch (SPEC §855)
+    "classic": frozenset(CATEGORIES) - CLASSIC_FREE,
     # the high-impact subset
     "semi_auto": frozenset({PUSH_DEFAULT, FORCE_PUSH, MERGE_DEFAULT, HOST_DESTRUCTIVE, HOST_UNCHECKED, HOST_BOOT,
                             HOST_PROTECTED_READ, EXFIL_UNKNOWN, DEPENDENCY, HOST_SERVICE, HOST_DATA, HOST_MOVE}),
@@ -76,9 +85,20 @@ BLOCK = {"full_auto": frozenset({DEPENDENCY})}
 ASK["plan"] = ASK["classic"]
 
 
+RELAXED = frozenset({SANDBOX_LOCAL, NET_READ, FORGE_READ, HOST_OWN, GIT_REWRITE})
+
+
+def relaxed() -> bool:
+    """SPEC §855: `CODE_CLASSIC_RELAXED=0` puts Classic back to asking for everything it asked for before (read at call time)."""
+    import os
+    return os.environ.get("CODE_CLASSIC_RELAXED", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def verdict(mode: str, category: str) -> str:
     if category in BLOCK.get(mode, ()):
         return "block"
+    if category in RELAXED and mode in ("classic", "plan") and not relaxed():
+        return "ask"
     return "ask" if category in ASK.get(mode, ASK["classic"]) else "auto"
 
 
@@ -176,3 +196,39 @@ def exfil_category(reason: str, text: str, known: Iterable[str]) -> str:
     if not hosts:
         return EXFIL_KNOWN if reason.startswith(("package install", "git push")) else EXFIL_UNKNOWN
     return EXFIL_KNOWN if all(known_host(h, known) for h in hosts) else EXFIL_UNKNOWN
+
+
+# ── what a sandbox command does (SPEC §855) ─────────────────────────────
+_NET_PROGRAMS = ("curl", "wget")
+# anything that sends a body, uploads, changes the method, writes a file elsewhere or follows a proxy is not a plain GET
+_NET_NOT_PLAIN = re.compile(
+    r"(?i)(^|\s)(-X|--request|-d|--data[\w-]*|-F|--form|-T|--upload-file|--json|-m?POST|-I|--head|-o|-O|--output|--proxy|-x|-K|--config"
+    r"|--post\d*|--method|--body-data|--body-file)(\s|=|$)|[;&|`$<>]")
+
+
+def net_read_only(cmd: str, known: Iterable[str]) -> bool:
+    """A single `curl URL` / `wget -qO- URL` that only fetches pages from hosts the owner knows (the forges, the registries,
+    CODE_KNOWN_HOSTS): no body, no upload, no other method, no redirection, no chaining. Anything else asks."""
+    c = str(cmd or "").strip()
+    w = c.split()
+    if not w or w[0] not in _NET_PROGRAMS or _NET_NOT_PLAIN.search(c.replace("-sSL", "").replace("-fsSL", "")):
+        return False
+    if REDIRECT_RX.search(c):
+        return False
+    hosts = hosts_in(c)
+    if not hosts:
+        return False
+    known = list(known) + list(REGISTRIES) + list(FORGES)
+    return all(known_host(h, known) for h in hosts)
+
+
+_GH_READ = re.compile(
+    r"^gh\s+(?:(?:pr|issue|run|release|workflow|repo|label|gist|cache|ruleset)\s+(?:view|list|status|diff|checks|watch)"
+    r"|auth\s+status|--version|version)(?:\s+[\w./#:=@,-]+)*$")
+
+
+def forge_read_only(cmd: str) -> bool:
+    """`gh pr view 12`, `gh issue list --label x`: a forge CLI call that only reads. `gh api`, anything that creates, edits,
+    merges, closes, comments or deletes, and any chaining or substitution asks."""
+    c = str(cmd or "").strip()
+    return bool(_GH_READ.match(c)) and not re.search(r"[;&|`$<>(){}\\]", c)

@@ -316,6 +316,18 @@ class HostMixin:
                     pass
         return tuple(dict.fromkeys(out))
 
+    def _own_paths(self, sess: Session) -> tuple:
+        """The session's OWN worktree (not the repository it belongs to), as runner and Docker-host paths (SPEC §855)."""
+        p = getattr(getattr(sess, "ws", None), "path", "") or ""
+        out = []
+        if p:
+            out.append(p)
+            try:
+                out.append(self.s.host_path(p))
+            except Exception:  # noqa: BLE001
+                pass
+        return tuple(dict.fromkeys(out))
+
     @staticmethod
     def _repo_slug(sess: Session) -> str:
         """`owner/repo` of the session's origin, "" when unknown."""
@@ -410,10 +422,16 @@ class HostMixin:
         if op == "exec":
             cat, why = fullauto.host_exec_class(str(req.get("command") or ""), self.s.protected_containers,
                                                 session=meta["session"], cwd=str(req.get("cwd") or ""))
+            if cat == asklist.HOST_EXEC and autorules.host_own_exec(str(req.get("command") or ""), str(req.get("cwd") or ""),
+                                                                    self._own_paths(sess)):
+                cat = asklist.HOST_OWN          # tests, build, lint, git add/commit in the session's own worktree (SPEC §855)
         else:
             why = (fullauto.host_write_risk(str(req.get("path") or ""))
                    or fullauto.host_write_risk(str(prev.get("target") or "")))
             cat = asklist.HOST_BOOT if why else asklist.HOST_WRITE
+            if cat == asklist.HOST_WRITE and autorules.host_own_write(
+                    hostops._server_path(str(prev.get("target") or req.get("path") or "")), self._own_paths(sess)):
+                cat = asklist.HOST_OWN          # a file of the session's own worktree (SPEC §855)
         what = prev.get("args") or summarize_args(f"host_{op}", req)
         v = asklist.verdict(mode, cat)
         if v == "block":
@@ -424,7 +442,8 @@ class HostMixin:
             req["_approved_target"] = prev["target"]
         if v == "auto":
             await self._auto_approved(sess, f"host_{op}", what, reason, note=why)
-            if not (cat == asklist.HOST_EXEC and op == "exec" and fullauto.plain_read(str(req.get("command") or ""))):
+            if cat in asklist.RISKY and not (cat == asklist.HOST_EXEC and op == "exec"
+                                             and fullauto.plain_read(str(req.get("command") or ""))):
                 self._risky(sess, cat, f"host_{op}", what, "auto")
             out = await self._host_call("execute", req, {**meta, "approval": self._mode_approval(mode)}, signed=True)
             if cat == asklist.HOST_DESTRUCTIVE and out.get("ok"):

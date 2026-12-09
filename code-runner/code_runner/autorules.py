@@ -124,6 +124,10 @@ def session_push_only(cmd: str, session_branch: str, default_branch: str) -> boo
     return True
 
 
+# SPEC §855: what happens inside the sandbox only (its own filesystem, the registries through the egress proxy). Classic does
+# not ask for them either; the exfiltration guard after a private read (`no_auto`) is decided before and still asks.
+SANDBOX_LOCAL_REASONS = ("package install", "one-shot package runner", "inline interpreter code")
+
 # `ask` reasons of policy.py that an Auto session approves in the sandbox
 AUTO_SANDBOX_REASONS = ("inline interpreter code",)
 REGISTRY_REASONS = ("package install",)
@@ -388,3 +392,148 @@ def host_git_workaround(cmd: str, cwd: str = "", session_paths: Tuple[str, ...] 
         return (f"git on the session's repository through the server ({_GIT_WRITE_RX.search(c).group(1)}): "
                 f"work in /work with your normal tools and {tools}")
     return ""
+
+
+# ── the session's own work on the server (SPEC §855) ────────────────────
+# `host_exec` / `host_write` act on the real server. Classic asks for them, EXCEPT work that stays inside the session's OWN
+# worktree: running its tests, build, lint and formatter, and git add / commit / status / diff there; writing a file in it.
+# A command qualifies only when the whole of it is understood: the strict tokenizer of `readonly` must accept it, every
+# simple command is a known toolchain call, every path it names (and its working directory, and every redirection) is
+# inside the worktree after normalisation, and nothing is substituted, assigned or run through a shell. Anything else asks.
+_OWN_PLAIN = frozenset({
+    "pytest", "ruff", "black", "isort", "flake8", "mypy", "pyright", "eslint", "prettier", "tsc", "vitest", "jest", "biome",
+    "gofmt", "shellcheck", "true", "false", "cd", "echo", "ls", "cat", "pwd", "head", "tail", "wc", "grep", "rg", "sort",
+    "uniq", "diff", "test", "["})
+# program -> the subcommands (first non-option word) it may run; None = any (the programs above)
+_OWN_SUBS = {
+    "git": {"add", "commit", "status", "diff", "log", "show", "stash", "rev-parse", "ls-files"},
+    "npm": {"test", "run-test"}, "pnpm": {"test"}, "yarn": {"test"}, "bun": {"test"},
+    "go": {"test", "build", "vet", "fmt"},
+    "cargo": {"test", "build", "check", "clippy", "fmt"},
+    "make": {"test", "build", "lint", "fmt", "format", "check", "all", "typecheck"},
+}
+_OWN_RUN = {"test", "build", "lint", "format", "fmt", "typecheck", "check"}      # `npm run <one of these>`
+_OWN_PYMOD = {"pytest", "ruff", "black", "mypy", "unittest", "compileall"}      # `python3 -m <one of these>`
+_SYS_BIN = ("/usr/bin", "/usr/local/bin", "/bin")
+
+
+def _inside_own(path: str, cwd: str, own: Tuple[str, ...]) -> bool:
+    p = str(path or "")
+    if p == "/dev/null":
+        return True
+    if not p or p.startswith(("~", "$")) or "\x00" in p:
+        return False
+    full = posixpath.normpath(p if p.startswith("/") else posixpath.join(cwd or "/", p))
+    for o in own:
+        o = posixpath.normpath(o)
+        if len(o) > 1 and (full == o or full.startswith(o.rstrip("/") + "/")):
+            return True
+    return False
+
+
+def _own_sub(prog: str, args: List[str]) -> bool:
+    """Is `prog args` one of the toolchain calls Classic lets through? (options before the subcommand are not modelled: ask)"""
+    if prog in ("python", "python3"):
+        return len(args) >= 2 and args[0] == "-m" and args[1] in _OWN_PYMOD
+    subs = _OWN_SUBS.get(prog)
+    if subs is None:
+        return False
+    if not args or args[0].startswith("-"):
+        return False
+    if prog in ("npm", "pnpm", "yarn", "bun") and args[0] == "run":
+        return len(args) >= 2 and args[1] in _OWN_RUN
+    return args[0] in subs
+
+
+def host_own_exec(cmd: str, cwd: str, own: Tuple[str, ...]) -> bool:
+    """True when a server command is the session's own work in its own worktree (see above). `own`: the worktree paths."""
+    from . import readonly
+    own = tuple(p for p in own if p)
+    if not own or not _inside_own(cwd or "", "/", own):
+        return False
+    try:
+        parts = readonly.tokenize(str(cmd or ""), collect_writes=True)
+    except readonly.Unsafe:
+        return False
+    here = posixpath.normpath(cwd)
+    any_cmd = False
+    for simple in parts:
+        words = [w for w in simple.words]
+        if not words:
+            continue
+        if any(w.substs or w.glob and w.text.startswith("/") for w in words):
+            return False
+        argv = [w.text for w in words]
+        prog = argv[0]
+        if "=" in prog.split("/")[0] or prog.startswith(("./", "../", "~")):
+            return False                        # an assignment, or a program given by a relative path
+        if prog.startswith("/"):
+            if posixpath.dirname(prog) not in _SYS_BIN:
+                return False
+            prog = posixpath.basename(prog)
+        args = argv[1:]
+        if prog == "cd":
+            if len(args) != 1 or not _inside_own(args[0], here, own):
+                return False
+            here = posixpath.normpath(args[0] if args[0].startswith("/") else posixpath.join(here, args[0]))
+            continue
+        if prog == "git" and len(args) >= 2 and args[0] == "-C":      # `git -C <worktree> status`
+            if not _inside_own(args[1], here, own):
+                return False
+            args = args[2:]
+        if prog not in _OWN_PLAIN and not _own_sub(prog, args):
+            return False
+        for a in args:
+            if a.startswith("/") or ".." in a.split("/") or a.startswith("~"):
+                if not _inside_own(a, here, own):
+                    return False
+        if any(not _inside_own(t, here, own) for t in simple.writes) or any(not _inside_own(t, here, own) for t in simple.reads):
+            return False
+        any_cmd = True
+    return any_cmd
+
+
+def host_own_write(path: str, own: Tuple[str, ...]) -> bool:
+    """A server file inside the session's own worktree, never inside `.git`, and not through a symlink that leads out of it
+    (the path is resolved as the runner sees it; a path that does not exist yet is judged by its nearest existing parent)."""
+    p = posixpath.normpath(str(path or ""))
+    own = tuple(x for x in own if x)
+    if not p.startswith("/") or "/.git/" in p + "/" or posixpath.basename(p) in (".env", ".git") or not _inside_own(p, "/", own):
+        return False
+    q = p
+    while q != "/" and not os.path.lexists(q):
+        q = posixpath.dirname(q)
+    full = posixpath.normpath(os.path.realpath(q) + p[len(q):] if q != "/" else p)      # the part that exists resolved, the rest as written
+    return _inside_own(full, "/", tuple(os.path.realpath(x) for x in own) + own)
+
+
+# ── code context is not private data (SPEC §855) ────────────────────────
+# The exfiltration guard arms after the session READS the owner's private data. The code graph and the offline docs of the
+# coding MCP server are the project's own code and public documentation: querying them used to arm the guard for the rest of the
+# session (the whole of Classic's «asks every 2-3 actions»). The sessions journal, the tickets and the work context stay private.
+CODE_CONTEXT_TOOLS = frozenset({"query_graph", "explain_node", "path_between", "affected_by", "get_graph_report", "architecture_diagram",
+                                "list_repos", "search_offline_docs", "read_offline_doc", "how_this_works"})
+
+
+def code_context_read(policy, tool: str, args) -> bool:
+    """A read that does not make the session «private»: the coding MCP's code graph and offline docs, and a directory LISTING
+    (`host_ls`: names, no content) of a path the read denylist does not cover. Off with CODE_CLASSIC_RELAXED=0."""
+    from . import asklist, hostops
+    if not asklist.relaxed():
+        return False
+    try:
+        if tool == "host_ls":
+            p = str((args or {}).get("path") or "")
+            return bool(p) and p.startswith("/") and not hostops.deny_reason(p)
+        if not policy._is_mcp(tool):
+            return False
+        a = args or {}
+        if policy._mcp_server(tool, a) != "eri-coding":
+            return False
+        name = str(a.get("tool") or "") or tool
+        for pref in ("mcp__eri-coding__", "eri-coding_", "eri-coding__"):
+            if name.startswith(pref):
+                name = name[len(pref):]
+        return name in CODE_CONTEXT_TOOLS
+    except Exception:  # noqa: BLE001 - never weaken the guard on a surprise
+        return False

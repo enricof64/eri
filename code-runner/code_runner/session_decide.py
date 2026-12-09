@@ -241,6 +241,14 @@ class DecideMixin:
             return asklist.MCP_WRITE, None
         if d.scope == WORKSPACE_SCOPE:
             return asklist.LOCAL, None
+        # SPEC §855: what a sandbox command actually does decides, not the word that matched
+        if d.reason in autorules.SANDBOX_LOCAL_REASONS:
+            return asklist.SANDBOX_LOCAL, None
+        if tool == "bash" and d.reason in ("network tool", "network/package via python") \
+                and asklist.net_read_only(cmd, self._known_hosts(sess)):
+            return asklist.NET_READ, None
+        if tool == "bash" and d.reason == "forge CLI" and asklist.forge_read_only(cmd):
+            return asklist.FORGE_READ, None
         return asklist.SANDBOX, None
 
     async def _execute(self, sess: Session, tool: str, args: Dict[str, Any], d: Decision, summary: str,
@@ -288,6 +296,6 @@ class DecideMixin:
         """Full access: the session read the owner's private data — from now
         on outbound requests that can carry data ask the phone (SPEC §83.2)."""
         if self.s.full_access and not sess.meta.get("private_read") \
-                and self.policy.reads_private(tool, args):
+                and self.policy.reads_private(tool, args) and not autorules.code_context_read(self.policy, tool, args):
             sess.meta["private_read"] = True
             self.save(sess)

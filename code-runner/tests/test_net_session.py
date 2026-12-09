@@ -153,9 +153,8 @@ def fa(full_env, monkeypatch):  # noqa: F811
 
 @requires_git
 def test_allowlisted_download_keeps_its_normal_decision(fa):
-    """Classic: a public download asks as it would before any private read
-    (the per-session rule can be offered, no guard); an unknown host, a POST
-    or an upload get the guard. Semi-auto: the download runs."""
+    """A public download keeps its normal decision after a private read (no guard): in Classic that is now «free» (SPEC §855, a plain GET
+    to a host the owner knows); an unknown host, a POST or an upload get the guard. Semi-auto: the download runs."""
     m = manager_with([ScriptPipe([])])
     calls = []
     _wire(m, calls)
@@ -172,10 +171,9 @@ def test_allowlisted_download_keeps_its_normal_decision(fa):
         return out, ok
 
     out, ok = asyncio.run(go())
-    assert calls[0]["reason"] == "network tool" and not calls[0]["net"]
-    assert calls[0]["key"] == {"tool": "bash", "reason": "network tool", "path": ""}
-    for c in calls[1:5]:
-        assert GUARD in c["reason"] and c["net"] is True
+    assert len(calls) == 4                                       # the first public download (`curl -q`) never asked
+    for c in calls:
+        assert GUARD in c["reason"] and c["net"] is True        # the unknown host, the POST, the upload and a download without `-q` did
     assert out["allow"] is False and "NOT down" in out["reason"] and "not approved by the owner yet" in out["reason"].lower()
     assert ok == {"allow": True}
 
@@ -247,8 +245,8 @@ def test_allow_internet_for_the_session_then_revoke(fa):
         assert len(sess.meta["session_rules"]) == 1
         calls = []
         _wire(m, calls)
-        await _bash(m, sess, "python3 -c 'print(1)'")
-        assert calls[-1]["reason"] == "inline interpreter code" and not calls[-1]["net"]
+        await _bash(m, sess, "npm publish")
+        assert calls[-1]["reason"] == "package publish" and not calls[-1]["net"]
         with pytest.raises(Exception):
             await m.net_access(sess.id, True, "owner")
         out = await m.net_access(sess.id, False, "owner")

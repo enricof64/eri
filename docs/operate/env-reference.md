@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1592 names: A=614, B=220, C=711, D=4, E=43 (class E is not listed below).
+1593 names: A=614, B=220, C=712, D=4, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1023,6 +1023,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_BROWSE_MAX_MB` | code-runner |  | - |  |
 | `CODE_BROWSE_PREVIEW_KB` | code-runner |  | - |  |
 | `CODE_CAPTURE_LESSONS` | brain-assist | `1` | - |  |
+| `CODE_CLASSIC_RELAXED` | code-runner | `1` | - |  |
 | `CODE_CLI_BRAIN` | brain-assist |  | - |  |
 | `CODE_CLI_BRAIN_WRITE` | brain-assist |  | - |  |
 | `CODE_CLI_CAPTURE` | brain-assist | `1` | - |  |
