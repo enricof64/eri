@@ -98,3 +98,9 @@ test('nginx: the crews routes pass, lookalikes do not; the strings exist in both
     for (const s of Object.keys(M.STATE_TONE)) assert.ok(j.tab.crews.state[s], `${lang} state ${s}`);
   }
 });
+
+test('the Crew section source: every ${...Html} it interpolates is defined (a missing one threw silently on click)', () => {
+  const src = readFileSync(new URL('../js/tabs/crews.js', import.meta.url), 'utf8');
+  const used = new Set([...src.matchAll(/\$\{(\w+Html)\}/g)].map(m => m[1]));
+  for (const name of used) assert.match(src, new RegExp(`(const|let) ${name}\\b`), `${name} is used but never defined`);
+});

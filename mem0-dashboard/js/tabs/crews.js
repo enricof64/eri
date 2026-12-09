@@ -51,6 +51,9 @@ function memberRow(s, i) {
   const levelOptsHtml = opt('', t('tab.crews.inherit'), s.consent) + M.LEVELS.map(l => opt(l, levelLabel(l), s.consent)).join('');
   const levelHtml = s.kind === 'chat' ? '' : `<label class="settings-note">${escHtml(t('tab.crews.autonomy'))}
       <select class="input" data-f="consent">${levelOptsHtml}</select></label>`;
+  const waitsHtml = M.gated(S.draft, s)
+    ? `<div class="settings-note">${escHtml(t('tab.crews.waits'))}</div>`
+    : (s.kind === 'chat' ? `<div class="settings-note">${escHtml(t('tab.crews.chat_free'))}</div>` : '');
   const kindOptsHtml = M.KINDS.map(k => opt(k, t(`tab.crews.kind.${k}`), s.kind)).join('');
   const agentHtml = agentSelect(s.agent, 'f', 'agent');
   const idx = Number(i);
