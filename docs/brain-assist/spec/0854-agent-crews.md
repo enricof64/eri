@@ -256,6 +256,17 @@ An independent read-only review of §854 found the following; each is fixed with
 - **A ticket assigned to a crew** (`agent:crew:cr_…`, 854.5): mem0-api cannot see brain-assist's crews, so it only accepts the value from brain-assist's own door (`via` eri…). **The code that assigns must first check the crew belongs to the person** (`crews.store.get(owner, space, id)`): there is no route in brain-assist that assigns a crew yet, so this is a rule for the future caller, not a hole today.
 - **Tests:** `tests/test_crews.py` (injection both ways, the digest, the strong caller, the keyed gates), `tests/test_cli_remote.py` (restore after a timeout, audit refs, protocol 1, and the import test: only `crews/*`, `bgtasks.py` and `schedules/runner.py` may import `crews.runner`/`crews.remote_slot`, and those two never `remote_slot`), `tests/test_graph_refresh.py` (cooldown, set-aside, replaced request).
 
+### 854.18 Template gallery (Hub crews)
+
+`GET /v1/crews/templates` lists the crew templates of every configured hub (the `crews` array of its `index.json`, kept in the compact copy of
+§852 with its conditional daily refresh, size caps and offline copy) and, when no hub supplies a `coding` template, the shipped one: a server
+with no network still offers it. Each template is third-party data: it is rebuilt from the fields we know (`model.clean_template`: id, name,
+description, a lead and 1 to 10 `chat` or `coding` members each naming a Hub agent by `agent_hub`, flow, autonomy, `max_parallel`), checked with the
+same rules as a crew, capped at 40 per hub, and validated again when read back from the cache; whatever fails is skipped. A template never carries
+a remote member, a person's agent id, a model or a machine. Each entry also says `origin` (`eri` or `community`), `validated` (reviewed by the ERI
+maintainers) and `source` (`hub` or `shipped`); the web gallery shows them as a badge. Choosing a template only fills the editor: the person picks
+the installed agent for each role and saves. Installing the referenced Hub agents in one tap is a follow-up.
+
 ### 854.17 ERI Chat apps (Android and the shared panel)
 
 ERI Chat has a **Crew** page: the list, one crew's run with the live state of every member, the human gate (approve or reject with a comment) and a message box per chat member. Building and editing a crew stays on the web.

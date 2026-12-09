@@ -7483,7 +7483,6 @@
       "summary": "{n} membri · {flow} · {level}",
       "open": "Apri",
       "new": "Nuovo crew",
-      "from_template": "Dal modello di coding",
       "pick_agent": "Scegli un agente",
       "machine": "Macchina",
       "opt_in": "Consento a questo crew di usare questa macchina",
@@ -7564,7 +7563,33 @@
       "send": "Invia",
       "you": "Tu",
       "chat_free": "Lavora da solo",
-      "waits": "L'esecuzione aspetta la tua revisione dopo questo membro."
+      "waits": "L'esecuzione aspetta la tua revisione dopo questo membro.",
+      "empty_hint": "Un crew è una squadra di agenti che lavora insieme su un obiettivo. Parti da un crew vuoto o da un modello pronto.",
+      "updated": "aggiornato {when}",
+      "flow_none": "Ancora nessun passo",
+      "loop_rounds": "fino a {n} giri",
+      "tpl_summary": "{n} membri, {flow}",
+      "pick_note": "Dopo la scelta indichi tu l'agente installato per ogni ruolo.",
+      "use_template": "Usa questo modello",
+      "where": {
+        "chat": "Chat",
+        "coding": "Codice",
+        "remote": "Il mio computer"
+      },
+      "gate_short": "Aspetta te",
+      "runs_where": "Dove gira",
+      "agent": "Agente",
+      "role_label": "Ruolo",
+      "flow_type": "Come lavorano insieme",
+      "report": "Relazione finale del coordinatore",
+      "from_hub": "Scegli da un modello",
+      "gallery_title": "Scegli un modello",
+      "gallery_hint": "Crew già pronti dall'ERI Hub. Ne scegli uno, poi indichi l'agente installato per ogni ruolo.",
+      "src": {
+        "eri": "ERI",
+        "validated": "Verificato",
+        "community": "Comunità"
+      }
     }
   },
   "connector": {

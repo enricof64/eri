@@ -31,7 +31,7 @@ _PROJECT = re.compile(r"^pr_[0-9A-Za-z]{10,40}$")
 
 # The coding template (SPEC §854.2): Hub agents by id (`agent_hub`), installed first, then the crew points at them.
 CODING_TEMPLATE: Dict[str, Any] = {
-    "id": "coding", "name": "Coding crew", "description": "Plan, write and review a change.",
+    "id": "coding", "name": "Coding crew", "origin": "eri", "validated": True, "source": "shipped", "description": "Plan, write and review a change.",
     "lead": {"id": LEAD, "kind": "chat", "agent_hub": "chief-of-staff",
              "role": "Frame the goal for the team and, at the end, answer the person with what was done."},
     "slots": [
@@ -252,3 +252,56 @@ def clean(data: Dict[str, Any], model_ok: Optional[Callable[[str], bool]] = None
         raise _bad("notify", "notify: one of " + ", ".join(NOTIFY))
     return {"name": name, "autonomy": autonomy, "notify": notify, "description": " ".join(str(merged.get("description") or "").split())[:400],
             "project_id": pid, "lead": lead, "slots": slots, "flow": flow, "max_parallel": par}
+
+
+_TPL_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+_HUB_AGENT = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+TEMPLATES_MAX = 40            # templates read from one hub index
+
+
+def clean_template(raw: Any) -> Optional[Dict[str, Any]]:
+    """A crew template from a Hub index (SPEC §854.18): third-party data, so it is rebuilt from the fields we know, shortened and
+    checked with the same rules as a crew (slots, flow). Data only: no remote member, no agent id of the person, no model.
+    None when it is not a valid template (the caller skips it)."""
+    if not isinstance(raw, dict):
+        return None
+    tid = str(raw.get("id") or "").strip()
+    if not _TPL_ID.match(tid):
+        return None
+    try:
+        raw_slots = raw.get("slots")
+        if not isinstance(raw_slots, list) or not 1 <= len(raw_slots) <= max_slots():
+            return None
+
+        def slot(r: Any, lead: bool) -> Dict[str, Any]:
+            if not isinstance(r, dict) or r.get("kind") not in ("chat", "coding"):
+                raise _bad("slot_kind", "a template member is chat or coding")
+            hub_agent = str(r.get("agent_hub") or "")
+            if not _HUB_AGENT.match(hub_agent):
+                raise _bad("slot_agent", "a template member names a Hub agent")
+            c = clean_slot({**r, "agent": "x", "model": "", "notify": "", "escalate": False, "human_gate": r.get("human_gate")}, None, lead=lead)
+            c.pop("agent", None)
+            c.pop("escalate", None)
+            c["agent_hub"] = hub_agent
+            return c
+
+        lead = slot(raw.get("lead"), True)
+        slots = [slot(r, False) for r in raw_slots]
+        ids = [x["id"] for x in slots]
+        if len(set(ids)) != len(ids):
+            return None
+        flow = clean_flow(raw.get("flow"), ids)
+        autonomy = str(raw.get("autonomy") or "classic")
+        if autonomy not in CONSENTS:
+            return None
+        try:
+            parallel = max(1, min(4, int(raw.get("max_parallel") or 2)))
+        except (TypeError, ValueError):
+            parallel = 2
+    except ApiError:
+        return None
+    origin = "eri" if raw.get("origin") == "eri" else "community"
+    return {"id": tid, "name": " ".join(str(raw.get("name") or tid).split())[:NAME_CHARS],
+            "description": " ".join(str(raw.get("description") or "").split())[:400],
+            "lead": lead, "slots": slots, "flow": flow, "autonomy": autonomy, "max_parallel": parallel,
+            "origin": origin, "validated": raw.get("validated") is True or origin == "eri", "source": "hub"}

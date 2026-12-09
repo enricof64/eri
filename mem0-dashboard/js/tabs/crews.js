@@ -6,12 +6,12 @@
  */
 import { assist } from '../chat/client.js';
 import { errMessage } from '../api.js';
-import { escHtml, spinner, empty, agoText } from '../ui.js';
+import { escHtml, spinner, empty, agoText, icon } from '../ui.js';
 import { t } from '../i18n.js';
 import * as M from './crews-model.js';
 
 let root;
-let S = { crews: [], modes: [], templates: [], view: 'list', draft: null, crewId: '', run: null, job: '', timer: null, msg: '' };
+let S = { crews: [], modes: [], templates: [], lastRun: {}, view: 'list', draft: null, crewId: '', run: null, job: '', timer: null, msg: '' };
 
 const call = (path, opts = {}) => assist('/v1/crews' + path, { space: false, ...opts });
 
@@ -22,55 +22,131 @@ export async function probe() {
 
 const opt = (v, label, cur) => `<option value="${escHtml(v)}"${v === cur ? ' selected' : ''}>${escHtml(label)}</option>`;
 const levelLabel = l => t(`tab.crews.level.${l}`);
+const KIND_ICON = { chat: 'chat', coding: 'code', remote: 'terminal' };
 
 function agentSelect(cur, group, key) {
   const rowsHtml = S.modes.map(m => opt(m.id, `${m.name} · ${t(`tab.crews.runs_on.${m.runs_on}`)}`, cur)).join('');
   return `<select class="input" data-${escHtml(group)}="${escHtml(key)}"><option value="">${escHtml(t('tab.crews.pick_agent'))}</option>${rowsHtml}</select>`;
 }
 
-function listView() {
-  let h = `<div class="settings-section"><div class="settings-title">${escHtml(t('crews.name'))}</div>
-    <div class="settings-note">${escHtml(t('tab.crews.intro'))}</div>`;
-  if (!S.crews.length) h += empty(t('tab.crews.empty'));
-  for (const c of S.crews) {
-    const n = c.slots.length;
-    h += `<div class="settings-row settings-row--center">
-      <span class="settings-val"><div>${escHtml(c.name)}</div>
-      <div class="settings-note">${escHtml(t('tab.crews.summary', { n, flow: t(`tab.crews.flow.${c.flow.type}`), level: levelLabel(c.autonomy) }))}</div></span>
-      <button type="button" class="btn btn-sm" data-crew-edit="${escHtml(c.id)}">${escHtml(t('tab.crews.open'))}</button></div>`;
+/** Where a member runs, as a small badge: the kind's icon and its short name. */
+const whereBadge = kind => `<span class="cw-badge" data-kind="${escHtml(kind)}">${icon(KIND_ICON[kind] || 'chat', { size: 14 })}${escHtml(t(`tab.crews.where.${kind}`))}</span>`;
+const levelPill = l => `<span class="cw-pill" data-tone="${l === 'classic' ? 'ok' : l === 'plan' ? 'info' : 'warn'}">${escHtml(levelLabel(l))}</span>`;
+
+/** The flow as a row of step chips with arrows; a review loop closes on itself; «all at once» has no arrows. */
+function flowVisual(type, ids, rounds) {
+  if (!ids.length) return `<div class="cw-flow cw-flow--empty">${escHtml(t('tab.crews.flow_none'))}</div>`;
+  const chip = id => `<span class="cw-step">${escHtml(id)}</span>`;
+  const arrowHtml = `<span class="cw-arrow">${icon('arrow_forward', { size: 14 })}</span>`;
+  if (type === 'fanout') {
+    const plusHtml = ids.map(chip).join('<span class="cw-plus">+</span>');
+    return `<div class="cw-flow" data-flow="fanout">${plusHtml}</div>`;
   }
-  h += `<div class="settings-row"><button type="button" class="btn" data-crew-new="">${escHtml(t('tab.crews.new'))}</button>
-    ${S.templates.length ? `<button type="button" class="btn" data-crew-template="coding">${escHtml(t('tab.crews.from_template'))}</button>` : ''}</div>`;
-  return h + '</div>';
+  if (type === 'review_loop' && ids.length >= 2) {
+    const headHtml = ids.slice(0, -2).map(chip).join(arrowHtml);
+    const tailHtml = `${chip(ids[ids.length - 2])}${arrowHtml}${chip(ids[ids.length - 1])}`;
+    const loopHtml = `<span class="cw-loop">${tailHtml}<span class="cw-loop-tag">${icon('sync', { size: 14 })}${escHtml(t('tab.crews.loop_rounds', { n: rounds || 2 }))}</span></span>`;
+    return `<div class="cw-flow" data-flow="review_loop">${headHtml}${headHtml ? arrowHtml : ''}${loopHtml}</div>`;
+  }
+  const stepsHtml = ids.map(chip).join(arrowHtml);
+  return `<div class="cw-flow" data-flow="pipeline">${stepsHtml}</div>`;
 }
 
-function memberRow(s, i) {
+function memberChips(slots) {
+  return slots.map(s => `<span class="cw-chip" data-kind="${escHtml(s.kind)}">${icon(KIND_ICON[s.kind] || 'chat', { size: 14 })}${escHtml(s.id)}</span>`).join('');
+}
+
+function listView() {
+  const newBtnHtml = `<span class="cw-actions"><button type="button" class="btn btn-primary" data-crew-new="">${icon('add', { size: 18 })} ${escHtml(t('tab.crews.new'))}</button>
+    <button type="button" class="btn" data-crew-gallery="">${icon('auto_awesome', { size: 18 })} ${escHtml(t('tab.crews.from_hub'))}</button></span>`;
+  let h = `<div class="cw-page"><div class="cw-head"><div><div class="cw-title">${escHtml(t('crews.name'))}</div>
+    <div class="cw-note">${escHtml(t('tab.crews.intro'))}</div></div>${S.crews.length ? newBtnHtml : ''}</div>`;
+  if (!S.crews.length) {
+    h += `<div class="cw-card cw-empty-card">${icon('smart_toy', { size: 40 })}<div class="cw-card-title">${escHtml(t('tab.crews.empty'))}</div>
+      <div class="cw-note">${escHtml(t('tab.crews.empty_hint'))}</div>${newBtnHtml}</div>`;
+  }
+  h += '<div class="cw-list">';
+  for (const c of S.crews) {
+    const last = S.lastRun[c.id];
+    const when = c.updated_at ? agoText(Number(c.updated_at) * 1000) : '';
+    const lastHtml = last ? `<span class="cw-pill" data-tone="${escHtml(M.STATE_TONE[last] || 'muted')}">${escHtml(t(`tab.crews.state.${last}`))}</span>` : '';
+    const flowHtml = flowVisual(c.flow.type, c.flow.steps, c.flow.max_rounds);
+    const chipsHtml = memberChips(c.slots);
+    const levelHtml = levelPill(c.autonomy);
+    h += `<div class="cw-card" data-crew="${escHtml(c.id)}">
+      <div class="cw-card-top"><div class="cw-card-title">${escHtml(c.name)}</div>${lastHtml}</div>
+      ${c.description ? `<div class="cw-note">${escHtml(c.description)}</div>` : ''}
+      ${flowHtml}
+      <div class="cw-chips">${chipsHtml}</div>
+      <div class="cw-card-foot"><span class="cw-meta">${levelHtml}${when ? ` <span class="cw-note">${escHtml(t('tab.crews.updated', { when }))}</span>` : ''}</span>
+        <button type="button" class="btn btn-sm" data-crew-edit="${escHtml(c.id)}">${escHtml(t('tab.crews.open'))}</button></div></div>`;
+  }
+  return h + '</div></div>';
+}
+
+/** The gallery: the crew templates ERI fetches from the Hub (SPEC §854.18). Tapping one fills the editor; the person then picks the installed agent for each role. */
+function galleryView() {
+  const cardsHtml = S.templates.map(tp => {
+    const slots = (tp.slots || []).map(x => M.normalizeSlot(x));
+    const ids = (tp.flow && tp.flow.steps) || [];
+    const rolesHtml = slots.map(x => {
+      const whereHtml = whereBadge(x.kind);
+      return `<li>${whereHtml} <b>${escHtml(x.id)}</b>${x.role ? ` <span class="cw-note">${escHtml(x.role)}</span>` : ''}</li>`;
+    }).join('');
+    const tplFlowHtml = flowVisual(tp.flow && tp.flow.type, ids, tp.flow && tp.flow.max_rounds);
+    const chipsHtml = memberChips(slots);
+    const srcHtml = sourceBadge(tp);
+    return `<div class="cw-card cw-choice">
+      <div class="cw-card-top"><div class="cw-card-title">${escHtml(tp.name || tp.id)}</div>${srcHtml}</div>
+      ${tp.description ? `<div class="cw-note">${escHtml(tp.description)}</div>` : ''}
+      <div class="cw-chips">${chipsHtml}</div>
+      ${tplFlowHtml}
+      <ul class="cw-roles">${rolesHtml}</ul>
+      <div class="cw-note">${escHtml(t('tab.crews.pick_note'))}</div>
+      <button type="button" class="btn btn-primary" data-crew-template="${escHtml(tp.id)}">${escHtml(t('tab.crews.use_template'))}</button></div>`;
+  }).join('');
+  return `<div class="cw-page"><div class="cw-head"><div><div class="cw-title">${escHtml(t('tab.crews.gallery_title'))}</div>
+    <div class="cw-note">${escHtml(t('tab.crews.gallery_hint'))}</div></div>
+    <button type="button" class="btn btn-sm" data-back="">${icon('arrow_back', { size: 16 })} ${escHtml(t('tab.crews.back'))}</button></div>
+    ${S.msg ? `<div class="cw-note settings-err">${escHtml(S.msg)}</div>` : ''}
+    <div class="cw-list">${cardsHtml}</div></div>`;
+}
+
+/** Where the template comes from: ERI's own, validated by ERI, or the community's. A template that did not come from a hub is ERI's. */
+function sourceBadge(tp) {
+  const k = tp.origin === 'eri' || tp.source === 'shipped' ? 'eri' : (tp.validated ? 'validated' : 'community');
+  return `<span class="cw-badge cw-src" data-src="${escHtml(k)}">${escHtml(t(`tab.crews.src.${k}`))}</span>`;
+}
+
+function memberCard(s, i) {
   const remoteHtml = s.kind === 'remote'
-    ? `<label class="settings-note">${escHtml(t('tab.crews.machine'))} <input class="input" data-f="machine" value="${escHtml(s.machine)}" placeholder="m_…"></label>
-       <label class="settings-note"><input type="checkbox" data-f="opt_in"${s.opt_in ? ' checked' : ''}> ${escHtml(t('tab.crews.opt_in'))}</label>` : '';
+    ? `<label class="cw-field">${escHtml(t('tab.crews.machine'))} <input class="input" data-f="machine" value="${escHtml(s.machine)}" placeholder="m_…"></label>
+       <label class="cw-check"><input type="checkbox" data-f="opt_in"${s.opt_in ? ' checked' : ''}> ${escHtml(t('tab.crews.opt_in'))}</label>` : '';
   const levelOptsHtml = opt('', t('tab.crews.inherit'), s.consent) + M.LEVELS.map(l => opt(l, levelLabel(l), s.consent)).join('');
-  const levelHtml = s.kind === 'chat' ? '' : `<label class="settings-note">${escHtml(t('tab.crews.autonomy'))}
+  const levelHtml = s.kind === 'chat' ? '' : `<label class="cw-field">${escHtml(t('tab.crews.autonomy'))}
       <select class="input" data-f="consent">${levelOptsHtml}</select></label>`;
-  const waitsHtml = M.gated(S.draft, s)
-    ? `<div class="settings-note">${escHtml(t('tab.crews.waits'))}</div>`
-    : (s.kind === 'chat' ? `<div class="settings-note">${escHtml(t('tab.crews.chat_free'))}</div>` : '');
+  const eff = s.kind === 'chat' ? (s.consent === 'classic' ? 'classic' : '') : (s.consent || S.draft.autonomy);
+  const gateOn = M.gated(S.draft, s);
+  const gateHtml = gateOn
+    ? `<div class="cw-gate-note">${icon('verified_user', { size: 16 })} ${escHtml(t('tab.crews.waits'))}</div>`
+    : (s.kind === 'chat' ? `<div class="cw-note">${escHtml(t('tab.crews.chat_free'))}</div>` : '');
   const kindOptsHtml = M.KINDS.map(k => opt(k, t(`tab.crews.kind.${k}`), s.kind)).join('');
-  const agentHtml = agentSelect(s.agent, 'f', 'agent');
   const idx = Number(i);
-  return `<div class="settings-row" data-slot="${Number(idx)}">
-    <span class="settings-val">
-      <input class="input" data-f="id" value="${escHtml(s.id)}" maxlength="24" aria-label="${escHtml(t('tab.crews.member_id'))}">
-      <select class="input" data-f="kind">${kindOptsHtml}</select>
-      ${agentHtml}
-      <input class="input" data-f="model" value="${escHtml(s.model)}" placeholder="${escHtml(t('tab.crews.model'))}">
-      ${levelHtml}
-      ${waitsHtml}
-      <label class="settings-note"><input type="checkbox" data-f="human_gate"${s.human_gate ? ' checked' : ''}> ${escHtml(t('tab.crews.human_gate'))}</label>
-      <label class="settings-note"><input type="checkbox" data-f="escalate"${s.escalate ? ' checked' : ''}> ${escHtml(t('tab.crews.escalate'))}</label>
-      ${remoteHtml}
-      <textarea class="input" data-f="role" rows="2" placeholder="${escHtml(t('tab.crews.role'))}">${escHtml(s.role)}</textarea>
-    </span>
-    <button type="button" class="btn btn-sm" data-rm="${Number(idx)}">${escHtml(t('tab.crews.remove'))}</button></div>`;
+  const kindHtml = whereBadge(s.kind);
+  const agentHtml = agentSelect(s.agent, 'f', 'agent');
+  return `<div class="cw-card cw-member" data-slot="${Number(idx)}">
+    <div class="cw-card-top"><div class="cw-badges">${kindHtml}${eff ? levelPill(eff) : ''}${gateOn ? `<span class="cw-badge" data-gate-on="">${icon('verified_user', { size: 14 })}${escHtml(t('tab.crews.gate_short'))}</span>` : ''}</div>
+      <button type="button" class="btn btn-sm btn-ghost" data-rm="${Number(idx)}" aria-label="${escHtml(t('tab.crews.remove'))}">${icon('delete', { size: 16 })} ${escHtml(t('tab.crews.remove'))}</button></div>
+    <div class="cw-grid">
+      <label class="cw-field">${escHtml(t('tab.crews.member_id'))}<input class="input" data-f="id" value="${escHtml(s.id)}" maxlength="24"></label>
+      <label class="cw-field">${escHtml(t('tab.crews.runs_where'))}<select class="input" data-f="kind">${kindOptsHtml}</select></label>
+      <label class="cw-field">${escHtml(t('tab.crews.agent'))}${agentHtml}</label>
+      <label class="cw-field">${escHtml(t('tab.crews.model'))}<input class="input" data-f="model" value="${escHtml(s.model)}"></label>
+      ${levelHtml}${remoteHtml}</div>
+    ${gateHtml}
+    <label class="cw-check"><input type="checkbox" data-f="human_gate"${s.human_gate ? ' checked' : ''}> ${escHtml(t('tab.crews.human_gate'))}</label>
+    <label class="cw-check"><input type="checkbox" data-f="escalate"${s.escalate ? ' checked' : ''}> ${escHtml(t('tab.crews.escalate'))}</label>
+    <label class="cw-field">${escHtml(t('tab.crews.role_label'))}<textarea class="input" data-f="role" rows="2" placeholder="${escHtml(t('tab.crews.role'))}">${escHtml(s.role)}</textarea></label></div>`;
 }
 
 function editView() {
@@ -79,40 +155,43 @@ function editView() {
   const probsHtml = M.problems(d).map(k => `<li>${escHtml(t(`tab.crews.err.${k}`))}</li>`).join('');
   const stepsHtml = d.slots.map(s => {
     const on = d.flow.steps.includes(s.id);
-    return `<label class="settings-note"><input type="checkbox" data-step="${escHtml(s.id)}"${on ? ' checked' : ''}> ${escHtml(s.id)}</label>`;
-  }).join(' ');
+    return `<label class="cw-chip cw-chip--pick${on ? ' on' : ''}"><input type="checkbox" data-step="${escHtml(s.id)}"${on ? ' checked' : ''}> ${escHtml(s.id)}</label>`;
+  }).join('');
   const full = d.slots.length >= M.MAX_SLOTS;
   const ac = crew && crew.autoConfirm;
   const confirmHtml = ac && ac.needed && !ac.confirmed
-    ? `<div class="settings-note settings-err">${escHtml(t('tab.crews.confirm_needed'))}
+    ? `<div class="cw-card cw-warn"><div class="cw-note settings-err">${escHtml(t('tab.crews.confirm_needed'))}</div>
        <button type="button" class="btn btn-sm" data-confirm-auto="">${escHtml(t('tab.crews.confirm_auto'))}</button></div>`
-    : (ac && ac.needed ? `<div class="settings-note">${escHtml(t('tab.crews.confirmed', { who: ac.by, when: agoText(ac.at * 1000) }))}</div>` : '');
+    : (ac && ac.needed ? `<div class="cw-note">${escHtml(t('tab.crews.confirmed', { who: ac.by, when: agoText(ac.at * 1000) }))}</div>` : '');
   const levelOptsHtml = M.LEVELS.map(l => opt(l, levelLabel(l), d.autonomy)).join('');
   const flowOptsHtml = M.FLOWS.map(f => opt(f, t(`tab.crews.flow.${f}`), d.flow.type)).join('');
   const leadAgentHtml = agentSelect(d.lead.agent, 'lead', 'agent');
-  const membersHtml = d.slots.map(memberRow).join('');
-  const runHtml = S.crewId ? `<div class="settings-title">${escHtml(t('tab.crews.run_title'))}</div>
-      <div class="settings-row"><textarea class="input" data-goal="" rows="3" placeholder="${escHtml(t('tab.crews.goal'))}"></textarea>
-      <button type="button" class="btn" data-run="">${escHtml(t('tab.crews.run'))}</button></div>` : '';
+  const membersHtml = d.slots.map(memberCard).join('');
+  const flowHtml = flowVisual(d.flow.type, d.flow.steps, d.flow.max_rounds);
   const liveHtml = runView();
-  return `<div class="settings-section"><div class="settings-title">${escHtml(d.name || t('crews.name'))}</div>
-    ${S.msg ? `<div class="settings-note settings-err">${escHtml(S.msg)}</div>` : ''}
-    <div class="settings-row"><input class="input" data-d="name" value="${escHtml(d.name)}" placeholder="${escHtml(t('tab.crews.name_ph'))}">
-      <label class="settings-note">${escHtml(t('tab.crews.default_autonomy'))}
-      <select class="input" data-d="autonomy">${levelOptsHtml}</select></label></div>
-    <div class="settings-row"><span class="settings-key">${escHtml(t('tab.crews.lead'))}</span>${leadAgentHtml}
-      <input class="input" data-lead="model" value="${escHtml(d.lead.model)}" placeholder="${escHtml(t('tab.crews.model'))}"></div>
-    <div class="settings-title">${escHtml(t('tab.crews.members'))}</div>
+  const runHtml = S.crewId ? `<div class="cw-card"><div class="cw-card-title">${icon('arrow_forward', { size: 18 })} ${escHtml(t('tab.crews.run_title'))}</div>
+      <textarea class="input" data-goal="" rows="3" placeholder="${escHtml(t('tab.crews.goal'))}"></textarea>
+      <button type="button" class="btn btn-primary" data-run="">${escHtml(t('tab.crews.run'))}</button></div>` : '';
+  return `<div class="cw-page"><div class="cw-head"><div class="cw-title">${escHtml(d.name || t('crews.name'))}</div>
+      <button type="button" class="btn btn-sm" data-back="">${icon('arrow_back', { size: 16 })} ${escHtml(t('tab.crews.back'))}</button></div>
+    ${S.msg ? `<div class="cw-note settings-err">${escHtml(S.msg)}</div>` : ''}
+    <div class="cw-card"><div class="cw-grid">
+      <label class="cw-field">${escHtml(t('tab.crews.name_ph'))}<input class="input" data-d="name" value="${escHtml(d.name)}" placeholder="${escHtml(t('tab.crews.name_ph'))}"></label>
+      <label class="cw-field">${escHtml(t('tab.crews.default_autonomy'))}<select class="input" data-d="autonomy">${levelOptsHtml}</select></label>
+      <label class="cw-field">${escHtml(t('tab.crews.lead'))}${leadAgentHtml}</label>
+      <label class="cw-field">${escHtml(t('tab.crews.model'))}<input class="input" data-lead="model" value="${escHtml(d.lead.model)}"></label></div></div>
+    <div class="cw-section">${escHtml(t('tab.crews.flow_title'))}</div>
+    <div class="cw-card">${flowHtml}
+      <div class="cw-grid">
+        <label class="cw-field">${escHtml(t('tab.crews.flow_type'))}<select class="input" data-flow="type">${flowOptsHtml}</select></label>
+        <label class="cw-field">${escHtml(t('tab.crews.parallel'))}<input class="input" type="number" min="1" max="4" data-d="max_parallel" value="${Number(d.max_parallel)}"></label></div>
+      <div class="cw-note">${escHtml(t('tab.crews.steps'))}</div><div class="cw-chips">${stepsHtml}</div></div>
+    <div class="cw-section">${escHtml(t('tab.crews.members'))}</div>
     ${membersHtml}
-    <div class="settings-row"><button type="button" class="btn btn-sm" data-add=""${full ? ' disabled' : ''}>${escHtml(t('tab.crews.add_member'))}</button></div>
-    <div class="settings-title">${escHtml(t('tab.crews.flow_title'))}</div>
-    <div class="settings-row"><select class="input" data-flow="type">${flowOptsHtml}</select>
-      <label class="settings-note">${escHtml(t('tab.crews.parallel'))} <input class="input" type="number" min="1" max="4" data-d="max_parallel" value="${Number(d.max_parallel)}"></label></div>
-    <div class="settings-row"><span class="settings-note">${escHtml(t('tab.crews.steps'))}</span> ${stepsHtml}</div>
-    ${probsHtml ? `<ul class="settings-note settings-err">${probsHtml}</ul>` : ''}
+    <button type="button" class="btn btn-sm" data-add=""${full ? ' disabled' : ''}>${icon('add', { size: 16 })} ${escHtml(t('tab.crews.add_member'))}</button>
+    ${probsHtml ? `<ul class="cw-note settings-err cw-probs">${probsHtml}</ul>` : ''}
     ${confirmHtml}
-    <div class="settings-row"><button type="button" class="btn" data-save=""${probsHtml ? ' disabled' : ''}>${escHtml(t('tab.crews.save'))}</button>
-      <button type="button" class="btn" data-back="">${escHtml(t('tab.crews.back'))}</button></div>
+    <div class="cw-actions"><button type="button" class="btn btn-primary" data-save=""${probsHtml ? ' disabled' : ''}>${escHtml(t('tab.crews.save'))}</button></div>
     ${runHtml}
     <div id="crew-run">${liveHtml}</div></div>`;
 }
@@ -122,31 +201,37 @@ function runView() {
   if (!v) return '';
   const crew = M.normalizeCrew(S.crews.find(c => c.id === S.crewId));
   const direct = M.directOf(v);
-  const rowsHtml = M.runRows(crew, v).map(r => {
-    const mine = direct.filter(d => d.slot === r.id).map(d => `<div class="settings-note">${escHtml(t('tab.crews.you'))}: ${escHtml(d.text)}</div><div class="settings-note">${escHtml(d.reply || '')}</div>`).join('');
-    const chat = r.id === 'lead' || (crew.slots.find(s => s.id === r.id) || {}).kind === 'chat';
-    const boxHtml = chat && r.id !== 'lead' ? `<details><summary>${escHtml(t('tab.crews.message_member'))}</summary>
+  const rows = M.runRows(crew, v);
+  const doneN = rows.filter(r => r.state === 'done').length;
+  const pct = Math.round((doneN / (rows.length || 1)) * 100);
+  const rowsHtml = rows.map(r => {
+    const mine = direct.filter(d => d.slot === r.id).map(d => `<div class="cw-note">${escHtml(t('tab.crews.you'))}: ${escHtml(d.text)}</div><div class="cw-note">${escHtml(d.reply || '')}</div>`).join('');
+    const kind = (crew.slots.find(s => s.id === r.id) || {}).kind;
+    const boxHtml = kind === 'chat' ? `<details><summary>${escHtml(t('tab.crews.message_member'))}</summary>
       <textarea class="input" data-direct="${escHtml(r.id)}" rows="2" placeholder="${escHtml(t('tab.crews.direct_ph'))}"></textarea>
       <button type="button" class="btn btn-sm" data-direct-send="${escHtml(r.id)}">${escHtml(t('tab.crews.send'))}</button></details>` : '';
-    return `<div class="settings-row settings-row--center" data-state="${escHtml(r.state)}">
-    <span class="settings-key settings-key--auto">${escHtml(r.id)}</span>
-    <span class="settings-val"><div class="settings-note">${escHtml(t(`tab.crews.state.${r.state}`))}${r.steps ? ' · ' + escHtml(t('tab.crews.steps_n', { n: r.steps })) : ''}</div>
-      ${r.text ? `<details><summary>${escHtml(t('tab.crews.output'))}</summary><pre class="settings-note">${escHtml(r.text)}</pre></details>` : ''}${mine}${boxHtml}</span></div>`;
+    return `<div class="cw-run-row" data-state="${escHtml(r.state)}">
+    <div class="cw-card-top"><span class="cw-card-title">${escHtml(r.id)}</span>
+      <span class="cw-pill" data-tone="${escHtml(M.STATE_TONE[r.state] || 'muted')}">${escHtml(t(`tab.crews.state.${r.state}`))}${r.steps ? ' · ' + escHtml(t('tab.crews.steps_n', { n: r.steps })) : ''}</span></div>
+      ${r.text ? `<details><summary>${escHtml(t('tab.crews.output'))}</summary><pre class="cw-pre">${escHtml(r.text)}</pre></details>` : ''}${mine}${boxHtml}</div>`;
   }).join('');
   const g = M.gateOf(v);
-  const gateHtml = g ? `<div class="settings-section" data-gate=""><div class="settings-title">${escHtml(t('tab.crews.gate_title', { who: g.slot }))}</div>
-      <pre class="settings-note">${escHtml(g.output || '')}</pre>
+  const gateHtml = g ? `<div class="cw-card cw-gate" data-gate=""><div class="cw-card-title">${icon('verified_user', { size: 18 })} ${escHtml(t('tab.crews.gate_title', { who: g.slot }))}</div>
+      <pre class="cw-pre">${escHtml(g.output || '')}</pre>
       <textarea class="input" data-gate-comment="" rows="2" placeholder="${escHtml(t('tab.crews.gate_comment'))}"></textarea>
-      <button type="button" class="btn" data-gate-approve="">${escHtml(t('tab.crews.approve'))}</button>
-      <button type="button" class="btn" data-gate-reject="">${escHtml(t('tab.crews.reject'))}</button></div>` : '';
+      <div class="cw-actions"><button type="button" class="btn btn-primary" data-gate-approve="">${icon('check', { size: 16 })} ${escHtml(t('tab.crews.approve'))}</button>
+      <button type="button" class="btn" data-gate-reject="">${icon('close', { size: 16 })} ${escHtml(t('tab.crews.reject'))}</button></div></div>` : '';
   const failed = !!v.job && v.job.status === 'failed';
-  const doneHtml = M.finished(v) ? `<div class="settings-note${failed ? ' settings-err' : ''}">${escHtml(failed ? (v.job.error || t('tab.crews.failed')) : (v.job.result || ''))}</div>` : '';
-  return `<div class="settings-title">${escHtml(t('tab.crews.live'))}</div>${rowsHtml}${gateHtml}${doneHtml}`;
+  const doneHtml = M.finished(v) ? `<div class="cw-card cw-report${failed ? ' cw-report--failed' : ''}"><div class="cw-card-title">${icon(failed ? 'error' : 'check_circle', { size: 18 })} ${escHtml(failed ? t('tab.crews.failed') : t('tab.crews.report'))}</div>
+      <div class="cw-report-text">${escHtml(failed ? (v.job.error || t('tab.crews.failed')) : (v.job.result || ''))}</div></div>` : '';
+  return `<div class="cw-section">${escHtml(t('tab.crews.live'))}</div>
+    <div class="cw-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(pct)}"><span style="width:${Number(pct)}%"></span></div>
+    ${gateHtml}${doneHtml}<div class="cw-run">${rowsHtml}</div>`;
 }
 
 function paint() {
   if (!root) return;
-  root.innerHTML = S.view === 'edit' && S.draft ? editView() : listView();
+  root.innerHTML = S.view === 'edit' && S.draft ? editView() : (S.view === 'gallery' ? galleryView() : listView());
 }
 
 function draftOf(c) {
@@ -170,7 +255,7 @@ function poll() {
       S.run = await call(`/runs/${encodeURIComponent(S.job)}`);
       const box = root.querySelector('#crew-run');
       if (box) box.innerHTML = runView();
-      if (!M.finished(S.run)) poll();
+      if (M.finished(S.run)) S.lastRun[S.crewId] = S.run.job.status; else poll();
     } catch { poll(); }
   }, 2000);
 }
@@ -185,6 +270,12 @@ function onClick(ev) {
   const b = ev.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if (d.crewGallery !== undefined) {
+    S.view = 'gallery'; S.msg = '';
+    paint();
+    // live from the Hub through the server (cached, with the shipped template as the offline fallback)
+    return call('/templates').then(r => { S.templates = r.templates || S.templates; }).catch(() => {}).then(() => { if (S.view === 'gallery') paint(); });
+  }
   if (d.crewNew !== undefined) {
     S.crewId = ''; S.run = null; S.job = ''; S.view = 'edit';
     S.draft = draftOf({ name: '', autonomy: 'classic', lead: { kind: 'chat' }, slots: [M.newSlot([])], flow: { type: 'pipeline', steps: ['member1'] } });
@@ -267,7 +358,7 @@ function onChange(ev) {
     s[el.dataset.f] = val;
     if (el.dataset.f === 'id') S.draft.flow.steps = S.draft.flow.steps.map(x => (x === old ? String(val) : x));
   } else return;
-  if (['kind', 'autonomy', 'flow', 'human_gate', 'consent'].some(k => el.dataset.f === k || el.dataset.d === k || el.dataset.flow === k)) paint();
+  if (el.dataset.step || ['id', 'kind', 'autonomy', 'flow', 'human_gate', 'consent'].some(k => el.dataset.f === k || el.dataset.d === k || el.dataset.flow === k)) paint();
 }
 
 export async function init(el) {

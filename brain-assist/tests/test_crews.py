@@ -798,3 +798,59 @@ def test_direct_messages_are_rate_limited(world, client, ids, monkeypatch):
         await t
     asyncio.run(go())
     assert codes[:10] == [200] * 10 and codes[10:] == [429, 429]
+
+
+# ── the template gallery (SPEC §854.14) ───────────────────────────────────────
+
+def _tpl(**kw):
+    t = {"id": "review-pair", "name": "Review pair", "description": "Write, then review.", "origin": "community", "validated": True,
+         "lead": {"id": "lead", "kind": "chat", "agent_hub": "crew-lead", "role": "Answer the person."},
+         "slots": [{"id": "writer", "kind": "coding", "agent_hub": "coder", "role": "Write."},
+                   {"id": "reviewer", "kind": "chat", "agent_hub": "code-reviewer", "consent": "classic", "role": "Review."}],
+         "flow": {"type": "review_loop", "steps": ["writer", "reviewer"], "max_rounds": 2}, "autonomy": "classic"}
+    t.update(kw)
+    return t
+
+
+def test_clean_template_keeps_what_it_knows_and_refuses_the_rest():
+    c = model.clean_template(_tpl(evil="<script>", slots=[
+        {"id": "writer", "kind": "coding", "agent_hub": "coder", "agent": "mine", "model": "gpt", "escalate": True},
+        {"id": "reviewer", "kind": "chat", "agent_hub": "code-reviewer"}]))
+    assert c["origin"] == "community" and c["validated"] is True and c["source"] == "hub"
+    assert "evil" not in c and "agent" not in c["slots"][0] and "model" not in c["slots"][0] and "escalate" not in c["slots"][0]
+    assert c["slots"][0]["agent_hub"] == "coder" and c["lead"]["agent_hub"] == "crew-lead"
+    assert model.clean_template(_tpl(origin="eri"))["origin"] == "eri"
+    assert model.clean_template(_tpl(origin="whatever", validated="yes"))["validated"] is False
+    for bad in (None, "x", _tpl(id="Bad Id"), _tpl(slots=[]), _tpl(flow={"type": "pipeline", "steps": ["ghost"]}),
+                _tpl(slots=[{"id": "m", "kind": "remote", "agent_hub": "x"}]),
+                _tpl(slots=[{"id": "m", "kind": "chat", "agent_hub": "../etc"}]),
+                _tpl(lead={"id": "lead", "kind": "coding", "agent_hub": "x"}),
+                _tpl(autonomy="yolo")):
+        assert model.clean_template(bad) is None
+
+
+def test_templates_come_from_the_hub_cache_with_the_shipped_one_as_fallback(client, world, monkeypatch):
+    from assist.hub import discovery
+
+    async def corpus():
+        return {"hubs": {"h1": {"official": True, "crews": [_tpl(), {"id": "!!"}, _tpl(id="coding", name="Hub coding", origin="eri")]}}}
+    monkeypatch.setattr(discovery, "corpus", corpus)
+    ts = client.get("/v1/crews/templates", headers=A).json()["templates"]
+    assert [t["id"] for t in ts] == ["review-pair", "coding"]            # the invalid one is dropped; the hub's coding wins
+    assert ts[1]["name"] == "Hub coding" and ts[0]["hub"] == "h1" and ts[0]["official"] is True
+
+    async def down():
+        raise OSError("offline")
+    monkeypatch.setattr(discovery, "corpus", down)
+    ts = client.get("/v1/crews/templates", headers=A).json()["templates"]
+    assert [t["id"] for t in ts] == ["coding"] and ts[0]["source"] == "shipped" and ts[0]["origin"] == "eri"
+
+
+def test_parse_index_reads_crews_through_the_same_validation():
+    import json as _json
+    from assist.skills import collection
+    idx = {"format": collection.HUB_FORMAT, "version": collection.HUB_VERSION, "repo": "a/b", "skills": [], "agents": [],
+           "crews": [_tpl(), {"id": "junk"}, "x"]}
+    assert [c["id"] for c in collection.parse_index(_json.dumps(idx))["crews"]] == ["review-pair"]
+    del idx["crews"]
+    assert collection.parse_index(_json.dumps(idx))["crews"] == []

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
 from .. import bgtasks, spaces
+from . import hub_templates
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import enabled, gate, model, remote_slot, runner, store
@@ -91,7 +92,7 @@ def _view(p: Principal, c: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 @router.get("/templates")
 async def templates(p: Principal = Depends(require_principal)):
     need()
-    return {"templates": [model.CODING_TEMPLATE]}
+    return {"templates": await hub_templates.listing()}
 
 
 @router.get("/modes")

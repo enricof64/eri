@@ -93,7 +93,9 @@ test('nginx: the crews routes pass, lookalikes do not; the strings exist in both
   for (const lang of ['en', 'it']) {
     const j = JSON.parse(readFileSync(new URL(`../locales/${lang}.json`, import.meta.url), 'utf8'));
     assert.equal(j.crews.name, 'Crew'); assert.equal(j.nav.tab.crews, 'Crew');
-    for (const k of ['intro', 'new', 'run', 'approve', 'reject', 'escalate', 'message_member', 'confirm_needed']) assert.ok(j.tab.crews[k], `${lang} ${k}`);
+    for (const k of ['from_hub', 'gallery_title', 'gallery_hint', 'pick_note', 'use_template', 'empty_hint', 'report', 'gate_short', 'loop_rounds', 'tpl_summary', 'intro', 'new', 'run', 'approve', 'reject', 'escalate', 'message_member', 'confirm_needed']) assert.ok(j.tab.crews[k], `${lang} ${k}`);
+    for (const k of ['eri', 'validated', 'community']) assert.ok(j.tab.crews.src[k], `${lang} src ${k}`);
+    for (const k of M.KINDS) assert.ok(j.tab.crews.where[k], `${lang} where ${k}`);
     for (const l of M.LEVELS) assert.ok(j.tab.crews.level[l], `${lang} level ${l}`);
     for (const s of Object.keys(M.STATE_TONE)) assert.ok(j.tab.crews.state[s], `${lang} state ${s}`);
   }
@@ -103,4 +105,16 @@ test('the Crew section source: every ${...Html} it interpolates is defined (a mi
   const src = readFileSync(new URL('../js/tabs/crews.js', import.meta.url), 'utf8');
   const used = new Set([...src.matchAll(/\$\{(\w+Html)\}/g)].map(m => m[1]));
   for (const name of used) assert.match(src, new RegExp(`(const|let) ${name}\\b`), `${name} is used but never defined`);
+});
+
+test('two buttons: New crew starts an empty crew, Choose from template opens the Hub gallery with a source badge', () => {
+  const src = readFileSync(new URL('../js/tabs/crews.js', import.meta.url), 'utf8');
+  assert.equal((src.match(/data-crew-new=""/g) || []).length, 1, 'one New crew button, shared by the list and its empty state');
+  assert.equal((src.match(/data-crew-gallery=""/g) || []).length, 1);
+  assert.doesNotMatch(src, /from_template|crew-empty/);
+  assert.match(src, /call\('\/templates'\)/);                                    // the gallery asks the server, which reads the Hub
+  assert.match(src, /data-crew-template="\$\{escHtml\(tp\.id\)\}"/); assert.match(src, /tab\.crews\.src\./);
+  const css = readFileSync(new URL('../css/crews.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,6}\b|rgba?\(/, 'only the dashboard tokens');
+  assert.ok(readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('css/crews.css'));
 });

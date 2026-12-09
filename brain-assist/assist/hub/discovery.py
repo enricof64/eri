@@ -106,7 +106,8 @@ def _compact(hid: str, url: str, idx: Dict[str, Any]) -> Dict[str, Any]:
                       "licence": a.get("licence") or "", "version": a.get("version") or "",
                       "has_scripts": False, "files": 0, "languages": list(a.get("languages") or [])[:8],
                       "emoji": a.get("emoji") or ""})
-    return {"url": url, "name": idx.get("name") or "", "official": catalog.is_official(url), "items": items}
+    return {"url": url, "name": idx.get("name") or "", "official": catalog.is_official(url), "items": items,
+            "crews": list(idx.get("crews") or [])}
 
 
 def _read() -> Optional[Dict[str, Any]]:
@@ -144,7 +145,7 @@ async def refresh() -> Dict[str, Any]:
         hubs.pop(hid)                                    # a hub the operator removed
     for hid, url in wanted.items():
         prev = hubs.get(hid) or {}
-        validators = prev.get("validators") if prev.get("items") and prev.get("url") == url else {}
+        validators = prev.get("validators") if prev.get("items") and prev.get("url") == url and "crews" in prev else {}
         try:
             res = await asyncio.wait_for(collection.index_if_changed(url, validators or {}, None), FETCH_TIMEOUT_S)
         except (ApiError, asyncio.TimeoutError, OSError) as e:

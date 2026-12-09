@@ -7383,7 +7383,6 @@
       "summary": "{n} members · {flow} · {level}",
       "open": "Open",
       "new": "New crew",
-      "from_template": "From the coding template",
       "pick_agent": "Pick an agent",
       "machine": "Machine",
       "opt_in": "I allow this crew to use this machine",
@@ -7464,7 +7463,33 @@
       "send": "Send",
       "you": "You",
       "chat_free": "Works on its own",
-      "waits": "The run waits for your review after this member."
+      "waits": "The run waits for your review after this member.",
+      "empty_hint": "A crew is a team of agents that works on a goal together. Start from a blank crew or from a ready-made template.",
+      "updated": "updated {when}",
+      "flow_none": "No steps yet",
+      "loop_rounds": "up to {n} rounds",
+      "tpl_summary": "{n} members, {flow}",
+      "pick_note": "You pick the installed agent for each role after choosing.",
+      "use_template": "Use this template",
+      "where": {
+        "chat": "Chat",
+        "coding": "Code",
+        "remote": "My machine"
+      },
+      "gate_short": "Waits for you",
+      "runs_where": "Runs on",
+      "agent": "Agent",
+      "role_label": "Role",
+      "flow_type": "How they work together",
+      "report": "Final report from the lead",
+      "from_hub": "Choose from template",
+      "gallery_title": "Choose a template",
+      "gallery_hint": "Ready-made crews from the ERI Hub. Pick one, then choose the installed agent for each role.",
+      "src": {
+        "eri": "ERI",
+        "validated": "Validated",
+        "community": "Community"
+      }
     }
   },
   "connector": {
