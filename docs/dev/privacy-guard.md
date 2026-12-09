@@ -298,6 +298,45 @@ small hooks: `pre-commit` → `scan --staged`, `commit-msg` → `scan --commit-m
 "$1"`, `pre-push` → `scan --pre-push "$1"` (stdin passed through), each with
 `--require-fingerprints`, each running the repository's own hook afterwards.
 
+## Before a repository goes public
+
+A private repository that becomes public publishes **everything**: every commit,
+the identity of whoever made it, every branch and tag, annotated tag messages.
+`scan` only sees what a change adds, so the one-off check before the switch is
+`prepublish.py audit` (same folder, read-only, standard library only, no values
+printed):
+
+```bash
+git fetch --all --tags                       # the audit reads what the clone has
+python3 scripts/privacy-guard/prepublish.py audit                 # all branches, remotes, tags
+python3 scripts/privacy-guard/prepublish.py audit --revs main --tags --require-gitleaks
+python3 scripts/privacy-guard/prepublish.py audit --json         # for a script
+```
+
+| check | looks at | result |
+|---|---|---|
+| `identity` | author, committer and tagger name and e-mail of every commit and tag | **blocker** on any address that is not noreply or an example name, and on any personal-blocklist hit |
+| `history` | every line, file name and commit message ever added (the generic rules and the blocklist) | **blocker**: a value removed later is still in the history |
+| `secrets` | gitleaks over the whole history | **blocker**; a warning when gitleaks is missing, a blocker with `--require-gitleaks` |
+| `refs` | branch and tag names, annotated tag messages; how many branches would be published | blocker on a hit; a warning above `--max-branches` (50) |
+| `blobs` | objects over `--max-blob-mb` (5) anywhere in the history | warning |
+| `project` | `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md` | warning |
+
+The report ends with `GO` or `NO-GO` and the exit code says the same (0 / 1; 2 is a usage error). A
+missing personal blocklist is reported as a warning: without it the audit checks the generic rules only,
+so run it on the machine that has the blocklist.
+
+Fixing an `identity` or `history` blocker means rewriting history (`git filter-repo --mailmap FILE` for
+identities), which changes every hash from the first touched commit on: tags, release assets and images named
+after a sha move with it, and every open pull request and worktree has to be rebased. Do it once, as the last
+step before the switch, and set the commit e-mail of the hosting account to a noreply or dedicated address
+first, or each new squash merge brings the old one back. The alternative that avoids rewriting is publishing
+a fresh repository with only the branches and tags you choose.
+
+The audit is an idea from the sanitiser step of
+[Everything Claude Code](https://github.com/affaan-m/ECC)'s open-source release flow (scan, report, go/no-go),
+built on this engine's rules; no code was taken.
+
 ## What it cannot catch
 
 - A personal value that is **not on the blocklist** and fits no generic rule
@@ -312,6 +351,5 @@ small hooks: `pre-commit` → `scan --staged`, `commit-msg` → `scan --commit-m
 - A commit made with `--no-verify` by a human, a repository with its own
   `core.hooksPath`, or a repository whose policy is `warn`/`off`. In CI only
   the generic layer exists.
-- History made before the guard existed: it scans changes, not the past. For a
-  one-off audit: `privacy-guard scan --files $(git ls-files)` (prints file:line
-  and category only).
+- History made before the guard existed: `scan` looks at changes, not the past.
+  For the past, run the pre-publish audit below.

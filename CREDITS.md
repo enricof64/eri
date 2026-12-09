@@ -64,6 +64,14 @@ not compliance.
 - **[i-have-adhd](https://github.com/ayghri/i-have-adhd)** by Ayoub Ghriss:
   the rules behind «Modalità ADHD / focus», ERI's first built-in skill and on
   by default — answer first, one step at a time, no guilt.
+- **[Everything Claude Code](https://github.com/affaan-m/ECC)** by affaan-m and
+  contributors: a community catalogue of agent skills, agents and commands, and
+  the source of several ideas here — an «instinct» that earns confidence the
+  more it is confirmed (SPEC §159.8), a resume pack to carry a session to
+  another CLI (SPEC §810.11), and the scan-report-go/no-go step before an
+  open-source release (`docs/dev/privacy-guard.md`). Its skills and agents are
+  imported verbatim, with their licences, into the public
+  [ERI Hub](https://github.com/enricof64/eri-hub). No code was copied.
 - **[FastMCP](https://github.com/jlowin/fastmcp)** by Jeremiah Lowin and
   Prefect: the MCP servers and their OAuth proxy are built on it.
 - **[llama.cpp](https://github.com/ggml-org/llama.cpp)** and
