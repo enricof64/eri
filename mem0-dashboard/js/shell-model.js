@@ -86,6 +86,8 @@ export const HIDDEN_TABS = [
   { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true },
   // «Serve a te» (SPEC §421): reachable always, listed in the menus only while the server has it on (`withNeedsYou`).
   { id: 'serve-a-te', icon: 'notifications', space: false },
+  // Crews (SPEC §854): reachable always, listed in the menus only while the server has CREWS on (`withCrews`).
+  { id: 'crews', icon: 'account_tree', space: false },
 ];
 
 /** The «Serve a te» entry, offered by the menus only when the server answered the probe (NEEDS_YOU_ENABLED). */
@@ -95,6 +97,13 @@ export function withNeedsYou(groups, on) {
   if (!on) return groups;
   return groups.map(g => (g.items.some(x => x.id === 'oggi') && !g.items.some(x => x.id === NEEDS_YOU_ITEM.id))
     ? { ...g, items: g.items.flatMap(x => (x.id === 'oggi' ? [x, NEEDS_YOU_ITEM] : [x])) } : g);
+}
+/** The Crew entry, offered by the menus only when the server answered the probe (CREWS on). Right after the assistant's chat. */
+export const CREWS_ITEM = HIDDEN_TABS.find(x => x.id === 'crews');
+export function withCrews(groups, on) {
+  if (!on) return groups;
+  return groups.map(g => (g.items.some(x => x.id === 'chat') && !g.items.some(x => x.id === CREWS_ITEM.id))
+    ? { ...g, items: g.items.flatMap(x => (x.id === 'chat' ? [x, CREWS_ITEM] : [x])) } : g);
 }
 export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x.id === id)
   || HIDDEN_TABS.find(x => x.id === id) || null;
@@ -167,8 +176,8 @@ export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
  * group first, as the entry point (SPEC §95.7); everyone else the personal
  * navigation only. There is no lens: nothing is hidden or reordered by a mode.
  */
-export function navGroups(hasWork = false, needsYou = false) {
-  return withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou);
+export function navGroups(hasWork = false, needsYou = false, crews = false) {
+  return withCrews(withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou), crews);
 }
 
 /**
@@ -234,9 +243,9 @@ export const WORK_MORE = [
  * space also the overview, Ticket and the project administration tiles (the
  * bar has Progetti instead of Cerca, so Cerca moves here too).
  */
-export function sheetItems(hasWork = false, needsYou = false) {
+export function sheetItems(hasWork = false, needsYou = false, crews = false) {
   const inBar = new Set(bottomItems(hasWork).map(x => x.id).filter(Boolean));
-  const ny = needsYou ? [NEEDS_YOU_ITEM] : [];
+  const ny = [...(needsYou ? [NEEDS_YOU_ITEM] : []), ...(crews ? [CREWS_ITEM] : [])];
   const projects = hasWork
     ? [...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'), ...WORK_MORE.map(x => ({ id: 'altro', ...x }))]
     : [];

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crews_approve">Approve</string>
+    <string name="crews_autonomy">Default level: %1$s</string>
+    <string name="crews_back">Back</string>
+    <string name="crews_confirm">Confirm</string>
+    <string name="crews_confirm_needed">This crew has members at semi-auto or full-auto. Confirm once for the crew as it is now; changing a member, a prompt or a level asks again.</string>
+    <string name="crews_empty">No crew yet. Build one on the web.</string>
+    <string name="crews_entry">Crew</string>
+    <string name="crews_failed">The run failed.</string>
+    <string name="crews_gate_comment">Comment (sent back to the team if you reject)</string>
+    <string name="crews_gate_title">%1$s is waiting for your review</string>
+    <string name="crews_goal">What should the crew do?</string>
+    <string name="crews_level_classic">Ask for each action</string>
+    <string name="crews_level_full_auto">Full auto</string>
+    <string name="crews_level_plan">Plan first</string>
+    <string name="crews_level_semi_auto">Semi-auto</string>
+    <string name="crews_live">Live</string>
+    <string name="crews_message_member">Write to this member</string>
+    <string name="crews_message_ph">The lead is told</string>
+    <string name="crews_output">Output</string>
+    <string name="crews_reject">Reject</string>
+    <string name="crews_run">Run</string>
+    <string name="crews_send">Send</string>
+    <string name="crews_state_awaiting_human">Waiting for you</string>
+    <string name="crews_state_done">Done</string>
+    <string name="crews_state_failed">Failed</string>
+    <string name="crews_state_rejected">Rejected</string>
+    <string name="crews_state_running">Working</string>
+    <string name="crews_state_waiting">Waiting</string>
+    <string name="crews_steps">%1$d steps</string>
+    <string name="crews_sub">Teams of agents: a lead and members. Every member acts with your permissions and approvals.</string>
+    <string name="crews_summary">%1$d members · %2$s</string>
+    <string name="crews_title">Crew</string>
+    <string name="crews_you">You</string>
+</resources>

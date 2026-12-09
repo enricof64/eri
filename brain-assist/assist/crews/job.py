@@ -24,7 +24,12 @@ async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
     base = {"crew_id": crew["id"], "goal": meta.get("goal")}
 
     def save(progress: Dict[str, Any], steps: int) -> None:
-        bgtasks.save_meta(tid, {**meta, **base, **progress}, steps)
+        # merge over what the job holds NOW: the person's direct messages to members are written there meanwhile (SPEC §854.13)
+        try:
+            cur = json.loads((bgtasks.get(tid) or {}).get("meta") or "{}")
+        except ValueError:
+            cur = {}
+        bgtasks.save_meta(tid, {**meta, **cur, **base, **progress}, steps)
 
     return await runner.run(p, crew, str(meta.get("goal") or ""), tid, save=save,
                             conversation_id=row.get("conversation_id"), client=str(meta.get("client") or ""))

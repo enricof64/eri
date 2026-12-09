@@ -102,6 +102,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="brain" android:host="code" />
             </intent-filter>
+            <!-- brain://crews[/<crew>/runs/<job>]: the Crew page or a run (the push of a human gate). brain-assist SPEC §854. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brain" android:host="crews" />
+            </intent-filter>
             <!-- «Accedi con <provider>» (SPEC §94.6): the identity provider sends the browser back
                  here; one path per app, so two ERI apps never take each other's sign-in. -->
             <intent-filter>

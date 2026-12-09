@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Optional
+import time
+from collections import defaultdict, deque
+from typing import Any, Deque, Dict, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
@@ -14,6 +16,7 @@ from ..errors import ApiError
 from . import enabled, gate, model, remote_slot, runner, store
 
 router = APIRouter(prefix="/v1/crews")
+_DIRECT: Dict[str, Deque[float]] = defaultdict(deque)            # a person's direct messages to members, last minute
 
 
 class CrewBody(BaseModel):
@@ -34,6 +37,11 @@ class GateBody(BaseModel):
     since: float                   # the moment that gate opened, as the run view showed it: a stale answer decides nothing
     decision: str
     comment: Optional[str] = None
+
+
+class DirectBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str
 
 
 class RunBody(BaseModel):
@@ -129,7 +137,7 @@ async def get_run(job: str, p: Principal = Depends(require_principal)):
     except ValueError:
         meta = {}
     return {"job": bgtasks._public(r, full=True),
-            "progress": {k: meta.get(k) for k in ("slots", "round", "approved", "gate", "gates")}, "gate_open": bool(gate.pending(job))}
+            "progress": {k: meta.get(k) for k in ("slots", "round", "approved", "gate", "gates", "direct")}, "gate_open": bool(gate.pending(job))}
 
 
 @router.post("/runs/{job}/gate")
@@ -147,6 +155,42 @@ async def decide_gate(job: str, body: GateBody, p: Principal = Depends(require_p
     if res != "ok":
         raise ApiError(409, "crews.gate_closed", "nothing is waiting for you on this run (answered, timed out or finished)")
     return {"ok": True}
+
+
+@router.post("/runs/{job}/members/{slot}/message")
+async def message_member(job: str, slot: str, body: DirectBody, p: Principal = Depends(require_principal)):
+    """Open one member and write to it directly (SPEC §854.13). The exchange is recorded in the run (`direct`), and the lead is told at the end."""
+    need()
+    r = bgtasks.get(job)
+    if not bgtasks.visible_to(r, p) or r.get("origin") != bgtasks.ORIGIN_CREW:
+        raise ApiError(404, "crews.run_not_found", "run not found")
+    try:
+        meta = json.loads(r.get("meta") or "{}")
+    except ValueError:
+        meta = {}
+    if r.get("status") in ("done", "failed"):
+        raise ApiError(409, "crews.run_finished", "this run is over: start a new one to give the team more to do")
+    who = str(spaces.person(p) or p.user_id)
+    q, now = _DIRECT[who], time.time()
+    while q and q[0] < now - 60:
+        q.popleft()
+    if len(q) >= 10:
+        raise ApiError(429, "crews.too_many", "too many messages to members: wait a minute")
+    q.append(now)
+    crew = _crew(p, str(meta.get("crew_id") or ""))
+    text = body.text.strip()
+    if not text or len(text) > 4000:
+        raise ApiError(422, "crews.direct_text", "a message is 1 to 4000 characters")
+    out = ((meta.get("slots") or {}).get(slot) or {}).get("text") or ""
+    reply = await runner.talk(p, crew, slot, text, out)
+    row = bgtasks.get(job) or r
+    try:
+        cur = json.loads(row.get("meta") or "{}")
+    except ValueError:
+        cur = {}
+    cur["direct"] = (cur.get("direct") or [])[-19:] + [{"slot": slot, "text": text[:1000], "reply": reply, "at": time.time()}]
+    bgtasks.save_meta(job, cur, int(row.get("steps") or 0))
+    return {"reply": reply}
 
 
 @router.post("/{cid}/confirm-auto")

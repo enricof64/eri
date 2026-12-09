@@ -220,10 +220,19 @@ class Run:
         raise ApiError(409, "crews.gate_rejected", f"{sid} was rejected by a person" + (f": {comment}" if comment else ""))
 
     async def _notify_gate(self, sid: str) -> None:
+        """The person is reached THROUGH THE LEAD by default (one point of contact); a member with `escalate` reaches them itself.
+        The crew's `notify` channel (a member's own overrides it) says how; only `push` acts today (SPEC §854.13)."""
+        slot = self.by_id[sid]
+        channel = slot.get("notify") or self.crew.get("notify") or "push"
+        if channel != "push":
+            log.info("crew gate: channel %s is not built yet, falling back to a push", channel)
         try:
             from .. import notify, spaces
             who = str(spaces.person(self.p) or self.p.user_id)
-            await notify.notify(who, {"title": f"{self.crew['name']}: waiting for you",
+            lead = (self.agents.get("lead") or {}).get("name") or "Lead"
+            head = (f"{self.crew['name']}: {sid} is waiting for you" if slot.get("escalate")
+                    else f"{self.crew['name']}: {lead} needs your review")
+            await notify.notify(who, {"title": head,
                                       "body": f"{sid} finished and the run waits for your review.",
                                       "type": "system", "deep_link": f"brain://crews/{self.crew['id']}/runs/{self.tid}"},
                                 category="job", source="crew")
@@ -291,13 +300,25 @@ class Run:
                 break
             notes = verdict
 
+    def _direct_note(self) -> str:
+        """What the person wrote to members directly, so the lead knows (SPEC §854.13): read from the job's meta at the end."""
+        try:
+            import json
+            from .. import bgtasks
+            row = bgtasks.get(self.tid)
+            meta = json.loads((row or {}).get("meta") or "{}") if row else {}
+        except Exception:  # noqa: BLE001
+            return ""
+        lines = [f"- to {d['slot']}: «{d['text']}» (it answered: «{d['reply'][:600]}»)" for d in meta.get("direct") or []]
+        return ("\nThe person also wrote DIRECTLY to members during this run; take it into account:\n" + "\n".join(lines)) if lines else ""
+
     async def lead(self) -> str:
         done = "\n".join(f"- {k}: {v['state']}" for k, v in self.slots.items() if k != "lead")
         note = ""
         if self.crew["flow"]["type"] == "review_loop":
             note = ("\nThe reviewer APPROVED the work." if self.approved
                     else "\nThe review loop ended WITHOUT approval: say so plainly and list what is still open.")
-        task = (f"The person asked: {self.goal}\n\n{roster(self.crew)}\nMembers' state:\n{done}{note}\n\n"
+        task = (f"The person asked: {self.goal}\n\n{roster(self.crew)}\nMembers' state:\n{done}{note}{self._direct_note()}\n\n"
                 "Answer the person now, in their language: what was done and the result, using the material. "
                 "Keep code and figures exactly as the members wrote them.")
         return await self.member("lead", task, self.material)
@@ -314,3 +335,22 @@ async def run(p: Any, crew: Dict[str, Any], goal: str, tid: str, save: Optional[
     await r.flow()
     answer = await r.lead()
     return answer, r.steps
+
+
+async def talk(p: Any, crew: Dict[str, Any], slot_id: str, text: str, output: str = "") -> str:
+    """The person writes DIRECTLY to one member (a chat member; SPEC §854.13): one consult sub-turn of its agent, with what it produced
+    in this run as context. The caller records the exchange in the run so the lead is told."""
+    slot = next((s for s in crew["slots"] if s["id"] == slot_id), None)
+    if slot is None or slot["kind"] != "chat":
+        raise ApiError(409, "crews.member_not_chat", "only a chat member can be written to from here")
+    a = consult.resolve(p, slot.get("agent") or "")
+    if a is None:
+        raise ApiError(404, "crews.agent_not_found", f"slot {slot_id}: agent not found or not usable by you")
+    from .. import orchestrator
+    main = orchestrator.Session(id=f"crew-direct-{crew['id']}-{slot_id}", user_id=p.user_id,
+                                token_name=getattr(p, "token_name", "") or "")
+    brief = _brief(text, slot.get("role") or "", [(slot_id + " (your earlier output in this run)", output)] if output else [])
+    c = consult.cfg()
+    res = await consult._sub_turn(p, a, brief, main=main, channel={}, turn_id=f"crew-direct-{slot_id}",
+                                  max_steps=c["max_steps"], timeout=c["timeout_s"], model=slot.get("model"))
+    return (getattr(res, "text", "") or "").strip()[:OUT_CHARS]

@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private val draftRequests = MutableStateFlow<String?>(null)
     /** SPEC §832: the Projects area, from `brain://projects/invites` (an invitation notification) or an older shared-folder link. */
     private val projectsRequests = MutableStateFlow<BrainRoute.Projects?>(null)
+    /** brain-assist SPEC §854: the Crew page or one run (`brain://crews[/<crew>/runs/<job>]`, the push of a human gate). */
+    private val crewsRequests = MutableStateFlow<BrainRoute.Crews?>(null)
     /** Code session to open (`brain://code/<id>`, the end-of-run notification). */
     private val codeRequests = MutableStateFlow<String?>(null)
     /** A new chat from the share sheet, a widget or a shortcut. */
@@ -102,7 +104,7 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.runtime.CompositionLocalProvider(
                             io.github.enricof64.eri.chat.ui.LocalComposerPlatform provides io.github.enricof64.eri.chat.ui.AndroidComposerPlatformProvider,
                         ) {
-                            ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests, projectsRequests) { openRequests.value = null }
+                            ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests, projectsRequests, crewsRequests) { openRequests.value = null }
                         }
                     }
                 }
@@ -160,6 +162,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (parsed is BrainRoute.Projects) { projectsRequests.value = parsed; return }
+        if (parsed is BrainRoute.Crews) { crewsRequests.value = parsed; return }
         val route = parsed as? BrainRoute.Chat ?: return
         val id = route.conversationId
         if (id != null) {
@@ -315,6 +318,7 @@ private fun ChatApp(
     chatRequests: MutableStateFlow<ChatRequest?>,
     spaceRequests: MutableStateFlow<SpaceJump?>,
     projectsRequests: MutableStateFlow<BrainRoute.Projects?>,
+    crewsRequests: MutableStateFlow<BrainRoute.Crews?>,
     onOpenHandled: () -> Unit,
 ) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
@@ -427,6 +431,8 @@ private fun ChatApp(
     val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
     // SPEC §425: the roster page (offered only when the server's catalogue says so)
     val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
+    // brain-assist SPEC §854: crews (offered only when the server's catalogue says so)
+    val crews = viewModel(key = "crews-$vmKey") { io.github.enricof64.eri.chat.agents.CrewsViewModel(io.github.enricof64.eri.chat.data.ApiCrewSource(app.repository), describe) }
     // SPEC §421: the «Serve a te» card, in the phone's language (only en/it/fr are sent; the server knows no other)
     val needsYou = viewModel(key = "needsyou-$vmKey") {
         io.github.enricof64.eri.chat.agents.NeedsYouViewModel({ lang -> app.repository.needsYou().get(lang) }, Locale.getDefault().language)
@@ -583,6 +589,7 @@ private fun ChatApp(
         mcp = mcp,
         schedules = schedules,
         roster = roster,
+        crews = crews,
         needsYou = needsYou,
         proposals = proposalsSource,
         queue = chatQueue,
@@ -614,6 +621,8 @@ private fun ChatApp(
         onCodeRequestHandled = { codeRequests.value = null },
         projectsRequests = projectsRequests,
         onProjectsRequestHandled = { projectsRequests.value = null },
+        crewsRequests = crewsRequests,
+        onCrewsRequestHandled = { crewsRequests.value = null },
         chatRequests = chatRequests,
         onChatRequestHandled = { chatRequests.value = null },
         spaces = io.github.enricof64.eri.chat.ui.ChatSpaces(

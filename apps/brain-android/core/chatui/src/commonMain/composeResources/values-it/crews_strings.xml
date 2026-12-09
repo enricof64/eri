@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="crews_approve">Approva</string>
+    <string name="crews_autonomy">Livello predefinito: %1$s</string>
+    <string name="crews_back">Indietro</string>
+    <string name="crews_confirm">Conferma</string>
+    <string name="crews_confirm_needed">Questo crew ha membri in semi-auto o full-auto. Conferma una volta per il crew com'è ora; se cambi un membro, un prompt o un livello lo richiede di nuovo.</string>
+    <string name="crews_empty">Ancora nessun crew. Creane uno sul web.</string>
+    <string name="crews_entry">Crew</string>
+    <string name="crews_failed">L'esecuzione è fallita.</string>
+    <string name="crews_gate_comment">Commento (torna al team se rifiuti)</string>
+    <string name="crews_gate_title">%1$s aspetta la tua revisione</string>
+    <string name="crews_goal">Cosa deve fare il crew?</string>
+    <string name="crews_level_classic">Chiedi per ogni azione</string>
+    <string name="crews_level_full_auto">Full auto</string>
+    <string name="crews_level_plan">Prima un piano</string>
+    <string name="crews_level_semi_auto">Semi-auto</string>
+    <string name="crews_live">In diretta</string>
+    <string name="crews_message_member">Scrivi a questo membro</string>
+    <string name="crews_message_ph">Il coordinatore viene avvisato</string>
+    <string name="crews_output">Risultato</string>
+    <string name="crews_reject">Rifiuta</string>
+    <string name="crews_run">Esegui</string>
+    <string name="crews_send">Invia</string>
+    <string name="crews_state_awaiting_human">Aspetta te</string>
+    <string name="crews_state_done">Fatto</string>
+    <string name="crews_state_failed">Fallito</string>
+    <string name="crews_state_rejected">Rifiutato</string>
+    <string name="crews_state_running">Al lavoro</string>
+    <string name="crews_state_waiting">In attesa</string>
+    <string name="crews_steps">%1$d passi</string>
+    <string name="crews_sub">Squadre di agenti: un coordinatore e dei membri. Ogni membro agisce con i tuoi permessi e le tue approvazioni.</string>
+    <string name="crews_summary">%1$d membri · %2$s</string>
+    <string name="crews_title">Crew</string>
+    <string name="crews_you">Tu</string>
+</resources>

@@ -361,7 +361,7 @@ function defaultArchive() {
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const hw = SS.hasWorkSpaces();
-  const html = SM.navGroups(hw, needsYouOn).map(g => `
+  const html = SM.navGroups(hw, needsYouOn, crewsOn).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -417,7 +417,7 @@ function renderBottomNav(hasWork = false) {
 function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
-  const tilesHtml = SM.sheetItems(hasWork, needsYouOn).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(hasWork, needsYouOn, crewsOn).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -622,7 +622,19 @@ async function probeNeedsYou() {
   }
 }
 
+// Crews (SPEC §854): in the menus only while the server answers (CREWS on); a 404 leaves the shell as it was.
+let crewsOn = false;
+async function probeCrews() {
+  try {
+    await (await import('./tabs/crews.js')).probe();
+    if (!crewsOn) { crewsOn = true; renderNavs(); }
+  } catch (e) {
+    if (crewsOn && e && (e.status === 404 || e.status === 403)) { crewsOn = false; renderNavs(); }
+  }
+}
+
 export async function updateBadges() {
+  await probeCrews();          // before: a menu re-render clears every badge
   await probeNeedsYou();     // first: a menu re-render clears every badge
   let d;
   // The person's own day, also while a section reads a work space's archive.

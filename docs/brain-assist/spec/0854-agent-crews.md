@@ -205,6 +205,23 @@ for crews); an LLM lead choosing the next member; per-slot tool narrowing; the p
 an interrupted run (Hermes `delegation.auto_resume`: the job meta already holds each finished step); verification of the coding and remote slots against
 a real ERI Code runner and a real machine.
 
+### 854.13 The lead is the one point of contact
+
+Any member can carry a human gate (the reviewer was only an example). The interaction model is **one contact: the lead**.
+
+- **Members report to the lead.** The lead's final brief carries every member's output, and the gate or a question a member cannot settle is **surfaced by the lead**: the run's push
+  says «<crew>: <lead> needs your review», the run view shows the gate under the lead. The person talks to the lead by default (the crew's chat, the lead's answer is the report).
+- **Opening one member.** The person may open any chat member in the run view and write to it: `POST /v1/crews/runs/{job}/members/{slot}/message {text}` (the run's owner) runs one
+  consult sub-turn of that member's agent, with its own output of this run as context, and returns its reply. The exchange is stored in the run (`direct`, last 20) and **the lead is
+  told**: its final brief ends with «The person also wrote DIRECTLY to members during this run» with the message and the member's reply. Only chat members for now (409
+  `crews.member_not_chat`); a coding or remote member is opened in its own ERI Code session or terminal.
+- **Direct escalation is an opt-in per member**: `slot.escalate: true` lets that member's gate notify the person itself («<crew>: <slot> is waiting for you»); without it the lead is the
+  voice. The lead itself cannot carry it.
+- **Notification preference** lives on the crew (`notify`: `push` default, `chat`, `call`) with an optional per-member override (`slot.notify`). Only `push` acts today; the other two are
+  stored and fall back to a push (the in-app call is 854.12). Not part of the full_auto fingerprint: it changes who is told, not what runs.
+- **Web.** Crew section (menu entry only while `CREWS` is on, i18n key `crews.name` = «Crew» in every language), list, editor (add/remove members, agent, model, kind, autonomy override,
+  human gate, escalate, remote machine and opt-in, flow, parallelism, the one-time confirmation), run view (live state per member, outputs, the gate with approve/reject and a comment, a message box
+  per chat member). Shared helpers: the dashboard's own `settings-*` components and the `assist` client; no new component library. Not built: the shared board (§427 wiring), the `@mode` composer picker.
 ### 854.14 Refreshing a code graph, after an approval
 
 Graphs are built by the host's nightly job (`update-graphs.sh`, bounded budgets, `docs/dev/graphify-update.md`); an agent cannot build one. A **person** can ask for one repository now:
@@ -238,6 +255,16 @@ An independent read-only review of §854 found the following; each is fixed with
 - **Graph refresh:** the config route has the same personal-session check as the POST; the host consumer waits `GRAPH_REFRESH_COOLDOWN_S` (3600) after a failure, sets a request aside after `GRAPH_REFRESH_MAX_TRIES` (3) and keeps a request that was replaced while the update ran.
 - **A ticket assigned to a crew** (`agent:crew:cr_…`, 854.5): mem0-api cannot see brain-assist's crews, so it only accepts the value from brain-assist's own door (`via` eri…). **The code that assigns must first check the crew belongs to the person** (`crews.store.get(owner, space, id)`): there is no route in brain-assist that assigns a crew yet, so this is a rule for the future caller, not a hole today.
 - **Tests:** `tests/test_crews.py` (injection both ways, the digest, the strong caller, the keyed gates), `tests/test_cli_remote.py` (restore after a timeout, audit refs, protocol 1, and the import test: only `crews/*`, `bgtasks.py` and `schedules/runner.py` may import `crews.runner`/`crews.remote_slot`, and those two never `remote_slot`), `tests/test_graph_refresh.py` (cooldown, set-aside, replaced request).
+
+### 854.17 ERI Chat apps (Android and the shared panel)
+
+ERI Chat has a **Crew** page: the list, one crew's run with the live state of every member, the human gate (approve or reject with a comment) and a message box per chat member. Building and editing a crew stays on the web.
+
+- **Offered** from the agent gallery («Crew») only when the agents catalogue says so: `autonomy.crews: true`, added by the server only while `CREWS` is on (the app never infers it). Same pattern as the roster (§425).
+- **Code:** `core:model` `shared.crews` (tolerant models and `CrewState`), `core:network` `CrewsApi`, `core:chatui` `CrewSource`, `CrewsViewModel` (polls the run every 2 s until it is over; the gate answer carries the member and the moment it opened, so a stale one is refused by the server), `CrewsScreen`.
+  The same screen serves **Android** (`ChatHome`) and the shared **panel** used by iOS and the desktop (`AgentsArea`). Strings: `crews_strings.xml` in English and Italian (the app languages); the label is «Crew» in both.
+- **Not built:** ERI Code's own screens (later), a crew editor in the app, push deep links into a run («brain://crews/…» is sent by the gate's push but the app does not open it yet), two gates open at once show the first.
+- **Verified:** model, API and view-model tests run in CI; the iOS Kotlin klibs compile (checked locally with the Linux toolchain); not run on a device or a simulator.
 
 ### 854.15 Operating notes (not done by the repository)
 

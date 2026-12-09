@@ -63,6 +63,8 @@ sealed interface BrainRoute {
      */
     data class Projects(val folderId: String? = null, val invites: Boolean = false) : BrainRoute
     /** A native wiki page (`brain://wiki/<page id>`, SPEC §806): opened by ERI Note's Wiki section. */
+    /** brain-assist SPEC §854: `brain://crews[/<crew id>/runs/<job>]` (the push of a human gate): the Crew page, and a run when named. */
+    data class Crews(val crewId: String? = null, val job: String? = null) : BrainRoute
     data class Wiki(val pageId: String) : BrainRoute
     data class AddProfile(val parse: InviteParse) : BrainRoute
     data class Unknown(val raw: String) : BrainRoute
@@ -72,6 +74,8 @@ sealed interface BrainRoute {
 
         private val TICKET_ID = Regex("^tk_[0-9A-HJKMNP-TV-Z]{26}$")
         private val PROJECT_ID = Regex("^pr_[0-9A-HJKMNP-TV-Z]{26}$")
+        private val CREW_ID = Regex("^cr_[0-9a-f]{12}$")
+        private val JOB_ID = Regex("^[0-9a-f]{12}$")
         private val WORK_ID = Regex("^ws_[0-9A-HJKMNP-TV-Z]{26}$")
         private val WIKI_PAGE_ID = Regex("^[0-9A-HJKMNP-TV-Z]{26}$")
         private val SECTIONS = setOf("chats", "wiki", "brain")
@@ -132,6 +136,12 @@ sealed interface BrainRoute {
                 "project", "progetto" -> u.pathSegments.firstOrNull()?.takeIf(PROJECT_ID::matches)?.let {
                     Project(it, u.query["section"]?.takeIf { sec -> sec in SECTIONS }, u.query["space"]?.takeIf(WORK_ID::matches))
                 } ?: Unknown(raw)
+                "crews", "crew" -> {
+                    val seg = u.pathSegments
+                    val crew = seg.getOrNull(0)?.takeIf(CREW_ID::matches)
+                    val job = seg.getOrNull(2)?.takeIf(JOB_ID::matches)
+                    if (crew != null && seg.getOrNull(1) == "runs" && job != null) Crews(crew, job) else Crews()
+                }
                 "wiki" -> u.pathSegments.firstOrNull()?.takeIf(WIKI_PAGE_ID::matches)?.let { Wiki(it) } ?: Unknown(raw)
                 "add-profile" -> AddProfile(ProfileInvites.parse(raw))
                 else -> Unknown(raw)

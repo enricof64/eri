@@ -131,6 +131,12 @@ async def remove_from_roster(aid: str, p: Principal = Depends(require_principal)
     return {"ok": True}
 
 
+def _crews_capabilities() -> Dict[str, Any]:
+    """SPEC §854: the crews flag for the clients, only when on (off: nothing added)."""
+    from ..crews import enabled
+    return {"crews": True} if enabled() else {}
+
+
 def _handoff_capabilities() -> Dict[str, Any]:
     from ..tickets import handoff
     return {"handoff_record": True} if handoff.enabled() else {}
@@ -148,7 +154,7 @@ async def tools(p: Principal = Depends(require_principal)):
                          **proposals_inbox.capabilities(), **caps.capabilities(), **triggers.capabilities(),
                          **({"catalog": True} if catalog.enabled() else {}),
                          # SPEC §427/§428: the hand-off record (board). Added only while on; a client never probes.
-                         **_handoff_capabilities(),
+                         **_handoff_capabilities(), **_crews_capabilities(),
                          # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
                          **({"agent_notes": True} if notes_mod.enabled() else {})}}
 

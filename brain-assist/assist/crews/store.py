@@ -34,6 +34,9 @@ CREATE INDEX ix_crews_owner ON crews(owner, space_id, archived, updated_at DESC)
 ALTER TABLE crews ADD COLUMN autonomy TEXT NOT NULL DEFAULT 'classic';
 ALTER TABLE crews ADD COLUMN auto_confirmed TEXT;
 """),
+    (3, "crews_notify", """
+ALTER TABLE crews ADD COLUMN notify TEXT NOT NULL DEFAULT 'push';
+"""),
 ]
 _JSON = ("lead", "slots", "flow")
 
@@ -66,10 +69,10 @@ def create(owner: str, space_id: Optional[str], f: Dict[str, Any]) -> Dict[str, 
     try:
         with c:
             c.execute("INSERT INTO crews (id,owner,space_id,name,description,project_id,lead,slots,flow,max_parallel,"
-                      "autonomy,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      "autonomy,notify,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (cid, owner, space_id, f["name"], f["description"], f["project_id"],
                        json.dumps(f["lead"]), json.dumps(f["slots"]), json.dumps(f["flow"]), f["max_parallel"],
-                       f["autonomy"], now, now))
+                       f["autonomy"], f["notify"], now, now))
     finally:
         c.close()
     return get(owner, space_id, cid) or {}
@@ -100,10 +103,10 @@ def update(owner: str, space_id: Optional[str], cid: str, f: Dict[str, Any]) -> 
     c = _conn()
     try:
         with c:
-            n = c.execute("UPDATE crews SET name=?,description=?,project_id=?,lead=?,slots=?,flow=?,max_parallel=?,autonomy=?,"
+            n = c.execute("UPDATE crews SET name=?,description=?,project_id=?,lead=?,slots=?,flow=?,max_parallel=?,autonomy=?,notify=?,"
                           "updated_at=? WHERE id=? AND owner=? AND space_id IS ? AND archived=0",
                           (f["name"], f["description"], f["project_id"], json.dumps(f["lead"]), json.dumps(f["slots"]),
-                           json.dumps(f["flow"]), f["max_parallel"], f["autonomy"], time.time(), cid, owner, space_id)).rowcount
+                           json.dumps(f["flow"]), f["max_parallel"], f["autonomy"], f["notify"], time.time(), cid, owner, space_id)).rowcount
     finally:
         c.close()
     return get(owner, space_id, cid) if n else None

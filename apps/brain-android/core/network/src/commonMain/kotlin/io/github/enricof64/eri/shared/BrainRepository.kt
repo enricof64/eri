@@ -4,6 +4,7 @@ package io.github.enricof64.eri.shared
 import io.github.enricof64.eri.shared.model.Me
 import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.AgentsApi
+import io.github.enricof64.eri.shared.net.CrewsApi
 import io.github.enricof64.eri.shared.net.AssistSocket
 import io.github.enricof64.eri.shared.net.AutomationApi
 import io.github.enricof64.eri.shared.net.SkillsApi
@@ -182,6 +183,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return AgentsApi(p.serverUrl, token, http)
+    }
+
+    /** Crews (brain-assist SPEC §854) of the active profile. */
+    suspend fun crews(): CrewsApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return CrewsApi(p.serverUrl, token, http)
     }
 
     /** Connected MCP servers and scheduled tasks of the active profile. */

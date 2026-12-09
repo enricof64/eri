@@ -190,6 +190,8 @@ data class AgentAutonomyCaps(
     @SerialName("caps_enforced") val capsEnforced: Boolean = false,
     /** SPEC §427/§434: the hand-off record (agent board) is on. */
     @SerialName("handoff_record") val handoffRecord: Boolean = false,
+    /** brain-assist SPEC §854: crews (teams of agents) are on; a flag is the server's, never inferred. */
+    val crews: Boolean = false,
 )
 
 /**

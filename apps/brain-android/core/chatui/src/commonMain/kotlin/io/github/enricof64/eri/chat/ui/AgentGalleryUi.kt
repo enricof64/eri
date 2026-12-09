@@ -97,6 +97,8 @@ class AgentGalleryActions(
     val onRoster: (() -> Unit)? = null,
     /** SPEC §423: the proposals inbox; null = the server has it off, no entry. */
     val onProposals: (() -> Unit)? = null,
+    /** brain-assist SPEC §854: crews (teams of agents); null = the server has them off, no entry. */
+    val onCrews: (() -> Unit)? = null,
 )
 
 @Composable
@@ -126,6 +128,10 @@ fun AgentGalleryPage(
         }
         actions.onRoster?.let { go ->
             Text(stringResource(Res.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
+        }
+        actions.onCrews?.let { go ->
+            Text(stringResource(Res.string.crews_entry), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         actions.onProposals?.let { go ->

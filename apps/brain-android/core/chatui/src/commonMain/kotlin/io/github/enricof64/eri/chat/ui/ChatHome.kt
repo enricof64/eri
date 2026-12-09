@@ -65,7 +65,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS, CREWS }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -139,6 +139,9 @@ fun ChatHome(
     onCodeRequestHandled: () -> Unit = {},
     /** SPEC §832: the Projects area asked for by a link (`brain://projects/invites`, an invitation notification); null = never. */
     projectsRequests: StateFlow<io.github.enricof64.eri.shared.nav.BrainRoute.Projects?>? = null,
+    /** brain-assist SPEC §854: a link to the Crew page or to one run (the push of a human gate). */
+    crewsRequests: StateFlow<io.github.enricof64.eri.shared.nav.BrainRoute.Crews?>? = null,
+    onCrewsRequestHandled: () -> Unit = {},
     onProjectsRequestHandled: () -> Unit = {},
     /** The «Impostazioni» page (Account, Chat, Collegamenti…, see ChatSettingsPage); null = no entry. */
     settingsPage: (@Composable (onClose: () -> Unit, modifier: Modifier) -> Unit)? = null,
@@ -150,6 +153,7 @@ fun ChatHome(
     personId: String? = null,
     /** The agent roster with live status and the agents' home chats (SPEC §425); null = not offered. */
     roster: io.github.enricof64.eri.chat.agents.RosterViewModel? = null,
+    crews: io.github.enricof64.eri.chat.agents.CrewsViewModel? = null,
     /** The «Serve a te» card above the list (SPEC §421); null = not offered. */
     needsYou: io.github.enricof64.eri.chat.agents.NeedsYouViewModel? = null,
     /** The proposals of the agents waiting for the person (SPEC §423); null = not offered. */
@@ -291,6 +295,15 @@ fun ChatHome(
     // SPEC §832: invitations waiting for an answer count on the Projects tile; a tap on an invitation notification lands on them
     LaunchedEffect(projectSharing) { projectSharing?.start() }
     val invitationGoneText = stringResource(Res.string.shared_invitation_gone)
+    val crewsRequest = crewsRequests?.collectLifecycle()?.value
+    LaunchedEffect(crewsRequest) {
+        val r = crewsRequest ?: return@LaunchedEffect
+        if (crews != null) {
+            if (r.crewId != null && r.job != null) crews.openRun(r.crewId!!, r.job!!) else crews.back()
+            settings = SettingsPage.CREWS
+        }
+        onCrewsRequestHandled()
+    }
     val projectsRequest = projectsRequests?.collectLifecycle()?.value
     LaunchedEffect(projectsRequest) {
         val r = projectsRequest ?: return@LaunchedEffect
@@ -760,6 +773,8 @@ fun ChatHome(
         onMove = { c -> inItsSpace(c) { dialog = Dialog.Move(c, fromPane = false) } },
         onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
         onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
+        // SPEC §854: Crew in the drawer, only when the catalogue says crews are on (never inferred)
+        onCrews = if (crews != null && ags.catalogue?.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS; scope.launch { drawer.close() } } } else null,
         onOpenStudio = studio?.let { { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
@@ -1101,6 +1116,11 @@ fun ChatHome(
                 TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,
                     onPurge = history::purge, onEmpty = history::emptyTrash), modifier = modifier)
             }
+            SettingsPage.CREWS -> if (crews != null) {
+                val cs by crews.state.collectLifecycle()
+                CrewsScreen(cs, CrewsActions(onClose = closePage, onRetry = crews::refresh, onOpen = { c -> crews.open(c.id) }, onBack = crews::back,
+                    onConfirm = crews::confirm, onRun = crews::start, onDecide = crews::decide, onMessage = crews::message), modifier = modifier)
+            } else return false
             SettingsPage.ROSTER -> if (roster != null && rs != null) {
                 val open = rs.find(rosterAgent)
                 if (open == null) RosterScreen(rs, RosterActions(onClose = closePage, onRetry = roster::refresh, onOpen = { e -> rosterAgent = e.id }), modifier = modifier)
@@ -1136,6 +1156,8 @@ fun ChatHome(
                     onResume = { on -> galleryResume = on; platform.setGalleryResume(on) },
                     // SPEC §425: only when the server says it has the roster on (never inferred)
                     onRoster = if (roster != null && ags.catalogue?.autonomy?.roster == true) { { settings = SettingsPage.ROSTER } } else null,
+                    // brain-assist SPEC §854: only when the catalogue says crews are on (never inferred)
+                    onCrews = if (crews != null && ags.catalogue?.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS } } else null,
                     onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { proposalsAgent = null; settings = SettingsPage.PROPOSALS } } else null,
                 ),
                 modifier = modifier,

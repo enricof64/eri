@@ -113,7 +113,8 @@
       "progetti": "Progetti",
       "ticket": "Ticket",
       "altro": "Gestione",
-      "lavagna-agente": "Lavagna agente"
+      "lavagna-agente": "Lavagna agente",
+      "crews": "Crew"
     },
     "ask_the_brain": "Chiedi al brain…",
     "beta": "BETA",
@@ -7384,6 +7385,95 @@
       },
       "hook_stats_many": "{count} consegne · ultima {last}",
       "no_space": "Nessuno spazio di lavoro"
+    },
+    "crews": {
+      "intro": "Squadre di agenti: un coordinatore e dei membri che lavorano in un flusso, ognuno col proprio livello di autonomia. Ogni membro agisce con i tuoi permessi e le tue approvazioni.",
+      "empty": "Ancora nessun crew.",
+      "summary": "{n} membri · {flow} · {level}",
+      "open": "Apri",
+      "new": "Nuovo crew",
+      "from_template": "Dal modello di coding",
+      "pick_agent": "Scegli un agente",
+      "machine": "Macchina",
+      "opt_in": "Consento a questo crew di usare questa macchina",
+      "autonomy": "Autonomia",
+      "inherit": "Come il crew",
+      "member_id": "Nome del membro",
+      "model": "Modello (facoltativo)",
+      "human_gate": "Aspetta la mia revisione dopo questo membro",
+      "role": "Cosa fa questo membro nel crew",
+      "remove": "Rimuovi",
+      "name_ph": "Nome del crew",
+      "default_autonomy": "Autonomia predefinita",
+      "lead": "Coordinatore",
+      "members": "Membri",
+      "add_member": "Aggiungi un membro",
+      "flow_title": "Come lavorano",
+      "parallel": "In contemporanea",
+      "steps": "Passi, in ordine",
+      "save": "Salva",
+      "back": "Indietro",
+      "confirm_needed": "Questo crew ha membri in semi-auto o full-auto. Conferma una volta per il crew com'è ora; se cambi un membro, un prompt o un livello lo richiede di nuovo.",
+      "confirm_auto": "Conferma",
+      "confirmed": "Livelli automatici confermati da {who} {when}.",
+      "run_title": "Esegui",
+      "goal": "Cosa deve fare il crew?",
+      "run": "Esegui",
+      "live": "In diretta",
+      "output": "Risultato",
+      "steps_n": "{n} passi",
+      "failed": "L'esecuzione è fallita.",
+      "gate_title": "{who} aspetta la tua revisione",
+      "gate_comment": "Commento (torna al team se rifiuti)",
+      "approve": "Approva",
+      "reject": "Rifiuta",
+      "off": "I crew non sono abilitati su questo server.",
+      "error": "Impossibile caricare i crew: {message}",
+      "level": {
+        "classic": "Chiedi per ogni azione",
+        "plan": "Prima un piano",
+        "semi_auto": "Semi-auto",
+        "full_auto": "Full auto"
+      },
+      "runs_on": {
+        "chat": "Chat",
+        "code": "Code"
+      },
+      "kind": {
+        "chat": "Agente di chat",
+        "coding": "Coding (ERI Code)",
+        "remote": "La mia macchina"
+      },
+      "flow": {
+        "pipeline": "Uno dopo l'altro",
+        "fanout": "Tutti insieme",
+        "review_loop": "Scrivi e rivedi"
+      },
+      "state": {
+        "waiting": "In attesa",
+        "running": "Al lavoro",
+        "awaiting_human": "Aspetta te",
+        "done": "Fatto",
+        "failed": "Fallito",
+        "rejected": "Rifiutato"
+      },
+      "err": {
+        "name": "Dai un nome al crew.",
+        "no_members": "Aggiungi almeno un membro.",
+        "cap": "Troppi membri.",
+        "lead_agent": "Scegli l'agente del coordinatore.",
+        "member_agent": "Ogni membro di chat ha bisogno di un agente.",
+        "remote": "Un membro remoto ha bisogno di una macchina e del tuo permesso esplicito.",
+        "flow_steps": "Scegli almeno un passo.",
+        "loop_steps": "Una revisione ciclica ha bisogno di chi scrive e chi rivede come ultimi due passi."
+      },
+      "escalate": "Può contattarmi direttamente (non solo tramite il coordinatore)",
+      "message_member": "Scrivi a questo membro",
+      "direct_ph": "Scrivi a questo membro; il coordinatore viene avvisato",
+      "send": "Invia",
+      "you": "Tu",
+      "chat_free": "Lavora da solo",
+      "waits": "L'esecuzione aspetta la tua revisione dopo questo membro."
     }
   },
   "connector": {
@@ -8623,5 +8713,8 @@
   "tab.sistema.today.widget.projects_overview": "Panoramica progetti",
   "tab.oggi.projects_count_one": "{count} progetto",
   "tab.oggi.projects_count_other": "{count} progetti",
-  "tab.oggi.projects_count_many": "{count} progetti"
+  "tab.oggi.projects_count_many": "{count} progetti",
+  "crews": {
+    "name": "Crew"
+  }
 }

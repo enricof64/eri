@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 from ..errors import ApiError
 
 KINDS = ("chat", "coding", "remote")
+NOTIFY = ("push", "chat", "call")                  # how the person is reached (SPEC §854.13); only `push` acts today
 CONSENTS = ("classic", "plan", "semi_auto", "full_auto")   # ERI Code's own modes (SPEC §25), `classic` = ask for each action
 _MACHINE = re.compile(r"^m_[0-9a-f]{20}$")
 FLOWS = ("pipeline", "fanout", "review_loop")
@@ -86,6 +87,15 @@ def clean_slot(raw: Any, model_ok: Optional[Callable[[str], bool]] = None, lead:
         if kind == "chat" and consent != "classic":
             raise _bad("slot_consent", f"slot {sid}: a chat member can only be set to classic (it then waits for your review); its approvals are your usual gate")
         out["consent"] = consent
+    if raw.get("escalate") is True:
+        if lead:
+            raise _bad("slot_escalate", "the lead is already the point of contact")
+        out["escalate"] = True        # this member may notify the person directly, bypassing the lead (explicit opt-in)
+    ch = str(raw.get("notify") or "").strip().lower()
+    if ch:
+        if ch not in NOTIFY:
+            raise _bad("slot_notify", f"slot {sid}: notify is one of " + ", ".join(NOTIFY))
+        out["notify"] = ch
     if raw.get("human_gate") is True:
         if lead:
             raise _bad("slot_gate", "the lead cannot be a human gate")
@@ -213,7 +223,7 @@ def clean(data: Dict[str, Any], model_ok: Optional[Callable[[str], bool]] = None
           base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The fields to store, from a create body (`base` None) or a partial patch merged over `base`."""
     merged = {**(base or {}), **{k: v for k, v in data.items() if k in (
-        "name", "description", "project_id", "lead", "slots", "flow", "max_parallel", "autonomy")}}
+        "name", "description", "project_id", "lead", "slots", "flow", "max_parallel", "autonomy", "notify")}}
     name = " ".join(str(merged.get("name") or "").split())
     if not name or len(name) > NAME_CHARS:
         raise _bad("name", f"name: 1 to {NAME_CHARS} characters")
@@ -235,5 +245,8 @@ def clean(data: Dict[str, Any], model_ok: Optional[Callable[[str], bool]] = None
     autonomy = str(merged.get("autonomy") or "classic").strip().lower()
     if autonomy not in CONSENTS:
         raise _bad("autonomy", "autonomy: one of " + ", ".join(CONSENTS))
-    return {"name": name, "autonomy": autonomy, "description": " ".join(str(merged.get("description") or "").split())[:400],
+    notify = str(merged.get("notify") or "push").strip().lower()
+    if notify not in NOTIFY:
+        raise _bad("notify", "notify: one of " + ", ".join(NOTIFY))
+    return {"name": name, "autonomy": autonomy, "notify": notify, "description": " ".join(str(merged.get("description") or "").split())[:400],
             "project_id": pid, "lead": lead, "slots": slots, "flow": flow, "max_parallel": par}

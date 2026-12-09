@@ -23,7 +23,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.chat.agents.AgentGallery
 import io.github.enricof64.eri.chat.agents.GalleryPick
+import io.github.enricof64.eri.chat.agents.CrewsViewModel
 import io.github.enricof64.eri.chat.agents.RosterViewModel
+import io.github.enricof64.eri.chat.data.ApiCrewSource
+import io.github.enricof64.eri.chat.data.NoCrewSource
+import io.github.enricof64.eri.chat.ui.CrewsActions
+import io.github.enricof64.eri.chat.ui.CrewsScreen
 import io.github.enricof64.eri.chat.ui.AgentGalleryActions
 import io.github.enricof64.eri.chat.ui.AgentGalleryPage
 import io.github.enricof64.eri.chat.ui.AgentHomeActions
@@ -47,7 +52,7 @@ import kotlinx.coroutines.cancel
 import org.jetbrains.compose.resources.stringResource
 
 /** What the Agents page shows instead of the gallery: the live roster, the proposals inbox (SPEC §425, §423). */
-private enum class AgentsSub { ROSTER, PROPOSALS }
+private enum class AgentsSub { ROSTER, PROPOSALS, CREWS }
 
 /**
  * «Agents» (SPEC 635): the gallery of Android (`AgentGalleryPage`: search, recent, hidden, the card menu, «resume the last
@@ -77,11 +82,17 @@ class AgentsArea : PanelArea {
         val errorsNow by rememberUpdatedState(errors)
         val rosterVm = remember(source) { RosterViewModel(source) { e -> errorsNow.text(e) } }
         DisposableEffect(rosterVm) { onDispose { rosterVm.viewModelScope.cancel() } }
+        // brain-assist SPEC §854: crews, offered only when the catalogue says so
+        val crewsVm = remember(ctx.backend.repository) {
+            CrewsViewModel(ctx.backend.repository?.let { ApiCrewSource(it) } ?: NoCrewSource, describe = { e -> errorsNow.text(e) })
+        }
+        DisposableEffect(crewsVm) { onDispose { crewsVm.viewModelScope.cancel() } }
         val scope = rememberCoroutineScope()
         val gate = ctx.controller.deviceGate
         val proposals = remember(ctx.backend.proposals, gate) { ctx.backend.proposals?.let { ProposalsModel(it, scope, gate) } }
         val ags by agentsVm.state.collectAsState()
         val rs by rosterVm.state.collectAsState()
+        val crewState by crewsVm.state.collectAsState()
         val assistantName = stringResource(Res.string.chat_reply_assistant)
         val uri = LocalUriHandler.current
         val web = rememberPanelLoad("web") { ctx.backend.webUrl() }
@@ -89,6 +100,7 @@ class AgentsArea : PanelArea {
         LaunchedEffect(agentsVm) { agentsVm.notices.collect { notice.text = it } }
         LaunchedEffect(studioVm) { studioVm?.notices?.collect { notice.text = it } }
         LaunchedEffect(rosterVm) { rosterVm.notices.collect { notice.text = it } }
+        LaunchedEffect(crewsVm) { crewsVm.notices.collect { notice.text = it } }
         // «Resume the last chat» is the person's choice for this visit (Android keeps it on the server; iOS does not read it yet)
         var resume by remember { mutableStateOf(false) }
         var sub by remember { mutableStateOf<AgentsSub?>(null) }
@@ -133,6 +145,8 @@ class AgentsArea : PanelArea {
                         onEditOnWeb = (web.state as? PanelLoad.Ok)?.value?.let { base -> { runCatching { uri.openUri(base.trimEnd('/') + "/chat.html") }; Unit } },
                     ))
                 }
+                AgentsSub.CREWS -> CrewsScreen(crewState, CrewsActions(onClose = { sub = null }, onRetry = crewsVm::refresh, onOpen = { c -> crewsVm.open(c.id) },
+                    onBack = crewsVm::back, onConfirm = crewsVm::confirm, onRun = crewsVm::start, onDecide = crewsVm::decide, onMessage = crewsVm::message))
                 AgentsSub.PROPOSALS -> if (proposals != null) ProposalsScreen(
                     proposals, proposalsAgent, onShowAll = { proposalsAgent = null },
                     onClose = { if (proposalsAgent != null) sub = AgentsSub.ROSTER else sub = null },
@@ -157,6 +171,7 @@ class AgentsArea : PanelArea {
                         onResume = { on -> resume = on },
                         // SPEC §425: only when the server says it has the roster on (never inferred)
                         onRoster = if (autonomy?.roster == true) { { rosterVm.refresh(); sub = AgentsSub.ROSTER } } else null,
+                        onCrews = if (autonomy?.crews == true) { { crewsVm.back(); sub = AgentsSub.CREWS } } else null,
                         onProposals = if (proposals != null && autonomy?.proposalsInbox == true) { { proposalsAgent = null; sub = AgentsSub.PROPOSALS } } else null,
                     ),
                 )

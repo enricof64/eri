@@ -113,7 +113,8 @@
       "progetti": "Projects",
       "ticket": "Tickets",
       "altro": "Manage",
-      "lavagna-agente": "Agent board"
+      "lavagna-agente": "Agent board",
+      "crews": "Crew"
     },
     "ask_the_brain": "Ask the brain…",
     "beta": "BETA",
@@ -7284,6 +7285,95 @@
         "deny": "Denied"
       },
       "no_space": "No work space"
+    },
+    "crews": {
+      "intro": "Teams of agents: a lead and members that work through a flow, each at its own level of autonomy. Every member acts with your permissions and approvals.",
+      "empty": "No crew yet.",
+      "summary": "{n} members · {flow} · {level}",
+      "open": "Open",
+      "new": "New crew",
+      "from_template": "From the coding template",
+      "pick_agent": "Pick an agent",
+      "machine": "Machine",
+      "opt_in": "I allow this crew to use this machine",
+      "autonomy": "Autonomy",
+      "inherit": "Same as the crew",
+      "member_id": "Member name",
+      "model": "Model (optional)",
+      "human_gate": "Wait for my review after this member",
+      "role": "What this member does in the crew",
+      "remove": "Remove",
+      "name_ph": "Crew name",
+      "default_autonomy": "Default autonomy",
+      "lead": "Lead",
+      "members": "Members",
+      "add_member": "Add a member",
+      "flow_title": "How they work",
+      "parallel": "At the same time",
+      "steps": "Steps, in order",
+      "save": "Save",
+      "back": "Back",
+      "confirm_needed": "This crew has members at semi-auto or full-auto. Confirm once for the crew as it is now; changing a member, a prompt or a level asks again.",
+      "confirm_auto": "Confirm",
+      "confirmed": "Automatic levels confirmed by {who} {when}.",
+      "run_title": "Run",
+      "goal": "What should the crew do?",
+      "run": "Run",
+      "live": "Live",
+      "output": "Output",
+      "steps_n": "{n} steps",
+      "failed": "The run failed.",
+      "gate_title": "{who} is waiting for your review",
+      "gate_comment": "Comment (sent back to the team if you reject)",
+      "approve": "Approve",
+      "reject": "Reject",
+      "off": "Crews are not enabled on this server.",
+      "error": "Could not load the crews: {message}",
+      "level": {
+        "classic": "Ask for each action",
+        "plan": "Plan first",
+        "semi_auto": "Semi-auto",
+        "full_auto": "Full auto"
+      },
+      "runs_on": {
+        "chat": "Chat",
+        "code": "Code"
+      },
+      "kind": {
+        "chat": "Chat agent",
+        "coding": "Coding (ERI Code)",
+        "remote": "My machine"
+      },
+      "flow": {
+        "pipeline": "One after the other",
+        "fanout": "All at once",
+        "review_loop": "Write and review"
+      },
+      "state": {
+        "waiting": "Waiting",
+        "running": "Working",
+        "awaiting_human": "Waiting for you",
+        "done": "Done",
+        "failed": "Failed",
+        "rejected": "Rejected"
+      },
+      "err": {
+        "name": "Give the crew a name.",
+        "no_members": "Add at least one member.",
+        "cap": "Too many members.",
+        "lead_agent": "Pick the lead's agent.",
+        "member_agent": "Every chat member needs an agent.",
+        "remote": "A remote member needs a machine and your explicit permission.",
+        "flow_steps": "Pick at least one step.",
+        "loop_steps": "A review loop needs a writer and a reviewer as the last two steps."
+      },
+      "escalate": "May reach me directly (not only through the lead)",
+      "message_member": "Message this member",
+      "direct_ph": "Write to this member; the lead is told",
+      "send": "Send",
+      "you": "You",
+      "chat_free": "Works on its own",
+      "waits": "The run waits for your review after this member."
     }
   },
   "connector": {
@@ -8509,5 +8599,8 @@
   "tab.sistema.today.widget.journal": "Latest journal",
   "tab.sistema.today.widget.projects_overview": "Projects overview",
   "tab.oggi.projects_count_one": "{count} project",
-  "tab.oggi.projects_count_other": "{count} projects"
+  "tab.oggi.projects_count_other": "{count} projects",
+  "crews": {
+    "name": "Crew"
+  }
 }

@@ -62,7 +62,8 @@
     "tab.sistema.today.widget.journal",
     "tab.sistema.today.widget.projects_overview",
     "tab.oggi.projects_count_one",
-    "tab.oggi.projects_count_other"
+    "tab.oggi.projects_count_other",
+    "crews"
   ],
   "it": [
     "chatpage",
@@ -128,6 +129,7 @@
     "tab.sistema.today.widget.projects_overview",
     "tab.oggi.projects_count_one",
     "tab.oggi.projects_count_other",
-    "tab.oggi.projects_count_many"
+    "tab.oggi.projects_count_many",
+    "crews"
   ]
 }
