@@ -27,3 +27,7 @@ Not built: the apps' screens (next PR, only once this one is green), and a QuERI
 ### 857.5 Tests
 
 `tests/test_safety_settings.py` (defaults and the read-only lists, per-person storage, every bound, the strong client, the content-free audit, a hand-edited bad file ignored, a new crew at the default, the gate default), `tests/test_safety_settings_parity.py` (22 cases against the runner), `mem0-dashboard/tests/safety-settings.test.mjs` (model, hosts, patches, routes, nginx, both languages), the Settings route/page/allowlist/i18n tests, the Settings smoke.
+
+### 857.6 ERI Chat (Android and iOS, shared Kotlin)
+
+The drawer tile «Sicurezza» opens the same settings (`SafetyScreen`, shared `commonMain`): one field per request through `PUT /v1/app/settings/safety`, the server's view taken back after each change, a refusal (for example `safety.not_allowed`) shown as a notice. Hosts are checked on the phone with the server's rule before sending. The read-only protections are listed, not editable. Tests: `SafetyTest` (model), `SafetyApiTest`, `SafetyViewModelTest`.

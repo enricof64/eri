@@ -433,6 +433,8 @@ private fun ChatApp(
     val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
     // brain-assist SPEC §854: crews (offered only when the server's catalogue says so)
     val crews = viewModel(key = "crews-$vmKey") { io.github.enricof64.eri.chat.agents.CrewsViewModel(io.github.enricof64.eri.chat.data.ApiCrewSource(app.repository), describe) }
+    // brain-assist SPEC §857: what Classic does without asking
+    val safety = viewModel(key = "safety-$vmKey") { io.github.enricof64.eri.chat.agents.SafetyViewModel(io.github.enricof64.eri.chat.data.ApiSafetySource(app.repository), describe) }
     // SPEC §421: the «Serve a te» card, in the phone's language (only en/it/fr are sent; the server knows no other)
     val needsYou = viewModel(key = "needsyou-$vmKey") {
         io.github.enricof64.eri.chat.agents.NeedsYouViewModel({ lang -> app.repository.needsYou().get(lang) }, Locale.getDefault().language)
@@ -590,6 +592,7 @@ private fun ChatApp(
         schedules = schedules,
         roster = roster,
         crews = crews,
+        safety = safety,
         needsYou = needsYou,
         proposals = proposalsSource,
         queue = chatQueue,

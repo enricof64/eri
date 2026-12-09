@@ -147,6 +147,7 @@ class HistoryPaneActions(
     val onAgents: (() -> Unit)? = null,
     /** Opens the Crew page (brain-assist SPEC §854); null = crews are off, no entry. */
     val onCrews: (() -> Unit)? = null,
+    val onSafety: (() -> Unit)? = null,
     /** Opens the Agent Studio (SPEC §17.7); null = no entry. */
     val onOpenStudio: (() -> Unit)? = null,
     /** Pages of the panel: scheduled tasks, projects, artifacts, code. */
@@ -416,6 +417,7 @@ private fun NavTiles(actions: HistoryPaneActions) {
         actions.onOpenSchedules?.let { NavTileSpec(Icons.Rounded.Schedule, Res.string.nav_scheduled, it) },
         actions.onAgents?.let { NavTileSpec(Icons.Rounded.SmartToy, Res.string.nav_agents, it) },
         actions.onCrews?.let { NavTileSpec(Icons.Rounded.Groups, Res.string.crews_entry, it) },
+        actions.onSafety?.let { NavTileSpec(Icons.Rounded.Lock, Res.string.safety_entry, it) },
         actions.onOpenStudio?.let { NavTileSpec(Icons.Rounded.Handyman, Res.string.nav_studio, it) },
     )
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

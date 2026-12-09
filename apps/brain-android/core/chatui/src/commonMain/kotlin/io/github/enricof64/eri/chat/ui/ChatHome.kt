@@ -65,7 +65,7 @@ import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.chat.conversation.answerPhoneRequest
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS, CREWS }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS, CREWS, SAFETY }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -154,6 +154,7 @@ fun ChatHome(
     /** The agent roster with live status and the agents' home chats (SPEC §425); null = not offered. */
     roster: io.github.enricof64.eri.chat.agents.RosterViewModel? = null,
     crews: io.github.enricof64.eri.chat.agents.CrewsViewModel? = null,
+    safety: io.github.enricof64.eri.chat.agents.SafetyViewModel? = null,
     /** The «Serve a te» card above the list (SPEC §421); null = not offered. */
     needsYou: io.github.enricof64.eri.chat.agents.NeedsYouViewModel? = null,
     /** The proposals of the agents waiting for the person (SPEC §423); null = not offered. */
@@ -775,6 +776,7 @@ fun ChatHome(
         onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
         // SPEC §854: Crew in the drawer, only when the catalogue says crews are on (never inferred)
         onCrews = if (crews != null && ags.catalogue?.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS; scope.launch { drawer.close() } } } else null,
+        onSafety = safety?.let { { settings = SettingsPage.SAFETY; scope.launch { drawer.close() } } },
         onOpenStudio = studio?.let { { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
         onOpenTrash = { settings = SettingsPage.TRASH; scope.launch { drawer.close() } },
@@ -1120,6 +1122,11 @@ fun ChatHome(
                 val cs by crews.state.collectLifecycle()
                 CrewsScreen(cs, CrewsActions(onClose = closePage, onRetry = crews::refresh, onOpen = { c -> crews.open(c.id) }, onBack = crews::back,
                     onConfirm = crews::confirm, onRun = crews::start, onDecide = crews::decide, onMessage = crews::message), modifier = modifier)
+            } else return false
+            SettingsPage.SAFETY -> if (safety != null) {
+                val ss by safety.state.collectLifecycle()
+                SafetyScreen(ss, SafetyActions(onClose = closePage, onRetry = safety::refresh, onRelaxed = safety::setRelaxed, onTool = safety::setTool,
+                    onSaveHosts = { text -> safety.saveHosts(text) {} }, onAutonomy = safety::setAutonomy, onGate = safety::setGateDefault), modifier = modifier)
             } else return false
             SettingsPage.ROSTER -> if (roster != null && rs != null) {
                 val open = rs.find(rosterAgent)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_title">Sicurezza di ERI Code</string>
+    <string name="safety_sub">Cosa fa senza chiedere</string>
+    <string name="safety_intro">Le stesse scelte valgono in ERI Chat, ERI Code e QuERI. Le cambi da qui o dal web; le protezioni sotto non si abbassano.</string>
+    <string name="safety_relaxed">Meno domande</string>
+    <string name="safety_relaxed_label">Fai il lavoro della sessione senza chiedere</string>
+    <string name="safety_hosts">Host noti in più</string>
+    <string name="safety_hosts_note">I download semplici da questi host pubblici non chiedono. Un host per riga.</string>
+    <string name="safety_save">Salva</string>
+    <string name="safety_tools">Comandi della cartella della sessione</string>
+    <string name="safety_tools_note">Attivi o disattivi interi gruppi; non puoi aggiungere un comando.</string>
+    <string name="safety_defaults">Predefiniti per il lavoro nuovo</string>
+    <string name="safety_level_note">Un livello automatico ti chiede comunque di confermarlo ogni volta.</string>
+    <string name="safety_gate">Un membro del crew che chiede per ogni azione aspetta la mia revisione</string>
+    <string name="safety_locked">Sempre attive</string>
+    <string name="safety_locked_note">Fisse in ERI, non modificabili:</string>
+    <string name="safety_entry">Sicurezza</string>
+</resources>
