@@ -8,6 +8,7 @@ next session. Design and contract: SPEC §810. Standard library only; Python 3.9
 bin/eri-capture hook {claude|codex|pi}     what the CLIs call (payload on stdin)
 bin/eri-capture ingest --client X --transcript FILE|-     any other CLI
 bin/eri-capture context --cwd DIR          the recalled context, for a CLI with a SessionStart of its own
+bin/eri-capture resume [--to print|file|claude|codex|pi]   carry the latest session to another CLI
 bin/eri-capture doctor | flush | configure | install | uninstall
 ```
 
@@ -25,6 +26,14 @@ Short version: `./install.sh --url URL --token-file FILE` (see `docs/install/cod
    `.bak-<time>` copy and asks before writing. Same for `--client codex --target ~/.codex/hooks.json`
    (then trust the hooks once with `/hooks`) and `--client pi --target ~/.pi/agent/extensions/eri-capture.ts`.
 4. `bin/eri-capture doctor` must be green.
+
+## Resuming a session in another CLI
+
+`eri-capture resume` asks the server for a **resume pack** of the latest session of this project (or `--session ID`):
+the goal, a summary, decisions, next steps, files touched and the last turns, as fenced background data (SPEC §810.11).
+`--to print` writes it to the terminal, `--to file` to a private file, and `--to claude|codex|pi` starts that CLI with one
+short first message that names the file, so the pack never appears on a command line. The destination asks for its own
+approvals; nothing is replayed.
 
 ## Privacy
 

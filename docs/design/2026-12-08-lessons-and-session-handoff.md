@@ -1,6 +1,6 @@
 # Lessons from sessions, and resuming a session in another CLI
 
-- Status: **proposal** (2026-12-08). Part A is shipped by the PR that adds this file; part B and the Code half of part A are proposals.
+- Status: **proposal** (2026-12-08). Part A is shipped by the PR that adds this file. B2 is shipped in part (2026-12-09): the server route and `eri-capture resume`, SPEC §810.11; starting an ERI Code session from a pack, the «Riprendi in…» button and an audit table remain. B1 and the Code half of part A are proposals.
 - Scope: SPEC §159 (procedural memory), §25.14 (Code memory), §810 (native capture), `integrations/eri-capture/`.
 - Method: code read on `main` plus production counters (no content). Comparison with Beacon (MIT, `Asymptote-Labs/agent-beacon`): its memory loop (distill, review, promote, recall) and `handoff`. Beacon's cloud, evaluator and telemetry are out of scope.
 

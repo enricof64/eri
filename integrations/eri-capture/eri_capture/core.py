@@ -583,3 +583,46 @@ def recall(project: str, chars: int = 4000) -> str:
             return sanitize_context(f.read())
     except OSError:
         return ""
+
+
+# ── resume (SPEC §810.11) ────────────────────────────────────────────────────
+
+RESUME_TIMEOUT = 8.0
+RESUME_KEEP_SECONDS = 2 * 86400
+RESUME_FORMAT = "eri.resume.v1"
+
+
+def fetch_resume(project: str = "", session: str = "", exclude: str = "") -> Optional[dict]:
+    """Ask the server for a resume pack: the one of `session`, else the latest of `project` (not `exclude`).
+    The server builds it from what it holds; nothing the client says becomes part of it. None when there is
+    nothing to resume, no access, or the server is away."""
+    if not (server_url() and token()):
+        return None
+    params = {"session_id": session} if session else {"project": project}
+    if exclude and not session:
+        params["exclude"] = exclude
+    d = _get("/v1/capture/resume", params, RESUME_TIMEOUT)
+    return d if isinstance(d, dict) and d.get("format") == RESUME_FORMAT else None
+
+
+def resume_text(pack: dict) -> str:
+    """The pack as the destination CLI gets it: data, fenced once with a fresh nonce whatever the server sent."""
+    return sanitize_context(pack.get("prompt") or "")
+
+
+def write_resume_file(text: str) -> str:
+    """The pack in a private file (0600, in a 0700 folder): a prompt on a command line shows in `ps`, a file does
+    not. Files older than two days are removed on the next call."""
+    folder = _dir("resume")
+    now = time.time()
+    for name in os.listdir(folder):
+        f = os.path.join(folder, name)
+        try:
+            if name.startswith("resume-") and now - os.stat(f).st_mtime > RESUME_KEEP_SECONDS:
+                os.unlink(f)
+        except OSError:
+            pass
+    path = os.path.join(folder, f"resume-{int(now)}-{secrets.token_hex(4)}.txt")
+    _write_private(path, text + "\n")
+    return path
+
