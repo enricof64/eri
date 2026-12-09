@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional
 
-from . import asklist, autorules, netguard
+from . import asklist, autorules, classic_params, netguard
 from . import engine as engines
 from . import modes, readonly, workspace
 from .policy import ASK_TOOLS, DESTRUCTIVE_SCOPE, GIT_PUSH_ALONE_RX, WORKSPACE_SCOPE, Decision
@@ -29,6 +29,15 @@ class DecideMixin:
     """Permission decisions for tool calls: policy, network access, categories and execution."""
 
     async def _decide(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
+        """One permission decision, under the PERSON's params of this session (SPEC §856): `classic_params` is shared by the
+        category rules, the known hosts and the guard's exceptions for the length of the call (and nothing else sees it)."""
+        tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        try:
+            return await self._decide_inner(sess, q)
+        finally:
+            classic_params.restore(tok)
+
+    async def _decide_inner(self, sess: Session, q: Dict[str, Any]) -> Dict[str, Any]:
         tool, args = q.get("tool") or "", q.get("args") or {}
         phase = sess.meta.get("phase")
         planned = sess.session_mode in modes.PLANNED
@@ -218,7 +227,8 @@ class DecideMixin:
         """The owner's destinations: CODE_KNOWN_HOSTS + the hosts of the
         repository's remotes (the forges and registries are in `asklist`)."""
         rem = json.dumps(sess.ws.extra.get("remotes") or [], ensure_ascii=False)
-        return list(self.s.known_hosts) + asklist.hosts_in(rem)
+        # + the hosts this person added to the plain-GET list (validated public names, SPEC §856)
+        return list(self.s.known_hosts) + asklist.hosts_in(rem) + list(classic_params.from_meta(getattr(sess, "meta", None)).known_hosts_extra)
 
     def _category(self, sess: Session, tool: str, args: Dict[str, Any], d: Decision,
                   cmd: str) -> tuple:

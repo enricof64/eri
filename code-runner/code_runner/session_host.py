@@ -11,7 +11,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import asklist, autorules
+from . import asklist, autorules, classic_params
 from . import engine as engines
 from . import fullauto, hostd, hostops, modes, readonly
 from . import approvalguard
@@ -339,6 +339,13 @@ class HostMixin:
         return ""
 
     async def _host(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
+        tok = classic_params.use(classic_params.from_meta(getattr(sess, "meta", None)))
+        try:
+            return await self._host_inner(sess, ev)
+        finally:
+            classic_params.restore(tok)
+
+    async def _host_inner(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         """The sandbox's host_* tools (SPEC §27, §27.8). Only in the projects of
         CODE_HOST_PROJECTS. The verdict is the host side's result JSON.
 

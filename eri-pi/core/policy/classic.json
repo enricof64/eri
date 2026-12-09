@@ -1,0 +1,129 @@
+{
+  "autonomy": [
+    "classic",
+    "plan",
+    "semi_auto",
+    "full_auto"
+  ],
+  "classic_free": [
+    "forge_read",
+    "git_rewrite",
+    "host_own",
+    "local",
+    "net_read",
+    "sandbox_local"
+  ],
+  "code_context_tools": [
+    "affected_by",
+    "architecture_diagram",
+    "explain_node",
+    "get_graph_report",
+    "how_this_works",
+    "list_repos",
+    "path_between",
+    "query_graph",
+    "read_offline_doc",
+    "search_offline_docs"
+  ],
+  "defaults": {
+    "default_autonomy": "classic",
+    "human_gate_default": true,
+    "known_hosts_extra": [],
+    "own_toolchain": [
+      "pytest",
+      "python_tools",
+      "linters",
+      "js_tests",
+      "js_scripts",
+      "go",
+      "cargo",
+      "make",
+      "git_read",
+      "git_local"
+    ],
+    "relaxed": true
+  },
+  "forge_read": {
+    "flags": "",
+    "source": "^gh\\s+(?:(?:pr|issue|run|release|workflow|repo|label|gist|cache|ruleset)\\s+(?:view|list|status|diff|checks|watch)|auth\\s+status|--version|version)(?:\\s+[\\w./#:=@,-]+)*$"
+  },
+  "forge_read_chain": "[;&|`$<>(){}\\\\]",
+  "guard_armed_by": [
+    "brain_memories",
+    "agent_memory",
+    "coding_sessions_journal",
+    "tickets_and_work_context",
+    "host_read",
+    "host_exec",
+    "artifacts",
+    "listing_of_a_denied_path"
+  ],
+  "guard_not_armed_by": [
+    "code_graph",
+    "offline_docs",
+    "listing_of_a_readable_folder"
+  ],
+  "hard_denies": [
+    "deny_list",
+    "secret_scan",
+    "protected_paths",
+    "remote_machine_rules",
+    "privacy_guard"
+  ],
+  "known_hosts": {
+    "forges": [
+      "github.com",
+      "api.github.com",
+      "codeload.github.com",
+      "objects.githubusercontent.com",
+      "raw.githubusercontent.com"
+    ],
+    "registries": [
+      "pypi.org",
+      "files.pythonhosted.org",
+      "registry.npmjs.org"
+    ]
+  },
+  "max_hosts": 20,
+  "net_read": {
+    "not_plain": {
+      "flags": "i",
+      "source": "(^|\\s)(-X|--request|-d|--data[\\w-]*|-F|--form|-T|--upload-file|--json|-m?POST|-I|--head|-o|-O|--output|--proxy|-x|-K|--config|--post\\d*|--method|--body-data|--body-file)(\\s|=|$)|[;&|`$<>]"
+    },
+    "programs": [
+      "curl",
+      "wget"
+    ],
+    "redirect": {
+      "flags": "i",
+      "source": "proxy|--resolve|--connect-to|--dns-servers|--interface|\\bhosts\\b|\\$|`"
+    },
+    "scp": {
+      "flags": "",
+      "source": "(?:^|\\s)[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):"
+    },
+    "url": {
+      "flags": "i",
+      "source": "\\b(?:https?|wss?|ftp|git|ssh)://(?:[^@/\\s'\\\"]+@)?([A-Za-z0-9.-]+)"
+    }
+  },
+  "relaxed_categories": [
+    "forge_read",
+    "git_rewrite",
+    "host_own",
+    "net_read",
+    "sandbox_local"
+  ],
+  "toolchain": {
+    "cargo": "cargo test|build|check|clippy|fmt",
+    "git_local": "git add|commit|stash",
+    "git_read": "git status|diff|log|show|rev-parse|ls-files",
+    "go": "go test|build|vet|fmt",
+    "js_scripts": "npm|pnpm|yarn|bun run test|build|lint|format|fmt|typecheck|check",
+    "js_tests": "vitest, jest, npm|pnpm|yarn|bun test",
+    "linters": "ruff, black, isort, flake8, mypy, pyright, eslint, prettier, tsc, biome, gofmt, shellcheck",
+    "make": "make test|build|lint|fmt|format|check|all|typecheck",
+    "pytest": "pytest, python -m pytest",
+    "python_tools": "python -m ruff|black|mypy|unittest|compileall"
+  }
+}

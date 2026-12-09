@@ -89,9 +89,12 @@ RELAXED = frozenset({SANDBOX_LOCAL, NET_READ, FORGE_READ, HOST_OWN, GIT_REWRITE}
 
 
 def relaxed() -> bool:
-    """SPEC §855: `CODE_CLASSIC_RELAXED=0` puts Classic back to asking for everything it asked for before (read at call time)."""
+    """SPEC §855/§856: Classic's relaxation is on unless the operator (`CODE_CLASSIC_RELAXED=0`) or the person's own setting
+    (`classic_params.relaxed`, for the session being decided) turns it off. Either one off = the old Classic."""
     import os
-    return os.environ.get("CODE_CLASSIC_RELAXED", "1").strip().lower() not in ("0", "false", "no", "off")
+    from . import classic_params
+    return (os.environ.get("CODE_CLASSIC_RELAXED", "1").strip().lower() not in ("0", "false", "no", "off")
+            and classic_params.current().relaxed)
 
 
 def verdict(mode: str, category: str) -> str:

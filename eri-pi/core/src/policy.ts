@@ -27,6 +27,7 @@
 import { readlinkSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix } from "node:path";
+import { relaxedAllow, type ClassicParams } from "./classic.ts";
 import { readonlyCommand } from "./readonly.ts";
 
 interface Rule {
@@ -580,8 +581,10 @@ const READ_TOOLS = ["read", "grep", "find", "ls", "advisor", ...GRAPH_TOOLS, ...
  * An ask marked `noAuto` (exfiltration guard, a local deny-list match) is
  * asked in every mode.
  */
-export function applyMode(d: Decision, mode: PermissionMode, tool: string, input?: Record<string, unknown> | null): Decision {
+export function applyMode(d: Decision, mode: PermissionMode, tool: string, input?: Record<string, unknown> | null, classic?: ClassicParams): Decision {
   if (d.action === "deny") return d;
+  // SPEC §856: in ask and plan-after-approval modes a plain GET to a known host and a read-only forge CLI do not ask (what ERI Code's Classic does too)
+  if (classic && (mode === "ask" || mode === "auto") && relaxedAllow(d, tool, input, classic)) return allow();
   if (mode === "plan") {
     // a command that only reads: never an ask marked noAuto (dangerous list, exfiltration guard) and never one of the host tools
     if (tool === "bash" && !d.noAuto && readonlyCommand(String((input ?? {}).command ?? ""))) return allow();

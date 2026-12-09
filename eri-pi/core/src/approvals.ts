@@ -23,6 +23,7 @@ import type { Lang } from "./i18n.ts";
 import { LocalPolicy } from "./winpath.ts";
 import { readonlyCommand } from "./readonly.ts";
 import { showControls } from "./sanitize.ts";
+import type { ClassicParams } from "./classic.ts";
 import { PERMISSION_MODES, REMOTE_TURN_TOOLS, applyMode, type Decision, type PermissionMode, type PolicyConfig } from "./policy.ts";
 import { Permissions, defaultHome, suggestRule } from "./permissions.ts";
 import { BG_OUTPUT_TOOL, BG_STOP_TOOL, policyTool } from "./background.ts";
@@ -160,6 +161,8 @@ export interface ApprovalOptions {
   bus?: ActivityBus;
   /** The session already holds private data before any tool ran (the Brain's recall in the prompt). */
   startsPrivate?: () => boolean;
+  /** SPEC §856: the person's values of what `ask` does without asking (the server's, read at start; the defaults until they arrive). */
+  classic?: () => ClassicParams;
   /**
    * SPEC §580: true while a turn that a message from the WEB started is running. Then the terminal's mode is ignored
    * (Auto and Bypass included), the «yes for this session» list is ignored, nobody is asked, and anything the policy
@@ -271,7 +274,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
       if (policy.readsPrivate(event.toolName, input)) privateRead = true;
       return undefined;
     }
-    const d: Decision = applyMode(base, remote ? "plan" : mode, tool, input);
+    const d: Decision = applyMode(base, remote ? "plan" : mode, tool, input, remote ? undefined : o.classic?.());
     const mark = () => {
       if (policy!.readsPrivate(tool, input)) privateRead = true;
     };

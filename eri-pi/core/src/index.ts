@@ -34,6 +34,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { installApprovals } from "./approvals.ts";
+import { DEFAULT_CLASSIC, loadClassicParams, type ClassicParams } from "./classic.ts";
 import { installWorkTools } from "./worktools.ts";
 import { installBoard } from "./board/index.ts";
 import { installPlan } from "./plan.ts";
@@ -298,8 +299,12 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     }
     let taskGate: ((i: Record<string, unknown>, cwd: string) => string | null) | undefined;
     let onMode: ((next: PermissionMode, ctx: ExtensionContext) => void) | undefined;
+    // SPEC §856: the person's «what Classic does without asking», from the server when signed in (read once, in the background; the defaults until then)
+    let classic: ClassicParams = DEFAULT_CLASSIC;
+    void loadClassicParams({ server: o.server, token: o.endpoint?.token, env }).then((p) => { classic = p; });
     const approvals = installApprovals(pi, {
       lang,
+      classic: () => classic,
       onMode: (n, c) => onMode?.(n, c),
       remoteTurn: () => remoteGate.active && !(driven && remoteGate.driven),
       remoteStarted: () => remoteGate.active,

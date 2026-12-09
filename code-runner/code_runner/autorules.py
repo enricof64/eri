@@ -400,10 +400,7 @@ def host_git_workaround(cmd: str, cwd: str = "", session_paths: Tuple[str, ...] 
 # A command qualifies only when the whole of it is understood: the strict tokenizer of `readonly` must accept it, every
 # simple command is a known toolchain call, every path it names (and its working directory, and every redirection) is
 # inside the worktree after normalisation, and nothing is substituted, assigned or run through a shell. Anything else asks.
-_OWN_PLAIN = frozenset({
-    "pytest", "ruff", "black", "isort", "flake8", "mypy", "pyright", "eslint", "prettier", "tsc", "vitest", "jest", "biome",
-    "gofmt", "shellcheck", "true", "false", "cd", "echo", "ls", "cat", "pwd", "head", "tail", "wc", "grep", "rg", "sort",
-    "uniq", "diff", "test", "["})
+_OWN_PLAIN = frozenset({"true", "false", "cd", "echo", "ls", "cat", "pwd", "head", "tail", "wc", "grep", "rg", "sort", "uniq", "diff", "test", "["})
 # program -> the subcommands (first non-option word) it may run; None = any (the programs above)
 _OWN_SUBS = {
     "git": {"add", "commit", "status", "diff", "log", "show", "stash", "rev-parse", "ls-files"},
@@ -431,18 +428,41 @@ def _inside_own(path: str, cwd: str, own: Tuple[str, ...]) -> bool:
     return False
 
 
-def _own_sub(prog: str, args: List[str]) -> bool:
-    """Is `prog args` one of the toolchain calls Classic lets through? (options before the subcommand are not modelled: ask)"""
+_LINTERS = frozenset({"ruff", "black", "isort", "flake8", "mypy", "pyright", "eslint", "prettier", "tsc", "biome", "gofmt", "shellcheck"})
+
+
+def own_toolchain_id(prog: str, args: List[str]) -> str:
+    """The catalogue entry (`classic_params.TOOLCHAIN`) a toolchain call belongs to, '' when it is none of them."""
+    if prog == "pytest":
+        return "pytest"
     if prog in ("python", "python3"):
-        return len(args) >= 2 and args[0] == "-m" and args[1] in _OWN_PYMOD
-    subs = _OWN_SUBS.get(prog)
-    if subs is None:
-        return False
-    if not args or args[0].startswith("-"):
-        return False
-    if prog in ("npm", "pnpm", "yarn", "bun") and args[0] == "run":
-        return len(args) >= 2 and args[1] in _OWN_RUN
-    return args[0] in subs
+        if len(args) >= 2 and args[0] == "-m" and args[1] in _OWN_PYMOD:
+            return "pytest" if args[1] == "pytest" else "python_tools"
+        return ""
+    if prog in _LINTERS:
+        return "linters"
+    if prog in ("vitest", "jest"):
+        return "js_tests"
+    if prog in ("npm", "pnpm", "yarn", "bun") and args:
+        if args[0] == "test":
+            return "js_tests"
+        if args[0] == "run" and len(args) >= 2 and args[1] in _OWN_RUN:
+            return "js_scripts"
+        return ""
+    if prog in ("go", "cargo", "make"):
+        return prog if args and not args[0].startswith("-") and args[0] in _OWN_SUBS.get(prog, ()) else ""
+    if prog == "git" and args and not args[0].startswith("-"):
+        return "git_read" if args[0] in ("status", "diff", "log", "show", "rev-parse", "ls-files") else (
+            "git_local" if args[0] in ("add", "commit", "stash") else "")
+    return ""
+
+
+def _own_sub(prog: str, args: List[str]) -> bool:
+    """Is `prog args` one of the toolchain calls Classic lets through, and is its catalogue entry switched on for this person?
+    (options before the subcommand are not modelled: ask)"""
+    from . import classic_params
+    ident = own_toolchain_id(prog, args)
+    return bool(ident) and ident in classic_params.current().own_toolchain
 
 
 def host_own_exec(cmd: str, cwd: str, own: Tuple[str, ...]) -> bool:
