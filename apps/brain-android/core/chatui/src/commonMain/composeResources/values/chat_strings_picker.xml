@@ -13,12 +13,12 @@
     <string name="picker_api_note">Prices are per million tokens, input / output. The first time an API model answers in a chat, ERI asks you to confirm.</string>
     <string name="picker_effort_note">How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.</string>
     <string name="picker_style">Style</string>
-    <string name="picker_style_note">How freely the model words its answer: from precise to very creative. It starts at the model\'s own setting.</string>
+    <string name="picker_style_note">From precise to creative. Starts at the model's own setting.</string>
     <string name="picker_phone_desc">Runs on the phone, even without a network. No server tools</string>
     <string name="picker_free">free</string>
     <string name="second_opinion_pill">Second opinion: %1$s</string>
     <string name="second_opinion_pick_title">Second opinion from</string>
-    <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat\'s model. ERI asks you to confirm first.</string>
+    <string name="second_opinion_pick_note">Another model, paid, answers this conversation without changing the chat's model. ERI asks you to confirm first.</string>
     <string name="second_opinion_remove">Remove the second opinion</string>
     <string name="model_unavailable">Models offline</string>
     <string name="reasoning_replaced_note">%1$s is not available on this model; using %2$s.</string>
@@ -26,7 +26,7 @@
     <string name="deep_search_remove">Remove Deep Search</string>
     <!-- «Thinking» is kept in English with the level names (term of art, do not translate). -->
     <string name="pill_thinking">Thinking: %1$s</string>
-    <string name="picker_space_note">In this work project, cloud models use only the work space\'s own API keys, not your personal ones.</string>
+    <string name="picker_space_note">In this work project, cloud models use only the work space's own API keys, not your personal ones.</string>
     <string name="picker_pin">Pin %1$s to the top</string>
     <string name="picker_unpin">Unpin %1$s</string>
     <string name="picker_pin_note">The star pins a model to the top of this list. You can also reorder them in Settings.</string>

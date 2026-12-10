@@ -6,7 +6,7 @@
     <string name="move_to_project">Sposta in un progetto</string>
     <string name="move_empty">Non hai ancora progetti. Creane uno dal riquadro Progetti.</string>
 
-    <string name="archived_sub">Le chat che hai archiviato. Ripristinane una per rimetterla nell\'elenco.</string>
+    <string name="archived_sub">Le chat che hai archiviato. Ripristinane una per rimetterla nell'elenco.</string>
     <string name="archived_empty">Nessuna chat archiviata.</string>
     <string name="archived_restore">Ripristina</string>
 

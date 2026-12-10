@@ -5,6 +5,7 @@
  */
 import * as A from './artifacts.js';
 import * as C from './code.js';
+import { stepSliderHtml } from './pick-sliders.js';
 import * as NP from './new-project.js';
 import { menuHtml } from './model-menu.js';
 import { costPerMtok, priceLine } from './models.js';
@@ -167,11 +168,17 @@ function radio(name, value, checked, title, detail, extra = '') {
     <span><strong>${escHtml(title)}</strong>${detail ? `<small>${escHtml(detail)}</small>` : ''}</span></label>`;
 }
 
-/** The reasoning selector's <option>s of a choice ('' = the choice has no reasoning). */
-export function reasoningOptionsHtml(choice, option) {
-  if (!choice || !choice.caps) return '';
+/**
+ * The reasoning slider of a choice ('' = the choice has no reasoning): the shared stepped slider (pick-sliders.js), the same
+ * control as the chat's model picker. `name` = the form field (new session) or '' (the session bar finds it by `act`).
+ */
+export function reasoningSliderHtml(choice, option, { name = '', act = '', disabled = false, title = '', compact = true } = {}) {
+  if (!choice || !choice.caps || !choice.caps.options.length) return '';
   const cur = C.reasoningOf(choice, option);
-  return choice.caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(C.reasoningText(o, t, choice.caps.details))}</option>`).join('');
+  const recommended = C.startOption(choice);      // the model's own start (SPEC §125)
+  return stepSliderHtml({ id: act || name, act, name, title: title || t('tab.chat.reason_select.label'), options: choice.caps.options,
+    labels: choice.caps.options.map(o => C.reasoningText(o, t, choice.caps.details)), current: cur, fallback: recommended,
+    recommended, recLabel: t('tab.chat.pick.recommended'), disabled, compact });
 }
 
 /** New session (SPEC §125): one model select («none» first for the planner) + the reasoning select. */
@@ -183,13 +190,11 @@ function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, h
     options: (none !== null ? [{ key: '', label: none, location: null, available: true }] : [])
       .concat(choices.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available, price: priceLine(m, lang(), t) }))),
   });
-  const reasonHtml = reasoningOptionsHtml(cur, reasoning);
+  const reasonHtml = reasoningSliderHtml(cur, reasoning, { name: name + '_reasoning', compact: false });
   const more = [detail(cur), help].filter(Boolean).join(' · ');
   return `<fieldset class="code-fs"><legend>${escHtml(legend)}</legend><div class="code-modelpick">`
     + menu
-    + (reasonHtml ? `<select name="${escHtml(name)}_reasoning" class="chat-model-pick chat-reason-pick" aria-label="${escHtml(
-      t('tab.chat.reason_select.label'))}">${reasonHtml}</select>` : '')
-    + '</div>'
+    + '</div>' + reasonHtml
     + (more ? `<small class="code-muted">${escHtml(more)}</small>` : '') + '</fieldset>';
 }
 

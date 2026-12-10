@@ -1644,6 +1644,33 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .mpick-recbadge { font-size: 10.5px; font-weight: 600; color: var(--t2); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 7px; }
 .mpick-note { font-size: 12px; color: var(--t3); padding: 8px 8px 0; margin: 0; }
 .mpick-effort { justify-content: space-between; }
+/* the one stepped slider (js/chat/pick-sliders.js): reasoning + style in the model picker and in ERI Code */
+.mpick-sliders { padding: 6px 14px 10px; }
+.mpick-sliders .stepslider + .stepslider { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+.mpick-sliders .mpick-note { padding: 0 0 2px; }
+.stepslider { --ss-thumb: 26px; display: block; min-width: 0; }
+.stepslider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.stepslider-k { font-weight: 600; font-size: 14px; }
+.stepslider-v { font-size: 14px; color: var(--t1); text-align: right; }
+.stepslider-badge { font-size: 10.5px; font-weight: 600; color: var(--t2); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 7px; margin-right: 4px; }
+.stepslider-track { position: relative; height: 44px; display: flex; align-items: center; }
+.stepslider--compact .stepslider-track { min-width: 150px; }
+.stepslider-input { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.stepslider-input:disabled { cursor: default; opacity: .5; }
+.stepslider-input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+  background: radial-gradient(circle, var(--t3) 0 1.5px, transparent 2px) 0 50% / calc((100% - var(--ss-thumb)) / (var(--ss-n) - 1)) 6px repeat-x, var(--line2); }
+.stepslider-input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line2); }
+.stepslider-input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--ss-thumb); height: var(--ss-thumb); margin-top: -10px; border-radius: 50%;
+  background: #fff; border: 1px solid var(--line2); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.stepslider-input::-moz-range-thumb { width: calc(var(--ss-thumb) - 2px); height: calc(var(--ss-thumb) - 2px); border-radius: 50%; background: #fff; border: 1px solid var(--line2); box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
+.stepslider-input:focus-visible { outline: none; }
+.stepslider-input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--t1); outline-offset: 2px; }
+.stepslider-input:focus-visible::-moz-range-thumb { outline: 2px solid var(--t1); outline-offset: 2px; }
+/* the recommended stop: a small ring above the track */
+.stepslider-rec { position: absolute; top: 4px; left: calc(var(--ss-thumb) / 2 + (100% - var(--ss-thumb)) * var(--ss-at)); width: 8px; height: 8px; margin-left: -4px;
+  border: 1.5px solid var(--t2); border-radius: 50%; pointer-events: none; }
+.stepslider-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--t3); margin-top: -6px; padding: 0 2px 2px; }
+
 .chat-pill--model .mtag { font-size: 10.5px; padding: 2px 7px; }
 /* phone-width web: the picker is a full-width sheet at the bottom */
 @media (max-width: 640px) {

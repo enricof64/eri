@@ -70,7 +70,8 @@ test('modelPickerHtml: title, Effort row with the recommended mark, groups, a ch
   const h = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'medium', moreOpen: false, lang: 'en', t, escHtml, icon,
     price: o => (o.location === 'api' ? { text: '$1 / $5 per M', aria: 'spoken', title: '' } : null) });
   assert.match(h, /tab\.chat\.pick\.title/);
-  assert.match(h, /data-act="effort-open"/);
+  assert.match(h, /data-act="effort-slide"/);
+  assert.match(h, /value="2"[^>]*data-ss="effort"/);          // medium = the third stop
   assert.match(h, /pick\.recommended/);
   assert.match(h, /data-key=""[^>]*aria-selected="true"/);
   assert.match(h, /data-key="A"[^>]*aria-selected="false"/);
@@ -83,7 +84,8 @@ test('modelPickerHtml: title, Effort row with the recommended mark, groups, a ch
   assert.ok(pinned.includes('data-key="A"') && !pinned.includes('data-key="D"'));   // something pinned: «more» stays closed
   const open = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: CAPS, effort: 'high', moreOpen: true, lang: 'en', t, escHtml, icon });
   assert.ok(open.includes('data-key="D"'));
-  assert.ok(!/pick\.recommended/.test(open.split('data-act="effort-open"')[1].split('</button>')[0]));
+  assert.ok(!/stepslider-badge/.test(open));                   // «high» is not the recommended stop: no badge on its word
+  assert.match(open, /value="3"[^>]*data-ss="effort"/);
 });
 
 test('modelPickerHtml: a work space list says why no personal cloud model is there (SPEC §73.2)', () => {
@@ -94,15 +96,22 @@ test('modelPickerHtml: a work space list says why no personal cloud model is the
 
 test('modelPickerHtml: a model without reasoning has no Effort row', () => {
   const h = CM.modelPickerHtml({ screen: 'model', options: OPTS, current: '', caps: null, effort: '', moreOpen: false, lang: 'en', t, escHtml, icon });
-  assert.ok(!h.includes('effort-open'));
+  assert.ok(!h.includes('effort-slide'));
 });
 
-test('modelPickerHtml: the effort screen lists the model\'s options, marks recommended and the one in force', () => {
-  const h = CM.modelPickerHtml({ screen: 'effort', options: OPTS, current: '', caps: CAPS, effort: 'high', lang: 'en', t, escHtml, icon });
-  assert.equal((h.match(/data-act="effort-pick"/g) || []).length, 4);
-  assert.match(h, /data-opt="high"[^>]*aria-selected="true"/);
-  assert.match(h, /data-opt="medium"[\s\S]*?pick\.recommended/);
-  assert.match(h, /data-act="model-back"/);
+test('pickSlidersHtml: reasoning and style sliders share one card; the style one is sorted, absent when not adjustable', () => {
+  const style = { options: [2, -2, 0, -1, 1], details: { '-2': { label: { en: 'Precise' } }, 0: { label: { en: 'Neutral' } }, 2: { label: { en: 'Very creative' } } }, start: 0 };
+  const h = CM.pickSlidersHtml({ caps: CAPS, effort: 'high', style, styleStop: 2, t, escHtml });
+  assert.equal((h.match(/class="mpick-card mpick-sliders"/g) || []).length, 1);
+  assert.equal((h.match(/type="range"/g) || []).length, 2);
+  assert.match(h, /data-act="style-slide"[^>]*data-opts="\[-2,-1,0,1,2\]"/);
+  assert.match(h, /value="4"[^>]*data-ss="style"/);
+  assert.match(h, /data-rec="2"/);                              // medium is recommended: marker on the third stop
+  assert.match(h, /stepslider-rec/);
+  const noStyle = CM.pickSlidersHtml({ caps: CAPS, effort: 'low', style: null, t, escHtml });
+  assert.equal((noStyle.match(/type="range"/g) || []).length, 1);
+  assert.equal(CM.pickSlidersHtml({ caps: null, effort: '', style: null, t, escHtml }), '');
+  assert.match(CM.pickSlidersHtml({ caps: CAPS, effort: 'medium', stale: 'xhigh', t, escHtml }), /effort_stale/);
 });
 
 test('modelPickerHtml: the second-opinion screen lists only available API models and picks with second-pick', () => {

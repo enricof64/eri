@@ -19,7 +19,7 @@
     <string name="codecli_other">event: %1$s</string>
     <string name="codecli_cancel">Cancel</string>
     <!-- SPEC §771: a QuERI session driven from the phone -->
-    <string name="codecli_remote_banner">Runs on %1$s. It follows the session\'s permissions; approval requests arrive here and in the terminal (45 s, then no).</string>
+    <string name="codecli_remote_banner">Runs on %1$s. It follows the session's permissions; approval requests arrive here and in the terminal (45 s, then no).</string>
     <string name="codecli_remote_state_running">running</string>
     <string name="codecli_remote_state_idle">idle</string>
     <string name="codecli_remote_state_waiting">waiting for you</string>

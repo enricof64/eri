@@ -225,7 +225,7 @@
     <string name="shopping_from_recipe">dalla ricetta «%1$s»</string>
     <string name="shopping_not_linked">Mealie non è collegato: ERI Brain → Impostazioni → Moduli collegati → Mealie.</string>
     <string name="shopping_not_sent">non ancora inviata</string>
-    <string name="shopping_offline">Offline: vedi l\'ultima copia della lista.</string>
+    <string name="shopping_offline">Offline: vedi l'ultima copia della lista.</string>
     <string name="shopping_open_recipe">Apri «%1$s»</string>
     <string name="shopping_other">Altro</string>
     <string name="shopping_pending">Offline: modifiche in attesa del server: %1$d.</string>
@@ -236,10 +236,10 @@
     <string name="assigned_to">Assegnata a</string>
     <string name="assigned_you">me</string>
     <string name="completed_by">completata da %1$s</string>
-    <string name="completed_by_other_app">completata da un\'altra app</string>
+    <string name="completed_by_other_app">completata da un'altra app</string>
     <string name="completed_by_you">completata da te</string>
     <string name="created_by">aggiunta da %1$s</string>
-    <string name="created_by_other_app">aggiunta da un\'altra app</string>
+    <string name="created_by_other_app">aggiunta da un'altra app</string>
     <string name="members_desc">Condivisa con %1$s</string>
     <string name="shared_list_hint">Casa, Spesa extra, Vacanze…</string>
     <string name="shared_list_new">Crea lista condivisa</string>
@@ -285,7 +285,7 @@
     <string name="checkin_no">No</string>
     <string name="checkin_close">Chiudi</string>
     <string name="checkin_done">Hai già risposto.</string>
-    <string name="checkin_failed">Check-in non raggiungibile. Riprova dall\'app.</string>
+    <string name="checkin_failed">Check-in non raggiungibile. Riprova dall'app.</string>
     <!-- «Tutto»: compiti e ticket in una sola lista, con filtri; il progetto di un compito -->
     <string name="items_title">Tutto</string>
     <string name="items_subtitle">I tuoi compiti e i ticket dei tuoi progetti di lavoro</string>

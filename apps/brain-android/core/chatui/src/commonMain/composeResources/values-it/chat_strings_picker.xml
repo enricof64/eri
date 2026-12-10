@@ -13,7 +13,7 @@
     <string name="picker_api_note">I prezzi sono per milione di token, ingresso / uscita. La prima volta che un modello API risponde in una chat, ERI chiede conferma.</string>
     <string name="picker_effort_note">Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.</string>
     <string name="picker_style">Stile</string>
-    <string name="picker_style_note">Quanto liberamente il modello formula la risposta: da preciso a molto creativo. Parte dall\'impostazione del modello.</string>
+    <string name="picker_style_note">Da preciso a creativo. Parte dall'impostazione del modello.</string>
     <string name="picker_phone_desc">Gira sul telefono, anche senza rete. Senza gli strumenti del server</string>
     <string name="picker_free">gratis</string>
     <string name="second_opinion_pill">Secondo parere: %1$s</string>
@@ -31,7 +31,7 @@
     <string name="picker_unpin">Togli %1$s dai fissati</string>
     <string name="picker_pin_note">La stella fissa un modello in cima a questa lista. Puoi anche riordinarli in Impostazioni.</string>
     <string name="settings_pins_title">Modelli in cima</string>
-    <string name="settings_pins_body">I modelli cloud che fissi compaiono per primi nel selettore, in quest\'ordine. Gli altri stanno sotto «Altri modelli».</string>
+    <string name="settings_pins_body">I modelli cloud che fissi compaiono per primi nel selettore, in quest'ordine. Gli altri stanno sotto «Altri modelli».</string>
     <string name="settings_pins_none">Nessun modello fissato: tutti i modelli cloud sono sotto «Altri modelli».</string>
     <string name="settings_pins_up">Sposta %1$s su</string>
     <string name="settings_pins_down">Sposta %1$s giù</string>

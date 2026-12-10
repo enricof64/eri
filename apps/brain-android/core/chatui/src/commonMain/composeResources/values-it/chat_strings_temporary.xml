@@ -6,12 +6,12 @@
     <string name="temp_chat_confirm_title">Terminare la chat temporanea?</string>
     <string name="temp_chat_confirm_body">Sparisce subito e non si può recuperare.</string>
     <string name="temp_chat_confirm_end">Termina ed elimina</string>
-    <string name="temp_chat_ended_background">La chat temporanea è finita perché sei stato lontano dall\'app per più di 5 minuti. Non è stato salvato nulla.</string>
+    <string name="temp_chat_ended_background">La chat temporanea è finita perché sei stato lontano dall'app per più di 5 minuti. Non è stato salvato nulla.</string>
     <string name="temp_chat_ended_lost">La connessione è mancata per più di 5 minuti, quindi la chat temporanea è finita. Non è stato salvato nulla.</string>
     <string name="temp_chat_server_cannot">Questo server non supporta ancora le chat temporanee, quindi non è stato inviato nulla.</string>
     <string name="temp_chat_new">Nuova chat temporanea</string>
     <string name="temp_chat_close">Chiudi</string>
-    <string name="temp_chat_refused">Non è stato possibile aprire la chat: il server l\'ha rifiutata.</string>
+    <string name="temp_chat_refused">Non è stato possibile aprire la chat: il server l'ha rifiutata.</string>
     <string name="temp_chat_phone_title">ERI vuole usare il tuo telefono</string>
     <string name="temp_chat_phone_allow">Consenti</string>
     <string name="temp_chat_phone_deny">Non ora</string>

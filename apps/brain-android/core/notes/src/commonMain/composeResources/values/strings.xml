@@ -128,7 +128,7 @@
     <string name="eri_remember">Save to memory</string>
     <string name="eri_add_summary">Add to the note</string>
     <string name="eri_summary_heading">## Summary</string>
-    <string name="eri_tasks_from_checklist">From the note\'s checklist: pick the ones to add to your tasks.</string>
+    <string name="eri_tasks_from_checklist">From the note's checklist: pick the ones to add to your tasks.</string>
     <string name="eri_tasks_proposed">Suggested by ERI: pick the ones to add to your tasks.</string>
     <plurals name="eri_create_n_tasks">
         <item quantity="one">Create %1$d task</item>
@@ -160,7 +160,7 @@
     <string name="dictation_failed">Dictation failed, try again</string>
     <string name="mic_denied">Without the microphone permission there is no dictation.</string>
     <string name="mic_unavailable">Microphone not available</string>
-    <string name="dictation_no_speech">I didn\'t hear anything</string>
+    <string name="dictation_no_speech">I didn't hear anything</string>
     <string name="dictation_offline">Dictation uses the server: not available offline.</string>
     <string name="image">Image</string>
     <string name="image_remove">Remove image</string>

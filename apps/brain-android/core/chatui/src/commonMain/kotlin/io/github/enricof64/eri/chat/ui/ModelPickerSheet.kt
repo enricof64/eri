@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -62,11 +62,14 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
-/** Which screen of the picker is open (SPEC §722). */
-enum class PickerScreen { MODEL, EFFORT, SECOND }
+/** Which screen of the picker is open (SPEC §722): the model list (with the sliders card on top) or the «second opinion from» list. */
+enum class PickerScreen { MODEL, SECOND }
 
 /** How many cloud models ERI Code's pickers (no pinning) keep in the main group; the chat's are the person's pins. */
 const val PICKER_MAIN_API = 3
+
+/** The sheet's height as a share of the space it may use: fixed, so it never re-anchors while open. */
+const val PICKER_SHEET_FRACTION = 0.9f
 
 /**
  * The picker's groups (pure, tested): «Local and phone» (the server's own models), «Cloud API» (the models the person pinned, in
@@ -154,32 +157,28 @@ fun ModelPickerSheet(
     // half way): the gestures only count once it has settled fully open.
     val settled = sheet.currentValue == SheetValue.Expanded && sheet.targetValue == SheetValue.Expanded
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.bg, sheetGesturesEnabled = settled) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        // A FIXED sheet height (a share of the screen), never the content's: the sheet's anchors came from the content's height,
+        // so anything that changed it after the sheet opened (the sliders card appearing when the model/style options arrive,
+        // «more models» expanding, the second-opinion list swapping in) moved the anchor and the open sheet jumped to the new
+        // height. The list scrolls inside; the sheet no longer moves.
+        Column(Modifier.fillMaxWidth().fillMaxHeight(PICKER_SHEET_FRACTION).navigationBarsPadding()) {
             val title = stringResource(when (screen) {
                 PickerScreen.MODEL -> Res.string.picker_title
-                PickerScreen.EFFORT -> Res.string.picker_effort
                 PickerScreen.SECOND -> Res.string.second_opinion_pick_title
             })
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (screen == PickerScreen.EFFORT) {
-                    RoundIcon(Icons.Rounded.ArrowBack, stringResource(Res.string.picker_back)) { screen = PickerScreen.MODEL }
-                    Spacer(Modifier.width(8.dp))
-                }
                 Text(title, style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.weight(1f))
                 RoundIcon(Icons.Rounded.Close, stringResource(Res.string.picker_close), onDismiss)
             }
-            Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
                 when (screen) {
                     PickerScreen.MODEL -> ModelScreen(
                         models, selected, localModel, defaultModel, empty, explainUnavailable, lang, more, { more = !more }, spaceScoped, pins, onTogglePin,
-                        reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended,
-                        onEffort = { screen = PickerScreen.EFFORT },
+                        reasoningOptions.takeIf { it.isNotEmpty() && !reasoningLocked }, reasoningOption, reasoningRecommended, reasoningDetails,
+                        onEffort = onReasoningOption,
                         onPick = { id -> onSelectModel(id); onDismiss() },
                         styleOptions = styleOptions, style = style, onStyle = onStyle,
                     )
-                    PickerScreen.EFFORT -> EffortScreen(reasoningOptions, reasoningOption, reasoningRecommended, reasoningDetails) { o ->
-                        onReasoningOption(o); screen = PickerScreen.MODEL
-                    }
                     PickerScreen.SECOND -> SecondScreen(models, secondSelected, lang) { id -> onSecondPick(id); onDismiss() }
                 }
             }
@@ -257,8 +256,8 @@ private fun PickRow(name: String, loc: ModelLocation?, description: String, pric
 @Composable
 private fun ModelScreen(
     models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, empty: PickerEmpty, explainUnavailable: Boolean, lang: String,
-    moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, pins: List<String>?, onTogglePin: ((String) -> Unit)?, effortOptions: List<String>?, effort: String?, recommended: String?,
-    onEffort: () -> Unit, onPick: (String?) -> Unit,
+    moreOpen: Boolean, onToggleMore: () -> Unit, spaceScoped: Boolean, pins: List<String>?, onTogglePin: ((String) -> Unit)?, effortOptions: List<String>?, effort: String?, recommended: String?, effortDetails: List<ReasoningOptionDetail>,
+    onEffort: (String) -> Unit, onPick: (String?) -> Unit,
     styleOptions: List<StyleOption> = emptyList(), style: Int? = null, onStyle: (Int) -> Unit = {},
 ) {
     val c = BrainTheme.colors
@@ -275,29 +274,7 @@ private fun ModelScreen(
             enabled = m.available, divider = divider, pinned = if (star) m.id in pinnedIds else null,
             onPin = if (star) ({ onTogglePin?.invoke(m.id) }) else null) { onPick(m.id) }
     }
-    if (effortOptions != null) {
-        Card {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onEffort).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.picker_effort), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1, modifier = Modifier.weight(1f))
-                if (effort != null && effort == recommended) {
-                    Text(stringResource(Res.string.picker_recommended), style = BrainType.label, color = c.t3)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(effort?.let { effortName(it) } ?: "", style = BrainType.body, color = c.t2)
-                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = c.t3)
-            }
-        }
-    }
-    if (styleOptions.isNotEmpty()) {
-        // SPEC §842: the Style slider, as the server describes it (id + wording); a pick keeps the sheet open
-        GroupLabel(stringResource(Res.string.picker_style))
-        Card {
-            styleOptions.forEachIndexed { i, o ->
-                PickRow(o.labelIn(lang), null, "", null, null, o.id == style, divider = i > 0) { onStyle(o.id) }
-            }
-        }
-        Note(stringResource(Res.string.picker_style_note))
-    }
+    PickerSliders(effortOptions, effort, recommended, effortDetails, onEffort, styleOptions, style, onStyle, lang)
     GroupLabel(stringResource(Res.string.picker_group_local))
     Card {
         var first = true
@@ -350,31 +327,6 @@ private fun ModelScreen(
 internal fun effortName(option: String, details: List<ReasoningOptionDetail> = emptyList()): String = when (option) {
     ModelThinking.OFF, ModelThinking.ON -> optionName(option, details)
     else -> levelName(option, details)
-}
-
-@Composable
-private fun EffortScreen(options: List<String>, current: String?, recommended: String?, details: List<ReasoningOptionDetail>, onPick: (String) -> Unit) {
-    val c = BrainTheme.colors
-    val lang = deviceLanguage()
-    Card {
-        options.forEachIndexed { i, o ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.RadioButton) { onPick(o) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Text(effortName(o, details), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
-                    ReasoningLabels.hint(o, lang, details)?.let { Text(it, style = BrainType.label, color = c.t2) }
-                }
-                if (o == recommended) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.picker_recommended), style = BrainType.label.copy(fontSize = 10.5.sp), color = c.t2,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.line2, RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp))
-                }
-                Spacer(Modifier.weight(1f))
-                if (o == current) Icon(Icons.Rounded.Check, null, Modifier.size(19.dp), tint = c.t1)
-            }
-        }
-    }
-    Note(stringResource(Res.string.picker_effort_note))
 }
 
 @Composable

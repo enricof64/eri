@@ -32,9 +32,9 @@
     <string name="wiki_create">Create</string>
     <string name="wiki_confirm_delete">Move “%1$s” to the trash?</string>
     <string name="wiki_stale_title">Someone changed this page</string>
-    <string name="wiki_stale_body">Your text is still here. Save it over the new version, or take the server\'s version and lose your edits.</string>
+    <string name="wiki_stale_body">Your text is still here. Save it over the new version, or take the server's version and lose your edits.</string>
     <string name="wiki_stale_keep">Keep mine and save</string>
-    <string name="wiki_stale_use">Use the server\'s version</string>
+    <string name="wiki_stale_use">Use the server's version</string>
     <string name="wiki_err_disabled">The wiki is not turned on on this server.</string>
     <string name="wiki_err_not_found">That page or wiki does not exist, or is not shared with you.</string>
     <string name="wiki_err_forbidden">You can read this wiki but not change it.</string>

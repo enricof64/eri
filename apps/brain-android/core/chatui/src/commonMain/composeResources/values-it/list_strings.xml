@@ -7,7 +7,7 @@
     <string name="agent_picker_title">Scegli un agente</string>
     <string name="agent_picker_change">Cambia agente</string>
     <string name="agent_picker_search">Cerca agenti</string>
-    <string name="agent_picker_assistant">L\'assistente, senza un agente personalizzato</string>
+    <string name="agent_picker_assistant">L'assistente, senza un agente personalizzato</string>
     <string name="agent_picker_recent">Recenti</string>
     <string name="agent_picker_all">Tutti gli agenti</string>
     <string name="agent_picker_loading">Carico gli agenti…</string>

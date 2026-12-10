@@ -2,7 +2,7 @@
 <resources>
     <!-- Cartelle del progetto (SPEC §21.7) -->
     <string name="pf_field_label">Cartelle collegate</string>
-    <string name="pf_field_help">Dentro questo progetto l\'assistente cerca e legge in queste cartelle.</string>
+    <string name="pf_field_help">Dentro questo progetto l'assistente cerca e legge in queste cartelle.</string>
     <string name="pf_add_folder">Collega cartella</string>
     <string name="pf_remove_folder">Togli cartella</string>
     <string name="pf_picker_title">Scegli una cartella</string>
@@ -19,13 +19,13 @@
     <string name="pf_files_title">File · %1$s</string>
     <string name="pf_empty_folder">Questa cartella è vuota.</string>
     <string name="pf_reindex">Aggiorna indice cartella</string>
-    <string name="pf_reindex_help">I file nuovi entrano nella ricerca con l\'indicizzazione notturna.</string>
-    <string name="pf_reindex_running">Aggiornamento dell\'indice in corso…</string>
+    <string name="pf_reindex_help">I file nuovi entrano nella ricerca con l'indicizzazione notturna.</string>
+    <string name="pf_reindex_running">Aggiornamento dell'indice in corso…</string>
     <string name="pf_reindex_done">Indice aggiornato: %1$d in coda, %2$d già aggiornati.</string>
-    <string name="pf_reindex_error">Aggiornamento dell\'indice non riuscito: %1$s</string>
+    <string name="pf_reindex_error">Aggiornamento dell'indice non riuscito: %1$s</string>
     <plurals name="pf_reindex_skipped">
-        <item quantity="one">%1$d file aspetta l\'indicizzazione notturna: %2$s</item>
-        <item quantity="other">%1$d file aspettano l\'indicizzazione notturna: %2$s</item>
+        <item quantity="one">%1$d file aspetta l'indicizzazione notturna: %2$s</item>
+        <item quantity="other">%1$d file aspettano l'indicizzazione notturna: %2$s</item>
     </plurals>
     <string name="pf_preview_truncated">Anteprima troncata.</string>
     <string name="pf_preview_unavailable">Nessuna anteprima per questo file.</string>
@@ -41,10 +41,10 @@
     <string name="pf_provider_local">Server: progetti</string>
     <string name="pf_idx_indexed">indicizzato</string>
     <string name="pf_idx_indexed_on">indicizzato il %1$s</string>
-    <string name="pf_idx_stale">da aggiornare: modificato dopo l\'indicizzazione</string>
+    <string name="pf_idx_stale">da aggiornare: modificato dopo l'indicizzazione</string>
     <string name="pf_idx_not_indexed">non indicizzato</string>
-    <string name="pf_text_rag">Testo dall\'indice di ERI Brain (indicizzato il %1$s)</string>
-    <string name="pf_text_rag_stale">Testo dall\'indice di ERI Brain: il file è cambiato dopo (indicizzato il %1$s)</string>
+    <string name="pf_text_rag">Testo dall'indice di ERI Brain (indicizzato il %1$s)</string>
+    <string name="pf_text_rag_stale">Testo dall'indice di ERI Brain: il file è cambiato dopo (indicizzato il %1$s)</string>
     <string name="pf_link_folder">Collega cartella</string>
     <string name="pf_panel_title">Cartelle e file</string>
     <string name="pf_panel_empty">Collega una cartella di Nextcloud o del server: nelle chat di questo progetto l'assistente ne cerca e legge i file.</string>
@@ -54,5 +54,5 @@
     <string name="pf_provider_off">non collegato</string>
     <string name="pf_nc_not_configured">Nextcloud non è collegato per questo account.</string>
     <string name="pf_nc_setup">Per usarlo, collega il tuo Nextcloud in ERI Brain: Impostazioni → I miei collegamenti → Nextcloud (indirizzo, utente e password per app). Poi torna qui e scegli la cartella.</string>
-    <string name="pf_local_setup">Le cartelle del server sono disponibili solo per le persone abilitate dall\'amministratore.</string>
+    <string name="pf_local_setup">Le cartelle del server sono disponibili solo per le persone abilitate dall'amministratore.</string>
 </resources>

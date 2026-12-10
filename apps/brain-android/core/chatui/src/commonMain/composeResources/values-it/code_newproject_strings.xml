@@ -36,7 +36,7 @@
     <string name="codeui_np_task_hint">Opzionale: cosa deve fare ERI per primo?</string>
     <string name="codeui_np_error_name_required">Il nome del progetto è obbligatorio</string>
     <string name="codeui_np_error_name_invalid">Il nome deve iniziare con una lettera o numero, poi alfanumerico, punti, trattini o underscore (max 100 caratteri)</string>
-    <string name="codeui_np_error_source_required">L\'URL della repository è obbligatorio</string>
+    <string name="codeui_np_error_source_required">L'URL della repository è obbligatorio</string>
     <string name="codeui_np_error_connection_required">Seleziona una connessione GitHub / Forgejo</string>
     <string name="codeui_np_error_session_needs_git">Inizializza git per aprire una sessione</string>
     <string name="codeui_np_button">Crea il progetto</string>

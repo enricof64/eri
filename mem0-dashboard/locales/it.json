@@ -6690,7 +6690,7 @@
         "effort_stale": "«{wanted}» non è disponibile su questo modello: uso «{used}».",
         "effort_note": "Quanto il modello ragiona prima di rispondere. I livelli alti sono più lenti e, sui modelli API, costano di più.",
         "style": "Stile",
-        "style_note": "Quanto liberamente il modello formula la risposta: da preciso a molto creativo. Parte dall'impostazione del modello.",
+        "style_note": "Da preciso a creativo. Parte dall'impostazione del modello.",
         "pin": "Fissa {model} in alto",
         "unpin": "Togli {model} dai fissati",
         "pin_note": "La stella fissa un modello in cima a questa lista; puoi riordinarli in Impostazioni → Chat."

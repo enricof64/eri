@@ -14,7 +14,8 @@ import { loadDiff, renderActivity, renderChanges, renderComposerState, renderLiv
 import { embedTabsHtml, isOpen, listen, repaint } from './code-ui-open.js';
 import { CODE_MODE_HELP, CODE_MODE_TITLE, modeChip, paidChip, planChip, prChipHtml, queueText, statusChip, workChips } from './code-ui-home.js';
 import { renderPlan } from './code-ui-plan.js';
-import { reasoningOptionsHtml } from './code-ui-new.js';
+import { reasoningSliderHtml } from './code-ui-new.js';
+import { sliderOption } from './pick-sliders.js';
 import { act } from './code-ui-events.js';
 
 export function renderSession() {
@@ -133,8 +134,7 @@ export function renderModelChips() {
   const ch = list.find(m => m.id === cur.model);
   const off = !C.canChangeModel(o.session, o.live) || !!o.busy;
   const title = off ? t('tab.chat.code.model_idle_only') : t('tab.chat.models.label');
-  const reasonHtml = reasoningOptionsHtml(ch, cur.reasoning);
-  const thinking = C.reasoningOf(ch, cur.reasoning) !== 'off';
+  const reasonHtml = reasoningSliderHtml(ch, cur.reasoning, { act: 'code-reason-slide', disabled: off, title: t('tab.chat.reason_select.label'), compact: true });
   const span = document.createElement('span');
   span.className = 'code-modelchips';
   // SPEC §197: the model's own name and a coloured tag of where it runs, not a yellow «paid» select
@@ -143,8 +143,7 @@ export function renderModelChips() {
     options: list.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available,
       price: priceLine(m, lang(), t) })),
   })
-    + (reasonHtml ? `<select class="chat-model-pick chat-reason-pick${thinking ? ' chat-reason-pick--on' : ''}" data-code-reason-pick
-      aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>${reasonHtml}</select>` : '');
+    + reasonHtml;
   span.insertAdjacentHTML('beforeend', advisorPickHtml(o, choices));
   anchor.insertAdjacentElement('afterend', span);
 }
@@ -204,7 +203,7 @@ export function changeModel(el) {
   const isModel = el.dataset.codeModelPick !== undefined;
   const model = isModel ? el.value : cur.model;
   const ch = choices.find(m => m.id === model);
-  const reasoning = isModel ? C.startOption(ch) : C.reasoningOf(ch, el.value);
+  const reasoning = isModel ? C.startOption(ch) : C.reasoningOf(ch, sliderOption(el));
   const body = C.modelChangeBody(cur, model, reasoning);
   if (!body) return;
   if (body.model && ch && ch.paid) {

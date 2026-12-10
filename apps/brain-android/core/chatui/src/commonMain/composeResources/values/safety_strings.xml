@@ -4,11 +4,11 @@
     <string name="safety_sub">What it does without asking</string>
     <string name="safety_intro">The same choices apply in ERI Chat, ERI Code and QuERI. Change them from here or from the web; protections below cannot be lowered.</string>
     <string name="safety_relaxed">Fewer questions</string>
-    <string name="safety_relaxed_label">Do the session\'s own work without asking</string>
+    <string name="safety_relaxed_label">Do the session's own work without asking</string>
     <string name="safety_hosts">Extra known hosts</string>
     <string name="safety_hosts_note">Plain downloads from these public hosts do not ask. One host per line.</string>
     <string name="safety_save">Save</string>
-    <string name="safety_tools">Commands of the session\'s own folder</string>
+    <string name="safety_tools">Commands of the session's own folder</string>
     <string name="safety_tools_note">Switch whole groups; you cannot add a command.</string>
     <string name="safety_defaults">Defaults for new work</string>
     <string name="safety_level_note">An automatic level still asks you to confirm it each time.</string>

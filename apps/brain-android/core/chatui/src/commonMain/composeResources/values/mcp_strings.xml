@@ -25,9 +25,9 @@
     <string name="mcp_offer_to_eri_hint">Off: only agents that list these tools can use them.</string>
     <string name="mcp_openapi_hint">OpenAPI tool server: every operation of the document becomes a tool. GET/HEAD read; the others change data and need approval unless trusted.</string>
     <string name="mcp_read_only">Only the owners can change MCP servers: here you can only look.</string>
-    <string name="mcp_reason_allowlist">Hidden: not in the server\'s allow list.</string>
+    <string name="mcp_reason_allowlist">Hidden: not in the server's allow list.</string>
     <string name="mcp_reason_approvals">Hidden: needs approvals, which are not configured.</string>
-    <string name="mcp_reason_denied">Hidden: in the server\'s deny list.</string>
+    <string name="mcp_reason_denied">Hidden: in the server's deny list.</string>
     <string name="mcp_reason_disabled">Turned off.</string>
     <string name="mcp_refresh_tools">Refresh tools</string>
     <string name="mcp_risk_read">Read</string>
@@ -80,7 +80,7 @@
     <string name="studio_src_group_eri">ERI agents</string>
     <string name="studio_src_group_home">Home and self-hosted</string>
     <string name="studio_src_group_remote">Remote MCP servers</string>
-    <string name="studio_src_lead">The servers whose tools your agents can use: ERI\'s agents, home services, remote MCP servers.</string>
+    <string name="studio_src_lead">The servers whose tools your agents can use: ERI's agents, home services, remote MCP servers.</string>
     <string name="studio_src_make_agent">Create agent</string>
     <string name="studio_src_missing">Fill in: %1$s</string>
     <string name="studio_src_name_hint">Name (optional)</string>

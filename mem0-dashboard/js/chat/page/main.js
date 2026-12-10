@@ -325,7 +325,7 @@ function modelPillHtml(ro) {
   const dotCls = reasonOption() === 'off' ? 'chat-pill-dot is-off' : 'chat-pill-dot';
   const ariaMark = mark ? ', ' + escHtml(t('tab.chat.reason_select.pill', { state: mark })) : '';
   const name = cur.auto ? (cur.label || t('tab.chat.models.auto')) : cur.label;
-  const open = S.pickScreen === 'model' || S.pickScreen === 'effort' || S.pickScreen === 'style';
+  const open = S.pickScreen === 'model';
   return '<span class="chat-mpick-wrap"><button type="button" class="chat-pill chat-pill--model" data-act="pick-open" aria-haspopup="dialog"'
     + ` aria-expanded="${open ? 'true' : 'false'}" aria-label="${escHtml(t('tab.chat.models.label'))}: ${escHtml(name)}` + ariaMark + `"${ro ? ' disabled' : ''}>`
     + `<span class="chat-pill-name">${escHtml(name)}</span>${tagHtml(cur.auto ? 'server' : cur.location, { t, escHtml })}`

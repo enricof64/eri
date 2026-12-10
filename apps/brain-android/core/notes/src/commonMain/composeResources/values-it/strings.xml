@@ -16,8 +16,8 @@
     <string name="read_only">Sola lettura</string>
     <string name="editor_hint">Scrivi qui, o detta con il microfono</string>
     <string name="editor_hint_plain">Scrivi qui</string>
-    <string name="list_hide">Nascondi l\'elenco (focus)</string>
-    <string name="list_show">Mostra l\'elenco</string>
+    <string name="list_hide">Nascondi l'elenco (focus)</string>
+    <string name="list_show">Mostra l'elenco</string>
     <string name="title_hint">Titolo</string>
     <string name="back">Indietro</string>
     <string name="favorite_add">Aggiungi alle preferite</string>
@@ -142,7 +142,7 @@
         <item quantity="many">%1$d task creati</item>
         <item quantity="other">%1$d task creati</item>
     </plurals>
-    <string name="eri_no_tasks">In questa nota non c\'è niente da fare.</string>
+    <string name="eri_no_tasks">In questa nota non c'è niente da fare.</string>
     <string name="eri_remembered">Salvato nella memoria del tuo ERI Brain.</string>
     <string name="eri_summary_added">Riassunto aggiunto alla nota.</string>
     <string name="eri_offline">ERI legge la nota sul tuo server: serve la connessione.</string>
@@ -157,7 +157,7 @@
     <string name="eri_setting_off">Non legge le tue note</string>
     <string name="dictate">Detta</string>
     <string name="dictate_stop">Ferma la dettatura</string>
-    <string name="fmt_image">Aggiungi un\'immagine</string>
+    <string name="fmt_image">Aggiungi un'immagine</string>
     <string name="drawing_new">Disegna</string>
     <string name="dictating">Ascolto… tocca di nuovo il microfono per fermare</string>
     <string name="transcribing">Trascrizione…</string>
@@ -167,12 +167,12 @@
     <string name="dictation_no_speech">Non ho sentito nulla</string>
     <string name="dictation_offline">La dettatura usa il server: offline non è disponibile.</string>
     <string name="image">Immagine</string>
-    <string name="image_remove">Togli l\'immagine</string>
+    <string name="image_remove">Togli l'immagine</string>
     <string name="image_unreadable">Questa immagine non si può leggere.</string>
-    <string name="image_needs_sync">La nota deve arrivare sul server prima di aggiungere un\'immagine: riprova quando è sincronizzata.</string>
+    <string name="image_needs_sync">La nota deve arrivare sul server prima di aggiungere un'immagine: riprova quando è sincronizzata.</string>
     <string name="image_failed">Immagine non aggiunta: %1$s</string>
     <string name="image_offline">Le immagini stanno sul server: offline non si possono aggiungere.</string>
-    <string name="image_uploading">Aggiungo l\'immagine…</string>
+    <string name="image_uploading">Aggiungo l'immagine…</string>
     <string name="drawing">Disegno</string>
     <string name="drawing_edit">Modifica</string>
     <string name="drawing_close">Chiudi</string>
@@ -190,7 +190,7 @@
     <string name="drawing_finger_off">Disegna solo la penna (tocca: anche il dito)</string>
     <string name="drawing_more_room">Più spazio sotto</string>
     <string name="drawing_discard_title">Scartare il disegno?</string>
-    <string name="drawing_discard_text">Quello che hai disegnato dall\'ultimo salvataggio andrà perso.</string>
+    <string name="drawing_discard_text">Quello che hai disegnato dall'ultimo salvataggio andrà perso.</string>
     <string name="drawing_discard">Scarta</string>
     <string name="drawing_sheet">Foglio da disegno</string>
     <string name="drawing_unavailable">Questo disegno ora non si può aprire (offline?)</string>

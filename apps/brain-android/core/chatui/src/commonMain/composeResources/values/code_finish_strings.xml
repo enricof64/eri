@@ -27,7 +27,7 @@
     <string name="codeui_mode_semi_auto">Semi-auto</string>
     <string name="codeui_mode_semi_auto_help">Asks only for pushes to main or forced, merges into the main branch and destructive server commands.</string>
     <string name="codeui_mode_full_auto">Full-auto</string>
-    <string name="codeui_mode_full_auto_help">Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code\'s own services.</string>
+    <string name="codeui_mode_full_auto_help">Asks nothing: automatic snapshots, backups and audit. Never touches ERI Code's own services.</string>
     <string name="codeui_mode_chip">Mode: %1$s</string>
     <string name="codeui_mode_confirm_title">Switch to %1$s?</string>
     <string name="codeui_mode_confirm_ok">Switch</string>

@@ -44,7 +44,7 @@
     <string name="codecli_remote_off_notlive">Non è la sessione aperta ora sulla macchina.</string>
     <string name="codecli_remote_off_not_enabled">Il controllo remoto è spento su quella macchina (`eri remote enable` nel terminale).</string>
     <string name="codecli_remote_off_watch">Da qui puoi solo guardare questa sessione.</string>
-    <string name="codecli_remote_off_old">Quella macchina ha un eri più vecchio: puoi scriverle, nient\'altro.</string>
+    <string name="codecli_remote_off_old">Quella macchina ha un eri più vecchio: puoi scriverle, nient'altro.</string>
     <string name="codecli_machines_title">Macchine</string>
     <string name="codecli_machines_sub">I terminali che puoi vedere e guidare da qui</string>
     <string name="codecli_machines_empty">Nessuna macchina ha il controllo remoto acceso.</string>

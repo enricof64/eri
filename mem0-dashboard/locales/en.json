@@ -6605,7 +6605,7 @@
         "effort_stale": "«{wanted}» is not available on this model: using «{used}».",
         "effort_note": "How long the model thinks before it answers. Higher levels are slower and, on API models, cost more.",
         "style": "Style",
-        "style_note": "How freely the model words its answer: from precise to very creative. It starts at the model's own setting.",
+        "style_note": "From precise to creative. Starts at the model's own setting.",
         "pin": "Pin {model} to the top",
         "unpin": "Unpin {model}",
         "pin_note": "The star pins a model to the top of this list; reorder them in Settings → Chat."

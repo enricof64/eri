@@ -21,7 +21,7 @@
     <string name="wiki_cancel">Annulla</string>
     <string name="wiki_title_label">Titolo della pagina</string>
     <string name="wiki_text_label">Testo della pagina (Markdown)</string>
-    <string name="wiki_editor_note">Tabelle, canvas e incorporamenti nell\'app sono in sola lettura: modificali dal web.</string>
+    <string name="wiki_editor_note">Tabelle, canvas e incorporamenti nell'app sono in sola lettura: modificali dal web.</string>
     <string name="wiki_linked_from">Collegata da</string>
     <string name="wiki_no_backlinks">Nessuna pagina rimanda qui, per ora.</string>
     <string name="wiki_links_in_page">Link in questa pagina</string>
@@ -89,7 +89,7 @@
     <string name="wiki_tpl_runbook">Procedura</string>
     <string name="wiki_tpl_decision">Decisione</string>
     <string name="wiki_no_writable">Nessuna wiki accetta nuove pagine. Le wiki in sola lettura o di riferimento non si possono aggiungere.</string>
-    <string name="wiki_duplicate_title">Qui c\'è già una pagina con questo nome. Ne verrà creata una seconda.</string>
+    <string name="wiki_duplicate_title">Qui c'è già una pagina con questo nome. Ne verrà creata una seconda.</string>
     <string name="wiki_create_first">Crea la prima pagina</string>
     <string name="wiki_readonly_hint">Questa wiki è in sola lettura: non si possono aggiungere pagine.</string>
     <string name="wiki_wiki_title_label">Titolo della wiki</string>

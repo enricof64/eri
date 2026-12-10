@@ -5,6 +5,7 @@
  */
 import * as C from './code.js';
 import * as CLI from './code-cli.js';
+import { sliderOption } from './pick-sliders.js';
 import { M, cfg, codeErr, embed, host, inWork, stream, t } from './code-ui-state.js';
 import { loadDiff, renderActivity, renderChanges, renderComposerState, renderLive, renderTerminal } from './code-ui-live.js';
 import { loadPlan, renderPlan, review } from './code-ui-plan.js';
@@ -272,14 +273,15 @@ export function onChange(e) {
   }
   if (f && el.name === 'openspec_init') { f.openspecInit = el.checked; render(); return; }
   if (f && el.name === 'plan_tasks') { f.planTasks = el.checked; render(); return; }
-  if (f && el.tagName === 'SELECT' && ['executor', 'planner', 'executor_reasoning', 'planner_reasoning'].includes(el.name)) {
+  if (f && ['SELECT', 'INPUT'].includes(el.tagName) && ['executor', 'planner', 'executor_reasoning', 'planner_reasoning'].includes(el.name)) {
+    const value = el.type === 'range' ? sliderOption(el) : el.value;      // the reasoning slider: the option, not its position
     // SPEC §125: a new model starts from its own reasoning default
     const role = el.name.startsWith('planner') ? 'planner' : 'executor';
-    const ch = C.codeModelChoices(f.models, role).find(m => m.id === (el.name === role ? el.value : role === 'planner' ? f.planner : f.executor));
-    if (el.name === 'executor') { f.executor = el.value; f.execReasoning = C.startOption(ch); }
-    else if (el.name === 'planner') { f.planner = el.value; f.planReasoning = C.startOption(ch); }
-    else if (role === 'executor') f.execReasoning = C.reasoningOf(ch, el.value);
-    else f.planReasoning = C.reasoningOf(ch, el.value);
+    const ch = C.codeModelChoices(f.models, role).find(m => m.id === (el.name === role ? value : role === 'planner' ? f.planner : f.executor));
+    if (el.name === 'executor') { f.executor = value; f.execReasoning = C.startOption(ch); }
+    else if (el.name === 'planner') { f.planner = value; f.planReasoning = C.startOption(ch); }
+    else if (role === 'executor') f.execReasoning = C.reasoningOf(ch, value);
+    else f.planReasoning = C.reasoningOf(ch, value);
     render();
     return;
   }
@@ -287,7 +289,7 @@ export function onChange(e) {
     changeAdvisor(el);
     return;
   }
-  if (el.dataset && (el.dataset.codeModelPick !== undefined || el.dataset.codeReasonPick !== undefined) && M.open) {
+  if (el.dataset && (el.dataset.codeModelPick !== undefined || el.dataset.codeReasonPick !== undefined || el.dataset.act === 'code-reason-slide') && M.open) {
     changeModel(el);
     return;
   }
@@ -301,8 +303,8 @@ export function onChange(e) {
     if (p && !p.git && f.mode === 'worktree' && !inWork()) f.mode = 'direct';
     if (p && p.git && f.mode === 'direct') f.mode = 'worktree';
   } else if (el.name === 'visibility') f.visibility = el.value === 'private' ? 'private' : 'project';
-  else if (el.name === 'executor') f.executor = el.value;
-  else if (el.name === 'planner') f.planner = el.value;
+  else if (el.name === 'executor') f.executor = value;
+  else if (el.name === 'planner') f.planner = value;
   else return;
   if (!C.modeAvailable(f.codeMode, f.mode)) f.codeMode = 'classic';
   render();

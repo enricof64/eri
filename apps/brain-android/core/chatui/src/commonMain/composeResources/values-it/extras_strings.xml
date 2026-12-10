@@ -38,7 +38,7 @@
     <string name="feedback_level_high">alta</string>
 
     <string name="export_markdown">Condividi la chat in Markdown</string>
-    <string name="export_empty">Non c\'è ancora niente da esportare: la chat non ha messaggi.</string>
+    <string name="export_empty">Non c'è ancora niente da esportare: la chat non ha messaggi.</string>
 
     <string name="second_opinion_header">Chiedi un secondo parere a</string>
 

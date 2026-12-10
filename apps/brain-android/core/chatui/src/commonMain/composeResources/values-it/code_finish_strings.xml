@@ -6,13 +6,13 @@
     <string name="codeui_pr">Push + PR in bozza</string>
     <string name="codeui_publish">Pubblica in un nuovo repository</string>
     <string name="codeui_keep_text">Fare il commit di tutte le modifiche sul ramo della sessione? Poi il worktree viene tolto; il ramo resta.</string>
-    <string name="codeui_keep_direct_text">Tenere le modifiche fatte nella cartella? L\'istantanea non serve più.</string>
+    <string name="codeui_keep_direct_text">Tenere le modifiche fatte nella cartella? L'istantanea non serve più.</string>
     <string name="codeui_discard_text">Buttare via tutte le modifiche di questa sessione? Non si può annullare.</string>
     <string name="codeui_pr_text">Commit, push del ramo e PR in bozza? Parte dopo la tua approvazione sul telefono.</string>
     <string name="codeui_publish_text">Creare il repository privato «%1$s» sulla forge scelta, fare il push di main e impostare origin? Parte dopo la tua approvazione sul telefono.</string>
     <string name="codeui_confirm">Conferma</string>
-    <string name="codeui_pr_waiting">In attesa dell\'approvazione sul telefono per il push.</string>
-    <string name="codeui_finish_running">L\'agente sta lavorando: fermalo o aspetta prima di concludere.</string>
+    <string name="codeui_pr_waiting">In attesa dell'approvazione sul telefono per il push.</string>
+    <string name="codeui_finish_running">L'agente sta lavorando: fermalo o aspetta prima di concludere.</string>
     <string name="codeui_pr_only_branch">La PR in bozza è possibile solo per una sessione su un ramo.</string>
     <string name="codeui_pr_no_forge">Nessun collegamento GitHub o Forgejo sul server: collegane uno dalla dashboard per fare push e aprire PR.</string>
     <string name="codeui_pr_pick_forge">Dove aprire la PR?</string>
@@ -35,7 +35,7 @@
     <string name="codeui_mode_consent_text">Il progetto non usa ancora OpenSpec. Per passare a %1$s viene creata la cartella openspec/ nel progetto.</string>
     <string name="codeui_mode_consent_ok">Inizializza e cambia</string>
     <string name="codeui_notice_mode">Modalità: %1$s</string>
-    <string name="codeui_full_auto_approval_pending">Serve un\'approvazione per passare a Full-auto</string>
+    <string name="codeui_full_auto_approval_pending">Serve un'approvazione per passare a Full-auto</string>
     <string name="codeui_full_auto_unavailable">Full-auto non disponibile: %1$s</string>
     <string name="codeui_full_auto_phone_note">Serve la tua approvazione sul telefono: finché non approvi lavora in Semi-auto.</string>
     <string name="codeui_plan_state_exploring">Esplorazione</string>

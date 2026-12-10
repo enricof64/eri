@@ -7,7 +7,7 @@
     <string name="codeui_live_plan_doc_specs">Specifiche</string>
     <string name="codeui_live_plan_docs">Documenti</string>
     <string name="codeui_live_host_access_help">Chiede la tua approvazione. Le letture poi sono libere; scritture e comandi chiedono sempre.</string>
-    <string name="codeui_live_approval_host_access">Attivare l\'accesso al server?</string>
+    <string name="codeui_live_approval_host_access">Attivare l'accesso al server?</string>
     <string name="codeui_live_banner_access">accesso</string>
     <string name="codeui_live_banner_access_full">completo (internet, GitHub, MCP)</string>
     <string name="codeui_live_banner_access_sandbox">sandbox (solo il modello)</string>
@@ -32,7 +32,7 @@
     <string name="codeui_live_activity_compacting">Condenso il contesto</string>
     <string name="codeui_live_activity_slots">slot occupati %1$d/%2$d</string>
     <string name="codeui_live_activity_ahead_first">davanti: %1$s</string>
-    <string name="codeui_live_activity_other_session">un\'altra sessione</string>
+    <string name="codeui_live_activity_other_session">un'altra sessione</string>
     <string name="codeui_live_activity_running">in corso</string>
     <string name="codeui_live_activity_waiting">in attesa</string>
     <string name="codeui_live_activity_model">modello</string>

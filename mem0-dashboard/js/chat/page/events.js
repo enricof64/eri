@@ -43,6 +43,7 @@ import {
   addFiles, autosize, codeView, condenseNow, openVoice, renderComposer, renderMain, toggleDictation,
   updateSendLook,
 } from './main.js';
+import { sliderOption } from '../pick-sliders.js';
 import { askSecondOpinion, openSource, secondModels } from './messages.js';
 import {
   loadAllArtifacts, openArtifact, openProject, renderAgentFilter, renderCats, renderHead, renderList,
@@ -336,15 +337,8 @@ export function bind() {
         if (S.secondArmed) { S.deepResearch = false; S.imageMode = false; }
         renderComposer(); root.querySelector('.chat-input')?.focus(); break;
       case 'second-off': S.secondArmed = ''; renderComposer(); break;
-      case 'pick-open': S.pickScreen = S.pickScreen === 'model' || S.pickScreen === 'effort' || S.pickScreen === 'style' ? '' : 'model'; S.plusMenu = false; renderComposer(); break;
+      case 'pick-open': S.pickScreen = S.pickScreen === 'model' ? '' : 'model'; S.plusMenu = false; renderComposer(); break;
       case 'model-more': S.moreModels = !S.moreModels; renderComposer(); break;
-      case 'effort-open': S.pickScreen = 'effort'; renderComposer(); break;
-      case 'style-open': S.pickScreen = 'style'; renderComposer(); break;
-      case 'style-pick': {      // SPEC §842: the stop's id only; kept on the chat so another device and a regeneration see it
-        const n = Number(x.closest('[data-opt]')?.dataset.opt);
-        if (Number.isInteger(n)) { S.style = n; if (S.current?.conv?.id) patchConversation({ style: n }); }
-        S.pickScreen = 'model'; renderComposer(); break;
-      }
       case 'model-back': S.pickScreen = 'model'; renderComposer(); break;
       case 'model-pin': togglePinnedModel(x.closest('[data-key]')?.dataset.key || ''); break;
       case 'model-pick': {
@@ -353,9 +347,6 @@ export function bind() {
         if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
         renderComposer(); break;
       }
-      case 'effort-pick':
-        S.reason = RS.pickReason(x.closest('[data-opt]')?.dataset.opt || ''); saveReason(S.current?.conv?.id);
-        S.pickScreen = 'model'; renderComposer(); break;
       case 'image-mode':
         if (!S.imageOffer) break;
         S.imageMode = !S.imageMode; S.plusMenu = false;
@@ -388,7 +379,17 @@ export function bind() {
     if (d.open) S.openSteps.add(d.dataset.stepKey); else S.openSteps.delete(d.dataset.stepKey);
   }, true);
   root.addEventListener('change', e => {
-    if (e.target.matches('[data-act="archived"]')) {
+    if (e.target.matches('[data-act="effort-slide"], [data-act="style-slide"]')) {
+      // the model picker's sliders (pick-sliders.js): the step's option id, what the rows carried before; the sheet stays open
+      const o = sliderOption(e.target);
+      if (o !== null) {
+        if (e.target.dataset.act === 'effort-slide') { S.reason = RS.pickReason(o); saveReason(S.current?.conv?.id); }
+        else { const n = Number(o); if (Number.isInteger(n)) { S.style = n; if (S.current?.conv?.id) patchConversation({ style: n }); } }
+      }
+      const which = e.target.dataset.ss;
+      renderComposer();
+      root.querySelector(`[data-ss="${which}"]`)?.focus();
+    } else if (e.target.matches('[data-act="archived"]')) {
       S.archived = e.target.checked; refreshLists();
     } else if (e.target.matches('.chat-file')) {
       addFiles(e.target.files); e.target.value = '';
