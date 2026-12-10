@@ -374,7 +374,9 @@ def parse_read(text: str) -> Message:
                 break
             continue
         last = k.strip().lower()
-        headers[last] = (headers.get(last, "") + " " + v.strip()).strip()
+        # a repeated Authentication-Results keeps its boundary (newline): only the topmost, ours, may be trusted
+        sep = "\n" if last == "authentication-results" and headers.get(last) else " "
+        headers[last] = (headers.get(last, "") + sep + v.strip()).strip()
     atts = []
     for m in _PART.finditer(body):
         fn = _FNAME.search(m.group(1))

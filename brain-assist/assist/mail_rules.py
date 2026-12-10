@@ -66,6 +66,10 @@ def auth_reason(headers: Dict[str, str], require: bool = True, authserv: str = "
     `authserv`, when set, must be the authserv-id the header starts with: a forged header added
     by the sender does not carry our MX's id (a sender-supplied line is never at the top)."""
     ar = _h(headers, "Authentication-Results")
+    if authserv:
+        # Repeated headers are joined with a newline by `himalaya.parse_read`: with a pinned authserv-id only the TOPMOST one
+        # (stamped by our MX) counts, a second header the sender added can never contribute a `dkim=pass`.
+        ar = ar.split("\n", 1)[0].strip()
     if not ar:
         return "autenticazione assente (nessun Authentication-Results)" if require else None
     if authserv and ar.split(";", 1)[0].strip().lower() != authserv.strip().lower():

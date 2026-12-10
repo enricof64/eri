@@ -359,6 +359,8 @@ def _idempotency_store(tmp_path, monkeypatch):
     monkeypatch.setenv("IDEMPOTENCY_STORE", str(tmp_path / "idempotency.sqlite"))
     idempotency._SECRET.clear()
     idempotency._last_sweep = 0.0
+    monkeypatch.setenv("SECRETARY_STORE", str(tmp_path / "secretary.jsonl"))   # never the host's /data
+    monkeypatch.setenv("MAIL_INTAKE_STATE", str(tmp_path / "mail_intake_state.json"))
     yield
 
 

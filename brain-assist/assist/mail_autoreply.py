@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, job_models, llm, mail_rules, notify, owner
+from . import himalaya, job_models, llm, mail_intake, mail_rules, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -241,6 +241,12 @@ SYSTEM = (
     "unclear, use a plain greeting without a name.")
 
 
+def _persona(owner_name: str) -> str:
+    """The SAME secretary persona and rules as the WhatsApp channel (prompt.SECRETARY): one behaviour for strangers."""
+    from . import prompt
+    return prompt.secretary_persona(owner_name, "e-mail address")
+
+
 def _fallback(name: str, lang_fr: bool) -> str:
     if lang_fr:
         return (f"Bonjour,\n\nmerci pour votre message : je l'ai bien reçu et je le transmets à "
@@ -296,7 +302,8 @@ async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
                                      ensure_ascii=False))
     try:
         r = await job_models.chat("mail_autoreply", cfg["model"],
-                                  [{"role": "system", "content": localize(SYSTEM).format(name=cfg["owner_name"], me=me)},
+                                  [{"role": "system", "content": _persona(cfg["owner_name"]) + "\n\n"
+                                    + localize(SYSTEM).format(name=cfg["owner_name"], me=me)},
                                    {"role": "user", "content": user}], 700)
         d = _parse((r.get("message") or {}).get("content") or "")
     except ApiError as e:
@@ -418,6 +425,20 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             mark("baseline")
             _skip(out, "linea di base (primo giro)")
             continue
+        st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, authserv=cfg["authserv"])
+        if st is not None:                      # an owner's mail: intake decides, the secretary reply never runs
+            if st == "handled":
+                mark("intake")
+            elif st == "discard":
+                mark("skip")
+                item["reason"] = why_i
+                _skip(out, why_i)
+                _discard(state, dry, why_i, env, now)
+            else:
+                item["action"] = "deferred"
+                item["reason"] = why_i
+                _skip(out, why_i)
+            continue
         sender = _reply_target(h, env)
         why = (mail_rules.automated_reason(h, own + cfg["never"])
                or mail_rules.auth_reason(h, cfg["require_auth"], cfg["authserv"]))
@@ -506,6 +527,12 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
         _save(cfg["state"], state)          # after EVERY send: a crash does not cause a double reply
         res = await notify.notify(cfg["owner"], {"title": notify_title, "body": notify_body}, category="message",
                                  source="mail-autoreply")
+        try:                                  # the same archive the WhatsApp secretary writes (domain only, never the address)
+            from .channels import secretary_tools
+            await secretary_tools.record_external("email", sender.rpartition("@")[2], name,
+                                                  mail_rules.clean_text(reply["summary"], 300), reply["kind"])
+        except Exception:  # noqa: BLE001 - the archive never blocks the notification already sent
+            log.warning("mail-autoreply: secretary archive not written")
         if res.delivered:
             out["notified"] += 1
             out["delivered"] += 1

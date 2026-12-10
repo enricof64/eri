@@ -26,7 +26,7 @@ import uuid
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import himalaya, job_models, mail_autoreply as ma, mail_profile_actions as pa, mail_profile_attach as att
+from . import himalaya, job_models, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
 from . import mail_profile_tools as tools_mod, mail_profiles as mp, mail_rules
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -360,6 +360,20 @@ async def _run_account(g, doc, acc, plist, dry, out, backend, source, scanner, s
 
         if baseline:
             mark("baseline")
+            continue
+        st, why_i = await mail_intake.try_handle(acc, env, msg, dry=dry, out=out, item=item, source=source, scanner=scanner,
+                                                 authserv=g["authserv"])
+        if st is not None:                      # an owner's mail: intake decides, no profile and no secretary reply
+            if st == "handled":
+                mark("intake")
+            elif st == "discard":
+                mark("skip")
+                item["reason"] = why_i
+                _discard(state, dry, None, why_i, env, now, out)
+            else:
+                item["action"] = "deferred"
+                item["reason"] = why_i
+                out["skipped"][why_i] = out["skipped"].get(why_i, 0) + 1
             continue
         sender = ma._reply_target(h, env)
         profile = route(plist, h)

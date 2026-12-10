@@ -14,7 +14,7 @@ Contract, independent of the gate's branch:
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, List, Optional, Protocol
 
 MAX_FILES = 5
@@ -30,6 +30,7 @@ class Outcome:
     text: str = ""               # untrusted-wrapped extract, only when the sandbox opened it
     scanned: bool = False        # an antivirus scan really ran and passed
     sandboxed: bool = False      # the file was opened in the sandbox
+    images: List[Any] = field(default_factory=list)   # re-encoded safe PNGs from the gate (base64), for a vision model
 
 
 class AttachmentSource(Protocol):
@@ -76,11 +77,13 @@ class GateScanner:
             return Outcome(name, "blocked", "gate_not_available")
         v = attachment_gate.scan(owner, name, data, sender=sender)
         return Outcome(name, v.verdict, v.reason, v.sha256, v.kind, v.text, scanned=v.verdict == "delivered",
-                       sandboxed=v.verdict == "delivered")
+                       sandboxed=v.verdict == "delivered", images=list(v.images or []))
 
 
 async def process(owner: str, acc: Any, message_id: str, names: List[str], sender: str, trusted: bool,
-                  source: Optional[AttachmentSource] = None, scanner: Optional[AttachmentScanner] = None) -> List[Outcome]:
+                  source: Optional[AttachmentSource] = None, scanner: Optional[AttachmentScanner] = None,
+                  keep: Optional[dict] = None) -> List[Outcome]:
+    """`keep`, when given, receives {name: bytes} of the files fetched (the intake archive needs the original bytes)."""
     source, scanner = source or default_source(), scanner or default_scanner()
     out: List[Outcome] = []
     for name in names[:MAX_FILES]:
@@ -88,6 +91,8 @@ async def process(owner: str, acc: Any, message_id: str, names: List[str], sende
         if data is None:
             out.append(Outcome(name, "not_opened", "bytes_unavailable"))
             continue
+        if keep is not None:
+            keep[name] = data
         # trusted: no opening sandbox, but never without a scan; a scanner without an AV-only mode runs the full pipeline
         open_in_sandbox = not (trusted and scanner.av_only_supported)
         o = await asyncio.to_thread(scanner.scan, owner, name, data, sender, open_in_sandbox)

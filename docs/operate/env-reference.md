@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1598 names: A=615, B=221, C=715, D=4, E=43 (class E is not listed below).
+1610 names: A=617, B=221, C=718, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -382,8 +382,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOCAL_MODELS_STORE` | brain-assist | `/data/local_models.json` | configuration |  |
 | `LOCAL_MODEL_OWNERS` | brain-assist |  | configuration |  |
 | `LOCATION_SHARING_STORE` | brain-assist | `/data/location_sharing.json` | - |  |
+| `MAIL_AUTOREPLY_REQUIRE_AUTH` | brain-assist | `1` | - |  |
 | `MAIL_CARD_STORE` | brain-assist | `/data/mail_cards.sqlite` | - |  |
 | `MAIL_OWNERS` | brain-assist |  | configuration |  |
+| `MAIL_OWNER_ADDRESSES_FILE` | brain-assist |  | - |  |
 | `MAIL_PROFILES_STATE` | brain-assist | `/data/mail_profiles_state.json` | - |  |
 | `MAIL_PROFILES_STORE` | brain-assist | `/data/mail_profiles.json` | - |  |
 | `MAIL_RUNTIME_DIR` | brain-assist |  | configuration |  |
@@ -1184,6 +1186,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
 | `FINANCE_FIRE_NOTE` | integrations/wealthfolio | `Considera anche la pensione pubblica futura e la tassazione ` | configuration |  |
 | `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio | `Prima di vendere: tasse sulle plusvalenze e contenitore (in ` | configuration |  |
+| `FINANCE_SLUG` | brain-assist | `finance` | - |  |
 | `FINANCE_TODAY` | integrations/wealthfolio |  | - |  |
 | `FOLLOWUPS_CLIENTS` | brain-assist |  | configuration |  |
 | `FOLLOWUPS_MAX_ACTIVE` | brain-assist |  | configuration |  |
@@ -1295,7 +1298,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_AUTOREPLY_MAX_PER_RUN` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MODE` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_NEVER_REPLY` | (tests only) |  | - |  |
-| `MAIL_AUTOREPLY_REQUIRE_AUTH` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_SENDER_PER_DAY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_STATE` | (tests only) |  | - |  |
 | `MAIL_CARD_SENDS_PER_MIN` | brain-assist |  | - |  |
@@ -1303,7 +1305,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_EXTRA_IMAP_PORTS` | brain_core |  | configuration |  |
 | `MAIL_EXTRA_SMTP_PORTS` | brain_core |  | configuration |  |
 | `MAIL_HIMALAYA_CONFIG` | brain-assist |  | - |  |
+| `MAIL_INTAKE_` | brain-assist |  | - |  |
 | `MAIL_LEGACY_OWNER` | brain-assist |  | configuration |  |
+| `MAIL_OWNER_ADDRESSES` | brain-assist | `alice=a1@example.com,a2@example.net;bob=b1@example.org` | example (commented) |  |
 | `MAIL_PROFILES_AUDIT` | brain-assist | `/data/mail_profiles_audit.jsonl` | - |  |
 | `MAIL_PROFILES_PROJECT_ROOTS` | brain-assist |  | - |  |
 | `MAIL_PROFILES_REPO_ROOT` | brain-assist |  | - |  |
@@ -1433,6 +1437,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PAID_PROMPT_CACHE` | brain-assist | `on` | configuration |  |
 | `PAID_TURN_MAX_COST` | brain-assist | `3` | - |  |
 | `PAPERLESS_PDF_MAX_MB` | mem0-ingest | `60` | - |  |
+| `PAPERLESS_TAGS` | brain-assist | `mail-intake` | - |  |
 | `PAPERLESS_TAG_USERS` | brain-assist, brain_core, mem0-ingest |  | example (commented), configuration |  |
 | `PAPERLESS_UNMATCHED` | mem0-ingest | `quarantine` | example (commented), configuration |  |
 | `PAPERLESS_USER_MAP` | mem0-ingest |  | example (commented), configuration |  |
@@ -1593,3 +1598,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CLAMAV_NO_FRESHCLAMD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
 | `CLAMAV_NO_MILTERD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
 | `LLM_MODEL_FAST` | brain_core |  | .env.example | legacy alias of FAST_MODEL (instance settings) |
+| `MAIL_INTAKE_FINANCE_SLUG` | (none) | `finance` | example (commented) | in .env.example only: read nowhere in the tree |
+| `MAIL_INTAKE_MAX_PER_DAY` | (none) | `20` | example (commented) | in .env.example only: read nowhere in the tree |
+| `MAIL_INTAKE_MAX_PER_HOUR` | (none) | `8` | example (commented) | in .env.example only: read nowhere in the tree |
+| `MAIL_INTAKE_MAX_PER_RUN` | (tests only) | `4` | example (commented) | read only by tests |
+| `MAIL_INTAKE_MODE` | (tests only) | `dry_run` | example (commented) | read only by tests |
+| `MAIL_INTAKE_PAPERLESS_TAGS` | (none) | `mail-intake` | example (commented) | in .env.example only: read nowhere in the tree |
+| `MAIL_INTAKE_STATE` | (tests only) | `/data/mail_intake_state.json` | example (commented) | read only by tests |

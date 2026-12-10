@@ -133,6 +133,14 @@ def _clip(s: Any, n: int) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+async def record_external(channel: str, sender_domain: str, name: str, text: str, kind: str = "") -> None:
+    """Archive a message from an outside sender received on another channel (e-mail) in the SAME secretary store as WhatsApp's
+    `leave_message`. No notification here: the caller already notifies the owner. Never the address, only the domain."""
+    await _append({"ts": int(time.time()), "channel": _clip(channel, 20), "chat": "", "sender": _clip(sender_domain, 80),
+                   "declared_name": _clip(name, 80), "message": _clip(text, 1500), "proposed_time": "", "callback": "",
+                   "kind": _clip(kind, 20), "delivered": 1})
+
+
 async def _leave_message(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from . import identity
     from .. import notify as notify_mod
