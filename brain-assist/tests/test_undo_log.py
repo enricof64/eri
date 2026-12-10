@@ -12,7 +12,7 @@ import pytest
 
 from assist import orchestrator, undo_log
 from assist.auth import Principal
-from assist.tools import REGISTRY, ServerTool, ToolContext, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, report, valhalla
+from assist.tools import REGISTRY, ServerTool, ToolContext, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, report, valhalla, share
 from conftest import bearer
 
 CANARY = "ZXCANARYQ"
@@ -88,6 +88,7 @@ def full_registry():
     before = dict(REGISTRY)
     mail.register_all()
     mail_attach.register_all()
+    share.register_all()
     assert nextcloud.TOOLS
     ops.register_all()
     ops_azione.register_all()

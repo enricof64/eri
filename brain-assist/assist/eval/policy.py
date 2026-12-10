@@ -24,7 +24,7 @@ from typing import Any, Dict, Iterable
 READ_ONLY = frozenset({
     "ask_brain", "task_list", "calendar_list", "calendar_free", "agenda_brief",
     "contact_info", "home_state", "weather", "web_search", "read_url",
-    "research_status", "background_task_status", "mail_search", "mail_read", "mail_show", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read",
+    "research_status", "background_task_status", "mail_search", "mail_read", "mail_show", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "share_stage", "share_list",
     "mail_accounts", "location", "nearby_places", "stato_server", "load_skill",
     "hub_search", "hub_describe",
     "cerca_wiki", "leggi_wiki", "percorso", "isocrona", "github_repo",

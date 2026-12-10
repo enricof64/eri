@@ -663,6 +663,17 @@ services:
       # and brain-assist then never opens them. Same token as the gate's ATTACH_GATE_TOKEN.
       ATTACH_GATE_URL: ${ATTACH_GATE_URL:-}
       ATTACH_GATE_TOKEN: ${ATTACH_GATE_TOKEN:-}
+      # SPEC §861: public share links on your own Pingvin Share X; empty PINGVIN_URL = the share tools are not offered.
+      # The password is read from a file (mount it as a secret), never from a variable.
+      PINGVIN_URL: ${PINGVIN_URL:-}
+      PINGVIN_PUBLIC_URL: ${PINGVIN_PUBLIC_URL:-}
+      PINGVIN_USER: ${PINGVIN_USER:-}
+      PINGVIN_PASSWORD_FILE: ${PINGVIN_PASSWORD_FILE:-}
+      SHARE_OWNERS: ${SHARE_OWNERS:-}
+      SHARE_MAX_EXPIRY_DAYS: ${SHARE_MAX_EXPIRY_DAYS:-}
+      SHARE_MAX_FILE_MB: ${SHARE_MAX_FILE_MB:-}
+      SHARE_MAX_TOTAL_MB: ${SHARE_MAX_TOTAL_MB:-}
+      SHARE_MAX_FILES: ${SHARE_MAX_FILES:-}
       # Namespace of this WhatsApp account in the gate's quarantine and audit (one bridge = one account)
       ATTACH_WA_OWNER: ${ATTACH_WA_OWNER:-}
       # #354: OpenUI cards (mostra_ui) for the chat apps; with OPENUI_WHATSAPP=1

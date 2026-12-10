@@ -4021,6 +4021,28 @@
       "stop": "Stop",
       "confirm_yes": "Yes, go ahead",
       "confirm_no": "No, cancel",
+      "share": {
+        "title": "Create a public download link?",
+        "warn": "Anyone who has the link can download these files. Each file is scanned first.",
+        "total": "Total",
+        "expires": "Expires",
+        "days": "in {n} day(s)",
+        "password": "Password",
+        "password_yes": "yes (generated, shown once after you approve)",
+        "password_no": "none",
+        "limit": "Download limit",
+        "limit_n": "{n} view(s)",
+        "limit_none": "none",
+        "change_hint": "To change the files, the expiry, the password or the limit, tell ERI in chat: it shows a new preview.",
+        "approve": "Approve and create the link",
+        "cancel": "Cancel",
+        "source": {
+          "nextcloud": "Nextcloud",
+          "attachment": "attached to this chat",
+          "paperless": "Paperless",
+          "other": "other"
+        }
+      },
       "cat": {
         "chat": "Chat",
         "assistant": "Assistant",

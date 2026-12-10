@@ -65,7 +65,7 @@ QUIET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_ephemeral_qu
 # stays; nothing of the chat is saved with it (no approval row: these tools never create one).
 CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move", "paperless_upload", "nextcloud_upload",
                               "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete",
-                              "mail_save_attachments"})
+                              "mail_save_attachments", "share_create", "share_revoke"})
 
 # SPEC §713.7 (S1b): writes WITHOUT a confirmation of their own. The first call is held as a draft in memory (`tools/ephemeral_confirm.py`),
 # and runs only after the person's explicit yes, through `confirm_action`.

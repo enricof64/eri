@@ -51,7 +51,7 @@ DRAFT_FIELDS = ("name", "summary", "description", "keywords", "instructions", "t
 DENY_DEFAULT = frozenset({
     "home_control", "azione_server", "code_task", "delegate_task", "mail_send", "mail_triage",
     "paperless_upload", "nextcloud_upload", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
-    "nextcloud_delete", "mail_save_attachments", "whatsapp_trust", "camera_look", "camera_privacy",
+    "nextcloud_delete", "mail_save_attachments", "share_create", "share_revoke", "whatsapp_trust", "camera_look", "camera_privacy",
     "calendar_add", "calendar_move", "save_skill", "credentials_for_page",
 })
 DENY_PATTERNS = ("browser_*", "terapia_*", "pay*", "payment*", "shell*", "exec*", "ssh*", "python_exec*")

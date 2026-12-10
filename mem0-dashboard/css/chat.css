@@ -1793,3 +1793,15 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .setup-host { display: flex; flex-direction: column; gap: var(--s-2); }
 .setup-host-banner { margin: 0; padding: var(--s-2) var(--s-3); border-radius: var(--radius-m); background: var(--red); color: #fff; font-size: var(--f-s); }
 .setup-host-diff { margin: 0; padding: var(--s-2); overflow-x: auto; background: var(--bg-2); border-radius: var(--radius-m); font-size: var(--f-xs); }
+
+/* SPEC §861: the share-link confirmation card */
+.chat-share-title { font-weight: 600; }
+.chat-share-warn { color: var(--text-2); }
+.chat-share-files { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; gap: var(--s-1, 4px); }
+.chat-share-file { display: flex; justify-content: space-between; gap: var(--s-3); border-bottom: 1px solid var(--border-2); padding: var(--s-1, 4px) 0; }
+.chat-share-name { overflow-wrap: anywhere; }
+.chat-share-meta { color: var(--text-muted); white-space: nowrap; font-size: var(--f-xs, 11px); }
+.chat-share-opts { display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--s-3); margin: 0 0 var(--s-3); }
+.chat-share-opts dt { color: var(--text-muted); }
+.chat-share-opts dd { margin: 0; }
+.chat-share-hint { color: var(--text-muted); font-size: var(--f-xs, 11px); }

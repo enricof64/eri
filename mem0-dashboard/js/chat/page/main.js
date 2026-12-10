@@ -9,6 +9,7 @@ import { checkFiles, fileLimits } from '../stream.js';
 import { patchLive, renderKeeping } from '../inline-cards.js';
 import { mountMailCards } from '../mail-card-ui.js';
 import { mountSecretCards } from '../secret-card-ui.js';
+import { shareCardHtml } from '../share-card.js';
 import * as pf from '../project-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import { sessionOfConversation } from '../code.js';
@@ -153,7 +154,9 @@ export function renderMain(scrollToEnd) {
     html += streamHtml();
     html += approvalsHtml();
     html += browserUi.chipHtml(S.browser[c.conv?.id], S.browserTs);
-    if (!S.turn && c.confirm) {
+    if (!S.turn && c.confirm && c.confirm.kind === 'share' && shareCardHtml(c.confirm, { t, escHtml })) {
+      html += shareCardHtml(c.confirm, { t, escHtml });   // SPEC §861: the file list before a public link is made
+    } else if (!S.turn && c.confirm) {
       html += `<div class="chat-confirm" role="group">
         <p>${escHtml(c.confirm.text || '')}</p>
         <div class="chat-form-actions">

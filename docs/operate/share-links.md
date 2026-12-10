@@ -1,0 +1,48 @@
+[Index](README.md)
+
+# Share links: public download links on your own Pingvin Share X
+
+ERI can turn files into a public download link on **your** [Pingvin Share X](https://github.com/smp46/pingvin-share-x) (tested with v2.1.1). It always shows
+a preview first (the files with their sizes and where they come from, the expiry, a password, a download limit) and creates the link only after the
+person says yes. Contract: [SPEC §861](../brain-assist/spec/0861-share-links-pingvin.md).
+
+## What the host sets up
+
+1. **A service account in Pingvin.** In Pingvin's admin area create a user (for example `eri_service`; usernames take letters, digits, `_` and `.`).
+   It must be **a normal user, not an administrator** (administrators skip Pingvin's maximum-expiry rule), **without two-factor** (ERI cannot answer
+   a TOTP prompt and refuses such an account), activated, with sharing allowed. Give it a long random password.
+2. **The password in a file**, mounted into `brain-assist` (a Docker or Compose secret): `PINGVIN_PASSWORD_FILE=/run/secrets/pingvin_password`.
+   Never put the password in a variable, in git or in a log.
+3. **Environment of `brain-assist`** (names only here; values stay on the host):
+
+| Variable | Meaning |
+|---|---|
+| `PINGVIN_URL` | internal URL ERI calls (the container name and port); empty = the tools are not offered |
+| `PINGVIN_PUBLIC_URL` | public base of the links people receive; defaults to `PINGVIN_URL` |
+| `PINGVIN_USER` | the service account's username |
+| `PINGVIN_PASSWORD_FILE` | the file holding its password (`PINGVIN_PASSWORD` works too, but a file is better) |
+| `SHARE_OWNERS` | ERI user ids that may create links; default the installation's owner only |
+| `SHARE_MAX_EXPIRY_DAYS` | longest life of a link, default 30; there are no permanent links |
+| `SHARE_MAX_FILE_MB`, `SHARE_MAX_TOTAL_MB`, `SHARE_MAX_FILES` | limits per file, per link, per link (defaults 100, 300, 20) |
+| `SHARE_LINKS_STORE` | the ownership ledger, default `/data/share_links.sqlite` |
+
+4. **The attachment gate** (`ATTACH_GATE_URL`, `ATTACH_GATE_TOKEN`, profile `attachments`) must be up: every file is scanned before it leaves, and
+   without the gate ERI offers nothing. Restart `brain-assist`.
+5. Pingvin's own settings still apply: its maximum share size, storage quota and maximum expiry. Keep them at least as strict as ERI's.
+
+## Security notes
+
+- A link is public. Cloudflare and Caddy in front of Pingvin only carry it; the secret is the share id (16 random characters, ~96 bits) and the optional
+  password. Anyone holding the link can download until it expires or is revoked. Tell people to send a password by a different channel than the link.
+- Links expire: 7 days by default, 30 at most. `share_revoke` ends one early; Pingvin deletes the expired ones and their files.
+- **Who:** only the people in `SHARE_OWNERS`, only in their own private conversation. Not the secretary, not a couple group, not a `family` or channel token.
+  Files are the caller's own: their Nextcloud account, the files attached to the conversation, Paperless documents the Brain lets them read. A file
+  tagged `nobrain` in Nextcloud is never shared.
+- **One account, many people:** Pingvin sees only `eri_service`. Who created what is the ledger in `/data/share_links.sqlite`; people list and revoke only
+  their own. Do not hand out the service account's password; links made by hand in Pingvin's UI under that account are not in the ledger and ERI cannot revoke them.
+- All or nothing: if any approved file is missing, changed since the preview or blocked by the scan, nothing is shared.
+
+## Check it works
+
+Ask ERI to share a small file from Nextcloud for one day with a password. You should see the preview card, then the link and the password after you
+approve; open the link in a private window, enter the password, download; then ask ERI to revoke it and reload the link (it must answer not found).

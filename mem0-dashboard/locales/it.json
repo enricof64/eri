@@ -4085,6 +4085,28 @@
       "stop": "Ferma",
       "confirm_yes": "Sì, procedi",
       "confirm_no": "No, annulla",
+      "share": {
+        "title": "Creare un link pubblico di download?",
+        "warn": "Chiunque abbia il link può scaricare questi file. Ogni file viene prima controllato.",
+        "total": "Totale",
+        "expires": "Scade",
+        "days": "tra {n} giorno/i",
+        "password": "Password",
+        "password_yes": "sì (generata, mostrata una sola volta dopo l'approvazione)",
+        "password_no": "nessuna",
+        "limit": "Limite di download",
+        "limit_n": "{n} visualizzazione/i",
+        "limit_none": "nessuno",
+        "change_hint": "Per cambiare file, scadenza, password o limite dillo a ERI in chat: mostra una nuova anteprima.",
+        "approve": "Approva e crea il link",
+        "cancel": "Annulla",
+        "source": {
+          "nextcloud": "Nextcloud",
+          "attachment": "allegato a questa chat",
+          "paperless": "Paperless",
+          "other": "altro"
+        }
+      },
       "cat": {
         "chat": "Chat",
         "assistant": "Assistente",

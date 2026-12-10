@@ -10,7 +10,7 @@ import pytest
 
 from assist import idempotency as idem
 from assist import orchestrator  # noqa: F401 — imports every tools module
-from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, valhalla
+from assist.tools import REGISTRY, drive, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, share, valhalla
 
 # "key": an effect OUTSIDE ERI (or a job / approval / reminder that fires one) that is harmful
 # twice. The dispatcher claims a key before running the handler.
@@ -29,6 +29,8 @@ KEY = {
     "nextcloud_write_text": "writes a text file to Nextcloud (draft + confirm_id; never overwrites unless confirmed)",
     "nextcloud_move": "moves or renames a Nextcloud file (draft + confirm_id; never replaces)",
     "nextcloud_delete": "deletes a Nextcloud file or folder into the trash bin (draft + confirm_id)",
+    "share_create": "creates a public share link (single-use draft + confirm_id, after share_stage's preview)",
+    "share_revoke": "deletes a share link (draft + confirm_id)",
     "timer": "starts an in-chat timer (and the phone's clock timer): only action=start is guarded",
     "follow_up": "schedules a later run of ERI in the chat",
     "delegate_task": "starts a background job",
@@ -57,7 +59,7 @@ NATURAL = {
     "ask_caller", "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
     "conta_documenti", "contact_info", "convert_file", "create_office_file", "elenca_documenti", "estrai_da_documenti",
     "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
-    "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "search_history", "expand_history",
+    "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "share_stage", "share_list", "search_history", "expand_history",
     "mail_read", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
     "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
@@ -83,7 +85,8 @@ def _all_tools_registered():
     before = dict(REGISTRY)
     mail.register_all()
     mail_attach.register_all()
-    assert nextcloud.TOOLS and drive.TOOLS
+    share.register_all()
+    assert nextcloud.TOOLS and drive.TOOLS and share.TOOLS
     ops.register_all()
     ops_azione.register_all()
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):

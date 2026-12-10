@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1610 names: A=617, B=221, C=718, D=11, E=43 (class E is not listed below).
+1621 names: A=624, B=222, C=721, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -516,6 +516,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PG_CONTAINER` | install/scripts |  | - |  |
 | `PG_STATEMENT_TIMEOUT_MS` | eri-rag-api, mem0-api | `60000` | - |  |
 | `PHOTON_URL` | brain-assist | `https://photon.komoot.io` | - |  |
+| `PINGVIN_PASSWORD` | brain-assist |  | - |  |
+| `PINGVIN_PASSWORD_FILE` | brain-assist | `/run/secrets/pingvin_password` | example (commented) |  |
+| `PINGVIN_PUBLIC_URL` | brain-assist | `https://share.example` | example (commented) |  |
+| `PINGVIN_URL` | brain-assist | `http://pingvin-share:3000` | example (commented) |  |
+| `PINGVIN_USER` | brain-assist | `eri_service` | example (commented) |  |
 | `POSTGRES_DB` | brain_core, eri-rag-api, install/scripts, mem0-api | `mem0` | .env.example, configuration |  |
 | `POSTGRES_HOST` | brain_core, eri-rag-api, install/scripts, mem0-api | `localhost` | - |  |
 | `POSTGRES_PASSWORD` | brain_core, eri-rag-api, install/scripts, mem0-api |  | .env.example, configuration |  |
@@ -581,6 +586,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECRET_CARD_STORE` | brain-assist | `/data/secret_cards.sqlite` | - |  |
 | `SELF_REVIEW_STORE` | brain-assist | `/data/self_review.sqlite` | - |  |
 | `SHARED_FOLDERS_MAX_PER_USER` | brain-assist |  | - |  |
+| `SHARE_LINKS_STORE` | brain-assist |  | - |  |
+| `SHARE_OWNERS` | brain-assist |  | example (commented) |  |
 | `SIYUAN_ASSETS_DIR` | install/scripts |  | - |  |
 | `SIYUAN_TOKEN` | brain_core, install/scripts, mem0-api, mem0-ingest |  | example (commented), configuration |  |
 | `SIYUAN_URL` | brain_core, install/scripts, mem0-api, mem0-ingest | `http://siyuan:6806` | example (commented), configuration |  |
@@ -833,6 +840,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SELF_REVIEW_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `SETUP_CHAT_MODEL_LOCAL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `SHARED_FOLDERS` | brain-assist, install/scripts |  | - | Settings > Features > Files (admin toggle) |
+| `SHARE_MAX_EXPIRY_DAYS` | brain-assist | `30` | example (commented) | System > Instance > Retention |
 | `SIM_THRESHOLD` | install/scripts | `0.85` | - | Settings > Features / Instance settings |
 | `SKILLS_ALWAYS_BUDGET` | brain-assist | `12000` | example (commented), configuration | Settings > Models > Budgets |
 | `SKILLS_LEARNED_ARCHIVE_DAYS` | brain-assist | `120` | - | System > Instance > Retention |
@@ -1487,6 +1495,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SETUP_HOST_CHANGES` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_MAX_MEMBERS` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_SCOPE` | brain-assist |  | - |  |
+| `SHARE_MAX_FILES` | brain-assist | `20` | example (commented) |  |
+| `SHARE_MAX_FILE_MB` | brain-assist | `100` | example (commented) |  |
+| `SHARE_MAX_TOTAL_MB` | brain-assist | `300` | example (commented) |  |
 | `SHUTDOWN_GRACEFUL_S` | brain-assist | `15.0` | - |  |
 | `SIYUAN_DEFAULT_NOTEBOOK` | mem0-api |  | configuration |  |
 | `SIYUAN_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
