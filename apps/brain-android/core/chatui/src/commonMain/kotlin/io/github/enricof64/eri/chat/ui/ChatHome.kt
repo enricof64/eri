@@ -228,6 +228,7 @@ fun ChatHome(
     val wideNow by rememberUpdatedState(wide)
     val online = reachability?.onlineFlow?.collectLifecycle()?.value ?: platform.rememberOnline()
     val readAloud = platform.rememberReadAloud()
+    val reading = readAloud?.playing?.collectLifecycle()?.value
     val drawer = rememberDrawerState(DrawerValue.Closed)
     HideKeyboardWhenDrawerOpens(drawer)
     // SPEC §78.5: focus mode, remembered per orientation (portrait and landscape of an open foldable)
@@ -588,7 +589,8 @@ fun ChatHome(
         // SPEC §350: no «Rispondi» in a read-only chat (canSend is false there)
         onReply = if (cs.canSend && !tmp) { m: UiMessage -> conversation.startReply(m) } else null,
         onRegenerate = if (cs.canSend) { m: UiMessage -> conversation.regenerate(m) } else null,
-        onReadAloud = { m -> readAloud(m.text) },
+        onReadAloud = readAloud?.let { r -> { m: UiMessage -> r.toggle(m.id, m.text) } },
+        readingId = reading,
         onSwitchBranch = if (!cs.offlineCopy) { id: String -> conversation.switchBranch(id) } else null,
         onPromote = if (cs.canPromote) { m: UiMessage ->
             // the turn = the question that produced this answer

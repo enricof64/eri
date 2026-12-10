@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
 
 from . import brain, services_app
 from .app_routes_brain import _personal_scope
@@ -130,3 +131,32 @@ async def app_weather(lat: Optional[float] = Query(None, ge=-90, le=90),
                        "no recent position and no home set (WEATHER_HOME_LAT/WEATHER_HOME_LON)")
     d = await services_app.weather(lat, lon, place)
     return dict(d, source=source)
+
+
+# ── Read aloud (2026-12-10) ─────────────────────────────────────────────────
+class SpeechIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    lang: Optional[str] = None
+
+
+@router.post("/speech")
+async def app_speech(body: SpeechIn, p: Principal = Depends(require_principal)):
+    """One short piece of text in ERI's own voice (the server TTS the voice chat
+    uses), for the apps' per-message «read aloud». PCM16 mono, rate in
+    `X-Sample-Rate` (the same 24 kHz as the voice socket). The app cuts the answer
+    into pieces of a sentence or two and asks for them one after the other, so
+    the first sound comes after ~1 s and a stop cancels the next requests."""
+    from . import llm, speech_text
+    from .lang import default_lang
+    from .ws import OUT_RATE, WavStripper
+
+    text = speech_text.speakable(body.text.strip(), body.lang or default_lang())
+    if not text.strip():
+        raise ApiError(400, "speech.empty", "nothing to say")
+    strip = WavStripper()
+    out = bytearray()
+    async for chunk in llm.speech_stream(text, fmt="wav"):
+        out.extend(strip.feed(chunk))
+    if not out:
+        raise ApiError(502, "tts.empty", "the voice returned no audio")
+    return Response(bytes(out), media_type="audio/L16", headers={"X-Sample-Rate": str(OUT_RATE), "Cache-Control": "no-store"})

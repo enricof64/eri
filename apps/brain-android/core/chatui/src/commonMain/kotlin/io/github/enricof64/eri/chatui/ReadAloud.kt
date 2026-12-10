@@ -11,13 +11,18 @@ import kotlinx.coroutines.flow.StateFlow
  * [toggle] on another answer replaces the current one, [toggle] on the playing one stops it.
  */
 interface ReadAloud {
-    /** Id of the answer being read, or null. */
+    /** Id of the answer being read (from the tap until it ends or is stopped), or null. */
     val playing: StateFlow<String?>
+
+    /** Idle, waiting for the first piece of audio, or sounding. System-voice controllers have no loading step. */
+    val phase: StateFlow<ReadAloudPhase> get() = MutableStateFlow(ReadAloudPhase.IDLE)
 
     fun toggle(id: String, text: String)
 
     fun stop()
 }
+
+enum class ReadAloudPhase { IDLE, LOADING, PLAYING }
 
 /**
  * The system text-to-speech of a platform (SPEC §624): Android `TextToSpeech`, iOS `AVSpeechSynthesizer`. Nothing else is
@@ -71,10 +76,12 @@ object SpeechText {
     private val marks = Regex("[*_`#>|]+")
     private val link = Regex("\\[([^\\]]+)]\\([^)]*\\)")
     private val spaces = Regex("\\s+")
+    private val url = Regex("(?:https?://|www\\.)\\S+")
 
     fun plain(markdown: String): String = markdown
         .replace(codeBlock, " ")
         .replace(link, "$1")
+        .replace(url, " ")
         .replace(marks, " ")
         .replace(spaces, " ")
         .trim()

@@ -546,6 +546,22 @@ class SectionsApi(
         http.get("$baseUrl/v1/app/approvals/${seg(id)}/image") { auth() }
     }.readRawBytes()
 
+    /**
+     * One short piece of text in ERI's own voice (the server TTS the voice chat uses): PCM16 mono and its sample rate.
+     * [text] must be at most 1500 characters; the per-message read aloud sends a sentence or two at a time.
+     */
+    suspend fun speech(text: String, lang: String? = null): SpeechClip {
+        val resp = call {
+            http.post("$baseUrl/v1/app/speech") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(SpeechRequest.serializer(), SpeechRequest(text, lang)))
+            }
+        }
+        val rate = resp.headers["X-Sample-Rate"]?.toIntOrNull() ?: 24_000
+        return SpeechClip(resp.readRawBytes(), rate)
+    }
+
     // ── meccanica (stessa di BrainApi) ──────────────────────────────────────
     private enum class Verb { POST, PATCH, PUT }
 
@@ -658,3 +674,9 @@ data class VoiceProfilePut(val profile: VoiceProfileWire, val replace: Boolean =
 
 @kotlinx.serialization.Serializable
 data class VoiceProfileGot(val profile: VoiceProfileWire, val updatedAt: Long = 0)
+
+@kotlinx.serialization.Serializable
+internal data class SpeechRequest(val text: String, val lang: String? = null)
+
+/** A piece of speech from the server voice: PCM16 mono at [sampleRate]. */
+class SpeechClip(val pcm: ByteArray, val sampleRate: Int)

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,10 +73,34 @@ class AndroidChatHomePlatform(private val context: Context) : ChatHomePlatform {
     override fun rememberOnline(): Boolean = io.github.enricof64.eri.chat.ui.rememberOnline().value
 
     @Composable
-    override fun rememberReadAloud(): (String) -> Unit {
-        // the shared speech port (SPEC §624): a tap speaks (and restarts), as before; the stop icon is the iOS toggle's, not this one
-        val out = io.github.enricof64.eri.chatui.rememberSpeechOut()
-        return remember(out) { { text: String -> out?.speak(io.github.enricof64.eri.chatui.SpeechText.plain(text)) ?: Unit } }
+    override fun rememberReadAloud(): io.github.enricof64.eri.chatui.ReadAloud? {
+        // ERI's own voice from the server (the voice chat's TTS), the device's TextToSpeech only when the server cannot be reached
+        val system = io.github.enricof64.eri.chatui.rememberSpeechOut()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        val readAloud = remember(system, scope) {
+            val ctx = context.applicationContext
+            val player = io.github.enricof64.eri.assist.voice.TrackPlayback(android.media.AudioAttributes.USAGE_MEDIA)
+            val box = arrayOfNulls<io.github.enricof64.eri.chatui.ServerReadAloud>(1)
+            val focus = ReadAloudAudioFocus(ctx) { box[0]?.stop() }
+            io.github.enricof64.eri.chatui.ServerReadAloud(
+                scope = scope,
+                fetch = { text ->
+                    val api = context.chatContainer.sections(null) ?: throw IllegalStateException("no profile")
+                    api.speech(text, java.util.Locale.getDefault().language.ifBlank { null })
+                },
+                player = player,
+                fallback = system,
+                focus = focus,
+            ).also { box[0] = it }
+        }
+        DisposableEffect(readAloud, owner) {
+            // leaving the screen or the app silences it; nothing keeps playing in the background
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) readAloud.stop() }
+            owner.lifecycle.addObserver(obs)
+            onDispose { owner.lifecycle.removeObserver(obs); readAloud.stop(); readAloud.release() }
+        }
+        return readAloud
     }
 
     @Composable

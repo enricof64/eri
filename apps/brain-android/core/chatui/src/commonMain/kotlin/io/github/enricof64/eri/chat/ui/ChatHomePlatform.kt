@@ -62,8 +62,8 @@ interface ChatHomePlatform : StudioPlatform {
 
     // The device.
     @Composable fun rememberOnline(): Boolean
-    /** Reads an answer aloud with the system voice. */
-    @Composable fun rememberReadAloud(): (text: String) -> Unit
+    /** Reads an answer aloud (ERI's voice from the server, the system voice only as a fallback); null = not offered. */
+    @Composable fun rememberReadAloud(): io.github.enricof64.eri.chatui.ReadAloud?
     @Composable fun rememberChatFocus(): ChatFocusSwitch
     fun shareText(title: String, text: String)
     fun describeError(e: Throwable): String
