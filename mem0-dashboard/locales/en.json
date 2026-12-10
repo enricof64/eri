@@ -2271,7 +2271,7 @@
         "adv_sent_folder": "«Sent» folder",
         "adv_sent_note": "Leave empty for the provider's usual one. Gmail in Italian uses [Gmail]/Posta inviata.",
         "google_title": "Connect with Google",
-        "google_intro": "The quickest way for Gmail: no app password. Use the Google account you already linked for the calendar, or link one. ERI reads your mail (read only): it cannot send, delete, move, label or mark anything.",
+        "google_intro": "The quickest way for Gmail: no app password. Use the Google account you already linked for the calendar, or link one. ERI reads your mail, including attachments it files for you (read only): it cannot send, delete, move, label or mark anything.",
         "google_not_set_up": "“Connect with Google” is not set up on this install. Use an app password below.",
         "google_no_key": "This install has no connector key, so Google cannot be linked. Use an app password below.",
         "google_connect": "Connect with Google",
@@ -2293,7 +2293,9 @@
         "google_toast_stopped": "Mail access stopped.",
         "google_toast_disconnected": "Google account disconnected.",
         "google_error": "Google: {message}",
-        "google_or": "Or use an app password"
+        "google_or": "Or use an app password",
+        "google_twin_note": "This address is also linked through Google above. ERI shows it as ONE mailbox and reads it through Google (search, read and attachments); this app password is only used to send from it.",
+        "google_prefer_note": "This Gmail is already linked through Google above, which is the preferred way. Add an app password only if ERI should also send from it."
       },
       "retention": {
         "title": "Raw data retention",
@@ -8270,111 +8272,136 @@
     "card": {
       "appearance": {
         "title": "Appearance",
-        "sub": "Theme, accent, font, density"
+        "sub": "Theme, accent, font, density",
+        "keywords": "theme dark light accent colour color font density language"
       },
       "introduction": {
         "title": "Introduction",
         "sub": "Get to know each other, bring your memories",
-        "help": "The first-run introduction: a few questions and the import of your memories from other assistants. You can redo it any time."
+        "help": "The first-run introduction: a few questions and the import of your memories from other assistants. You can redo it any time.",
+        "keywords": "onboarding interview import memories chatgpt first run"
       },
       "audit": {
         "title": "Who changed my profile",
-        "sub": "Log of what an administrator did"
+        "sub": "Log of what an administrator did",
+        "keywords": "log history administrator impersonation"
       },
       "status": {
         "title": "What works",
-        "sub": "From core to full"
+        "sub": "From core to full",
+        "keywords": "features working core full capabilities"
       },
       "connections": {
         "title": "Connections",
         "sub": "Google, mail, GitHub, services",
-        "help": "Your own accounts. Services shown as provided by the server need nothing from you."
+        "help": "Your own accounts. Services shown as provided by the server need nothing from you.",
+        "keywords": "google gmail mail email e-mail imap smtp app password inbox calendar github nextcloud files immich photos monica contacts crm caldav carddav wealthfolio finance mealie recipes jellyfin media home assistant hinotes wearables dawarich location account link connect"
       },
       "prefs": {
         "title": "Chat preferences",
-        "sub": "Model, thinking, sampling"
+        "sub": "Model, thinking, sampling",
+        "keywords": "chat model thinking reasoning temperature sampling style language"
       },
       "keys": {
         "title": "My own keys",
         "sub": "Cloud models with your API key",
-        "help": "Models available to you come from the server (changed only in Administration). Here you can add your own key."
+        "help": "Models available to you come from the server (changed only in Administration). Here you can add your own key.",
+        "keywords": "api key openai anthropic claude cloud byok own models"
       },
       "proactive": {
         "title": "What ERI does by itself",
-        "sub": "Sources, budget, quiet hours, digest"
+        "sub": "Sources, budget, quiet hours, digest",
+        "keywords": "notifications briefing digest quiet hours budget sources automatic alerts"
       },
       "app": {
         "title": "Link the app",
-        "sub": "QR code, linked phones"
+        "sub": "QR code, linked phones",
+        "keywords": "android ios phone qr code pair link devices"
       },
       "appset": {
         "title": "App settings",
-        "sub": "Wake phrase, earcons, calls, privacy"
+        "sub": "Wake phrase, earcons, calls, privacy",
+        "keywords": "wake phrase earcons calls screen privacy voice android auto"
       },
       "access": {
         "title": "Who can read my memories",
-        "sub": "Grants and agents"
+        "sub": "Grants and agents",
+        "keywords": "memories permissions agents mcp token read who"
       },
       "spaces": {
         "title": "Spaces",
-        "sub": "Personal and work spaces, projects"
+        "sub": "Personal and work spaces, projects",
+        "keywords": "personal work space spaces"
       },
       "health": {
         "title": "Health",
-        "sub": "Services, ingest, memories per person"
+        "sub": "Services, ingest, memories per person",
+        "keywords": "overview status ingest containers monitoring errors"
       },
       "updates": {
         "title": "Updates",
-        "sub": "Containers behind"
+        "sub": "Containers behind",
+        "keywords": "containers docker images update version upgrade"
       },
       "services": {
         "title": "Shared services",
         "sub": "Family space, add-ons, sources",
-        "help": "Services shared by the whole household: only administrators change them."
+        "help": "Services shared by the whole household: only administrators change them.",
+        "keywords": "paperless siyuan wiki affine shared connectors addons ingest sources family nextcloud"
       },
       "automations": {
         "title": "Automations",
-        "sub": "Schedules, ingest hour, limits"
+        "sub": "Schedules, ingest hour, limits",
+        "keywords": "cron schedules jobs tasks automatic"
       },
       "roles": {
         "title": "Model roles",
         "sub": "Endpoints and server keys",
-        "help": "The only place where models are edited; elsewhere they are read only."
+        "help": "The only place where models are edited; elsewhere they are read only.",
+        "keywords": "models endpoint llm embedding keys litellm llama"
       },
       "instance": {
         "title": "Instance",
-        "sub": "Name, timezone, voice"
+        "sub": "Name, timezone, voice",
+        "keywords": "name voice stt time zone timezone vocabulary language install"
       },
       "people": {
         "title": "People",
-        "sub": "Registry, groups, assistants"
+        "sub": "Registry, groups, assistants",
+        "keywords": "users members accounts invite admin password"
       },
       "actas": {
         "title": "Configure as…",
         "sub": "Act as a person, every step is logged",
-        "help": "The only way to configure another person's settings. A banner says who you are acting as, mail addresses stay masked and every read is logged."
+        "help": "The only way to configure another person's settings. A banner says who you are acting as, mail addresses stay masked and every read is logged.",
+        "keywords": "configure as impersonate user"
       },
       "visibility": {
         "title": "Who sees whom",
-        "sub": "Visibility matrix, shared groups"
+        "sub": "Visibility matrix, shared groups",
+        "keywords": "who sees whom privacy matrix"
       },
       "grants": {
         "title": "All grants",
-        "sub": "Agent scopes, tokens"
+        "sub": "Agent scopes, tokens",
+        "keywords": "access grants tokens permissions"
       },
       "onboarding": {
         "title": "Introduction",
         "sub": "Show it again to a person",
-        "help": "Only makes the introduction appear again at the person's next sign-in. It never fills it in for them."
+        "help": "Only makes the introduction appear again at the person's next sign-in. It never fills it in for them.",
+        "keywords": "introduction reset show again first run"
       },
       "setup": {
         "title": "Setup chat",
-        "sub": "Configure ERI by talking; nothing is saved"
+        "sub": "Configure ERI by talking; nothing is saved",
+        "keywords": "assistant chat configure talk wizard"
       },
       "safety": {
         "title": "Safety of ERI Code",
         "sub": "What it does without asking",
-        "help": "The same choices apply in ERI Chat, ERI Code and QuERI. Protections that nothing can lower are listed below, not editable."
+        "help": "The same choices apply in ERI Chat, ERI Code and QuERI. Protections that nothing can lower are listed below, not editable.",
+        "keywords": "approvals confirm safety risk tools trusted write"
       }
     }
   },

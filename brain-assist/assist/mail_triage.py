@@ -723,7 +723,7 @@ async def job_mail_triage(params: Dict[str, Any]) -> Dict[str, Any]:
     boxes = [b for b in await mailboxes.for_user(user) if b.source in ("connector", "google")]
     want = str(params.get("mailbox") or "").strip().lower()
     if want:
-        boxes = [b for b in boxes if b.name.lower() == want]
+        boxes = [b for b in boxes if want in (b.name.lower(), *((b.twin.name.lower(),) if b.twin else ()))]
     if not boxes:
         return {"status": "ok", "delivered": 0, "detail": "no connector mailbox for this user"}
     box = boxes[0]

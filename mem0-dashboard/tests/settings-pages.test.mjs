@@ -85,6 +85,40 @@ test('search matches titles case-insensitively; empty matches all', () => {
   assert.equal(P.matches('', 'x'), true);
 });
 
+test('search ignores accents and case, and every word of the query must match', () => {
+  assert.equal(P.matches('posta', 'Pósta'), true);
+  assert.equal(P.matches('PÓSTA', 'la posta elettronica'), true);
+  assert.equal(P.matches('google mail', 'Connections', 'gmail google imap'), true);
+  assert.equal(P.matches('google zzz', 'Connections', 'gmail google imap'), false);
+});
+
+test('search finds what lives INSIDE a card through its keywords (Gmail, Google, Nextcloud, Paperless...)', () => {
+  const find = (lang, q) => {
+    const d = JSON.parse(readFileSync(join(DASH, `locales/${lang}.json`), 'utf8')).settings2;
+    return P.PAGES.flatMap(p => p.cards.map(c => ({ p, c })))
+      .filter(({ p, c }) => P.matches(q, d.card[c.id].title, d.card[c.id].sub, d.page[p.id].title, d.card[c.id].keywords))
+      .map(({ c }) => c.id);
+  };
+  for (const lang of ['en', 'it']) {
+    for (const q of ['gmail', 'google', 'calendar', 'github', 'nextcloud', 'wealthfolio', 'immich', 'imap']) {
+      if (lang === 'it' && q === 'calendar') continue;
+      assert.ok(find(lang, q).includes('connections'), `${lang}: «${q}» finds Connections`);
+    }
+    assert.ok(find(lang, 'paperless').includes('services'), `${lang}: Paperless is a shared service`);
+  }
+  assert.ok(find('it', 'calendario').includes('connections'));
+  assert.ok(find('it', 'POSTA').includes('connections'));
+  assert.ok(find('en', 'mail').includes('connections'));
+  assert.equal(find('en', 'qwertyuiop').length, 0);
+});
+
+test('every card has translated keywords in en and it', () => {
+  for (const lang of ['en', 'it']) {
+    const d = JSON.parse(readFileSync(join(DASH, `locales/${lang}.json`), 'utf8')).settings2;
+    for (const p of P.PAGES) for (const c of p.cards) assert.ok((d.card[c.id].keywords || '').length >= 5, `${lang} ${c.id} keywords`);
+  }
+});
+
 test('the flag: on by default (new layout), off only when set to 0', () => {
   assert.equal(P.V2_DEFAULT, true);
   assert.equal(P.v2Enabled(() => null), P.V2_DEFAULT);

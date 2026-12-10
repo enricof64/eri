@@ -139,7 +139,7 @@ async def _calendar_36h(c: Ctx) -> CheckResult:
 
 async def _mail_since(c: Ctx) -> CheckResult:
     from .. import himalaya, mailboxes
-    accs = [a for a in await mailboxes.for_user(c.who)       # Gmail via Google (SPEC §824): not through himalaya
+    accs = [a for a in await mailboxes.for_user(c.who, twins=True)       # Gmail via Google (SPEC §824): not through himalaya
             if not himalaya.is_autoreply(a) and a.source != "google"]
     since = c.cursor or (datetime.fromtimestamp(c.now, _tz()) - timedelta(days=1)).date().isoformat()
     items = []

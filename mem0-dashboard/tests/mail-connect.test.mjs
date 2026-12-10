@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advancedPatch, googleConnectBody, googleMailView, providerFor, buildConfig, choosable, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify, statusOf, testOutcome }
+import { addressKey, googleTwins, linkedThroughGoogle, advancedPatch, googleConnectBody, googleMailView, providerFor, buildConfig, choosable, guide, hintText, httpFailure, ID_RX, later, missing, pickLang, slugify, statusOf, testOutcome }
   from '../js/tabs/mail-connect-model.js';
 
 const gmail = { id: 'gmail', name: 'Gmail', available: true, link: 'https://myaccount.google.com/apppasswords',
@@ -118,4 +118,21 @@ test('the connect body asks for every Gmail capability at once, never the calend
   assert.deepEqual(googleConnectBody('acc1', 'reconnect'), { account_id: 'acc1' });      // the server re-asks for what it had
   for (const b of [googleConnectBody('', 'connect'), googleConnectBody('a', 'allow'), googleConnectBody('a', 'allow_again')])
     assert.ok(!JSON.stringify(b).includes('calendar'));
+});
+
+test('one mailbox is never shown twice: the app-password row of an address linked through Google is a «twin» (SPEC §860)', () => {
+  const G = "gmail.com", GM = "GoogleMail.com";
+  assert.equal(addressKey(`Cleo.G+news@${GM}`), `cleog@${G}`);
+  assert.equal(addressKey('a.b@work.example'), 'a.b@work.example');
+  const view = googleMailView({ available: true, key_ready: true, accounts: [
+    { id: 'a', email: `cleo.g@${G}`, calendar_on: true, mail: { enabled: true, granted: true, allowed: true } },
+    { id: 'b', email: 'off@example.test', calendar_on: true, mail: { enabled: false, granted: false, allowed: false } },
+  ] });
+  const inst = { gm: { config: { address: `cleog@${G}` } }, work: { config: { address: 'cleo@work.example' } },
+    off: { config: { address: 'off@example.test' } } };
+  assert.deepEqual(googleTwins(inst, view), ['gm']);                  // mail off at Google: not a twin
+  assert.deepEqual(googleTwins(inst, null), []);
+  assert.equal(linkedThroughGoogle(`CLEO.G@${G}`, view), true);
+  assert.equal(linkedThroughGoogle('cleo@work.example', view), false);
+  assert.equal(linkedThroughGoogle('', view), false);
 });

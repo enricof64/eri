@@ -76,7 +76,9 @@ async def _accounts_for(ctx: ToolContext, name: str) -> Tuple[List[himalaya.Acco
         return [], err
     want = (name or "").strip().lower()
     if want:
-        hit = [a for a in accs if want in (a.name.lower(), a.label.lower(), a.email.lower())]
+        # a merged mailbox (SPEC §860) still answers to the names its IMAP twin had («gmail»): schedules, presets and habits use them
+        hit = [a for a in accs if want in (a.name.lower(), a.label.lower(), a.email.lower(),
+                                           *((a.twin.name.lower(), a.twin.label.lower()) if a.twin else ()))]
         if not hit:
             names = ", ".join(a.name for a in accs) or "none"
             return [], f"Mailbox '{want}' not configured (available: {names})."
@@ -184,8 +186,10 @@ async def _mail_accounts(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if a.label and a.label.lower() != a.name.lower():
             note.insert(0, a.label)
         if a.source == "google":
-            note.append("Gmail through «Connect Google»: READ ONLY (search and read; it cannot send, "
-                        "move or mark anything)")
+            note.append("Gmail through «Connect Google»: READ ONLY (search, read and attachment download work; it "
+                        "cannot move, mark, label or delete anything), and it "
+                        + ("sends through the app password of the same address" if a.twin is not None
+                           else "cannot send (the user adds an app password for this address to send)"))
         elif himalaya.is_autoreply(a):
             note.append("assistant's mailbox: sends on explicit order without confirmation, "
                         "auto-reply")
@@ -634,8 +638,13 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return err or "Give the mailbox to send from (account)."
     acc = accs[0]
     if acc.source == "google":
-        return ("Not sent: this Gmail mailbox is connected read-only (Connect Google). To send from Gmail the "
-                "user adds an app password for it in Settings > Connected modules > Email.")
+        # the same address linked twice is ONE mailbox here (read through Google); its app password sends
+        if acc.twin is None:
+            return ("Not sent: this Gmail mailbox is connected read-only (Connect Google). To send from Gmail the "
+                    "user adds an app password for it in Settings > Connected modules > Email.")
+        read_acc, acc = acc, acc.twin
+    else:
+        read_acc = acc
     to = _recipients(args.get("to"))
     subject = re.sub(r"[\r\n]+", " ", str(args.get("subject") or "")).strip()[:200]
     body = str(args.get("body") or "").strip()
@@ -643,9 +652,12 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     rid = str(args.get("reply_to_id") or "").strip().lstrip("#")
     if rid:
         try:
-            orig = await himalaya.read_message(acc, rid,
-                                               headers=["From", "Reply-To", "Subject", "Message-ID",
-                                                        "References"])
+            if read_acc.source == "google":      # a Gmail id is not an IMAP uid: read it through the API
+                orig = await gmail_api.backend_for(read_acc).peek(rid)
+            else:
+                orig = await himalaya.read_message(acc, rid,
+                                                   headers=["From", "Reply-To", "Subject", "Message-ID",
+                                                            "References"])
         except himalaya.MailError as e:
             return f"Message to reply to is not readable: {e}"
         h = orig.headers

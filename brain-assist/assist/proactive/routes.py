@@ -387,7 +387,7 @@ async def _send_reply(uid: str, a: Dict[str, Any]) -> str:
     """The prepared reply, from the mailbox the mail arrived in, as the person
     (their explicit «Invia» on the page is the confirmation)."""
     from .. import himalaya, mailboxes
-    acc = next((x for x in await mailboxes.for_user(uid) if x.name == a.get("account")), None)
+    acc = next((x for x in await mailboxes.for_user(uid, twins=True) if x.name == a.get("account")), None)
     if acc is None:
         raise ApiError(409, "proactive.mailbox", "the mailbox is no longer available")
     draft = str(a.get("draft") or "").strip()

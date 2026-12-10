@@ -20,7 +20,7 @@ from assist.tools import REGISTRY, ToolContext, mail, visible
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = [os.path.join(HERE, "..", "assist", f) for f in ("gmail_api.py", "gmail_token.py", "gmail_errors.py")]
 WRITE_SEGMENTS = {"modify", "batchmodify", "trash", "untrash", "send", "drafts", "import", "insert", "watch",
-                  "stop", "batchdelete", "batch", "attachments", "threads", "settings", "delegates", "filters"}
+                  "stop", "batchdelete", "batch", "threads", "settings", "delegates", "filters"}
 
 
 def run(c):
@@ -58,6 +58,7 @@ class FakeGmail:
         self.errors = []                # queued (status, json, headers) for the next requests
         self.inflight = self.peak = 0
         self.delay = 0.0
+        self.atts = {}                  # attachment id -> raw bytes served by messages.attachments.get
 
     def add(self, m):
         self.msgs[m["id"]] = m
@@ -100,6 +101,12 @@ class FakeGmail:
             if start + n < len(ids):
                 out["nextPageToken"] = str(start + n)
             return httpx.Response(200, json=out)
+        m = re.fullmatch(r"/messages/([A-Za-z0-9_-]+)/attachments/([A-Za-z0-9_-]+)", p)
+        if m:
+            raw = self.atts.get(m.group(2))
+            if m.group(1) not in self.msgs or raw is None:
+                return httpx.Response(404, json={"error": {"code": 404, "errors": [{"reason": "notFound"}]}})
+            return httpx.Response(200, json={"size": len(raw), "data": base64.urlsafe_b64encode(raw).decode()})
         m = re.fullmatch(r"/messages/([A-Za-z0-9_-]+)", p)
         if m:
             d = self.msgs.get(m.group(1))
@@ -177,7 +184,8 @@ def test_the_client_refuses_every_write_path_before_the_network(gm):
     c = gmail_api.GmailReadClient("cleo", "gacc1")
     for path in ("/messages/abc/trash", "/messages/abc/untrash", "/messages/abc/modify", "/messages/batchModify",
                  "/messages/batchDelete", "/messages/send", "/messages/import", "/messages/insert",
-                 "/messages/abc/attachments/x", "/drafts", "/drafts/send", "/threads/abc/modify", "/watch", "/stop",
+                 "/messages/abc/attachments", "/messages/send/attachments/x", "/messages/abc/attachments/x/y",
+                 "/messages/abc/attachments/x?alt=1", "/drafts", "/drafts/send", "/threads/abc/modify", "/watch", "/stop",
                  "/settings/filters", "/labels/Label_7", "/../../x", "/messages/a b"):
         with pytest.raises(gmail_errors.GmailError):
             run(c._get(path))
@@ -588,3 +596,134 @@ def test_google_mailbox_refuses_send_and_draft_at_the_lowest_level(world):
         run(himalaya.send_raw(acc, msg, confirmed_by_user=True))
     with pytest.raises(himalaya.MailError):
         run(himalaya.save_draft(acc, msg, himalaya.mint_authority("cleo", acc.name, "card")))
+
+
+# ── attachments over the API (SPEC §860) ─────────────────────────────────────
+
+def _att_msg(mid, parts):
+    d = gmsg(mid, body="see the files")
+    d["payload"]["parts"] = [{"mimeType": "text/plain", "body": {"data": b64("see the files")}}] + parts
+    return d
+
+
+def test_attachments_come_from_messages_attachments_get_with_the_names_and_bytes(gm):
+    gm.add(_att_msg("m9", [
+        {"mimeType": "application/pdf", "filename": "invoice.pdf", "body": {"attachmentId": "AT-1_x", "size": 7}},
+        {"mimeType": "image/png", "filename": "logo.png", "body": {"data": base64.urlsafe_b64encode(b"PNGDATA").decode(), "size": 7}},
+        {"mimeType": "multipart/mixed", "parts": [
+            {"mimeType": "text/csv", "filename": "invoice.pdf", "body": {"attachmentId": "AT-2", "size": 3}}]},
+        {"mimeType": "text/plain", "filename": "", "body": {"data": b64("not a file")}}]))
+    gm.atts.update({"AT-1_x": b"%PDF-1", "AT-2": b"a,b"})
+    got, skipped = run(backend().attachments("m9"))
+    assert got == {"invoice.pdf": b"%PDF-1", "logo.png": b"PNGDATA", "invoice (2).pdf": b"a,b"} and skipped == []
+    gets = [p for _m, p, _q in gm.log if "/attachments/" in p]
+    assert len(gets) == 2                                   # the inline part cost no call
+    assert {m for m, _p, _q in gm.log} == {"GET"}
+
+
+def test_attachments_over_the_size_or_count_limit_are_skipped_not_downloaded(gm):
+    gm.add(_att_msg("m8", [{"mimeType": "x/y", "filename": f"f{i}.bin", "body": {"attachmentId": f"A{i}", "size": 10}}
+                           for i in range(3)] + [{"mimeType": "x/y", "filename": "huge.bin",
+                                                  "body": {"attachmentId": "BIG", "size": 10_000_000}}]))
+    gm.atts.update({f"A{i}": b"0123456789" for i in range(3)})
+    gm.atts["BIG"] = b"never fetched"
+    got, skipped = run(backend().attachments("m8", max_files=2, max_bytes=1000))
+    assert sorted(got) == ["f0.bin", "f1.bin"] and sorted(skipped) == ["f2.bin", "huge.bin"]
+    assert not any(p.endswith("/attachments/BIG") for _m, p, _q in gm.log)
+
+
+def test_attachment_ids_are_validated_before_the_network(gm):
+    c = gmail_api.GmailReadClient("cleo", "gacc1")
+    for mid, aid in (("abc", "a/b"), ("abc", ""), ("abc", "x y"), ("send", "A"), ("../x", "A")):
+        with pytest.raises(gmail_errors.GmailError):
+            run(c.attachment(mid, aid))
+    assert gm.log == []
+
+
+def test_a_vanished_attachment_is_a_clear_error(gm):
+    gm.add(_att_msg("m7", [{"mimeType": "x/y", "filename": "a.bin", "body": {"attachmentId": "GONE", "size": 3}}]))
+    with pytest.raises(gmail_errors.NotFound):
+        run(backend().attachments("m7"))
+
+
+# ── ONE mailbox is never offered twice ───────────────────────────────────────
+
+def test_address_key_treats_gmail_spellings_as_one_address():
+    k = mailboxes.address_key
+    G = "gmail.com"
+    assert k(f"Cleo.G+news@Google{G[:0]}Mail.com") == k(f"cleog@{G}") == f"cleog@{G}"
+    assert k("cleo.g@example.test") == "cleo.g@example.test" != k("cleog@example.test")     # dots count outside Gmail
+    assert k("") == "" and k("no-at-sign") == "no-at-sign"
+
+
+def test_same_address_by_google_and_imap_is_one_mailbox_and_google_wins(world):
+    world["imap"]["cleo"]["instances"]["gmail"] = {**CLEO_IMAP, "label": "gmail", "address": "Cleo.G@example.test",
+                                                   "login": "cleo.g@example.test", "default": True}
+    boxes = run(mailboxes.for_user("cleo"))
+    assert sorted(b.name for b in boxes) == sorted(["work", mailboxes.google_name("gacc1")])        # no "gmail"
+    g = [b for b in boxes if b.source == "google"][0]
+    assert g.twin is not None and g.twin.name == "gmail" and g.twin.source == "connector"
+    assert g.default is True                                                  # the default sender flag moves with it
+    out = run(mail._mail_accounts(_ctx("cleo"), {}))
+    assert len([l for l in out.splitlines() if "cleo.g@example.test" in l.split(":", 1)[-1].split("(")[0]]) == 1
+    assert "sends through the app password" in out
+    # the jobs that poll or send through himalaya still see the IMAP account
+    jobs = run(mailboxes.for_user("cleo", twins=True))
+    assert "gmail" in [b.name for b in jobs]
+
+
+def test_the_assistants_own_mailbox_is_never_merged_away(world, monkeypatch):
+    own = himalaya.Account(name="eri", email="cleo.g@example.test", source="legacy")
+    monkeypatch.setattr(himalaya, "is_autoreply", lambda a: a.name == "eri")
+    g = himalaya.Account(name="gmail-abc", email="cleo.g@example.test", source="google", ref="x")
+    out = mailboxes.merge_same_address([g, own])
+    assert [b.name for b in out] == ["gmail-abc", "eri"] and g.twin is None
+
+
+def test_a_google_mailbox_with_an_imap_twin_sends_through_the_twin(world, gm, monkeypatch):
+    world["imap"]["cleo"]["instances"]["gmail"] = {**CLEO_IMAP, "label": "gmail", "address": "cleo.g@example.test"}
+    made = []
+    from assist import mail_card
+    monkeypatch.setattr(mail_card, "create", lambda *a, **k: made.append(a[2]) or {"id": "c1"})
+    ctx = _ctx("cleo", "manda una mail ad Anna")
+    ctx.session = type("S", (), {"id": "s1", "cards": ("mail",)})()
+    ctx.conversation = {"id": "c"}
+    name = mailboxes.google_name("gacc1")
+    out = run(mail._mail_send(ctx, {"account": name, "to": "anna@example.test", "subject": "x", "body": "y"}))
+    assert made and made[0].name == "gmail" and made[0].source == "connector", out
+
+
+def test_the_twin_names_still_resolve_for_schedules_and_presets(world):
+    world["imap"]["cleo"]["instances"]["gmail"] = {**CLEO_IMAP, "label": "My Gmail", "address": "cleo.g@example.test"}
+    accs, why = run(mail._accounts_for(_ctx("cleo"), "gmail"))
+    assert why == "" and [a.source for a in accs] == ["google"]
+    accs, why = run(mail._accounts_for(_ctx("cleo"), "My Gmail"))
+    assert why == "" and accs[0].twin.name == "gmail"
+    assert run(mail._accounts_for(_ctx("cleo"), "nope"))[1].startswith("Mailbox 'nope' not configured")
+
+
+def test_the_installations_himalaya_gmail_account_merges_with_the_same_address(world, monkeypatch, tmp_path):
+    """The owner's real case: MAIL_ACCOUNTS_ENABLED=gmail in the himalaya TOML AND «Connect Google» on the same address."""
+    cfg = tmp_path / "himalaya.toml"
+    cfg.write_text('[accounts.gmail]\nemail = "cleo.g@example.test"\ndefault = true\n'
+                   '[accounts.eri]\nemail = "assistant@example.test"\n')
+    monkeypatch.setenv("MAIL_HIMALAYA_CONFIG", str(cfg))
+    monkeypatch.setenv("MAIL_ACCOUNTS_ENABLED", "gmail")
+    monkeypatch.setenv("MAIL_LEGACY_OWNER", "cleo")
+    monkeypatch.setenv("HIMALAYA_BIN", "/bin/true")
+    world["imap"] = {}
+    userconn.reset()
+    mailboxes.reset()
+    boxes = run(mailboxes.for_user("cleo"))
+    assert [b.source for b in boxes] == ["google"] and boxes[0].twin.source == "legacy" and boxes[0].twin.name == "gmail"
+    assert boxes[0].default is True
+    out = run(mail._mail_accounts(_ctx("cleo"), {}))
+    assert len([l for l in out.splitlines() if l.startswith("- ")]) == 1 and "default" in out and "- gmail:" not in out
+    twins = run(mailboxes.for_user("cleo", twins=True))
+    assert sorted(b.name for b in twins) == sorted(["gmail", mailboxes.google_name("gacc1")])
+
+
+def test_an_account_carries_its_twin_password_but_never_prints_it(world):
+    world["imap"]["cleo"]["instances"]["gmail"] = {**CLEO_IMAP, "label": "gmail", "address": "cleo.g@example.test"}
+    g = [b for b in run(mailboxes.for_user("cleo")) if b.source == "google"][0]
+    assert "pw-WORK" not in repr(g) and "pw-WORK" not in str(g)

@@ -14,7 +14,7 @@ What it is, and what it is not:
   `gmail.settings.basic` (filters and label settings). ERI never asks for the full `https://mail.google.com/` scope:
   it adds permanent delete and IMAP, and the Gmail trash is recoverable for 30 days; if you ever need it, add it as one
   more feature. **Today only reading is enabled**: the Gmail client in brain-assist can only issue `GET` requests to
-  five read endpoints (`messages.list`, `messages.get`, `history.list`, `labels.list`, `getProfile`) and refuses
+  six read endpoints (`messages.list`, `messages.get`, `messages.attachments.get`, `history.list`, `labels.list`, `getProfile`) and refuses
   everything else before the network; each write capability is OFF in the server until the operator releases it with
   `GMAIL_WRITE_FEATURES` (comma list of `gmail_modify`, `gmail_compose`, `gmail_send`, `gmail_settings`; default empty)
   and no code path calls a write endpoint yet. Sending will always go through the person's own click on the e-mail
@@ -29,8 +29,15 @@ What it is, and what it is not:
   message is fetched only when the person asks ERI to read it.
 - **Per person.** The token is sealed in mem0-api like the calendar's; brain-assist never sees the refresh token,
   only an access token of about an hour per call. Nobody, administrators included, can read someone else's Gmail.
-- **The app password route stays** (Settings → Connections → Mail → Add mailbox). Use it when Google sign-in is not
-  set up on your install, when you do not want to publish an OAuth app, or when you want to send from that mailbox.
+- **Two ways to connect a mailbox, no more.** *Connect with Google* (this guide) is the preferred way for Gmail.
+  The *app password* route (Settings → Connections → Mail → Add mailbox, IMAP/SMTP) stays for every other provider, and for Gmail
+  when your install has no Google sign-in, you do not want to publish an OAuth app, or you want ERI to **send** from that mailbox.
+  If you link the same Gmail both ways ERI shows it as **one** mailbox: read through Google (search, read, attachments), and the
+  app password only sends. The installation-level himalaya config (`MAIL_ACCOUNTS_ENABLED`) is the operator's legacy way for the
+  owner's mailboxes and the assistant's own mailbox; an address that is also linked through Google is not listed twice.
+- **Attachments.** `mail_save_attachments` works on a Google mailbox exactly as on an IMAP one (dry run, your yes, every file through the
+  attachment gate, never overwriting). It uses `messages.attachments.get`, which the `gmail.readonly` scope already covers: nothing to
+  add on the consent screen and nobody has to reconnect.
 
 ## What the operator does in Google Cloud (once)
 
@@ -97,7 +104,7 @@ Settings → Connections → **Mail** → *Connect with Google*:
    account and client, not per scope. The card warns about it before.
 
 The Gmail mailbox then appears in `mail_accounts` next to the IMAP ones, as `gmail-<6 hex>` (the person's address is its label),
-marked read only. `mail_search`, `mail_read` and `mail_triage` work on it; `mail_send` refuses it.
+marked read only. `mail_search`, `mail_read`, `mail_triage` and `mail_save_attachments` work on it; `mail_send` refuses it unless the same address also has an app password (then the e-mail card sends through that, and the mailbox is still listed once).
 
 ## Quota and rate limits
 

@@ -60,7 +60,7 @@ def env(fake, client, monkeypatch):
     monkeypatch.setattr(himalaya, "run", rec.run)
     boxes = {"erin": [ERIN_BOX, ERIN_2, ERI_OWN], "frank": [FRANK_BOX]}
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return list(boxes.get(u, []))
     monkeypatch.setattr(mailboxes, "for_user", for_user)
 

@@ -302,7 +302,7 @@ def test_builtin_mail_peek_only_unseen(client, env, monkeypatch):
     from assist import himalaya, mailboxes
     acc = himalaya.Account(name="main", email="a@example.org")
 
-    async def boxes(u):
+    async def boxes(u, **_kw):
         return [acc]
 
     async def envs(a, **k):

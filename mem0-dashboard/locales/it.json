@@ -2286,7 +2286,7 @@
         "adv_sent_folder": "Cartella «Inviati»",
         "adv_sent_note": "Vuoto = quella usuale del provider. Gmail in italiano usa [Gmail]/Posta inviata.",
         "google_title": "Collega con Google",
-        "google_intro": "Il modo più rapido per Gmail: niente password per app. Usa l'account Google che hai già collegato per il calendario, oppure collegane uno. ERI legge la posta (sola lettura): non può inviare, eliminare, spostare, etichettare né segnare nulla.",
+        "google_intro": "Il modo più rapido per Gmail: niente password per app. Usa l'account Google che hai già collegato per il calendario, oppure collegane uno. ERI legge la posta, allegati compresi quando glieli fai archiviare (sola lettura): non può inviare, eliminare, spostare, etichettare né segnare nulla.",
         "google_not_set_up": "«Collega con Google» non è configurato su questa installazione. Usa una password per app qui sotto.",
         "google_no_key": "Questa installazione non ha una chiave dei connettori, quindi Google non si può collegare. Usa una password per app qui sotto.",
         "google_connect": "Collega con Google",
@@ -2308,7 +2308,9 @@
         "google_toast_stopped": "Accesso alla posta interrotto.",
         "google_toast_disconnected": "Account Google scollegato.",
         "google_error": "Google: {message}",
-        "google_or": "Oppure usa una password per app"
+        "google_or": "Oppure usa una password per app",
+        "google_twin_note": "Questo indirizzo è collegato anche con Google, qui sopra. ERI lo mostra come UNA sola casella e la legge tramite Google (ricerca, lettura e allegati); questa password per app serve solo per inviare da essa.",
+        "google_prefer_note": "Questo Gmail è già collegato con Google, qui sopra, ed è la strada consigliata. Aggiungi una password per app solo se ERI deve anche inviare da esso."
       },
       "retention": {
         "title": "Conservazione dei dati grezzi",
@@ -8383,111 +8385,136 @@
     "card": {
       "appearance": {
         "title": "Aspetto",
-        "sub": "Tema, colore, carattere, densità"
+        "sub": "Tema, colore, carattere, densità",
+        "keywords": "tema scuro chiaro accento colore carattere font densità lingua"
       },
       "introduction": {
         "title": "Introduzione",
         "sub": "Conosciamoci, porta i tuoi ricordi",
-        "help": "L'introduzione del primo accesso: qualche domanda e l'importazione dei tuoi ricordi da altri assistenti. Puoi rifarla quando vuoi."
+        "help": "L'introduzione del primo accesso: qualche domanda e l'importazione dei tuoi ricordi da altri assistenti. Puoi rifarla quando vuoi.",
+        "keywords": "introduzione onboarding intervista importa ricordi chatgpt primo avvio"
       },
       "audit": {
         "title": "Chi ha modificato il mio profilo",
-        "sub": "Registro di ciò che ha fatto un amministratore"
+        "sub": "Registro di ciò che ha fatto un amministratore",
+        "keywords": "registro storico amministratore"
       },
       "status": {
         "title": "Cosa funziona",
-        "sub": "Dal nucleo al completo"
+        "sub": "Dal nucleo al completo",
+        "keywords": "funzioni funzionano base completo capacità"
       },
       "connections": {
         "title": "Collegamenti",
         "sub": "Google, posta, GitHub, servizi",
-        "help": "I tuoi account. I servizi indicati come forniti dal server non chiedono nulla a te."
+        "help": "I tuoi account. I servizi indicati come forniti dal server non chiedono nulla a te.",
+        "keywords": "google gmail posta mail email e-mail imap smtp password app casella calendario github nextcloud file immich foto monica contatti rubrica crm caldav carddav wealthfolio finanza mealie ricette jellyfin media home assistant hinotes wearables dawarich posizione account collega connetti"
       },
       "prefs": {
         "title": "Preferenze della chat",
-        "sub": "Modello, ragionamento, campionamento"
+        "sub": "Modello, ragionamento, campionamento",
+        "keywords": "chat modello pensiero ragionamento temperatura stile lingua"
       },
       "keys": {
         "title": "Le mie chiavi",
         "sub": "Modelli cloud con la tua chiave API",
-        "help": "I modelli disponibili arrivano dal server (si cambiano solo in Amministrazione). Qui puoi aggiungere la tua chiave."
+        "help": "I modelli disponibili arrivano dal server (si cambiano solo in Amministrazione). Qui puoi aggiungere la tua chiave.",
+        "keywords": "chiave api openai anthropic claude cloud modelli propri"
       },
       "proactive": {
         "title": "Cosa fa ERI da sola",
-        "sub": "Fonti, budget, ore di silenzio, riepilogo"
+        "sub": "Fonti, budget, ore di silenzio, riepilogo",
+        "keywords": "notifiche riepilogo ore di silenzio budget fonti automatico avvisi"
       },
       "app": {
         "title": "Collega l'app",
-        "sub": "Codice QR, telefoni collegati"
+        "sub": "Codice QR, telefoni collegati",
+        "keywords": "android ios telefono codice qr abbina dispositivi"
       },
       "appset": {
         "title": "Impostazioni dell'app",
-        "sub": "Frase di attivazione, suoni, chiamate, privacy"
+        "sub": "Frase di attivazione, suoni, chiamate, privacy",
+        "keywords": "frase di attivazione suoni chiamate privacy schermo voce android auto"
       },
       "access": {
         "title": "Chi legge i miei ricordi",
-        "sub": "Permessi e agenti"
+        "sub": "Permessi e agenti",
+        "keywords": "ricordi permessi agenti mcp token chi legge"
       },
       "spaces": {
         "title": "Spazi",
-        "sub": "Spazi personali e di lavoro, progetti"
+        "sub": "Spazi personali e di lavoro, progetti",
+        "keywords": "personale lavoro spazio spazi"
       },
       "health": {
         "title": "Salute",
-        "sub": "Servizi, ingest, ricordi per persona"
+        "sub": "Servizi, ingest, ricordi per persona",
+        "keywords": "panoramica stato ingest container monitoraggio errori"
       },
       "updates": {
         "title": "Aggiornamenti",
-        "sub": "Container indietro"
+        "sub": "Container indietro",
+        "keywords": "container docker immagini aggiornamento versione"
       },
       "services": {
         "title": "Servizi condivisi",
         "sub": "Spazio Famiglia, add-on, sorgenti",
-        "help": "Servizi condivisi da tutta la casa: li cambiano solo gli amministratori."
+        "help": "Servizi condivisi da tutta la casa: li cambiano solo gli amministratori.",
+        "keywords": "paperless siyuan wiki affine condivisi connettori add-on ingest sorgenti famiglia nextcloud"
       },
       "automations": {
         "title": "Automazioni",
-        "sub": "Orari, ora dell'ingest, limiti"
+        "sub": "Orari, ora dell'ingest, limiti",
+        "keywords": "cron pianificazioni lavori automatico"
       },
       "roles": {
         "title": "Ruoli dei modelli",
         "sub": "Endpoint e chiavi del server",
-        "help": "L'unico posto dove si modificano i modelli; altrove sono in sola lettura."
+        "help": "L'unico posto dove si modificano i modelli; altrove sono in sola lettura.",
+        "keywords": "modelli endpoint llm embedding chiavi litellm llama"
       },
       "instance": {
         "title": "Istanza",
-        "sub": "Nome, fuso, voce"
+        "sub": "Nome, fuso, voce",
+        "keywords": "nome voce stt fuso orario vocabolario lingua installazione"
       },
       "people": {
         "title": "Persone",
-        "sub": "Registro, gruppi, assistenti"
+        "sub": "Registro, gruppi, assistenti",
+        "keywords": "utenti persone account invita amministratore password"
       },
       "actas": {
         "title": "Configura come…",
         "sub": "Agisci per una persona, ogni passo è registrato",
-        "help": "L'unico modo per configurare le impostazioni di un'altra persona. Una barra dice per chi stai agendo, gli indirizzi e-mail restano nascosti e ogni lettura è registrata."
+        "help": "L'unico modo per configurare le impostazioni di un'altra persona. Una barra dice per chi stai agendo, gli indirizzi e-mail restano nascosti e ogni lettura è registrata.",
+        "keywords": "configura come impersona utente"
       },
       "visibility": {
         "title": "Chi vede chi",
-        "sub": "Matrice di visibilità, gruppi condivisi"
+        "sub": "Matrice di visibilità, gruppi condivisi",
+        "keywords": "chi vede chi privacy matrice"
       },
       "grants": {
         "title": "Tutti i permessi",
-        "sub": "Ambiti degli agenti, token"
+        "sub": "Ambiti degli agenti, token",
+        "keywords": "accessi permessi token"
       },
       "onboarding": {
         "title": "Introduzione",
         "sub": "Mostrala di nuovo a una persona",
-        "help": "Fa solo ricomparire l'introduzione al prossimo accesso della persona. Non la compila mai al posto suo."
+        "help": "Fa solo ricomparire l'introduzione al prossimo accesso della persona. Non la compila mai al posto suo.",
+        "keywords": "introduzione azzera mostra di nuovo primo avvio"
       },
       "setup": {
         "title": "Chat di configurazione",
-        "sub": "Configura ERI parlando; niente viene salvato"
+        "sub": "Configura ERI parlando; niente viene salvato",
+        "keywords": "assistente chat configura parla procedura guidata"
       },
       "safety": {
         "title": "Sicurezza di ERI Code",
         "sub": "Cosa fa senza chiedere",
-        "help": "Le stesse scelte valgono in ERI Chat, ERI Code e QuERI. Le protezioni che nulla può abbassare sono elencate sotto, non modificabili."
+        "help": "Le stesse scelte valgono in ERI Chat, ERI Code e QuERI. Le protezioni che nulla può abbassare sono elencate sotto, non modificabili.",
+        "keywords": "approvazioni conferma sicurezza rischio strumenti fidato scrittura"
       }
     }
   },

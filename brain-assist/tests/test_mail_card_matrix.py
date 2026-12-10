@@ -90,7 +90,7 @@ def rec(monkeypatch):
     r = Rec()
     monkeypatch.setattr(himalaya, "run", r.run)
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return [BOX, ERI_OWN] if u == "erin" else []
     monkeypatch.setattr(mailboxes, "for_user", for_user)
     mail.DRAFTS.clear()

@@ -5,7 +5,8 @@ A person who pressed «Connect Google» and ticked «Read my Gmail» has a mailb
 with no app password. This module is the whole Gmail side of that:
 
 * `GmailReadClient`: a THIN client that can only read. It has no way to build anything but a GET, and it
-  refuses (before the network) any path that is not one of the read endpoints below. There is no modify,
+  refuses (before the network) any path that is not one of the read endpoints below (an attachment's bytes,
+  `messages.attachments.get`, is one of them: `gmail.readonly` covers it, SPEC §860). There is no modify,
   trash, send, draft, import, insert, watch or batch call anywhere in this file, and a test fails if one
   appears (AST scan + a mock transport that rejects every non-GET and every write path).
 * `GmailApiBackend`: list / get / history / labels on top of it, delivering the SAME shapes the rest of mail
@@ -43,11 +44,14 @@ log = logging.getLogger("brain-assist.gmail")
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 # The ONLY paths this client will request (relative to API). Everything else is refused before the network.
 READ_PATHS = (re.compile(r"^/messages$"), re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}$"),
+              # one attachment's bytes (users.messages.attachments.get, a GET; gmail.readonly covers it)
+              re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}/attachments/[A-Za-z0-9_-]{1,4096}$"),
               re.compile(r"^/history$"), re.compile(r"^/labels$"), re.compile(r"^/profile$"))
 CONCURRENCY = 5
 MAX_ATTEMPTS = 4
 RATE_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
 ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+ATT_RX = re.compile(r"^[A-Za-z0-9_-]{1,4096}$")           # Gmail's attachment ids are long opaque tokens
 # Gmail ids are hex; these are action names that sit where an id would (`/messages/send`): never an id here.
 NOT_AN_ID = {"send", "import", "insert", "batchmodify", "batchdelete", "trash", "untrash", "modify", "attachments",
              "watch", "stop", "drafts"}
@@ -92,7 +96,8 @@ class GmailReadClient:
         self.user, self.account_id = user, account_id
 
     async def _get(self, path: str, params: Optional[List[Tuple[str, Any]]] = None) -> Dict[str, Any]:
-        if not any(rx.match(path) for rx in READ_PATHS) or path.rsplit("/", 1)[-1].lower() in NOT_AN_ID:
+        # an action name (`send`, `trash`...) where an id would be is never an id: check the id segments, not only the last
+        if not any(rx.match(path) for rx in READ_PATHS) or any(x.lower() in NOT_AN_ID for x in path.split("/")[2::2]):
             raise GmailError("refused: not a read endpoint")
         delay, refreshed = 1.0, False
         for i in range(MAX_ATTEMPTS):
@@ -174,6 +179,12 @@ class GmailReadClient:
         if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
             raise GmailError("invalid message id")
         return await self._get(f"/messages/{mid}", [("format", "full")])
+
+    async def attachment(self, mid: str, attachment_id: str) -> Dict[str, Any]:
+        """One attachment of a message: {size, data} with `data` base64url. ONLY for an explicit save."""
+        if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID or not ATT_RX.match(attachment_id or ""):
+            raise GmailError("invalid message or attachment id")
+        return await self._get(f"/messages/{mid}/attachments/{attachment_id}", [("fields", "size,data")])
 
     async def history_list(self, start_history_id: str, *, page_token: str = "", label_id: str = "",
                            max_results: int = 500) -> Dict[str, Any]:
@@ -258,9 +269,48 @@ def _walk(part: Dict[str, Any], plain: List[str], html: List[str], atts: List[st
         _walk(p, plain, html, atts)
 
 
+def _b64bytes(data: str) -> bytes:
+    try:
+        return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+    except (ValueError, TypeError):
+        return b""
+
+
+def attachment_parts(d: Dict[str, Any]) -> List[Tuple[str, int, str, str]]:
+    """[(filename, size, attachment id, inline data)] of a full message, in part order. A part is an attachment
+    when it has a file name and either an attachment id or inline bytes (the same rule `_walk` uses for names)."""
+    out: List[Tuple[str, int, str, str]] = []
+
+    def walk(part: Dict[str, Any]) -> None:
+        fn = str(part.get("filename") or "")
+        body = part.get("body") or {}
+        if fn and (body.get("attachmentId") or body.get("data")):
+            try:
+                size = int(body.get("size") or 0)
+            except (TypeError, ValueError):
+                size = 0
+            out.append((fn[:120], size, str(body.get("attachmentId") or ""), str(body.get("data") or "")))
+        for p in part.get("parts") or []:
+            walk(p)
+    walk(d.get("payload") or {})
+    return out
+
+
+def unique_name(name: str, taken: Dict[str, Any]) -> str:
+    """`name`, or «name (2).ext», «name (3).ext»… when a file of that name is already in `taken`."""
+    if name not in taken:
+        return name
+    stem, dot, ext = name.rpartition(".")
+    stem, ext = (stem, dot + ext) if dot and stem else (name, "")
+    n = 2
+    while f"{stem} ({n}){ext}" in taken:
+        n += 1
+    return f"{stem} ({n}){ext}"
+
+
 def message_from_gmail(d: Dict[str, Any]) -> himalaya.Message:
     """A full message → headers, a text body (plain preferred, HTML flattened) and attachment NAMES.
-    Attachments are never downloaded."""
+    Reading never downloads an attachment; only `GmailApiBackend.attachments` does (an explicit save)."""
     plain: List[str] = []
     html: List[str] = []
     atts: List[str] = []
@@ -352,6 +402,34 @@ class GmailApiBackend:
         """The ONE place `format=full` is used: the person (or their ask) opened this message."""
         return message_from_gmail(await self.c.message_full(mid))
 
+    async def attachments(self, mid: str, *, max_files: int = 50,
+                          max_bytes: int = 0) -> Tuple[Dict[str, bytes], List[str]]:
+        """EVERY attachment of one message ({name: bytes}, [names skipped: too big or over `max_files`]), the same
+        shape as `himalaya.fetch_attachments`, so `mail_save_attachments` has one code path. `format=full` once for
+        the part tree, then one `attachments.get` per file (inline parts that already carry their bytes cost no
+        call). Nothing is opened or executed here: the bytes go to the attachment gate. A repeated name becomes
+        «name (2).ext», as himalaya's download does."""
+        max_bytes = max_bytes or himalaya.MAX_ATTACHMENT
+        parts = attachment_parts(await self.c.message_full(mid))
+        got: Dict[str, bytes] = {}
+        skipped: List[str] = []
+        for name, size, att_id, data in parts:
+            if len(got) >= max_files or size > max_bytes:
+                skipped.append(name)
+                continue
+            if not data:
+                if not att_id:
+                    continue
+                async with self._sem:
+                    d = await self.c.attachment(mid, att_id)
+                data = str(d.get("data") or "")
+            raw = _b64bytes(data)
+            if len(raw) > max_bytes:
+                skipped.append(name)
+                continue
+            got[unique_name(name, got)] = raw
+        return got, skipped
+
     async def peek(self, mid: str) -> himalaya.Message:
         return peek_from_gmail(await self._meta(mid))
 
@@ -421,8 +499,10 @@ def backend_for(acc: himalaya.Account) -> GmailApiBackend:
     return GmailApiBackend(acc.owner, acc.ref, email=acc.email)
 
 
-def search_query(since: date, text: str) -> str:
-    """Gmail `q` for «since a day, containing text» (the text is free words, no operators)."""
+def search_query(since: date, text: str, *, has_attachment: bool = False) -> str:
+    """Gmail `q` for «since a day, containing text» (the text is free words, no operators; `has_attachment` is
+    ours, never the person's)."""
     q = q_after(since - timedelta(days=1))
     t = himalaya.safe_text(text, 80)
-    return f"{q} {t}" if t else q
+    q = f"{q} {t}" if t else q
+    return q + " has:attachment" if has_attachment else q

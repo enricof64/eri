@@ -19,6 +19,8 @@ const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 9
 const has = key => { const v = t(key); return v && v !== key; };
 const pages = () => P.visiblePages(env.me, env.spacesOn);
 const pageTitle = id => t(`settings2.page.${id}.title`);
+// `keywords` (optional, translated): the names of what lives INSIDE a card, so «Gmail» finds Connections
+const keywordsOf = id => has(`settings2.card.${id}.keywords`) ? t(`settings2.card.${id}.keywords`) : '';
 
 function pillHtml(card) {
   const s = P.cardSummary(card.id, st.info);
@@ -59,7 +61,7 @@ function resultsHtml() {
   const rows = [];
   for (const p of pages()) for (const c of p.cards) {
     const title = t(`settings2.card.${c.id}.title`);
-    if (P.matches(st.query, title, t(`settings2.card.${c.id}.sub`), pageTitle(p.id))) {
+    if (P.matches(st.query, title, t(`settings2.card.${c.id}.sub`), pageTitle(p.id), keywordsOf(c.id))) {
       rows.push(`<button type="button" class="s2-item" data-s2="result" data-page="${escHtml(p.id)}" data-card="${escHtml(c.id)}">
         <span class="s2-t">${escHtml(title)}<span class="s2-sub">${escHtml(pageTitle(p.id))}</span></span></button>`);
     }

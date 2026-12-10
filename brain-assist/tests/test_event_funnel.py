@@ -352,7 +352,7 @@ def test_poll_in_shadow_mode_uses_contacts_and_stores_only_classes(env, monkeypa
     box = himalaya.Account(name="box", email="erin@example.com")
     envs = [himalaya.Envelope(id="1", subject="Vecchia", from_addr="a@example.net", date="d1")]
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return [box]
 
     async def list_envelopes(acc, *, folder="INBOX", query="", page_size=20):
@@ -704,7 +704,7 @@ def test_storm_sends_one_alert_through_the_poll_and_no_model_call(env, monkeypat
     box = himalaya.Account(name="box", email="erin@example.com")
     envs = [himalaya.Envelope(id="0", subject="old", from_addr="a@example.net", date="d0")]
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return [box]
 
     async def list_envelopes(acc, *, folder="INBOX", query="", page_size=20):

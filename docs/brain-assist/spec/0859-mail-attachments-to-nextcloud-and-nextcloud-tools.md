@@ -23,7 +23,7 @@ file, and ERI itself can browse and change that Nextcloud. Every write is a two-
      blocked stays «new» in the next dry run (it was never saved). The run stops after 420 s and says what is left.
   4. *Who.* Only the caller's own mailboxes (`mailboxes.for_ctx`: a second person never reaches the first one's, a named account that is not theirs is
      «not configured»), their own Nextcloud account (or the operator's fallback folder), person profiles in a private conversation (`files.allowed`: not the
-     secretary, not a couple group, not a `family` token). A Gmail mailbox through «Connect Google» is read only and has no attachment download: reported, not tried.
+     secretary, not a couple group, not a `family` token). A Gmail mailbox through «Connect Google» works too since SPEC §860 (attachments over the Gmail API).
 - **Nextcloud tools** (`tools/nextcloud.py`, built on `docstores` and `project_folders`, nothing duplicated): `nextcloud_list(path, limit)` and
   `nextcloud_read(path, offset)` are free (read text files, PDFs with a text layer, DOCX, or the text ERI already indexed from a scan; names and text come back as
   untrusted data). `nextcloud_mkdir(path)`, `nextcloud_write_text(path, content, overwrite)` (text/markdown files only, in an existing folder, 200 KB; refuses an
@@ -32,8 +32,7 @@ file, and ERI itself can browse and change that Nextcloud. Every write is a two-
   `nextcloud_read` refuses a file or a folder above it that carries the `nobrain` system tag, as the ingest does.
 - **Registration.** `CANONICAL` (tail), packs `mail` and `filing`, the `eri-posta` preset (`mail_save_attachments`, `nextcloud_list`, `nextcloud_mkdir`),
   `architect.DENY_DEFAULT` (a generated agent cannot take the writes), `undo_log`, `egress.PRIVATE_READ_TOOLS`, eval `READ_ONLY` (the two reads).
-- **Not done, on purpose:** a share link (nothing in ERI creates one); background-task use (`BG_TOOLS` stays mail-read only); attachment download for Gmail
-  through «Connect Google»; trusted-sender fast path (every file takes the full gate); fetching more than 40 messages in one call (use `page`).
+- **Not done, on purpose:** a share link (nothing in ERI creates one); background-task use (`BG_TOOLS` stays mail-read only); trusted-sender fast path (every file takes the full gate); fetching more than 40 messages in one call (use `page`).
 
 ### 859.2 Tests and what is verified
 

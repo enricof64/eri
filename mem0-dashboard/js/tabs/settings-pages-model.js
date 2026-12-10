@@ -111,11 +111,19 @@ export function cardSummary(cardId, ctx = {}) {
   return null;
 }
 
-/** Plain-text haystack of a card for the search box (titles come already translated). */
+/** Lower-case, accent-free form of a text: «Posta», «posta» and «pósta» are the same word for the search box. */
+export const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/**
+ * Does the search box text match any of the card's texts (titles come already translated; the last one is usually the
+ * card's `keywords`: what really lives inside it, e.g. «Gmail» inside Connections)? Every word of the query must appear
+ * somewhere, so «google mail» finds the card that has both; accents and case are ignored.
+ */
 export function matches(query, ...texts) {
-  const q = String(query || '').trim().toLowerCase();
-  if (!q) return true;
-  return texts.some(s => String(s || '').toLowerCase().includes(q));
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = texts.map(fold).join(' \n ');
+  return words.every(w => hay.includes(w));
 }
 
 /** Feature flag: the new layout is the default; `localStorage sb-set-v2 = 0` brings back the classic one (and `1` the new). */

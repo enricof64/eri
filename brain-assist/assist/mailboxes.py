@@ -200,9 +200,45 @@ def _write_config(user: str, text: str) -> str:
     return path
 
 
-async def for_user(user: str) -> List[himalaya.Account]:
+GMAIL_DOMAINS = ("gmail.com", "googlemail.com")
+
+
+def address_key(email: str) -> str:
+    """The identity of a mailbox address: lower case, and for Gmail the spellings Google treats as one address
+    (dots in the name and a `+tag` do not matter, and googlemail.com is gmail.com)."""
+    e = (email or "").strip().lower()
+    local, _, dom = e.rpartition("@")
+    if not local or not dom:
+        return e
+    if dom in GMAIL_DOMAINS:
+        return local.split("+", 1)[0].replace(".", "") + "@" + GMAIL_DOMAINS[0]
+    return e
+
+
+def merge_same_address(boxes: List[himalaya.Account]) -> List[himalaya.Account]:
+    """ONE mailbox is never offered twice (a Gmail linked through «Connect Google» AND with an app password).
+    The Google one wins: it is read through the API (search, read, attachments). The IMAP account of the same
+    address is kept as its `twin` (it still sends, and `for_user(..., twins=True)` still lists it for the jobs
+    that poll or send through himalaya). The assistant's own auto-reply mailbox is never merged away."""
+    google = {address_key(b.email): b for b in boxes if b.source == "google" and b.email}
+    if not google:
+        return boxes
+    out: List[himalaya.Account] = []
+    for b in boxes:
+        g = google.get(address_key(b.email)) if b.source != "google" and b.email else None
+        if g is None or himalaya.is_autoreply(b) or g.twin is not None:
+            out.append(b)
+            continue
+        g.twin = b
+        g.default = g.default or b.default
+    return out
+
+
+async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
     """The mailboxes `user` may use: their connector ones, plus the legacy
-    ones when they are the legacy owner. Default first."""
+    ones when they are the legacy owner. Default first. A mailbox that is linked twice (Google and IMAP, same
+    address) is listed ONCE, as the Google one; `twins=True` is the view of the jobs that poll or send through
+    himalaya and still need the IMAP account (they are the ONLY callers that ask for it)."""
     user = (user or "").strip().lower()
     if not user:
         return []
@@ -237,6 +273,8 @@ async def for_user(user: str) -> List[himalaya.Account]:
             if a.name.lower() not in taken:
                 a.owner = user
                 boxes.append(a)
+    if not twins:
+        boxes = merge_same_address(boxes)
     boxes.sort(key=lambda b: (not b.default, b.source != "connector", b.name))
     return boxes
 

@@ -18,7 +18,9 @@ a timeout); a name taken by a different file becomes «name (2).ext»; nothing i
 
 Who: only the caller's own mailboxes (`mailboxes.for_ctx`, never one named by an argument that is not theirs) and
 their own Nextcloud, in a private conversation of a person profile (`files.allowed`). A Gmail mailbox connected
-through «Connect Google» is read-only and has no attachment download: it is reported as unsupported.
+through «Connect Google» works the same way: its attachments come from the Gmail API (`attachments.get`, scope
+`gmail.readonly`) instead of himalaya, and then take exactly the same gate, confirmation and idempotency path
+(SPEC §860).
 """
 from __future__ import annotations
 
@@ -28,7 +30,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import attachment_gate, attachments, docstores, himalaya, idempotency, mail_profile_attach, mailboxes
+from .. import attachment_gate, attachments, docstores, gmail_api, gmail_errors, himalaya, idempotency, mail_profile_attach, mailboxes
 from ..docstores import StoreError
 from ..untrusted import wrap_untrusted
 from . import ServerTool, ToolContext, clip, register, report
@@ -79,8 +81,11 @@ async def _messages(ctx: ToolContext, acc: himalaya.Account, args: Dict[str, Any
             if not _ID.fullmatch(mid):
                 return [], f"Invalid message id: {mid[:30]}", 0
             try:
-                m = await himalaya.read_message(acc, mid, folder=folder, headers=["From", "Date"])
-            except himalaya.MailError as e:
+                if acc.source == "google":
+                    m = await gmail_api.backend_for(acc).peek(mid)
+                else:
+                    m = await himalaya.read_message(acc, mid, folder=folder, headers=["From", "Date"])
+            except (himalaya.MailError, gmail_errors.GmailError) as e:
                 return [], f"Message {mid} is not readable: {e}", 0
             out.append((mid, str(m.headers.get("date") or "")[:16], _lab(m.headers.get("from", ""), 70)))
         return out, "", (f"Only the first {MAX_MESSAGES} ids were inspected; send the rest in another call."
@@ -90,8 +95,17 @@ async def _messages(ctx: ToolContext, acc: himalaya.Account, args: Dict[str, Any
     except (TypeError, ValueError):
         page = 1
     since = mt._since(args, 365)
-    envs = await mt._list(acc, folder, since, str(args.get("query") or "").strip(), MAX_MESSAGES, page)
-    withatt = [e for e in envs if e.has_attachment]
+    text = str(args.get("query") or "").strip()
+    if acc.source == "google":       # Gmail filters by attachment itself (`has:attachment`), same paging as mail_search
+        try:
+            rows = await gmail_api.backend_for(acc).envelopes(
+                folder=folder, q=gmail_api.search_query(since, text, has_attachment=True), limit=MAX_MESSAGES * page)
+        except gmail_errors.GmailError as e:
+            return [], str(e), ""
+        envs = withatt = rows[(page - 1) * MAX_MESSAGES:]
+    else:
+        envs = await mt._list(acc, folder, since, text, MAX_MESSAGES, page)
+        withatt = [e for e in envs if e.has_attachment]
     note = (f"This search may hold more messages: after this batch is done, repeat with page={page + 1} "
             "(files already saved are skipped)." if len(envs) >= MAX_MESSAGES else "")
     return [(e.id, (e.date or "")[:16], _lab(e.sender(), 70)) for e in withatt], "", note
@@ -113,9 +127,12 @@ async def _existing(conf, path: str, missing: List[str]) -> Dict[str, int]:
 
 
 async def _fetch(acc, mid: str, folder: str):
+    """({name: bytes}, [skipped names]) of one message, or (None, why): Gmail through its API, the rest through himalaya."""
     try:
+        if acc.source == "google":
+            return await gmail_api.backend_for(acc).attachments(mid, max_files=mt.ATTACH_LISTED)
         return await himalaya.fetch_attachments(acc, mid, folder=folder, max_files=mt.ATTACH_LISTED)
-    except himalaya.MailError as e:
+    except (himalaya.MailError, gmail_errors.GmailError) as e:
         return None, str(e)
 
 
@@ -262,9 +279,6 @@ async def _handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if len(accs) != 1 or not str(args.get("account") or "").strip():
         return "Give the mailbox (account); see mail_accounts."
     acc = accs[0]
-    if acc.source == "google":
-        return ("This Gmail mailbox is connected read-only (Connect Google): attachments cannot be downloaded. The "
-                "user adds an app password for it in Settings > Connected modules > Email.")
     if not attachment_gate.enabled():
         return "Attachments cannot be saved: the attachment gate is not configured (a file is never saved unscanned)."
     cid = str(args.get("confirm_id") or "").strip()

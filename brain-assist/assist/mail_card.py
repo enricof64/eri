@@ -275,7 +275,7 @@ def clean_fields(f: Dict[str, Any]) -> Dict[str, Any]:
 async def person_boxes(person: str) -> List[himalaya.Account]:
     """The person's OWN mailboxes that can send: the assistant's own mailbox is never one, and a Gmail
     connected through «Connect Google» is read-only (SPEC §824)."""
-    return [a for a in await mailboxes.for_user(person)
+    return [a for a in await mailboxes.for_user(person, twins=True)
             if not himalaya.is_autoreply(a) and a.source != "google"]
 
 

@@ -156,3 +156,27 @@ export function googleConnectBody(accountId, action) {
   if (action === 'reconnect') return accountId ? { account_id: accountId } : {};
   return accountId ? { account_id: accountId, features: GMAIL_FEATURES } : { features: GMAIL_FEATURES };
 }
+
+/** The identity of a mailbox address: lower case, and for Gmail the spellings Google treats as one address
+ * (dots in the name and a `+tag` do not matter, and googlemail.com is gmail.com). Mirror of `mailboxes.address_key` in brain-assist. */
+export function addressKey(email) {
+  const e = String(email || '').trim().toLowerCase();
+  const at = e.lastIndexOf('@');
+  if (at < 1) return e;
+  const local = e.slice(0, at), dom = e.slice(at + 1);
+  return dom === 'gmail.com' || dom === 'googlemail.com' ? local.split('+')[0].replace(/\./g, '') + '@gmail.com' : e; // privacy-guard: allow (a domain, not an address)
+}
+
+/** Ids of the saved app-password mailboxes whose address is ALSO linked through Google: ERI shows that mailbox
+ * once (read through Google, attachments included) and uses the app password only to send from it. `instances` is
+ * services.email.instances, `view` the result of googleMailView. Only a Google account whose mail is on counts. */
+export function googleTwins(instances, view) {
+  const g = new Set(((view && view.accounts) || []).filter(a => a.mail === 'on' && a.email).map(a => addressKey(a.email)));
+  return Object.keys(instances || {}).filter(id => g.has(addressKey(((instances[id] || {}).config || {}).address)));
+}
+
+/** Is `address` (being typed for an app password) already linked through Google with mail on? */
+export function linkedThroughGoogle(address, view) {
+  const k = addressKey(address);
+  return !!k && ((view && view.accounts) || []).some(a => a.mail === 'on' && a.email && addressKey(a.email) === k);
+}

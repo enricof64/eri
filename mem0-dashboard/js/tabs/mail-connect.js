@@ -14,7 +14,7 @@
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, agoText } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
-import { advancedPatch, buildConfig, choosable, googleConnectBody, googleMailView, providerFor, guide, hintText, httpFailure, ID_RX, later, missing,
+import { advancedPatch, buildConfig, choosable, googleConnectBody, googleMailView, googleTwins, linkedThroughGoogle, providerFor, guide, hintText, httpFailure, ID_RX, later, missing,
   pickLang, slugify, statusOf, testOutcome } from './mail-connect-model.js';
 import { PENDING_KEY } from './google-connect-model.js';
 
@@ -104,6 +104,7 @@ function steps(p) {
 
 function listHtml() {
   const ids = Object.keys(instances);
+  const twins = new Set(googleTwins(instances, googleMailView(google)));
   const rows = ids.map(id => {
     const c = instances[id].config || {};
     const s = statusOf(c);
@@ -114,6 +115,7 @@ function listHtml() {
       + '<div class="settings-note" role="status">' + (s.ok ? '● ' : s.ok === false ? '○ ' : '')
       + E(t(s.key)) + (s.at ? ' · ' + E(agoText(new Date(s.at * 1000).toISOString())) : '') + '</div>'
       + (hint ? '<div class="settings-note settings-warn">' + E(hint) + '</div>' : '')
+      + (twins.has(id) ? '<div class="settings-note">' + E(t(K('google_twin_note'))) + '</div>' : '')
       + '<div class="set-form-row" style="flex-wrap:wrap">'
       + '<button class="btn btn-sm" data-act="retest">' + E(t(K('test_again'))) + '</button>'
       + '<button class="btn btn-sm" data-act="rename-open">' + E(t(K('rename'))) + '</button>'
@@ -138,7 +140,10 @@ function credHtml() {
   const p = prov(ui.provider);
   const f = ui.form || {};
   const g = p.id === 'generic';
-  return '<div class="settings-strong">' + E(g ? t(K('generic')) : p.name) + '</div>' + steps(p)
+  const gv = googleMailView(google);
+  const prefer = p.id === 'gmail' && gv.accounts.some(a => a.mail === 'on')
+    ? '<div class="settings-note settings-warn">' + E(t(K('google_prefer_note'))) + '</div>' : '';
+  return '<div class="settings-strong">' + E(g ? t(K('generic')) : p.name) + '</div>' + prefer + steps(p)
     + '<div class="svc-fields">'
     + field('mc-address', K('address'), { type: 'email', autocomplete: 'off', value: f.address || '', inputmode: 'email' })
     + field('mc-password', K('password'), { type: 'password', autocomplete: 'new-password', spellcheck: 'false', autocapitalize: 'off' })
@@ -157,7 +162,9 @@ function credHtml() {
 
 function nameHtml() {
   const first = (ui.form.address || '').split('@')[0];
-  return '<p class="settings-note" role="status">' + E(t(K('test_ok'))) + '</p>'
+  const twin = linkedThroughGoogle(ui.form.address, googleMailView(google))
+    ? '<p class="settings-note">' + E(t(K('google_twin_note'))) + '</p>' : '';
+  return '<p class="settings-note" role="status">' + E(t(K('test_ok'))) + '</p>' + twin
     + '<div class="svc-fields">' + field('mc-label', K('label'), { type: 'text', maxlength: 40, value: ui.label || first }) + '</div>'
     + '<div class="settings-note">' + E(t(K('label_note'))) + '</div>'
     + '<div class="set-form-row"><button class="btn btn-primary btn-sm" data-act="save">' + E(t(K('done'))) + '</button>'

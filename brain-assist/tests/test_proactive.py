@@ -353,7 +353,7 @@ def test_important_mail_one_push_and_reply_sent_on_accept(env, client, fake, mon
     box = himalaya.Account(name="box", email="erin@example.com")
     sends = []
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return [box]
 
     async def send_raw(acc, msg, *, confirmed_by_user=False, autoreply_job=False, authority=None):
@@ -422,7 +422,7 @@ def test_mail_poll_baseline_then_new_only(env, monkeypatch):
     envs = [himalaya.Envelope(id="1", subject="Vecchia", from_addr="a@example.net", date="d1")]
     reads = []
 
-    async def for_user(u):
+    async def for_user(u, **_kw):
         return [box]
 
     async def list_envelopes(acc, *, folder="INBOX", query="", page_size=20):

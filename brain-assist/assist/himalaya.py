@@ -85,6 +85,10 @@ class Account:
     env: Dict[str, str] = field(default_factory=dict, repr=False)
     # `google` mailboxes (SPEC §824): the Google account id in mem0-api. READ ONLY, no himalaya behind it.
     ref: str = ""
+    # A `google` mailbox whose address ALSO has an IMAP login (a connector mailbox or the installation's himalaya
+    # account) keeps that IMAP account here instead of showing a second mailbox: the person sees ONE mailbox,
+    # read through Google, and sending (the API is read only) goes through this twin. Never listed on its own.
+    twin: Optional["Account"] = field(default=None, repr=False)
 
 
 @dataclass
