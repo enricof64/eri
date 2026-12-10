@@ -821,17 +821,25 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
     return stt_filter.clean_text(text.strip(), prompt=prompt or "")
 
 
-async def speech_stream(text: str, fmt: str = "pcm") -> AsyncIterator[bytes]:
+async def speech_stream(text: str, fmt: str = "pcm", lang: Optional[str] = None) -> AsyncIterator[bytes]:
     """Streaming TTS: returns bytes as they arrive.
-    `pcm` = PCM16 mono (24 kHz for pocket-tts)."""
+    `pcm` = PCM16 mono (24 kHz for pocket-tts).
+    `lang` (SPEC §853.6): it|en|fr is sent as `language` to the voice proxy, which forwards it to
+    Chatterbox so EVERY piece is said in that language (without it the engine guesses per sentence
+    and a short or symbol-heavy sentence can come out in another language). Sent only on the
+    direct TTS path: LiteLLM's OpenAI schema has no such field."""
     s = settings()
     base = s.tts_base or s.litellm_base
     hdr = _h() if base == s.litellm_base else {}
+    extra = {}
+    code = (lang or "").lower()[:2]
+    if base != s.litellm_base and code in ("it", "en", "fr"):
+        extra["language"] = code
     try:
         async with http.client().stream(
                 "POST", f"{base}/audio/speech", headers=hdr,
                 json={"model": s.tts_model, "voice": s.tts_voice, "input": text,
-                      "response_format": fmt, "stream": True}, timeout=60) as r:
+                      "response_format": fmt, "stream": True, **extra}, timeout=60) as r:
             if r.status_code >= 400:
                 body = (await r.aread()).decode(errors="replace")[:200]
                 raise ApiError(502, "tts.error", f"TTS HTTP {r.status_code}: {body}")

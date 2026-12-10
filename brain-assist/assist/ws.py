@@ -47,6 +47,7 @@ _BOUNDARY = re.compile(r"[.!?…]+[\"'»)]*(?=\s|$)|\n+")
 # already long enough to sound natural on its own.
 _SOFT = re.compile(r"[:;](?=\s)")
 MIN_SOFT = 25
+_URLS = re.compile(r"https?://\S+")
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
 # SPEC §161: announced in `ready.features`; a phone sends these only when listed
 # SPEC §224: `first_audio` is the phone telling when the answer's first sample played
@@ -185,7 +186,7 @@ class Speaker:
         the audio made for it."""
         strip = WavStripper()
         try:
-            async for chunk in llm.speech_stream(text, fmt="wav"):
+            async for chunk in llm.speech_stream(text, fmt="wav", lang=default_lang()):
                 pcm = strip.feed(chunk)
                 if pcm:
                     if piece is not None:
@@ -214,6 +215,11 @@ class Speaker:
                 text = _STRIP.sub(" ", sent).strip()
                 if not re.search(r"\w", text):
                     continue
+                # SPEC §853.5: the engine gets the spoken form of the RAW piece (a table
+                # row, a citation marker, «~» are only recognisable before `_STRIP`)
+                spoken = speech_text.speakable(_URLS.sub(" ", sent), default_lang())
+                if not re.search(r"\w", spoken):
+                    continue
                 self.sentences += 1
                 if self.first_piece_ms is None:
                     self.first_piece_ms = round((time.perf_counter() - self.t0) * 1000)
@@ -224,7 +230,7 @@ class Speaker:
                 piece = [text, 0]
                 self.pieces.append(piece)
                 jobs.append(asyncio.create_task(
-                    self._synth(speech_text.speakable(text, default_lang()), oq, sem, piece)))
+                    self._synth(spoken, oq, sem, piece)))
                 order.put_nowait(oq)
             order.put_nowait(None)
 

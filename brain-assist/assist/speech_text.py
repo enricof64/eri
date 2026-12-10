@@ -7,8 +7,8 @@ mito», «km/h» as «km h», «1.250,50 €» depends on the day. This module r
 the written form into the spoken one *before* synthesis, in one place, so both
 engines (XTTS and the pocket-tts fallback) and every voice surface get it.
 
-Pure functions, no I/O, no state. Italian only for now (`speakable` returns the
-text untouched for any other language: a wrong rewrite is worse than none).
+Pure functions, no I/O, no state. Italian only for now (any other language gets
+only the markup cleaned: a wrong rewrite is worse than none).
 
 What is rewritten: decimals, thousands separators, negative numbers, currency
 (€ $ £), percent, units (mm, km/h, °C, m², kWh, ...), ranges with a unit
@@ -160,8 +160,9 @@ _TOKEN = re.compile(
     rf"(?:\s?(?P<suf>%|[€$£]|euro\b|EUR\b|{_UNIT_ALT}))?"
     r"(?![\w/]|[.,]\d)")
 
+_RANGE_WORDS = "€|euro|mesi|anni|giorni|settimane|ore|volte|persone"  # i18n:allow Italian spoken-form rule (this module is Italian-only)
 _RANGE = re.compile(
-    rf"(?<![\w/+.,])(?P<a>\d+(?:,\d+)?)\s?[-–]\s?(?P<b>\d+(?:,\d+)?)(?P<u>\s?(?:%|{_UNIT_ALT})(?![\w/]))")
+    rf"(?<![\w/+.,])(?P<p>(?:[Tt]ra|[Ff]ra) )?(?P<a>\d+(?:,\d+)?)\s?[-–]\s?(?P<b>\d+(?:,\d+)?)(?P<u>\s?(?:%|{_RANGE_WORDS}|{_UNIT_ALT})(?![\w/]))")
 _DATE = re.compile(r"(?:(?<![\w])(?P<art>[Ii]l|[Dd]el|[Dd]al|[Aa]l|[Nn]el|[Ss]ul) )?"
                    r"(?<![\w/.\-])(?P<d>\d{1,2})(?P<sep>[/.\-])(?P<m>\d{1,2})(?P=sep)(?P<y>\d{4})(?![\w/])")
 _ELIDED = {"il": "l'", "del": "dell'", "dal": "dall'", "al": "all'", "nel": "nell'", "sul": "sull'"}
@@ -237,6 +238,8 @@ def _sub_token(m: "re.Match") -> str:
 
 
 def _sub_range(m: "re.Match") -> str:
+    if m.group("p"):                                          # «tra 5-7 giorni»: «tra cinque e sette giorni»
+        return f"{m.group('p')}{m.group('a')} e {m.group('b')}{m.group('u')}"
     return f"da {m.group('a')} a {m.group('b')}{m.group('u')}"
 
 
@@ -272,16 +275,134 @@ def _sub_ordinal(m: "re.Match") -> str:
 
 # «+39 333 123 4567», «01 23 45 67 89»: 8+ digits in short groups joined by spaces or dashes
 _IDENT = re.compile(r"(?<![\w/])\+?\d{1,4}(?:[ \-.]\d{2,4}){2,}(?![\w/])")
-_MISC = (("&", " e "), ("≈", " circa "), ("≥", " almeno "), ("≤", " al massimo "))
+_MISC = (("&", " e "), ("≈", " circa "), ("≥", " almeno "), ("≤", " al massimo "), ("→", ", quindi "),
+         ("⇒", ", quindi "), ("->", ", quindi "), ("×", " per "), ("…", "..."))
+
+# ── markup that must never reach the voice (SPEC §853.5) ────────────────────
+_CITE = re.compile(r"\s*\[\d{1,3}(?:\s*[,;\-–]\s*\d{1,3})*\]")          # [1] [1][2] [1,2]
+_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_FENCE = re.compile(r"```.*?```", re.S)
+_HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+", re.M)
+_QUOTE = re.compile(r"^[ \t]*>[ \t]?", re.M)
+_BULLET = re.compile(r"^[ \t]*[-*•][ \t]+", re.M)
+_NUMBERED = re.compile(r"^[ \t]*\d{1,2}[.)][ \t]+", re.M)
+_EMPH = re.compile(r"\*{1,3}|_{2,3}|`")
+_RULE = re.compile(r"^[ \t]*(?:-{3,}|_{3,}|\*{3,})[ \t]*$", re.M)
+_FLAT_SEP = re.compile(r"(?<!\w)[-–]{3,}(?!\w)")            # table separator left behind by a flattened table
+_TILDE_NUM = re.compile(r"~\s*(?=[\d€$£])")
+_PER_PERIOD = re.compile(r"(€|euro\b|\$|£|%)\s?/\s?(mese|anno|giorno|settimana|ora|trimestre)\b", re.I)  # i18n:allow Italian spoken-form rule (this module is Italian-only)
+_PERIOD_WORD = {"mese": "al mese", "anno": "all'anno", "giorno": "al giorno", "settimana": "alla settimana",
+                "ora": "all'ora", "trimestre": "al trimestre"}
+_MULT = re.compile(r"(?<![\w/+.,])(?P<n>\d{1,3}(?:[.,]\d{1,2})?)\s?(?P<m>k|mln|mld)\b(?![\w/])", re.I)
+_MULT_VAL = {"k": 1000, "mln": 1_000_000, "mld": 1_000_000_000}
+_GLUED = re.compile(r"\b(dell[aeo]|degli|nell[aeo]|sull[aeo]|dall[aeo]|all[aeo]|la|lo|le|gli|il|una|del|dei|di|che|con|per)([A-Z][a-zà-ÿ]{3,})")  # i18n:allow Italian spoken-form rule (this module is Italian-only)
+_WORD_SLASH = re.compile(r"(?<=[A-Za-zà-ÿ]{3})/(?=[A-Za-zà-ÿ]{3})")
+_PLUS = re.compile(r"(?<=\s)\+(?=\s)")
+_EQ = re.compile(r"(?<=\s)=(?=\s)")
+_DASH = re.compile(r"\s[—–]\s|\s-\s")
+_ACRONYMS = {"BNP": "bi enne pi", "BCE": "bi ci e", "PFU": "pi effe u", "PEA": "pi e a", "ETF": "e ti effe",
+             "IRA": "i erre a", "TFR": "ti effe erre", "SPA": "esse pi a", "SRL": "esse erre elle"}
+_ACRO = re.compile(r"\b(" + "|".join(_ACRONYMS) + r")\b")
+_ROW = re.compile(r"^\s*\|.*\|\s*$")
+_SEPARATOR_CELL = re.compile(r"^:?-{2,}:?$")
+
+
+def _cells(line: str) -> list:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _is_separator(cells: list) -> bool:
+    return bool(cells) and all(_SEPARATOR_CELL.match(c) for c in cells if c) and any(cells)
+
+
+def _sentence(s: str) -> str:
+    s = s.strip()
+    return s if not s or s[-1] in ".!?:;" else s + "."
+
+
+def _speak_table(block: list) -> list:
+    """A markdown table as sentences, row by row (SPEC §853.5): «Label: value.».
+    With a header and 3+ columns every value is announced by its column name
+    («Anno: rendimento cinque, costo due»); with two columns the header is generic
+    («Voce | Valore») and is dropped. Rows alone (a piece of a streamed table) work too."""
+    rows = [_cells(b) for b in block]
+    header = None
+    if len(rows) >= 2 and _is_separator(rows[1]):
+        header, rows = rows[0], rows[2:]
+    out = []
+    for cells in rows:
+        if _is_separator(cells):
+            continue
+        cells = [c for c in cells if c]
+        if not cells:
+            continue
+        if header and len(cells) >= 3 and len(header) == len(cells):
+            vals = "; ".join(f"{h} {c}" if h else c for h, c in zip(header[1:], cells[1:]))
+            out.append(_sentence(f"{cells[0]}: {vals}"))
+        elif len(cells) == 1:
+            out.append(_sentence(cells[0]))
+        else:
+            out.append(_sentence(f"{cells[0]}: {', '.join(cells[1:])}"))
+    return out
+
+
+def _tables(text: str) -> str:
+    lines, out, i = text.split("\n"), [], 0
+    while i < len(lines):
+        if _ROW.match(lines[i]):
+            j = i
+            while j < len(lines) and _ROW.match(lines[j]):
+                j += 1
+            out.extend(_speak_table(lines[i:j]))
+            i = j
+        else:
+            out.append(lines[i])
+            i += 1
+    return "\n".join(out)
+
+
+def _sub_mult(m: "re.Match") -> str:
+    n = m.group("n").replace(",", ".")
+    val = round(float(n) * _MULT_VAL[m.group("m").lower()])
+    return f"{val:,}".replace(",", ".")
+
+
+def spoken_markup(text: str) -> str:
+    """Written markup -> plain words, any language: tables, citation markers, bold/italic,
+    headings, list markers, links (URLs are the caller's job). Newlines are kept (they are sentence boundaries)."""
+    t = _FENCE.sub(" ", text)
+    t = _tables(t)
+    t = _LINK.sub(r"\1", t)
+    t = _CITE.sub("", t)
+    t = _RULE.sub("", t)
+    t = _HEADING.sub("", t)
+    t = _QUOTE.sub("", t)
+    t = _BULLET.sub("", t)
+    t = _NUMBERED.sub("", t)
+    t = _EMPH.sub("", t)
+    t = _FLAT_SEP.sub(" ", t)
+    t = t.replace("|", " ")
+    return t
 
 
 def speakable(text: str, lang: str) -> str:
-    """The text as it should be said. Italian only; any other language is returned as is."""
-    if (lang or "").lower()[:2] != "it" or not text:
+    """The text as it should be said. Italian only; any other language gets the markup
+    cleaned but is otherwise returned as is."""
+    if not text:
         return text
-    t = text
+    if (lang or "").lower()[:2] != "it":
+        return re.sub(r"[ \t]{2,}", " ", spoken_markup(text)).strip()
+    t = spoken_markup(text)
+    t = _GLUED.sub(r"\1 \2", t)
+    t = _PER_PERIOD.sub(lambda m: f"{m.group(1)} {_PERIOD_WORD[m.group(2).lower()]}", t)
+    t = _MULT.sub(_sub_mult, t)
     for a, b in _MISC:
         t = t.replace(a, b)
+    t = _TILDE_NUM.sub("circa ", t)
+    t = t.replace("~", " ")
+    t = _PLUS.sub("più", t)
+    t = _EQ.sub("uguale a", t)
+    t = _DASH.sub(", ", t)
     t = _DATE.sub(_sub_date, t)
     t = _TIME.sub(_sub_time, t)
     held: list = []
@@ -297,6 +418,13 @@ def speakable(text: str, lang: str) -> str:
     t = _ORDINAL.sub(_sub_ordinal, t)
     t = _RANGE.sub(_sub_range, t)
     t = _TOKEN.sub(_sub_token, t)
+    t = _WORD_SLASH.sub(" o ", t)
+    t = _ACRO.sub(lambda m: _ACRONYMS[m.group(1)], t)
     for i, raw in enumerate(held):
         t = t.replace(chr(0xE000 + i), raw)
-    return re.sub(r"[ \t]{2,}", " ", t).strip()
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    t = t.replace("circa da ", "da circa ").replace("circa tra ", "tra circa ")
+    t = re.sub(r" +\n", "\n", t)
+    t = re.sub(r"\s+([,.;:!?])", r"\1", t)
+    t = re.sub(r",\s*,", ",", t)
+    return t.strip()

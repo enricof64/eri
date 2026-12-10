@@ -43,7 +43,7 @@ def test_cardinal_elision_and_range():
     # negative
     ("Fa -2 domani", "Fa meno due domani"),
     ("-2° domani", "meno due gradi domani"),
-    ("tra 5-7 giorni", "tra cinque-sette giorni"),         # a range without a unit: plain numbers only
+    ("tra 5-7 giorni", "tra cinque e sette giorni"),     # a range of days/months/years (SPEC §853.5)
     # percent
     ("il 45,2% di umidità", "il quarantacinque virgola due per cento di umidità"),
     ("il 21 %", "il ventuno per cento"),
@@ -51,7 +51,7 @@ def test_cardinal_elision_and_range():
     # currency
     ("1 €", "un euro"),
     ("21 €", "ventun euro"),
-    ("1.580,35 €", "mille cinquecentottanta euro e trentacinque centesimi"),
+    ("2.340,10 €", "duemila trecentoquaranta euro e dieci centesimi"),
     ("292.089,21 €", "duecentonovantaduemilaottantanove euro e ventun centesimi"),
     ("12,00 €", "dodici euro"),
     ("€ 5", "cinque euro"),
@@ -128,20 +128,21 @@ def test_other_languages_are_untouched(lang):
 
 
 def test_the_bank_example_that_started_it():
-    out = speakable("Al 5 novembre il capitale residuo era 299.914,33 €, rata 1.580,35 € al 3,23%.", "it")
+    out = speakable("Al 5 novembre il capitale residuo era 299.914,33 €, rata 2.340,10 € al 2,75%.", "it")
     assert "299" not in out and "€" not in out and "%" not in out
     assert "duecentonovantanovemila novecentoquattordici euro e trentatré centesimi" in out
-    assert "tre virgola ventitré per cento" in out
+    assert "due virgola settantacinque per cento" in out
 
 
 def test_speaker_sends_spoken_text_but_keeps_written_pieces(monkeypatch):
     """SPEC §853: the engine gets «tre virgola cinque», `pieces` (what `heard_until` splits and what is
     stored as heard) keeps «3,5»."""
     monkeypatch.setenv("ASSIST_LANG", "it")
-    sent = []
+    sent, langs = [], []
 
-    async def fake_stream(text, fmt="pcm"):
+    async def fake_stream(text, fmt="pcm", lang=None):
         sent.append(text)
+        langs.append(lang)
         yield b"RIFF" + b"\x00" * 36 + b"data" + b"\x00\x00\x00\x00" + b"\x01\x00" * 480
 
     monkeypatch.setattr(llm, "speech_stream", fake_stream)
@@ -162,4 +163,160 @@ def test_speaker_sends_spoken_text_but_keeps_written_pieces(monkeypatch):
     sp = asyncio.run(run())
     assert sent == ["Fa tre virgola cinque gradi e sette virgola otto chilometri orari."]
     assert [t for t, _ in sp.pieces] == ["Fa 3,5 gradi e 7,8 km/h."]
+    assert langs == ["it"]                                  # SPEC §853.6: Italian asked on every piece
     assert speech_text.speakable("x", "it") == "x"
+
+
+# ── SPEC §853.5: markup, tables, «~», «k», «€/mese». Invented figures, same shapes as the answer that
+# sounded wrong on 2026-12-10 (a finance answer with a table, citations, bold and ranges). ──
+TABLE = """| Voce | Valore |
+|---|---|
+| Interessi che paghi oggi | ~512 €/mese |
+| A 12 mesi | ~6.140 € + ~380 € |
+"""
+
+ANSWER = """Chiusura adesso. **Il punto in una riga:** il debito costa il 2,75% *netto* [1][2].
+
+**I numeri** (fisso 2,75%, residuo ~180k, rata 2.340,10 € [3]):
+
+| Voce | Valore |
+|---|---|
+| Interessi oggi | ~512 €/mese |
+| Fondi monetari oggi | ~2,3-2,5% lordo → ~1,6-1,75% netto [3] |
+| Gap che ti "guadagna" il mutuo | ~1,1-1,2% l'anno ≈ 210-260 €/mese sul capitale |
+| Penale (IRA) | max ~3.120 € (6 mesi) — verificala, serve lordo ≥ 3,9% (PFU 30%) |
+
+**Piano operativo:**
+1. Chiedi a BNP il **rimborso** e fatti quotare capitale + IRA (2 minuti).
+2. Tieni i 400k in conto remunerato/fondo monetario per 6-12 mesi.
+3. Se laPlusvalenza è rilevante, dati al 10/12/2026, ~36k con PEA a 19k [5].
+"""
+
+
+def test_table_is_read_row_by_row():
+    out = speakable(TABLE, "it")
+    assert out.splitlines() == [
+        "Interessi che paghi oggi: circa cinquecentododici euro al mese.",
+        "A dodici mesi: circa seimila centoquaranta euro più circa trecentottanta euro.",
+    ]
+
+
+def test_table_with_header_names_the_columns():
+    out = speakable("| Anno | Rendimento | Costo |\n|---|---|---|\n| Primo | 3% | 1% |\n", "it")
+    assert out == "Primo: Rendimento tre per cento; Costo uno per cento."
+
+
+def test_a_lone_table_row_or_separator_works_as_a_streamed_piece():
+    assert speakable("| Penale | max ~3.120 € |", "it") == "Penale: max circa tremila centoventi euro."
+    assert speakable("|---|---|", "it") == ""
+
+
+@pytest.mark.parametrize("raw,spoken", [
+    ("~512 €/mese", "circa cinquecentododici euro al mese"),
+    ("1.222 €/mese netti", "mille duecentoventidue euro al mese netti"),
+    ("circa 900 euro/anno", "circa novecento euro all'anno"),
+    ("residuo ~180k", "residuo circa centottantamila"),
+    ("il 200k basso", "il duecentomila basso"),
+    ("1,5k", "mille cinquecento"),
+    ("ultima rata 2051 [1][2], poi", "ultima rata duemilacinquantuno, poi"),
+    ("rende [3] poco", "rende poco"),
+    ("più del 2,75% [3, 4].", "più del due virgola settantacinque per cento."),
+    ("**lordo del 4,6%** con *rischio* zero", "lordo del quattro virgola sei per cento con rischio zero"),
+    ("## Piano\n1. Chiedi a BNP\n- poi aspetta", "Piano\nChiedi a bi enne pi\npoi aspetta"),
+    ("tasso → 3%", "tasso, quindi tre per cento"),
+    ("serve ≥ 3,9%", "serve almeno tre virgola nove per cento"),
+    ("~2,3-2,5% lordo", "da circa due virgola tre a due virgola cinque per cento lordo"),
+    ("≈ 210-260 €/mese", "da circa duecentodieci a duecentosessanta euro al mese"),
+    ("tra 6-12 mesi", "tra sei e dodici mesi"),
+    ("rata + interessi", "rata più interessi"),
+    ("conto remunerato/fondo monetario", "conto remunerato o fondo monetario"),
+    ("km/h e e/o", "km/h e e/o"),
+    ("costo — alto — ma", "costo, alto, ma"),
+    ("la IRA e il PFU", "la i erre a e il pi effe u"),
+    ("di dellaPlusvalenza", "di della Plusvalenza"),
+    ("iPhone e WhatsApp", "iPhone e WhatsApp"),
+    ("[link](https://x.org/a) qui", "link qui"),
+])
+def test_markup_and_symbols(raw, spoken):
+    assert speakable(raw, "it") == spoken
+
+
+def test_a_whole_answer_has_no_leftover_symbols():
+    out = speakable(ANSWER, "it")
+    for bad in ("|", "~", "*", "[1]", "[3]", "---", "€", "%", "≈", "≥", "→", "k ", "PFU", "laPlus"):
+        assert bad not in out, bad
+    assert not any(ch.isdigit() for ch in out), out
+
+
+def test_other_languages_only_get_the_markup_cleaned():
+    assert speakable("**3,5 km** [1]", "en") == "3,5 km"
+    assert speakable("plain text", "en") == "plain text"
+
+
+def test_speaker_reads_a_streamed_table(monkeypatch):
+    monkeypatch.setenv("ASSIST_LANG", "it")
+    sent = []
+
+    async def fake_stream(text, fmt="pcm", lang=None):
+        sent.append(text)
+        yield b"RIFF" + b"\x00" * 36 + b"data" + b"\x00\x00\x00\x00" + b"\x01\x00" * 480
+
+    monkeypatch.setattr(llm, "speech_stream", fake_stream)
+
+    class Out:
+        async def emit(self, m):
+            pass
+
+        async def send_bytes(self, b):
+            pass
+
+    async def run():
+        sp = ws.Speaker(Out(), "t2", 0.0, True)
+        sp.feed("Ecco [1]:\n| Voce | Valore |\n|---|---|\n| Rata | ~512 €/mese |\n\nFine.")
+        await sp.finish()
+
+    asyncio.run(run())
+    joined = " ".join(sent)
+    assert "Rata: circa cinquecentododici euro al mese." in joined
+    assert not any(c in joined for c in "|~[]")
+
+
+def test_speech_stream_sends_the_language_only_on_the_direct_path(monkeypatch):
+    posted = []
+
+    class Resp:
+        status_code = 200
+
+        async def aiter_bytes(self):
+            yield b"x"
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    class Client:
+        def stream(self, method, url, headers=None, json=None, timeout=None):
+            posted.append(json)
+            return Resp()
+
+    class S:
+        tts_base = "http://tts:8000/v1"
+        litellm_base = "http://litellm:8083/v1"
+        tts_model = "tts-1"
+        tts_voice = "voice-a"
+
+    monkeypatch.setattr(llm, "settings", lambda: S)
+    monkeypatch.setattr(llm.http, "client", lambda: Client())
+    monkeypatch.setattr(llm, "_h", lambda: {})
+
+    async def run(lang):
+        return [c async for c in llm.speech_stream("ciao", fmt="wav", lang=lang)]
+
+    asyncio.run(run("it-IT"))
+    asyncio.run(run("de"))
+    S.tts_base = ""                                  # through LiteLLM: no extra field
+    asyncio.run(run("it"))
+    assert posted[0]["language"] == "it"
+    assert "language" not in posted[1] and "language" not in posted[2]

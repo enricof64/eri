@@ -150,12 +150,13 @@ async def app_speech(body: SpeechIn, p: Principal = Depends(require_principal)):
     from .lang import default_lang
     from .ws import OUT_RATE, WavStripper
 
-    text = speech_text.speakable(body.text.strip(), body.lang or default_lang())
+    lang = body.lang or default_lang()
+    text = speech_text.speakable(body.text.strip(), lang)
     if not text.strip():
         raise ApiError(400, "speech.empty", "nothing to say")
     strip = WavStripper()
     out = bytearray()
-    async for chunk in llm.speech_stream(text, fmt="wav"):
+    async for chunk in llm.speech_stream(text, fmt="wav", lang=lang):
         out.extend(strip.feed(chunk))
     if not out:
         raise ApiError(502, "tts.empty", "the voice returned no audio")
