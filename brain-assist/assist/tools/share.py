@@ -17,6 +17,9 @@ sees WHAT will leave before anything does:
 `share_list` shows the caller's own live links, `share_revoke` deletes one (two-step). Pingvin has ONE service
 account for everybody, so ownership is the ledger in `share_links.py`, never Pingvin's own list.
 
+The card (SPEC §863): the staged files are shown with a preview each and a tick box; the password is typed by the person
+on a secret card (the model never sees it); the finished link and password are shown on a card, not told to the model.
+
 Who: only people allowed by `SHARE_OWNERS` (default: the installation's owner), in a private conversation of a
 person profile (`files.allowed`: not the secretary, not a couple group, not a `family` token). Not configured
 (`PINGVIN_URL`, `PINGVIN_USER`, `PINGVIN_PASSWORD_FILE`) or no gate = the tools are not even offered.
@@ -31,7 +34,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_links
+from .. import attachment_gate, attachments, authz, brain, docstores, doc_files, idempotency, share_card, share_links
 from ..docstores import StoreError
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -68,6 +71,57 @@ def _check(ctx: ToolContext) -> Optional[str]:
     if ctx.session is None or not getattr(ctx.session, "id", ""):
         return "Share links need a conversation with the user."
     return None
+
+
+def _cards(ctx: ToolContext) -> bool:
+    """Can this client draw the secret card (the web chat, SECRET_CARD on, a signed-in person)? Then the password is
+    typed there and the finished link is shown there; otherwise the old text behaviour (no typed password)."""
+    from .. import ephemeral, secret_card
+    if not secret_card.enabled() or "secret" not in (getattr(ctx.session, "cards", None) or ()):
+        return False
+    if ctx.conversation is None and not ephemeral.active(ctx.channel):
+        return False
+    pr = ctx.principal
+    if getattr(pr, "identity_source", "") == "lan" or str(getattr(pr, "token_name", "")).startswith("lan:"):
+        return False
+    try:
+        secret_card.require_person(pr)
+    except ApiError:
+        return False
+    return True
+
+
+def _has_share_card(ctx: ToolContext) -> bool:
+    """Did the client declare it draws the share approval card (`cards: ["share"]`)? Only then may the text say there is a
+    card with buttons; every other client is told to answer in words."""
+    return "share" in (getattr(ctx.session, "cards", None) or ())
+
+
+APPROVE_CARD = "A card with Approve/Cancel is shown. "
+APPROVE_WORDS = ("No card can be drawn in this app: ask the user to reply «yes» (or «confermo») to approve, "
+                 "and never mention a button or a card. ")
+
+
+async def _card(ctx: ToolContext, kind: str, ref: str) -> Optional[Dict[str, Any]]:
+    from .. import ephemeral, secret_card
+    try:
+        return await secret_card.create_share(ctx.principal.user_id, (ctx.conversation or {}).get("id", ""), kind, ref,
+                                              volatile=ephemeral.active(ctx.channel))
+    except secret_card.CardRefused:
+        return None
+
+
+async def _account(ctx: ToolContext, mode: str):
+    """(Account, "") for «as ERI» (the operator's service account) or «as me» (the person's own linked Pingvin account),
+    else (None, why). The «me» credentials are read for THIS person only and never leave this function's caller."""
+    if mode == "me":
+        acct = share_links.person_account(ctx.principal.user_id, await docstores.pingvin_conf(ctx.principal.user_id))
+        if acct is None:
+            return None, ("The user has not linked their own Pingvin account. Tell them to add it in Settings → Connected "
+                          "modules → Pingvin Share (you never see the password), or offer a link as ERI.")
+        return acct, ""
+    acct = share_links.eri_account()
+    return (acct, "") if acct else (None, "Share links as ERI are not set up on this server.")
 
 
 def _as_list(v: Any) -> List[str]:
@@ -168,24 +222,88 @@ def _unique(items: List[Item]) -> None:
             seen[key] = 1
 
 
-def _pw_line(password: str) -> str:
+def _acct_line(mode: str) -> str:
+    return "account: the user's own Pingvin account" if mode == "me" else "account: ERI's shared account"
+
+
+def _pw_line(password: str, typed: bool = False) -> str:
+    if typed:
+        return "password: yes (typed by the person on the card)"
     return "password: yes (generated, shown after approval)" if password else "password: none"
 
 
-def _preview(items: List[Item], days: int, password: str, max_views: int) -> str:
+def _preview(items: List[Item], days: int, password: str, max_views: int, typed: bool = False) -> str:
     total = sum(i["size"] for i in items)
     rows = "\n".join(f"- {_lab(i['name'], 70)} — {attachments.human_size(i['size'])} — {SRC_LABEL[i['src']]}"
                      for i in items)
     return (f"Create a PUBLIC download link for {len(items)} file(s), {attachments.human_size(total)} in all?\n"
-            f"{rows}\nExpires in {days} day(s); {_pw_line(password)}; "
+            f"{rows}\nExpires in {days} day(s); {_pw_line(password, typed)}; "
             + (f"limited to {max_views} view(s)" if max_views else "no view limit")
             + ". Anyone with the link can download these files. Each file is scanned first.")
+
+
+def _confirm_card(d: ftools.Draft, items: List[Item]) -> Dict[str, Any]:
+    """The `confirm` of the turn: the usual {id, tool, text} plus the structured card (SPEC §861/§863)."""
+    p = d.params
+    typed = bool(p.get("pw_typed"))
+    sel = share_card.selected(d)
+    return {"id": d.id, "tool": "share_stage", "text": _preview(sel, p["days"], p["password"], p["max_views"], typed),
+            "kind": "share",
+            "share": {"files": [{"i": i, "name": _lab(it["name"], 120), "size": it["size"], "source": it["src"],
+                                 "kind": share_card.kind_of(it["name"]), "include": i not in share_card.off_of(d)}
+                                for i, it in enumerate(items)],
+                      "total": sum(i["size"] for i in sel), "expires_days": p["days"],
+                      "password": bool(p["password"]), "password_typed": typed, "max_views": p["max_views"],
+                      "account": p.get("acct", "eri")}}
+
+
+def _reshow(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
+    """`share_stage(confirm_id=…[, expires_days, max_views, title, password=true])`: change an OPEN draft in place (or just
+    draw its approval card again after the password card), keeping the ticked files and the typed password. The draft id
+    stays the same and the approval must still come in a LATER turn: ask the person ONCE, after the final preview."""
+    d = share_card.draft_of(ctx.principal.user_id, cid)
+    if d is None or d.session_id != ctx.session.id or d.token_name != ctx.principal.token_name:
+        return "Unknown or expired request (10 minutes): stage the files again."
+    if args.get("expires_days") not in (None, ""):
+        days, why = _days(args)
+        if why:
+            return why
+        d.params["days"] = days
+    if args.get("max_views") not in (None, ""):
+        try:
+            d.params["max_views"] = max(0, min(int(args.get("max_views") or 0), 10000))
+        except (TypeError, ValueError):
+            return "max_views must be a whole number."
+    if args.get("title"):
+        d.params["title"] = str(args["title"]).strip()[:30]
+    pw = args.get("password")
+    if pw is True or (isinstance(pw, str) and pw.strip().lower() in ("true", "yes", "generate")):
+        d.params["password"], d.params["pw_typed"] = secrets.token_urlsafe(9), False
+    elif pw in (False, "none", "no"):
+        d.params["password"], d.params["pw_typed"] = "", False
+    elif isinstance(pw, str) and pw.strip() and pw.strip().lower() != "ask":
+        return "Never put a password in the arguments: the person types it on the card (password=\"ask\")."
+    d.turn_id = ctx.turn_id
+    d.created = time.time()
+    ctx.confirm = _confirm_card(d, d.params["items"])
+    sel = share_card.selected(d)
+    p = d.params
+    return (f"NOT DONE YET — needs the user's confirmation. FINAL preview: {len(sel)} file(s); expires in {p['days']} day(s); "
+            f"{_pw_line(p['password'], bool(p.get('pw_typed')))}; "
+            + (f"limited to {p['max_views']} view(s)" if p["max_views"] else "no view limit") + ".\n"
+            "Read these values to the user. "
+            + (APPROVE_CARD if _has_share_card(ctx) else APPROVE_WORDS)
+            + f"Only if their NEXT message is a yes, call {CREATE} with confirm_id=\"{d.id}\" (valid 10 minutes). "
+            "The yes the user gave BEFORE this preview does not count: ask once, after this one.")
 
 
 async def _stage(ctx: ToolContext, args: Dict[str, Any]) -> str:
     err = _check(ctx)
     if err:
         return err
+    cid = str(args.get("confirm_id") or "").strip()
+    if cid and not (args.get("nextcloud") or args.get("attachments") or args.get("paperless")):
+        return _reshow(ctx, cid, args)
     if not attachment_gate.enabled():
         return "Share links are not available: the attachment gate is not configured (a file is never shared unscanned)."
     days, why = _days(args)
@@ -195,14 +313,22 @@ async def _stage(ctx: ToolContext, args: Dict[str, Any]) -> str:
         max_views = max(0, min(int(args.get("max_views") or 0), 10000))
     except (TypeError, ValueError):
         return "max_views must be a whole number."
+    mode = "me" if str(args.get("account") or "").strip().lower() in ("me", "own", "mine") else "eri"
+    acct, why = await _account(ctx, mode)
+    if acct is None:
+        return why
     pw_arg = args.get("password")
-    password = ""
-    if isinstance(pw_arg, str) and pw_arg.strip() and pw_arg.strip().lower() not in ("true", "yes", "generate"):
-        password = pw_arg.strip()
-        if not 3 <= len(password) <= 30:
-            return "A password must have 3 to 30 characters."
+    password, ask_pw = "", False
+    if isinstance(pw_arg, str) and pw_arg.strip().lower() == "ask":
+        if not _cards(ctx):
+            return ("This chat cannot draw the secure password card. Offer a generated password instead "
+                    "(password=true): it is shown to the person after they approve.")
+        ask_pw = True
     elif pw_arg is True or (isinstance(pw_arg, str) and pw_arg.strip().lower() in ("true", "yes", "generate")):
         password = secrets.token_urlsafe(9)
+    elif isinstance(pw_arg, str) and pw_arg.strip():
+        return ("Never put a password in the arguments: you must not see it. Use password=\"ask\" so the person types it "
+                "on a secure card, or password=true to generate one.")
     title = str(args.get("title") or "").strip()[:30]
     nc_paths, att_refs, pl_refs = (_as_list(args.get("nextcloud")), _as_list(args.get("attachments")),
                                    _as_list(args.get("paperless")))
@@ -258,22 +384,31 @@ async def _stage(ctx: ToolContext, args: Dict[str, Any]) -> str:
     d = ftools.Draft(id=uuid.uuid4().hex[:8], tool=CREATE, user_id=ctx.principal.user_id,
                      token_name=ctx.principal.token_name, session_id=ctx.session.id, turn_id=ctx.turn_id, files=[],
                      params={"items": list(items), "days": days, "password": password, "max_views": max_views,
-                             "title": title})
+                             "title": title, "off": [], "pw_typed": False, "acct": mode})
     ftools.DRAFTS[d.id] = d
-    summary = _preview(items, days, password, max_views)
+    if ask_pw:
+        card = await _card(ctx, "share_password", d.id)
+        if card is not None:
+            ctx.secret_card = card
+            report(results=len(items), source="share:draft")
+            return ("NOT DONE YET. A secure card asks the person for the link password: you cannot see it and must not ask "
+                    "for it in the chat. Say in ONE line that they type it on the card, then stop: the outcome arrives as the "
+                    f"next message, and then you call share_stage with confirm_id=\"{d.id}\" to show the approval card.")
+        password = secrets.token_urlsafe(9)         # no card could be drawn: fall back to a generated one
+        d.params["password"] = password
     # the card names THIS tool: staging is not an effect (idempotency claim released, no undo row)
-    ctx.confirm = {"id": d.id, "tool": "share_stage", "text": summary, "kind": "share",
-                   "share": {"files": [{"name": _lab(i["name"], 120), "size": i["size"], "source": i["src"]} for i in items],
-                             "total": total, "expires_days": days, "password": bool(password),
-                             "max_views": max_views}}
+    ctx.confirm = _confirm_card(d, items)
     report(results=len(items), source="share:draft")
     table = "\n".join(f"{_lab(i['name'], 70)} | {attachments.human_size(i['size'])} | {SRC_LABEL[i['src']]}" for i in items)
     return (f"NOT DONE YET — needs the user's confirmation.\n" + wrap_untrusted("files to share", "name | size | from\n" + table)
-            + f"\nExpires in {days} day(s); {_pw_line(password)}; "
+            + f"\nExpires in {days} day(s); {_pw_line(password)}; {_acct_line(mode)}; "
             + (f"limited to {max_views} view(s)" if max_views else "no view limit") + ".\n"
-            f"Read this to the user: anyone with the link can download these files. A card with Approve/Cancel is shown. "
-            f"Only if their NEXT message is a yes, call {CREATE} with confirm_id=\"{d.id}\" (valid 10 minutes). "
-            f"To change the expiry, password, limit or files, call share_stage again.")
+            f"Read this to the user: anyone with the link can download these files. "
+            + (APPROVE_CARD if _has_share_card(ctx) else APPROVE_WORDS)
+            + f"Only if their NEXT message is a yes, call {CREATE} with confirm_id=\"{d.id}\" (valid 10 minutes). "
+            f"To change the expiry, password or limit call share_stage with ONLY confirm_id and the new value (the "
+            f"draft is updated, the files stay), read the new FINAL values back, and ask for the yes once more. "
+            f"A yes given before the final preview never counts.")
 
 
 # ── share_create ────────────────────────────────────────────────────────────
@@ -324,10 +459,13 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "Nothing shared: the attachment gate is not configured, and a file is never shared unscanned."
     p = d.params
     uid = ctx.principal.user_id
-    conf = await docstores.nextcloud_conf(uid) if any(i["src"] == "nextcloud" for i in p["items"]) else None
+    items = share_card.selected(d)             # what the person left ticked on the card (all of it by default)
+    if not items:
+        return "Nothing shared: the person unticked every file. Stage the files again."
+    conf = await docstores.nextcloud_conf(uid) if any(i["src"] == "nextcloud" for i in items) else None
     got: List[Tuple[str, bytes]] = []
     blocked: List[str] = []
-    for it in p["items"]:
+    for it in items:
         data, why = await _fetch(ctx, conf, it)
         if data is None:
             blocked.append(f"«{_lab(it['name'], 50)}» ({why})")
@@ -341,26 +479,39 @@ async def _create(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(source="pingvin", err="share.aborted")
         return clip("NOTHING WAS SHARED: the link would not have held everything the user approved. Not shareable now: "
                     + "; ".join(blocked[:10]) + ". Tell the user, and offer to stage the rest again.", 1500)
+    mode = p.get("acct", "eri")
+    acct, why = await _account(ctx, mode)            # again, at the moment of the action
+    if acct is None:
+        return "Nothing was shared: " + why
     try:
         made = await share_links.create_share(got, days=p["days"], password=p["password"], max_views=p["max_views"],
-                                              title=p["title"])
+                                              title=p["title"], acct=acct)
     except share_links.PingvinError as e:
         report(source="pingvin", err="pingvin.error")
         return f"Nothing was shared: {e}"
     try:
-        share_links.ledger_add(made.id, uid, made.expires, [n for n, _d in got], bool(p["password"]))
+        share_links.ledger_add(made.id, uid, made.expires, [n for n, _d in got], bool(p["password"]), mode)
     except Exception:  # noqa: BLE001 — a link nobody can list or revoke must not exist: take it back
         log.exception("share ledger write failed")
         try:
-            await share_links.delete_share(made.id)
+            await share_links.delete_share(made.id, acct)
         except share_links.PingvinError:
             pass
         return "Nothing was shared: the share could not be recorded."
     report(source="pingvin", results=len(got))
     log.info("SHARE_CREATE user=%s files=%d bytes=%d days=%d protected=%s", uid, len(got), sum(len(b) for _n, b in got),
              p["days"], bool(p["password"]))
-    out = [f"Link created: {made.link}",
-           f"{len(got)} file(s), expires in {p['days']} day(s)" + (f", limited to {p['max_views']} view(s)" if p["max_views"] else "") + ".",
+    exp_txt = f"{len(got)} file(s), expires in {p['days']} day(s)" + (f", limited to {p['max_views']} view(s)" if p["max_views"] else "") + "."
+    card = await _card(ctx, "share_result", "") if _cards(ctx) else None
+    if card is not None:
+        # SPEC §863: the link and the password go to the PERSON's card (a one-shot, in-memory reveal), not into this text
+        share_card.put_reveal(card["id"], uid, made.link, p["password"], [n for n, _d in got], p["days"])
+        ctx.secret_card = card
+        return (f"Link created and shown to the person on a card, with the password if there is one: {exp_txt} "
+                "Do NOT repeat the link or the password. Say in one line that it is ready, that anyone with the link "
+                "can download, and (if protected) to send the password by another channel than the link. "
+                "share_list shows their links later.")
+    out = [f"Link created: {made.link}", exp_txt,
            "Files: " + "; ".join(_lab(n, 60) for n, _d in got[:15])]
     if p["password"]:
         out.append(f"Password: {p['password']} (shown once and not stored; send it by another channel than the link).")
@@ -377,14 +528,20 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
     rows = share_links.ledger_active(ctx.principal.user_id)
     if not rows:
         return "No active share links."
-    extra = await share_links.views_of([r["id"] for r in rows])
+    extra: Dict[str, Any] = {}
+    accts: Dict[str, Any] = {}
+    for mode in sorted({r["acct"] for r in rows}):
+        a, _w = await _account(ctx, mode)
+        accts[mode] = a
+        if a is not None:
+            extra.update(await share_links.views_of([r["id"] for r in rows if r["acct"] == mode], a))
     out = []
     for r in rows[:30]:
         left = max(0, int((r["expires"] - time.time()) // 3600))
         v = extra.get(r["id"]) or {}
         views = f", {v['views']} view(s)" if v.get("views") is not None else ""
         lim = f" of {v['max_views']}" if v.get("max_views") and views else ""
-        out.append(f"{share_links.link_for(r['id'])} — {len(r['files'])} file(s), expires in {left // 24}d {left % 24}h"
+        out.append(f"{share_links.link_for(r['id'], accts.get(r['acct']))} — {len(r['files'])} file(s), expires in {left // 24}d {left % 24}h"
                    f"{views}{lim}{', password' if r['protected'] else ''}: "
                    + ", ".join(_lab(n, 40) for n in r["files"][:5]))
     report(source="pingvin", results=len(rows))
@@ -402,10 +559,14 @@ async def _revoke(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if d is None:
             return w
         sid = d.params["id"]
-        if share_links.ledger_get(sid, uid) is None:        # again at the moment of the action
+        row0 = share_links.ledger_get(sid, uid)        # again at the moment of the action
+        if row0 is None:
             return "That link is not among your active links."
+        a, why = await _account(ctx, row0["acct"])
+        if a is None:
+            return "Not revoked: " + why
         try:
-            await share_links.delete_share(sid)
+            await share_links.delete_share(sid, a)
         except share_links.PingvinError as e:
             return f"Not revoked: {e}"
         share_links.ledger_revoked(sid, uid)
@@ -415,7 +576,8 @@ async def _revoke(ctx: ToolContext, args: Dict[str, Any]) -> str:
     row = share_links.ledger_get(sid, uid) if sid else None
     if row is None:
         return "That link is not among your active links (share_list shows them)."
-    summary = (f"Revoke the link {share_links.link_for(sid)} ({len(row['files'])} file(s))? It stops working at once "
+    a0, _w = await _account(ctx, row["acct"])
+    summary = (f"Revoke the link {share_links.link_for(sid, a0)} ({len(row['files'])} file(s))? It stops working at once "
                "and cannot be restored.")
     return ftools._new_draft(ctx, "share_revoke", [], {"id": sid}, summary)
 
@@ -430,12 +592,18 @@ TOOLS = [
                "chat («all» = every one), paperless = document ids. expires_days (default 7, no permanent links), "
                "password = true to generate one (or a text of 3-30 characters), max_views = optional limit. Nothing is "
                "created. Read the preview to the user; only if their NEXT message is a yes, call share_create with "
-               "the confirm_id. Never offer a link for private files unless the user asked for one.",
+               "the confirm_id. Never offer a link for private files unless the user asked for one. Ask the user whether "
+               "they want a password: if yes call with password=\"ask\" (they type it on a secure card, you never see it; "
+               "then call again with only confirm_id to show the approval card); never take a password from the chat. "
+               "The user can untick files on the card.",
                {"type": "object", "properties": {
                    "nextcloud": {"type": "array", "items": {"type": "string"}, "description": "file paths in the user's Nextcloud"},
                    "attachments": {"type": "array", "items": {"type": "string"}, "description": "ids or names of attached files, or «all»"},
                    "paperless": {"type": "array", "items": {"type": "string"}, "description": "Paperless document ids"},
-                   "expires_days": {"type": "integer"}, "password": {"description": "true = generate one; or the password text"},
+                   "expires_days": {"type": "integer"},
+                   "password": {"description": "\"ask\" = the user types it on a secure card; true = generate one. Never the password text."},
+                   "confirm_id": {"type": "string", "description": "an open draft: with it alone the approval is shown again; with expires_days, max_views, title or password the draft is UPDATED in place (the files stay)"},
+                   "account": {"type": "string", "enum": ["eri", "me"], "description": "eri (default) = ERI's shared Pingvin account; me = the user's own linked Pingvin account"},
                    "max_views": {"type": "integer"}, "title": {"type": "string", "description": "3-30 characters, optional"}}},
                _stage, timeout_s=120, source="pingvin", allow=_offered, idempotency="natural",
                ability="create public download links for files, after showing a preview"),

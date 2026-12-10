@@ -23,7 +23,7 @@ it, so it is built in two steps and the person sees what will leave before anyth
   same facts. The web chat draws the file list with Approve and Cancel (`mem0-dashboard/js/chat/share-card.js`); both buttons are the ordinary
   yes/no answer of the confirmation card. Expiry, password and limit are displayed, not edited: the person asks in chat and ERI stages a new preview.
   The Android and iOS chat apps do not draw the `confirm` card at all today (the person answers in the conversation); they get the preview as the
-  assistant's words. Not done, on purpose: a native card on Android/iOS, an editable password toggle.
+  assistant's words. The preview card, password, selection and finished-link card are in SPEC §863; the native card on Android/iOS is not.
 - **`share_create`** (`confirm_id`). Runs only in a LATER turn whose user text is a yes (`files._take_draft`: bound to person, token and session,
   single use). For each staged file: fetch it again, re-check (`nobrain`, access, a size that changed since the preview), pass it through
   `attachment_gate.scan(…, channel="share")`; only a `delivered` verdict counts. **Any** file that is missing, changed or not delivered aborts the

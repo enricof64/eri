@@ -92,9 +92,27 @@ class Controller {
   /** A finished card tells the chat once: the follow-up turn carries only the card id. */
   maybeReport() {
     const st = formState(this.view);
-    if (this.reported || !this.view || !(st.final || (this.view.outcome && !st.open))) return;
+    if (this.reported || !this.view || this.view.kind === 'share_result' || !(st.final || (this.view.outcome && !st.open))) return;
     this.reported = true;
     this.deps.report(this.ref.id);
+  }
+
+  /** SPEC §863: the finished link and its password, shown to the person only (copy buttons; textContent only). The
+   *  server hands them out ONCE: a reload shows the «ask me for my links» line instead. */
+  renderResult(v) {
+    const t = this.t;
+    if (v.reveal && !this.reveal) this.reveal = v.reveal;
+    const r = this.reveal;
+    this.root.append(el('div', { class: 'secret-card-head' }, el('strong', { text: t('tab.chat.share.result.title') })));
+    if (!r) { this.root.append(el('p', { class: 'secret-card-msg', text: t('tab.chat.share.result.gone') })); return; }
+    const row = (label, value, mono) => el('div', { class: 'chat-share-result-row' },
+      el('span', { class: 'chat-share-result-label', text: label }),
+      el('code', { class: 'chat-share-result-value', text: value }),
+      el('button', { type: 'button', class: 'btn', text: t('tab.chat.share.result.copy'),
+        onclick: ev => { navigator.clipboard?.writeText(value).then(() => { ev.target.textContent = t('tab.chat.share.result.copied'); }, () => {}); } }));
+    this.root.append(row(t('tab.chat.share.result.link'), r.link));
+    if (r.password) this.root.append(row(t('tab.chat.share.result.password'), r.password));
+    this.root.append(el('p', { class: 'secret-card-msg', text: t('tab.chat.share.result.hint', { n: r.days || 0 }) }));
   }
 
   render() {
@@ -106,6 +124,7 @@ class Controller {
     this.root.append(el('div', { class: 'secret-card-head' },
       el('strong', { text: t('tab.chat.secret.title', { name: v.label || v.connector }) }),
       el('span', { class: 'secret-card-lock', text: t('tab.chat.secret.private') })));
+    if (v.kind === 'share_result') { this.renderResult(v); return; }
     const docs = safeDocs(v.docs);
     if (docs) this.root.append(el('a', { class: 'secret-card-docs', href: docs, target: '_blank', rel: 'noopener noreferrer', text: t('tab.chat.secret.where') }));
     if (st.readonly) this.root.append(el('p', { class: 'secret-card-msg', text: t('tab.chat.secret.outcome.readonly') }));

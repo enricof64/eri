@@ -21,6 +21,7 @@ import { localAtt } from '../attachment-model.js';
 import * as RS from '../reasoning.js';
 import { pickOption } from '../models.js';
 import * as RP from '../reply.js';
+import { handleShareClick } from '../share-card-ui.js';
 import * as IM from '../image-mode.js';
 import { attachSwipe } from '../reply-ui.js';
 import {
@@ -209,6 +210,7 @@ export function bind() {
     }
     const br = x.closest('[data-branch]');
     if (br) { const m = findMessage(br.dataset.msg); if (m) switchBranch(m, Number(br.dataset.branch)); return; }
+    if (handleShareClick(x, { assist, t, send, S, toast })) return;
     const cf = x.closest('[data-confirm]');
     if (cf) {
       if (S.current) S.current.confirm = null;

@@ -76,6 +76,7 @@ const IDS = {
   cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
   'secret-cards': ['sc_0123456789abcdef0123456789abcdef'],   // SPEC §838: the secure setup card
   contacts: ['42'], notes: ['42'], facts: ['0123456789ab'],   // SPEC §190.4: the contact fact cards
+  drafts: ['0123abcd'],                               // SPEC §863: the share card's draft (8 hex)
   machines: ['m_0123456789abcdef0123'],               // SPEC §580: a machine of the eri CLI remote control
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',
@@ -408,6 +409,16 @@ test('SPEC §184: a skill\'s scripts switch passes nginx, nothing next to it doe
   const re = allowRegex();
   assert.ok(re.test('/assist/v1/skills/ui-ux-pro-max/scripts'));
   for (const no of ['skills/ui-ux-pro-max/scripts/x', 'skills/UI/scripts', 'skills//scripts', 'skills/a/script', 'skills/a/scripts/']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
+test('SPEC §863: the share card routes pass nginx, nothing next to them does', () => {
+  const re = allowRegex();
+  for (const ok of ['share/drafts/0123abcd', 'share/drafts/0123abcd/select', 'share/drafts/0123abcd/files/0/thumb',
+    'share/drafts/0123abcd/files/12/preview']) assert.ok(re.test('/assist/v1/' + ok), ok);
+  for (const no of ['share', 'share/drafts', 'share/drafts/x', 'share/drafts/0123ABCD', 'share/drafts/0123abcd/delete',
+    'share/drafts/0123abcd/files/0/original', 'share/drafts/0123abcd/files/x/thumb', 'share/drafts/0123abcd/select/x']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
 });

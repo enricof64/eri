@@ -28,7 +28,7 @@ import secrets
 import sqlite3
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -77,6 +77,33 @@ def configured() -> bool:
     return bool(base_url() and _user() and _password())
 
 
+@dataclass(frozen=True)
+class Account:
+    """The Pingvin account a share is made with. `key` names the token cache entry (never the password)."""
+    key: str
+    base: str
+    user: str
+    password: str = field(repr=False, default="")
+    public: str = ""
+
+
+def eri_account() -> Optional[Account]:
+    """The operator's service account (SPEC §861): shares «as ERI»."""
+    if not configured():
+        return None
+    return Account("eri", base_url(), _user(), _password(), public_url())
+
+
+def person_account(person: str, conf: Dict[str, Any]) -> Optional[Account]:
+    """A person's OWN Pingvin account, from the `pingvin` connector (SPEC §863): shares «as me». Administrator accounts
+    are accepted (the person's own choice); ERI still applies its own expiry cap and never makes a permanent link."""
+    if not conf or not conf.get("url") or not conf.get("username") or not conf.get("password"):
+        return None
+    base = str(conf["url"]).strip().rstrip("/")
+    pub = str(conf.get("public_url") or "").strip().rstrip("/") or base
+    return Account("me:" + person, base, str(conf["username"]).strip(), str(conf["password"]), pub)
+
+
 def max_days() -> int:
     try:
         return max(1, int(os.getenv("SHARE_MAX_EXPIRY_DAYS", "") or MAX_DAYS_DEFAULT))
@@ -106,29 +133,39 @@ def max_files() -> int:
         return 20
 
 
-def link_for(share_id: str) -> str:
-    return f"{public_url()}/s/{share_id}"
+def link_for(share_id: str, acct: Optional["Account"] = None) -> str:
+    return f"{(acct.public if acct else public_url())}/s/{share_id}"
 
 
 # ── the client ──────────────────────────────────────────────────────────────
 
-_SESSION: Dict[str, Any] = {"token": "", "chunk": 0, "chunk_at": 0.0}
+_SESSIONS: Dict[str, Dict[str, Any]] = {}       # account key -> {"token"}
+_CHUNK: Dict[str, Any] = {"size": 0, "at": 0.0, "base": ""}
 
 
 def reset() -> None:
-    _SESSION.update(token="", chunk=0, chunk_at=0.0)
+    _SESSIONS.clear()
+    _CHUNK.update(size=0, at=0.0, base="")
 
 
-async def _login() -> str:
+def _acct(acct: Optional[Account]) -> Account:
+    a = acct or eri_account()
+    if a is None:
+        raise PingvinError("The share service is not set up.")
+    return a
+
+
+async def _login(acct: Account) -> str:
     try:
-        r = await http.client().post(f"{base_url()}/api/auth/signIn", timeout=20.0,
-                                     json={"username": _user(), "password": _password()})
+        r = await http.client().post(f"{acct.base}/api/auth/signIn", timeout=20.0,
+                                     json={"username": acct.user, "password": acct.password})
     except httpx.HTTPError as e:
         raise PingvinError(f"The share service is unreachable ({type(e).__name__}).")
+    who = "service account" if acct.key == "eri" else "account"
     if r.status_code == 429:
         raise PingvinError("The share service refused the sign-in (too many attempts): try again in a few minutes.")
     if r.status_code != 200:
-        raise PingvinError(f"The share service refused the service account (HTTP {r.status_code}).")
+        raise PingvinError(f"The share service refused the {who} (HTTP {r.status_code}).")
     try:
         j = r.json()
     except ValueError:
@@ -136,18 +173,19 @@ async def _login() -> str:
     tok = j.get("accessToken") if isinstance(j, dict) else None
     if not tok:
         # `loginToken` = the account has TOTP: ERI cannot answer it, and it must not pretend to
-        raise PingvinError("The share service account needs a second factor (TOTP): use an account without one.")
-    _SESSION["token"] = str(tok)
-    return _SESSION["token"]
+        raise PingvinError(f"The share service {who} needs a second factor (TOTP): use an account without one.")
+    _SESSIONS[acct.key] = {"token": str(tok)}
+    return str(tok)
 
 
-async def _call(method: str, path: str, *, timeout: float = 30.0, **kw) -> httpx.Response:
+async def _call(method: str, path: str, *, timeout: float = 30.0, acct: Optional[Account] = None, **kw) -> httpx.Response:
     """One authenticated call; a 401 signs in again ONCE. Never raises for an HTTP status."""
+    a = _acct(acct)
     extra = kw.pop("headers", None) or {}
     for attempt in (0, 1):
-        tok = _SESSION["token"] or await _login()
+        tok = (_SESSIONS.get(a.key) or {}).get("token") or await _login(a)
         try:
-            r = await http.client().request(method, f"{base_url()}/api{path}", timeout=timeout,
+            r = await http.client().request(method, f"{a.base}/api{path}", timeout=timeout,
                                             headers={**extra, "Cookie": f"access_token={tok}"},
                                             **kw)
         except httpx.TimeoutException:
@@ -155,7 +193,7 @@ async def _call(method: str, path: str, *, timeout: float = 30.0, **kw) -> httpx
         except httpx.HTTPError as e:
             raise PingvinError(f"The share service is unreachable ({type(e).__name__}).")
         if r.status_code == 401 and attempt == 0:
-            _SESSION["token"] = ""
+            _SESSIONS.pop(a.key, None)
             continue
         return r
     return r  # pragma: no cover
@@ -176,12 +214,13 @@ def _why(r: httpx.Response) -> str:
     return f"HTTP {r.status_code}"
 
 
-async def chunk_size() -> int:
+async def chunk_size(acct: Optional[Account] = None) -> int:
     """`share.chunkSize` of the server (public config, cached): every non-final chunk must be exactly this long."""
-    if _SESSION["chunk"] and time.time() - _SESSION["chunk_at"] < CONFIG_TTL_S:
-        return int(_SESSION["chunk"])
+    a = _acct(acct)
+    if _CHUNK["size"] and _CHUNK["base"] == a.base and time.time() - _CHUNK["at"] < CONFIG_TTL_S:
+        return int(_CHUNK["size"])
     try:
-        r = await http.client().get(f"{base_url()}/api/configs", timeout=20.0)
+        r = await http.client().get(f"{a.base}/api/configs", timeout=20.0)
         r.raise_for_status()
         rows = r.json()
         val = next((x.get("value") for x in rows if isinstance(x, dict) and x.get("key") == "share.chunkSize"), None)
@@ -190,7 +229,7 @@ async def chunk_size() -> int:
         raise PingvinError("Could not read the share service's upload settings.")
     if size < 1:
         raise PingvinError("The share service reports an unusable chunk size.")
-    _SESSION["chunk"], _SESSION["chunk_at"] = size, time.time()
+    _CHUNK.update(size=size, at=time.time(), base=a.base)
     return size
 
 
@@ -201,20 +240,23 @@ class Created:
     expires: float
 
 
-async def delete_share(share_id: str) -> bool:
+async def delete_share(share_id: str, acct: Optional[Account] = None) -> bool:
     """True when the share is gone (a share that is already missing counts)."""
-    r = await _call("DELETE", f"/shares/{share_id}")
+    r = await _call("DELETE", f"/shares/{share_id}", acct=acct)
     if r.status_code in (200, 204, 404):
         return True
     raise PingvinError(f"The share could not be deleted ({_why(r)}).")
 
 
 async def create_share(files: List[Tuple[str, bytes]], *, days: int, password: str = "", max_views: int = 0,
-                       title: str = "") -> Created:
+                       title: str = "", acct: Optional[Account] = None) -> Created:
     """Create, upload and complete one share. On ANY failure the share is deleted and `PingvinError` is raised."""
     if not files:
         raise PingvinError("No file to share.")
-    chunk = await chunk_size()
+    acct = _acct(acct)
+    if not 1 <= int(days) <= max_days():          # ERI's own cap, whatever the account (an admin has none): never permanent
+        raise PingvinError(f"A link can last 1 to {max_days()} days.")
+    chunk = await chunk_size(acct)
     share_id = secrets.token_urlsafe(12)          # the id IS the secret of the link: 16 URL-safe chars, 96 bits
     name = (title or SHARE_NAME_DEFAULT).strip()
     if not 3 <= len(name) <= 30:
@@ -228,7 +270,7 @@ async def create_share(files: List[Tuple[str, bytes]], *, days: int, password: s
                             "recipients": [], "size": sum(len(d) for _n, d in files)}
     if security:
         body["security"] = security
-    r = await _call("POST", "/shares", json=body)
+    r = await _call("POST", "/shares", json=body, acct=acct)
     if r.status_code not in (200, 201):
         raise PingvinError(f"The share service did not create the share ({_why(r)}).")
     try:
@@ -236,27 +278,27 @@ async def create_share(files: List[Tuple[str, bytes]], *, days: int, password: s
             fid = str(uuid.uuid4())
             total = max(1, math.ceil(len(data) / chunk))
             for i in range(total):
-                r = await _call("POST", f"/shares/{share_id}/files", timeout=120.0, content=data[i * chunk:(i + 1) * chunk],
+                r = await _call("POST", f"/shares/{share_id}/files", timeout=120.0, acct=acct, content=data[i * chunk:(i + 1) * chunk],
                                 params={"id": fid, "name": fname, "chunkIndex": i, "totalChunks": total},
                                 headers={"Content-Type": "application/octet-stream"})
                 if r.status_code not in (200, 201):
                     raise PingvinError(f"Uploading «{fname[:60]}» failed ({_why(r)}).")
-        r = await _call("POST", f"/shares/{share_id}/complete")
+        r = await _call("POST", f"/shares/{share_id}/complete", acct=acct)
         if r.status_code not in (200, 201, 202):          # 202 = several files: the zip is built in the background
             raise PingvinError(f"The share service did not complete the share ({_why(r)}).")
     except BaseException:
         try:
-            await delete_share(share_id)
+            await delete_share(share_id, acct)
         except Exception:  # noqa: BLE001 — the first error is the one to report
             log.warning("share cleanup failed (id kept out of the log)")
         raise
-    return Created(share_id, link_for(share_id), time.time() + days * 86400)
+    return Created(share_id, link_for(share_id, acct), time.time() + days * 86400)
 
 
-async def views_of(ids: List[str]) -> Dict[str, Dict[str, Any]]:
+async def views_of(ids: List[str], acct: Optional[Account] = None) -> Dict[str, Dict[str, Any]]:
     """{id: {views, max_views}} from Pingvin's own list, best effort ({} when it cannot be read)."""
     try:
-        r = await _call("GET", "/shares")
+        r = await _call("GET", "/shares", acct=acct)
         rows = r.json() if r.status_code == 200 else []
     except (PingvinError, ValueError):
         return {}
@@ -273,7 +315,7 @@ async def views_of(ids: List[str]) -> Dict[str, Dict[str, Any]]:
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS share_links (
     id TEXT PRIMARY KEY, person TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL,
-    files_json TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0, revoked REAL
+    files_json TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0, revoked REAL, acct TEXT NOT NULL DEFAULT 'eri'
 );
 CREATE INDEX IF NOT EXISTS ix_share_links_person ON share_links(person, expires);
 """
@@ -291,13 +333,18 @@ def _conn() -> sqlite3.Connection:
     c = sqlite3.connect(p, timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript(_SCHEMA)
+    if "acct" not in {r[1] for r in c.execute("PRAGMA table_info(share_links)")}:      # a ledger made before SPEC §863
+        c.execute("ALTER TABLE share_links ADD COLUMN acct TEXT NOT NULL DEFAULT 'eri'")
     return c
 
 
-def ledger_add(share_id: str, person: str, expires: float, names: List[str], protected: bool) -> None:
+def ledger_add(share_id: str, person: str, expires: float, names: List[str], protected: bool,
+               acct: str = "eri") -> None:
+    """`acct` is "eri" or "me" (which Pingvin account holds the share): never a credential."""
     with _conn() as c:
-        c.execute("INSERT INTO share_links(id, person, created, expires, files_json, protected) VALUES(?,?,?,?,?,?)",
-                  (share_id, person, time.time(), expires, json.dumps(names[:100]), 1 if protected else 0))
+        c.execute("INSERT INTO share_links(id, person, created, expires, files_json, protected, acct) VALUES(?,?,?,?,?,?,?)",
+                  (share_id, person, time.time(), expires, json.dumps(names[:100]), 1 if protected else 0,
+                   "me" if acct == "me" else "eri"))
 
 
 def ledger_active(person: str) -> List[Dict[str, Any]]:
@@ -305,7 +352,7 @@ def ledger_active(person: str) -> List[Dict[str, Any]]:
     with _conn() as c:
         rows = c.execute("SELECT * FROM share_links WHERE person=? AND revoked IS NULL AND expires>? ORDER BY created DESC",
                          (person, time.time())).fetchall()
-    return [{"id": r["id"], "created": r["created"], "expires": r["expires"], "protected": bool(r["protected"]),
+    return [{"id": r["id"], "created": r["created"], "expires": r["expires"], "protected": bool(r["protected"]), "acct": r["acct"],
              "files": json.loads(r["files_json"])} for r in rows]
 
 

@@ -37,8 +37,11 @@ MAX_PREFILL = 500
 STATES = ("open", "saving", "done", "failed", "expired", "cancelled", "readonly")
 FINAL = ("done", "failed", "expired", "cancelled", "readonly")
 OUTCOMES = ("connected", "auth_failed", "unreachable", "wrong_url", "blocked", "timeout", "failed",
-            "saved_unverified")
+            "saved_unverified", "stored", "shown")
 KIND = "connector_setup"
+SHARE_PASSWORD = "share_password"      # SPEC §863: the person types the password of a share link here
+SHARE_RESULT = "share_result"          # SPEC §863: the finished link (and password) shown to the person, never to the model
+SHARE_KINDS = (SHARE_PASSWORD, SHARE_RESULT)
 _ID = re.compile(r"^sc_[0-9a-f]{32}$")
 
 
@@ -210,6 +213,31 @@ async def create(person: str, conversation: str, connector_id: str, prefill: Any
     return {"id": card_id, "nonce": nonce, "kind": KIND, "connector": cid}
 
 
+async def create_share(person: str, conversation: str, kind: str, ref: str, volatile: bool = False) -> Dict[str, Any]:
+    """A card of the share-link flow (SPEC §863). `ref` is the draft id (password card) or "" (result card). The row
+    never holds a value: the password goes into the in-memory draft, the link and password of a result into
+    `share_card`'s one-shot reveal store."""
+    if kind not in SHARE_KINDS:
+        raise CardRefused("unknown card")
+    now = time.time()
+    card_id, nonce = "sc_" + secrets.token_hex(16), secrets.token_hex(16)
+    done = kind == SHARE_RESULT
+    c = _db(volatile=volatile)
+    try:
+        c.execute("DELETE FROM secret_cards WHERE expires<?", (now - 86400,))
+        c.execute("INSERT INTO secret_cards(id, person, conversation, nonce, kind, connector, instance, shared,"
+                  " prefill, state, outcome, noted, created, updated, expires) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (card_id, person, conversation or "", "" if done else nonce, kind, "share", "", 0,
+                   json.dumps({"draft": ref}) if ref else "{}", "done" if done else "open",
+                   json.dumps({"status": "shown"}) if done else "", 1 if done else 0, now, now,
+                   now + (CARD_TTL_S if not done else 86400)))
+        if volatile:
+            _VOLATILE.add(card_id)
+    finally:
+        c.close()
+    return {"id": card_id, "nonce": nonce, "kind": kind, "connector": "share"}
+
+
 # ── read ────────────────────────────────────────────────────────────────────
 
 def _get(card_id: str, person: str) -> sqlite3.Row:
@@ -249,6 +277,9 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
     """What the client draws. The fields come from the connector (secret ones are masked by the client);
     a secret already stored is reported only as `is_set`. NEVER the nonce, NEVER a value."""
     r = _expire_if_due(_get(card_id, person))
+    if r["kind"] in SHARE_KINDS:
+        from . import share_card
+        return share_card.card_view(r, person, _outcome(r))
     meta = (await brain.connectors_catalog()).get(r["connector"]) or {}
     prefill = json.loads(r["prefill"] or "{}")
     is_set = await brain.connector_is_set(person, r["connector"], bool(r["shared"])) if not r["instance"] else {}
@@ -305,6 +336,14 @@ async def save(person: str, card_id: str, nonce: str, values: Any) -> Dict[str, 
         raise ApiError(403, "secret_card.nonce", "this card cannot be saved")
     if r["state"] != "open":
         raise ApiError(409, "secret_card.state", f"the card is {r['state']}")
+    if r["kind"] == SHARE_PASSWORD:
+        from . import share_card
+        status = share_card.set_password(person, json.loads(r["prefill"] or "{}").get("draft", ""), values)
+        _set(card_id, "done" if status == "stored" else "failed", outcome=json.dumps({"status": status}),
+             tries=r["tries"] + 1, nonce="")
+        return await view(card_id, person)
+    if r["kind"] != KIND:
+        raise ApiError(404, "secret_card.not_found", "no such card")
     meta = (await brain.connectors_catalog()).get(r["connector"]) or {}
     if not meta:
         raise ApiError(404, "secret_card.not_found", "connector no longer available")
@@ -370,6 +409,17 @@ def note_text(person: str, card_id: str) -> Optional[str]:
     r = _expire_if_due(_get(card_id, person))
     if r["noted"]:
         return None
+    if r["kind"] in SHARE_KINDS:
+        from . import share_card
+        line = share_card.note_line(r, _outcome(r) or {})
+        if line is None:
+            return None
+        c = _db(card_id)
+        try:
+            c.execute("UPDATE secret_cards SET noted=1 WHERE id=?", (card_id,))
+        finally:
+            c.close()
+        return line
     o = _outcome(r) or {}
     st = o.get("status")
     if r["state"] == "open" and not st:
@@ -395,6 +445,12 @@ def note_text(person: str, card_id: str) -> Optional[str]:
     finally:
         c.close()
     return "[setup] " + line
+
+
+def ends_turn(card: Optional[Dict[str, Any]]) -> bool:
+    """A card that asks the person for something ends the turn (the outcome is the next message). The finished-link
+    card of SPEC §863 only SHOWS something: the model still writes its closing line."""
+    return bool(card) and card.get("kind") != SHARE_RESULT
 
 
 # ── the tool's gate ─────────────────────────────────────────────────────────

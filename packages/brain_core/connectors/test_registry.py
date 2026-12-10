@@ -45,7 +45,7 @@ SOURCE_KEYS = LEGACY_SOURCE_KEYS | NEW_SOURCE_KEYS
 # documents). Per-user like the personal sources; born here, hence outside
 # parity with the historical catalog. `mealie` = ERI Chef (SPEC §30.6):
 # brain-assist hands chef-agent the token of whoever is speaking.
-TOOL_KEYS = {"mealie",
+TOOL_KEYS = {"mealie", "pingvin",
              # SPEC §31.3/§31.4: the caller's own Home Assistant (brain-assist
              # home tools) and the services of ERI media (media-agent).
              "home_assistant", "jellyfin", "radarr", "sonarr", "prowlarr", "sabnzbd",

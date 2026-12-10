@@ -11,7 +11,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from .. import ephemeral, reply_quote, agents, llm, memory_end, project_folders, steps, thinking
-from .. import user_texts
+from .. import secret_card, user_texts
 from ..history import service as history
 from ..tools import packs as packs_mod
 from ..config import settings
@@ -593,7 +593,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.tools = st.tools + packs_mod.schemas_for(
                     st.ctx.packs.take_native(), st.ctx.packs.avail,
                     [(t.get("function") or {}).get("name") for t in st.tools])
-            if st.ctx.ask is not None or st.ctx.secret_card is not None:
+            if st.ctx.ask is not None or (st.ctx.secret_card is not None and secret_card.ends_turn(st.ctx.secret_card)):
                 # SPEC §22: the card ends the turn; the answer is the next turn. The secure setup card
                 # (`request_connector_setup`) ends it the same way: the outcome is the next message.
                 text = content

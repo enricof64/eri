@@ -34,6 +34,7 @@ test('every iframe is either a sandboxed artifact/diagram frame (no allow-same-o
   assert.ok(found.length >= 5, 'expected the artifact, diagram and PDF frames, got ' + found.length);
   for (const [f, tag] of found) {
     if (f === 'js/chat/attachment-viewer.js') continue;       // PDF: see the two tests below
+    if (f === 'js/chat/share-card-ui.js') continue;           // SPEC §863: a staged PDF, served by brain-assist with its own CSP (no sandbox: the PDF viewer needs none)
     if (tag === 'createElement') {
       assert.ok(f.endsWith('artifacts-panel.js'), f);
       assert.match(read(f), /setAttribute\('sandbox', IFRAME_SANDBOX\)/);

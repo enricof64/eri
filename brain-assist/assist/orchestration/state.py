@@ -136,7 +136,7 @@ class TurnState:
     user_pinned_at: str = "head"
 
 
-CARD_KINDS = ("mail", "secret")      # SPEC §263: the cards a client may declare in its `hello`
+CARD_KINDS = ("mail", "secret", "share")      # SPEC §263: the cards a client may declare in its `hello`
 
 
 @dataclass

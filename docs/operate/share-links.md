@@ -42,6 +42,20 @@ person says yes. Contract: [SPEC §861](../brain-assist/spec/0861-share-links-pi
   their own. Do not hand out the service account's password; links made by hand in Pingvin's UI under that account are not in the ledger and ERI cannot revoke them.
 - All or nothing: if any approved file is missing, changed since the preview or blocked by the scan, nothing is shared.
 
+## The card, passwords and «as me» (SPEC §863)
+
+- **Files card.** The web chat shows each staged file with a preview and a tick box; untick what should not leave. Tap a thumbnail to read the file in the
+  chat. HEIC photos and PDF first pages preview through Nextcloud's or Paperless' own renderer; a chat attachment of those types shows an icon only.
+- **Password.** ERI asks whether you want one. If yes you type it on a secure card (needs `SECRET_CARD=1`); ERI never sees it, and it is not stored
+  anywhere: it goes from the card to Pingvin when the link is made. After you approve, the link and the password appear on a card with copy buttons, once.
+- **As ERI or as me.** By default links are made by ERI's service account. If you add your own account (Settings → Connected modules → Pingvin Share: URL,
+  username, password; the password is stored sealed like every other connector secret and only your own conversation can use it) you can ask for a link
+  «as me»: it then appears under your account in Pingvin. Administrator accounts work; ERI still enforces `SHARE_MAX_EXPIRY_DAYS`, never makes a permanent
+  link and refuses accounts with two-factor. To let another person (for example a partner) create links, add their ERI id to `SHARE_OWNERS` and have them
+  link their own Pingvin account the same way.
+- **Apps.** The Android and iOS chat apps do not draw these cards yet: there ERI describes the files in words and asks for a plain «yes», and a generated
+  password is shown in the answer.
+
 ## Check it works
 
 Ask ERI to share a small file from Nextcloud for one day with a password. You should see the preview card, then the link and the password after you

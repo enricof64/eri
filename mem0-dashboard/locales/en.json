@@ -4041,6 +4041,25 @@
           "attachment": "attached to this chat",
           "paperless": "Paperless",
           "other": "other"
+        },
+        "include": "Include {name}",
+        "open": "Preview {name}",
+        "close": "Close",
+        "no_preview": "No preview is available for this file.",
+        "none_picked": "Tick at least one file.",
+        "select_failed": "Could not save your selection: try again.",
+        "password_typed": "yes (typed by you)",
+        "account": "Account",
+        "account_eri": "ERI's shared account",
+        "account_me": "your own Pingvin account",
+        "result": {
+          "title": "Your link is ready",
+          "link": "Link",
+          "password": "Password",
+          "copy": "Copy",
+          "copied": "Copied",
+          "hint": "Anyone with the link can download for {n} day(s). Send the password by another channel than the link.",
+          "gone": "The link and password are shown only once. Ask ERI to list your links to see the link again."
         }
       },
       "cat": {
@@ -6730,7 +6749,9 @@
           "saved_unverified": "Saved. This connector cannot be tested.",
           "cancelled": "Cancelled.",
           "expired": "This card expired. Ask again.",
-          "readonly": "Only the administrator can set this up. Ask them."
+          "readonly": "Only the administrator can set this up. Ask them.",
+          "stored": "Password saved. ERI does not see it.",
+          "shown": "Link created."
         }
       },
       "setup": {
@@ -7625,6 +7646,9 @@
     },
     "local_folder": {
       "unlocks": "The notes and documents in a folder of yours, in search and in chat."
+    },
+    "pingvin": {
+      "unlocks": "Public download links made from your own Pingvin account."
     },
     "mealie": {
       "unlocks": "ERI Chef: recipes, menus and shopping list in chat."

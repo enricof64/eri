@@ -4105,6 +4105,25 @@
           "attachment": "allegato a questa chat",
           "paperless": "Paperless",
           "other": "altro"
+        },
+        "include": "Includi {name}",
+        "open": "Anteprima di {name}",
+        "close": "Chiudi",
+        "no_preview": "Nessuna anteprima disponibile per questo file.",
+        "none_picked": "Seleziona almeno un file.",
+        "select_failed": "Non sono riuscito a salvare la selezione: riprova.",
+        "password_typed": "sì (scritta da te)",
+        "account": "Account",
+        "account_eri": "l'account condiviso di ERI",
+        "account_me": "il tuo account Pingvin",
+        "result": {
+          "title": "Il link è pronto",
+          "link": "Link",
+          "password": "Password",
+          "copy": "Copia",
+          "copied": "Copiato",
+          "hint": "Chiunque abbia il link può scaricare per {n} giorni. Invia la password con un canale diverso dal link.",
+          "gone": "Link e password si vedono una sola volta. Chiedi a ERI di elencare i tuoi link per rivedere il link."
         }
       },
       "cat": {
@@ -6815,7 +6834,9 @@
           "saved_unverified": "Salvato. Questo collegamento non si può provare.",
           "cancelled": "Annullato.",
           "expired": "La scheda è scaduta. Chiedi di nuovo.",
-          "readonly": "Solo l'amministratore può configurarlo. Chiediglielo."
+          "readonly": "Solo l'amministratore può configurarlo. Chiediglielo.",
+          "stored": "Password salvata. ERI non la vede.",
+          "shown": "Link creato."
         }
       },
       "setup": {
@@ -7725,6 +7746,9 @@
     },
     "local_folder": {
       "unlocks": "Le note e i documenti di una tua cartella nella ricerca e in chat."
+    },
+    "pingvin": {
+      "unlocks": "Link di download pubblici dal tuo account Pingvin."
     },
     "mealie": {
       "unlocks": "ERI Chef: ricette, menu e lista della spesa in chat."

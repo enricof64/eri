@@ -11,7 +11,7 @@
  */
 
 export const OUTCOMES = new Set(['connected', 'auth_failed', 'unreachable', 'wrong_url', 'blocked', 'timeout', 'failed',
-  'saved_unverified', 'cancelled']);
+  'saved_unverified', 'cancelled', 'stored', 'shown']);
 export const FINAL = new Set(['done', 'failed', 'expired', 'cancelled', 'readonly']);
 
 /** `{id, nonce}` of a message's card, or null. */

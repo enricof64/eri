@@ -10,6 +10,7 @@ import { patchLive, renderKeeping } from '../inline-cards.js';
 import { mountMailCards } from '../mail-card-ui.js';
 import { mountSecretCards } from '../secret-card-ui.js';
 import { shareCardHtml } from '../share-card.js';
+import { hideBrokenThumbs } from '../share-card-ui.js';
 import * as pf from '../project-folders-ui.js';
 import * as codeUi from '../code-ui.js';
 import { sessionOfConversation } from '../code.js';
@@ -175,6 +176,7 @@ export function renderMain(scrollToEnd) {
     }
     renderKeeping(log, html);
     art?.mountInline(log);
+    hideBrokenThumbs(log);
     mountMailCards(log, { assist, t, toast, readOnly: () => !!S.current?.conv?.read_only });
     // SPEC §838: a finished secure card asks for ONE follow-up turn that carries only the card id
     mountSecretCards(log, { assist, t, report: id => {

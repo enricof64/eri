@@ -100,7 +100,7 @@ export class ChatSocket {
       ws.onopen = () => {
         const hello = {
           type: 'hello', client: 'chat', mode: 'app', tts: false, lang: this.lang,
-          cards: ['mail', 'secret'],   // SPEC §263 / §838: this client draws the email composer card and the secure setup card
+          cards: ['mail', 'secret', 'share'],   // SPEC §263 / §838: this client draws the email composer card and the secure setup card
           app_version: 'web', audio_format: 'pcm16_16k', device_tools: [],
         };
         if (this.helloExtra) Object.assign(hello, this.helloExtra);

@@ -50,6 +50,7 @@ The table below is generated from the connector files by
 | [`karakeep`](karakeep.py) | Saved links, notes and highlights in search and chat. | source | per person | token |  |
 | [`mealie`](mealie.py) | ERI Chef: recipes, meal plan and shopping list in chat. | account | per person | token |  |
 | [`email`](email.py) | ERI reads and sorts your mail and answers questions about it. | account | per person | password |  |
+| [`pingvin`](pingvin.py) | Share links made as you, with your own Pingvin quota. | account | per person | password |  |
 | [`home_assistant`](home_assistant.py) | Lights, climate, sensors and cameras from chat and voice. | account | per person | token |  |
 | [`jellyfin`](jellyfin.py) | Films and series: ask what is new and what to watch (ERI media). | account | per person | password + token |  |
 | [`radarr`](media_services.py) | Search and add films from chat (ERI media). | account | per person | token |  |

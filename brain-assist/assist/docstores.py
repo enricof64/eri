@@ -265,6 +265,13 @@ async def connection_strict(service: str) -> Dict[str, Any]:
     return d
 
 
+async def pingvin_conf(user_id: str) -> Dict[str, Any]:
+    """The person's OWN Pingvin credentials (connector `pingvin`, SPEC §863): only their row, never somebody else's."""
+    users = (await _connection("pingvin")).get("users") or {}
+    c = users.get(user_id)
+    return dict(c) if isinstance(c, dict) else {}
+
+
 async def nextcloud_conf(user_id: str) -> Optional[NextcloudConf]:
     return await _nextcloud_conf_in(await _connection("nextcloud"), user_id)
 
