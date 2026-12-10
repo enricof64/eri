@@ -17,11 +17,18 @@ For a trusted sender `ATTACH_TRUSTED_MODE` chooses:
               hand a USB stick to; a contact's phone can still be compromised, so av_only trades safety for features.
     sandbox   a trusted sender is treated like a stranger (strictest; the extract is the only thing delivered).
 
+`share` is outbound: the OWNER'S OWN files (Nextcloud, Paperless, attachments) about to be published through a share
+link. Only the quarantine and the antivirus matter, so the plan is always `av_only` whatever the trust label, no type
+allowlist applies (a legal dossier holds pdf, heic, docx, xlsx, audio, video, zip...: ClamAV scans the bytes whatever
+they are) and the size cap is `Limits.share_max_bytes` (ATTACH_SHARE_MAX_BYTES, default 100 MiB, the ClamAV
+StreamMaxLength default). The caller must still treat only `delivered` as a pass. The file NAME is still checked.
+
 The "media must be asked for" rule and the per-sender rate limit are chat behaviour and live with the WhatsApp channel
 (`brain-assist/assist/channels/wa_media.py`). Link previews are never fetched anywhere in this feature.
 """
 from __future__ import annotations
 
+import dataclasses
 import os
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Optional, Tuple, Union
@@ -84,6 +91,11 @@ def _wa_limits(base: Limits) -> Limits:
                   max_image_pixels=16_000_000, max_image_side=8000, out_image_side=1024)
 
 
+def max_bytes_for(channel: str, base: Limits) -> int:
+    """The largest body the gate reads for this channel (the HTTP layer needs it before the plan exists)."""
+    return base.share_max_bytes if channel == "share" else base.max_bytes
+
+
 def trusted_mode(env: Optional[Dict[str, str]] = None) -> str:
     e = os.environ if env is None else env
     v = str(e.get("ATTACH_TRUSTED_MODE", MODE_AV_ONLY)).strip().lower()
@@ -115,6 +127,9 @@ def plan(channel: str, trust: str, media_kind: str = "file", mime: str = "", siz
             return Plan(MODE_AV_ONLY, ALL_KINDS, _wa_limits(base), channel, trust)
         lim = _wa_limits(base)
         return Plan(MODE_SANDBOX, _WA_UNKNOWN_KINDS if trust == TRUST_UNKNOWN else ALL_KINDS, lim, channel, trust)
+    if channel == "share":
+        return Plan(MODE_AV_ONLY, ALL_KINDS, dataclasses.replace(base, max_bytes=base.share_max_bytes), channel,
+                    TRUST_TRUSTED)
     return Reject(R_CHANNEL, channel[:20])
 
 

@@ -52,6 +52,7 @@ class Limits:
     max_data_nodes: int = 100_000
     max_csv_rows: int = 200_000
     max_csv_cols: int = 1000
+    share_max_bytes: int = 100 * 1024 * 1024   # `share` channel only: the owner's own files, scanned before publication
 
     @staticmethod
     def from_env(env: Optional[Dict[str, str]] = None) -> "Limits":
@@ -71,6 +72,7 @@ class Limits:
             max_text_chars=num("ATTACH_MAX_TEXT_CHARS", base.max_text_chars),
             max_pdf_pages=num("ATTACH_MAX_PDF_PAGES", base.max_pdf_pages),
             max_image_pixels=num("ATTACH_MAX_IMAGE_PIXELS", base.max_image_pixels),
+            share_max_bytes=num("ATTACH_SHARE_MAX_BYTES", base.share_max_bytes),
         )
 
 

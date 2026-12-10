@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1621 names: A=624, B=222, C=721, D=11, E=43 (class E is not listed below).
+1622 names: A=624, B=222, C=722, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -948,6 +948,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACH_MEM_MAX_BYTES` | brain-assist |  | - |  |
 | `ATTACH_PURGE_LOOP` | attachment-gate | `1` | - |  |
 | `ATTACH_RATE_PER_MIN` | brain-assist | `600` | - |  |
+| `ATTACH_SHARE_MAX_BYTES` | brain_core | `104857600` | example (commented) |  |
 | `ATTACH_STORE_MAX_BYTES` | brain-assist |  | - |  |
 | `ATTACH_THUMB_PX` | brain-assist | `480` | - |  |
 | `ATTACH_TTL_S` | brain-assist | `600` | - |  |

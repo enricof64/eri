@@ -176,3 +176,58 @@ def test_trusted_in_sandbox_mode_is_opened_like_a_stranger(tmp_path):
     p, av, rn = pl(tmp_path, mode="sandbox")
     o = p.process("alice", "n.txt", b"hello", trust="trusted")
     assert o.verdict == "delivered" and o.mode == "sandbox" and rn.calls == 1 and "hello" in o.text
+
+
+# share channel (outbound: the owner's own files, scanned before a public link) -----------------------------
+
+def test_share_is_av_only_whatever_the_trust_label_and_the_mode():
+    for trust in ("unknown", "trusted", "junk"):
+        for mode in ("av_only", "sandbox"):
+            p = ch.plan("share", trust, mode_trusted=mode)
+            assert p.mode == "av_only" and p.channel == "share"
+
+
+def test_share_size_cap_is_its_own_and_other_channels_keep_theirs():
+    base = Limits()
+    assert ch.plan("share", "trusted", base=base).limits.max_bytes == 100 * 1024 * 1024
+    assert ch.plan("mail", "trusted", base=base).limits.max_bytes == base.max_bytes == 10 * 1024 * 1024
+    assert ch.max_bytes_for("share", base) == 100 * 1024 * 1024
+    assert ch.max_bytes_for("mail", base) == ch.max_bytes_for("whatsapp", base) == base.max_bytes
+    assert Limits.from_env({"ATTACH_SHARE_MAX_BYTES": "200000000"}).share_max_bytes == 200_000_000
+    assert Limits.from_env({}).share_max_bytes == 100 * 1024 * 1024
+
+
+@pytest.mark.parametrize("name,data", [
+    ("photo.heic", b"\x00\x00\x00\x18ftypheic" + b"0" * 64), ("dossier.pdf", b"%PDF-1.7 x"),
+    ("contract.docx", b"PK\x03\x04" + b"0" * 64), ("sheet.xlsx", b"PK\x03\x04" + b"0" * 64),
+    ("call.m4a", b"\x00\x00\x00\x20ftypM4A " + b"0" * 64), ("clip.mov", b"\x00\x00\x00\x14ftypqt  " + b"0" * 64),
+    ("notes.txt", b"hello"),
+])
+def test_share_delivers_clean_files_of_any_type_without_opening_them(tmp_path, name, data):
+    p, av, rn = pl(tmp_path)
+    o = p.process("alice", name, data, channel="share", trust="trusted")
+    assert o.verdict == "delivered" and o.reason == "av_only" and o.mode == "av_only"
+    assert av.calls == 1 and rn.calls == 0
+
+
+def test_share_allows_big_files_up_to_its_cap_only(tmp_path):
+    p, av, rn = pl(tmp_path)
+    assert p.process("alice", "a.bin", b"x" * (11 * 1024 * 1024), channel="share").verdict == "delivered"
+    over = Pipeline(Store(str(tmp_path)), av, rn, Limits(share_max_bytes=1000), trusted_mode="av_only")
+    assert over.process("alice", "a.bin", b"x" * 1001, channel="share").reason == "too_large"
+    assert p.process("alice", "a.bin", b"x" * (11 * 1024 * 1024), channel="mail", trust="trusted").reason == "too_large"
+
+
+def test_share_still_runs_the_antivirus_and_fails_closed(tmp_path):
+    p, av, rn = pl(tmp_path)
+    o = p.process("alice", "a.pdf", b"%PDF " + EICAR, channel="share")
+    assert o.verdict == "blocked" and o.reason == "malware"
+    p2 = Pipeline(Store(str(tmp_path)), Av("error"), Rn(), Limits())
+    o = p2.process("alice", "a.pdf", b"%PDF-1", channel="share")
+    assert o.verdict == "blocked" and o.reason == "av_unavailable"
+
+
+def test_share_names_are_still_checked(tmp_path):
+    p, av, rn = pl(tmp_path)
+    assert p.process("alice", "../x.pdf", b"x", channel="share").reason == "path_traversal"
+    assert av.calls == 0

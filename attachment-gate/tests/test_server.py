@@ -127,3 +127,15 @@ def test_trusted_mail_sender_still_cannot_deliver_an_executable_or_archive(tmp_p
         assert r["verdict"] == "rejected", (name, r)
     r = c.post("/v1/scan", content=b"plain note", headers=h("n.txt")).json()      # a normal file is still av_only
     assert r["verdict"] == "delivered" and r["mode"] == "av_only" and r["kind"] == "text"
+
+
+def test_share_channel_accepts_a_file_over_the_mail_cap_and_mail_still_413s(tmp_path):
+    c, _ = client(tmp_path)
+    big = b"x" * (Limits().max_bytes + 1)
+    r = c.post("/v1/scan", content=big, headers=hdr(name="evidence.bin", extra={"X-Attach-Channel": "share"})).json()
+    assert r["verdict"] == "delivered" and r["mode"] == "av_only"
+    assert c.post("/v1/scan", content=big, headers=hdr(extra={"X-Attach-Channel": "mail"})).status_code == 413
+    small = Limits(share_max_bytes=100)
+    c2, _ = client(tmp_path, limits=small)
+    assert c2.post("/v1/scan", content=b"x" * 101,
+                   headers=hdr(extra={"X-Attach-Channel": "share"})).status_code == 413

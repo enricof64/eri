@@ -79,3 +79,11 @@ def test_channel_trust_headers_and_av_only_has_no_text(monkeypatch):
     t2 = _transport({"verdict": "delivered"}, seen=seen)
     g.scan("alice", "n", b"x", trust="garbage", transport=t2)
     assert seen[-1].headers["x-attach-trust"] == "unknown"                  # anything but "trusted" is a stranger
+
+
+def test_share_413_is_a_refusal_not_an_outage(monkeypatch):
+    _env(monkeypatch)
+    v = g.scan("alice", "big.bin", b"x", channel="share", transport=_transport({"detail": "too large"}, status=413))
+    assert v.verdict == "rejected" and v.reason == "too_large"
+    v = g.scan("alice", "big.bin", b"x", channel="mail", transport=_transport({"detail": "too large"}, status=413))
+    assert v.verdict == "blocked" and v.reason == "gate_unavailable"          # unchanged for mail

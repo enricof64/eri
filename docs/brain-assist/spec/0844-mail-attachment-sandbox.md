@@ -23,8 +23,15 @@ wrapped as untrusted data with its provenance. Design, threat model and what is 
   stdin, one JSON line out in a fixed schema (`brain_core/attachments/schema.py`).
 - **Allowlist** (`brain_core/attachments/policy.py`, `FORMATS`): png, jpeg, webp, gif, pdf, markdown, text/log, code
   (as text), json, yaml, toml, csv. Everything else is rejected with a recorded reason.
+- **`share` channel** (outbound, `X-Attach-Channel: share`): the owner's own files (Nextcloud, Paperless, attachments) about
+  to be published through a share link (§861). Quarantine + ClamAV always run; the plan is always `av_only` (never opened in
+  the sandbox, whatever the trust label or `ATTACH_TRUSTED_MODE`) and NO type allowlist applies (pdf, heic, docx, xlsx, audio,
+  video, zip... are scanned as bytes). The file name is still checked. Size cap: `ATTACH_SHARE_MAX_BYTES` (default 100 MiB, equal
+  to ClamAV's `StreamMaxLength`; raise both together), applied at the HTTP layer too, so mail/WhatsApp keep `ATTACH_MAX_BYTES`.
+  The caller must treat only `delivered` as a pass. A client that gets HTTP 413 for `share` reports `rejected/too_large`, not
+  `gate_unavailable`. The gate needs about 2x the file in memory per request (`mem_limit: 1g` for 100 MiB files, 2 slots).
 - **Environment** (all optional, in `.env.example`): `ATTACH_GATE_URL`, `ATTACH_GATE_TOKEN`,
-  `ATTACH_SANDBOX_IMAGE` (pinned by digest, required by the profile), `ATTACH_RETENTION_DAYS` (14), `ATTACH_AUDIT_RETENTION_DAYS` (90), `ATTACH_MAX_BYTES`,
+  `ATTACH_SANDBOX_IMAGE` (pinned by digest, required by the profile), `ATTACH_RETENTION_DAYS` (14), `ATTACH_AUDIT_RETENTION_DAYS` (90), `ATTACH_MAX_BYTES`, `ATTACH_SHARE_MAX_BYTES`,
   `ATTACH_MAX_TEXT_CHARS`, `ATTACH_MAX_PDF_PAGES`, `ATTACH_MAX_IMAGE_PIXELS`, `ATTACH_MAX_PARALLEL`,
   `ATTACH_SANDBOX_MEMORY`, `ATTACH_SANDBOX_TIMEOUT_S`, `ATTACH_TRUSTED_MODE` (`av_only` default | `sandbox`; no value skips the antivirus), `ATTACH_WA_OWNER`.
 

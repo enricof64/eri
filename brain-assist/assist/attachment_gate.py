@@ -99,6 +99,8 @@ def scan(owner: str, name: str, data: bytes, *, sender: str = "", channel: str =
                                 "X-Attach-Trust": "trusted" if trust == "trusted" else "unknown",
                                 "X-Attach-Media-Kind": quote(media_kind[:20], safe=""),
                                 "X-Attach-Mime": quote(mime[:100], safe="")})
+        if channel == "share" and r.status_code == 413:      # a file over the cap is a refusal, not an outage
+            return Verdict("rejected", reason="too_large")
         r.raise_for_status()
         j = r.json()
         v = j.get("verdict")

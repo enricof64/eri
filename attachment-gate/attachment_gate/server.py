@@ -2,7 +2,7 @@
 """attachment-gate: the only service that touches an inbound attachment before the agent sees an extract.
 
     POST /v1/scan   body = the raw bytes (application/octet-stream); headers X-Attach-Owner, X-Attach-Name,
-                    X-Attach-Sender, X-Attach-Channel (mail|whatsapp), X-Attach-Trust (unknown|trusted),
+                    X-Attach-Sender, X-Attach-Channel (mail|whatsapp|share), X-Attach-Trust (unknown|trusted),
                     X-Attach-Media-Kind, X-Attach-Mime (percent-encoded: they never appear in a URL, so never in an access log)
     GET  /v1/history?limit=50   header X-Attach-Owner
     GET  /health
@@ -93,20 +93,24 @@ def create_app(pipeline: Optional[Pipeline] = None, token: Optional[str] = None)
                    mime: str = Header("", alias="x-attach-mime")) -> Dict[str, Any]:
         auth(request)
         owner, name, sender = owner_of(unquote(owner)), unquote(name), unquote(sender)
+        cap = channels.max_bytes_for(unquote(channel)[:20], pl.limits)
         cl = request.headers.get("content-length")
-        if cl and cl.isdigit() and int(cl) > pl.limits.max_bytes:
+        if cl and cl.isdigit() and int(cl) > cap:
             raise HTTPException(413, "too large")
-        body = bytearray()
+        chunks, got = [], 0
         async for chunk in request.stream():
-            body.extend(chunk)
-            if len(body) > pl.limits.max_bytes + 1:
+            chunks.append(chunk)
+            got += len(chunk)
+            if got > cap + 1:
                 break                                   # the pipeline records `too_large`; nothing is stored
+        data = b"".join(chunks)                         # one copy, then the chunks go (a 100 MB share must fit the container)
+        del chunks
 
         def work():
             if not slots.acquire(timeout=120):
                 raise HTTPException(503, "busy")
             try:
-                return pl.process(owner, name, bytes(body), sender=sender, source=unquote(channel)[:20],
+                return pl.process(owner, name, data, sender=sender, source=unquote(channel)[:20],
                                   channel=unquote(channel)[:20], trust=unquote(trust)[:10],
                                   media_kind=unquote(media_kind)[:20], mime=unquote(mime)[:100])
             finally:
