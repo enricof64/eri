@@ -336,7 +336,7 @@ async def view(card_id: str, person: str) -> Dict[str, Any]:
 # ── create (the ONLY thing a tool can do) ───────────────────────────────────
 
 def create(person: str, conversation: str, acc: himalaya.Account, to: List[str], subject: str, body: str,
-           in_reply_to: str = "", refs: str = "") -> Dict[str, Any]:
+           in_reply_to: str = "", refs: str = "", cc: Optional[List[str]] = None) -> Dict[str, Any]:
     """Store a draft card and return what the CLIENT gets (with the nonce). The
     model gets only the text of the tool result, never the nonce."""
     now = time.time()
@@ -346,7 +346,7 @@ def create(person: str, conversation: str, acc: himalaya.Account, to: List[str],
         c.execute("DELETE FROM mail_cards WHERE expires<?", (now,))
         c.execute("INSERT INTO mail_cards(id, person, conversation, nonce, account, to_json, cc_json, subject,"
                   " body, in_reply_to, refs, state, created, updated, expires) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                  (cid, person, conversation or "", nonce, acc.name, json.dumps(to), "[]", subject, body,
+                  (cid, person, conversation or "", nonce, acc.name, json.dumps(to), json.dumps(list(cc or [])), subject, body,
                    in_reply_to, refs, "draft", now, now, now + CARD_TTL_S))
         r = c.execute("SELECT * FROM mail_cards WHERE id=?", (cid,)).fetchone()
     finally:

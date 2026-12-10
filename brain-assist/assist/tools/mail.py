@@ -41,6 +41,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from email.utils import getaddresses
 from typing import Any, Dict, List, Tuple
 
 from .. import brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mailboxes
@@ -524,6 +525,7 @@ class Draft:
     body: str
     in_reply_to: str = ""
     references: str = ""
+    cc: List[str] = field(default_factory=list)
     created: float = field(default_factory=time.time)
 
 
@@ -542,16 +544,42 @@ def _recipients(v: Any) -> List[str]:
     return [str(x).strip() for x in (v or []) if str(x).strip()]
 
 
+def _header_addrs(v: str) -> List[str]:
+    """Bare, lower-cased addresses of an address-list header (names and quotes dropped).
+    Anything that is not a valid address is dropped here: it never reaches a header."""
+    out: List[str] = []
+    for _n, a in getaddresses([v or ""]):
+        a = a.strip().lower()
+        if a and himalaya.valid_address(a) and a not in out:
+            out.append(a)
+    return out
+
+
+def _dedupe(addrs: List[str], drop: set) -> List[str]:
+    seen, out = set(drop), []
+    for a in addrs:
+        k = a.lower()
+        if k not in seen:
+            seen.add(k)
+            out.append(a)
+    return out
+
+
+def _who(to: List[str], cc: List[str]) -> str:
+    return ", ".join(to) + (f"; Cc {', '.join(cc)}" if cc else "")
+
+
 async def _do_send(acc: himalaya.Account, to: List[str], subject: str, body: str,
-                   in_reply_to: str, references: str, confirmed: bool) -> str:
+                   in_reply_to: str, references: str, confirmed: bool, cc: List[str] | None = None) -> str:
+    cc = list(cc or [])
     try:
         msg = himalaya.build_message(acc, to, subject, body, in_reply_to=in_reply_to,
-                                     references=references)
+                                     references=references, cc=cc)
         await himalaya.send_raw(acc, msg, confirmed_by_user=confirmed)
     except himalaya.SentButNotSaved:
         report(source="himalaya:smtp", results=1, err="mail.copy_not_saved")
         log.warning("MAIL inviata ma copia non salvata account=%s (folder.aliases.sent?)", acc.name)
-        return (f"Sent from {acc.email} to {', '.join(to)}, but the copy in the Sent folder was not "
+        return (f"Sent from {acc.email} to {_who(to, cc)}, but the copy in the Sent folder was not "
                 "saved (the config's folder needs fixing). Do not send it again.")
     except himalaya.MailError as e:
         report(source="himalaya:smtp", err="mail.send")
@@ -559,15 +587,15 @@ async def _do_send(acc: himalaya.Account, to: List[str], subject: str, body: str
         return (f"Sending NOT confirmed from {acc.email} ({e}). It may have gone out anyway: "
                 "do not retry; tell the user to check the Sent folder.")
     report(source="himalaya:smtp", results=1)
-    log.info("MAIL inviata account=%s destinatari=%d lunghezza=%d", acc.name, len(to), len(body))
-    return f"Sent from {acc.email} to {', '.join(to)} — «{subject[:100]}»."
+    log.info("MAIL inviata account=%s destinatari=%d lunghezza=%d", acc.name, len(to) + len(cc), len(body))
+    return f"Sent from {acc.email} to {_who(to, cc)} — «{subject[:100]}»."
 
 
 NO_CARD_CHANNELS = ("whatsapp", "api")
 
 
 async def _prepare_card(ctx: ToolContext, acc: himalaya.Account, to: List[str], subject: str, body: str,
-                        in_reply_to: str, references: str) -> str:
+                        in_reply_to: str, references: str, cc: List[str] | None = None) -> str:
     """A PERSON's mailbox (SPEC §263): store an editable card; NOTHING is sent. The
     nonce reaches the client only (`ctx.mail_card`), never this text."""
     from .. import mail_card
@@ -580,13 +608,14 @@ async def _prepare_card(ctx: ToolContext, acc: himalaya.Account, to: List[str], 
         # voice pill get no card they could not edit or press
         return ("Not sent: this chat cannot show the editable email card. Tell the user to ask again in "
                 "the ERI web chat (the dashboard), where they can edit it and press Send.")
+    cc = list(cc or [])
     card = mail_card.create(ctx.principal.user_id, (ctx.conversation or {}).get("id", ""), acc, to,
-                            subject, body, in_reply_to, references)
+                            subject, body, in_reply_to, references, cc=cc)
     ctx.mail_card = card
     report(source="himalaya:card", results=0)
     note = mail_card.policy_note(ctx.principal.user_id, acc.name)
     return ("CARD PREPARED, NOT SENT. The user now sees an editable email card in the chat "
-            f"(From {acc.email}, To {', '.join(to)}, subject «{subject[:80]}») and presses Send "
+            f"(From {acc.email}, To {', '.join(to)}{', Cc ' + ', '.join(cc) if cc else ''}, subject «{subject[:80]}») and presses Send "
             "themselves (a 10-second undo window follows). You CANNOT send from their mailbox: do not "
             "ask for a yes in text, do not call mail_send again. Tell them in one short line to "
             "review the card and press Send." + (f" {note}" if note else ""))
@@ -622,7 +651,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
             # SPEC §263: a person's mailbox is never sent by the model, with whatever confirmation
             return ("Not sent: from the user's own mailbox only the user's click on the email card "
                     "sends. Prepare the card with mail_send (without confirm_id).")
-        return await _do_send(acc, d.to, d.subject, d.body, d.in_reply_to, d.references, True)
+        return await _do_send(acc, d.to, d.subject, d.body, d.in_reply_to, d.references, True, d.cc)
 
     if not mail_rules.explicit_send_order(ctx.user_text):
         return ("Not sent: mail goes out only when the user explicitly asks for it in this "
@@ -646,6 +675,9 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     else:
         read_acc = acc
     to = _recipients(args.get("to"))
+    cc = _recipients(args.get("cc"))
+    dropped_cc: List[str] = []
+    explicit_to = bool(to)
     subject = re.sub(r"[\r\n]+", " ", str(args.get("subject") or "")).strip()[:200]
     body = str(args.get("body") or "").strip()
     in_reply_to = references = ""
@@ -656,8 +688,8 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
                 orig = await gmail_api.backend_for(read_acc).peek(rid)
             else:
                 orig = await himalaya.read_message(acc, rid,
-                                                   headers=["From", "Reply-To", "Subject", "Message-ID",
-                                                            "References"])
+                                                   headers=["From", "To", "Cc", "Reply-To", "Subject",
+                                                            "Message-ID", "References"])
         except himalaya.MailError as e:
             return f"Message to reply to is not readable: {e}"
         h = orig.headers
@@ -666,14 +698,35 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         if not to:
             a = mail_rules.addr_of(h.get("reply-to") or h.get("from") or "")
             to = [a] if a else []
+        # Reply-all (SPEC 263.9): the default for a reply with no explicit `to`; `reply_all=false` answers
+        # the sender only. An explicit `to` is the model's choice and is not widened.
+        ra = args.get("reply_all")
+        if ra is None or ra == "":
+            ra = not explicit_to
+        elif isinstance(ra, str):
+            ra = ra.strip().lower() not in ("false", "0", "no")
+        if ra and not explicit_to:
+            own = {x for a2 in _accs for x in (a2.email, a2.twin.email if a2.twin else "") if x}
+            own |= {acc.email, read_acc.email}
+            own = {x.lower() for x in own if x}
+            others = _header_addrs(h.get("to", ""))
+            to = _dedupe(to + others, own)
+            cc = _dedupe(cc + _header_addrs(h.get("cc", "")), own | {x.lower() for x in to})
+            if not to:                      # only own addresses were in To/From: keep the sender
+                a = mail_rules.addr_of(h.get("reply-to") or h.get("from") or "")
+                to = [a] if a else []
+        else:
+            dropped_cc = _dedupe(_header_addrs(h.get("cc", "")), {x.lower() for x in to + cc})
         if not subject:
             s = h.get("subject", "")
             subject = s if s.lower().startswith(("re:", "r:")) else f"Re: {s}".strip()
     if not to:
         return "Missing recipient (to)."
-    if len(to) > MAX_TO:
-        return f"Too many recipients (at most {MAX_TO})."
-    bad = [a for a in to if not himalaya.valid_address(a)]
+    cc = _dedupe(cc, {x.lower() for x in to})
+    if len(to) + len(cc) > MAX_TO * 4:
+        return f"Too many recipients (at most {MAX_TO * 4} in To and Cc together)."
+    # Cc goes through the SAME checks as To (no CR/LF/comma can survive valid_address)
+    bad = [a for a in to + cc if not himalaya.valid_address(a)]
     if bad:
         return f"Invalid address: {bad[0][:60]}"
     if not body:
@@ -688,23 +741,27 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # (default) this mailbox too goes through draft + confirmation: the order
         # is a regex on the text, and the text may come from a mail or from
         # an approval outcome (harness review 2026-10-13 §4.2).
-        return await _do_send(acc, to, subject, body, in_reply_to, references, False)
+        return await _do_send(acc, to, subject, body, in_reply_to, references, False, cc)
 
     if not himalaya.is_autoreply(acc):
-        return await _prepare_card(ctx, acc, to, subject, body, in_reply_to, references)
+        return await _prepare_card(ctx, acc, to, subject, body, in_reply_to, references, cc)
 
     d = Draft(id=uuid.uuid4().hex[:8], user_id=ctx.principal.user_id,
               token_name=ctx.principal.token_name, session_id=sess.id, turn_id=ctx.turn_id,
               account=acc.name, to=to, subject=subject, body=body, in_reply_to=in_reply_to,
-              references=references)
+              references=references, cc=cc)
     DRAFTS[d.id] = d
     report(source="himalaya:draft", results=0)
     # Yes/No card in the app (`confirm` field of the response, Share with ERI)
     ctx.confirm = {"id": d.id, "tool": "mail_send",
-                   "text": f"Invio da {acc.email} a {', '.join(to)}: «{subject[:80]}»?"}
+                   "text": f"Invio da {acc.email} a {', '.join(to)}"
+                           + (f", Cc {', '.join(cc)}" if cc else "") + f": «{subject[:80]}»?"}
     preview = body if len(body) <= 400 else body[:399] + "…"
     return (f"DRAFT NOT SENT (high risk: user's mailbox {acc.email}).\n"
-            f"From: {acc.email}\nTo: {', '.join(to)}\nSubject: {subject}\nText: «{preview}»\n"
+            f"From: {acc.email}\nTo: {', '.join(to)}\nCc: {', '.join(cc) or '(none)'}\n"
+            + (f"NOT in the reply (original Cc, reply_all=false): {', '.join(dropped_cc)}. "
+               "Tell the user and offer reply-all.\n" if dropped_cc else "")
+            + f"Subject: {subject}\nText: «{preview}»\n"
             f"Read the summary to the user and ask whether to send it. Only if their NEXT message "
             f"is a yes, call mail_send with confirm_id=\"{d.id}\" (valid 10 minutes). "
             "If they ask for changes, prepare a new draft.")
@@ -753,14 +810,18 @@ TOOLS = [
                "NEVER sends: it prepares an editable email card in the chat and the user presses Send "
                "(you cannot, do not ask for a yes). From the assistant's mailbox: draft for confirmation, then "
                "confirm_id after the user's yes. account empty = their default mailbox. "
-               "reply_to_id: id of message to reply to (recipient and subject automatic).",
+               "reply_to_id: id of message to reply to (subject automatic; by default it REPLIES TO ALL: the sender, "
+               "the other To recipients and the original Cc, minus the user's own addresses; reply_all=false "
+               "answers the sender only). cc: extra Cc addresses. The preview always lists To and Cc.",
                {"type": "object", "properties": {
                    "account": _ACC,
                    "to": {"type": "string", "description": "addresses, separated by comma"},
                    "subject": {"type": "string"}, "body": {"type": "string"},
+                   "cc": {"type": "string", "description": "extra Cc addresses, separated by comma"},
+                   "reply_all": {"type": "boolean", "description": "with reply_to_id: keep the original To/Cc (default true)"},
                    "reply_to_id": {"type": "string"}, "confirm_id": {"type": "string"}}},
                _mail_send, timeout_s=50, **_MINE,
-               ability="send mail", idempotency="key", idem_fields=("account", "to", "subject", "reply_to_id"),
+               ability="send mail", idempotency="key", idem_fields=("account", "to", "cc", "reply_all", "subject", "reply_to_id"),
                idem_when=idempotency.unconfirmed,
                # refusals come back as plain text («Not sent: ...»): «Sent from ...» is an effect and so
                # may be «Sending NOT confirmed ...» (it can have gone out): both stay claimed, never retried

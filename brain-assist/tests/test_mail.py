@@ -764,3 +764,82 @@ def test_mail_show_is_offered_with_the_other_mail_tools_and_is_read_only(mbox):
     assert "mail_show" in REGISTRY and "mail_show" in mail.MAIL_TOOL_NAMES
     from assist import egress
     assert "mail_show" in egress.PRIVATE_READ_TOOLS
+
+
+# ── reply-all / Cc (SPEC 263.9) ─────────────────────────────────────────────
+
+LAWYER = {"Reply-To": "", "To": "Owner <owner@example.com>, Ann <ann@x.it>, ASSISTANT@example.com",
+          "Cc": "Bob <bob@x.it>, owner.personal@example.org, ann@x.it, \"Eve, E.\" <eve@x.it>"}
+
+
+def _lawyer_box(mbox):
+    m = _m(7, ("Lawyer", "lawyer@x.it"), "Causa", headers=LAWYER)
+    mbox.set({"work": {"INBOX": [m]}, "gmail": {"INBOX": []}, "eri": {"INBOX": [m]}})
+
+
+def test_build_message_writes_cc_header_and_rejects_injection():
+    acc = himalaya.Account("eri", "assistant@example.com")
+    m = himalaya.build_message(acc, ["a@x.it"], "s", "b", cc=["b@x.it", "c@x.it"])
+    assert m["Cc"] == "b@x.it, c@x.it" and m["To"] == "a@x.it"
+    for evil in ("b@x.it\r\nBcc: z@x.it", "b@x.it,z@x.it", "b@x.it\nX: y"):
+        with pytest.raises(himalaya.MailError):
+            himalaya.build_message(acc, ["a@x.it"], "s", "b", cc=[evil])
+
+
+def test_reply_defaults_to_reply_all_without_own_addresses(mbox):
+    _lawyer_box(mbox)
+    out = run(mail._mail_send(_ctx(text="rispondi all'avvocato", session=SESS),
+                              {"account": "eri", "reply_to_id": "7", "body": "Va bene."}))
+    assert "To: lawyer@x.it, ann@x.it\n" in out
+    assert "Cc: bob@x.it, eve@x.it\n" in out
+    rcpt = "".join(ln for ln in out.splitlines() if ln.startswith(("To:", "Cc:")))
+    for own in ("owner@example.com", "owner.personal@example.org", "assistant@example.com"):
+        assert own not in rcpt
+    d = next(iter(mail.DRAFTS.values()))
+    assert d.to == ["lawyer@x.it", "ann@x.it"] and d.cc == ["bob@x.it", "eve@x.it"]
+    assert "Cc bob@x.it, eve@x.it" in mail_confirm_text()
+    # the confirmed send uses exactly the previewed recipients
+    run(mail._mail_send(_ctx(text="sì", turn="t2", session=SESS), {"confirm_id": d.id}))
+    raw = mbox.sent()[0]["raw"]
+    assert "To: lawyer@x.it, ann@x.it" in raw and "Cc: bob@x.it, eve@x.it" in raw
+
+
+def mail_confirm_text():
+    ctx = _ctx(text="rispondi", session=SESS)
+    run(mail._mail_send(ctx, {"account": "eri", "reply_to_id": "7", "body": "ok"}))
+    return ctx.confirm["text"]
+
+
+def test_reply_all_false_answers_sender_only_and_says_what_was_left_out(mbox):
+    _lawyer_box(mbox)
+    out = run(mail._mail_send(_ctx(text="rispondi solo a lui", session=SESS),
+                              {"account": "eri", "reply_to_id": "7", "body": "ok", "reply_all": False}))
+    assert "To: lawyer@x.it\n" in out and "Cc: (none)" in out
+    assert "NOT in the reply" in out and "bob@x.it" in out and "offer reply-all" in out
+    assert next(iter(mail.DRAFTS.values())).cc == []
+
+
+def test_explicit_cc_checked_like_to_and_not_duplicated(mbox):
+    _lawyer_box(mbox)
+    out = run(mail._mail_send(_ctx(text="manda", session=SESS),
+                              {"account": "eri", "to": "a@x.it", "cc": "b@x.it, a@x.it", "body": "ok",
+                               "subject": "s"}))
+    assert "To: a@x.it\n" in out and "Cc: b@x.it\n" in out
+    out = run(mail._mail_send(_ctx(text="manda", session=SESS),
+                              {"account": "eri", "to": "a@x.it", "cc": "not-an-address", "body": "ok",
+                               "subject": "s"}))
+    assert out.startswith("Invalid address")
+    out = run(mail._mail_send(_ctx(text="manda", session=SESS),
+                              {"account": "eri", "to": "a@x.it", "cc": "b@x.it\r\nBcc: z@x.it", "body": "ok",
+                               "subject": "s"}))
+    assert out.startswith("Invalid address") and len(mail.DRAFTS) == 1
+
+
+def test_person_mailbox_card_carries_cc(mbox):
+    _lawyer_box(mbox)
+    ctx = _ctx(text="rispondi all'avvocato", session=SESS)
+    ctx.conversation = dict(CONV)
+    out = run(mail._mail_send(ctx, {"account": "work", "reply_to_id": "7", "body": "ok"}))
+    assert out.startswith("CARD PREPARED") and "Cc bob@x.it, eve@x.it" in out
+    assert ctx.mail_card["cc"] == ["bob@x.it", "eve@x.it"]
+    assert mbox.sent() == []
