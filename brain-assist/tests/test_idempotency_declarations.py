@@ -124,7 +124,7 @@ def test_two_step_tools_guard_only_the_call_that_is_not_the_confirmation():
 
 
 def test_key_tools_name_what_identifies_the_effect_where_the_body_is_worded_by_the_model():
-    assert REGISTRY["mail_send"].idem_fields == ("account", "to", "cc", "reply_all", "subject", "reply_to_id")
+    assert REGISTRY["mail_send"].idem_fields == ("account", "to", "cc", "reply_all", "subject", "reply_to_id", "attachments")
     assert "body" not in REGISTRY["mail_send"].idem_fields
     assert REGISTRY["home_control"].idem_when({"action": "toggle"})
     assert not REGISTRY["home_control"].idem_when({"action": "turn_on"})

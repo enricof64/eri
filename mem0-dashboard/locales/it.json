@@ -6578,7 +6578,8 @@
           "undone": "Annullata",
           "failed": "Non inviata",
           "unknown": "Non confermata",
-          "loading": "Carico"
+          "loading": "Carico",
+          "dispatching": "Invio in corso"
         },
         "err": {
           "generic": "Non riesco a farlo: {message}",
@@ -6591,7 +6592,41 @@
           "body": "Il messaggio è vuoto.",
           "body_long": "Il messaggio è troppo lungo.",
           "subject": "L'oggetto non è valido.",
-          "toomany": "Troppi destinatari."
+          "toomany": "Troppi destinatari.",
+          "pending": "Completa o togli l'indirizzo che hai scritto: {address}",
+          "attach_size": "Gli allegati superano il limite di dimensione. Togline uno.",
+          "attach_count": "Troppi allegati. Togline uno.",
+          "attach_gone": "Un file non è più disponibile. Toglilo, o chiedi a ERI di allegarlo di nuovo.",
+          "attach_gate": "Per ora non si possono inviare allegati. Toglili per inviare il messaggio senza.",
+          "attach_failed": "Non è stato possibile controllare gli allegati. Non è partito niente."
+        },
+        "dispatching": "La consegno al server di posta…",
+        "dispatching_note": "Ormai non si può più annullare.",
+        "attach": {
+          "title": "Allegati",
+          "count": "{n} allegati",
+          "open": "Anteprima di {name}",
+          "remove": "Togli {name} dal messaggio",
+          "restore": "Rimetti {name}",
+          "put_back": "Rimetti",
+          "removed": "tolto",
+          "close": "Chiudi",
+          "no_preview": "Per questo file non c'è un'anteprima.",
+          "source": {
+            "nextcloud": "Nextcloud",
+            "attachment": "allegato a questa chat",
+            "paperless": "Paperless",
+            "artifact": "creato da ERI",
+            "other": "file"
+          },
+          "problem": {
+            "gone": "Non più disponibile",
+            "changed": "Cambiato dopo l'anteprima",
+            "blocked": "Bloccato dal controllo di sicurezza",
+            "nobrain": "Segnato come privato: ERI non lo invia",
+            "unreadable": "Non si riesce a leggere",
+            "too_large": "Troppo grande"
+          }
         }
       },
       "progress": {

@@ -71,4 +71,30 @@ class MailCardsHttpTest {
         val e = assertFailsWith<BrainApiException> { a.send(id, MailSendBody(nonce, "now", "box", fields)) }
         assertEquals(403, e.status); assertEquals("mail.person_only", e.code)
     }
+
+    @Test fun attachmentsAreDecodedAndTheKeptPositionsAreSent() = runTest {
+        val files = "\"attachments\":{\"files\":[{\"i\":0,\"name\":\"a.pdf\",\"size\":2048,\"source\":\"nextcloud\",\"kind\":\"pdf\"," +
+            "\"include\":true,\"problem\":\"blocked\"}],\"limits\":{\"files\":10,\"total_bytes\":20971520}},"
+        val withFiles = card.replace("\"warnings\"", files + "\"warnings\"")
+        val a = api { respond(withFiles, headers = json) }
+        val v = a.get(id)
+        val f = v.attachments!!.files.single()
+        assertEquals("a.pdf", f.name); assertEquals(2048L, f.size); assertEquals("blocked", f.problem)
+        assertEquals(20971520L, v.attachments!!.limits.totalBytes)
+        a.send(id, MailSendBody(nonce, "now", "box", fields.copy(attachments = listOf(0))))
+        assertTrue(seen.last().body.toByteArray().decodeToString().contains("\"attachments\":[0]"))
+        // a card without files sends no field at all (explicitNulls = false)
+        a.send(id, MailSendBody(nonce, "now", "box", fields))
+        assertFalse(seen.last().body.toByteArray().decodeToString().contains("\"attachments\""))
+    }
+
+    @Test fun anAttachmentImageComesBackAsBytesOrNull() = runTest {
+        val png = byteArrayOf(1, 2, 3)
+        val a = api { req -> if (req.url.encodedPath.endsWith("/attachments/0/thumb")) respond(png, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+                             else respond("{}", HttpStatusCode.NotFound, json) }
+        assertEquals(png.toList(), a.attachmentImage(id, 0, "thumb")!!.toList())
+        assertEquals(null, a.attachmentImage(id, 1, "page"))
+        assertEquals(null, a.attachmentImage(id, 0, "preview"))              // the PDF itself is never fetched by the apps
+        assertEquals("Bearer app_tok", seen.first().headers[HttpHeaders.Authorization])
+    }
 }

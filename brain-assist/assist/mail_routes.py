@@ -6,12 +6,13 @@ break-glass is refused. The Send click is the only way a person's mailbox
 sends; the model has no route here."""
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import mail_card
+from . import attachment_files as af
+from . import mail_attachments, mail_card, share_card
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -25,6 +26,8 @@ class Fields(BaseModel):
     cc: list = Field(default_factory=list, max_length=60)
     subject: str = Field("", max_length=2000)
     body: str = Field("", max_length=60000)
+    # SPEC §865: the positions of the attachments that stay ticked; absent = unchanged
+    attachments: Optional[List[int]] = Field(None, max_length=60)
 
 
 class SendIn(BaseModel):
@@ -55,7 +58,7 @@ class PolicyIn(BaseModel):
 
 
 def _fields(f: Fields) -> Dict[str, Any]:
-    return {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body}
+    return {"to": f.to, "cc": f.cc, "subject": f.subject, "body": f.body, "attachments": f.attachments}
 
 
 @router.get("/cards/{card_id}")
@@ -63,6 +66,21 @@ async def get_card(card_id: str, p: Principal = Depends(require_principal)):
     uid = mail_card.require_person(p)
     _check_id(card_id)
     return {"card": await mail_card.view(card_id, uid)}
+
+
+@router.get("/cards/{card_id}/attachments/{index}/{variant}")
+async def attachment_preview(card_id: str, index: int, variant: str, p: Principal = Depends(require_principal)):
+    """A thumbnail (`thumb`), the full file (`preview`: an image, or the PDF itself) or a raster page (`page`, for the
+    apps) of one attachment of the person's OWN card. Same renderer and headers as the share card's previews."""
+    uid = mail_card.require_person(p)
+    _check_id(card_id)
+    r = mail_card._get_row(card_id, uid)
+    if not af.rate_ok("mailatt:" + uid, 300):
+        raise ApiError(429, "mail.rate", "too many requests, slow down")
+    items = mail_attachments.load(r["attach_json"])
+    mail_attachments.touch_session(r["session_id"])
+    d = mail_attachments.shim(card_id, uid, r["session_id"], items)
+    return share_card.preview_response(*await share_card.render(d, index, variant))
 
 
 @router.post("/cards/{card_id}/check")

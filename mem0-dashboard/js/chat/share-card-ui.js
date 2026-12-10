@@ -16,17 +16,23 @@ function post(confirm, assist) {
   return pending;
 }
 
-function overlay(file, confirm, t) {
+/**
+ * The full-screen preview of one file: an image, or a PDF in a sandboxed frame. `url` is the server's preview route;
+ * `labels` = {close, none}. Shared by the share card and the e-mail card (SPEC §865).
+ */
+export function openPreviewOverlay(file, url, labels) {
   const m = document.createElement('div');
   m.className = 'chat-share-overlay';
   m.setAttribute('role', 'dialog');
   m.setAttribute('aria-modal', 'true');
   m.setAttribute('aria-label', file.name);
+  const prev = document.activeElement;
   const close = document.createElement('button');
-  close.type = 'button'; close.className = 'btn chat-share-close'; close.textContent = t('tab.chat.share.close');
-  close.addEventListener('click', () => m.remove());
-  m.addEventListener('keydown', e => { if (e.key === 'Escape') m.remove(); });
-  const url = previewUrl(confirm.id, file.i, 'preview');
+  close.type = 'button'; close.className = 'btn chat-share-close'; close.textContent = labels.close;
+  const shut = () => { m.remove(); if (prev && prev.focus) prev.focus(); };
+  close.addEventListener('click', shut);
+  m.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
+  m.addEventListener('click', e => { if (e.target === m) shut(); });
   let body;
   if (file.kind === 'pdf') {
     body = document.createElement('iframe');
@@ -36,12 +42,18 @@ function overlay(file, confirm, t) {
     body = document.createElement('img');
     body.className = 'chat-share-full';
     body.alt = file.name;
-    body.addEventListener('error', () => { body.replaceWith(Object.assign(document.createElement('p'), { textContent: t('tab.chat.share.no_preview') })); });
+    body.addEventListener('error', () => { body.replaceWith(Object.assign(document.createElement('p'), { className: 'chat-share-nopreview', textContent: labels.none })); });
   }
   body.src = url;
   m.append(close, body);
   document.body.append(m);
   close.focus();
+  return m;
+}
+
+function overlay(file, confirm, t) {
+  openPreviewOverlay(file, previewUrl(confirm.id, file.i, 'preview'),
+    { close: t('tab.chat.share.close'), none: t('tab.chat.share.no_preview') });
 }
 
 /** Returns true when the click was for the share card. `deps`: {assist, t, send, S, toast}. */

@@ -1443,67 +1443,80 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .st-mode .chat-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: no-preference) { .st-mode .chat-seg-btn { transition: background .15s, color .15s; } }
 
-/* ── email composer card (SPEC §263) ──────────────────────────────────────── */
+/* ── email composer card (SPEC §263, refined and given attachments in SPEC §865) ─────────────────────────────── */
 .mail-card {
-  display: flex; flex-direction: column; gap: var(--s-2); max-width: 680px; margin-top: var(--s-2);
-  padding: var(--s-3) var(--s-4); border-radius: var(--radius-l);
+  display: flex; flex-direction: column; gap: var(--s-3); max-width: 700px; margin-top: var(--s-2);
+  padding: var(--s-4); border-radius: var(--radius-l);
   border: 1px solid var(--border-2); background: var(--surface); color: var(--text);
+  box-shadow: inset 3px 0 0 var(--border-2);
 }
-.mail-card[data-state="sent"] { border-color: var(--green); }
-.mail-card[data-state="failed"], .mail-card[data-state="unknown"], .mail-card[data-state="error"] { border-color: var(--red); }
-.mail-card[data-state="sending"] { border-color: var(--accent); }
+.mail-card[data-state="draft"], .mail-card[data-state="undone"] { box-shadow: inset 3px 0 0 var(--accent-2); }
+.mail-card[data-state="sending"], .mail-card[data-state="dispatching"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.mail-card[data-state="sent"] { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+.mail-card[data-state="failed"], .mail-card[data-state="unknown"], .mail-card[data-state="error"] { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
 .mail-card-top { display: flex; align-items: center; gap: var(--s-2); }
 .mail-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--f-xs); font-weight: 600;
-  letter-spacing: .04em; text-transform: uppercase; color: var(--accent-2); }
-.mail-card-badge { margin-left: auto; font-size: var(--f-xs); padding: 2px 8px; border-radius: 999px;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--accent-2); }
+.mail-card-badge { margin-left: auto; font-size: var(--f-xs); padding: 2px 10px; border-radius: 999px;
   border: 1px solid var(--border-2); color: var(--text-muted); }
-.mail-card-badge[data-s="sending"] { border-color: var(--accent); color: var(--text-strong); }
+.mail-card-badge[data-s="draft"], .mail-card-badge[data-s="undone"] { border-color: var(--accent-2); color: var(--accent-2); }
+.mail-card-badge[data-s="sending"], .mail-card-badge[data-s="dispatching"] { border-color: var(--accent); color: var(--text-strong); }
 .mail-card-badge[data-s="sent"] { border-color: var(--green); color: var(--green); }
 .mail-card-badge[data-s="failed"], .mail-card-badge[data-s="unknown"] { border-color: var(--red); color: var(--red); }
-.mail-card-row { display: flex; align-items: flex-start; gap: var(--s-2); min-height: 32px;
-  border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-.mail-card-lab { flex: 0 0 64px; padding-top: 6px; font-size: var(--f-s); color: var(--text-muted); }
+.mail-card-head { border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--bg-2, var(--surface-2)); overflow: hidden; }
+.mail-card-row { display: flex; align-items: flex-start; gap: var(--s-2); min-height: 36px; padding: 3px var(--s-3);
+  border-bottom: 1px solid var(--border); }
+.mail-card-row:last-child { border-bottom: 0; }
+.mail-card-lab { flex: 0 0 52px; padding-top: 7px; font-size: var(--f-xs); font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-muted); }
 .mail-card-from { padding-top: 6px; font-size: var(--f-s); color: var(--text-strong); overflow-wrap: anywhere; }
-.mail-card-recipients { flex: 1; min-width: 0; }
-.mail-card-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.mail-card-row--subject .mail-card-input { font-weight: 600; font-size: var(--f-m); }
+.mail-card-recipients { flex: 1; min-width: 0; padding-block: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mail-card-chips { display: contents; list-style: none; margin: 0; padding: 0; }
 .mail-card-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 10px;
-  border-radius: 999px; border: 1px solid var(--border-2); background: var(--surface-2);
+  border-radius: 999px; border: 1px solid var(--border-2); background: var(--surface);
   font-size: var(--f-s); color: var(--text-strong); overflow-wrap: anywhere; }
 .mail-card-chip--warn { border-color: var(--amber); }
 .mail-card-warnmark { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
   border-radius: 50%; background: var(--amber); color: var(--bg, #000); font-size: 11px; font-weight: 700; }
 .mail-card-x { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer; }
-.mail-card-x:hover { background: var(--surface); color: var(--text-strong); }
+.mail-card-x:hover { background: var(--surface-2); color: var(--text-strong); }
 .mail-card-add, .mail-card-input, .mail-card-body {
   width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: var(--radius-m);
   border: 1px solid transparent; background: transparent; color: var(--text-strong); font: inherit; }
-.mail-card-add { margin-top: 4px; }
+.mail-card-add { flex: 1 1 150px; width: auto; min-width: 0; }
 .mail-card-row .mail-card-input { flex: 1; }
-.mail-card-add:focus, .mail-card-input:focus, .mail-card-body:focus { border-color: var(--accent); outline: none; background: var(--surface-2); }
-.mail-card-body { min-height: 160px; resize: vertical; border-color: var(--border); line-height: 1.5; }
+.mail-card-add:focus, .mail-card-input:focus { border-color: var(--accent); outline: none; background: var(--surface); }
+.mail-card-body { min-height: 180px; resize: vertical; border-color: var(--border); background: var(--bg-2, var(--surface-2)); line-height: 1.55; padding: 10px 12px; }
+.mail-card-body:focus { border-color: var(--accent); outline: none; background: var(--surface); }
 .mail-card-link { align-self: flex-start; margin-top: 4px; padding: 4px 6px; border: 0; background: transparent;
   color: var(--accent-2); font-size: var(--f-s); cursor: pointer; }
 .mail-card-link:hover { text-decoration: underline; }
-.mail-card-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px;
+.mail-card-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px;
   border-radius: var(--radius-m); background: var(--surface-2); }
 .mail-card-help-title { font-size: var(--f-xs); font-weight: 600; color: var(--text-strong); margin-right: 2px; }
 .mail-card-help-lab { color: var(--accent-2); display: inline-flex; }
 .mail-card-help-in { flex: 1 1 120px; width: auto; border-color: var(--border); }
-.mail-card-chipbtn { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--surface);
-  color: var(--text); font-size: var(--f-xs); cursor: pointer; }
+.mail-card-chipbtn { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border-2); background: var(--surface); color: var(--text); font-size: var(--f-xs); cursor: pointer; }
 .mail-card-chipbtn:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
 .mail-card-chipbtn:disabled, .mail-card-ico:disabled { opacity: .45; cursor: default; }
+.mail-card-helpbtn { color: var(--accent-2); }
 .mail-card-rewrite { min-height: 30px; padding: 4px 12px; }
 .mail-card-tools { display: flex; gap: 2px; }
-.mail-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--f-s); min-height: 1.2em; }
+.mail-card-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--f-s); }
+.mail-card-status:empty { display: none; }
 .mail-card-count { font-weight: 600; color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .mail-card-ok { color: var(--green); font-weight: 600; }
 .mail-card-err { color: var(--red); }
-.mail-card-warn { color: var(--amber); }
+.mail-card-warn { color: var(--amber); flex: 1 0 100%; }
 .mail-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.mail-card-foot:empty { display: none; }
+.mail-card-foot-l { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .mail-card-send { position: relative; display: inline-flex; margin-left: auto; }
-.mail-card-sendbtn { display: inline-flex; align-items: center; gap: 6px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mail-card-sendbtn { display: inline-flex; align-items: center; gap: 6px; padding-inline: var(--s-4); border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.mail-card-sendbtn:disabled, .mail-card-caret:disabled { opacity: .4; cursor: not-allowed; }
 .mail-card-caret { padding: 0 6px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--border-2); }
 .mail-card-menu { position: absolute; right: 0; bottom: calc(100% + 4px); min-width: 180px; z-index: 5; display: flex;
   flex-direction: column; padding: 4px; border-radius: var(--radius-m); border: 1px solid var(--border-2);
@@ -1514,8 +1527,40 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .mail-card-mitem:hover:not(:disabled), .mail-card-mitem:focus-visible { background: var(--surface-2); color: var(--text-strong); }
 .mail-card-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .mail-card button:focus-visible, .mail-card select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the attachments strip (SPEC §865) */
+.mail-card-att { border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden; }
+.mail-card-att-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+  padding: 6px var(--s-3); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.mail-card-att-title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--f-s); font-weight: 600; color: var(--text-strong); }
+.mail-card-att-total { font-size: var(--f-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.mail-card-att-total.is-over { color: var(--red); font-weight: 600; }
+.mail-card-att-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.mail-card-att-item { display: flex; align-items: center; gap: var(--s-3); padding: 8px var(--s-3); border-bottom: 1px solid var(--border); }
+.mail-card-att-item:last-child { border-bottom: 0; }
+.mail-card-att-item.is-off { opacity: .55; }
+.mail-card-att-item.is-off .mail-card-att-name { text-decoration: line-through; }
+.mail-card-att-item.has-problem { background: color-mix(in srgb, var(--amber) 9%, transparent); }
+.mail-card-att-thumb { flex: none; position: relative; width: 52px; height: 52px; padding: 0; border: 1px solid var(--border-2);
+  border-radius: var(--radius-m); background: var(--surface-2); overflow: hidden; cursor: pointer; display: grid; place-items: center; color: var(--text-muted); }
+.mail-card-att-thumb:hover { border-color: var(--accent); }
+.mail-card-att-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--surface); }
+.mail-card-att-text { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.mail-card-att-name { font-size: var(--f-s); font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+.mail-card-att-meta { font-size: var(--f-xs); color: var(--text-muted); }
+.mail-card-att-warn { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: var(--f-xs); color: var(--amber); }
+.mail-card-att > .mail-card-att-warn { padding: 6px var(--s-3); color: var(--red); }
+.chat-share-nopreview { color: #fff; }
+.chat-share-close { background: var(--surface); color: var(--text-strong); border-color: var(--border-2); }
 @media (prefers-reduced-motion: reduce) { .mail-card * { transition: none !important; animation: none !important; } }
-@media (max-width: 560px) { .mail-card { padding: var(--s-3); } .mail-card-lab { flex-basis: 48px; } }
+@media (max-width: 560px) {
+  .mail-card { padding: var(--s-3); }
+  .mail-card-lab { flex-basis: 44px; }
+  .mail-card-att-thumb { width: 44px; height: 44px; }
+  .mail-card-foot { flex-direction: column; align-items: stretch; }
+  .mail-card-send { margin-left: 0; }
+  .mail-card-sendbtn { flex: 1; justify-content: center; }
+}
 .chat-tag--work { opacity: .8; }
 
 /* ── batch approvals and compact outcomes (SPEC §312) ─────────────────────── */

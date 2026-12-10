@@ -6500,7 +6500,8 @@
           "undone": "Cancelled",
           "failed": "Not sent",
           "unknown": "Unconfirmed",
-          "loading": "Loading"
+          "loading": "Loading",
+          "dispatching": "Sending now"
         },
         "err": {
           "generic": "Could not do that: {message}",
@@ -6513,7 +6514,41 @@
           "body": "The message is empty.",
           "body_long": "The message is too long.",
           "subject": "The subject is not valid.",
-          "toomany": "Too many recipients."
+          "toomany": "Too many recipients.",
+          "pending": "Finish or remove the address you typed: {address}",
+          "attach_size": "The attachments are over the size limit. Remove one.",
+          "attach_count": "Too many attachments. Remove one.",
+          "attach_gone": "A file is no longer available. Remove it, or ask ERI to attach it again.",
+          "attach_gate": "Attachments cannot be sent right now. Remove them to send the message without.",
+          "attach_failed": "The attachments could not be checked. Nothing was sent."
+        },
+        "dispatching": "Handing it to the mail server…",
+        "dispatching_note": "It can no longer be undone.",
+        "attach": {
+          "title": "Attachments",
+          "count": "{n} attached",
+          "open": "Preview {name}",
+          "remove": "Remove {name} from the message",
+          "restore": "Put {name} back",
+          "put_back": "Put back",
+          "removed": "removed",
+          "close": "Close",
+          "no_preview": "No preview is available for this file.",
+          "source": {
+            "nextcloud": "Nextcloud",
+            "attachment": "attached to this chat",
+            "paperless": "Paperless",
+            "artifact": "made by ERI",
+            "other": "file"
+          },
+          "problem": {
+            "gone": "No longer available",
+            "changed": "Changed since the preview",
+            "blocked": "Blocked by the safety scan",
+            "nobrain": "Marked private: ERI does not send it",
+            "unreadable": "Cannot be read",
+            "too_large": "Too big"
+          }
         }
       },
       "att": {

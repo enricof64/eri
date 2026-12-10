@@ -166,3 +166,92 @@ test('copy text: headers and body, no nonce', () => {
   assert.match(t, /^From: erin@example.com\nTo: mario@example.com\nSubject: Cena\n\nSabato\?$/);
   assert.equal(t.includes(NONCE), false);
 });
+
+// ── SPEC §865: dispatching, attachments, the pending address ────────────────
+
+const files = (...f) => ({ files: f, count: f.length, total: 0, limits: { files: 3, total_bytes: 1000 }, over: '' });
+const att = (i, o = {}) => ({ i, name: `f${i}.pdf`, size: 100, source: 'attachment', kind: 'pdf', include: true, problem: '', ...o });
+
+test('dispatching is its own state: not editable, polled, never offered a second Send', () => {
+  const m = new MailDraft(card({ state: 'sending', undo_left_s: 4 }), NONCE);
+  m.fold(card({ state: 'dispatching', attempt: 1 }), Date.now());
+  assert.equal(m.state, 'dispatching');
+  assert.equal(m.editable, false);
+  assert.equal(m.polling, true);
+  assert.equal(m.dispatching, true);
+  assert.equal(m.canSend, false);
+  m.fold(card({ state: 'sent', attempt: 1, result: 'Sent from erin@example.com.' }), Date.now());
+  assert.equal(m.polling, false);
+  assert.equal(m.terminal, true);
+});
+
+test('attachments: counted, totalled, removed and restored by position, sent as the kept positions', () => {
+  const m = new MailDraft(card({ attachments: files(att(0), att(1, { size: 300, kind: 'image' }), att(2, { source: 'artifact' })) }), NONCE);
+  assert.equal(m.attachCount, 3);
+  assert.equal(m.attachTotal, 500);
+  assert.equal(m.setAttachment(1, false), true);
+  assert.equal(m.attachCount, 2);
+  assert.equal(m.attachTotal, 200);
+  assert.deepEqual(m.sendBody().fields.attachments, [0, 2]);
+  assert.deepEqual(m.rewriteBody('x').fields.attachments, [0, 2]);
+  assert.equal(m.setAttachment(9, false), false);            // a position the card does not hold
+  assert.equal(m.setAttachment(1, true), true);
+  assert.deepEqual(m.sendBody().fields.attachments, [0, 1, 2]);
+  assert.match(m.copyText(), /Attachments: f0\.pdf, f1\.pdf, f2\.pdf/);
+});
+
+test('a card without attachments sends no `attachments` field (older servers, plain mail)', () => {
+  const m = new MailDraft(card(), NONCE);
+  assert.equal('attachments' in m.sendBody().fields, false);
+});
+
+test('attachments: the caps and a vanished file stop the Send, a blocked one only warns', () => {
+  const m = new MailDraft(card({ attachments: files(att(0, { size: 600 }), att(1, { size: 600 }), att(2, { size: 10 })) }), NONCE);
+  assert.equal(m.attachOver, 'size');
+  assert.equal(m.problem(), 'attach_size');
+  m.setAttachment(1, false);
+  assert.equal(m.problem(), '');
+  m.setAttachment(1, true); m.setAttachment(0, false); m.setAttachment(1, false);
+  m.fold(card({ attachments: files(att(0), att(1), att(2), att(3)) }), 0, true);
+  assert.equal(m.attachOver, 'count');
+  assert.equal(m.problem(), 'attach_count');
+  const g = new MailDraft(card({ attachments: files(att(0, { problem: 'gone' })) }), NONCE);
+  assert.equal(g.problem(), 'attach_gone');
+  g.setAttachment(0, false);
+  assert.equal(g.problem(), '');
+  const b = new MailDraft(card({ attachments: files(att(0, { problem: 'blocked' })) }), NONCE);
+  assert.equal(b.problem(), '');                            // the server decides; the card shows the warning
+});
+
+test('after a failed send the person keeps their ticks and the server\'s per-file problems arrive', () => {
+  const m = new MailDraft(card({ attachments: files(att(0), att(1)) }), NONCE);
+  m.setAttachment(0, false);
+  m.fold(card({ state: 'failed', result: 'Not sent', attachments: files(att(0), att(1, { problem: 'blocked' })) }), 0);
+  assert.equal(m.state, 'failed');
+  assert.equal(m.editable, true);
+  assert.equal(m.attach[0].include, false);                 // kept
+  assert.equal(m.attach[1].problem, 'blocked');
+  assert.equal(m.attach[1].source, 'attachment');
+});
+
+test('unknown problem and source values are normalised, never trusted', () => {
+  const m = new MailDraft(card({ attachments: files(att(0, { problem: '<img onerror=x>', source: 'evil', kind: 'html' })) }), NONCE);
+  assert.equal(m.attach[0].problem, '');
+  assert.equal(m.attach[0].source, 'other');
+  assert.equal(m.attach[0].kind, 'other');
+});
+
+test('an address typed but not confirmed is added on Send, or the Send stops', () => {
+  const m = new MailDraft(card({ cc: [] }), NONCE);
+  let r = m.flushPending({ cc: 'gianna@example.org' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(m.cc, ['gianna@example.org']);
+  assert.deepEqual(m.sendBody().fields.cc, ['gianna@example.org']);
+  r = m.flushPending({ to: 'not-an-address' });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.bad, ['not-an-address']);
+  assert.equal(r.field, 'to');
+  assert.equal(m.flushPending({ to: '', cc: '   ' }).ok, true);
+  const many = Array.from({ length: MAX_RECIPIENTS + 2 }, (_, i) => `u${i}@example.org`).join(' ');
+  assert.equal(m.flushPending({ cc: many }).over, true);
+});

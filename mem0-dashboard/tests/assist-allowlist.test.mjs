@@ -70,7 +70,8 @@ function assistRoutes() {
 const U = '01J0000000000000000000000Z'; // 26 Crockford chars, as the ULIDs
 const IDS = {
   spaces: ['ws_' + U, 'personal:enrico'], projects: ['pr_' + U], tickets: ['tk_' + U, 'ERI-12'],
-  attachments: ['ta_' + U], sessions: ['0123456789abcdef0123456789abcdef', '0123456789abcdef'],
+  attachments: ['ta_' + U, '0'],   // ta_: a ticket's attachment; 0: the position of an e-mail card's attachment (SPEC §865)
+  sessions: ['0123456789abcdef0123456789abcdef', '0123456789abcdef'],
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
   timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
   cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
@@ -318,6 +319,17 @@ test('SPEC §263: the email card routes pass nginx, nothing next to them does', 
   }
   for (const no of ['mail', 'mail/cards', 'mail/cards/x', `mail/cards/${id}/delete`, `mail/cards/${id}/send/x`,
     `mail/cards/${id.toUpperCase()}`, 'mail/send', 'mail/send-policy/x', 'mail/accounts']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
+test('SPEC §865: the email card attachment previews pass nginx (thumb and preview; `page` is for the apps), nothing next to them does', () => {
+  const re = allowRegex();
+  const id = 'mc_' + '0123456789abcdef'.repeat(2);
+  for (const ok of [`mail/cards/${id}/attachments/0/thumb`, `mail/cards/${id}/attachments/12/preview`]) assert.ok(re.test('/assist/v1/' + ok), ok);
+  for (const no of [`mail/cards/${id}/attachments`, `mail/cards/${id}/attachments/0`, `mail/cards/${id}/attachments/0/original`,
+    `mail/cards/${id}/attachments/0/page`, `mail/cards/${id}/attachments/x/thumb`, `mail/cards/${id}/attachments/0/thumb/x`,
+    `mail/cards/${id.toUpperCase()}/attachments/0/thumb`]) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
 });

@@ -18,6 +18,13 @@
  */
 import { MailDraft, PRESETS, cleanMailCard } from './mail-card.js';
 import { icon } from '../icons.js';
+import { humanSize } from './share-card.js';
+import { openPreviewOverlay } from './share-card-ui.js';
+
+// two literal paths, one per variant (nginx allows exactly these two; the tests read the literals)
+const attUrl = (cardId, i, variant) => (variant === 'preview'
+  ? '/assist/v1/mail/cards/' + encodeURIComponent(cardId) + '/attachments/' + (Number(i) | 0) + '/preview'
+  : '/assist/v1/mail/cards/' + encodeURIComponent(cardId) + '/attachments/' + (Number(i) | 0) + '/thumb');
 
 const live = new Map();           // card id -> controller
 const POLL_MS = 1000;
@@ -53,6 +60,7 @@ class Controller {
     this.model = null;
     this.root = el('section', { class: 'mail-card', 'data-state': 'loading' });
     this.menuOpen = false;
+    this.helpOpen = false;
     this.timer = null;
     this.tick = null;
     this.loadFailed = false;
@@ -83,6 +91,11 @@ class Controller {
     if (code === 'mail.rate') return this.t('tab.chat.mail.err.rate');
     if (code === 'mail.person_only') return this.t('tab.chat.mail.err.person');
     if (code === 'mail.mailbox') return this.t('tab.chat.mail.err.mailbox');
+    if (code === 'mail.attach_size') return this.t('tab.chat.mail.err.attach_size');
+    if (code === 'mail.attach_count') return this.t('tab.chat.mail.err.attach_count');
+    if (code === 'mail.attach_gone') return this.t('tab.chat.mail.err.attach_gone');
+    if (code === 'mail.attach_gate') return this.t('tab.chat.mail.err.attach_gate');
+    if (code === 'mail.attach_failed') return this.t('tab.chat.mail.err.attach_failed');
     return this.t('tab.chat.mail.err.generic', { message: String((e && e.message) || '').slice(0, 160) });
   }
 
@@ -96,10 +109,41 @@ class Controller {
     try { await fn(); } catch (e) { m.error = this.errText(e); } finally { m.end(); this.render(); this.afterState(); }
   }
 
+  /** An address typed but not confirmed as a chip is added now, or the send stops with a clear message. */
+  flushPending() {
+    const m = this.model;
+    const typed = {};
+    for (const f of ['to', 'cc']) {
+      const inp = this.root.querySelector(`input[data-f="${f}"]`);
+      typed[f] = inp ? inp.value : '';
+    }
+    if (!typed.to.trim() && !typed.cc.trim()) return true;
+    const r = m.flushPending(typed);
+    for (const f of ['to', 'cc']) {
+      const inp = this.root.querySelector(`input[data-f="${f}"]`);
+      if (inp && (r.ok || f !== r.field)) inp.value = '';
+    }
+    if (!r.ok) {
+      m.error = r.over ? this.t('tab.chat.mail.err.toomany') : this.t('tab.chat.mail.err.pending', { address: r.bad.join(' ') });
+      this.focusKey = r.field;
+      this.render();
+      return false;
+    }
+    m.error = '';
+    this.refreshWarnings();
+    return true;
+  }
+
+  openAttachment(f) {
+    openPreviewOverlay(f, attUrl(this.id, f.i, 'preview'),
+      { close: this.t('tab.chat.mail.attach.close'), none: this.t('tab.chat.mail.attach.no_preview') });
+  }
+
   send(mode) {
     const m = this.model;
     this.closeMenu();
-    if (!m.canSend || this.deps.readOnly()) return;
+    if (!m.editable || this.deps.readOnly() || !this.flushPending()) return;
+    if (!m.canSend) return;
     this.call(mode === 'draft' ? 'saving' : 'sending', async () => {
       const r = await this.deps.assist(`/v1/mail/cards/${this.id}/send`, { body: m.sendBody(mode), space: false });
       m.fold(r.card, Date.now());
@@ -183,27 +227,29 @@ class Controller {
         el('span', { text: t('tab.chat.mail.label') })),
       el('span', { class: 'mail-card-badge', 'data-s': m.state, text: t(`tab.chat.mail.state.${m.state}`) })));
 
-    // From
+    // From, To, Cc, Subject: one block, one hairline between rows
+    const head = el('div', { class: 'mail-card-head' });
     const from = m.fromOptions.length > 1
       ? el('select', { class: 'mail-card-input', 'data-f': 'from', 'aria-label': t('tab.chat.mail.from'), disabled: dis,
           onchange: ev => { m.setAccount(ev.target.value); this.refreshWarnings(); this.render(); } },
         ...m.fromOptions.map(o => el('option', { value: o.name, selected: o.name === m.account, text: o.email || o.name })))
       : el('span', { class: 'mail-card-from', text: m.fromEmail || m.account });
-    r.append(el('div', { class: 'mail-card-row' }, el('label', { class: 'mail-card-lab', text: t('tab.chat.mail.from') }), from));
+    head.append(el('div', { class: 'mail-card-row' }, el('label', { class: 'mail-card-lab', text: t('tab.chat.mail.from') }), from));
 
     const toRow = this.recipientsRow('to', t('tab.chat.mail.to'), editable);
     if (!(m.showCc || m.cc.length) && editable) {
       toRow.append(el('button', { type: 'button', class: 'mail-card-link', text: t('tab.chat.mail.add_cc'),
         onclick: () => { m.showCc = true; this.focusKey = 'cc'; this.render(); } }));
     }
-    r.append(toRow);
-    if (m.showCc || m.cc.length) r.append(this.recipientsRow('cc', t('tab.chat.mail.cc'), editable));
+    head.append(toRow);
+    if (m.showCc || m.cc.length) head.append(this.recipientsRow('cc', t('tab.chat.mail.cc'), editable));
 
-    r.append(el('div', { class: 'mail-card-row' },
+    head.append(el('div', { class: 'mail-card-row mail-card-row--subject' },
       el('label', { class: 'mail-card-lab', for: `mc-sub-${m.id}`, text: t('tab.chat.mail.subject') }),
       el('input', { id: `mc-sub-${m.id}`, class: 'mail-card-input', 'data-f': 'subject', type: 'text', value: m.subject,
         maxlength: m.limits.subject, disabled: dis, autocomplete: 'off',
         oninput: ev => { m.setSubject(ev.target.value); this.refreshControls(); } })));
+    r.append(head);
 
     const ta = el('textarea', { id: `mc-body-${m.id}`, class: 'mail-card-body', 'data-f': 'body', rows: 9, disabled: dis,
       'aria-label': t('tab.chat.mail.body'), maxlength: m.limits.body,
@@ -221,8 +267,10 @@ class Controller {
       } else if (ev.key === 'Escape' && this.menuOpen) { this.closeMenu(); this.render(); }
     };
 
-    if (editable) r.append(this.helpRow(editable));
-    r.append(this.toolbar(editable), this.statusArea(), this.footer(editable));
+    if (editable && this.helpOpen) r.append(this.helpRow(editable));
+    const att = this.attachments(editable);
+    if (att) r.append(att);
+    r.append(this.statusArea(), this.footer(editable));
 
     const restore = this.focusKey || key;
     this.focusKey = '';
@@ -280,6 +328,53 @@ class Controller {
       el('div', { class: 'mail-card-recipients' }, chips, input));
   }
 
+  /** The attachments strip (SPEC §865): thumbnail, name, size, where it comes from, a problem line, remove / put back. */
+  attachments(editable) {
+    const m = this.model;
+    const t = this.t;
+    if (!m.attach.length) return null;
+    const over = m.attachOver;
+    const lim = m.attachLimits;
+    const list = el('ul', { class: 'mail-card-att-list' });
+    for (const f of (editable ? m.attach : m.attached)) {
+      const shown = f.kind !== 'other' || ['nextcloud', 'paperless'].includes(f.source);
+      const glyph = f.kind === 'image' ? 'image' : f.kind === 'pdf' ? 'picture_as_pdf' : 'description';
+      const thumb = el('button', { type: 'button', class: 'mail-card-att-thumb', 'data-f': `att-${f.i}`,
+        'aria-label': t('tab.chat.mail.attach.open', { name: f.name }), title: t('tab.chat.mail.attach.open', { name: f.name }),
+        onclick: () => this.openAttachment(f) },
+        el('span', { class: 'mail-card-att-glyph', html: icon(glyph, { size: 22 }) }));
+      if (shown) {
+        const img = el('img', { src: attUrl(this.id, f.i, 'thumb'), alt: '', loading: 'lazy' });
+        img.addEventListener('error', () => img.remove(), { once: true });
+        thumb.append(img);
+      }
+      const bad = f.problem ? t(`tab.chat.mail.attach.problem.${f.problem}`) : '';
+      const act = editable
+        ? el('button', { type: 'button', class: f.include ? 'mail-card-x mail-card-att-x' : 'mail-card-chipbtn',
+          'aria-label': t(f.include ? 'tab.chat.mail.attach.remove' : 'tab.chat.mail.attach.restore', { name: f.name }),
+          title: t(f.include ? 'tab.chat.mail.attach.remove' : 'tab.chat.mail.attach.restore', { name: f.name }),
+          ...(f.include ? { html: icon('close', { size: 16 }) } : { text: t('tab.chat.mail.attach.put_back') }),
+          onclick: () => { m.setAttachment(f.i, !f.include); this.focusKey = `att-${f.i}`; this.render(); } })
+        : null;
+      list.append(el('li', { class: 'mail-card-att-item' + (f.include ? '' : ' is-off') + (bad ? ' has-problem' : '') },
+        thumb,
+        el('span', { class: 'mail-card-att-text' },
+          el('span', { class: 'mail-card-att-name', text: f.name }),
+          el('span', { class: 'mail-card-att-meta', text: `${humanSize(f.size)} · ${t(`tab.chat.mail.attach.source.${f.source}`)}${f.include ? '' : ' · ' + t('tab.chat.mail.attach.removed')}` }),
+          bad ? el('span', { class: 'mail-card-att-warn', role: 'alert' }, el('span', { html: icon('warning', { size: 14 }) }), el('span', { text: bad })) : null),
+        act));
+    }
+    const total = `${humanSize(m.attachTotal)} / ${humanSize(lim.total_bytes)}`;
+    return el('section', { class: 'mail-card-att', 'aria-label': t('tab.chat.mail.attach.title') },
+      el('div', { class: 'mail-card-att-head' },
+        el('span', { class: 'mail-card-att-title' }, el('span', { html: icon('attach_file', { size: 16 }) }),
+          el('span', { text: `${t('tab.chat.mail.attach.title')} · ${t('tab.chat.mail.attach.count', { n: m.attachCount })}` })),
+        el('span', { class: 'mail-card-att-total' + (over ? ' is-over' : ''), text: m.attachCount ? total : '' })),
+      list,
+      over ? el('p', { class: 'mail-card-att-warn', role: 'alert' }, el('span', { html: icon('warning', { size: 14 }) }),
+        el('span', { text: t(over === 'count' ? 'tab.chat.mail.err.attach_count' : 'tab.chat.mail.err.attach_size') })) : null);
+  }
+
   helpRow(editable) {
     const t = this.t;
     const inp = el('input', { class: 'mail-card-input mail-card-help-in', 'data-f': 'help', type: 'text', maxlength: 300,
@@ -315,6 +410,9 @@ class Controller {
         el('button', { type: 'button', class: 'btn mail-card-undo', 'data-f': 'undo-send', disabled: !!m.busy,
           text: t('tab.chat.mail.undo_send'), onclick: () => this.undoSend() }),
         el('small', { class: 'chat-muted chat-muted--s', text: t('tab.chat.mail.sending_note') }));
+    } else if (m.state === 'dispatching') {
+      box.append(el('span', { class: 'mail-card-count', text: t('tab.chat.mail.dispatching') }),
+        el('small', { class: 'chat-muted chat-muted--s', text: t('tab.chat.mail.dispatching_note') }));
     } else if (m.state === 'sent') {
       box.append(el('span', { class: 'mail-card-ok', text: t('tab.chat.mail.sent') }), el('small', { class: 'chat-muted chat-muted--s', text: m.result }));
       if (m.undoRefused) box.append(el('small', { class: 'chat-muted chat-muted--s', text: t('tab.chat.mail.too_late') }));
@@ -337,6 +435,10 @@ class Controller {
     const foot = el('div', { class: 'mail-card-foot' });
     if (m.hasWarnings && editable) foot.append(el('small', { class: 'mail-card-warn', text: t('tab.chat.mail.warn_summary') }));
     if (!editable) return foot;
+    foot.append(el('div', { class: 'mail-card-foot-l' }, this.toolbar(editable),
+      el('button', { type: 'button', class: 'mail-card-chipbtn mail-card-helpbtn', 'aria-expanded': String(!!this.helpOpen),
+        onclick: () => { this.helpOpen = !this.helpOpen; this.focusKey = this.helpOpen ? 'help' : ''; this.render(); } },
+        el('span', { html: icon('auto_awesome', { size: 14 }) }), el('span', { text: t('tab.chat.mail.help') }))));
     const prob = m.problem();
     const menu = el('div', { class: 'mail-card-menu', role: 'menu', hidden: !this.menuOpen, 'aria-label': t('tab.chat.mail.send_menu') },
       el('button', { type: 'button', role: 'menuitem', class: 'mail-card-mitem', 'data-f': 'm-now', disabled: !!prob, text: t('tab.chat.mail.send_now'),

@@ -44,7 +44,7 @@ from datetime import date, timedelta
 from email.utils import getaddresses
 from typing import Any, Dict, List, Tuple
 
-from .. import brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mailboxes
+from .. import attachments, brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mailboxes
 from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
@@ -595,7 +595,8 @@ NO_CARD_CHANNELS = ("whatsapp", "api")
 
 
 async def _prepare_card(ctx: ToolContext, acc: himalaya.Account, to: List[str], subject: str, body: str,
-                        in_reply_to: str, references: str, cc: List[str] | None = None) -> str:
+                        in_reply_to: str, references: str, cc: List[str] | None = None,
+                        att_refs: List[str] | None = None) -> str:
     """A PERSON's mailbox (SPEC §263): store an editable card; NOTHING is sent. The
     nonce reaches the client only (`ctx.mail_card`), never this text."""
     from .. import mail_card
@@ -609,13 +610,26 @@ async def _prepare_card(ctx: ToolContext, acc: himalaya.Account, to: List[str], 
         return ("Not sent: this chat cannot show the editable email card. Tell the user to ask again in "
                 "the ERI web chat (the dashboard), where they can edit it and press Send.")
     cc = list(cc or [])
+    items: List[Dict[str, Any]] = []
+    if att_refs:
+        from .. import mail_attachments
+        items, why = await mail_attachments.resolve(ctx, att_refs)        # SPEC §865: references, never bytes
+        if why:
+            return "Not prepared: " + why
     card = mail_card.create(ctx.principal.user_id, (ctx.conversation or {}).get("id", ""), acc, to,
-                            subject, body, in_reply_to, references, cc=cc)
+                            subject, body, in_reply_to, references, cc=cc, attachments=items,
+                            session_id=getattr(ctx.session, "id", "") or "")
     ctx.mail_card = card
     report(source="himalaya:card", results=0)
     note = mail_card.policy_note(ctx.principal.user_id, acc.name)
+    att = ""
+    if items:
+        att = (f", {len(items)} attachment(s): " + "; ".join(f"{it['name'][:50]} ({attachments.human_size(it['size'])})"
+                                                          for it in items[:10]))
+        note = (note + " The card shows each attachment with a preview; the user can open and untick them. "
+                "Files are fetched and scanned again when the message goes out.").strip()
     return ("CARD PREPARED, NOT SENT. The user now sees an editable email card in the chat "
-            f"(From {acc.email}, To {', '.join(to)}{', Cc ' + ', '.join(cc) if cc else ''}, subject «{subject[:80]}») and presses Send "
+            f"(From {acc.email}, To {', '.join(to)}{', Cc ' + ', '.join(cc) if cc else ''}{att}, subject «{subject[:80]}») and presses Send "
             "themselves (a 10-second undo window follows). You CANNOT send from their mailbox: do not "
             "ask for a yes in text, do not call mail_send again. Tell them in one short line to "
             "review the card and press Send." + (f" {note}" if note else ""))
@@ -734,6 +748,11 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if len(body) > 8000:
         return "Text too long (at most 8,000 characters)."
     subject = subject or "(senza oggetto)"
+    raw_att = args.get("attachments")
+    att_refs = [raw_att.strip()] if isinstance(raw_att, str) and raw_att.strip() else \
+        [str(x).strip() for x in (raw_att if isinstance(raw_att, list) else []) if str(x).strip()]
+    if att_refs and himalaya.is_autoreply(acc):
+        return "Not sent: attachments go only from the user's own mailbox, through the email card."
 
     if himalaya.is_autoreply(acc) and himalaya.autoreply_direct_send():
         # Assistant's mailbox with the MAIL_AUTOREPLY_DIRECT_SEND opt-in: with
@@ -744,7 +763,7 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return await _do_send(acc, to, subject, body, in_reply_to, references, False, cc)
 
     if not himalaya.is_autoreply(acc):
-        return await _prepare_card(ctx, acc, to, subject, body, in_reply_to, references, cc)
+        return await _prepare_card(ctx, acc, to, subject, body, in_reply_to, references, cc, att_refs)
 
     d = Draft(id=uuid.uuid4().hex[:8], user_id=ctx.principal.user_id,
               token_name=ctx.principal.token_name, session_id=sess.id, turn_id=ctx.turn_id,
@@ -819,9 +838,15 @@ TOOLS = [
                    "subject": {"type": "string"}, "body": {"type": "string"},
                    "cc": {"type": "string", "description": "extra Cc addresses, separated by comma"},
                    "reply_all": {"type": "boolean", "description": "with reply_to_id: keep the original To/Cc (default true)"},
+                   "attachments": {"type": "array", "items": {"type": "string"},
+                                   "description": "files to attach, each a reference the user can already read: "
+                                                  "'nextcloud:/path/file.pdf', 'chat:<id>' or 'chat:all' (files attached "
+                                                  "to this conversation), 'paperless:<id>', 'artifact:<id>' (a PDF/Word/"
+                                                  "Excel/PowerPoint ERI made). Never the content. The card shows them with "
+                                                  "a preview and they are scanned again when the mail goes out."},
                    "reply_to_id": {"type": "string"}, "confirm_id": {"type": "string"}}},
                _mail_send, timeout_s=50, **_MINE,
-               ability="send mail", idempotency="key", idem_fields=("account", "to", "cc", "reply_all", "subject", "reply_to_id"),
+               ability="send mail", idempotency="key", idem_fields=("account", "to", "cc", "reply_all", "subject", "reply_to_id", "attachments"),
                idem_when=idempotency.unconfirmed,
                # refusals come back as plain text («Not sent: ...»): «Sent from ...» is an effect and so
                # may be «Sending NOT confirmed ...» (it can have gone out): both stay claimed, never retried

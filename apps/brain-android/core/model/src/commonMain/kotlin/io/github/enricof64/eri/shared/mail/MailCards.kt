@@ -29,6 +29,31 @@ data class MailWarning(val address: String, val new: Boolean = false, val extern
 @Serializable
 data class MailCardLimits(val recipients: Int = 20, val subject: Int = 200, val body: Int = 8000)
 
+/**
+ * One file attached to the card (SPEC §865): a REFERENCE the person can already read, never its bytes. [include] is
+ * the person's tick; [problem] is the server's per-file verdict (`gone`, `changed`, `blocked`, `nobrain`, `unreadable`,
+ * `too_large`), empty when there is none.
+ */
+@Serializable
+data class MailAttachment(
+    val i: Int,
+    val name: String = "",
+    val size: Long = 0,
+    val source: String = "",
+    val kind: String = "other",
+    val include: Boolean = true,
+    val problem: String = "",
+)
+
+@Serializable
+data class MailAttachmentLimits(val files: Int = 10, @SerialName("total_bytes") val totalBytes: Long = 20L * 1024 * 1024)
+
+@Serializable
+data class MailAttachments(
+    val files: List<MailAttachment> = emptyList(),
+    val limits: MailAttachmentLimits = MailAttachmentLimits(),
+)
+
 /** The server's view of a card (`GET /v1/mail/cards/{id}`, and what send/undo return). */
 @Serializable
 data class MailCardView(
@@ -48,13 +73,18 @@ data class MailCardView(
     val limits: MailCardLimits = MailCardLimits(),
     @SerialName("from_options") val fromOptions: List<MailFromOption> = emptyList(),
     val warnings: List<MailWarning> = emptyList(),
+    val attachments: MailAttachments? = null,
 )
 
 @Serializable
 data class MailCardEnvelope(val card: MailCardView)
 
 @Serializable
-data class MailFields(val to: List<String>, val cc: List<String>, val subject: String, val body: String)
+data class MailFields(
+    val to: List<String>, val cc: List<String>, val subject: String, val body: String,
+    /** The positions of the attachments that stay ticked; null = the card has none (or: unchanged). */
+    val attachments: List<Int>? = null,
+)
 
 @Serializable
 data class MailSendBody(val nonce: String, val mode: String, val account: String, val fields: MailFields)
@@ -82,5 +112,10 @@ interface MailCardApi {
     suspend fun rewrite(id: String, body: MailRewriteBody): MailRewriteResult
     /** Recipient warnings (new / outside the mailbox's domain) for what the person has typed so far. */
     suspend fun check(id: String, body: MailCheckBody): List<MailWarning>
+    /**
+     * A raster of one attachment (`thumb`, or `page`: an image, or the first page of a PDF the source can render) as
+     * image bytes, or null when there is none. Default: none (a fake that has no files).
+     */
+    suspend fun attachmentImage(id: String, index: Int, variant: String): ByteArray? = null
 }
 

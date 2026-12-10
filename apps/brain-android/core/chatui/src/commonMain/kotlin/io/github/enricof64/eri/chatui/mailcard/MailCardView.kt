@@ -1,13 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.chatui.mailcard
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image as ImageIcon
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -78,9 +95,25 @@ fun MailCardPanel(
     var helpText by remember { mutableStateOf("") }
     var helpOpen by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<MailAttachment?>(null) }
     fun bump() { rev++ }
     fun act(block: suspend () -> Unit) { scope.launch { block(); bump() } }
     fun recheck() { scope.launch { controller.recheck(); bump() } }
+    /**
+     * Send (or save to drafts). An address typed in To or Cc but never confirmed as a chip is added first, or the send
+     * stops with a message: it was silently dropped before (SPEC §865).
+     */
+    fun trySend(mode: String) {
+        val r = state.flushPending(addTo, addCc)
+        if (!r.ok) {
+            state.error = if (r.over) strings.tooManyRecipients else strings.pendingAddress(r.bad.joinToString(" "))
+            bump(); return
+        }
+        val hadTyped = addTo.isNotBlank() || addCc.isNotBlank()
+        addTo = ""; addCc = ""
+        if (hadTyped) recheck()
+        act { controller.send(mode) }
+    }
 
     // the window: tick the countdown, poll the server until it decides
     LaunchedEffect(state.polling) {
@@ -91,12 +124,21 @@ fun MailCardPanel(
     }
 
     val editable = state.editable
+    val stateColor = when (state.phase) {
+        MailCardPhase.SENT -> MaterialTheme.colorScheme.tertiary
+        MailCardPhase.FAILED, MailCardPhase.UNKNOWN -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
+    }
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, tonalElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(strings.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(strings.stateLabel(state.phase), style = MaterialTheme.typography.labelMedium)
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (state.phase == MailCardPhase.DRAFT) MaterialTheme.colorScheme.outlineVariant else stateColor)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(strings.title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Surface(shape = RoundedCornerShape(50), color = androidx.compose.ui.graphics.Color.Transparent,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, stateColor)) {
+                    Text(strings.stateLabel(state.phase), Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelMedium, color = stateColor)
+                }
             }
             // From: the person's own mailboxes only
             if (state.fromOptions.size > 1 && editable) {
@@ -131,6 +173,10 @@ fun MailCardPanel(
             OutlinedTextField(state.body, { state.setBody(it); bump() }, Modifier.fillMaxWidth(), enabled = editable,
                 label = { Text(strings.body) }, minLines = 6, maxLines = 14)
 
+            if (state.attachments.isNotEmpty()) {
+                AttachmentsSection(controller, strings, editable, onOpen = { preview = it }, onChange = { bump() })
+            }
+
             if (editable) {
                 // «Help me write»: rewrites THIS card in place, never sends. Closed by default: the card stays short.
                 TextButton({ helpOpen = !helpOpen }) {
@@ -161,6 +207,10 @@ fun MailCardPanel(
             HorizontalDivider()
             // the state line: the window, the outcome, the plain «cannot be recalled»
             when (state.phase) {
+                MailCardPhase.DISPATCHING -> Column {
+                    Text(strings.dispatching, style = MaterialTheme.typography.titleSmall)
+                    Text(strings.dispatchingNote, style = MaterialTheme.typography.bodySmall)
+                }
                 MailCardPhase.SENDING -> Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(strings.sending(state.secondsLeft(clock)), style = MaterialTheme.typography.titleSmall)
@@ -183,20 +233,131 @@ fun MailCardPanel(
 
             if (editable) {
                 val problem = state.problem()
+                // a recipient typed in To but not yet confirmed counts: Send confirms it
+                val canTry = problem == null || (problem == MailProblem.RECIPIENT && addTo.isNotBlank())
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button({ act { controller.send("now") } }, enabled = problem == null) {
+                    Button({ trySend("now") }, enabled = canTry) {
                         Icon(Icons.AutoMirrored.Rounded.Send, null); Text(" " + strings.send)
                     }
-                    IconButton({ menu = true }, enabled = problem == null) { Icon(Icons.Rounded.ExpandMore, strings.sendMenu) }
+                    IconButton({ menu = true }, enabled = canTry) { Icon(Icons.Rounded.ExpandMore, strings.sendMenu) }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text(strings.sendNow) }, onClick = { menu = false; act { controller.send("now") } })
-                        DropdownMenuItem(text = { Text(strings.saveDraft) }, onClick = { menu = false; act { controller.send("draft") } })
+                        DropdownMenuItem(text = { Text(strings.sendNow) }, onClick = { menu = false; trySend("now") })
+                        DropdownMenuItem(text = { Text(strings.saveDraft) }, onClick = { menu = false; trySend("draft") })
                     }
                 }
-                if (problem != null) Text(strings.problem(problem), style = MaterialTheme.typography.bodySmall)
+                if (problem != null && !canTry) Text(strings.problem(problem), style = MaterialTheme.typography.bodySmall,
+                    color = if (problem == MailProblem.ATTACH_SIZE || problem == MailProblem.ATTACH_COUNT || problem == MailProblem.ATTACH_GONE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
         }
     }
+    preview?.let { f -> AttachmentPreview(f, controller, strings) { preview = null } }
+}
+
+/** The attached files (SPEC §865): thumbnail, name, size, source, a warning line, remove / put back, tap to open. */
+@Composable
+private fun AttachmentsSection(
+    controller: MailCardController, strings: MailCardStrings, editable: Boolean,
+    onOpen: (MailAttachment) -> Unit, onChange: () -> Unit,
+) {
+    val state = controller.state
+    val files = if (editable) state.attachments else state.attached
+    val over = state.attachOver != MailAttachOver.NONE
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, tonalElevation = 2.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp))
+                    Text("${strings.attachTitle} · ${strings.attachCount(state.attachCount)}", style = MaterialTheme.typography.titleSmall)
+                }
+                if (state.attachCount > 0) Text("${humanSize(state.attachTotal)} / ${humanSize(state.attachLimits.totalBytes)}",
+                    style = MaterialTheme.typography.labelSmall, color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            files.forEach { f ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    AttachmentThumb(f, controller, Modifier.clickable { onOpen(f) }, strings)
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = MaterialTheme.typography.bodyMedium,
+                            textDecoration = if (f.include) null else androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                        Text(humanSize(f.size) + " · " + strings.attachSource(f.source) + (if (f.include) "" else " · " + strings.attachRemoved),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (f.problem.isNotEmpty()) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Rounded.Warning, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                            Text(strings.attachProblem(f.problem), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (editable) {
+                        if (f.include) IconButton({ state.setAttachment(f.i, false); onChange() }) { Icon(Icons.Rounded.Close, strings.attachRemove(f.name)) }
+                        else TextButton({ state.setAttachment(f.i, true); onChange() }) { Text(strings.attachPutBack) }
+                    }
+                }
+            }
+            if (over) Text(strings.problem(if (state.attachOver == MailAttachOver.COUNT) MailProblem.ATTACH_COUNT else MailProblem.ATTACH_SIZE),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** A 52 dp thumbnail: the server's image when it has one (`thumb`), else the icon of the kind of file. */
+@Composable
+private fun AttachmentThumb(f: MailAttachment, controller: MailCardController, modifier: Modifier, strings: MailCardStrings) {
+    var bmp by remember(f.i) { mutableStateOf<ImageBitmap?>(null) }
+    val wants = f.kind != "other" || f.source == "nextcloud" || f.source == "paperless"
+    LaunchedEffect(f.i) {
+        if (wants) bmp = controller.image(f.i, "thumb")?.let { b -> runCatching { b.decodeToImageBitmap() }.getOrNull() }
+    }
+    Surface(modifier.size(52.dp).clip(RoundedCornerShape(8.dp)), color = MaterialTheme.colorScheme.surfaceVariant) {
+        val img = bmp
+        if (img != null) Image(img, strings.attachOpen(f.name), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Icon(when (f.kind) { "image" -> Icons.Rounded.ImageIcon; "pdf" -> Icons.Rounded.PictureAsPdf; else -> Icons.Rounded.Description },
+                strings.attachOpen(f.name), Modifier.size(24.dp))
+        }
+    }
+}
+
+/**
+ * Full screen: the server's raster of the file (an image, or the first page of a PDF its source can render), or the plain
+ * message that there is none (a chat PDF has no rasterizer on the server; the web card opens it in a PDF frame).
+ */
+@Composable
+private fun AttachmentPreview(f: MailAttachment, controller: MailCardController, strings: MailCardStrings, onClose: () -> Unit) {
+    var bmp by remember(f.i) { mutableStateOf<ImageBitmap?>(null) }
+    var done by remember(f.i) { mutableStateOf(false) }
+    LaunchedEffect(f.i) {
+        bmp = controller.image(f.i, "page")?.let { b -> runCatching { b.decodeToImageBitmap() }.getOrNull() }
+        done = true
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.92f)) {
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(f.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White)
+                    TextButton(onClose) { Text(strings.attachClose, color = androidx.compose.ui.graphics.Color.White) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    val img = bmp
+                    when {
+                        img != null -> Image(img, f.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        done -> Text(strings.attachNoPreview, color = androidx.compose.ui.graphics.Color.White)
+                        else -> Text("…", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 1536 -> "1.5 KB". */
+internal fun humanSize(n: Long): String {
+    if (n < 1024) return "$n B"
+    var x = n / 1024.0
+    val units = listOf("KB", "MB", "GB")
+    var i = 0
+    while (x >= 1024 && i < units.size - 1) { x /= 1024; i++ }
+    val whole = x >= 10
+    val v = if (whole) x.toLong().toString() else ((x * 10).toLong() / 10.0).toString()
+    return "$v ${units[i]}"
 }
 
 @OptIn(ExperimentalLayoutApi::class)

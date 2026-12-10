@@ -20,6 +20,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
@@ -52,6 +53,18 @@ class MailCardsHttp(
 
     override suspend fun check(id: String, body: MailCheckBody): List<MailWarning> =
         post("${path(id)}/check", BrainJson.encodeToString(MailCheckBody.serializer(), body), MailCheckResult.serializer()).warnings
+
+    override suspend fun attachmentImage(id: String, index: Int, variant: String): ByteArray? {
+        if (variant != "thumb" && variant != "page") return null
+        return try {
+            val resp = http.get("$baseUrl${path(id)}/attachments/$index/$variant") { bearerAuth(token) }
+            if (resp.status.isSuccess()) resp.readRawBytes() else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun path(id: String) = "/v1/mail/cards/${id.encodeURLPathPart()}"
 

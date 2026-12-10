@@ -11,12 +11,16 @@ import io.github.enricof64.eri.shared.mail.*
  * followed by a 10-second window with «Undo». The server owns the state; this class keeps the
  * person's edits and folds the server's view over them.
  *
- *   DRAFT ──Send──▶ SENDING ──window ends──▶ SENT | FAILED | UNKNOWN
+ *   DRAFT ──Send──▶ SENDING ──window ends──▶ DISPATCHING ──▶ SENT | FAILED | UNKNOWN
  *     ▲                │
  *     └─── UNDONE ◀────┘ (Undo)
+ *
+ * DISPATCHING is the server's state between the end of the window and the mail server's answer (with attachments it
+ * includes fetching and scanning every file again). A client that mapped it to DRAFT showed the Send button again while
+ * the message was leaving (SPEC §865): it is not editable, it is polled, and nothing can be undone any more.
  */
 
-enum class MailCardPhase { DRAFT, SENDING, SENT, UNDONE, FAILED, UNKNOWN;
+enum class MailCardPhase { DRAFT, SENDING, DISPATCHING, SENT, UNDONE, FAILED, UNKNOWN;
     /** Fields can be edited (and Send pressed). */
     val editable: Boolean get() = this == DRAFT || this == UNDONE || this == FAILED
     /** Nothing more can happen: never offered a second send. */
@@ -24,7 +28,7 @@ enum class MailCardPhase { DRAFT, SENDING, SENT, UNDONE, FAILED, UNKNOWN;
 
     companion object {
         fun of(s: String?): MailCardPhase = when (s) {
-            "sending" -> SENDING; "sent" -> SENT; "undone" -> UNDONE; "failed" -> FAILED; "unknown" -> UNKNOWN
+            "sending" -> SENDING; "dispatching" -> DISPATCHING; "sent" -> SENT; "undone" -> UNDONE; "failed" -> FAILED; "unknown" -> UNKNOWN
             else -> DRAFT
         }
     }
@@ -76,6 +80,9 @@ class MailCardState(view: MailCardView, val nonce: String) {
     var account: String = ""; private set
     var fromOptions: List<MailFromOption> = emptyList(); private set
     var warnings: List<MailWarning> = emptyList(); private set
+    /** The attached files (references, never bytes) with the person's ticks and the server's per-file problems. */
+    var attachments: List<MailAttachment> = emptyList(); private set
+    var attachLimits: MailAttachmentLimits = MailAttachmentLimits(); private set
     var result: String = ""; private set
     var undoRefused: String = ""; private set
     var limits: MailCardLimits = MailCardLimits(); private set
@@ -111,6 +118,7 @@ class MailCardState(view: MailCardView, val nonce: String) {
         if (v.fromOptions.isNotEmpty()) fromOptions = v.fromOptions
         warnings = v.warnings
         reply = v.reply
+        foldAttachments(v.attachments, first)
         deadlineMs = if (phase == MailCardPhase.SENDING) nowMs + (v.undoLeftS.coerceAtLeast(0.0) * 1000).toLong() else 0L
         if (first || !phase.editable || account.isEmpty()) account = v.account.ifEmpty { account }
         if (first || !phase.editable) {
@@ -119,9 +127,36 @@ class MailCardState(view: MailCardView, val nonce: String) {
         }
     }
 
+    /** The server's attachments; while the card is editable the person's own ticks are kept. */
+    private fun foldAttachments(a: MailAttachments?, first: Boolean) {
+        if (a == null) { if (first) attachments = emptyList(); return }
+        val keep = attachments.associate { it.i to it.include }
+        val local = !first && phase.editable
+        attachments = a.files.map { f -> f.copy(include = if (local && keep.containsKey(f.i)) keep.getValue(f.i) else f.include) }
+        attachLimits = a.limits
+    }
+
+    val attached: List<MailAttachment> get() = attachments.filter { it.include }
+    val attachCount: Int get() = attached.size
+    val attachTotal: Long get() = attached.sumOf { it.size }
+    /** The ticked files against the operator's caps. */
+    val attachOver: MailAttachOver get() = when {
+        attachCount > attachLimits.files -> MailAttachOver.COUNT
+        attachTotal > attachLimits.totalBytes -> MailAttachOver.SIZE
+        else -> MailAttachOver.NONE
+    }
+
+    /** Tick or untick one attachment; the server only ever takes positions it already holds. */
+    fun setAttachment(i: Int, on: Boolean): Boolean {
+        val f = attachments.firstOrNull { it.i == i }
+        if (!editable || f == null || f.include == on) return false
+        attachments = attachments.map { if (it.i == i) it.copy(include = on) else it }
+        return true
+    }
+
     val editable: Boolean get() = phase.editable && busy.isEmpty()
     val terminal: Boolean get() = phase.terminal
-    val polling: Boolean get() = phase == MailCardPhase.SENDING
+    val polling: Boolean get() = phase == MailCardPhase.SENDING || phase == MailCardPhase.DISPATCHING
     val fromEmail: String get() = fromOptions.firstOrNull { it.name == account }?.email ?: ""
     val canUndo: Boolean get() = editable && past.isNotEmpty()
     val canRedo: Boolean get() = editable && future.isNotEmpty()
@@ -236,12 +271,28 @@ class MailCardState(view: MailCardView, val nonce: String) {
         body.length > limits.body -> MailProblem.BODY_LONG
         subject.length > limits.subject || MailAddress.hasControl(subject) -> MailProblem.SUBJECT
         account.isEmpty() -> MailProblem.MAILBOX
+        attachOver == MailAttachOver.COUNT -> MailProblem.ATTACH_COUNT
+        attachOver == MailAttachOver.SIZE -> MailProblem.ATTACH_SIZE
+        attached.any { it.problem == "gone" } -> MailProblem.ATTACH_GONE
         else -> null
     }
 
     val canSend: Boolean get() = editable && problem() == null
 
-    fun fields(): MailFields = MailFields(to, cc, subject, body)
+    fun fields(): MailFields = MailFields(to, cc, subject, body, if (attachments.isEmpty()) null else attached.map { it.i })
+
+    /**
+     * What the person typed in an address box but never confirmed as a chip (a half-finished address is how a Cc got
+     * lost): it is added now, or the Send stops with a message. [toText] and [ccText] are the boxes' contents.
+     */
+    fun flushPending(toText: String, ccText: String): PendingResult {
+        for ((field, text) in listOf("to" to toText, "cc" to ccText)) {
+            if (text.isBlank()) continue
+            val r = addRecipients(field, text)
+            if (r.bad.isNotEmpty() || r.over) return PendingResult(false, field, r.bad, r.over)
+        }
+        return PendingResult(true, "", emptyList(), false)
+    }
     fun sendBody(mode: String = "now") = MailSendBody(nonce, mode, account, fields())
     fun rewriteBody(instruction: String) = MailRewriteBody(instruction.take(300), fields())
 
@@ -249,7 +300,9 @@ class MailCardState(view: MailCardView, val nonce: String) {
         if (fromEmail.isNotEmpty()) append("From: ").append(fromEmail).append('\n')
         append("To: ").append(to.joinToString(", ")).append('\n')
         if (cc.isNotEmpty()) append("Cc: ").append(cc.joinToString(", ")).append('\n')
-        append("Subject: ").append(subject).append("\n\n").append(body)
+        append("Subject: ").append(subject)
+        if (attachCount > 0) append('\n').append("Attachments: ").append(attached.joinToString(", ") { it.name })
+        append("\n\n").append(body)
     }
 
     /** The server's warnings for the recipients as they are now (`…/check`). */
@@ -263,7 +316,12 @@ class MailCardState(view: MailCardView, val nonce: String) {
     companion object { const val HISTORY_MAX = 60 }
 }
 
-enum class MailProblem { RECIPIENT, TOO_MANY, BODY, BODY_LONG, SUBJECT, MAILBOX }
+enum class MailProblem { RECIPIENT, TOO_MANY, BODY, BODY_LONG, SUBJECT, MAILBOX, ATTACH_SIZE, ATTACH_COUNT, ATTACH_GONE }
+
+enum class MailAttachOver { NONE, COUNT, SIZE }
+
+/** [ok] false = do not send: [field] holds [bad] addresses (or too many recipients, [over]). */
+data class PendingResult(val ok: Boolean, val field: String, val bad: List<String>, val over: Boolean)
 
 /**
  * Runs the four calls over a [MailCardApi] and keeps the state; the Compose view only calls these
@@ -293,9 +351,17 @@ class MailCardController(
     suspend fun send(mode: String = "now") {
         if (!state.canSend) return
         run(if (mode == "draft") "saving" else "sending") {
-            state.fold(api.send(state.id, state.sendBody(mode)), now())
+            // the request may already have started the send: it must not be cut off when the card scrolls off screen,
+            // or the card would still show Send while the message is leaving
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                state.fold(api.send(state.id, state.sendBody(mode)), now())
+            }
         }
     }
+
+    /** The Android/iOS card's image of one attachment, or null. */
+    suspend fun image(index: Int, variant: String): ByteArray? =
+        try { api.attachmentImage(state.id, index, variant) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
 
     suspend fun undoSend() = run("undoing") { state.fold(api.undo(state.id, MailUndoBody(state.nonce)), now()) }
 

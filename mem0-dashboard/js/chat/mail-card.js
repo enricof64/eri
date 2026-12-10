@@ -10,22 +10,28 @@
  * truth (`state`); this model keeps the person's EDITS (fields, undo/redo) and
  * folds the server's view over them.
  *
- *   draft ──Send──▶ sending ──window ends──▶ sent | failed | unknown
+ *   draft ──Send──▶ sending ──window ends──▶ dispatching ──▶ sent | failed | unknown
  *     ▲                │
  *     └─── undone ◀────┘ (Undo)
+ *
+ * `dispatching` is the server's own state between the end of the window and the answer of the mail server (with
+ * attachments it includes fetching and scanning every file again). It is NOT editable and the poll goes on: a client
+ * that did not know it showed the Send button again (SPEC §865).
  *
  * What a card holds is what the model wrote and the person typed: nothing in it
  * runs anything. The nonce (from the message the card came with) is the client's
  * proof that this click is a person's.
  */
 
-export const STATES = ['draft', 'sending', 'sent', 'undone', 'failed', 'unknown'];
+export const STATES = ['draft', 'sending', 'dispatching', 'sent', 'undone', 'failed', 'unknown'];
 export const EDITABLE = new Set(['draft', 'undone', 'failed']);
 export const TERMINAL = new Set(['sent', 'unknown']);
 export const MAX_RECIPIENTS = 20;
 export const MAX_SUBJECT = 200;
 export const MAX_BODY = 8000;
 export const HISTORY_MAX = 60;
+export const PROBLEMS = ['gone', 'changed', 'blocked', 'nobrain', 'unreadable', 'too_large'];
+export const SOURCES = ['nextcloud', 'attachment', 'paperless', 'artifact'];
 
 // The rewrite presets: the label is translated, the instruction is what ERI is asked.
 export const PRESETS = [
@@ -77,6 +83,8 @@ export class MailDraft {
     this.account = '';
     this.fromOptions = [];
     this.warnings = [];
+    this.attach = [];             // [{i, name, size, source, kind, include, problem}] — references, never bytes
+    this.attachLimits = { files: 10, total_bytes: 20 * 1024 * 1024 };
     this.result = '';
     this.undoRefused = '';
     this.deadline = 0;            // client clock (ms) when the window ends
@@ -112,6 +120,7 @@ export class MailDraft {
     if (card.limits) this.limits = { ...this.limits, ...card.limits };
     if (Array.isArray(card.from_options)) this.fromOptions = card.from_options;
     if (Array.isArray(card.warnings)) this.warnings = card.warnings;
+    this.foldAttachments(card.attachments, first);
     this.reply = !!card.reply;
     if (this.state === 'sending') {
       this.deadline = nowMs + Math.max(0, Number(card.undo_left_s) || 0) * 1000;
@@ -124,6 +133,37 @@ export class MailDraft {
       this.subject = String(card.subject || '');
       this.body = String(card.body || '');
     }
+  }
+
+  /** The attachments of the server's view. While the card is editable the person's own ticks are kept. */
+  foldAttachments(a, first) {
+    if (!a || !Array.isArray(a.files)) { if (first) this.attach = []; return; }
+    const keep = new Map(this.attach.map(f => [f.i, f.include]));
+    const local = !first && EDITABLE.has(this.state);
+    this.attach = a.files.map((f, n) => ({
+      i: Number.isInteger(f.i) ? f.i : n, name: String(f.name || ''), size: Number(f.size) || 0,
+      source: SOURCES.includes(f.source) ? f.source : 'other', kind: ['image', 'pdf'].includes(f.kind) ? f.kind : 'other',
+      include: local && keep.has(Number.isInteger(f.i) ? f.i : n) ? keep.get(Number.isInteger(f.i) ? f.i : n) : f.include !== false,
+      problem: PROBLEMS.includes(f.problem) ? f.problem : '',
+    }));
+    if (a.limits) this.attachLimits = { ...this.attachLimits, ...a.limits };
+  }
+
+  get attached() { return this.attach.filter(f => f.include); }
+  get attachCount() { return this.attached.length; }
+  get attachTotal() { return this.attached.reduce((n, f) => n + f.size, 0); }
+  /** '' | 'size' | 'count': what the ticked files add up to against the operator's caps. */
+  get attachOver() {
+    if (this.attachCount > this.attachLimits.files) return 'count';
+    return this.attachTotal > this.attachLimits.total_bytes ? 'size' : '';
+  }
+
+  /** Tick or untick one attachment (the server only ever takes positions it already holds). */
+  setAttachment(i, on) {
+    const f = this.attach.find(x => x.i === i);
+    if (!this.editable || !f || f.include === !!on) return false;
+    f.include = !!on;
+    return true;
   }
 
   get editable() { return EDITABLE.has(this.state) && !this.busy; }
@@ -254,6 +294,8 @@ export class MailDraft {
     if (this.body.length > this.limits.body) return 'body_long';
     if (this.subject.length > this.limits.subject || CTRL.test(this.subject)) return 'subject';
     if (!this.account) return 'mailbox';
+    if (this.attachOver) return this.attachOver === 'count' ? 'attach_count' : 'attach_size';
+    if (this.attached.some(f => f.problem === 'gone')) return 'attach_gone';
     return '';
   }
 
@@ -263,14 +305,36 @@ export class MailDraft {
   sendBody(mode = 'now') {
     return {
       nonce: this.nonce, mode, account: this.account,
-      fields: { to: this.to.slice(), cc: this.cc.slice(), subject: this.subject, body: this.body },
+      fields: this.fields(),
     };
+  }
+
+  /** The editable fields as the server takes them; `attachments` = the positions that stay ticked. */
+  fields() {
+    const f = { to: this.to.slice(), cc: this.cc.slice(), subject: this.subject, body: this.body };
+    if (this.attach.length) f.attachments = this.attached.map(x => x.i);
+    return f;
+  }
+
+  /**
+   * What the person typed in an address box but never confirmed as a chip (a half-finished address is the way a Cc
+   * got lost): add it, or say it is not valid. `texts` = {to, cc}. Returns `{ok, bad, field}`; when `ok` is false
+   * the card must not be sent.
+   */
+  flushPending(texts = {}) {
+    for (const field of ['to', 'cc']) {
+      const v = String(texts[field] || '').trim();
+      if (!v) continue;
+      const r = this.addRecipients(field, v);
+      if (r.bad.length || r.over) return { ok: false, bad: r.bad, over: r.over, field };
+    }
+    return { ok: true, bad: [], over: false, field: '' };
   }
 
   /** The body of `POST …/rewrite`. */
   rewriteBody(instruction) {
     return { instruction: String(instruction || '').slice(0, 300),
-             fields: { to: this.to.slice(), cc: this.cc.slice(), subject: this.subject, body: this.body } };
+             fields: this.fields() };
   }
 
   /** Plain text for «Copy». */
@@ -278,6 +342,7 @@ export class MailDraft {
     const head = [`${this.fromEmail ? 'From: ' + this.fromEmail + '\n' : ''}To: ${this.to.join(', ')}`];
     if (this.cc.length) head.push(`Cc: ${this.cc.join(', ')}`);
     head.push(`Subject: ${this.subject}`);
+    if (this.attachCount) head.push(`Attachments: ${this.attached.map(f => f.name).join(', ')}`);
     return head.join('\n') + '\n\n' + this.body;
   }
 
@@ -287,7 +352,9 @@ export class MailDraft {
   }
 
   /** The poll should go on while the server may still change the state. */
-  get polling() { return this.state === 'sending'; }
+  get polling() { return this.state === 'sending' || this.state === 'dispatching'; }
+  /** The window is over and the message is on its way: nothing can be changed or undone any more. */
+  get dispatching() { return this.state === 'dispatching'; }
 
   // ── the person's clicks, as state changes (the UI calls the endpoints) ──
 

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1622 names: A=624, B=222, C=722, D=11, E=43 (class E is not listed below).
+1624 names: A=624, B=222, C=724, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1299,6 +1299,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LOOP_LAG_WORKER` | brain-assist | `1` | - |  |
 | `MAIL_ALLOW_PRIVATE_CIDRS` | brain_core |  | - |  |
 | `MAIL_ATTACH_MAX_BYTES` | brain-assist | `15000000` | - |  |
+| `MAIL_ATTACH_MAX_FILES` | brain-assist | `10` | - |  |
+| `MAIL_ATTACH_MAX_MB` | brain-assist | `20` | - |  |
 | `MAIL_AUTOREPLY_ALLOW` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_AUTHSERV_ID` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_DENY` | (tests only) |  | - |  |

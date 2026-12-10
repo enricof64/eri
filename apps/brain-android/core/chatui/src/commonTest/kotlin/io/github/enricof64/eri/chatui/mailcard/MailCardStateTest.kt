@@ -228,4 +228,80 @@ class MailCardStateTest {
         assertFalse(en.errorOf(api(500, "boom")).contains("raw"))
         assertEquals("it", MailCardStrings.forLanguage("it").let { "it" }); assertEquals(it.send, MailCardStrings.forLanguage("it-IT").send)
     }
+
+    // ── SPEC §865: dispatching, attachments, the pending address ──────────────────────────────
+
+    private fun att(i: Int, size: Long = 100, problem: String = "", source: String = "attachment") =
+        MailAttachment(i = i, name = "f$i.pdf", size = size, source = source, kind = "pdf", problem = problem)
+
+    private fun withFiles(vararg f: MailAttachment, files: Int = 3, bytes: Long = 1000, state: String = "draft") =
+        view(state).copy(attachments = MailAttachments(f.toList(), MailAttachmentLimits(files, bytes)))
+
+    @Test fun dispatchingIsItsOwnPhaseNotEditablePolledAndNeverOffersSendAgain() {
+        val c = card()
+        c.fold(view("sending", 1, undoLeft = 4.0), 0L)
+        c.fold(view("dispatching", 1), 11000L)
+        assertEquals(MailCardPhase.DISPATCHING, c.phase)
+        assertFalse(c.editable); assertTrue(c.polling); assertFalse(c.canSend); assertFalse(c.terminal)
+        assertEquals(MailCardPhase.DISPATCHING, MailCardPhase.of("dispatching"))
+        c.fold(view("sent", 1, result = "Sent from erin@example.com."), 12000L)
+        assertFalse(c.polling); assertTrue(c.terminal)
+    }
+
+    @Test fun attachmentsAreCountedTickedAndSentAsTheKeptPositions() {
+        val c = MailCardState(withFiles(att(0), att(1, 300), att(2)), nonce)
+        assertEquals(3, c.attachCount); assertEquals(500L, c.attachTotal)
+        assertTrue(c.setAttachment(1, false))
+        assertEquals(2, c.attachCount); assertEquals(200L, c.attachTotal)
+        assertEquals(listOf(0, 2), c.sendBody().fields.attachments)
+        assertFalse(c.setAttachment(9, false))                  // a position the card does not hold
+        assertTrue(c.setAttachment(1, true))
+        assertEquals(listOf(0, 1, 2), c.sendBody().fields.attachments)
+        assertTrue(c.copyText().contains("Attachments: f0.pdf, f1.pdf, f2.pdf"))
+    }
+
+    @Test fun aCardWithoutAttachmentsSendsNoAttachmentsField() {
+        assertNull(card().sendBody().fields.attachments)
+    }
+
+    @Test fun theCapsAndAVanishedFileStopTheSendButABlockedOneOnlyWarns() {
+        val big = MailCardState(withFiles(att(0, 600), att(1, 600), att(2, 10)), nonce)
+        assertEquals(MailAttachOver.SIZE, big.attachOver); assertEquals(MailProblem.ATTACH_SIZE, big.problem())
+        big.setAttachment(1, false)
+        assertNull(big.problem())
+        val many = MailCardState(withFiles(att(0), att(1), att(2), att(3)), nonce)
+        assertEquals(MailProblem.ATTACH_COUNT, many.problem())
+        val gone = MailCardState(withFiles(att(0, problem = "gone")), nonce)
+        assertEquals(MailProblem.ATTACH_GONE, gone.problem())
+        gone.setAttachment(0, false); assertNull(gone.problem())
+        assertNull(MailCardState(withFiles(att(0, problem = "blocked")), nonce).problem())
+    }
+
+    @Test fun afterAFailedSendTheTicksAreKeptAndTheServersPerFileProblemsArrive() {
+        val c = MailCardState(withFiles(att(0), att(1)), nonce)
+        c.setAttachment(0, false)
+        c.fold(withFiles(att(0), att(1, problem = "blocked"), state = "failed"), 0L)
+        assertEquals(MailCardPhase.FAILED, c.phase); assertTrue(c.editable)
+        assertFalse(c.attachments[0].include)
+        assertEquals("blocked", c.attachments[1].problem)
+    }
+
+    @Test fun anAddressTypedButNotConfirmedIsAddedOnSendOrTheSendStops() {
+        val c = card()
+        assertTrue(c.flushPending("", "gianna@example.org").ok)
+        assertEquals(listOf("gianna@example.org"), c.cc)
+        assertEquals(listOf("gianna@example.org"), c.sendBody().fields.cc)
+        val bad = c.flushPending("not-an-address", "")
+        assertFalse(bad.ok); assertEquals("to", bad.field); assertEquals(listOf("not-an-address"), bad.bad)
+        assertTrue(c.flushPending("  ", "").ok)
+        val many = (0 until 25).joinToString(" ") { "u$it@example.org" }
+        assertTrue(c.flushPending("", many).over)
+    }
+
+    @Test fun anAttachmentErrorFromTheServerHasItsOwnShortMessage() {
+        val en = MailCardStrings.english()
+        val e = io.github.enricof64.eri.shared.net.BrainApiException(422, "mail.attach_size", "raw server text")
+        assertEquals(en.errAttach, en.errorOf(e))
+        assertEquals("Sending now", en.stateLabel(MailCardPhase.DISPATCHING))
+    }
 }

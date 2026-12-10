@@ -495,9 +495,36 @@ def valid_address(a: str) -> bool:
     return bool(_EMAIL.match((a or "").strip())) and len(a) <= 254
 
 
+_ATT_BAD = re.compile(r'[\x00-\x1f\x7f"\\/<>|:*?]')
+
+
+def attachment_name(name: str) -> str:
+    """The file name a recipient sees: last path part only, no control characters (no header injection),
+    no quote/slash/colon, at most 120 characters. Never a server path."""
+    import unicodedata
+    n = unicodedata.normalize("NFC", str(name or "")).replace("\\", "/").rsplit("/", 1)[-1]
+    n = re.sub(r"\s+", " ", _ATT_BAD.sub("_", n)).strip().strip(".").strip()
+    if len(n) > 120:
+        stem, dot, ext = n.rpartition(".")
+        n = (stem[: 120 - len(ext) - 1] + "." + ext) if dot and 0 < len(ext) <= 10 else n[:120]
+    return n or "file"
+
+
+def _attachment_type(name: str, data: bytes) -> Tuple[str, str]:
+    import mimetypes
+    guess = mimetypes.guess_type(name)[0]
+    if data[:5] == b"%PDF-":
+        guess = "application/pdf"
+    if not guess or "/" not in guess or re.search(r"[\s;,]", guess):
+        guess = "application/octet-stream"
+    main, _, sub = guess.partition("/")
+    return main, sub
+
+
 def build_message(acc: Account, to: List[str], subject: str, body: str, *,
                   in_reply_to: str = "", references: str = "",
-                  auto_reply: bool = False, cc: Optional[List[str]] = None) -> EmailMessage:
+                  auto_reply: bool = False, cc: Optional[List[str]] = None,
+                  files: Optional[Sequence[Tuple[str, bytes]]] = None) -> EmailMessage:
     for a in list(to) + list(cc or []):
         if not valid_address(a):
             raise MailError(f"indirizzo non valido: {a[:60]}")
@@ -521,6 +548,18 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
         m["Auto-Submitted"] = "auto-replied"
         m["X-Auto-Response-Suppress"] = "All"
     m.set_content(body)
+    used: set = set()
+    for name, data in (files or ()):
+        fn = attachment_name(name)
+        k, n = fn.casefold(), 1
+        while k in used:                       # two files, one name: the recipient still gets both
+            n += 1
+            stem, dot, ext = fn.rpartition(".")
+            fn = f"{stem} ({n}).{ext}" if dot and stem else f"{fn} ({n})"
+            k = fn.casefold()
+        used.add(k)
+        main, sub = _attachment_type(fn, data)
+        m.add_attachment(bytes(data), maintype=main, subtype=sub, filename=fn)
     return m
 
 
@@ -579,6 +618,11 @@ def _authorised(acc: Account, authority: Optional[SendAuthority]) -> bool:
     return not acc.owner or acc.owner.strip().lower() == authority.person
 
 
+def _send_timeout(size: int) -> float:
+    """40 s, plus 8 s per MB beyond the first (a mail with attachments), at most 300 s."""
+    return min(300.0, 40.0 + max(0.0, size / 1_000_000 - 1.0) * 8.0)
+
+
 async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool = False,
                    autoreply_job: bool = False, authority: Optional[SendAuthority] = None) -> None:
     """Invio.
@@ -598,8 +642,9 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
     elif not _authorised(acc, authority):
         raise MailError(f"invio da {acc.name}: la casella e' di una persona, parte solo dal suo clic")
     try:
-        await run(["message", "send", "--account", acc.name], stdin=bytes(msg), json_out=False,
-                  timeout=40, acc=acc)
+        raw = bytes(msg)
+        await run(["message", "send", "--account", acc.name], stdin=raw, json_out=False,
+                  timeout=_send_timeout(len(raw)), acc=acc)
     except MailError as e:
         if _COPY_FAILED.search(str(e)) and "smtp" not in str(e).lower():
             raise SentButNotSaved(str(e)) from e
@@ -613,5 +658,6 @@ async def save_draft(acc: Account, msg: EmailMessage, authority: Optional[SendAu
         raise MailError("a Gmail connected through Google is read only: no drafts either")
     if is_autoreply(acc) or not _authorised(acc, authority):
         raise MailError(f"bozza in {acc.name}: solo dal clic della persona sulla sua casella")
-    await run(["message", "save", "--account", acc.name, "--folder", "drafts"], stdin=bytes(msg),
-              json_out=False, timeout=40, acc=acc)
+    raw = bytes(msg)
+    await run(["message", "save", "--account", acc.name, "--folder", "drafts"], stdin=raw,
+              json_out=False, timeout=_send_timeout(len(raw)), acc=acc)

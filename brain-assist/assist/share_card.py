@@ -248,6 +248,9 @@ async def _original(d, it: Dict[str, Any]) -> Optional[bytes]:
         if it["src"] == "attachment":
             a = attachments.find(orchestrator.SESSIONS.get(d.session_id), it["ref"])
             return a.data if a is not None else None
+        if it["src"] == "artifact":                 # a document ERI made (the mail card's attachments, SPEC §865)
+            from . import mail_attachments
+            return await mail_attachments.artifact_bytes(d.user_id, it["ref"])
         if it["src"] == "nextcloud":
             conf = await docstores.nextcloud_conf(d.user_id)
             if conf is None:
@@ -266,17 +269,19 @@ async def _original(d, it: Dict[str, Any]) -> Optional[bytes]:
 async def render(d, index: int, variant: str) -> Tuple[bytes, str]:
     """(bytes, media type) of one staged file's thumbnail or full preview, or 404 `share.no_preview`."""
     items = d.params["items"]
-    if variant not in ("thumb", "preview") or not 0 <= index < len(items):
+    if variant not in ("thumb", "preview", "page") or not 0 <= index < len(items):
         raise ApiError(404, "not_found", "not found")
     it = items[index]
     key = (d.id, index, variant, it["name"])
     hit = _cache_get(key)
     if hit:
         return hit
+    # `page` (the apps): always a raster (an image, or the source's first page of a PDF), never the PDF itself
     px = THUMB_PX if variant == "thumb" else PREVIEW_PX
     got: Optional[Tuple[bytes, str]] = None
     # a PDF's first page comes from the source's renderer (no rasterizer here): its bytes are fetched only for the full view
-    data = await _original(d, it) if it["src"] == "attachment" or variant == "preview" or kind_of(it["name"]) != "pdf" else None
+    data = (await _original(d, it) if it["src"] in ("attachment", "artifact") or variant in ("preview", "page")
+            or kind_of(it["name"]) != "pdf" else None)
     if data is not None:
         mime = af.sniff(data, it["name"])
         if mime == "application/pdf":
@@ -325,14 +330,18 @@ async def select(did: str, request: Request, p: Principal = Depends(require_prin
     return draft_view(d)
 
 
-@router.get("/drafts/{did}/files/{index}/{variant}")
-async def file_preview(did: str, index: int, variant: str, p: Principal = Depends(require_principal)):
-    uid, d = _need(p, did)
-    if not af.rate_ok("share:" + uid, 300):
-        raise ApiError(429, "share.rate_limited", "too many requests, slow down")
-    data, media = await render(d, index, variant)
+def preview_response(data: bytes, media: str) -> Response:
+    """The headers every file preview carries (share draft and mail card alike): inline, never sniffed, sandboxed."""
     return Response(content=data, media_type=media, headers={
         "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline; filename=\"preview\"",
         "Content-Security-Policy": "default-src 'none'; object-src 'self'; frame-ancestors 'self'",
         "Cross-Origin-Resource-Policy": "same-origin"})
+
+
+@router.get("/drafts/{did}/files/{index}/{variant}")
+async def file_preview(did: str, index: int, variant: str, p: Principal = Depends(require_principal)):
+    uid, d = _need(p, did)
+    if not af.rate_ok("share:" + uid, 300):
+        raise ApiError(429, "share.rate_limited", "too many requests, slow down")
+    return preview_response(*await render(d, index, variant))
