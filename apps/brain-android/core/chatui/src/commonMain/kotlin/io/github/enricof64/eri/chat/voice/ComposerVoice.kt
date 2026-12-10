@@ -37,6 +37,12 @@ object ComposerVoice {
     fun voiceChatOffered(online: Boolean, localRoute: Boolean, canSend: Boolean, editing: Boolean, paidPending: Boolean): Boolean =
         online && !localRoute && canSend && !editing && !paidPending
 
+    /**
+     * The mic stays next to the send button while there is text (the owner wants to dictate more into the same message);
+     * only a platform without dictation hides it. The text in the field no longer matters.
+     */
+    fun micVisible(showDictation: Boolean): Boolean = showDictation
+
     /** Code: the running session's stop and the resume win while the field is empty; then dictation. */
     fun code(text: String, active: Boolean, canResume: Boolean): CodeComposerAction = when {
         text.isNotBlank() -> CodeComposerAction.SEND

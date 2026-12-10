@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.shared.assist.voice.DictationError
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
-import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.shared.assist.voice.DictationState
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -46,24 +45,26 @@ import org.jetbrains.compose.resources.stringResource
  * SPEC §91: the dictation's TENTATIVE text drawn after what is in the field,
  * muted and italic. The field's value never changes (cursor, selection and
  * undo stay the user's); the final text is inserted where the partial was
- * drawn ([DictationSession.insert]), so nothing moves when it lands.
+ * drawn, at the cursor ([DictationInsertion]), so nothing moves when it lands.
  */
-class TentativeSuffix(private val partial: String, private val style: SpanStyle) : VisualTransformation {
+class TentativeSuffix(private val partial: String, private val style: SpanStyle, private val at: Int = Int.MAX_VALUE) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         if (partial.isBlank()) return TransformedText(text, OffsetMapping.Identity)
-        val tail = DictationSession.insert(text.text, partial).removePrefix(text.text)
-        val n = text.length
+        val p = at.coerceIn(0, text.length)
+        val tail = DictationInsertion.tentative(text.text, p, partial)
+        val n = tail.length
         return TransformedText(
-            buildAnnotatedString { append(text); withStyle(style) { append(tail) } },
+            buildAnnotatedString { append(text.subSequence(0, p)); withStyle(style) { append(tail) }; append(text.subSequence(p, text.length)) },
             object : OffsetMapping {
-                override fun originalToTransformed(offset: Int) = offset
-                override fun transformedToOriginal(offset: Int) = minOf(offset, n)
+                // the cursor stays before the tentative words
+                override fun originalToTransformed(offset: Int) = if (offset <= p) offset else offset + n
+                override fun transformedToOriginal(offset: Int) = if (offset <= p) offset else if (offset < p + n) p else offset - n
             },
         )
     }
 
-    override fun equals(other: Any?) = other is TentativeSuffix && other.partial == partial && other.style == style
-    override fun hashCode() = partial.hashCode() * 31 + style.hashCode()
+    override fun equals(other: Any?) = other is TentativeSuffix && other.partial == partial && other.style == style && other.at == at
+    override fun hashCode() = (partial.hashCode() * 31 + style.hashCode()) * 31 + at
 }
 
 /** Debug gallery only: a dictation state shown by the composers instead of their real one (screenshots). */
@@ -71,11 +72,11 @@ val LocalDictationPreview = androidx.compose.runtime.staticCompositionLocalOf<Di
 
 /** The field's [VisualTransformation] for this dictation state (none without a partial). */
 @Composable
-fun tentativeDictation(state: DictationState): VisualTransformation {
+fun tentativeDictation(state: DictationState, at: Int = Int.MAX_VALUE): VisualTransformation {
     val color = BrainTheme.colors.t3
     val partial = if (state.phase == DictationPhase.IDLE) "" else state.partial
-    return remember(partial, color) {
-        if (partial.isBlank()) VisualTransformation.None else TentativeSuffix(partial, SpanStyle(color = color, fontStyle = FontStyle.Italic))
+    return remember(partial, color, at) {
+        if (partial.isBlank()) VisualTransformation.None else TentativeSuffix(partial, SpanStyle(color = color, fontStyle = FontStyle.Italic), at)
     }
 }
 

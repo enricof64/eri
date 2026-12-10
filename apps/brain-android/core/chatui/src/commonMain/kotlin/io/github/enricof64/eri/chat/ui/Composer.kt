@@ -53,6 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import io.github.enricof64.eri.chat.voice.DictationInsertion
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
@@ -75,7 +79,6 @@ import io.github.enricof64.eri.chat.voice.DictationButton
 import io.github.enricof64.eri.chat.voice.DictationErrors
 import io.github.enricof64.eri.chat.voice.PrimaryAction
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
-import io.github.enricof64.eri.shared.assist.voice.DictationSession
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
@@ -231,7 +234,16 @@ fun Composer(
     }
 
     // pickers, camera, permissions and dictation: the platform's (SPEC 513); the text goes INTO the field, never sent by itself
-    val platform = LocalComposerPlatform.current.provide(onAttach, onNotice) { text -> input = DictationSession.insert(input, text) }
+    // typing never hides the mic, and the dictation lands AT THE CURSOR (the end when the field has no focus), keeping what was typed
+    var field by remember { mutableStateOf(TextFieldValue(input, TextRange(input.length))) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    if (field.text != input) field = TextFieldValue(input, TextRange(input.length)) // set from outside (draft, edit, send, restore)
+    val platform = LocalComposerPlatform.current.provide(onAttach, onNotice) { said ->
+        val cur = field
+        val ins = DictationInsertion.insert(cur.text, DictationInsertion.point(cur.text, cur.selection.start, cur.selection.end, fieldFocused), said)
+        field = TextFieldValue(ins.text, TextRange(ins.cursor))
+        input = ins.text
+    }
     val realDictating = platform.dictationState()
     val dictating = io.github.enricof64.eri.chat.voice.LocalDictationPreview.current ?: realDictating
     DictationErrors(platform::clearDictationError, dictating, onNotice)
@@ -298,10 +310,10 @@ fun Composer(
                 else hint ?: stringResource(Res.string.input_hint, assistantName)
             if (input.isEmpty() && dictating.partial.isEmpty()) Text(hint, style = inputStyle, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
-                value = input,
-                onValueChange = { input = it },
+                value = field,
+                onValueChange = { field = it; input = it.text },
                 // SPEC §91: what is being said, tentative, after the text
-                visualTransformation = io.github.enricof64.eri.chat.voice.tentativeDictation(dictating),
+                visualTransformation = io.github.enricof64.eri.chat.voice.tentativeDictation(dictating, DictationInsertion.point(field.text, field.selection.start, field.selection.end, fieldFocused)),
                 textStyle = inputStyle.copy(color = c.t1),
                 cursorBrush = SolidColor(c.t1),
                 maxLines = 8,
@@ -310,7 +322,7 @@ fun Composer(
                     imeAction = ImeAction.Default,
                 ),
                 keyboardActions = KeyboardActions(),
-                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
+                modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { fieldFocused = it.isFocused }.semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
                     // hardware keyboard: Enter sends, Shift+Enter goes to a new line
                     if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && !e.isShiftPressed) { submit(); true } else false
                 },
@@ -399,8 +411,8 @@ fun Composer(
             }
             val primary = ComposerVoice.primary(if (secondArmed) "·" else input, attachments.isNotEmpty(), blocked,
                 voiceChatOffered = onVoiceChat != null && dictating.phase == DictationPhase.IDLE)
-            // with something to send the send button replaces mic + orb (handoff «Composer»)
-            if (showDictation && (primary.action != PrimaryAction.SEND || !primary.enabled || dictating.phase != DictationPhase.IDLE)) {
+            // the mic stays next to send even with text (it only replaces the orb): dictation appends at the cursor
+            if (ComposerVoice.micVisible(showDictation)) {
                 DictationButton(dictating, enabled = !busy || sendWhileBusy || dictating.phase != DictationPhase.IDLE,
                     onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { platform.toggleDictation() } else platform.toggleDictation() })
             }

@@ -32,3 +32,11 @@ Step 4 of the code-sharing audit (Chat, UI), third slice, after 508 and 510. No 
 - No Kotlin/Native compile of `iosMain`: `PlatformHooks.ios.kt` (LocalAuthentication unlock gate, `NSDateFormatter`, `NSLocale`, `idleTimerDisabled`; the toast and the back handler are no-ops) and `ComposerControls` (the changed context-ring arguments). Nothing seen on a simulator. Check: `ios-build.yml`, or open the iOS Chat app and the context popover of the composer.
 - No screenshot covers the Composer's pickers, the camera, the dictation, `ReplyUi`, `InlineApprovalCard`, `GroupedApproval` or the voice bar; no emulator run.
 - `:core:chatui:testDebugUnitTest` still does not compile on `main` (`CodeLiveTest`, `CodeNewProjectTest`), so it was not used.
+
+### 513.6 Dictation while typing: the mic stays, the words land at the cursor (2026-12-10, branch `fix/dictation-while-typing`)
+- Old: as soon as the field had text the mic disappeared (the send button replaced mic + orb), and dictated text was appended at the end of the field.
+- Now: the mic is always next to the send button when the platform has dictation (`ComposerVoice.micVisible`); with text it sits left of send, with an empty field it is still left of the orb. Layout and sizes are unchanged.
+- The dictated text is inserted at the cursor (`DictationInsertion.point` / `insert`): the end of the selection while the field has focus (a selected range is kept, never replaced), the end of the text when the field has no focus. One space is added only where the new words would touch a word; an empty transcript changes nothing; the cursor ends right after the dictated words. Same path for every engine (server live/final STT, on-device sherpa-onnx), because they all call the composer's `onText`.
+- The muted live text (§91) is drawn at the same insertion point (`TentativeSuffix(at)`), so nothing moves when the final lands.
+- The field now holds a `TextFieldValue` (selection) kept in step with the `input` string; ERI Code, ERI Notes' own editor and the Assist overlay are untouched.
+- Verified: pure logic in `DictationInsertionTest` (commonTest). Not verified: no device or emulator run.
