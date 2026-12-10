@@ -277,6 +277,36 @@ def test_list_and_read(env):
     assert "../" not in run(nextcloud._list(_ctx(), {"path": "../etc"}))
 
 
+APOS_DIR = "Docs/Affaire L'Essentiel (2026-12)/Pièces envoyées (avril 2025)"
+APOS_FILE = "2025-04-07_Capture_L'Essentiel_WC_(publication_du_23_août_2022).png"
+
+
+def test_list_keeps_apostrophes_and_the_name_round_trips_into_read(env):
+    import unicodedata
+    dav, _, _ = env
+    d = unicodedata.normalize("NFC", APOS_DIR)
+    dav.dirs.update({"Docs/Affaire L'Essentiel (2026-12)", d})
+    dav.files[d + "/" + unicodedata.normalize("NFC", APOS_FILE)] = b"plain text proof"
+    top = run(nextcloud._list(_ctx(), {"path": "Docs"}))
+    assert "[folder] Affaire L'Essentiel (2026-12)/" in top
+    out = run(nextcloud._list(_ctx(), {"path": "/" + APOS_DIR}))
+    assert APOS_FILE in out                                    # verbatim, not «LEssentiel»
+    out = run(nextcloud._read(_ctx(), {"path": APOS_DIR + "/" + APOS_FILE}))
+    assert "plain text proof" in out and "does not exist" not in out and "not found" not in out.lower()
+    assert f"«{APOS_FILE}»" in out
+    nfd = unicodedata.normalize("NFD", APOS_DIR + "/" + APOS_FILE)               # accents sent decomposed
+    assert "plain text proof" in run(nextcloud._read(_ctx(), {"path": nfd}))
+    typo = (APOS_DIR + "/" + APOS_FILE).replace("'", "\u2019")                    # typographic apostrophe
+    assert "plain text proof" in run(nextcloud._read(_ctx(), {"path": typo}))
+
+
+def test_name_label_keeps_punctuation_but_strips_markup_and_bidi():
+    from assist.attachment_gate import name_label, _label
+    assert name_label("L'Essentiel d\u2019été (1) \"x\".png") == "L'Essentiel d\u2019été (1) \"x\".png"
+    assert name_label("a<b>`c`\u202e\x00.txt") == "abc.txt"
+    assert _label("L'Essentiel") == "LEssentiel"                                  # the gate's own label is unchanged
+
+
 def test_read_refuses_nobrain_file_and_folder(env):
     dav, _, _ = env
     dav.files["Docs/secret.txt"] = b"private"

@@ -257,7 +257,7 @@ async def _run(ctx: ToolContext, acc, conf, d) -> str:
              len(skipped), len(blocked), len(failed))
     out = [created + f"Saved {len(saved)} file(s) to Nextcloud {conf.display(folder)} (nothing overwritten)."]
     if saved:
-        out.append("Saved: " + "; ".join(_lab(s, 90) for s in saved[:30]) + (f" … +{len(saved) - 30}" if len(saved) > 30 else ""))
+        out.append("Saved: " + "; ".join(attachment_gate.name_label(s, 120) for s in saved[:30]) + (f" … +{len(saved) - 30}" if len(saved) > 30 else ""))
     if skipped:
         out.append(f"Already there (skipped): {len(skipped)}")
     if blocked:

@@ -53,6 +53,17 @@ def _label(value: str, limit: int = 60) -> str:
     return re.sub(r"\s+", " ", t).strip()[:limit]
 
 
+def name_label(value: str, limit: int = 120) -> str:
+    """A file or folder name as the model must see it to use it again: exactly as stored (apostrophes, quotes,
+    parentheses, accents kept), minus what could break the line or the data block around it: control, format
+    (bidi), surrogate, private and unassigned characters, line/paragraph separators, `<`, `>` and backticks.
+    Use for names the model passes back in a path; `_label` stays for sender/header labels."""
+    t = "".join(" " if unicodedata.category(c) in ("Zl", "Zp") or c in "\n\t" else c
+                for c in unicodedata.normalize("NFC", str(value or ""))
+                if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co", "Cn") or c in "\n\t")
+    return re.sub(r"[<>`]", "", t).strip()[:limit]
+
+
 def base_url() -> str:
     return os.getenv("ATTACH_GATE_URL", "").strip().rstrip("/")
 

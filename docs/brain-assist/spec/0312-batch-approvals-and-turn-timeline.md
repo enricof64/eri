@@ -111,3 +111,7 @@ Common Kotlin (`core/model`, `core/chatui`): `ApprovalCard` carries `group_id`, 
 ### 312.11 Compose: the `animations` preference (what shipped)
 
 Settings are edited on the web; the apps only READ `animations` from `GET /v1/app/chat/prefs` (Android `ConversationViewModel.loadChatPrefs`, iOS `ChatController.refreshPrefs` on start and on opening a chat) and apply it to the progress lists through `LocalChatAnimations`; null or unknown = playful, and the OS reduce-motion forces off. A PUT from the apps never sends the field (unchanged).
+
+### 312.5c A question card's text is the final text, not an interim step (2026-12-10)
+
+When a step calls `ask_user` the turn ends there and the text written with the call is the final answer. It was also recorded as an interim `text` step, so clients rendered the same paragraph twice (timeline + final). The server no longer emits an interim step for a step that calls `ask_user`.

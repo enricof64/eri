@@ -47,6 +47,14 @@ def ask_turn(client, fake, questions=None, text="prepare the quarterly report", 
     return r.json()
 
 
+def test_text_before_the_question_card_is_not_also_an_interim_step(users, client):
+    """2026-12-10: the paragraph written with `ask_user` was stored as an interim `text` step AND as the final
+    text, so ERI Chat showed it twice. It is the final text only."""
+    body = ask_turn(client, users)
+    assert body["text"] == "Two quick questions first."
+    assert not [s for s in body.get("steps") or [] if s.get("kind") == "text"]
+
+
 # ── pure helpers ────────────────────────────────────────────────────────────
 
 def test_normalise_cleans_and_limits():

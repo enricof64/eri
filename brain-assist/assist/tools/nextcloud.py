@@ -19,6 +19,7 @@ folder an operator gave them), never one named by an argument.
 from __future__ import annotations
 
 import logging
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 from xml.etree import ElementTree as ET
 
@@ -43,7 +44,7 @@ _TAGS_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:nc="ht
 
 def norm_path(raw: Any) -> str:
     """`/A/B` (the root is `/`) from what the model gave; refuses `..`, control characters, long names."""
-    segs = docstores._segments(str(raw or ""))
+    segs = docstores._segments(unicodedata.normalize("NFC", str(raw or "")))
     return "/" + "/".join(segs)
 
 
@@ -72,8 +73,9 @@ async def _conf(ctx: ToolContext) -> Tuple[Optional[docstores.NextcloudConf], st
 
 
 def _label(s: str, n: int = 120) -> str:
-    from ..attachment_gate import _label as lab
-    return lab(s, n)
+    """A name the model will pass back in a path: shown exactly as stored (see `attachment_gate.name_label`)."""
+    from ..attachment_gate import name_label
+    return name_label(s, n)
 
 
 async def tagged_nobrain(conf: docstores.NextcloudConf, path: str) -> bool:
@@ -145,6 +147,22 @@ async def _list(ctx: ToolContext, args: Dict[str, Any]) -> str:
     return clip(head + ("\n" + wrap_untrusted("nextcloud listing", "\n".join(rows)) if rows else "") + more, 4000)
 
 
+async def _existing_file(conf: docstores.NextcloudConf, path: str) -> str:
+    """`path` as it exists on the server when the model's spelling differs only in case, accents (NFD vs NFC),
+    or the apostrophe style; else `path` unchanged (the read then says «not found»)."""
+    from .. import project_folders
+    if await project_folders.stat(conf, path) is not None:
+        return path
+    m = await docstores.resolve_folder(conf, _parent(path))
+    if m.missing:
+        return path
+    parent = "/" + m.path if m.path else "/"
+    kids = await project_folders.children(conf, parent) or []
+    want = docstores._fold(_leaf(path))
+    hit = next((k for k in kids if docstores._fold(k.name) == want), None)
+    return hit.path if hit is not None else path
+
+
 # ── nextcloud_read ──────────────────────────────────────────────────────────
 
 async def _read(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -163,6 +181,7 @@ async def _read(ctx: ToolContext, args: Dict[str, Any]) -> str:
             offset = max(0, int(args.get("offset") or 0))
         except (TypeError, ValueError):
             offset = 0
+        path = await _existing_file(conf, path)
         if await tagged_nobrain(conf, path):
             return ("Not read: this file or its folder carries the «nobrain» tag in Nextcloud, which keeps it "
                     "out of ERI. Tell the user; do not try to get around it.")

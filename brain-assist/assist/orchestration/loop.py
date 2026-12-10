@@ -20,7 +20,7 @@ from ..tools import ToolContext
 from ..artifacts import tool as artifact_tool
 from .. import livebus, toollog
 from brain_core import llm_guard
-from .. import busy_offer, sources, suspended, timers, toolcall_text, verify
+from .. import ask_user, busy_offer, sources, suspended, timers, toolcall_text, verify
 from .. import here as here_mod
 from .. import context as budget
 from ..agents import consult as consult_mod
@@ -511,7 +511,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     c["function"]["arguments"] = "{}"
             st.messages.append({"role": "assistant", "content": content, "tool_calls": calls,
                                 **_thought_echo(st.model, msg)})
-            await st.steps.text(f"t{st.step}", content)
+            # SPEC §312.5 (fix 2026-12-10): a step that asks the person a question ends the turn and its text IS the
+            # final answer; recorded as an interim step too, the clients showed the paragraph twice
+            if not any(((c.get("function") or {}).get("name") or "").rsplit("__", 1)[-1] == ask_user.NAME
+                       for c in calls):
+                await st.steps.text(f"t{st.step}", content)
             # A phone action outside the agent's allowlist goes with the server
             # calls, where it is refused (SPEC §17.3).
             # A phone action with unusable arguments is answered with the

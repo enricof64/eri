@@ -312,7 +312,7 @@ _PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resour
 
 def _fold(s: str) -> str:
     """Name comparison: case- and accent-insensitive, spaces collapsed."""
-    s = unicodedata.normalize("NFKD", s or "")
+    s = unicodedata.normalize("NFKD", (s or "").replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'"))
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", s).strip().casefold()
 

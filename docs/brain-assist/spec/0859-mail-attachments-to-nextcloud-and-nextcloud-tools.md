@@ -41,3 +41,7 @@ and non-yes refused, scan result per file (infected and «clean without a scan»
 second person and shared profiles refused, list/read, `nobrain`, mkdir/write/move/delete two-step and no-overwrite, registrations. `tests/test_mail.py`: 100 rows within budget, `--page`.
 **Not verified:** a run against a real mailbox, the real gate and a real Nextcloud (the himalaya `attachment download` output on a large mailbox, the gate's
 time per file, WebDAV `MOVE` against a real server), a phone Yes/No card for the new tools.
+
+### 859.x File names round-trip exactly (2026-12-10)
+
+The names `nextcloud_list`, `nextcloud_read` and the «Saved:» line of `mail_save_attachments` show are names the model passes back in a `path`, so they are shown as stored: apostrophes (`'`, `’`), quotes, parentheses and accents are kept (`attachment_gate.name_label`; the tool results are inside `wrap_untrusted` blocks, and the `«name»` header line has no quote role). Still removed: control, format (bidi), private/unassigned characters, line separators, `<`, `>` and backticks. The gate's own `_label` (sender and header labels, attacker-controlled) is unchanged and keeps stripping quotes. Before, «L'Essentiel» was listed as «LEssentiel» and the copy-back failed with «file does not exist». The path the model sends is normalised to NFC, and `nextcloud_read` falls back to the entry whose name matches ignoring case, accents (NFD/NFC) and apostrophe style; `docstores._fold` treats `’` as `'`.
