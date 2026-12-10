@@ -73,9 +73,11 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
@@ -84,6 +86,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -562,6 +567,46 @@ class SectionsApi(
         return SpeechClip(resp.readRawBytes(), rate)
     }
 
+    /**
+     * Same as [speech], but the PCM arrives as the server makes it (SPEC §853.7): the first clip is out after the first sentence
+     * is rendered, not after the whole piece, so the sound starts earlier. Every clip is whole 16-bit samples; the flow ends when
+     * the server ends the body and fails like [speech] ([BrainApiException]) when the request or the body does.
+     */
+    fun speechStream(text: String, lang: String? = null): Flow<SpeechClip> = channelFlow {   // not `flow`: `execute` may resume on another dispatcher
+        val stmt = http.preparePost("$baseUrl/v1/app/speech") {
+            auth()
+            contentType(ContentType.Application.Json)
+            setBody(BrainJson.encodeToString(SpeechRequest.serializer(), SpeechRequest(text, lang)))
+        }
+        try {
+            stmt.execute { resp ->
+                if (!resp.status.isSuccess()) throw failure(resp)
+                val rate = resp.headers["X-Sample-Rate"]?.toIntOrNull() ?: 24_000
+                val ch = resp.bodyAsChannel()
+                val buf = ByteArray(8192)
+                var odd = -1   // a split sample: its first byte waits for the second
+                while (true) {
+                    val n = ch.readAvailable(buf)
+                    if (n == -1) break
+                    if (n == 0) continue
+                    val head = if (odd >= 0) 1 else 0
+                    val total = head + n
+                    val out = ByteArray(total - total % 2)
+                    if (head == 1) out[0] = odd.toByte()
+                    buf.copyInto(out, head, 0, out.size - head)
+                    odd = if (total % 2 == 1) buf[n - 1].toInt() and 0xFF else -1
+                    if (out.isNotEmpty()) send(SpeechClip(out, rate))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BrainApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "errore di rete", e)
+        }
+    }
+
     // ── meccanica (stessa di BrainApi) ──────────────────────────────────────
     private enum class Verb { POST, PATCH, PUT }
 
@@ -610,16 +655,18 @@ class SectionsApi(
         } catch (e: Exception) {
             throw BrainApiException(0, "network", e.message ?: e::class.simpleName ?: "errore di rete", e)
         }
-        if (!resp.status.isSuccess()) {
-            val text = runCatching { resp.bodyAsText() }.getOrDefault("")
-            val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
-            throw BrainApiException(
-                status = resp.status.value,
-                code = detail?.code ?: "http_${resp.status.value}",
-                message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
-            )
-        }
+        if (!resp.status.isSuccess()) throw failure(resp)
         return resp
+    }
+
+    private suspend fun failure(resp: HttpResponse): BrainApiException {
+        val text = runCatching { resp.bodyAsText() }.getOrDefault("")
+        val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
+        return BrainApiException(
+            status = resp.status.value,
+            code = detail?.code ?: "http_${resp.status.value}",
+            message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
+        )
     }
 
     private suspend fun <T> decode(resp: HttpResponse, ser: KSerializer<T>): T {

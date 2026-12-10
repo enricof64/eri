@@ -34,6 +34,7 @@ import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import io.github.enricof64.eri.chatui.artifacts.ArtifactViewerModel
 import io.github.enricof64.eri.shared.history.ArtifactRef
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
 
 /**
  * The Android side of [ChatHome] (SPEC 515): what used to be inline in the 1,400-line screen. Each member is the code that
@@ -86,8 +87,11 @@ class AndroidChatHomePlatform(private val context: Context) : ChatHomePlatform {
             io.github.enricof64.eri.chatui.ServerReadAloud(
                 scope = scope,
                 fetch = { text ->
-                    val api = context.chatContainer.sections(null) ?: throw IllegalStateException("no profile")
-                    api.speech(text, java.util.Locale.getDefault().language.ifBlank { null })
+                    // built inside the flow: `sections` suspends, and a missing profile fails the piece like any other error
+                    kotlinx.coroutines.flow.flow<io.github.enricof64.eri.shared.net.SpeechClip> {
+                        val api = context.chatContainer.sections(null) ?: throw IllegalStateException("no profile")
+                        emitAll(api.speechStream(text, java.util.Locale.getDefault().language.ifBlank { null }))
+                    }
                 },
                 player = player,
                 fallback = system,

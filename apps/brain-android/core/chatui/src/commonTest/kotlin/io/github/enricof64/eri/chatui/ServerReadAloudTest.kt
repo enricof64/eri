@@ -6,6 +6,8 @@ import io.github.enricof64.eri.shared.net.SpeechClip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -89,10 +91,12 @@ class ServerReadAloudTest {
         val gates = mutableMapOf<String, CompletableDeferred<SpeechClip>>()
         val cancelled = mutableListOf<String>()
         val asked = mutableListOf<String>()
-        suspend fun fetch(text: String): SpeechClip {
+        val tails = mutableMapOf<String, CompletableDeferred<SpeechClip>>()
+        fun fetch(text: String): Flow<SpeechClip> = flow {
             asked += text
             try {
-                return gates.getOrPut(text) { CompletableDeferred() }.await()
+                emit(gates.getOrPut(text) { CompletableDeferred() }.await())
+                tails[text]?.let { emit(it.await()) }   // a piece that goes on arriving after its first clip
             } catch (e: CancellationException) {
                 cancelled += text
                 throw e
@@ -124,6 +128,28 @@ class ServerReadAloudTest {
         srv.ok("Two. Three."); assertEquals(2, player.started.size)
         assertEquals(960, player.written)
         player.drainGate.complete(Unit); assertNull(r.playing.value)
+    }
+
+    @Test fun playbackStartsOnTheFirstClipNotTheWholePiece() = runTest(UnconfinedTestDispatcher()) {
+        val srv = Server(); val player = FakePlayer()
+        srv.tails["One."] = CompletableDeferred()   // the piece goes on arriving after its first clip
+        val r = ServerReadAloud(backgroundScope, srv::fetch, player, null)
+        r.toggle("a", "One.")
+        assertEquals(ReadAloudPhase.LOADING, r.phase.value)
+        srv.ok("One.")
+        assertEquals(ReadAloudPhase.PLAYING, r.phase.value); assertEquals(480, player.written)
+        srv.tails.getValue("One.").complete(SpeechClip(ByteArray(480), 24_000))
+        assertEquals(960, player.written); assertEquals(listOf(24_000), player.started)
+    }
+
+    @Test fun aPieceCutOffInTheMiddleContinuesWithTheNextOne() = runTest(UnconfinedTestDispatcher()) {
+        val srv = Server(); val player = FakePlayer(); val system = FakeSystem()
+        srv.tails["One."] = CompletableDeferred<SpeechClip>().also { it.completeExceptionally(IllegalStateException("cut")) }
+        val r = ServerReadAloud(backgroundScope, srv::fetch, player, system)
+        r.toggle("a", "One. Two. Three.")
+        srv.ok("One.")
+        assertEquals(480, player.written)
+        assertEquals(listOf("Two. Three."), system.spoken)   // not «One.» again
     }
 
     @Test fun tapAgainWhileLoadingStopsAndCancelsTheRequests() = runTest(UnconfinedTestDispatcher()) {

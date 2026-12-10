@@ -5,9 +5,11 @@ import io.github.enricof64.eri.shared.assist.voice.AudioPlayback
 import io.github.enricof64.eri.shared.net.SpeechClip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.produce
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -112,14 +114,15 @@ object SpeechPieces {
 
 /**
  * Read-aloud of one answer in ERI's own voice (the server TTS the live voice chat uses), piece by piece: the first piece is short
- * so playback starts in about a second, the next one is fetched while the current one plays. One answer at a time: [toggle] on
- * another answer replaces the current one, [toggle] on the playing one stops it, and [stop] cancels the pending requests and
+ * so playback starts in about a second, the next one is fetched while the current one plays. [fetch] streams a piece as the
+ * server renders it (SPEC §853.7) and playback starts on its first clip, not when the whole piece is there. One answer at a
+ * time: [toggle] on another answer replaces the current one, [toggle] on the playing one stops it, and [stop] cancels the pending requests and
  * silences the speaker at once. When the server cannot be reached (or does not know the endpoint yet) the rest of the answer is
  * read with [fallback], the system voice of the device.
  */
 class ServerReadAloud(
     private val scope: CoroutineScope,
-    private val fetch: suspend (String) -> SpeechClip,
+    private val fetch: (String) -> Flow<SpeechClip>,
     private val player: AudioPlayback,
     private val fallback: SpeechOut?,
     private val focus: ReadAloudFocus = ReadAloudFocus.None,
@@ -169,31 +172,42 @@ class ServerReadAloud(
         try {
             focus.acquire()
             supervisorScope {
-                val ahead = ArrayDeque<Deferred<SpeechClip>>()
+                // One channel per piece, filled by its own request as soon as it is asked for: what arrives while an earlier
+                // piece still plays waits here, so the next piece starts the moment the previous one ends.
+                val ahead = ArrayDeque<ReceiveChannel<SpeechClip>>()
                 var next = 0
                 fun fill() {
                     while (ahead.size < LOOKAHEAD && next < pieces.size) {
                         val t = pieces[next++]
-                        ahead.addLast(async { fetch(t) })
+                        ahead.addLast(produce(capacity = Channel.UNLIMITED) { fetch(t).collect { send(it) } })
                     }
                 }
                 fill()
                 var i = 0
                 while (i < pieces.size) {
-                    val clip = try {
-                        ahead.removeFirst().await()
+                    val ch = ahead.removeFirst()
+                    var started = false
+                    try {
+                        for (clip in ch) {
+                            if (mine != generation) { ch.cancel(); ahead.forEach { it.cancel() }; return@supervisorScope }
+                            if (!started) {
+                                started = true
+                                ph.value = ReadAloudPhase.PLAYING
+                                player.start(clip.sampleRate)
+                            }
+                            player.write(clip.pcm)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         ahead.forEach { it.cancel() }
-                        if (mine == generation) speakWithSystem(SpeechText.plain(pieces.drop(i).joinToString("\n")))
+                        // a piece cut off in the middle was heard in part: the system voice goes on from the next one
+                        val rest = SpeechText.plain(pieces.drop(if (started) i + 1 else i).joinToString("\n"))
+                        if (mine == generation && rest.isNotBlank()) speakWithSystem(rest)
                         return@supervisorScope
                     }
                     if (mine != generation) return@supervisorScope
                     fill()
-                    ph.value = ReadAloudPhase.PLAYING
-                    player.start(clip.sampleRate)
-                    player.write(clip.pcm)
                     i++
                 }
                 player.drain()

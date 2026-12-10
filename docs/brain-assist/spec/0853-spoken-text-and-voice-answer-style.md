@@ -72,3 +72,29 @@ A long written answer (table, citation markers, bold, ranges, «~», «€/mese�
 - The voice proxy (a host file, not in this repository) keeps the engine sticky within a reply: after a piece served by Chatterbox, the next
   ones wait up to `XTTS_STICKY_FIRST_BYTE_S` (25 s) instead of `XTTS_FIRST_BYTE_S` (6 s) and a 503 is retried once, so the voice does not switch
   to the CPU engine in the middle of an answer. Env: `XTTS_STICKY_S` (90), `XTTS_STICKY_FIRST_BYTE_S` (25).
+
+### 853.7 Time to first sound: streamed read-aloud (2026-12-10, branch `feat/voice-latency`)
+
+Measured on the live stack (Chatterbox, GPU shared with other work; one request at a time on the voice, the proxy forwards the first byte after
+the FIRST sentence is rendered): first audio 1.1-1.8 s typical for any first sentence of 40-140 characters, 2.3-3.0 s when the engine's quality
+guard re-renders (it fires on roughly half of the sentences shorter than ~80 characters: no end-of-speech token before the length cap), 6-8 s
+when the GPU is contended. The text length hardly matters; the number of sentences before the first byte does not either, because the voice
+sends audio sentence by sentence.
+
+- **Live voice socket (`ws.py`)**: nothing to change. The model's text is cut into a short first piece (§161) and sentences as it streams, each
+  goes to the voice at once, two are in synthesis together (the one playing and the next; the engine serves one at a time, so a third would
+  only wait at its gate) and the audio is sent in order. Gaps appear only when the engine's real-time factor is above 1 (GPU contended, or a quality-guard
+  re-render); then no client-side scheduling helps.
+- **Per-message read-aloud (`POST /v1/app/speech`)**: before, the server collected the whole piece and the app waited for all of it (first piece
+  up to 110 characters, i.e. two sentences: ~3.0 s to first sound against 1.2 s for the first sentence; a 260-character piece 6-7 s against
+  1.2-1.6 s). Now the body is a stream of PCM16 as the voice renders it, and the app plays from the first clip. Errors before the first sample
+  keep their HTTP status (502 `tts.error` / `tts.empty`); after it the connection is cut and the app reads the rest with the system voice.
+- **App (`ServerReadAloud`, `SectionsApi.speechStream`)**: one channel per piece, filled by its own request; at most two pieces are in flight
+  (the engine is serial, a third request would only queue at its gate and its first-byte budget in the proxy would run out); a piece cut
+  in the middle continues with the NEXT piece (the part already heard is not read again). A clip is always whole 16-bit samples.
+- **Not done, on purpose**: no warm-up pinger, no artificial pauses, no merging of several sentences into one request (the voice already
+  streams per sentence; merging would only make the barge-in position `heard_until` coarser).
+- **Voice engine (host files, not in this repository)**: a sentence longer than `CB_FIRST_CHUNK_CHARS` was cut at the limit and could leave a
+  stub of a few words behind («quando vuoi.»); such a stub is where the engine most often fails to stop and the guard re-renders it up to three
+  times (4.7 s), while the next piece waits behind it at the engine's gate. `split_long` now keeps a sentence whole when it is less than
+  `CB_TAIL_SLACK` (30) characters over the limit.

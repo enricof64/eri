@@ -12,6 +12,7 @@ import asyncio
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Query, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import brain, services_app
@@ -154,10 +155,33 @@ async def app_speech(body: SpeechIn, p: Principal = Depends(require_principal)):
     text = speech_text.speakable(body.text.strip(), lang)
     if not text.strip():
         raise ApiError(400, "speech.empty", "nothing to say")
+    # SPEC §853.7: the body is streamed as the voice renders it (the voice sends a sentence at a
+    # time), so the app starts playing after the first sentence and not after the whole piece.
+    # Errors before the first sample are still a proper HTTP error; after it the connection is cut.
     strip = WavStripper()
-    out = bytearray()
-    async for chunk in llm.speech_stream(text, fmt="wav", lang=lang):
-        out.extend(strip.feed(chunk))
-    if not out:
+    stream = llm.speech_stream(text, fmt="wav", lang=lang)
+    first = b""
+    try:
+        async for chunk in stream:
+            first = strip.feed(chunk)
+            if first:
+                break
+    except BaseException:
+        await stream.aclose()
+        raise
+    if not first:
+        await stream.aclose()
         raise ApiError(502, "tts.empty", "the voice returned no audio")
-    return Response(bytes(out), media_type="audio/L16", headers={"X-Sample-Rate": str(OUT_RATE), "Cache-Control": "no-store"})
+
+    async def body():
+        try:
+            yield first
+            async for chunk in stream:
+                pcm = strip.feed(chunk)
+                if pcm:
+                    yield pcm
+        finally:
+            await stream.aclose()          # the app stopped: close the request to the voice too
+
+    return StreamingResponse(body(), media_type="audio/L16",
+                             headers={"X-Sample-Rate": str(OUT_RATE), "Cache-Control": "no-store"})
