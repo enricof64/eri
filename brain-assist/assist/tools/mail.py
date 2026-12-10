@@ -119,6 +119,29 @@ def _query(since: date, text: str) -> str:
     return q
 
 
+SEARCH_DEFAULT, SEARCH_MAX = 25, 100
+SEARCH_CHARS = 12000          # the tool's output budget (`max_chars` of mail_search); ~110 characters a line at 100 rows
+ATTACH_LISTED = 50            # attachments named per message (mail_read / mail_save_attachments)
+
+
+def _env_line_compact(acc: str, e: himalaya.Envelope) -> str:
+    """One short line per message for a long list: ISO day, sender's name or address, subject."""
+    who = (e.from_name or e.from_addr or "?")[:22]
+    return (f"[{acc} #{e.id} {e.date[:10]}] {who} — «{e.subject[:52]}»"
+            + (" (unread)" if not e.seen else "") + (" (att)" if e.has_attachment else ""))
+
+
+def _fit(lines: List[str], budget: int) -> Tuple[List[str], int]:
+    """The lines that fit in `budget` characters, and how many were left out (never half a line)."""
+    out, used = [], 0
+    for ln in lines:
+        if used + len(ln) + 1 > budget:
+            break
+        out.append(ln)
+        used += len(ln) + 1
+    return out, len(lines) - len(out)
+
+
 def _env_line(acc: str, e: himalaya.Envelope) -> str:
     # day of the week computed here (the model got it wrong); if himalaya's date
     # is not ISO the raw one is kept
@@ -132,12 +155,16 @@ def _env_line(acc: str, e: himalaya.Envelope) -> str:
     return " ".join(bits)
 
 
-async def _list(a: himalaya.Account, folder: str, since: date, text: str, limit: int) -> List[himalaya.Envelope]:
-    """Envelopes of one mailbox: Gmail through its read-only API, everything else through himalaya."""
+async def _list(a: himalaya.Account, folder: str, since: date, text: str, limit: int,
+                page: int = 1) -> List[himalaya.Envelope]:
+    """Envelopes of one mailbox: Gmail through its read-only API, everything else through himalaya.
+    `page` (1-based) is the `limit`-sized slice after the first ones: himalaya pages natively, Gmail is
+    read up to the page and sliced."""
     if a.source == "google":
-        return await gmail_api.backend_for(a).envelopes(folder=folder, q=gmail_api.search_query(since, text),
-                                                        limit=limit)
-    return await himalaya.list_envelopes(a, folder=folder, query=_query(since, text), page_size=limit)
+        rows = await gmail_api.backend_for(a).envelopes(folder=folder, q=gmail_api.search_query(since, text),
+                                                        limit=limit * page)
+        return rows[(page - 1) * limit:]
+    return await himalaya.list_envelopes(a, folder=folder, query=_query(since, text), page_size=limit, page=page)
 
 
 def _err(e: BaseException) -> str:
@@ -175,10 +202,14 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if err:
         return err
     since = _since(args, 30)
-    limit = _limit(args, 10, 25)
+    limit = _limit(args, SEARCH_DEFAULT, SEARCH_MAX)
+    try:
+        page = max(1, min(int(args.get("page") or 1), 50))
+    except (TypeError, ValueError):
+        page = 1
     folder = _folder(args)
     query = (args.get("query") or "").strip()
-    res = await asyncio.gather(*(_list(a, folder, since, query, limit) for a in accs),
+    res = await asyncio.gather(*(_list(a, folder, since, query, limit, page) for a in accs),
                                return_exceptions=True)
     rows: List[Tuple[str, himalaya.Envelope]] = []
     errs = []
@@ -190,12 +221,27 @@ async def _mail_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
             rows += [(a.name, e) for e in r]
     rows.sort(key=lambda x: x[1].date, reverse=True)
     report(source="himalaya", results=len(rows), err="mail.partial" if errs else None)
-    head = f"{len(rows)} messages since {since.isoformat()}" + (f" for «{query[:60]}»" if query else "")
+    # the cap applies to the merged list: `limit` is what the caller asked for, whatever the number of mailboxes
+    total = len(rows)
+    rows = rows[:limit]
+    head = (f"{len(rows)} messages since {since.isoformat()}" + (f" for «{query[:60]}»" if query else "")
+            + (f" (page {page})" if page > 1 else ""))
     if errs:
         head += f" (unreachable: {'; '.join(errs)})"
-    lines = [_env_line(acc, e) for acc, e in rows[:limit * 2]]
-    tail = "\nTo read one: mail_read(account, id)." if lines else ""
-    return clip(head + (":\n" + "\n".join(lines) if lines else ".") + tail, 3500)
+    compact = len(rows) > SEARCH_DEFAULT
+    lines = [(_env_line_compact if compact else _env_line)(acc, e) for acc, e in rows]
+    lines, hidden = _fit(lines, SEARCH_CHARS - 600)
+    notes = []
+    if hidden:
+        notes.append(f"{hidden} more matched but do not fit this answer: ask again with a smaller limit, a "
+                     "narrower query or since, or page=2.")
+    elif total >= limit and limit < SEARCH_MAX:
+        notes.append(f"There may be more: raise limit (up to {SEARCH_MAX}) or use page={page + 1}.")
+    elif total >= limit:
+        notes.append(f"There may be more: use page={page + 1}, or narrow the query or since.")
+    tail = ("\n" + " ".join(notes) if notes else "") + ("\nTo read one: mail_read(account, id). To save its "
+                                                      "attachments: mail_save_attachments." if lines else "")
+    return clip(head + (":\n" + "\n".join(lines) if lines else ".") + tail, SEARCH_CHARS)
 
 
 # ── mail_read ───────────────────────────────────────────────────────────────
@@ -236,7 +282,11 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
     body = _text_of(m)
     cut = len(body) > READ_CHARS
     body = body[:READ_CHARS] + ("…\n[text truncated]" if cut else "")
-    att = (f"\nAttachments (not downloaded): {', '.join(m.attachments[:10])}" if m.attachments else "")
+    att = ""
+    if m.attachments:
+        more = len(m.attachments) - ATTACH_LISTED
+        att = (f"\nAttachments ({len(m.attachments)}, not downloaded): {', '.join(m.attachments[:ATTACH_LISTED])}"
+               + (f" … and {more} more" if more > 0 else ""))
     # SPEC §39: the whole message (headers included) is the sender's text
     return wrap_untrusted(f"mail {acc.name} #{mid}",
                           clip("\n".join(head) + "\n\n" + body + att, READ_CHARS + 900))
@@ -255,7 +305,7 @@ def view_page(headers: Dict[str, str], body: str, attachments: List[str], trunca
     from ..artifacts import spec
     rows = "".join(f"<tr><th>{_h.escape(k.capitalize())}</th><td>{_h.escape(headers[k][:300])}</td></tr>"
                    for k in ("from", "to", "cc", "date", "subject") if headers.get(k))
-    att = (f"<p class=a>Attachments (not shown): {_h.escape(', '.join(a[:80] for a in attachments[:10]))}</p>"
+    att = (f"<p class=a>Attachments (not shown): {_h.escape(', '.join(a[:80] for a in attachments[:ATTACH_LISTED]))}</p>"
            if attachments else "")
     cut = "<p class=a>[text truncated]</p>" if truncated else ""
     return (spec.MAIL_VIEW_MARK + "<!doctype html><meta charset=utf-8>"
@@ -657,11 +707,11 @@ TOOLS = [
     ServerTool("mail_search",
                "Search mail (read-only, doesn't mark as read). query: words in from/subject/text "
                "(empty = recent); since: YYYY-MM-DD (default 30 days ago); account: optional (all if empty); "
-               "folder (default INBOX); limit (10).",
+               "folder (default INBOX); limit (25, up to 100); page (2, 3… for the next ones when more match).",
                {"type": "object", "properties": {
                    "query": {"type": "string"}, "account": _ACC, "folder": {"type": "string"},
-                   "since": {"type": "string"}, "limit": {"type": "integer"}}},
-               _mail_search, timeout_s=30, untrusted="mail list (from and subjects)", **_MINE,
+                   "since": {"type": "string"}, "limit": {"type": "integer"}, "page": {"type": "integer"}}},
+               _mail_search, timeout_s=45, untrusted="mail list (from and subjects)", max_chars=SEARCH_CHARS, **_MINE,
                ability="read and search mail", idempotency="natural"),
     ServerTool("mail_read",
                "Read a message (text truncated, attachments only listed, doesn't mark as read). "

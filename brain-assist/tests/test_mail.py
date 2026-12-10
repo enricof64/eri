@@ -189,7 +189,25 @@ def test_search_output_is_truncated(mbox):
     many = [_m(i, ("X" * 70, f"u{i}@x.it"), "Oggetto lunghissimo " * 10) for i in range(25)]
     mbox.set({"work": {"INBOX": many}, "gmail": {"INBOX": many}, "eri": {"INBOX": many}})
     out = run(mail._mail_search(_ctx(), {"limit": 25}))
-    assert len(out) <= 3500 and out.endswith("…")
+    assert len(out) <= mail.SEARCH_CHARS and "25 messages" in out and "page=2" in out
+
+
+def test_search_up_to_100_compact_within_budget_and_says_what_is_left(mbox):
+    many = [_m(i, ("X" * 70, f"u{i}@x.it"), "Oggetto lunghissimo " * 10, att=bool(i % 2)) for i in range(100)]
+    mbox.set({"work": {"INBOX": many}, "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    out = run(mail._mail_search(_ctx(), {"account": "work", "limit": 500}))       # asked for more than the top
+    assert len(out) <= mail.SEARCH_CHARS and out.startswith("100 messages")
+    assert "mail_save_attachments" in out
+    assert "[work #99 " in out or "do not fit this answer" in out          # all of them, or an honest «N left out»
+    assert "(att)" in out and "…" not in out.split("\n")[1]                          # compact lines, not clipped
+    assert "page=2" in out                                                           # the 100 cap is not the end
+
+
+def test_search_page_goes_to_himalaya(mbox):
+    mbox.set({"work": {"INBOX": [_m(1, ("A", "a@x.it"), "uno")]}, "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    run(mail._mail_search(_ctx(), {"account": "work", "page": 3, "limit": 40}))
+    argv = [c["argv"] for c in mbox.calls() if "list" in c["argv"]][0]
+    assert argv[argv.index("--page") + 1] == "3" and argv[argv.index("--page-size") + 1] == "40"
 
 
 def test_search_reports_unreachable_without_leaking(mbox, monkeypatch):
@@ -208,7 +226,7 @@ def test_read_peeks_truncates_and_lists_attachments(mbox):
     assert "From: Fisco <a@impots.fr>" in out and "Subject: Avviso" in out
     assert "<p>" not in out and "Gentile Erin" in out
     assert "[text truncated]" in out and len(out) < mail.READ_CHARS + 900
-    assert "Attachments (not downloaded): fattura.pdf" in out and "<#part" not in out
+    assert "Attachments (1, not downloaded): fattura.pdf" in out and "<#part" not in out
     reads = [c["argv"] for c in mbox.calls() if "read" in c["argv"]]
     assert reads and all("--preview" in a for a in reads)
     assert mbox.flags()["5"] == []                      # nessun \Seen

@@ -63,7 +63,9 @@ QUIET: "contextvars.ContextVar[bool]" = contextvars.ContextVar("eri_ephemeral_qu
 # SPEC §713.7: writes that have their own two-step confirmation (a draft in the process's memory, executed only when the person's NEXT
 # message is an explicit yes). The explicit action towards the outside system (an event in the person's calendar) is the person's own and
 # stays; nothing of the chat is saved with it (no approval row: these tools never create one).
-CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move", "paperless_upload", "nextcloud_upload"})
+CONFIRMED_WRITES = frozenset({"calendar_add", "calendar_move", "paperless_upload", "nextcloud_upload",
+                              "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete",
+                              "mail_save_attachments"})
 
 # SPEC §713.7 (S1b): writes WITHOUT a confirmation of their own. The first call is held as a draft in memory (`tools/ephemeral_confirm.py`),
 # and runs only after the person's explicit yes, through `confirm_action`.

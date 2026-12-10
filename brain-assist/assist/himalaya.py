@@ -43,7 +43,7 @@ import time
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 log = logging.getLogger("brain-assist.himalaya")
 
@@ -340,9 +340,11 @@ def parse_envelopes(data: Any) -> List[Envelope]:
 
 
 async def list_envelopes(acc: Union[str, Account], *, folder: str = "INBOX", query: str = "",
-                         page_size: int = 20) -> List[Envelope]:
+                         page_size: int = 20, page: int = 1) -> List[Envelope]:
     args = ["envelope", "list", "--account", _name(acc), "--folder", folder,
             "--page-size", str(max(1, min(page_size, 100)))]
+    if page > 1:                      # himalaya pages are 1-based; the default is the first
+        args += ["--page", str(min(page, 50))]
     q = (query.strip() + " order by date desc").strip()
     args += [q]
     return parse_envelopes(await run(args, acc=acc if isinstance(acc, Account) else None))
@@ -424,6 +426,34 @@ async def fetch_attachment(acc: Union[str, Account], mid: str, name: str, *, fol
             return None
         with open(path, "rb") as fh:
             return fh.read()
+
+
+async def fetch_attachments(acc: Union[str, Account], mid: str, *, folder: str = "INBOX",
+                            max_files: int = 50) -> Tuple[Dict[str, bytes], List[str]]:
+    """EVERY attachment of a message in ONE download: ({name: bytes}, [names skipped: too big or over `max_files`]).
+
+    Same safety as `fetch_attachment` (private temp dir removed afterwards, no symlinks, nothing opened or executed,
+    the message stays unread); the difference is that a message with ten attachments is downloaded once, not ten times."""
+    import tempfile
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", str(mid or "")):
+        raise MailError("invalid message id")
+    got: Dict[str, bytes] = {}
+    skipped: List[str] = []
+    with tempfile.TemporaryDirectory(prefix="mailatt-") as d:
+        os.chmod(d, 0o700)
+        await run(["attachment", "download", "--account", _name(acc), "--folder", folder,
+                   "--downloads-dir", d, str(mid)], json_out=False, timeout=90.0,
+                  acc=acc if isinstance(acc, Account) else None)
+        for f in sorted(os.listdir(d)):
+            path = os.path.join(d, f)
+            if not os.path.isfile(path) or os.path.islink(path):
+                continue
+            if len(got) >= max_files or os.path.getsize(path) > MAX_ATTACHMENT:
+                skipped.append(f)
+            else:
+                with open(path, "rb") as fh:
+                    got[f] = fh.read()
+    return got, skipped
 
 
 async def read_message(acc: Union[str, Account], mid: str, *, folder: str = "INBOX",

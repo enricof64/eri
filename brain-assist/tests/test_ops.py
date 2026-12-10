@@ -75,7 +75,7 @@ def test_in_canonical_last_so_prefix_changes_once():
     # dopo (Condividi con ERI) si accodano a loro volta, senza spostarlo
     assert CANONICAL.index("stato_server") == CANONICAL.index("location") + 1
     from assist.tools.agenda import AGENDA_TOOL_NAMES
-    tail = (["paperless_upload", "nextcloud_upload", "azione_server"] + AGENDA_TOOL_NAMES
+    tail = (["paperless_upload", "nextcloud_upload", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "mail_save_attachments", "azione_server"] + AGENDA_TOOL_NAMES
             + ["nearby_places", "load_skill", "whatsapp_trust", "cerca_wiki", "leggi_wiki",
                "percorso", "isocrona", "piano_lavoro", "github_repo",
                "elenca_documenti", "conta_documenti", "estrai_da_documenti",

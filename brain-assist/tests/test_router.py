@@ -20,6 +20,7 @@ def test_offers_all_server_and_device_tools():
     assert len(r.server_tools) >= 14 and "delegate_task" in r.server_tools
     # then ERI Agenda (SPEC §35), always registered, and nearby_places (SPEC §40)
     tail = [n for n in ["camera_look", "location", "stato_server", "paperless_upload", "nextcloud_upload",
+                        "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "mail_save_attachments",  # SPEC §859
                         "calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief",
                         "nearby_places", "load_skill", "whatsapp_trust",
                         "cerca_wiki", "leggi_wiki",  # offline knowledge (Kiwix)

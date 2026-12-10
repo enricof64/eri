@@ -50,7 +50,8 @@ DRAFT_FIELDS = ("name", "summary", "description", "keywords", "instructions", "t
 # refused unless the owner lists it in `allow_dangerous` AND the card shows it in a DANGEROUS line.
 DENY_DEFAULT = frozenset({
     "home_control", "azione_server", "code_task", "delegate_task", "mail_send", "mail_triage",
-    "paperless_upload", "nextcloud_upload", "whatsapp_trust", "camera_look", "camera_privacy",
+    "paperless_upload", "nextcloud_upload", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
+    "nextcloud_delete", "mail_save_attachments", "whatsapp_trust", "camera_look", "camera_privacy",
     "calendar_add", "calendar_move", "save_skill", "credentials_for_page",
 })
 DENY_PATTERNS = ("browser_*", "terapia_*", "pay*", "payment*", "shell*", "exec*", "ssh*", "python_exec*")

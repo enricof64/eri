@@ -110,8 +110,9 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
                    # English
                    r"lights?\b", r"turn (?:on|off)\b", r"thermostat", r"heating\b", r"cameras?\b",
                    r"smart home", r"home assistant", r"privacy mode", r"burglar alarm")),
-    Pack("mail", ("mail_search", "mail_read", "mail_show", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust"),
-         "mail — mailboxes, reading, triage, sending, trusted WhatsApp contacts",
+    Pack("mail", ("mail_search", "mail_read", "mail_show", "mail_triage", "mail_send", "mail_accounts", "whatsapp_trust",
+                  "mail_save_attachments"),
+         "mail — mailboxes, reading, triage, sending, saving attachments to Nextcloud, trusted WhatsApp contacts",
          rules=("mail",),
          words=_rx(r"whatsapp", r"fidat", r"\bpec\b", r"messaggi non lett", r"mailbox", r"unread\b")),
     # SPEC §806.10: the native wiki's tools; reads are free, edits ask (tools/wiki.py)
@@ -156,8 +157,9 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
     Pack("hub", ("hub_search", "hub_describe", "hub_propose_install"),
          "hub — find a ready-made skill or agent preset in the public Hub for a hard or specialised task, and offer to install it",
          words=_rx(r"\bhub\b", r"\bskills?\b", r"(?:existing|ready[- ]made) (?:skill|agent)", r"agent preset")),
-    Pack("filing", ("paperless_upload", "nextcloud_upload"),
-         "filing — file attachments to Paperless or Nextcloud",
+    Pack("filing", ("paperless_upload", "nextcloud_upload", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir",
+                    "nextcloud_write_text", "nextcloud_move", "nextcloud_delete"),
+         "filing — file attachments to Paperless or Nextcloud; browse, read, create, move and delete Nextcloud files",
          # not the router's `files` rule: «cartella», «carica» alone are everyday words
          words=_rx(r"paperless", r"next\s*cloud", r"archivia", r"archiviare",
                    r"carica(?:lo|la|li|le)? (?:su|in|nel|nella)\b", r"upload")),

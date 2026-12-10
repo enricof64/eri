@@ -30,6 +30,7 @@ from .project_move import router as project_move_router
 from .work_merge import router as work_merge_router
 from .push import router as push_router
 from .tools.image_gen import router as image_gen_router
+from .tools import mail_attach as _mail_attach, nextcloud as _nextcloud  # noqa: F401  SPEC §859 tools register here, not in tools/__init__, to keep the import-cycle ratchet
 from .hub import tools as _hub_tools  # noqa: F401  registers hub_search/describe/propose_install (SPEC §852); here, not in tools/, to keep the import-cycle ratchet
 from .webpush import router as webpush_router
 from .apns import router as apns_router
