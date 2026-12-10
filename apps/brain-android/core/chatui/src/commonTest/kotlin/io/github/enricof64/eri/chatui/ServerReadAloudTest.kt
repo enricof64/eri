@@ -43,6 +43,16 @@ class SpeechPiecesTest {
         assertEquals(200, pieces.sumOf { it.split(' ').size })
     }
 
+    @Test fun aTableStaysOnePieceWithItsLines() {
+        val table = "| Year | Cost |\n|---|---|\n| 2027 | 5k |\n| 2028 | 6k |"
+        val pieces = SpeechPieces.split("Here is the plan.\n$table\nThat is all.")
+        assertEquals(listOf("Here is the plan.", "$table\nThat is all."), pieces)
+    }
+
+    @Test fun linesWithoutAStopAreSentenceEnds() {
+        assertEquals(listOf("First item", "Second item Third item"), SpeechPieces.split("First item\nSecond item\nThird item"))
+    }
+
     @Test fun urlsAreNotSpoken() = assertEquals("see now", SpeechText.plain("see https://example.com/a?b=1 now"))
 }
 

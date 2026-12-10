@@ -29,7 +29,7 @@ interface ReadAloudFocus {
 /**
  * Cuts what is read aloud into pieces for the server voice. The server renders a piece whole before its first byte (~1 s per
  * sentence), so the FIRST piece is kept short (at most [FIRST_MAX] characters) to make the sound start fast; the rest is merged
- * up to [MAX] characters so that there are few requests. Input is the output of [SpeechText.plain].
+ * up to [MAX] characters so that there are few requests. Input is the output of [SpeechText.forServer]: lines and table pipes are kept (a table block stays in one piece), a line without a final stop still ends a sentence.
  */
 object SpeechPieces {
     const val FIRST_MAX = 110
@@ -55,15 +55,36 @@ object SpeechPieces {
             }
             if (s.isEmpty()) continue
             if (cur.isNotEmpty() && cur.length + 1 + s.length > MAX) flush()
-            if (cur.isNotEmpty()) cur.append(' ')
+            if (cur.isNotEmpty()) cur.append(if (s.startsWith("|") || cur.endsWith("|")) '\n' else ' ')
             cur.append(s)
         }
         flush()
         return out
     }
 
-    /** Sentences: ends at `. ! ? …` followed by a space or the end (so «3.5» and «a.b» stay whole). */
+    /**
+     * Sentences: ends at `. ! ? …` followed by a space or the end (so «3.5» and «a.b» stay whole), or at a line end. A run of table
+     * rows is ONE segment (lines kept) so that the header travels with its rows.
+     */
     private fun sentences(t: String): List<String> {
+        val out = mutableListOf<String>()
+        val lines = t.split('\n')
+        var i = 0
+        while (i < lines.size) {
+            if (lines[i].trim().startsWith("|")) {
+                var j = i
+                while (j < lines.size && lines[j].trim().startsWith("|")) j++
+                out += lines.subList(i, j).joinToString("\n") { it.trim() }
+                i = j
+            } else {
+                out += lineSentences(lines[i])
+                i++
+            }
+        }
+        return out
+    }
+
+    private fun lineSentences(t: String): List<String> {
         val out = mutableListOf<String>()
         var start = 0
         for (i in t.indices) {
@@ -82,7 +103,7 @@ object SpeechPieces {
     /** Cuts [s] (longer than [max]) after the last comma-like mark, else the last space, in the second half of the first [max] characters. */
     private fun cut(s: String, max: Int): Pair<String, String> {
         val half = max / 2
-        var at = s.substring(0, max).lastIndexOfAny(charArrayOf(',', ';', ':', '—', '–', ')')).takeIf { it >= half }?.plus(1)
+        var at = s.substring(0, max).lastIndexOfAny(charArrayOf('\n', ',', ';', ':', '—', '–', ')')).takeIf { it >= half }?.plus(1)
         if (at == null) at = s.substring(0, max + 1).lastIndexOf(' ').takeIf { it >= half }
         if (at == null) at = max
         return s.substring(0, at).trim() to s.substring(at).trim()
@@ -114,7 +135,7 @@ class ServerReadAloud(
     override fun toggle(id: String, text: String) {
         if (this.id.value == id) { stop(); return }
         silence()
-        val pieces = SpeechPieces.split(SpeechText.plain(text))
+        val pieces = SpeechPieces.split(SpeechText.forServer(text))
         if (pieces.isEmpty()) return
         val mine = ++generation
         this.id.value = id
@@ -165,7 +186,7 @@ class ServerReadAloud(
                         throw e
                     } catch (e: Exception) {
                         ahead.forEach { it.cancel() }
-                        if (mine == generation) speakWithSystem(pieces.drop(i).joinToString(" "))
+                        if (mine == generation) speakWithSystem(SpeechText.plain(pieces.drop(i).joinToString("\n")))
                         return@supervisorScope
                     }
                     if (mine != generation) return@supervisorScope

@@ -70,19 +70,59 @@ class ReadAloudController(private val out: SpeechOut) : ReadAloud {
 @Composable
 expect fun rememberReadAloud(): ReadAloud?
 
-/** What is spoken: the answer without Markdown marks, code blocks and link targets (same rule as the Android action). */
+/**
+ * What is spoken: the answer without Markdown marks, code blocks, link targets and citation markers (same rule as the Android
+ * action). Two forms (SPEC §854):
+ *  - [forServer] keeps newlines and table pipes: the server voice (`speech_text.speakable`, SPEC §853.4) rebuilds table rows,
+ *    reads «~», «€/mese», «180k» from them and drops what is left of the markup;
+ *  - [plain] is one flat line for a voice with no such help (the system voice of the device, also the fallback of the server
+ *    voice): citations are gone and a table row becomes a sentence («label: value, value.»), nothing else is rewritten.
+ */
 object SpeechText {
     private val codeBlock = Regex("```[\\s\\S]*?```")
     private val marks = Regex("[*_`#>|]+")
+    private val serverMarks = Regex("[*_`#>]+")
     private val link = Regex("\\[([^\\]]+)]\\([^)]*\\)")
     private val spaces = Regex("\\s+")
     private val url = Regex("(?:https?://|www\\.)\\S+")
+    private val hspaces = Regex("[ \\t]+")
+    private val blankRuns = Regex("\\n{3,}")
 
-    fun plain(markdown: String): String = markdown
-        .replace(codeBlock, " ")
+    /** A citation marker «[1]», «[12]», «[1, 2]», «[1-3]», «[S3]» (also as a link «[1](url)»); up to 3 digits so «[2024]» stays. */
+    private val citeLink = Regex("[ \\t]*\\[S?\\d{1,3}]\\([^)]*\\)")
+    private val cite = Regex("[ \\t]*\\[S?\\d{1,3}(?:\\s*[,;\\-\u2013]\\s*S?\\d{1,3})*]")
+    private val tableRow = Regex("^\\s*\\|.*\\|\\s*$")
+    private val separatorCell = Regex("^:?-{2,}:?$")
+
+    fun plain(markdown: String): String = tablesAsSentences(
+        markdown.replace(codeBlock, " ").replace(citeLink, "").replace(cite, ""),
+    )
         .replace(link, "$1")
         .replace(url, " ")
         .replace(marks, " ")
         .replace(spaces, " ")
         .trim()
+
+    /** Text for the server voice: same cleaning as [plain] but lines and table pipes are kept. */
+    fun forServer(markdown: String): String = markdown
+        .replace(codeBlock, " ")
+        .replace(citeLink, "")
+        .replace(cite, "")
+        .replace(link, "$1")
+        .replace(url, " ")
+        .replace(serverMarks, " ")
+        .lines().joinToString("\n") { it.replace(hspaces, " ").trim() }
+        .replace(blankRuns, "\n\n")
+        .trim()
+
+    private fun cells(row: String) = row.trim().trim('|').split('|').map { it.trim() }
+
+    private fun tablesAsSentences(text: String): String = text.lines().mapNotNull { line ->
+        if (!tableRow.matches(line)) return@mapNotNull line
+        val c = cells(line)
+        if (c.all { it.isEmpty() || separatorCell.matches(it) }) return@mapNotNull null
+        val v = c.filter { it.isNotEmpty() }
+        val body = if (v.size == 1) v[0] else v[0] + ": " + v.drop(1).joinToString(", ")
+        if (body.last() in ".!?:;") body else "$body."
+    }.joinToString("\n")
 }
