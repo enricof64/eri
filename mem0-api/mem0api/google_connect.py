@@ -84,6 +84,14 @@ def mail_state(acc: Dict[str, Any]) -> Dict[str, Any]:
     return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.GMAIL_READ in (scopes or "").split()}
 
 
+def drive_state(acc: Dict[str, Any]) -> Dict[str, Any]:
+    """«Read my Google Drive» for one account (same three flags as `mail_state`) plus the folders linked."""
+    scopes = gst.feature_scopes(acc["id"]).get("drive_readonly")
+    enabled = scopes is not None
+    granted = gapi.DRIVE_READ in (acc["scopes"] or "").split()
+    return {"enabled": enabled, "granted": granted, "allowed": enabled and gapi.DRIVE_READ in (scopes or "").split()}
+
+
 def pair_state(c: Dict[str, Any], allowed: bool) -> str:
     """What the person sees for a calendar: readonly | preview (dry run) | needs_review | paused | twoway."""
     if c.get("sync_mode") != "twoway":
@@ -107,7 +115,8 @@ def _view(uid: str, acc: Dict[str, Any], ring) -> Dict[str, Any]:
         c["can_apply"] = c["pair"] in ("preview", "needs_review") and bool(c.get("last_plan"))
     return {"id": acc["id"], "email": sec.get("email_secret", ""), "features": gst.features_of(acc["id"]),
             "scopes": acc["scopes"].split(), "needs_reauth": acc["needs_reauth"],
-            "reauth_reason": acc["reauth_reason"], "twoway": tw, "mail": mail_state(acc), "calendars": cals,
+            "reauth_reason": acc["reauth_reason"], "twoway": tw, "mail": mail_state(acc), "drive": drive_state(acc),
+            "drive_folders": gst.drive_folders(uid, acc["id"]), "calendars": cals,
             "calendar_on": "calendar_mirror" in gst.features_of(acc["id"])}
 
 
@@ -212,6 +221,10 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
             raise _err(409, "google.gmail_not_granted",
                        "Google did not give ERI permission to read your Gmail: tick «View your email messages "
                        "and settings» on Google's screen and try again")
+        if gapi.DRIVE_READ in missing:
+            raise _err(409, "google.drive_not_granted",
+                       "Google did not give ERI permission to read your Drive: tick «See and download all your "
+                       "Google Drive files» on Google's screen and try again")
         raise _err(409, "google.scope_missing", "the access we need was not granted: tick every box and try again")
     # granular consent: an optional (write) feature the person left unticked is simply not enabled
     features += [f for f in asked if f in gapi.OPTIONAL_FEATURES and not gapi.missing_scopes(tok["scope"], [f])]
@@ -325,6 +338,21 @@ def google_stop_mail(user_id: str, account_id: str, act=Depends(require_actor)):
     acc = _own_account(uid, account_id)
     gst.disable_feature(uid, acc["id"], "gmail_readonly")
     log.info("google: %s stopped mail access (%s)", uid, acc["id"])
+    return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
+
+
+@router.delete("/v1/users/{user_id}/google/accounts/{account_id}/drive")
+def google_stop_drive(user_id: str, account_id: str, act=Depends(require_actor)):
+    """«Stop Drive access»: ERI stops reading this Drive at once (the feature goes off, the linked folders are
+    forgotten and the next ingest cycle removes what they had indexed). Same honesty as «Stop mail access»: Google
+    keeps the permission until the person removes ERI in their Google account."""
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    gst.disable_feature(uid, acc["id"], "drive_readonly")
+    for f in gst.drive_folders(uid, acc["id"]):
+        gst.drive_remove_folder(uid, acc["id"], f["folder_id"])
+    log.info("google: %s stopped drive access (%s)", uid, acc["id"])
     return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
 
 

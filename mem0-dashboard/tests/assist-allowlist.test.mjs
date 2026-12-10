@@ -171,6 +171,7 @@ const INDIRECT = {
   'js/tabs/import-chats.js': [['/v1/onboarding/import', 'skip']],
   'js/tabs/github-connect.js': [['/v1/github', 'assist']],
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: mem0-api, the person's own Google accounts
+  'js/tabs/google-drive.js': [['/v1/users/', 'mem0']],   // SPEC §862: mem0-api, the person's own Drive folders
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
   'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0'], ['/v1/project-faces', 'mem0']],
   'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],

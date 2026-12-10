@@ -39,7 +39,7 @@ from mem0api import (  # noqa: E402
     transformations, status, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail,
+    calendar, today, feeds, memory_review, history, factkey_restore, factkey_policies, google_connect, google_mail, google_drive,
     impersonation, phone_sms, agent_notes, proposals, lifecycle, capture, beliefs, retention, secret_connect, ops, erase, export,
 )
 
@@ -49,7 +49,7 @@ ROUTERS = (
     transformations, status, memory_review, proposals, lifecycle, history, factkey_restore, factkey_policies, memories, journal, sessions, facts, ask, graph,
     overview, insights, siyuan, users, services, grants, shared_services,
     internal, tokens, mounts, project_registry, knowledge, tasks, crm,
-    calendar, today, feeds, google_connect, google_mail, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
+    calendar, today, feeds, google_connect, google_mail, google_drive, impersonation, phone_sms, agent_notes, capture, beliefs, retention,
     secret_connect, ops, erase, export,
 )
 for _module in ROUTERS:

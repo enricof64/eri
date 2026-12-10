@@ -1,6 +1,9 @@
 # Google Drive connector (read only)
 
-Status: first connector plugin of the business-projects design
+Status: **wired** (SPEC §862): consent, folder linking, ingest and the `drive_search` / `drive_read` tools. The step-by-step Google Cloud setup is in
+[docs/operate/google-drive.md](../operate/google-drive.md). Below: what the connector is and its limits.
+
+Original status: first connector plugin of the business-projects design
 (`docs/design/2026-12-05-business-projects.md`, sections 4 and 10). It reads; it never
 writes. Writing arrives later, behind the per-action approval card.
 
@@ -28,8 +31,8 @@ Redirect URI: the one Google Connect already uses, `<WEB_PUBLIC_URL>/` with the 
 
 | Choice | What it can see | What it implies |
 |---|---|---|
-| `drive.readonly` | every file the account can read | Restricted scope. A self-registered app in Testing mode has refresh tokens that expire after 7 days. In production it shows the unverified-app warning and a user cap unless Google verification and a security assessment are completed. Fine for a private install |
-| `drive.file` with the Picker | only files the person picks or the app creates | Non-sensitive, no verification. It cannot see other or later files of a folder unless they are picked (test the folder behaviour first) |
+| `drive.readonly` (**what ERI asks**) | every file the account can read | Restricted scope. A self-registered app in Testing mode has refresh tokens that expire after 7 days. In production it shows the unverified-app warning and a user cap unless Google verification and a security assessment are completed. Fine for a private install |
+| `drive.file` with the Picker (not used) | only files the person picks or the app creates | Non-sensitive, no verification. It cannot see other or later files of a folder unless they are picked (test the folder behaviour first) |
 
 Never request the full `drive` scope for reading.
 

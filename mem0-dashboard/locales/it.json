@@ -2225,7 +2225,38 @@
         "admin_incomplete": "Manca qualcosa: controlla client id e file del segreto di Google, WEB_PUBLIC_URL, la chiave dei connettori e ASSIST_INTERNAL_TOKEN.",
         "admin_redirect": "URI di reindirizzamento da registrare in Google Cloud (esattamente):",
         "admin_docs": "Passo per passo: docs/operate/google-calendar-mirror.md nel repository.",
-        "mail_only": "Questo account è collegato solo per la posta (Impostazioni → Collegamenti → Posta). Nessun calendario viene replicato da qui."
+        "mail_only": "Questo account è collegato solo per la posta (Impostazioni → Collegamenti → Posta). Nessun calendario viene replicato da qui.",
+        "drive": {
+          "title": "Google Drive",
+          "intro": "ERI può leggere i file del Drive di questo account Google (sola lettura: non cambia né cancella nulla) e usare per le tue domande le cartelle che colleghi qui.",
+          "allow": "Consenti a ERI di leggere questo Drive",
+          "allow_again": "Consenti di nuovo a ERI di leggere questo Drive",
+          "no_folders": "Nessuna cartella collegata. Incolla un link di Google Drive, oppure sfoglia il tuo Drive.",
+          "ref_ph": "Link o id della cartella",
+          "project_ph": "Progetto (facoltativo)",
+          "link": "Collega cartella",
+          "browse": "Sfoglia il mio Drive",
+          "unlink": "Scollega",
+          "stop": "Interrompi l'accesso a Drive",
+          "read_only": "Sola lettura. Scollegare o interrompere toglie i file della cartella dalla ricerca di ERI; Google tiene il permesso finché non rimuovi ERI dal tuo account Google.",
+          "top": "Torna a Il mio Drive",
+          "open": "Apri",
+          "use": "Usa questa cartella",
+          "no_subfolders": "Nessuna sottocartella qui.",
+          "more": "Ci sono altre cartelle: incolla il link di quella che vuoi.",
+          "files": "{n} file visti, {m} indicizzati",
+          "bad_ref": "Incolla il link di una cartella di Google Drive (o il suo id).",
+          "bad_project": "Il progetto è un nome breve: lettere, cifre, - e _.",
+          "linked": "Cartella collegata. Verrà letta alla prossima sincronizzazione (ogni poche ore).",
+          "unlinked": "Cartella scollegata.",
+          "stopped": "Accesso a Drive interrotto.",
+          "status": {
+            "never": "In attesa della prima sincronizzazione",
+            "ok": "Sincronizzata",
+            "error": "Ultima sincronizzazione non riuscita: riprovo",
+            "needs_reauth": "Ricollega questo account Google"
+          }
+        }
       },
       "mail": {
         "policy_title": "Invio dei messaggi",
@@ -8408,7 +8439,7 @@
         "title": "Collegamenti",
         "sub": "Google, posta, GitHub, servizi",
         "help": "I tuoi account. I servizi indicati come forniti dal server non chiedono nulla a te.",
-        "keywords": "google gmail posta mail email e-mail imap smtp password app casella calendario github nextcloud file immich foto monica contatti rubrica crm caldav carddav wealthfolio finanza mealie ricette jellyfin media home assistant hinotes wearables dawarich posizione account collega connetti"
+        "keywords": "google gmail posta mail email e-mail imap smtp password app casella calendario drive github nextcloud file immich foto monica contatti rubrica crm caldav carddav wealthfolio finanza mealie ricette jellyfin media home assistant hinotes wearables dawarich posizione account collega connetti"
       },
       "prefs": {
         "title": "Preferenze della chat",

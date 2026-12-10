@@ -49,6 +49,11 @@ class FakeGoogle:
                            "primary": True},
                           {"id": "holidays-cal-id", "summary": "Holidays", "accessRole": "reader"}]
         self.refresh_error = None
+        self.drive_files = {"FoLdEr1234567890abc": {"id": "FoLdEr1234567890abc", "name": "Acme Contracts",
+                                                    "mimeType": "application/vnd.google-apps.folder"},
+                            "FiLe1234567890abcde": {"id": "FiLe1234567890abcde", "name": "notes.txt",
+                                                    "mimeType": "text/plain"}}
+        self.drive_queries = []
         self.token_sub, self.revoked_subs = {}, set()      # Google revokes a whole grant, not one token
 
     def handler(self, req: httpx.Request) -> httpx.Response:
@@ -82,6 +87,15 @@ class FakeGoogle:
         if url.startswith(gapi.API_BASE + "/users/me/calendarList"):
             assert req.headers["Authorization"].startswith("Bearer ya29.")
             return httpx.Response(200, json={"items": self.calendars})
+        if url.startswith("https://www.googleapis.com/drive/v3/files"):
+            assert req.headers["Authorization"].startswith("Bearer ya29.") and req.method == "GET"
+            path = req.url.path.rsplit("/files", 1)[1].strip("/")
+            if path:
+                f = self.drive_files.get(path)
+                return httpx.Response(200, json=f) if f else httpx.Response(404, json={})
+            self.drive_queries.append(req.url.params.get("q", ""))
+            return httpx.Response(200, json={"files": [{"id": i, "name": f["name"]} for i, f in self.drive_files.items()
+                                                       if f["mimeType"] == "application/vnd.google-apps.folder"]})
         return httpx.Response(404)
 
 
@@ -91,7 +105,7 @@ class MemStore:
     def __init__(self):
         self.states, self.accs, self.feats, self.cals = {}, {}, {}, {}
         self.mirrors_removing = []
-        self.fscopes, self.conflicts = {}, {}
+        self.fscopes, self.conflicts, self.drive = {}, {}, {}
 
     def sub_in_use(self, sub, except_account_id=""):
         return any(a["sub"] == sub and a["id"] != except_account_id for a in self.accs.values())
@@ -182,6 +196,39 @@ class MemStore:
     def mail_accounts(self):
         return [dict(a) for i, a in self.accs.items() if "gmail_readonly" in self.feats.get(i, ())]
 
+    def drive_accounts(self):
+        return [dict(a) for i, a in self.accs.items() if "drive_readonly" in self.feats.get(i, ())]
+
+    def drive_folders(self, user_id, account_id=""):
+        return [dict(f) for (a, _), f in self.drive.items()
+                if f["user_id"] == user_id and (not account_id or a == account_id)]
+
+    def drive_all_folders(self):
+        return [dict(f) for f in self.drive.values()]
+
+    def drive_add_folder(self, user_id, account_id, folder_id, name, project):
+        if self.accs.get(account_id, {}).get("user_id") != user_id:
+            return None
+        row = self.drive.setdefault((account_id, folder_id), {
+            "account_id": account_id, "folder_id": folder_id, "user_id": user_id, "created": "", "last_sync": "",
+            "state": "", "error": "", "files": 0, "indexed": 0})
+        row.update(name=name, project=project)
+        return dict(row)
+
+    def drive_remove_folder(self, user_id, account_id, folder_id):
+        f = self.drive.get((account_id, folder_id))
+        if not f or f["user_id"] != user_id:
+            return False
+        del self.drive[(account_id, folder_id)]
+        return True
+
+    def drive_set_status(self, account_id, folder_id, state, error, files, indexed):
+        f = self.drive.get((account_id, folder_id))
+        if not f:
+            return False
+        f.update(state=state, error=error, files=files, indexed=indexed, last_sync="2026-12-10T00:00:00+00:00")
+        return True
+
     def set_reauth(self, user_id, account_id, reason):
         self.accs[account_id].update(needs_reauth=True, reauth_reason=reason)
         return True
@@ -223,6 +270,8 @@ class MemStore:
     def delete_account(self, user_id, account_id, keep_mirrors):
         self.accs.pop(account_id, None)
         self.feats.pop(account_id, None)
+        for k in [k for k in self.drive if k[0] == account_id]:
+            del self.drive[k]
         for k in [k for k, c in self.cals.items() if k[0] == account_id]:
             if keep_mirrors:
                 del self.cals[k]
@@ -248,7 +297,8 @@ def world(monkeypatch, tmp_path):
                  "features_of", "set_reauth", "calendars_of", "merge_calendars", "select_calendar",
                  "request_sync", "delete_account", "sub_in_use", "feature_scopes", "set_feature_scopes",
                  "disable_twoway", "conflict_counts", "conflicts_of", "pair_mode", "apply_pair", "disable_feature",
-                 "mail_accounts"):
+                 "mail_accounts", "drive_accounts", "drive_folders", "drive_all_folders", "drive_add_folder",
+                 "drive_remove_folder", "drive_set_status"):
         monkeypatch.setattr(gst, name, getattr(m, name))
     g.store = m
     return g

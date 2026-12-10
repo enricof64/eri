@@ -278,6 +278,8 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              # Nextcloud files and mail attachments (SPEC §859): in coda, person profiles only
              "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
              "nextcloud_delete", "mail_save_attachments",
+             # Google Drive, read only (SPEC §862): in coda, person profiles only
+             "drive_search", "drive_read",
              # server actions with approval from the phone (2026-10-07):
              # at the tail, owner only and only if configured
              "azione_server",

@@ -15,6 +15,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [mail-profiles.md](mail-profiles.md) | Several assistant addresses, each with a profile: prompt, read-only tools, reply mode, trusted/blocked lists, triage actions, project scope. |
 | [mail-intake.md](mail-intake.md) | Owners forward documents (filed in Paperless) and broker orders (a Wealthfolio transaction after phone approval) to the assistant mailbox; verification recipe and rollback. |
 | [google-gmail.md](google-gmail.md) | Letting ERI read a person's Gmail (read only) through «Connect Google»: the Google Cloud steps, the 7-day Testing trap, restricted scope and the 100-user limit, rollback. |
+| [google-drive.md](google-drive.md) | Letting ERI read a person's Google Drive folders (read only) through «Connect Google»: the Google Cloud steps (Drive API, `drive.readonly`), restricted-scope notes, what the person does. |
 | [apns-setup.md](apns-setup.md) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. |
 | [notifications.md](notifications.md) | Which app shows which notification, what the lock screen shows, the three switches and how to roll each back, what to check on a phone. |
 | [host-scripts.md](host-scripts.md) | The host cron scripts (`scripts/`, `update-graphs.sh`): the one local configuration file, what to put in it, how the drift check works. |

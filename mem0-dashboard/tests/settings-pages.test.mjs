@@ -100,7 +100,7 @@ test('search finds what lives INSIDE a card through its keywords (Gmail, Google,
       .map(({ c }) => c.id);
   };
   for (const lang of ['en', 'it']) {
-    for (const q of ['gmail', 'google', 'calendar', 'github', 'nextcloud', 'wealthfolio', 'immich', 'imap']) {
+    for (const q of ['gmail', 'google', 'calendar', 'github', 'nextcloud', 'wealthfolio', 'immich', 'imap', 'drive']) {
       if (lang === 'it' && q === 'calendar') continue;
       assert.ok(find(lang, q).includes('connections'), `${lang}: «${q}» finds Connections`);
     }

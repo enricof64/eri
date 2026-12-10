@@ -43,6 +43,9 @@ GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"        # labels, a
 GMAIL_COMPOSE = "https://www.googleapis.com/auth/gmail.compose"      # drafts
 GMAIL_SEND = "https://www.googleapis.com/auth/gmail.send"            # send (always behind the confirmation card)
 GMAIL_SETTINGS = "https://www.googleapis.com/auth/gmail.settings.basic"   # filters, labels settings
+# Google Drive (SPEC §862): read only, the RESTRICTED scope `drive.readonly` (every file the person can read).
+# Never `drive` (full) and never `drive.file`: see docs/connectors/google-drive.md.
+DRIVE_READ = "https://www.googleapis.com/auth/drive.readonly"
 FEATURES: Dict[str, Tuple[str, ...]] = {
     # read-only is enough for a one-way mirror (Google is the source of truth)
     "calendar_mirror": (CAL_READ,),
@@ -56,6 +59,8 @@ FEATURES: Dict[str, Tuple[str, ...]] = {
     "gmail_compose": (GMAIL_COMPOSE,),
     "gmail_send": (GMAIL_SEND,),
     "gmail_settings": (GMAIL_SETTINGS,),
+    # «Read my Google Drive» (read only): files.list/get/export and changes, through the person's own grant.
+    "drive_readonly": (DRIVE_READ,),
 }
 # Features the person may leave unticked (granular consent) without failing the connection.
 OPTIONAL_FEATURES = frozenset({"gmail_modify", "gmail_compose", "gmail_send", "gmail_settings"})

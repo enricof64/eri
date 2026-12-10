@@ -17,6 +17,7 @@ import { escHtml, toast, agoText } from '../ui.js';
 import { t } from '../i18n.js';
 import { PENDING_KEY, RETURN_KEY, accountState, bareName, calendarStatus, canChoose, choicesBody, conflictCounts, conflictSlug,
   pairView, selectedMode, twowayStatus } from './google-connect-model.js';
+import { driveBlockHtml, mountDrive } from './google-drive.js';
 
 const enc = encodeURIComponent;
 const base = who => `/v1/users/${enc(who.user_id)}/google`;
@@ -130,6 +131,7 @@ function accountBlock(acc) {
     + (acc.needs_reauth ? '' : acc.calendar_on === false
       ? '<div class="settings-note">' + E(t('tab.sistema.google.mail_only')) + '</div>'     // linked for Gmail only (SPEC §824)
       : '<div data-cals>' + cals + '</div>' + changesBlock(acc))
+    + (acc.needs_reauth ? '' : driveBlockHtml(acc))                      // SPEC §862: Drive, read only
     + '<div class="set-form-row" style="flex-wrap:wrap">' + actions
     + '<button class="btn btn-sm" data-act="disconnect-open" aria-expanded="false">' + E(t('tab.sistema.google.disconnect')) + '</button></div>'
     + '<div class="settings-note" data-disc hidden>'
@@ -180,6 +182,8 @@ export async function renderGoogleConnect(el, who) {
     body = list + '<div class="set-form-row">' + btn('connect', 'tab.sistema.google.connect', 'btn-primary') + '</div>';
   }
   el.innerHTML = section('<p class="settings-note">' + E(t('tab.sistema.google.intro')) + '</p>' + body + admin);
+
+  if (!el._driveWired) { el._driveWired = true; mountDrive(el, who, () => renderGoogleConnect(el, who)); }
 
   el.onchange = async e => {
     const sel = e.target.closest && e.target.closest('select[data-mode]');

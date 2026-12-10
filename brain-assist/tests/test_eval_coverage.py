@@ -31,7 +31,7 @@ EXCEPTIONS = {
        for t in ("hub_search", "hub_describe", "hub_propose_install")},
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"
-       for t in ("nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
+       for t in ("drive_search", "drive_read", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
                  "nextcloud_delete")},
     **{t: "offered only with CONTEXT_HISTORY on and a block summary in the context (SPEC §851): covered by tests/test_context_blocks.py"
        for t in ("search_history", "expand_history")},

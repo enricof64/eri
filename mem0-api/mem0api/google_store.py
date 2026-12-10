@@ -203,6 +203,75 @@ def mail_accounts() -> List[Dict[str, Any]]:
     return _run(go)
 
 
+def drive_accounts() -> List[Dict[str, Any]]:
+    """Every account with «Read my Google Drive» ON, any person (the internal route filters to known people)."""
+    def go(cur):
+        cur.execute(f"SELECT {', '.join('a.' + c.strip() for c in _ACC_COLS.split(','))} FROM brain_google_accounts a "
+                    "JOIN brain_google_features f ON f.account_id=a.id WHERE f.feature='drive_readonly' AND f.enabled "
+                    "ORDER BY a.user_id, a.created, a.id")
+        return [_acc(r) for r in cur.fetchall()]
+    return _run(go)
+
+
+# ── Drive folders a person linked (SPEC §862) ───────────────────────────────
+
+MAX_DRIVE_FOLDERS = 20          # per person
+_DF_COLS = "account_id, folder_id, user_id, name, project, created, last_sync, sync_state, last_error, file_count, indexed"
+
+
+def _df(r) -> Dict[str, Any]:
+    return {"account_id": r[0], "folder_id": r[1], "user_id": r[2], "name": r[3], "project": r[4],
+            "created": r[5].isoformat() if r[5] else "", "last_sync": r[6].isoformat() if r[6] else "",
+            "state": r[7], "error": r[8], "files": r[9], "indexed": r[10]}
+
+
+def drive_folders(user_id: str, account_id: str = "") -> List[Dict[str, Any]]:
+    def go(cur):
+        q, a = f"SELECT {_DF_COLS} FROM brain_google_drive_folders WHERE user_id=%s", [user_id]
+        if account_id:
+            q, a = q + " AND account_id=%s", a + [account_id]
+        cur.execute(q + " ORDER BY created, folder_id", a)
+        return [_df(r) for r in cur.fetchall()]
+    return _run(go)
+
+
+def drive_all_folders() -> List[Dict[str, Any]]:
+    """Every linked folder of every person (the ingest's work list, through the internal route)."""
+    def go(cur):
+        cur.execute(f"SELECT {_DF_COLS} FROM brain_google_drive_folders ORDER BY user_id, created, folder_id")
+        return [_df(r) for r in cur.fetchall()]
+    return _run(go)
+
+
+def drive_add_folder(user_id: str, account_id: str, folder_id: str, name: str, project: str) -> Optional[Dict[str, Any]]:
+    """None when the account is not the person's. Linking twice only updates the name and the project."""
+    def go(cur):
+        cur.execute("INSERT INTO brain_google_drive_folders(account_id, folder_id, user_id, name, project) "
+                    "SELECT id, %s, user_id, %s, %s FROM brain_google_accounts WHERE id=%s AND user_id=%s "
+                    "ON CONFLICT (account_id, folder_id) DO UPDATE SET name=EXCLUDED.name, project=EXCLUDED.project "
+                    f"RETURNING {_DF_COLS}", (folder_id, name, project, account_id, user_id))
+        r = cur.fetchone()
+        return _df(r) if r else None
+    return _run(go)
+
+
+def drive_remove_folder(user_id: str, account_id: str, folder_id: str) -> bool:
+    def go(cur):
+        cur.execute("DELETE FROM brain_google_drive_folders WHERE account_id=%s AND folder_id=%s AND user_id=%s "
+                    "RETURNING 1", (account_id, folder_id, user_id))
+        return cur.fetchone() is not None
+    return _run(go)
+
+
+def drive_set_status(account_id: str, folder_id: str, state: str, error: str, files: int, indexed: int) -> bool:
+    def go(cur):
+        cur.execute("UPDATE brain_google_drive_folders SET last_sync=now(), sync_state=%s, last_error=%s, "
+                    "file_count=%s, indexed=%s WHERE account_id=%s AND folder_id=%s RETURNING 1",
+                    (state, error[:80], files, indexed, account_id, folder_id))
+        return cur.fetchone() is not None
+    return _run(go)
+
+
 def drop_feature(account_id: str, feature: str) -> None:
     _run(lambda cur: cur.execute("DELETE FROM brain_google_features WHERE account_id=%s AND feature=%s",
                                  (account_id, feature)))

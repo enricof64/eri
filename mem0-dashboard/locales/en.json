@@ -2210,7 +2210,38 @@
         "admin_incomplete": "Something is missing: check the Google client id and secret file, WEB_PUBLIC_URL, the connector key and ASSIST_INTERNAL_TOKEN.",
         "admin_redirect": "Redirect URI to register in Google Cloud (exactly):",
         "admin_docs": "Step by step: docs/operate/google-calendar-mirror.md in the repository.",
-        "mail_only": "This account is linked for mail only (Settings → Connections → Mail). No calendar is mirrored from it."
+        "mail_only": "This account is linked for mail only (Settings → Connections → Mail). No calendar is mirrored from it.",
+        "drive": {
+          "title": "Google Drive",
+          "intro": "ERI can read the files of this Google account's Drive (read only: it never changes or deletes anything) and use the folders you link here for your questions.",
+          "allow": "Allow ERI to read this Drive",
+          "allow_again": "Allow ERI to read this Drive again",
+          "no_folders": "No folder linked yet. Paste a link from Google Drive, or browse your Drive.",
+          "ref_ph": "Folder link or id",
+          "project_ph": "Project (optional)",
+          "link": "Link folder",
+          "browse": "Browse my Drive",
+          "unlink": "Unlink",
+          "stop": "Stop Drive access",
+          "read_only": "Read only. Unlinking or stopping removes the folder's files from ERI's search; Google keeps the permission until you remove ERI in your Google account.",
+          "top": "Back to My Drive",
+          "open": "Open",
+          "use": "Use this folder",
+          "no_subfolders": "No sub-folders here.",
+          "more": "More folders exist: paste the link of the one you want.",
+          "files": "{n} files seen, {m} indexed",
+          "bad_ref": "Paste the link of a Google Drive folder (or its id).",
+          "bad_project": "The project is a short name: letters, digits, - and _.",
+          "linked": "Folder linked. It is read at the next sync (every few hours).",
+          "unlinked": "Folder unlinked.",
+          "stopped": "Drive access stopped.",
+          "status": {
+            "never": "Waiting for the first sync",
+            "ok": "Synced",
+            "error": "Last sync failed: will retry",
+            "needs_reauth": "Reconnect this Google account"
+          }
+        }
       },
       "mail": {
         "policy_title": "Sending policy",
@@ -8295,7 +8326,7 @@
         "title": "Connections",
         "sub": "Google, mail, GitHub, services",
         "help": "Your own accounts. Services shown as provided by the server need nothing from you.",
-        "keywords": "google gmail mail email e-mail imap smtp app password inbox calendar github nextcloud files immich photos monica contacts crm caldav carddav wealthfolio finance mealie recipes jellyfin media home assistant hinotes wearables dawarich location account link connect"
+        "keywords": "google gmail mail email e-mail imap smtp app password inbox calendar drive github nextcloud files immich photos monica contacts crm caldav carddav wealthfolio finance mealie recipes jellyfin media home assistant hinotes wearables dawarich location account link connect"
       },
       "prefs": {
         "title": "Chat preferences",
