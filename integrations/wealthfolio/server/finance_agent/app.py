@@ -27,6 +27,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
@@ -893,6 +894,10 @@ async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equi
                                  attuale: str = Query("", description="e.g. Equity=50000,Cash=20000; empty = asset classes from Wealthfolio"),
                                  nuovo: float = Query(0, ge=0, description="new cash to invest"),
                                  solo_acquisti: bool = Query(False, description="true = niente vendite"),
+                                 commissione_pct: float = Query(0, ge=0, le=5, description="broker fee, % of each trade"),
+                                 commissione_fissa: float = Query(0, ge=0, description="fixed fee per trade, in the account currency"),
+                                 quota_plusvalenza_pct: float = Query(0, ge=0, le=100, description="share of each SOLD amount that is taxable gain, %"),
+                                 aliquota_pct: float = Query(0, ge=0, le=60, description="tax rate on the gain, % (see tax_wrapper_info)"),
                                  w: Optional[Wealthfolio] = Depends(wf_facoltativo)):
     tgt = _kv(target, "target")
     cur = _kv(attuale, "attuale")
@@ -906,13 +911,20 @@ async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equi
     if not cur and not nuovo:
         return _text("Niente da ribilanciare: allocazione attuale vuota.")
     rows = scenari.ribilancia(cur, tgt, nuovo, solo_acquisti)
+    costs = scenari.costi_ribilanciamento(rows, commissione_pct, commissione_fissa, quota_plusvalenza_pct, aliquota_pct)
+    cost_note = ""
+    if costs["operazioni"] and (commissione_pct or commissione_fissa or aliquota_pct):
+        cost_note = (f"\n\nCosti stimati ({costs['operazioni']} operazioni, movimentato {fmt.eur(costs['movimentato'])}): "
+                     f"commissioni {fmt.eur(costs['commissioni'], 2)}, imposte su vendite {fmt.eur(costs['imposte'], 2)}, "
+                     f"totale **{fmt.eur(costs['totale'], 2)}** ({fmt.pct(costs['pct_movimentato'], 2)} del movimentato). "
+                     "Ipotesi tue: la quota di plusvalenza va stimata dal prezzo medio di carico.")
     return _text(f"Allocazione attuale: {src}. Nuova liquidità {fmt.eur(nuovo)}"
                  + (" (solo acquisti)" if solo_acquisti else "") + ".\n\n"
                  + fmt.table(["Classe", "Attuale", "Peso", "Target", "Operazione", "Dopo", "Peso dopo"],
                              [[r["classe"], fmt.eur(r["attuale"]), fmt.pct(r["peso_attuale"]), fmt.pct(r["target"]),
                                ("compra " if r["operazione"] >= 0 else "vendi ") + fmt.eur(abs(r["operazione"])),
                                fmt.eur(r["dopo"]), fmt.pct(r["peso_dopo"])] for r in rows])
-                 + "\n\n" + _env_note("FINANCE_REBALANCE_NOTE",
+                 + cost_note + "\n\n" + _env_note("FINANCE_REBALANCE_NOTE",
                                       "Prima di vendere: tasse sulle plusvalenze e contenitore (in alcuni contenitori "
                                       "agevolati vendere al loro interno non è tassato; in un conto titoli ordinario sì). "
                                       "Ribilanciare con i nuovi versamenti evita costi e tasse."))
@@ -946,6 +958,12 @@ async def fondo_emergenza(request: Request, mesi_obiettivo: int = Query(6, ge=1,
                  f"Liquidità {fmt.eur(liquidita)} ({src}) = **{fmt.num(cop, 1)} mesi** di spese. "
                  f"Obiettivo {mesi_obiettivo} mesi = {fmt.eur(target)}: {verdict}. Il di più oltre l'obiettivo "
                  "è liquidità che perde contro l'inflazione: valuta libretti/Livret A o investimento.")
+
+
+# ── market and advisory tools (read-only; provider layer in finance_agent/market) ──
+from .market import api as _market_api  # noqa: E402
+
+_market_api.register(app, sys.modules[__name__])
 
 
 # ── a lean OpenAPI document ──────────────────────────────────────────────────

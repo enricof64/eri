@@ -306,6 +306,9 @@ def test_openapi_shape():
     assert posts == {"registra_operazione"}                       # the only write → approval in ERI
     optional = {k for k, (_, op) in ops.items() if op.get("x-second-brain") == {"connector": "optional"}}
     wf = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
-          "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni", "registra_operazione"}
+          "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni", "registra_operazione",
+          # market/advisory tools that read the caller's holdings (finance_agent/market/api.py)
+          "risk_metrics", "portfolio_stress", "benchmark_comparison", "dividend_calendar", "earnings_calendar",
+          "news_for_holdings"}
     assert optional == set(ops) - wf
     assert "title" not in json.dumps(doc["paths"])

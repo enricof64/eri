@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "last_reviewed": "2026-12-11",
+  "review_status": "drafted by an AI assistant from public official sources and NOT yet reviewed by a tax professional. Rates and caps change every budget law: the entries marked verify=true are the ones most likely to have moved.",
+  "disclaimer_for_model": "General information about rules in force, not advice on the person's case. Say it once, briefly, and point to the fiscal agents (an accountant / commercialista in Italy, an expert-comptable or the impots.gouv.fr simulators in France) for the person's own situation.",
+  "countries": {
+    "IT": {
+      "name": "Italy",
+      "sources": [
+        {
+          "title": "Agenzia delle Entrate: redditi di natura finanziaria",
+          "url": "https://www.agenziaentrate.gov.it/portale/web/guest/schede/pagamenti/imposta-sostitutiva-sui-redditi-di-natura-finanziaria"
+        },
+        {
+          "title": "Agenzia delle Entrate: imposta di bollo sui prodotti finanziari",
+          "url": "https://www.agenziaentrate.gov.it/portale/imposta-di-bollo"
+        },
+        {
+          "title": "Agenzia delle Entrate: IVAFE e quadro RW",
+          "url": "https://www.agenziaentrate.gov.it/portale/web/guest/schede/dichiarazioni/redditi-persone-fisiche"
+        }
+      ],
+      "topics": {
+        "capital_gains_and_dividends": {
+          "summary": "Capital gains, dividends and interest on securities of an individual resident are taxed by a flat substitute tax of 26%. Italian and white-list foreign government bonds (BTP, BOT, CCT, comparable EU/white-list sovereigns) and supranational bonds are taxed at 12.5%. With a broker in 'risparmio amministrato' the broker withholds the tax; with a foreign broker or 'dichiarativo' the person reports and pays it in the tax return.",
+          "rates": {
+            "financial_income": "26%",
+            "government_bonds": "12.5%"
+          },
+          "verify": false
+        },
+        "etf_losses_rule": {
+          "summary": "Gains on UCITS ETFs/funds are 'redditi di capitale': they cannot be offset by capital losses ('redditi diversi', e.g. losses on single stocks), which can only offset 'redditi diversi' gains and be carried forward for 4 years. A frequent trap when planning to 'harvest' losses.",
+          "verify": false
+        },
+        "bollo": {
+          "summary": "Stamp duty on the securities account: 0.2% per year of the market value of financial products held (statement value, pro rata to the holding period) for individuals, charged by the Italian intermediary; a foreign account is covered by IVAFE instead.",
+          "rates": {
+            "rate": "0.2% per year"
+          },
+          "verify": true
+        },
+        "ivafe": {
+          "summary": "IVAFE: 0.2% per year on financial assets held abroad (accounts, securities) by Italian tax residents, due in the tax return with the monitoring form (quadro RW). Foreign current accounts pay a fixed amount instead when the average balance is high enough. Crypto and foreign accounts also need to be declared in quadro RW even when no tax is due.",
+          "rates": {
+            "rate": "0.2% per year"
+          },
+          "verify": true
+        },
+        "pir": {
+          "summary": "PIR (piani individuali di risparmio): holding the qualifying investments for at least 5 years exempts the gains from the 26% tax; there are annual and total contribution caps and composition rules (share in Italian SMEs). Only worth it if the underlying funds are good on cost and diversification.",
+          "verify": true
+        },
+        "pension_funds": {
+          "summary": "Supplementary pension funds (fondi pensione, PIP): contributions are deductible up to a yearly cap (about 5,164.57 euros) and returns are taxed at 20% on the yearly result (12.5% on the government-bond share); the final benefit is taxed at 15% reducing to 9% with long participation. Liquidity is restricted.",
+          "verify": true
+        }
+      }
+    },
+    "FR": {
+      "name": "France",
+      "sources": [
+        {
+          "title": "service-public.gouv.fr: PEA",
+          "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F2385"
+        },
+        {
+          "title": "impots.gouv.fr: particulier (capital income, PFU)",
+          "url": "https://www.impots.gouv.fr/particulier"
+        },
+        {
+          "title": "AMF: savers' space",
+          "url": "https://www.amf-france.org/fr/espace-epargnants"
+        }
+      ],
+      "topics": {
+        "pfu": {
+          "summary": "Prelevement forfaitaire unique ('flat tax') on dividends, interest and capital gains of a securities account (CTO): 31.4% in 2026 = 12.8% income tax + 18.6% social contributions (CSG raised from 9.2% to 10.6% by the 2026 social-security budget law, so social contributions went from 17.2% to 18.6%; it was 30% before 2026). Some products have their own treatment (e.g. certain assurance-vie and savings products): check the product. The person can opt for the progressive income-tax scale on the whole year's capital income.",
+          "rates": {
+            "pfu": "31.4% (2026)",
+            "income_tax": "12.8%",
+            "social_contributions": "18.6% (2026; 17.2% before)"
+          },
+          "verify": true
+        },
+        "pea": {
+          "summary": "PEA (plan d'epargne en actions): payments capped at 150,000 euros on the PEA; the PEA and the PEA-PME together are capped at 225,000 euros per person. Invests in EU/EEA company shares and eligible funds/ETFs (at least 75% of the fund in eligible EU shares; many world-index ETFs are NOT eligible unless built with a qualifying swap structure). After 5 years gains are exempt from income tax and only social contributions apply (18.6% in 2026); a withdrawal before 5 years closes the plan and is taxed at the PFU. After 5 years partial withdrawals no longer close the plan. Check an ETF's PEA eligibility on its factsheet, not on its name.",
+          "rates": {
+            "ceiling_pea": "150,000 EUR",
+            "ceiling_pea_plus_pea_pme": "225,000 EUR",
+            "holding_period": "5 years",
+            "social_contributions_on_gains": "18.6% (2026)"
+          },
+          "verify": true
+        },
+        "pea_pme": {
+          "summary": "PEA-PME: same tax shell as the PEA, dedicated to small and mid-sized EU companies (shares and eligible funds). It has no separate extra room: the PEA and the PEA-PME together cannot exceed 225,000 euros of payments per person (the PEA alone 150,000). Narrower choice and higher cost than a broad ETF in a PEA.",
+          "verify": true
+        },
+        "assurance_vie": {
+          "summary": "Assurance-vie (life-insurance savings contract, euro fund and unit-linked): tax-sheltered growth; on withdrawals only the gains share is taxed. After 8 years an annual allowance of 4,600 euros of gains (9,200 for a couple) applies, then 7.5% income tax on premiums up to 150,000 euros (12.8% above), plus social contributions (check the 2026 rate for the product) already taken on euro funds each year. Strong inheritance advantages (art. 990 I: 152,500 euros per beneficiary for premiums paid before age 70). Watch the contract's fees: entry fees and unit-linked costs vary a lot.",
+          "verify": true
+        },
+        "cto": {
+          "summary": "CTO (compte-titres ordinaire): no ceiling, no lock-in, no shelter: dividends, interest and gains taxed at the PFU (or the progressive scale by option). Capital losses offset gains of the same year and the next 10 years. The most flexible wrapper and the least tax-efficient.",
+          "verify": false
+        },
+        "per": {
+          "summary": "PER (plan d'epargne retraite): payments are deductible from taxable income up to a ceiling tied to earned income; gains are sheltered; the capital is blocked until retirement except for specific cases (primary residence purchase, serious life events). The tax on exit depends on whether the payments were deducted. Interesting for high marginal brackets.",
+          "verify": true
+        }
+      }
+    }
+  }
+}

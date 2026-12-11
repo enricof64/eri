@@ -677,3 +677,23 @@ An agent already installed from the preset keeps the instructions it was
 installed with: these variables only change what is offered or registered next.
 Bank categories (`finance_agent/data/categorie.json`) are generic; personal
 rules go in `FINANCE_CATEGORIES_FILE`.
+
+## finance-agent: market data
+
+The market and advisory tools of ERI Finance (prices, ETF profiles, rates, inflation, risk,
+stress tests, goal probability) read public providers. Everything is keyless except
+where noted; see [finance-market-data.md](finance-market-data.md) for providers, keys,
+network and privacy.
+
+| Variable | Required | Default | What it does |
+|---|---|---|---|
+| `FINANCE_MARKET_ENABLED` | no | `1` | `0` switches every market provider off (the tools answer «not configured») |
+| `FINANCE_MARKET_CACHE` | no | `/tmp/finance-market-cache.sqlite` | Cache file (kept in memory when not writable); mount a volume to keep it across restarts |
+| `FINANCE_BASE_CURRENCY` | no | `EUR` | Currency prices are converted to for risk, stress and benchmark tools |
+| `FINANCE_DEFAULT_BENCHMARK` | no | `IWDA.AS` | Yahoo ticker used as benchmark when the model names none |
+| `FINANCE_JUSTETF` | no | `1` | `0` disables the justETF page reader (TER, holdings of ETFs) |
+| `FINANCE_FRED_KEY` / `_FILE` | no | (empty) | FRED API key (US rates, CPI, unemployment, spreads) |
+| `FINANCE_FINNHUB_KEY` / `_FILE` | no | (empty) | Finnhub key (company news, earnings calendar) |
+| `FINANCE_SEC_USER_AGENT` / `_FILE` | no | (empty) | `Name contact@email` identifying you to the SEC (required by EDGAR) |
+| `FINANCE_MARKET_BACKOFF` | no | `0.6` | Base seconds of the retry back-off |
+

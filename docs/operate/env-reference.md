@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1640 names: A=625, B=224, C=737, D=11, E=43 (class E is not listed below).
+1650 names: A=628, B=225, C=743, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -285,6 +285,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_API_KEY_FILE` | (compose only) |  | - |  |
 | `FINANCE_BROKER_JWKS` | integrations/wealthfolio | `http://brain-assist:8000/v1/broker/jwks` | - |  |
 | `FINANCE_CATEGORIES_FILE` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_FINNHUB_KEY` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_FRED_KEY` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_FRED_KEY_FILE` | (tests only) |  | - |  |
 | `FINANCE_PG_DSN_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRIMARY_USER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |
@@ -751,6 +754,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FACT_KEY_SUPERSEDE_MODE` | brain_core |  | - | Settings > Features (rows driven by features.py) |
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
+| `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FOLLOWUPS_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FULL_RESCAN_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `GIF_MAX_CALLS_PER_HOUR` | brain-assist | `80` | - | Settings > Models > Budgets |
@@ -1198,9 +1202,15 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_CHARS` | brain-assist | `48000` | configuration |  |
 | `FILE_TEXT_WINDOW_SHARE` | brain-assist | `0.35` | configuration |  |
 | `FINANCE_ALLOW_UNSIGNED_IDENTITY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
+| `FINANCE_DEFAULT_BENCHMARK` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FIRE_NOTE` | integrations/wealthfolio | `Considera anche la pensione pubblica futura e la tassazione ` | configuration |  |
+| `FINANCE_JUSTETF` | integrations/wealthfolio | `1` | configuration |  |
+| `FINANCE_MARKET_BACKOFF` | integrations/wealthfolio | `0.6` | configuration |  |
+| `FINANCE_MARKET_CACHE` | integrations/wealthfolio | `/tmp/finance-market-cache.sqlite` | configuration |  |
 | `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio | `Prima di vendere: tasse sulle plusvalenze e contenitore (in ` | configuration |  |
+| `FINANCE_SEC_USER_AGENT` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SLUG` | brain-assist | `finance` | - |  |
 | `FINANCE_TODAY` | integrations/wealthfolio |  | - |  |
 | `FOLLOWUPS_CLIENTS` | brain-assist |  | configuration |  |

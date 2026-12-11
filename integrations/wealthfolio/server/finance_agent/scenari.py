@@ -64,3 +64,16 @@ def ribilancia(attuale: Dict[str, float], target: Dict[str, float], nuovo: float
                     "target": tw.get(k, 0.0), "operazione": delta[k], "dopo": after,
                     "peso_dopo": after / new_total})
     return out
+
+
+def costi_ribilanciamento(rows: List[Dict[str, float]], commissione_pct: float = 0.0, commissione_fissa: float = 0.0,
+                          quota_plusvalenza_pct: float = 0.0, aliquota_pct: float = 0.0) -> Dict[str, float]:
+    """Fees and tax drag of the trades in `rows` (output of ribilancia). Trades
+    under 1 currency unit are ignored. Tax only on SELLS: sold amount x share
+    that is gain x rate. All inputs are explicit assumptions of the caller."""
+    trades = [r["operazione"] for r in rows if abs(r["operazione"]) >= 1.0]
+    moved = sum(abs(t) for t in trades)
+    fees = sum(abs(t) * commissione_pct / 100.0 + commissione_fissa for t in trades)
+    tax = sum(-t * quota_plusvalenza_pct / 100.0 * aliquota_pct / 100.0 for t in trades if t < 0)
+    return {"operazioni": len(trades), "movimentato": moved, "commissioni": fees, "imposte": tax,
+            "totale": fees + tax, "pct_movimentato": (fees + tax) / moved if moved else 0.0}

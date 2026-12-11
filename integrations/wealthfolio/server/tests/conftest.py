@@ -305,3 +305,35 @@ def client(fake, source, monkeypatch, tmp_path):
         yield c
     appmod.app.state.wf_factory = None
     appmod.app.state.tx_source = None
+
+
+# ── market data: never the real network ──────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _no_real_network(monkeypatch):
+    """Every test gets a market client whose transport REFUSES to connect;
+    tests that need data use the `market` fixture instead."""
+    from finance_agent.market import core
+
+    def boom(request):
+        raise httpx.ConnectError("network is disabled in tests", request=request)
+    monkeypatch.setattr(core, "LIMITS", {k: core.Limits(0.0, v.timeout, v.retries) for k, v in core.LIMITS.items()})
+    for k in ("FINANCE_FRED_KEY", "FINANCE_FRED_KEY_FILE", "FINANCE_FINNHUB_KEY", "FINANCE_FINNHUB_KEY_FILE",
+              "FINANCE_SEC_USER_AGENT", "FINANCE_SEC_USER_AGENT_FILE", "FINANCE_JUSTETF", "FINANCE_MARKET_ENABLED",
+              "FINANCE_BASE_CURRENCY", "FINANCE_DEFAULT_BENCHMARK"):
+        monkeypatch.delenv(k, raising=False)
+    core.set_http(core.MarketHttp(core.Cache(":memory:"), transport=httpx.MockTransport(boom), backoff=0.0))
+    yield
+    core.set_http(None)
+
+
+@pytest.fixture
+def market():
+    """A FakeMarket behind the provider layer (recorded fixtures + synthetic series)."""
+    from finance_agent.market import core
+    from market_fakes import FakeMarket
+    fm = FakeMarket()
+    h = core.MarketHttp(core.Cache(":memory:"), transport=httpx.MockTransport(fm.handler), backoff=0.0)
+    core.set_http(h)
+    fm.http = h
+    return fm
