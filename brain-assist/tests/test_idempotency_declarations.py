@@ -59,7 +59,7 @@ NATURAL = {
     "ask_caller", "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
     "conta_documenti", "contact_info", "convert_file", "create_office_file", "send_file", "elenca_documenti", "estrai_da_documenti",
     "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
-    "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "share_stage", "share_list", "search_history", "expand_history",
+    "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts", "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "attachment_view", "share_stage", "share_list", "search_history", "expand_history",
     "mail_read", "mail_search", "mail_show", "mail_triage", "mostra_ui", "nearby_places", "percorso",
     "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
     "stato_server", "wiki_search", "wiki_read", "wiki_list", "wiki_link_suggest", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",

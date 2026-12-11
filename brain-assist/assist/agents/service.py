@@ -397,6 +397,10 @@ def public(a: Dict[str, Any], acc: Any = None,
             out["origin"] = _cat.origin(a, acc)
             if meta.get("published"):
                 out["published"] = meta["published"]
+    from . import baseline as _baseline
+    from ..tools import REGISTRY as _reg
+    out["baseline_tools"] = not _baseline.opted_out(meta)        # SPEC §868
+    out["baseline_tool_names"] = _baseline.listing(a.get("tools"), meta, _reg)     # read-only
     from . import notes as _notes
     nf = _notes.public_field(meta)          # SPEC §422: only while AGENT_NOTES_ENABLED is on
     if nf is not None:
@@ -810,6 +814,8 @@ class AgentTurn:
     can_consult: bool = False
     # SPEC §264: whether its chats may feed the person's memory (it is allowed `remember`)
     meta: Dict[str, Any] = field(default_factory=dict)
+    # SPEC §868: baseline tools this turn adds to the agent's own list (agents/baseline.py), set per turn
+    baseline: frozenset = frozenset()
 
     def scoped(self) -> bool:
         """SPEC §692: this turn declares only the tools the agent may call (`AGENT_TOOLS_MODE=scoped`). An agent
@@ -833,6 +839,8 @@ class AgentTurn:
             # to ERI, not to the person or the phone (SPEC §117)
             return False
         if self.tools is None or name in ALWAYS:
+            return True
+        if not device and name in self.baseline:
             return True
         if not device and self.scoped() and name in general_tools():
             return True

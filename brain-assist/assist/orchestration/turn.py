@@ -43,6 +43,7 @@ from ..builder import turnguard
 
 from .. import orchestrator as _orch  # facade: tests patch these seams there
 log = logging.getLogger("brain-assist.turn")
+from ..agents import baseline as baseline_mod
 from .context import DEFAULT_FILE_QUESTION, DEFAULT_IMAGE_QUESTION, _attachments_meta, _callable, _condensed_event, _explicit_model_ok, _manual_condense, _packs_for_turn, _pick_model, _pick_template_kwargs, _prune_images, _reserve, _sync_summary, _turn_preloads, _user_content
 from .continuation import _run_guarded, note_interrupted
 from .state import DeltaCb, Session, StatusCb, TurnResult, TurnState, _device_schema, _drain_inbox, _ironic
@@ -92,7 +93,8 @@ def _prepare_input(text: str, ask_answer: Optional[Dict[str, Any]], deep: bool, 
     asked_think = deep  # Track whether the user asked for thinking (before deep is reassigned)
     files = list(files or [])
     if image is None:
-        image = next((f.image for f in files if f.image is not None), None)
+        # every attached picture goes to the model (tall ones as tiles, SPEC §868), not only the first
+        image = attachments.bundle(attachments.image_parts(files))
     # SPEC §165: a share from another app is handled, not described
     shared = share_mod.of_context(context)
     if not text and shared is not None and (files or image is not None):
@@ -254,6 +256,12 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
                                 # SPEC §157.3: the continuation after an approved
                                 # browser step may read the resulting page
                                 or (agent_servers and n in egress.AUTORESUME_AGENT_TOOLS))]
+    if agent is not None:
+        # SPEC §868: baseline tools every agent of an open chat gets (lifts the allowlist, nothing else)
+        agent.baseline = baseline_mod.resolve(agent, REGISTRY, allowed_tools=allowed_tools, channel=channel,
+                                              principal=p, consult=consult)
+        r.server_tools += [n for n in agent.baseline if n not in CANONICAL and n not in r.server_tools
+                           and n != project_folders.TOOL_NAME and n != consult_mod.ASK_CALLER and n not in CHANNEL_ONLY]
     # Attached files (now or in the previous turn)
     if files:
         attachments.store(sess, files)
@@ -663,7 +671,7 @@ async def _compose_message(p: Principal, sess: Session, context: Optional[dict],
     # Files: only the line with the names stays in the history; the list and
     # the content live in THIS turn's message. On the next turn (within the
     # TTL) a line reminds the model that the files are still there.
-    file_line = attachments.short_line(files)
+    file_line = attachments.short_line(files, reopen="attachment_view" in (r.server_tools or []))
     if files or held:
         ctx.has_private_context = True               # audit V4-C1: the person's own files
     window, wsrc = await budget.window_for(model)

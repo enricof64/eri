@@ -16,6 +16,12 @@ from assist.agents import service as agents
 A = bearer("sbmcp_alice")
 
 
+@pytest.fixture(autouse=True)
+def _no_baseline(monkeypatch):
+    # SPEC §868 adds baseline tools to every agent; these tests are about the agent's OWN list
+    monkeypatch.setenv("AGENT_BASELINE_TOOLS", "off")
+
+
 @pytest.fixture
 def fam(fake):
     fake.users = [
@@ -112,7 +118,7 @@ def test_legacy_declares_the_roles_whole_block(client, fam, monkeypatch, mode):
     assert json.dumps(req["tools"]) == json.dumps(base["tools"])
     assert req["messages"][0] == base["messages"][0]
     assert "remember" in names(req) and len(names(req)) > 10
-    assert "Tools enabled for this agent: web_search." in req["messages"][-1]["content"]
+    assert "web_search" in next(x for x in req["messages"][-1]["content"].splitlines() if x.startswith("[Tools enabled for this agent"))
 
 
 def test_legacy_is_the_default_without_the_variable(client, fam, monkeypatch):

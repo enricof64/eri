@@ -175,7 +175,7 @@ def test_turn_offers_the_same_tool_block_and_puts_instructions_in_user_message(c
     assert json.dumps(agent_req["tools"]) == json.dumps(plain["tools"])
     assert agent_req["messages"][0] == plain["messages"][0]
     user = agent_req["messages"][-1]["content"]
-    assert "Speak like a chef." in user and "Tools enabled for this agent: web_search." in user
+    assert "Speak like a chef." in user and "web_search" in next(x for x in user.splitlines() if x.startswith("[Tools enabled for this agent"))
     assert "chef" not in agent_req["messages"][0]["content"]
     assert agent_req["model"] == "eri-high"
     assert r.json()["timings"]["agent"] == a["id"]

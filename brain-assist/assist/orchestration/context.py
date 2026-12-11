@@ -282,8 +282,8 @@ def _attachments_meta(files: List["attachments.Attachment"],
     import base64
     out = []
     for f in files:
-        out.append(_stored_meta(f.name, f.data or b"", f.mime))
-    if image is not None and not any(f.image is image for f in files):
+        out.append(_stored_meta(f.name, f.data or b"", f.mime, f.ocr_text))
+    if image is not None and not image.bundle and not any(f.image is image for f in files):
         try:
             raw = base64.b64decode(image.b64)
         except Exception:  # noqa: BLE001
@@ -295,7 +295,7 @@ def _attachments_meta(files: List["attachments.Attachment"],
     return out
 
 
-def _stored_meta(name: str, raw: bytes, label: str) -> Dict[str, Any]:
+def _stored_meta(name: str, raw: bytes, label: str, ocr_text: Optional[str] = None) -> Dict[str, Any]:
     from .. import attachment_files as af
     mime = af.sniff(raw, name, label) if raw else (label or "application/octet-stream")
     m: Dict[str, Any] = {"name": name, "mime": mime, "size": len(raw), "kind": af.kind_of_mime(mime)}
@@ -303,6 +303,8 @@ def _stored_meta(name: str, raw: bytes, label: str) -> Dict[str, Any]:
     if raw and af.put(aid, raw):
         w, h, th = af.dims(raw, mime)
         m.update(att_id=aid, stored=True, width=w, height=h, thumb=th)
+        if ocr_text:
+            af.put_text(aid, ocr_text)
     return m
 
 
@@ -317,8 +319,12 @@ def _user_content(text: str, image: Optional["vision.TurnImage"]):
     """Messaggio utente: stringa, oppure contenuto multimodale OpenAI."""
     if image is None:
         return text
-    return [{"type": "text", "text": text},
-            {"type": "image_url", "image_url": {"url": image.data_url()}}]
+    content: List[dict] = [{"type": "text", "text": text}]
+    for img in [image] + list(getattr(image, "parts", None) or []):
+        if getattr(img, "caption", ""):
+            content.append({"type": "text", "text": img.caption})
+        content.append({"type": "image_url", "image_url": {"url": img.data_url()}})
+    return content
 
 
 def _tool_images_message(images: List[tuple], hint: Optional[str] = None) -> dict:

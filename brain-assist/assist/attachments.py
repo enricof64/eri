@@ -39,13 +39,14 @@ import io
 import logging
 import os
 import re
+import threading
 import time
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional
 
-from . import attach_ocr, office_text, vision
+from . import attach_ocr, image_tiles, office_text, vision
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 
@@ -153,6 +154,13 @@ class Attachment:
     read_note: str = ""
     # How the text was obtained / what part of the file is missing (OCR, limits).
     notes: List[str] = field(default_factory=list)
+    # Tall/wide picture (SPEC §868): the overlapping tiles the model gets instead of
+    # one squeezed picture (at most `VISION_TILE_MAX_PER_IMAGE`), how many the whole
+    # picture has, and the text OCR read from it (kept with the stored copy).
+    tiles: List["vision.TurnImage"] = field(default_factory=list, repr=False)
+    tiles_total: int = 0
+    ocr_text: Optional[str] = field(default=None, repr=False)
+    view_note: str = ""          # what the model was shown of this picture this turn (tiles, budget)
 
     @property
     def size(self) -> int:
@@ -386,6 +394,87 @@ def _ocr_image(att: Attachment, raw: bytes, n: int, ocr: bool) -> None:
         att.read_note = f"image not viewable here and OCR unavailable: {res.reason}"
 
 
+# ── tall pictures: tiles and OCR (SPEC §868) ─────────────────────────────────
+
+_OCR_SLOTS = threading.BoundedSemaphore(max(1, _env_int("ATTACH_IMAGE_OCR_CONCURRENCY", 2)))
+
+
+def image_ocr_mode() -> str:
+    m = os.getenv("ATTACH_IMAGE_OCR", "tall").strip().lower()
+    return m if m in ("tall", "all", "off") else "tall"
+
+
+def ocr_budget_s() -> float:
+    return float(max(10, _env_int("ATTACH_IMAGE_OCR_BUDGET_S", 60)))
+
+
+def merge_ocr(chunks: List[str]) -> str:
+    """Texts of consecutive overlapping tiles as one: the lines a tile repeats from the end of
+    the previous one (the overlap) are dropped."""
+    out: List[str] = []
+    for c in chunks:
+        lines = [ln for ln in (c or "").splitlines()]
+        tail = [x.strip() for x in out[-8:]]
+        k = 0
+        for j in range(min(len(lines), 8), 0, -1):
+            if [x.strip() for x in lines[:j]] == tail[-j:] and any(x for x in tail[-j:]):
+                k = j
+                break
+        out.extend(lines[k:])
+    return "\n".join(out).strip()
+
+
+def ocr_image_text(raw: bytes, name: str, tiles: bool = True) -> Optional[str]:
+    """OCR of a picture: a tall one in native-resolution tiles so the engine reads small digits.
+    Concurrency-limited, bounded by `ATTACH_IMAGE_OCR_BUDGET_S`; any failure -> None (never raises)."""
+    if not attach_ocr.enabled():
+        return None
+    deadline = time.monotonic() + ocr_budget_s()
+    stem = name.rsplit(".", 1)[0] or "image"
+    try:
+        parts = [b for _, b in image_tiles.cut(raw, native=True)[0]] if tiles else []
+        if not parts:
+            parts = [raw]
+        chunks: List[str] = []
+        stopped = False
+        for i, b in enumerate(parts):
+            if time.monotonic() >= deadline:
+                stopped = True
+                break
+            with _OCR_SLOTS:
+                res = attach_ocr.run(b, f"{stem}-{i + 1}.jpg" if tiles else name)
+            if res.text:
+                chunks.append(res.text)
+        text = merge_ocr(chunks)
+        if text and stopped:
+            text += f"\n[OCR stopped by its time budget: only the first {len(chunks)} of {len(parts)} parts were read]"
+        return text or None
+    except Exception:  # noqa: BLE001 — OCR is a bonus, never a failure of the upload
+        log.info("ocr immagine: non riuscito", exc_info=True)
+        return None
+
+
+def _tile_image(att: Attachment, raw: bytes, n: int, ocr: bool) -> None:
+    """A long or wide picture: tiles for the model, and OCR text of it next to the picture."""
+    w, h = image_tiles.dims(raw)
+    total = image_tiles.count(w, h)
+    mode = image_ocr_mode()
+    if total:
+        cut, total = image_tiles.cut(raw)
+        att.tiles_total = total
+        att.tiles = [vision.TurnImage(mime="image/jpeg", b64=image_tiles.b64(j), source="gallery", width=None,
+                                      height=None, nbytes=len(j), ms=0.0, resized=True) for _, j in cut]
+    if not ocr or mode == "off" or (mode == "tall" and not total):
+        return
+    text = ocr_image_text(raw, att.name, tiles=bool(total))
+    if not text:
+        return
+    att.ocr_text = text[: keep_chars()]
+    att.text, att.text_truncated = _clip(text, n)
+    att.notes.append("Text read from the screenshot by OCR; it may contain errors — verify digits "
+                     "against the image before relying on them.")
+
+
 # ── costruzione ─────────────────────────────────────────────────────────────
 
 def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str],
@@ -438,6 +527,8 @@ def from_bytes(raw: bytes, name: Optional[str], declared: Optional[str],
             att.image = vision.from_bytes(raw, mime, "gallery", max_bytes=IMAGE_VISION_MAX_BYTES)
         except ApiError:
             att.image = None            # undecodable photo: it stays a file
+    if kind == "image" and att.image is not None:
+        _tile_image(att, raw, n, ocr)
     if kind == "image" and att.image is None:
         _ocr_image(att, raw, n, ocr)
     if att.text is None and not att.read_note and kind != "image":
@@ -501,10 +592,62 @@ class Upload:
 
 # ── in the turn ──────────────────────────────────────────────────────────────
 
-def short_line(atts: Iterable[Attachment]) -> str:
-    """Riga breve che resta in cronologia: «[file: a.pdf, b.txt]»."""
+def short_line(atts: Iterable[Attachment], reopen: bool = False) -> str:
+    """Riga breve che resta in cronologia: «[file allegati: a.pdf, b.txt]». With `reopen` the line also
+    says the files can be opened again later with `attachment_view` (SPEC §868)."""
     names = [a.name for a in atts]
-    return f"[file allegati: {', '.join(names)}]" if names else ""
+    if not names:
+        return ""
+    return f"[file allegati: {', '.join(names)}" + ("; riapribili con attachment_view]" if reopen else "]")
+
+
+def image_parts(files: Iterable[Attachment]) -> List["vision.TurnImage"]:
+    """The pictures of the turn's files as model image parts, in order. A small picture is ONE part, exactly
+    as before. A tall/wide one is its tiles (`image k, part i/n`), within `VISION_TILE_MAX_PER_TURN` tiles
+    for the whole turn; one that does not fit gets its reduced overview and a note (`view_note`) that
+    `attachment_view` has the rest. Several pictures are numbered. Returns copies: the attachments'
+    own images are untouched."""
+    from dataclasses import replace
+    imgs = [a for a in files if a.image is not None]
+    budget = image_tiles.max_per_turn()
+    out: List["vision.TurnImage"] = []
+    many = len(imgs) > 1
+    for k, a in enumerate(imgs, 1):
+        a.view_note = ""
+        tag = f"image {k} «{a.name}»"
+        if a.tiles and budget > 0:
+            use = a.tiles[:budget]
+            budget -= len(use)
+            n = a.tiles_total or len(use)
+            for i, t in enumerate(use, 1):
+                out.append(replace(t, caption=f"({tag}, part {i}/{n}, top to bottom, overlapping ~"
+                                              f"{int(image_tiles.overlap() * 100)}%)", bundle=True, parts=[]))
+            if len(use) < n:
+                a.view_note = (f"only parts 1-{len(use)} of {n} were sent: "
+                               f"call attachment_view (id {a.id[:8]}, parts=…) for the others")
+            else:
+                a.view_note = f"sent as {n} overlapping tiles, top to bottom"
+        elif a.tiles:
+            out.append(replace(a.image, caption=f"({tag}: reduced overview only, tiles not sent)", bundle=True,
+                               parts=[]))
+            a.view_note = ("only a reduced overview was sent (too many pictures in this turn): "
+                           "call attachment_view with action=view to see it in readable parts")
+        elif many:
+            out.append(replace(a.image, caption=f"({tag})", bundle=True, parts=[]))
+        else:
+            out.append(a.image)          # one ordinary picture: exactly as before
+    return out
+
+
+def bundle(parts: List["vision.TurnImage"]) -> Optional["vision.TurnImage"]:
+    """One TurnImage that carries the rest in `parts` (the turn has a single `image` slot)."""
+    if not parts:
+        return None
+    from dataclasses import replace
+    first = parts[0]
+    if len(parts) == 1 and not first.bundle:
+        return first
+    return replace(first, parts=list(parts[1:]), bundle=True)
 
 
 def _count_lines(raw: bytes) -> int:
@@ -596,6 +739,8 @@ def turn_block(atts: List[Attachment], max_chars: Optional[int] = None) -> str:
         left -= min(share, len(a.text or ""))
         n_left -= 1
     for a in atts:
+        if a.view_note:
+            lines.append(f"[«{a.name}»: {a.view_note}.]")
         if a.text:
             text, marker = _shown(a, shares[a.id])
             head = f"Content of «{a.name}» (id {a.id})"

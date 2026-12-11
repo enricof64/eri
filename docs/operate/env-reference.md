@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1630 names: A=624, B=223, C=729, D=11, E=43 (class E is not listed below).
+1640 names: A=625, B=224, C=737, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -614,6 +614,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VAR` | (compose only) |  | configuration |  |
 | `VIKUNJA_TOKEN` | brain-assist |  | - |  |
 | `VIKUNJA_URL` | brain-assist |  | - |  |
+| `VISION_TILE_MAX_PER_IMAGE` | brain-assist | `6` | - |  |
 | `VISION_URL` | mem0-ingest | `http://llama-cpp:8082/v1` | - |  |
 | `VOICE_CHAT_MODEL` | (compose only) |  | - |  |
 | `VOICE_CHAT_VOICE` | (compose only) |  | - |  |
@@ -679,6 +680,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ASSIST_MODEL_DEEP` | brain-assist, brain_core, install/scripts | `eri-high` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `ASSIST_MODEL_LABEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `ATTACH_AUDIT_RETENTION_DAYS` | attachment-gate | `90` | example (commented) | System > Instance > Retention |
+| `ATTACH_IMAGE_OCR_BUDGET_S` | brain-assist | `60` | - | Settings > Models > Budgets |
 | `ATTACH_RETENTION_DAYS` | attachment-gate | `14` | example (commented) | System > Instance > Retention |
 | `AUTOTAG_ENABLED` | mem0-ingest | `1` | - | Settings > Features (rows driven by features.py) |
 | `BATCH_MODEL` | brain-assist, brain_core, install/scripts, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
@@ -886,6 +888,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENDA_WIDGET_WATCH_S` | brain-assist | `600` | - |  |
 | `AGENT_AUTONOMY_ACT` | brain-assist |  | - |  |
 | `AGENT_AUTONOMY_MAX_STEPS` | brain-assist |  | - |  |
+| `AGENT_BASELINE_TOOLS` | brain-assist |  | - |  |
 | `AGENT_CAPS_UNATTENDED` | brain-assist |  | - |  |
 | `AGENT_CAPS_WARN_PCT` | brain-assist |  | - |  |
 | `AGENT_CATALOG` | brain-assist |  | - |  |
@@ -941,6 +944,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACHMENT_OCR` | brain-assist | `auto` | - |  |
 | `ATTACHMENT_OCR_MAX_PAGES` | brain-assist |  | - |  |
 | `ATTACH_GATE_TIMEOUT_S` | brain-assist | `150` | - |  |
+| `ATTACH_IMAGE_OCR` | brain-assist | `tall` | - |  |
+| `ATTACH_IMAGE_OCR_CONCURRENCY` | brain-assist | `2` | - |  |
 | `ATTACH_MAX_BYTES` | brain_core | `10485760` | example (commented) |  |
 | `ATTACH_MAX_IMAGE_PIXELS` | brain_core | `24000000` | example (commented) |  |
 | `ATTACH_MAX_PARALLEL` | attachment-gate | `2` | example (commented) |  |
@@ -1574,6 +1579,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VERIFY_FAIL_LIMIT` | mem0-api | `120` | - |  |
 | `VIDEO_FRAME_COUNT` | mem0-ingest | `6` | - |  |
 | `VIDEO_FRAME_INTERVAL_SECONDS` | mem0-ingest | `30` | - |  |
+| `VISION_TILE_ASPECT` | brain-assist | `1.6` | - |  |
+| `VISION_TILE_MAX_PER_TURN` | brain-assist | `12` | - |  |
+| `VISION_TILE_OVERLAP` | brain-assist | `0.10` | - |  |
+| `VISION_TILE_PX` | brain-assist | `1024` | - |  |
+| `VISION_TILE_TRIGGER_PX` | brain-assist | `1600` | - |  |
 | `VOICE_ACK_AFTER_MS` | brain-assist |  | - |  |
 | `VOICE_ACK_AFTER_MS_CAR` | (tests only) |  | - |  |
 | `VOICE_ACK_AFTER_MS_CHAT` | (tests only) |  | - |  |

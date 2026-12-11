@@ -158,6 +158,11 @@ def with_agency(meta: Optional[Dict[str, Any]], data: Dict[str, Any], *, acc: An
                 out[k] = True
             else:
                 out.pop(k, None)
+    if "baseline_tools" in data and data["baseline_tools"] is not None:
+        if data["baseline_tools"]:
+            out.pop("baseline_tools", None)          # on is the default: nothing stored
+        else:
+            out["baseline_tools"] = False
     if "budget" in data:
         b = clean_budget(data["budget"])
         if b:

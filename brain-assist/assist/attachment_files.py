@@ -93,10 +93,10 @@ def new_id() -> str:
     return secrets.token_hex(16)
 
 
-def _path(aid: str, thumb: bool = False) -> str:
+def _path(aid: str, thumb: bool = False, suffix: str = "") -> str:
     if not ID_RE.fullmatch(aid or ""):
         raise ValueError("bad attachment id")
-    return os.path.join(files_dir(), aid[:2], aid + (".thumb.webp" if thumb else ""))
+    return os.path.join(files_dir(), aid[:2], aid + (".thumb.webp" if thumb else suffix))
 
 
 # ── type ────────────────────────────────────────────────────────────────────
@@ -215,6 +215,55 @@ def put(aid: str, raw: bytes) -> bool:
         return False
 
 
+OCR_SUFFIX = ".ocr.txt"
+OCR_MAX_CHARS = 200_000
+
+
+def put_text(aid: str, text: str) -> bool:
+    """Keep the OCR text of a picture next to it (sidecar `<id>.ocr.txt`), so a later turn reads it without a new OCR."""
+    text = (text or "")[:OCR_MAX_CHARS]
+    if not enabled() or not text.strip():
+        return False
+    try:
+        p = _path(aid, suffix=OCR_SUFFIX)
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        tmp = p + ".part"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8"))
+        os.replace(tmp, p)
+        return True
+    except (OSError, ValueError):
+        log.warning("attachment %s: OCR text not stored", aid[:8], exc_info=True)
+        return False
+
+
+def get_text(aid: str) -> Optional[str]:
+    try:
+        fd = os.open(_path(aid, suffix=OCR_SUFFIX), os.O_RDONLY | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    except (OSError, ValueError):
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
+            return f.read(OCR_MAX_CHARS * 4).decode("utf-8", "replace")
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def read_bytes(aid: str) -> Optional[bytes]:
+    """The stored bytes (bounded by `max_bytes()`), None when absent."""
+    got = open_fd(aid)
+    if not got:
+        return None
+    fd, _ = got
+    with os.fdopen(fd, "rb") as f:
+        return f.read(max_bytes() + 1)
+
+
 def open_fd(aid: str, thumb: bool = False) -> Optional[Tuple[int, int]]:
     """(fd, size) of a stored file: a regular file, never a link; None if absent."""
     try:
@@ -262,9 +311,9 @@ def thumb(aid: str) -> Optional[Tuple[int, int]]:
 def delete(aids: Iterable[str]) -> int:
     n = 0
     for aid in aids:
-        for t in (False, True):
+        for t, sfx in ((False, ""), (True, ""), (False, OCR_SUFFIX)):
             try:
-                os.remove(_path(aid, t))
+                os.remove(_path(aid, t, sfx))
                 n += 1
             except (OSError, ValueError):
                 pass
@@ -284,7 +333,7 @@ def sweep(known: Iterable[str], grace_s: float = 86400.0, now: Optional[float] =
         if len(sd) != 2 or os.path.islink(d) or not os.path.isdir(d):
             continue
         for fn in os.listdir(d):
-            m = re.fullmatch(r"([0-9a-f]{32})(\.thumb\.webp|\.part)?", fn)
+            m = re.fullmatch(r"([0-9a-f]{32})(\.thumb\.webp|\.ocr\.txt|\.part)?", fn)
             p = os.path.join(d, fn)
             if not m or os.path.islink(p) or m.group(1) in keep:
                 continue

@@ -808,6 +808,12 @@ class SqliteStore(HistoryStore):
     def attachment(self, aid: str) -> Optional[Dict[str, Any]]:
         return self.one("SELECT * FROM attachments WHERE id=?", (aid,))
 
+    def conversation_attachments(self, cid: str) -> List[Dict[str, Any]]:
+        """Stored attachments of ONE conversation, oldest first (SPEC §868, `attachment_view`)."""
+        return list(self.execute(
+            "SELECT id, message_id, name, mime, size, kind, width, height, created_at FROM attachments "
+            "WHERE conversation_id=? AND stored=1 ORDER BY created_at, rowid", (cid,)))
+
     def attachment_ids(self) -> List[str]:
         return [r["id"] for r in self.execute("SELECT id FROM attachments WHERE stored=1")]
 

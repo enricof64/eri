@@ -16,7 +16,7 @@ import binascii
 import io
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 from .errors import ApiError
@@ -46,6 +46,11 @@ class TurnImage:
     nbytes: int
     ms: float
     resized: bool = False
+    # Pictures that go to the model together with this one (tiles of a tall
+    # screenshot, further attached pictures): the turn has a single image slot.
+    caption: str = ""
+    parts: list = field(default_factory=list, repr=False)
+    bundle: bool = False
 
     def data_url(self) -> str:
         return f"data:{self.mime};base64,{self.b64}"

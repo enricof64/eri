@@ -296,7 +296,7 @@ def test_draft_agent_acts_for_the_turn_and_is_never_stored(client, fam):
         "agent_draft": {"name": "Tester", "instructions": "Speak like a pirate.", "tools": ["web_search"]}})
     assert r.status_code == 200, r.text
     user = fam.llm_requests[-1]["messages"][-1]["content"]
-    assert "Speak like a pirate." in user and "Tools enabled for this agent: web_search." in user
+    assert "Speak like a pirate." in user and "web_search" in next(x for x in user.splitlines() if x.startswith("[Tools enabled for this agent"))
     assert r.json()["timings"]["agent"] == "draft"
     conv = client.get(f"/v1/history/conversations/{c['id']}", headers=A).json()
     assert not conv.get("agent_id")

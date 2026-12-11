@@ -280,6 +280,8 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "nextcloud_delete", "mail_save_attachments",
              # Google Drive, read only (SPEC §862): in coda, person profiles only
              "drive_search", "drive_read",
+             # the conversation's attachments, opened again (SPEC §868): in coda, person profiles only
+             "attachment_view",
              # external share links (SPEC §861): in coda, owner people only and only if Pingvin is configured
              "share_stage", "share_create", "share_list", "share_revoke",
              # server actions with approval from the phone (2026-10-07):

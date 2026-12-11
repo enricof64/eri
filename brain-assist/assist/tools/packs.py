@@ -158,7 +158,7 @@ PACKS: Dict[str, Pack] = {p.id: p for p in (
          "hub — find a ready-made skill or agent preset in the public Hub for a hard or specialised task, and offer to install it",
          words=_rx(r"\bhub\b", r"\bskills?\b", r"(?:existing|ready[- ]made) (?:skill|agent)", r"agent preset")),
     Pack("filing", ("paperless_upload", "nextcloud_upload", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir",
-                    "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "drive_search", "drive_read", "share_stage", "share_create", "share_list", "share_revoke"),
+                    "nextcloud_write_text", "nextcloud_move", "nextcloud_delete", "drive_search", "drive_read", "attachment_view", "share_stage", "share_create", "share_list", "share_revoke"),
          "filing — file attachments to Paperless or Nextcloud; browse, read, create, move and delete Nextcloud files; search and read Google Drive; public share links",
          # not the router's `files` rule: «cartella», «carica» alone are everyday words
          words=_rx(r"paperless", r"next\s*cloud", r"google drive", r"gdrive", r"\bdrive\b", r"archivia", r"archiviare", r"share link", r"download link", r"link di condivisione", r"pingvin",

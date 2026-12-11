@@ -22,7 +22,7 @@ from . import service as svc
 from . import studio
 
 router = APIRouter(prefix="/v1/agents")
-AGENCY_KEYS = ("autonomy", "alias", "callable", "can_consult", "budget", "caps")
+AGENCY_KEYS = ("autonomy", "alias", "callable", "can_consult", "budget", "caps", "baseline_tools")
 
 
 class AgentIn(BaseModel):
@@ -50,6 +50,7 @@ class AgentIn(BaseModel):
     alias: Optional[str] = Field(None, max_length=40)
     callable: Optional[bool] = None
     can_consult: Optional[bool] = None
+    baseline_tools: Optional[bool] = None   # SPEC §868: false = opt out of the baseline tools
     budget: Optional[Dict[str, Any]] = None
     # SPEC §425: per-agent caps {daily_runs, monthly_tokens, monthly_amount, stops: "unattended"} (404 while off)
     caps: Optional[Dict[str, Any]] = None
