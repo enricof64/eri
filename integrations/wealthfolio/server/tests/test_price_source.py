@@ -24,7 +24,7 @@ def calls(fake, method, prefix):
     return [c for c in fake.calls if c[0] == method and c[1].startswith(prefix)]
 
 
-def test_auto_picks_frac_for_a_bond_and_binds(client, fake):
+def test_auto_picks_frac_for_a_bond_and_binds(client, fake, backend):
     fake.fetch[("ast-fra", "bf-isin-frac")] = quote("bf-isin-frac", 0.9943)
     seed_bond(fake, 39772.0)
     r = client.post("/operazioni/fonte-prezzo", json={"simbolo": "xx0000000004"})
@@ -35,8 +35,8 @@ def test_auto_picks_frac_for_a_bond_and_binds(client, fake):
               "valuationMarketPrice", "valuationMarketCurrency"):
         assert k not in put
     assert fake.synced == ["ast-fra"]
-    sync = calls(fake, "POST", "/market-data/sync")[0][2]
-    assert sync == {"assetIds": ["ast-fra"], "refetchAll": True}
+    if backend == "rest":
+        assert calls(fake, "POST", "/market-data/sync")[0][2] == {"assetIds": ["ast-fra"], "refetchAll": True}
     assert "0,9943" in r.text and "39.772" in r.text and "ATTENZIONE" not in r.text
 
 
@@ -81,12 +81,13 @@ def test_stale_quote_of_another_source_today_is_deleted_before_sync(client, fake
     assert fake.deleted_quotes == ["old-today"]            # only the one that blocks today's sync; history is kept
 
 
-def test_manual_asset_goes_back_to_market_mode_first(client, fake):
+def test_manual_asset_goes_back_to_market_mode_first(client, fake, backend):
     fake.fetch[("ast-bond", "bf-isin-frac")] = quote("bf-isin-frac", 0.985)
     r = client.post("/operazioni/fonte-prezzo", json={"simbolo": "XX0000000001"})
     assert r.text.startswith("Fatto") and fake.mode_puts == [("ast-bond", {"quoteMode": "MARKET"})]
-    order = [c[1] for c in fake.calls if c[0] == "PUT"]
-    assert order.index("/assets/pricing-mode/ast-bond") < order.index("/assets/profile/ast-bond")
+    if backend == "rest":
+        order = [c[1] for c in fake.calls if c[0] == "PUT"]
+        assert order.index("/assets/pricing-mode/ast-bond") < order.index("/assets/profile/ast-bond")
 
 
 def test_manual_choice_sets_manual_mode_only(client, fake):
@@ -94,9 +95,13 @@ def test_manual_choice_sets_manual_mode_only(client, fake):
     assert r.text.startswith("Fatto") and fake.mode_puts == [("ast-fra", {"quoteMode": "MANUAL"})] and fake.profile_puts == []
 
 
-def test_no_quote_yet_is_said_honestly(client, fake):
+def test_no_quote_yet_is_said_honestly(client, fake, backend):
     r = client.post("/operazioni/fonte-prezzo", json={"simbolo": "XX0000000004"})
-    assert "nessuna quotazione" in r.text and fake.synced == ["ast-fra"]
+    assert "nessuna quotazione" in r.text
+    if backend == "rest":                  # REST binds anyway and finds out after the sync
+        assert fake.synced == ["ast-fra"] and fake.profile_puts
+    else:                                  # native: the provider is asked first and NOTHING is saved when it has no quote
+        assert "nulla" in r.text.lower() and fake.profile_puts == [] and fake.synced == []
 
 
 def test_loud_warning_when_the_bond_is_100x_too_high(client, fake):
@@ -114,10 +119,13 @@ def test_loud_warning_when_the_bond_is_100x_too_low(client, fake):
 
 # ── registra_operazione ──────────────────────────────────────────────────────
 
-def test_registra_binds_alone_when_no_price_arrived_and_says_what_to_call_if_none_comes(client, fake):
+def test_registra_binds_alone_when_no_price_arrived_and_says_what_to_call_if_none_comes(client, fake, backend):
     r = client.post("/operazioni/registra", json=FRA)
     assert r.text.startswith("Registrata") and "imposta_fonte_prezzo" in r.text and "NON usare aggiorna_prezzo_manuale" in r.text
-    assert fake.profile_puts[0][1]["providerConfig"]["custom_provider_code"] == "bf-isin-frac"
+    if backend == "rest":
+        assert fake.profile_puts[0][1]["providerConfig"]["custom_provider_code"] == "bf-isin-frac"
+    else:                                  # the activity IS recorded; the provider has no quote yet, so Wealthfolio binds nothing
+        assert len(fake.imported) == 1 and fake.profile_puts == []
 
 
 def test_registra_with_fonte_prezzo_binds_in_the_same_write(client, fake):

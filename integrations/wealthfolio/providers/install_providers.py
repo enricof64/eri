@@ -62,7 +62,7 @@ def run(base: str, pw: str, apply: bool, directory: Path = HERE, out=print) -> i
     if status >= 400 or not isinstance(have, list):
         out(f"cannot list custom providers (HTTP {status}): is this Wealthfolio 3.x?")
         return 1
-    existing = {str(p.get("code")) for p in have}
+    existing = {str(p.get("code") or p.get("id")) for p in have}      # 3.13.1 lists a custom provider by `id` (the code POSTed)
     failed = 0
     for d in load_definitions(directory):
         code = d["code"]

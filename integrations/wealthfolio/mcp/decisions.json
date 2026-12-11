@@ -1,6 +1,6 @@
 {
  "verified": "2026-12-11",
- "note": "phase: 0 = stays as it is, 1 = native read preferred when connected (preset 2.2.0), 2 = native write behind our wrapper (not done yet)",
+ "note": "phase: 0 = stays as it is, 1 = native read preferred when connected (the 3 `replace` reads are pruned from preset 2.3.0), 2 = our wrapper calls the native prepare/commit inside the same approval card (SPEC §879, with FINANCE_WF_MCP_TOKEN_FILE; REST otherwise)",
  "operations": [
   {
    "op": "patrimonio",
@@ -18,17 +18,16 @@
     "get_valuation_history",
     "get_net_worth"
    ],
-   "why": "daily valuations with net contributions; the month/quarter roll-up is a few lines of python in the model turn",
+   "why": "daily valuations with net contributions; the month/quarter roll-up is a few lines of python in the model turn (dropped from the packaged preset 2.3.0 once the native read is on; scripts/register.py puts it back when no native connector is configured)",
    "phase": 1
   },
   {
    "op": "conti",
    "decision": "wrap",
    "native": [
-    "get_accounts",
-    "get_cash_balances"
+    "get_accounts"
    ],
-   "why": "native for accounts and per-currency cash; ours for the tax-wrapper label and the date of the data",
+   "why": "native for the account list; ours for per-currency cash, the tax-wrapper label and the date of the data (cash balances: get_cash_balances is not offered, `conti` covers it)",
    "phase": 1
   },
   {
@@ -82,7 +81,7 @@
    "native": [
     "get_goals"
    ],
-   "why": "same data, native",
+   "why": "same data, native (dropped from the packaged preset 2.3.0 once the native read is on; scripts/register.py puts it back when no native connector is configured)",
    "phase": 1
   },
   {
@@ -91,19 +90,20 @@
    "native": [
     "search_activities"
    ],
-   "why": "native adds needsReview and the running cash balance",
+   "why": "native adds needsReview and the running cash balance (dropped from the packaged preset 2.3.0 once the native read is on; scripts/register.py puts it back when no native connector is configured)",
    "phase": 1
   },
   {
    "op": "registra_operazione",
    "decision": "wrap",
    "native": [
-    "record_activity",
-    "commit_activity_draft",
     "prepare_activity_import",
-    "commit_activity_import"
+    "commit_activity_import",
+    "prepare_asset_update",
+    "commit_asset_update",
+    "refresh_market_data"
    ],
-   "why": "native for plain cash/equity rows; ours keeps BOND percent-of-nominal arithmetic, ISIN/Frankfurt fallbacks, price-source binding, the backup file and the convert-to-transfer purchase flow",
+   "why": "the generic write is native (prepare_activity_import then commit_activity_import, price binding through prepare/commit_asset_update); ours keeps BOND percent-of-nominal arithmetic, ISIN/Frankfurt fallbacks, the price-source binding, the backup file, the ERI-ownership tag and the convert-to-transfer purchase flow (REST: not in MCP)",
    "phase": 2
   },
   {
@@ -120,7 +120,7 @@
     "prepare_activity_updates",
     "commit_activity_updates"
    ],
-   "why": "native does the edit (and void/approve); ours keeps the guard that refuses rows ERI did not write and the backup",
+   "why": "native does the edit (prepare_activity_updates then commit_activity_updates, splitReview passed through); ours keeps the guard that refuses rows ERI did not write and the backup (native also offers void/approve, as a separate tool of the preset)",
    "phase": 2
   },
   {
@@ -130,27 +130,27 @@
     "prepare_activity_deletions",
     "commit_activity_deletions"
    ],
-   "why": "native does the delete; ours keeps the ERI-ownership guard and the backup",
+   "why": "native does the delete (both legs of a linked transfer named together); ours keeps the ERI-ownership guard and the backup",
    "phase": 2
   },
   {
    "op": "riclassifica_trasferimento",
    "decision": "wrap",
    "native": [
-    "link_transfer_activities",
-    "unlink_transfer_activities"
+    "unlink_transfer_activities",
+    "link_transfer_activities"
    ],
-   "why": "native links two existing legs; ours converts one outflow into a transfer and creates the other leg (REST convert-to-transfer, not in MCP)",
+   "why": "ours converts one outflow into a transfer and creates the other leg (REST convert-to-transfer, not in MCP); undoing goes through native unlink_transfer_activities, the edit and delete through the native pairs; link_transfer_activities (two existing legs) stays in the catalogue, not offered",
    "phase": 2
   },
   {
    "op": "cerca_trasferimenti_mancanti",
-   "decision": "wrap",
+   "decision": "keep",
    "native": [
     "find_transfer_matches"
    ],
-   "why": "native matches cash legs; ours also matches securities TRANSFER_IN against bank outflows",
-   "phase": 2
+   "why": "ours matches cash legs AND securities against bank outflows; native find_transfer_matches matches cash legs only, so it is not offered",
+   "phase": 0
   },
   {
    "op": "controlla_cassa",
@@ -169,7 +169,7 @@
     "prepare_quote_import",
     "commit_quote_import"
    ],
-   "why": "native saves a manual quote; ours converts percent-of-nominal for bonds and refuses where a source is bound",
+   "why": "native saves the manual quote (prepare_quote_import then commit_quote_import, overwrite on); ours converts percent-of-nominal for bonds and refuses where a source is bound",
    "phase": 2
   },
   {
@@ -181,7 +181,7 @@
     "refresh_market_data",
     "get_market_data_providers"
    ],
-   "why": "native binds an existing provider (CUSTOM:<code>) and refreshes; ours picks the provider/symbol for a bond ISIN and installs the providers",
+   "why": "native binds an existing provider (prepare_asset_update checks that it returns a quote, commit_asset_update saves) and refreshes; ours picks the provider/symbol for a bond ISIN, checks the 100x scale and installs the providers",
    "phase": 2
   },
   {

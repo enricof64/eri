@@ -66,14 +66,19 @@ def test_listed_instrument_unchanged(client, fake):
 
 # ── aggiorna_prezzo_manuale ──────────────────────────────────────────────────
 
-def test_manual_quote_for_a_bond_is_written_as_a_unit_price(client, fake):
+def test_manual_quote_for_a_bond_is_written_as_a_unit_price(client, fake, backend, mcp):
     r = client.post("/operazioni/prezzo-manuale", json={"simbolo": "xx0000000001", "prezzo": 99.44, "data": "2026-10-10"})
     assert r.text.startswith("Registrato"), r.text
     asset, q = fake.quotes[0]
     assert asset == "ast-bond"
-    assert q["id"] == "ast-bond_2026-10-10_MANUAL" and q["dataSource"] == "MANUAL" and q["assetId"] == "ast-bond"
-    assert q["timestamp"] == "2026-10-10T00:00:00Z" and q["close"] == 0.9944 == q["open"] == q["adjclose"]
-    assert q["volume"] == 0 and q["currency"] == "EUR"
+    assert q["dataSource"] == "MANUAL" and q["assetId"] == "ast-bond"
+    assert q["timestamp"] == "2026-10-10T00:00:00Z" and q["close"] == 0.9944 and q["currency"] == "EUR"
+    if backend == "rest":                  # the web UI's wire shape
+        assert q["id"] == "ast-bond_2026-10-10_MANUAL" and q["open"] == q["adjclose"] == 0.9944 and q["volume"] == 0
+    else:                                  # one checked import of closing prices; the person asked for THIS price: overwrite
+        assert [c["name"] for c in mcp.calls] == ["prepare_quote_import", "commit_quote_import"]
+        assert mcp.calls[-1]["args"]["quotes"] == [{"assetId": "ast-bond", "date": "2026-10-10", "price": 0.9944, "currency": "EUR",
+                                                    "overwrite": True}]
 
 
 def test_manual_quote_dry_run_and_refusals(client, fake):

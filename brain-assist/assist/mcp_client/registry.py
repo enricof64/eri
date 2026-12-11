@@ -26,6 +26,7 @@ method to `write`.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import dataclasses
 import fnmatch
 import hashlib
@@ -798,6 +799,30 @@ async def _user_headers(s: Dict[str, Any], user: Optional[str],
         return None, f"error (mcp.user_connector_unavailable): {e}. Nothing was executed."
 
 
+_DONE_KEYS = ("deleted", "deletedWithPair", "updated", "linked", "unlinked", "created", "saved")
+
+
+def nothing_saved(res: Dict[str, Any]) -> bool:
+    """SPEC §879: a write that answers WITHOUT `isError` and yet changed nothing, in the shapes Wealthfolio's native MCP uses:
+    `committed: false`; an `errors` list next to result lists that are all empty (deletions, updates, link/unlink); an import
+    whose rows were all skipped. A server that does not use these keys is never affected. The approval then says «failed», with
+    the server's own text for the model, instead of «done»."""
+    body = res.get("structuredContent")
+    if not isinstance(body, dict):
+        return False
+    if body.get("committed") is False:
+        return True
+    errs = body.get("errors")
+    lists = [body[k] for k in _DONE_KEYS if isinstance(body.get(k), list)]
+    if isinstance(errs, list) and errs and lists and not any(lists):
+        return True
+    rows = body.get("financialRows")
+    return isinstance(rows, list) and bool(rows) and not any(isinstance(r, dict) and r.get("financialStatus") == "imported" for r in rows)
+
+
+SAVED_NOTHING: contextvars.ContextVar = contextvars.ContextVar("mcp_saved_nothing", default=False)   # set by `_call`, read by the approval
+
+
 async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
                 user: Optional[str] = None, lift: bool = False) -> Tuple[bool, str]:
     forced, err = await _user_headers(s, user, tool)
@@ -832,6 +857,7 @@ async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
     if is_err:
         report(err="mcp.tool_error")
         return False, f"the tool reported an error: {text}"
+    SAVED_NOTHING.set(nothing_saved(res))
     return True, text
 
 
@@ -1127,7 +1153,10 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
         claims = {"id": sp.space.id, "role": sp.space.role}
     tok = broker.SPACE.set(claims)
     try:
+        SAVED_NOTHING.set(False)
         ok, text = await _call(s, e["name"], payload.get("args") or {}, acting)
+        if ok and SAVED_NOTHING.get():                 # SPEC §879: answered without isError, changed nothing: not «done»
+            ok, text = False, f"the tool saved nothing: {text}"
     finally:
         broker.SPACE.reset(tok)
     title = t("done" if ok else "failed", label=label)

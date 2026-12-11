@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1682 names: A=640, B=238, C=750, D=11, E=43 (class E is not listed below).
+1684 names: A=642, B=238, C=750, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -298,6 +298,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | (compose only) |  | - |  |
 | `FINANCE_WEALTHFOLIO_URL` | (compose only) | `http://wealthfolio:8088` | - |  |
+| `FINANCE_WF_MCP_TOKEN_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_WF_MCP_URL` | integrations/wealthfolio |  | - |  |
 | `FIRECRAWL_URL` | brain-assist |  | configuration |  |
 | `FOLLOWUPS_STORE` | brain-assist |  | configuration |  |
 | `GIF_API_KEY` | brain-assist |  | - |  |

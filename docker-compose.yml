@@ -1228,6 +1228,11 @@ services:
   #    must trust the server: MCP_BROKER_TRUSTED=...,http://finance-agent:8000
   #    (NOT MCP_USER_CONNECTORS: the connector has a password, not a token).
   #    WEALTHFOLIO_PASSWORD(_FILE) counts as a fallback ONLY for FINANCE_PRIMARY_USER.
+  #  - Wealthfolio's NATIVE MCP (SPEC §879, optional): FINANCE_WF_MCP_TOKEN_FILE names a 0600 file (in
+  #    the secrets folder) with a token made by integrations/wealthfolio/scripts/mcp_token.py; the writes of
+  #    registra_operazione & co then go through Wealthfolio's own prepare/commit tools. The token belongs to
+  #    ONE Wealthfolio (the address in FINANCE_WF_MCP_URL, default WEALTHFOLIO_URL, which must be the one the person's
+  #    connector uses): any other caller stays on REST.
   #  - Bank transactions: Postgres raw_transactions with a READ-ONLY role
   #    (integrations/wealthfolio/sql/readonly-role.sql); DSN in a secret file.
   #  - Who sees which accounts: scopes file (FINANCE_SCOPES_FILE), decided
@@ -1255,6 +1260,8 @@ services:
       FINANCE_PRIMARY_USER: ${FINANCE_PRIMARY_USER:-}
       FINANCE_API_KEY_FILE: /run/secrets/finance/api_key
       FINANCE_PG_DSN_FILE: /run/secrets/finance/pg_dsn
+      FINANCE_WF_MCP_TOKEN_FILE: ${FINANCE_WF_MCP_TOKEN_FILE:-}
+      FINANCE_WF_MCP_URL: ${FINANCE_WF_MCP_URL:-}
       FINANCE_SCOPES_FILE: /run/secrets/finance/scopes.json
       FINANCE_CATEGORIES_FILE: ${FINANCE_CATEGORIES_FILE:-}
       FINANCE_BROKER_JWKS: ${FINANCE_BROKER_JWKS:-http://brain-assist:8000/v1/broker/jwks}

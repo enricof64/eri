@@ -74,3 +74,37 @@ def test_dry_run_changes_nothing_and_needs_the_token(reg, monkeypatch, capsys):
     monkeypatch.delenv("WF_MCP_TOKEN_FILE")
     with pytest.raises(SystemExit):
         mod.native_server()
+
+
+def agent_posted(calls):
+    return next(c[2] for c in calls if c[0] == "POST" and c[1] == "/v1/agents")
+
+
+def test_without_the_native_connector_the_agent_is_registered_as_before(reg, monkeypatch):
+    """SPEC §879: no WF_MCP_URL = no native names, and the three finance reads the preset prunes are back (an install without
+    the native MCP behaves as before); the allowlist stays inside the 100-name cap."""
+    mod, calls = reg
+    monkeypatch.setattr("sys.argv", ["register.py", "--commit"])
+    mod.main()
+    tools = agent_posted(calls)["tools"]
+    assert not [t for t in tools if t.startswith("mcp__wealthfolio__")]
+    for op in ("storico_patrimonio", "obiettivi", "cerca_operazioni"):
+        assert f"oapi__finance__{op}" in tools
+    assert "oapi__finance__registra_operazione" in tools and len(tools) <= 100 and len(tools) == len(set(tools))
+
+
+def test_with_the_native_connector_the_agent_keeps_its_native_names_and_prunes_the_replaced_reads(reg, monkeypatch):
+    mod, calls = reg
+    monkeypatch.setenv("WF_MCP_URL", "http://wealthfolio:8088")
+    monkeypatch.setattr("sys.argv", ["register.py", "--commit"])
+    mod.main()
+    tools = agent_posted(calls)["tools"]
+    assert "mcp__wealthfolio__commit_account_change" in tools and "mcp__wealthfolio__get_net_worth" in tools
+    assert not [t for t in tools if t.endswith(("storico_patrimonio", "obiettivi", "cerca_operazioni"))]
+    assert len(tools) <= 100
+
+
+def test_a_wildcard_preset_is_left_alone_without_the_native_connector(reg):
+    mod, _ = reg
+    out = mod.without_native({"name": "x", "tools": ["oapi__finance__*", "mcp__wealthfolio__get_net_worth", "ask_user"]})
+    assert out["tools"] == ["oapi__finance__*", "ask_user"]

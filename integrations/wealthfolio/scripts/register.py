@@ -20,10 +20,13 @@ Standard library only. Dry run by default: it prints what it would do.
   path (Mealie-style) and the Wealthfolio connector has a password, not a token.
 - Bank accounts: who sees which account is the operator's scope file on the
   server (FINANCE_SCOPES_FILE), not a per-person setting.
-- Wealthfolio's NATIVE MCP server (SPEC §878, optional): set `WF_MCP_URL` (the base URL brain-assist sees, e.g.
-  http://wealthfolio:8088) and `WF_MCP_TOKEN_FILE` (a token made with mcp_token.py, read-only to start) and the same
-  run also registers the tool server `wealthfolio` (`<base>/mcp`, Bearer token, owner = the caller, NEVER trusted:
-  every write tool keeps the phone approval). Without `WF_MCP_URL` nothing about it happens.
+- Wealthfolio's NATIVE MCP server (SPEC §878/§879, optional): set `WF_MCP_URL` (the base URL brain-assist sees, e.g.
+  http://wealthfolio:8088) and `WF_MCP_TOKEN_FILE` (a token made with mcp_token.py) and the same run also registers the
+  tool server `wealthfolio` (`<base>/mcp`, Bearer token, owner = the caller, NEVER trusted: every commit_* tool keeps the
+  phone approval). The agent's allowlist decides which of its tools the agent may call; the token's scopes decide which
+  exist: `read` offers only the reads, `full` (all 17 scopes) also the generic writes of the preset. Without `WF_MCP_URL`
+  nothing about it happens AND the agent is registered without the native tools, with the three reads the preset prunes
+  when they are on (`mcp/decisions.json`, decision `replace`) put back: an install without the native MCP behaves as before.
 """
 from __future__ import annotations
 
@@ -102,6 +105,17 @@ def apply_native(server: dict, commit: bool) -> None:
     print("native MCP test:", json.dumps(api("POST", f"/v1/mcp/servers/{sid}/test"))[:300])
 
 
+def without_native(agent: dict) -> dict:
+    """The agent for an install with no native connector: no `mcp__wealthfolio__*` tool, and the oapi reads the packaged preset
+    drops in favour of the native ones (decision `replace` in mcp/decisions.json) back in its allowlist."""
+    decisions = json.loads((HERE.parent / "mcp" / "decisions.json").read_text(encoding="utf-8"))
+    back = ["oapi__finance__" + o["op"] for o in decisions["operations"] if o["decision"] == "replace"]
+    tools = [t for t in agent.get("tools") or [] if not t.startswith("mcp__wealthfolio__")]
+    if "oapi__finance__*" not in tools:
+        tools = [t for t in back if t not in tools] + tools
+    return dict(agent, tools=tools)
+
+
 def main() -> None:
     commit = "--commit" in sys.argv
     for var in ("ERI_URL", "FINANCE_URL"):
@@ -111,6 +125,8 @@ def main() -> None:
         sys.exit("ERI_TOKEN or ERI_TOKEN_FILE is required")
     key = secret("FINANCE_API_KEY")
     agent = json.loads(AGENT_FILE.read_text(encoding="utf-8"))
+    if not os.environ.get("WF_MCP_URL", "").strip():
+        agent = without_native(agent)
 
     server = {"name": "ERI Finance", "slug": SLUG, "type": "openapi", "url": os.environ["FINANCE_URL"],
               "enabled": True, "offer_to_eri": False, "timeout_s": 60,

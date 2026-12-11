@@ -46,7 +46,7 @@ PRESETS: Dict[str, Dict[str, Any]] = {
     "read": {"scopes": READ, "what": "reads and previews everything; cannot change anything (the safe default)"},
     "advisor": {"scopes": ADVISOR, "what": "read + draft activities and propose classifications; no commits"},
     "bookkeeper": {"scopes": BOOKKEEPER, "what": "advisor + commit activities, prices, categories, spending, budgets"},
-    "full": {"scopes": FULL, "what": "everything, also creating accounts and snapshots: not for an agent"},
+    "full": {"scopes": FULL, "what": "everything, also accounts and holdings snapshots (what the packaged ERI Finance preset needs; its allowlist and the phone approval still gate every commit)"},
 }
 ALL_SCOPES = set(FULL)
 # the server refuses a write scope without its matching read/draft/suggest scope (AGENT_SCOPE_DEPENDENCY)

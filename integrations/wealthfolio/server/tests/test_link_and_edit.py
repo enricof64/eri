@@ -92,7 +92,7 @@ def _own_row(client, fake):
     return row
 
 
-def test_edit_shows_before_after_backs_up_first_and_sends_the_verified_payload(client, fake):
+def test_edit_shows_before_after_backs_up_first_and_sends_the_verified_payload(client, fake, backend, mcp):
     row = _own_row(client, fake)
     r = client.post("/operazioni/modifica", json={"id": row["id"][:8], "prezzo": 98.7, "prezzo_percentuale": True, "conferma": False})
     assert r.text.startswith("ANTEPRIMA") and "Prima:" in r.text and "Dopo:" in r.text and fake.edited == []
@@ -103,8 +103,13 @@ def test_edit_shows_before_after_backs_up_first_and_sends_the_verified_payload(c
     assert paths == [("POST", "/utilities/database/backup"), ("PUT", "/activities")]          # backup BEFORE the write
     e = fake.edited[0]
     assert e["id"] == row["id"] and e["activityDate"] == "2026-10-01" and "date" not in e
-    assert e["symbol"] == {"id": "ast-bond"} and e["unitPrice"] == 0.987 and e["amount"] == 39480.0 and e["quantity"] == 40000
-    assert e["comment"] == "corretto [ERI Finance]" and e["isDraft"] is False and e["activityType"] == "TRANSFER_IN"
+    assert e["unitPrice"] == 0.987 and e["amount"] == 39480.0 and e["quantity"] == 40000
+    assert e["comment"] == "corretto [ERI Finance]" and e["activityType"] == "TRANSFER_IN"
+    if backend == "rest":                  # the REST wire shape; native sends `date` and `notes` and previews first
+        assert e["symbol"] == {"id": "ast-bond"} and e["isDraft"] is False
+    else:
+        assert [c["name"] for c in mcp.calls][-2:] == ["prepare_activity_updates", "commit_activity_updates"]
+        assert mcp.calls[-1]["args"]["updates"][0]["notes"] == "corretto [ERI Finance]" and "splitReview" in mcp.calls[-1]["args"]["updates"][0]
 
 
 def test_bank_imported_rows_are_refused_unless_explicit(client, fake):

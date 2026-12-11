@@ -45,7 +45,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real (shape only)"
   },
   {
    "tool": "get_accounts",
@@ -70,7 +72,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real+throwaway"
   },
   {
    "tool": "get_cash_balances",
@@ -87,7 +91,7 @@
     "controlla_cassa"
    ],
    "lacks": "",
-   "preset_phase1": true,
+   "preset_phase1": false,
    "verified": [
     "tools/list real",
     "tools/list throwaway",
@@ -95,7 +99,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "called"
   },
   {
    "tool": "search_activities",
@@ -120,7 +126,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real+throwaway"
   },
   {
    "tool": "get_goals",
@@ -144,7 +152,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real (shape only)"
   },
   {
    "tool": "get_valuation_history",
@@ -167,7 +177,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "listed"
   },
   {
    "tool": "get_income",
@@ -190,7 +202,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "listed"
   },
   {
    "tool": "get_asset_allocation",
@@ -213,7 +227,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "listed"
   },
   {
    "tool": "get_performance",
@@ -236,7 +252,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "listed"
   },
   {
    "tool": "get_health_status",
@@ -259,7 +277,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real+throwaway"
   },
   {
    "tool": "list_categorization_context",
@@ -280,7 +300,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "list_asset_taxonomies",
@@ -302,7 +324,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "get_asset_taxonomy_assignments",
@@ -325,7 +349,9 @@
    "preview_observed": false,
    "required": [
     "assetQuery"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "get_portfolios",
@@ -346,7 +372,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "get_net_worth",
@@ -372,7 +400,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real+throwaway"
   },
   {
    "tool": "get_contribution_limits",
@@ -394,7 +424,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "read, real (shape only)"
   },
   {
    "tool": "record_activity",
@@ -413,14 +445,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "activityType",
     "activityDate"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing"
   },
   {
    "tool": "record_activities",
@@ -439,13 +474,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "activities"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing"
   },
   {
    "tool": "propose_transaction_categories",
@@ -462,11 +500,14 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "create_categorization_rule",
@@ -484,7 +525,8 @@
    "verified": [
     "tools/list real",
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
@@ -492,7 +534,9 @@
     "pattern",
     "taxonomyId",
     "categoryKey"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "prepare_asset_classification",
@@ -509,7 +553,8 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
@@ -517,7 +562,9 @@
     "assetQuery",
     "taxonomyId",
     "assignments"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "commit_activity_draft",
@@ -536,13 +583,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
    "required": [
     "draft"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran (draft object from record_activity); duplicate refused"
   },
   {
    "tool": "commit_activity_drafts",
@@ -561,13 +611,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
    "required": [
     "drafts"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran (several drafts)"
   },
   {
    "tool": "commit_asset_classification_draft",
@@ -583,15 +636,18 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "assetId",
     "taxonomyId",
     "assignments"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {assetId, taxonomyId, assignments:[{categoryId, weightBasisPoints}]} replaces ALL assignments of that taxonomy ([] clears; weights need not sum to 10000; source becomes ai)"
   },
   {
    "tool": "commit_categorization_rule",
@@ -607,13 +663,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "rule"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {rule} exactly as create_categorization_rule returned it -> {created}"
   },
   {
    "tool": "commit_transaction_categories",
@@ -629,13 +688,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "assignments"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {assignments:[{activityId, taxonomyId, categoryId}]} atomic and idempotent (source manual); a category outside the taxonomy is isError"
   },
   {
    "tool": "list_categorization_rules",
@@ -657,7 +719,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "rerun_categorization_rules",
@@ -673,11 +737,14 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "ran: {onlyUncategorized?} -> counts (eligible, changed, protectedSplits...); only over accounts opted in to Spending; preview_categorization_rules gives the same counts first, writes nothing"
   },
   {
    "tool": "preview_categorization_rules",
@@ -694,11 +761,14 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "stored nothing"
   },
   {
    "tool": "prepare_categorization_rule_change",
@@ -715,14 +785,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "ruleId",
     "changes"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing (valid ruleId); {ruleId, changes:{pattern?, priority?...}|null} -> {change{expected, proposed}, historicalApplication:'none'}"
   },
   {
    "tool": "commit_categorization_rule_change",
@@ -738,14 +811,17 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "proposed"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: arguments are prepare's `change` ({expected, proposed|null}); proposed null deletes ({deleted:true}); a stale expected is isError 'Rule change rejected'"
   },
   {
    "tool": "list_categorization_presets",
@@ -767,7 +843,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "called"
   },
   {
    "tool": "prepare_categorization_preset",
@@ -784,14 +862,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "presetId",
     "action"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing; {presetId, action} -> {change, presetVersion, bundledRuleCount, currentRules, policy}"
   },
   {
    "tool": "commit_categorization_preset",
@@ -807,14 +888,17 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "presetId",
     "action"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: {presetId, action:'import'|'remove'} -> {result{added, updated, skippedExisting, total}} (preset 'us' = 41 rules, no rerun of history)"
   },
   {
    "tool": "get_spending_context",
@@ -836,7 +920,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "called"
   },
   {
    "tool": "search_spending_transactions",
@@ -859,7 +945,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "listed"
   },
   {
    "tool": "get_budget",
@@ -881,7 +969,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "list_spending_events",
@@ -903,7 +993,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "get_spending_report",
@@ -930,7 +1022,9 @@
    "required": [
     "startDate",
     "endDate"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "get_spending_insight",
@@ -956,7 +1050,9 @@
    "required": [
     "startDate",
     "endDate"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "get_event_spending_summaries",
@@ -977,7 +1073,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "prepare_spending_splits",
@@ -994,14 +1092,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "activityId",
     "splits"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; the lines must sum to the transaction (valid, proposedTotal, remaining) -> {change, ...}"
   },
   {
    "tool": "commit_spending_splits",
@@ -1017,14 +1118,17 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "splits"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: arguments are prepare's `change` ({expected{activity, assignments, splits}, splits[]}); replaces the allocations atomically; the same change again is rejected (stale); passing expected:null is 'Invalid split change'"
   },
   {
    "tool": "prepare_spending_allocation_clear",
@@ -1041,14 +1145,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "activityId",
     "taxonomyId"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing; {activityId, taxonomyId} -> {change, removedSplits, removedAssignments, retainedAssignments}"
   },
   {
    "tool": "commit_spending_allocation_clear",
@@ -1064,14 +1171,17 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "taxonomyId"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: arguments are prepare's `change` ({expected, taxonomyId}) -> {draftStatus:'applied'}; a stale expected is rejected"
   },
   {
    "tool": "prepare_budget_change",
@@ -1089,13 +1199,16 @@
    "verified": [
     "tools/list real",
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "change"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; {change:{operation:'set_target', target{periodKey, targetType, taxonomyId, categoryId, amount:'300'}}} or remove_target{id} -> {change, effects, reviewRequired, atomicity}"
   },
   {
    "tool": "commit_budget_change",
@@ -1111,16 +1224,19 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "operation",
     "periodKey",
     "currency"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: arguments are prepare's `change` ({expected, operation, periodKey, currency}); one operation per commit; stale expected = isError 'Budget change rejected'; returns the new budget state"
   },
   {
    "tool": "prepare_spending_event",
@@ -1138,13 +1254,16 @@
    "verified": [
     "tools/list real",
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "event"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; {event} creates, {eventId, event} edits, {eventId, event:null} deletes -> {change, removedTagCount}"
   },
   {
    "tool": "commit_spending_event",
@@ -1160,15 +1279,18 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "proposed",
     "expectedTagCount"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: arguments are prepare's `change` ({expected|null, proposed|null, expectedTagCount}); create (draft id kept), update, or delete (proposed null: removedTagCount)"
   },
   {
    "tool": "prepare_spending_event_tag",
@@ -1185,14 +1307,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "activityId",
     "eventId"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; {activityId, eventId|null} -> {change, transaction}"
   },
   {
    "tool": "commit_spending_event_tag",
@@ -1208,15 +1333,18 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "activityId",
     "eventId",
     "expectedEventId"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: arguments are prepare's `change` ({activityId, eventId|null, expectedEventId}); null untags -> {draftStatus:'applied'}"
   },
   {
    "tool": "prepare_spending_import_metadata",
@@ -1233,13 +1361,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "rows"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing; {rows:[{activityId, taxonomyId, categoryKey, eventId|eventName}]} -> categoryAssignments for commit_transaction_categories and eventChanges for commit_spending_event_tag; unknown event name = needs_review"
   },
   {
    "tool": "get_import_mapping",
@@ -1262,7 +1393,9 @@
    "preview_observed": false,
    "required": [
     "accountId"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "prepare_activity_import",
@@ -1281,13 +1414,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "activities"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; errors are a list of 'field: message', isDuplicate (no id), resolved assetId/exchangeMic/instrumentType/quoteMode to merge into the commit; same answer as REST /activities/import/check for an ISIN with exchangeMic or instrumentType"
   },
   {
    "tool": "commit_activity_import",
@@ -1306,13 +1442,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
    "required": [
     "activities"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {activities:[row]} -> {financialRows:[{activityId, financialStatus:'imported'|'duplicate_skipped'}], importRunId, summary}; a duplicate is skipped WITHOUT isError"
   },
   {
    "tool": "find_transfer_matches",
@@ -1328,14 +1467,16 @@
     "cerca_trasferimenti_mancanti"
    ],
    "lacks": "cash legs only: securities TRANSFER_IN against a bank outflow (our purchase flow) is not matched",
-   "preset_phase1": true,
+   "preset_phase1": false,
    "verified": [
     "tools/list real",
     "tools/list throwaway"
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "link_transfer_activities",
@@ -1353,13 +1494,16 @@
    "lacks": "links two existing legs; cannot convert one outflow into a transfer and create the other leg (POST /activities/convert-to-transfer is REST only)",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "pairs"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: {pairs:[{activityAId, activityBId}]} -> {linked:[{transferInId, transferOutId}], errors:[]}; repeating is idempotent; an unknown id is errors[] with NO isError"
   },
   {
    "tool": "unlink_transfer_activities",
@@ -1377,13 +1521,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "pairs"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: same pairs -> {unlinked, errors}; a pair that is not linked is errors:[{message:'Both activities must already be linked'}]"
   },
   {
    "tool": "prepare_quote_import",
@@ -1402,13 +1549,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "quotes"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "commit_quote_import",
@@ -1427,13 +1577,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "quotes"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {quotes:[{assetId, date, price, currency, overwrite?}]}; committed:false (no isError) with outcome conflict when a MANUAL quote of that day has another price unless overwrite; the same price is skip (saved 0)"
   },
   {
    "tool": "prepare_activity_updates",
@@ -1452,13 +1605,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "updates"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; row status ready|invalid, changes[{field, current, proposed}], splitReview to pass to the commit"
   },
   {
    "tool": "commit_activity_updates",
@@ -1477,13 +1633,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
    "required": [
     "updates"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {updates:[{activityId, date, quantity, unitPrice, amount, fee, notes, splitReview?}]} -> {updated:[{changes}], errors}; notes is the comment; an unknown id is errors[] with NO isError"
   },
   {
    "tool": "prepare_activity_deletions",
@@ -1502,13 +1661,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "activityIds"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; a linked leg alone is status invalid (names the other id), both ids are ready (linkedActivity, deletedWith)"
   },
   {
    "tool": "commit_activity_deletions",
@@ -1526,13 +1688,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "activityIds"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {activityIds:[...]} -> {deleted:[{activityId, activity, linkedActivity?}], deletedWithPair:[{activityId, deletedWith}], errors:[]}; a linked pair is ONE deleted entry plus the second leg in deletedWithPair; an unknown id is errors:[{message}] with NO isError; one leg of a pair needs both ids"
   },
   {
    "tool": "list_transaction_categories",
@@ -1554,7 +1719,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "prepare_transaction_category",
@@ -1571,7 +1738,8 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
@@ -1579,7 +1747,9 @@
     "taxonomyId",
     "name",
     "key"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "commit_transaction_category",
@@ -1595,13 +1765,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "category"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {category} exactly as prepare_transaction_category returned it (id kept) -> {created}; the same id again is isError 'already exists'"
   },
   {
    "tool": "prepare_transaction_category_change",
@@ -1618,14 +1791,17 @@
    "preset_phase1": false,
    "verified": [
     "tools/list real",
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "expected",
     "proposed"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "stored nothing; {expected, proposed|null} -> {change, references{children, splits, rules, budgetTargets...}, canCommit}"
   },
   {
    "tool": "commit_transaction_category_change",
@@ -1641,14 +1817,17 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "expected",
     "proposed"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: arguments are prepare's `change` ({expected, proposed|null}); stale = isError 'changed since review'; proposed null deletes ({deletedCount})"
   },
   {
    "tool": "get_asset",
@@ -1670,7 +1849,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "get_quote_history",
@@ -1694,7 +1875,9 @@
    "preview_observed": false,
    "required": [
     "assetId"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "called"
   },
   {
    "tool": "get_market_data_providers",
@@ -1717,7 +1900,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "read, real+throwaway"
   },
   {
    "tool": "refresh_market_data",
@@ -1734,13 +1919,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
    "required": [
     "mode"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "ran: {mode:'latest'|'recent'|'history'} queues a job; {mode:'replace', assetIds} refetches now (<=10, MARKET assets; a MANUAL one is isError; may answer 'Already refreshing')"
   },
   {
    "tool": "prepare_asset_update",
@@ -1759,13 +1947,16 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
    "required": [
     "assetId"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; providerCheck{resolvedProvider, price} is a real quote; ready:false + errors when the provider has none"
   },
   {
    "tool": "commit_asset_update",
@@ -1783,13 +1974,16 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "assetId"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {assetId, quoteMode?, preferredProvider:'CUSTOM:<code>'}; the provider is asked for a quote first, none = committed:false + errors and NOTHING saved (no isError); success queues the price sync (quote there within seconds)"
   },
   {
    "tool": "prepare_account_change",
@@ -1806,11 +2000,14 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "commit_account_change",
@@ -1827,11 +2024,14 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": true,
+   "observed": "ran: {name, accountType, currency, trackingMode} creates (-> {account{id}}), {accountId, ...fields} edits; a duplicate name is committed:false unless allowDuplicateName"
   },
   {
    "tool": "get_holdings_snapshots",
@@ -1855,7 +2055,9 @@
    "preview_observed": false,
    "required": [
     "accountId"
-   ]
+   ],
+   "in_preset": false,
+   "observed": "called"
   },
   {
    "tool": "prepare_holdings_snapshot",
@@ -1872,15 +2074,18 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
-   "preview_observed": false,
+   "preview_observed": true,
    "required": [
     "accountId",
     "date",
     "positions"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing; same arguments -> added/changed/unchanged/removed per position, cash before/after, firstPrices, warnings"
   },
   {
    "tool": "commit_holdings_snapshot",
@@ -1896,15 +2101,18 @@
    "lacks": "",
    "preset_phase1": false,
    "verified": [
-    "tools/list throwaway"
+    "tools/list throwaway",
+    "observed throwaway 2026-12-11"
    ],
-   "write_observed": false,
+   "write_observed": true,
    "preview_observed": false,
    "required": [
     "accountId",
     "date",
     "positions"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {accountId, date, positions[{assetId | symbol+exchangeMic+quoteCcy+instrumentType, quantity, averageCost?}], cash?[{currency, amount}]} replaces the WHOLE snapshot of that date; averageCost omitted = 0; cash [] = no cash; a new listing creates an asset"
   },
   {
    "tool": "get_exchange_rates",
@@ -1927,7 +2135,9 @@
    ],
    "write_observed": false,
    "preview_observed": false,
-   "required": []
+   "required": [],
+   "in_preset": false,
+   "observed": "listed"
   },
   {
    "tool": "prepare_alternative_asset",
@@ -1944,7 +2154,8 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": false,
    "preview_observed": true,
@@ -1954,7 +2165,9 @@
     "currency",
     "currentValue",
     "valueDate"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "stored nothing"
   },
   {
    "tool": "commit_alternative_asset",
@@ -1971,7 +2184,8 @@
    "preset_phase1": false,
    "verified": [
     "tools/list throwaway",
-    "called throwaway"
+    "called throwaway",
+    "observed throwaway 2026-12-11"
    ],
    "write_observed": true,
    "preview_observed": false,
@@ -1981,7 +2195,15 @@
     "currency",
     "currentValue",
     "valueDate"
-   ]
+   ],
+   "in_preset": true,
+   "observed": "ran: {kind:'PROPERTY'|..., name, currency, currentValue, valueDate} -> the new asset; later values go through the quote-import pair"
   }
- ]
+ ],
+ "observation": {
+  "throwaway": "Wealthfolio 3.13.1, empty data directory, loopback, deleted afterwards",
+  "writes_observed": 26,
+  "previews_observed": 24,
+  "note": "every write tool and every preview was called with valid arguments on the throwaway; the Observed column says the argument shape, the result and the side effect. Facts that differ between tools: a refusal may be isError, or committed:false, or a non-empty errors[] with NO isError, so a caller must read the payload"
+ }
 }

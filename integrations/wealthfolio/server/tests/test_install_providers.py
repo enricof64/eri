@@ -16,7 +16,8 @@ def fake_call(state):
         if path == "/auth/login":
             return 200, {"authenticated": True}, "wf_session=abc; Path=/; HttpOnly"
         if method == "GET" and path == "/custom-providers":
-            return 200, [{"code": c} for c in state["have"]], ""
+            key = state.get("list_key", "code")                      # 3.13.1 lists a custom provider by `id`
+            return 200, [{key: c} for c in state["have"]], ""
         if method == "POST" and path == "/custom-providers":
             return state.get("post_status", 201), None, ""
         return 404, None, ""
@@ -59,3 +60,8 @@ def test_definitions_are_what_the_tool_assumes():
         assert x["sources"][0]["url"].startswith("https://api.boerse-frankfurt.de/") and "{ISIN}" in x["sources"][0]["url"]
     text = json.dumps(d)
     assert "efcc" not in text and "192.168" not in text
+
+
+def test_providers_listed_by_id_are_recognised_and_not_created_twice(monkeypatch):
+    rc, out, st = run(monkeypatch, ["bf-isin", "bf-isin-frac"], True, list_key="id")
+    assert rc == 0 and posts(st) == [] and all("already there" in o for o in out)

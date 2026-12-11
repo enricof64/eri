@@ -19,8 +19,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "packages"))   # brain_core
 
+from fake_mcp import FakeMcp  # noqa: E402
 from finance_agent import wealthfolio as wfmod  # noqa: E402
 from finance_agent.txsource import MemorySource  # noqa: E402
+from finance_agent.wfmcp import WfMcp  # noqa: E402
 
 TODAY = date(2026, 10, 12)
 WF_URL = "http://wealthfolio.test"
@@ -416,8 +418,20 @@ def source(rows):
     return MemorySource(rows)
 
 
+@pytest.fixture(params=["rest", "native"])
+def backend(request):
+    """Every test that uses the `client` runs against BOTH write backends (SPEC §879): REST, and Wealthfolio's native MCP
+    (`prepare_*` then `commit_*`, `fake_mcp.py`). The visible results and the recorders of the fake must be the same."""
+    return request.param
+
+
 @pytest.fixture
-def client(fake, source, monkeypatch, tmp_path):
+def mcp(fake):
+    return FakeMcp(fake)
+
+
+@pytest.fixture
+def client(fake, source, monkeypatch, tmp_path, backend, mcp):
     from fastapi.testclient import TestClient
 
     from finance_agent import app as appmod
@@ -435,8 +449,11 @@ def client(fake, source, monkeypatch, tmp_path):
     wfmod.reset_sessions()
     appmod.reset_caches()
 
+    monkeypatch.setattr(wfmod, "SYNC_WAIT", 0.0)
+
     def factory(base, password):
-        return wfmod.Wealthfolio(base, password, transport=httpx.MockTransport(fake.handler))
+        native = WfMcp(base + "/mcp", mcp.token, transport=mcp.transport()) if backend == "native" else None
+        return wfmod.Wealthfolio(base, password, transport=httpx.MockTransport(fake.handler), mcp=native)
     appmod.app.state.wf_factory = factory
     appmod.app.state.tx_source = source
     with TestClient(appmod.app, headers=ALICE) as c:

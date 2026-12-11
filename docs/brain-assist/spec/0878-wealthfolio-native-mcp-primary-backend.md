@@ -47,7 +47,7 @@ pattern: `docs/dev/integration-contract.md`.
 
 ### 878.3 Not done, on purpose
 
-Native writes are not offered to the agent (phase 2: a bookkeeper token, `finance-agent` calling native `prepare_*`/`commit_*`
+(Done in §879.) Native writes are not offered to the agent (phase 2: a bookkeeper token, `finance-agent` calling native `prepare_*`/`commit_*`
 inside our write tools, keeping the bond arithmetic, backups and the ERI-ownership guard). Our duplicate reads are not removed
 yet. No Ghostfolio adapter. The convert-to-transfer purchase flow (§877) stays REST: it is not in the native MCP.
 

@@ -40,12 +40,13 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes
+from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
 from .cashflow import Tx
 from .identity import Caller
 from .purchases import PurchaseError
 from .txsource import MemorySource, PgSource, SourceError, dsn_from_env
-from .wealthfolio import Wealthfolio, WealthfolioError
+from .wealthfolio import NoQuoteError, Wealthfolio, WealthfolioError
+from .wfmcp import WfMcp
 
 log = logging.getLogger("finance-agent")
 
@@ -91,7 +92,8 @@ async def _src_error(_: Request, e: SourceError):
 
 @app.get("/health", include_in_schema=False)
 async def health() -> Dict[str, str]:
-    return {"ok": "yes"}
+    """`wf_mcp`: off | on | unreadable (FINANCE_WF_MCP_TOKEN_FILE is set but the file cannot be read: REST is used, loudly)."""
+    return {"ok": "yes", "wf_mcp": wfmcp.token_status()}
 
 
 # ── dependencies ─────────────────────────────────────────────────────────────
@@ -102,7 +104,10 @@ async def persona(request: Request) -> Caller:
 
 
 def default_wf_factory(base: str, password: str) -> Wealthfolio:
-    return Wealthfolio(base, password)
+    """The caller's Wealthfolio; with the native MCP token bound to THIS instance (FINANCE_WF_MCP_TOKEN_FILE) its writes go through
+    Wealthfolio's own prepare/commit tools, otherwise through REST (SPEC §879)."""
+    url = wfmcp.native_url(base)
+    return Wealthfolio(base, password, mcp=WfMcp(url, wfmcp.token_from_env()) if url else None)
 
 
 def _open_wf(request: Request, who: Caller) -> Optional[Wealthfolio]:
@@ -1481,7 +1486,7 @@ def _fonte_code(fonte: str, instrument_type: Optional[str]) -> str:
 
 async def _provider_codes(w: Wealthfolio, fonte: str, instrument_type: Optional[str]) -> bool:
     code = _fonte_code(fonte, instrument_type)
-    return code in {str(p.get("code")) for p in await w.custom_providers()}
+    return code in await w.custom_provider_codes()
 
 
 def _scale_warning(instrument_type: Optional[str], close: Any, qty: Any, value: Any) -> str:
@@ -1515,17 +1520,18 @@ async def _position_value(w: Wealthfolio, symbol: str) -> Tuple[float, Optional[
 async def _apply_source(w: Wealthfolio, asset: Dict[str, Any], code: str) -> str:
     """Bind the asset to the provider and sync; return what Wealthfolio now shows, with the 100x check."""
     aid = asset["id"]
-    if (asset.get("quoteMode") or "").upper() == "MANUAL":
-        await w.set_quote_mode(aid, "MARKET")          # a MANUAL asset ignores every provider
-    profile = await w.asset_profile(aid)
-    await w.bind_provider(aid, profile, code)
+    name = asset.get("displayCode") or asset.get("instrumentSymbol") or aid
+    try:
+        await w.bind_source(asset, code)               # REST: mode + profile PUT; native: one checked asset update
+    except NoQuoteError:
+        return (f"{name}: fonte «{code}» NON impostata, nessuna quotazione dal fornitore per questo strumento: Wealthfolio non ha "
+                "salvato nulla (controlla ISIN, simbolo e che il fornitore lo copra).")
     today = oggi().isoformat()
     for q in await w.quote_history(aid):               # a same-day quote of another source blocks the incremental sync
         if q.get("dataSource") != f"CUSTOM_SCRAPER:{code}" and str(q.get("timestamp") or "")[:10] == today and q.get("id"):
             await w.delete_quote(str(q["id"]))
     await w.sync_asset(aid)
     ours = [q for q in await w.quote_history(aid) if q.get("dataSource") == f"CUSTOM_SCRAPER:{code}"]
-    name = asset.get("displayCode") or asset.get("instrumentSymbol") or aid
     if not ours:
         return (f"{name} legato alla fonte «{code}», ma nessuna quotazione è ancora arrivata: la sincronizzazione può metterci un po'. "
                 "Riprova tra poco con la stessa chiamata (è sicura da ripetere); se resta vuota, l'ISIN potrebbe non essere quotato a Francoforte.")
@@ -1551,7 +1557,7 @@ async def _bind_after_import(w: Wealthfolio, symbol: str, fonte: str) -> str:
         if not asset:
             return f"Fonte di prezzo NON impostata: {symbol} non è ancora visibile in Wealthfolio, richiama imposta_fonte_prezzo."
         code = _fonte_code(fonte, asset.get("instrumentType"))
-        if code not in {str(p.get("code")) for p in await w.custom_providers()}:
+        if code not in await w.custom_provider_codes():
             return f"Fonte di prezzo NON impostata: il fornitore «{code}» non esiste in questo Wealthfolio; {_HOW_TO_CREATE}."
         return await _apply_source(w, asset, code)
     except WealthfolioError as e:
@@ -1582,7 +1588,7 @@ async def imposta_fonte_prezzo(body: FontePrezzoIn, w: Wealthfolio = Depends(wf_
         await w.set_quote_mode(asset["id"], "MANUAL")
         return _text(f"Fatto: {what}. Wealthfolio non lo aggiornerà più da solo.")
     code = _fonte_code(fonte or "auto", asset.get("instrumentType"))
-    if code not in {str(p.get("code")) for p in await w.custom_providers()}:
+    if code not in await w.custom_provider_codes():
         return _text(f"NON impostata: il fornitore «{code}» non esiste in questo Wealthfolio; {_HOW_TO_CREATE}. Poi richiama questo strumento.")
     if not _ISIN.match((asset.get("instrumentSymbol") or asset.get("displayCode") or "").upper()):
         if not (await w.asset_profile(asset["id"])).get("isin"):
