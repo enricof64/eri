@@ -109,7 +109,7 @@ marked read only. `mail_search`, `mail_read`, `mail_triage` and `mail_save_attac
 ## Quota and rate limits
 
 Gmail's per-user limits are generous for this use, and ERI is gentle: at most 5 requests in flight, pages of up to 100
-ids, `format=metadata` with only the headers triage needs, and exponential backoff honouring `Retry-After` on HTTP 429 and on 403
+ids, `format=metadata` with only the headers triage needs, and exponential backoff with jitter honouring `Retry-After` (concurrency `GMAIL_API_CONCURRENCY`, default 8; a throttled triage scan returns partial results with a note) on HTTP 429 and on 403
 `rateLimitExceeded` / `userRateLimitExceeded`. Gmail's batch endpoint is **not** used on purpose: it is a multipart `POST`, and
 this client never issues anything but `GET`. After four tries a rate limit becomes a plain message to the person, not a loop.
 Incremental sync uses `history.list` from a stored `historyId`; Google answers **404** for a history id that is too old, and

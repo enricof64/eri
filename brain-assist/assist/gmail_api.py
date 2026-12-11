@@ -19,16 +19,22 @@ about an hour per call (`POST /v1/internal/google/mail/<user>/<account>/token`);
 never logged. Mail text is DATA: callers wrap it as untrusted before the model sees it.
 
 Quota friendliness without the batch endpoint: Gmail's batch is a multipart POST, which this module must never
-issue. Instead: bounded concurrency (5 in flight), `maxResults` paging, `format=metadata` with only the
+issue. Instead: bounded concurrency (`GMAIL_API_CONCURRENCY`, default 8, in flight), `maxResults` paging, `format=metadata` with only the
 headers triage needs (never `format=full` outside an explicit read), `fields` masks, and exponential backoff
-with `Retry-After` on 429 and on 403 `rateLimitExceeded` / `userRateLimitExceeded`.
+with jitter and `Retry-After` on 429 and on 403 `rateLimitExceeded` / `userRateLimitExceeded`. A throttle seen by
+one request pauses ALL the requests of that client (a shared cool-down), and a bulk scan has a time budget: when
+Google keeps refusing it stops and returns what it has (`metadata_many(..., partial=True)`), so a year-long scan
+degrades instead of failing the whole job.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
 import logging
+import os
+import random
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 from email.utils import getaddresses
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
@@ -47,7 +53,16 @@ READ_PATHS = (re.compile(r"^/messages$"), re.compile(r"^/messages/[A-Za-z0-9_-]{
               # one attachment's bytes (users.messages.attachments.get, a GET; gmail.readonly covers it)
               re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}/attachments/[A-Za-z0-9_-]{1,4096}$"),
               re.compile(r"^/history$"), re.compile(r"^/labels$"), re.compile(r"^/profile$"))
-CONCURRENCY = 5
+def _env_int(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(os.getenv(name) or default)))
+    except ValueError:
+        return default
+
+
+CONCURRENCY = _env_int("GMAIL_API_CONCURRENCY", 8, 1, 16)
+BULK_ROUNDS = 3                    # extra tries (with longer pauses) a bulk metadata read gives a throttled message
+BULK_BUDGET_S = _env_int("GMAIL_BULK_BUDGET_S", 120, 5, 900)   # a bulk scan stops being patient after this long
 MAX_ATTEMPTS = 4
 RATE_REASONS = {"rateLimitExceeded", "userRateLimitExceeded"}
 ID_RX = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -73,6 +88,11 @@ async def _sleep(s: float) -> None:
     await asyncio.sleep(s)
 
 
+def _jitter(s: float) -> float:
+    """Up to +25% on top, so parallel retries do not come back in lockstep."""
+    return s * (1.0 + random.random() * 0.25)
+
+
 def _reason(r: httpx.Response) -> str:
     try:
         e = r.json().get("error") or {}
@@ -94,6 +114,10 @@ class GmailReadClient:
 
     def __init__(self, user: str, account_id: str):
         self.user, self.account_id = user, account_id
+        self._cool_until = 0.0              # monotonic time before which nobody sends: Google said slow down
+
+    def _cool(self, wait: float) -> None:
+        self._cool_until = max(self._cool_until, time.monotonic() + wait)
 
     async def _get(self, path: str, params: Optional[List[Tuple[str, Any]]] = None) -> Dict[str, Any]:
         # an action name (`send`, `trash`...) where an id would be is never an id: check the id segments, not only the last
@@ -101,6 +125,8 @@ class GmailReadClient:
             raise GmailError("refused: not a read endpoint")
         delay, refreshed = 1.0, False
         for i in range(MAX_ATTEMPTS):
+            if i == 0 and self._cool_until > time.monotonic():
+                await _sleep(self._cool_until - time.monotonic())
             tok = await gmail_token.fetch_token(self.user, self.account_id, fresh=refreshed)
             try:
                 async with http_client() as cl:
@@ -130,7 +156,10 @@ class GmailReadClient:
                     wait = float(r.headers.get("Retry-After") or 0)
                 except ValueError:
                     wait = 0.0
-                await _sleep(min(max(wait, delay), 60.0))
+                pause = min(_jitter(max(wait, delay)), 60.0)
+                if rate:
+                    self._cool(pause)
+                await _sleep(pause)
                 delay *= 2
                 continue
             if r.status_code == 403:
@@ -339,6 +368,7 @@ class GmailApiBackend:
         self._sem = asyncio.Semaphore(CONCURRENCY)
         self._labels: Optional[Dict[str, str]] = None
         self.snippets: Dict[str, str] = {}
+        self.notes: List[str] = []           # what a bulk scan gave up on (rate limit), for the job's result
 
     # labels
     async def labels(self) -> Dict[str, str]:
@@ -378,20 +408,58 @@ class GmailApiBackend:
                 break
         return out[:limit]
 
-    async def _meta(self, mid: str) -> Dict[str, Any]:
-        async with self._sem:
-            d = await self.c.message_metadata(mid)
+    async def _meta(self, mid: str, *, patient: bool = False,
+                    deadline: Optional[float] = None) -> Dict[str, Any]:
+        """One message's metadata. `patient` (bulk scans): when Google still says «slow down» after the client's
+        own retries, pause (exponential, jittered) and try again, until `deadline` (monotonic)."""
+        pause = 5.0
+        tries = BULK_ROUNDS + 1 if patient else 1
+        for k in range(tries):
+            try:
+                async with self._sem:
+                    d = await self.c.message_metadata(mid)
+                break
+            except RateLimited:
+                if k >= tries - 1 or (deadline is not None and time.monotonic() + pause > deadline):
+                    raise
+                p = _jitter(pause)
+                cool = getattr(self.c, "_cool", None)
+                if cool:
+                    cool(p)
+                await _sleep(p)
+                pause *= 2
         self.snippets[mid] = str(d.get("snippet") or "")
         return d
 
-    async def metadata_many(self, ids: Iterable[str]) -> List[Dict[str, Any]]:
-        """Bounded concurrency (5), order kept. A message that vanished meanwhile is skipped."""
+    async def metadata_many(self, ids: Iterable[str], *, partial: bool = False,
+                            what: str = "mail") -> List[Dict[str, Any]]:
+        """Bounded concurrency (`CONCURRENCY`), order kept. A message that vanished meanwhile is skipped.
+        `partial=False`: a persistent rate limit raises `RateLimited`. `partial=True` (bulk scans such as triage):
+        it stops asking, returns what it has and appends a note to `self.notes`."""
+        ids = list(ids)
+        deadline = time.monotonic() + BULK_BUDGET_S
+        stop = False
+        skipped = 0
+
         async def one(i: str) -> Optional[Dict[str, Any]]:
+            nonlocal stop, skipped
+            if stop:
+                skipped += 1
+                return None
             try:
-                return await self._meta(i)
+                return await self._meta(i, patient=partial, deadline=deadline)
             except NotFound:
                 return None
-        return [d for d in await asyncio.gather(*(one(i) for i in ids)) if d]
+            except RateLimited:
+                if not partial:
+                    raise
+                stop = True
+                skipped += 1
+                return None
+        got = [d for d in await asyncio.gather(*(one(i) for i in ids)) if d]
+        if skipped:
+            self.notes.append(f"{what}: Google asked to slow down, {skipped} of {len(ids)} messages were not read")
+        return got
 
     async def envelopes(self, *, folder: str = "INBOX", q: str = "", limit: int = 20) -> List[himalaya.Envelope]:
         lid = await self.label_id(folder)
@@ -434,27 +502,38 @@ class GmailApiBackend:
         return peek_from_gmail(await self._meta(mid))
 
     # triage
-    async def incoming(self, since: date, *, limit: int = 2000) -> List["mail_triage.Msg"]:
+    async def incoming(self, since: date, *, limit: int = 2000, partial: bool = False) -> List["mail_triage.Msg"]:
         """Incoming mail as `Msg`: All Mail without Sent/Drafts, then Spam, the way the IMAP scan does it."""
         out: List[mail_triage.Msg] = []
         q = f"{q_after(since)} -in:sent -in:drafts"
         for spam in (False, True):
             ids = await self.list_ids(q=q, label_ids=["SPAM"] if spam else (), limit=limit, include_spam_trash=spam)
-            out += [msg_from_gmail(d) for d in await self.metadata_many([i for i, _t in ids])]
+            out += [msg_from_gmail(d) for d in await self.metadata_many([i for i, _t in ids], partial=partial,
+                                                                        what="incoming")]
         return out
 
     async def relations_from_sent(self, since: date, own: Tuple[str, ...], contacts: Set[str],
-                                  limit: int = 2000) -> "mail_triage.Relations":
-        """Whom the owner wrote to (To/Cc, as hashes) and the threads with an owner message."""
+                                  limit: int = 2000, *, partial: bool = False,
+                                  cache: Optional[Dict[str, Any]] = None) -> "mail_triage.Relations":
+        """Whom the owner wrote to (To/Cc, as hashes) and the threads with an owner message.
+        `cache` ({message id: [recipient hashes, thread id]}, hashes only, edited in place) lets a later run skip
+        the messages it already read: a sent message does not change, so a throttled scan still makes progress."""
         rel = mail_triage.Relations(contacts=set(contacts), own=own)
-        ids = await self.list_ids(q=q_after(since), label_ids=["SENT"], limit=limit)
-        for d in await self.metadata_many([i for i, _t in ids]):
+        ids = [i for i, _t in await self.list_ids(q=q_after(since), label_ids=["SENT"], limit=limit)]
+        known = cache if cache is not None else {}
+        live = set(ids)
+        for k in [k for k in known if k not in live]:
+            del known[k]                                  # left the window: forget it
+        todo = [i for i in ids if i not in known]
+        for d in await self.metadata_many(todo, partial=partial, what="sent mail"):
             h = headers_of(d)
-            for _n, a in getaddresses([h.get("to", ""), h.get("cc", "")]):
-                if a and a.lower() not in own:
-                    rel.replied_to.add(mail_triage.h(a))
-            if d.get("threadId"):
-                rel.owner_threads.add(str(d["threadId"]))
+            hs = sorted({mail_triage.h(a) for _n, a in getaddresses([h.get("to", ""), h.get("cc", "")])
+                         if a and a.lower() not in own})
+            known[str(d["id"])] = [hs, str(d.get("threadId") or "")]
+        for hs, thread in known.values():
+            rel.replied_to.update(hs)
+            if thread:
+                rel.owner_threads.add(thread)
         return rel
 
     async def current_history_id(self) -> str:

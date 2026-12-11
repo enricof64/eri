@@ -788,15 +788,23 @@ async def _job_gmail(box: Any, params: Dict[str, Any]) -> Dict[str, Any]:
     contacts = _load_hashes(os.path.join(d, "contacts.hashes"))
     be = gmail_api.backend_for(box)
     own = (box.email.lower(),) if box.email else ()
-    rel = await be.relations_from_sent(date.today() - timedelta(days=365), own, contacts)
-    msgs = await be.incoming(date.today() - timedelta(days=max(1, min(days, 365))))
+    # Google can throttle a year-long scan: keep what was read (and remember it for the next run), say so below
+    sent_path = os.path.join(d, "sent_relations.json")
+    sent_cache = _load_cache(sent_path)
+    rel = await be.relations_from_sent(date.today() - timedelta(days=365), own, contacts, partial=True,
+                                       cache=sent_cache)
+    _write_json(sent_path, sent_cache)
+    msgs = await be.incoming(date.today() - timedelta(days=max(1, min(days, 365))), partial=True)
     rows = [(m, classify(m, rel, fb)) for m in msgs]
     calls = await settle_unknowns(rows, lambda uids: {u: be.snippets.get(u, "") for u in uids}, cache,
                                   cap=int(os.getenv("MAIL_TRIAGE_L3_CAP", "200")))
     _write_json(os.path.join(d, "l3_cache.json"), cache)
     write_review(os.path.join(d, "review.jsonl"), rows)
-    return {"status": "ok", "delivered": 0, "detail": "dry_run", "mailbox_written": False,
-            **aggregate(rows, calls)}
+    out = {"status": "ok", "delivered": 0, "detail": "dry_run", "mailbox_written": False,
+           **aggregate(rows, calls)}
+    if be.notes:
+        out.update(partial=True, notes=list(be.notes), detail="dry_run (partial: " + "; ".join(be.notes) + ")")
+    return out
 
 
 def _load_cache(path: str) -> Dict[str, Dict[str, Any]]:

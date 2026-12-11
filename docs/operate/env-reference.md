@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1624 names: A=624, B=222, C=724, D=11, E=43 (class E is not listed below).
+1626 names: A=624, B=223, C=725, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -753,6 +753,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FULL_RESCAN_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `GIF_MAX_CALLS_PER_HOUR` | brain-assist | `80` | - | Settings > Models > Budgets |
 | `GIF_UPLOAD_MAX_PER_HOUR` | brain-assist | `60` | - | Settings > Models > Budgets |
+| `GMAIL_BULK_BUDGET_S` | brain-assist | `120` | - | Settings > Models > Budgets |
 | `GRAPH_BACKFILL` | mem0-api |  | - | System > Instance > Knowledge graph |
 | `GRAPH_BACKFILL_BUDGET` | mem0-api | `150` | - | System > Instance > Knowledge graph |
 | `GRAPH_BACKFILL_MIN_SCORE` | mem0-api | `3` | - | System > Instance > Knowledge graph |
@@ -1209,6 +1210,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GIF_RATING` | brain-assist | `pg-13` | - |  |
 | `GIF_SERVER_UPLOAD` | brain-assist |  | - |  |
 | `GIT_SHA` | brain-assist |  | - |  |
+| `GMAIL_API_CONCURRENCY` | brain-assist | `8` | - |  |
 | `GMAIL_WRITE_FEATURES` | mem0-api |  | - |  |
 | `GOOGLE_SYNC` | mem0-api | `1` | - |  |
 | `GOOGLE_WRITE` | mem0-api | `1` | - |  |

@@ -53,11 +53,11 @@ all). `GmailReadClient` exposes `profile`, `labels_list`, `messages_list`, `mess
 `GET`, the single `request(...)` call is a literal `"GET"`, and a path must match the allow-list (`/messages`, `/messages/<id>`, `/history`, `/labels`,
 `/profile`) and not name an action (`send`, `batchModify`, `trash`, `insert`, …). No modify, trash, untrash, send, drafts, import, insert, watch,
 attachments or batch call exists. The backend adds listing with `q`/`labelIds`/`pageToken` (pages of ≤100, stops at the limit), metadata fetched
-with bounded concurrency (5), `format=full` **only** in `read()` (an explicit `mail_read`), `changes()` over `history.list` (`messageAdded`,
+with bounded concurrency (`GMAIL_API_CONCURRENCY`, default 8), `format=full` **only** in `read()` (an explicit `mail_read`), `changes()` over `history.list` (`messageAdded`,
 `messageDeleted`, `labelAdded`, `labelRemoved`; a 404 on a stale `historyId` is `HistoryGone` → full resync), and `labels()`.
 **Quota without batching:** Gmail's batch endpoint is a multipart `POST`, which this client must never issue, so quota-friendliness is: concurrency
-≤5, `maxResults` paging, `fields` masks, `format=metadata` with only the headers triage needs (`himalaya.HEADERS`), and exponential backoff
-(4 tries, honouring `Retry-After`) on `429` and on `403 rateLimitExceeded|userRateLimitExceeded`. Other 403s are not retried: `accessNotConfigured`
+≤8 (`GMAIL_API_CONCURRENCY`), `maxResults` paging, `fields` masks, `format=metadata` with only the headers triage needs (`himalaya.HEADERS`), and exponential backoff
+(4 tries, jittered, honouring `Retry-After`; a throttle pauses every request of that client) on `429` and on `403 rateLimitExceeded|userRateLimitExceeded`. Other 403s are not retried: `accessNotConfigured`
 (the Gmail API is not enabled in the operator's project) is `ApiDisabled` with an operator-facing message; `insufficientPermissions` is `ScopeMissing`
 (reconnect); `401` renews the token once, then `NeedsReauth`.
 
@@ -96,7 +96,7 @@ internal list has no token and needs the service token; the token route returns 
 `brain-assist/tests/test_gmail_api.py` (fake Gmail through `httpx.MockTransport`, synthetic mail only): an AST scan (no write verb, the one request is a literal GET, no write
 scope or write path string); the client refuses 18 write/odd paths before the network; a full workload makes only GETs on read endpoints; `format=full` only on an
 explicit read; the metadata call asks the triage headers only; SPAM and each CATEGORY map to the IMAP path's verdict; pagination (including >100); history pages and the
-404 → resync; label names; bounded concurrency (peak ≤5); backoff on 429 and `userRateLimitExceeded`, no retry on other 403, `accessNotConfigured` and
+404 → resync; label names; bounded concurrency (peak ≤ the cap); backoff on 429 and `userRateLimitExceeded`, no retry on other 403, `accessNotConfigured` and
 `insufficientPermissions` messages, 401 renew-once then reauth; the token fetch (cache, `needs_reauth`, not-enabled); the mailbox next to IMAP ones, a Gmail-only
 person gets the tools, name collision; search/read/triage never use himalaya and triage never reads in full; send refused on every path; the triage job over Gmail
 writes nothing and its result has no subject or address. `mem0-api/tests/pg_google_check.py` has the new store checks (needs a scratch Postgres, **not run here**).
@@ -106,6 +106,13 @@ this scope, whether `include_granted_scopes` returns the calendar scope on the i
 names, whether `X-Error-Code` survives the dashboard proxy for the new `google.gmail_not_granted` (the card shows the server text), the SQL of `mail_accounts` against a
 real Postgres, and the Android/iOS apps (unchanged). The owner presses «Connect with Google» after the deploy; until then the install behaves as before.
 
+
+**Throttled bulk scans degrade (2026-12-11).** The triage job reads a year of Sent mail (`relations_from_sent`) plus the incoming window, hundreds
+to thousands of `format=metadata` reads. When Google still answers «slow down» after the per-request retries, a bulk read pauses (5 s, 10 s, 20 s,
+jittered, within a 120 s budget, `GMAIL_BULK_BUDGET_S`) and then **stops asking and returns what it has** (`metadata_many(partial=True)`); the job
+result carries `partial: true`, `notes` (counts only) and a `detail` saying so, instead of failing as `RateLimited`. Search/read tools keep raising.
+Sent-relation hashes (recipient hashes + thread id, never addresses) are cached in `sent_relations.json` next to the triage state, so each run reads
+only the sent messages it has not seen and a throttled scan makes progress. Read-only guarantees are unchanged.
 
 ### 824.9 Write scopes consented now, released later (2026-12-02, owner decision)
 

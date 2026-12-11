@@ -139,6 +139,7 @@ def gm(monkeypatch):
     async def nosleep(s):
         sleeps.append(s)
     monkeypatch.setattr(gmail_api, "_sleep", nosleep)
+    monkeypatch.setattr(gmail_api, "_jitter", lambda x: x)
     g.sleeps = sleeps
     g.tokens = []
     return g
@@ -727,3 +728,71 @@ def test_an_account_carries_its_twin_password_but_never_prints_it(world):
     world["imap"]["cleo"]["instances"]["gmail"] = {**CLEO_IMAP, "label": "gmail", "address": "cleo.g@example.test"}
     g = [b for b in run(mailboxes.for_user("cleo")) if b.source == "google"][0]
     assert "pw-WORK" not in repr(g) and "pw-WORK" not in str(g)
+
+
+# ── a throttled bulk scan degrades instead of failing ────────────────────────
+
+def _sent(gm, n):
+    for i in range(n):
+        gm.add(gmsg(f"s{i:03d}", labels=("SENT",), extra={"Cc": f"p{i}@example.test"}))
+
+
+def test_concurrency_cap_is_configurable_and_default_is_eight():
+    assert gmail_api.CONCURRENCY == 8 or os.getenv("GMAIL_API_CONCURRENCY")
+
+
+def test_throttled_burst_never_exceeds_the_cap_and_backs_off(gm, monkeypatch):
+    monkeypatch.setattr(gmail_api, "CONCURRENCY", 3)
+    _sent(gm, 30)
+    gm.delay = 0.005
+    gm.errors += [(429, {}, {"Retry-After": "3"})] * 3
+    rel = run(gmail_api.GmailApiBackend("cleo", "g").relations_from_sent(
+        date(2026, 1, 1), ("owner@example.test",), set(), partial=True))
+    assert gm.peak <= 3
+    assert len(rel.owner_threads) == 30 and gm.sleeps and max(gm.sleeps) >= 3.0
+
+
+def test_persistent_throttle_returns_partial_relations_with_a_note(gm):
+    _sent(gm, 12)
+    ok_first = 5
+    gm.delay = 0
+
+    orig = gm.answer
+
+    def answer(req, q):
+        n = sum(1 for e in gm.log if re.fullmatch(r"/gmail/v1/users/me/messages/s\d+", e[1]))
+        if re.search(r"/messages/s\d+$", req.url.path) and n > ok_first:
+            return httpx.Response(429, json={}, headers={})
+        return orig(req, q)
+    gm.answer = answer
+    be = gmail_api.GmailApiBackend("cleo", "g")
+    cache = {}
+    rel = run(be.relations_from_sent(date(2026, 1, 1), ("owner@example.test",), set(), partial=True, cache=cache))
+    assert 0 < len(rel.owner_threads) < 12 and len(cache) == len(rel.owner_threads)
+    assert be.notes and "sent mail" in be.notes[0]
+    # without partial the same throttle is still an error (search tools must not return half a truth)
+    with pytest.raises(gmail_errors.RateLimited):
+        run(gmail_api.GmailApiBackend("cleo", "g").metadata_many([f"s{i:03d}" for i in range(6, 12)]))
+
+
+def test_next_run_skips_what_the_cache_already_knows(gm):
+    _sent(gm, 6)
+    cache = {}
+    args = (date(2026, 1, 1), ("owner@example.test",), set())
+    run(gmail_api.GmailApiBackend("cleo", "g").relations_from_sent(*args, cache=cache))
+    gm.log.clear()
+    rel = run(gmail_api.GmailApiBackend("cleo", "g").relations_from_sent(*args, cache=cache))
+    assert not [e for e in gm.log if re.search(r"/messages/s\d+$", e[1])]
+    assert len(rel.owner_threads) == 6 and len(rel.replied_to) == 6
+    assert all(len(h) == 24 for hs, _t in cache.values() for h in hs)      # hashes only, no addresses
+
+
+def test_one_throttle_pauses_the_whole_client(gm):
+    gm.add(gmsg("m1"))
+    be = backend()
+    gm.errors += [(429, {}, {"Retry-After": "9"})]
+    run(be.c.message_metadata("m1"))
+    assert be.c._cool_until > 0
+    gm.sleeps.clear()
+    run(be.c.message_metadata("m1"))
+    assert gm.sleeps and gm.sleeps[0] > 0           # the next request waited out the shared cool-down
