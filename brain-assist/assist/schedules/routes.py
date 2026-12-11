@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import checks, runner, store
+from . import checks, delivery, runner, store
 from .cron import Cron, CronError, min_gap, to_cron
 
 router = APIRouter(prefix="/v1/schedules")
@@ -54,6 +54,9 @@ class ScheduleIn(BaseModel):
     # SPEC §424 (ignored while AGENT_CHECKS_ENABLED is off)
     checks: Optional[list] = Field(None, max_length=checks.MAX_CHECKS)
     model_override: Optional[str] = Field(None, max_length=120)
+    # SPEC §876 (ignored-with-an-error while AUTOMATIONS_DELIVERY_ENABLED is off): where the result goes. None = today's
+    # behaviour (chat + the category preference of `job`); `mail` is parsed but refused until phase 6
+    delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
 
 
 class SchedulePatch(BaseModel):
@@ -67,6 +70,7 @@ class SchedulePatch(BaseModel):
     enabled: Optional[bool] = None
     checks: Optional[list] = Field(None, max_length=checks.MAX_CHECKS)
     model_override: Optional[str] = Field(None, max_length=120)
+    delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
 
 
 class PreviewIn(BaseModel):
@@ -97,6 +101,18 @@ def _cron_of(spec: ScheduleSpec, c: Dict[str, Any]) -> str:
         raise ApiError(422, "schedule.too_frequent",
                        f"runs at most every {int(c['min_interval'] // 60)} minutes")
     return expr
+
+
+def _delivery_ok(p: Principal, items: Optional[List[str]]) -> Optional[List[str]]:
+    """SPEC §876: the delivery list as it will be stored (canonical order), or an error. None = the default."""
+    if items is None:
+        return None
+    if not delivery.enabled():
+        raise ApiError(422, "schedule.delivery_off", "choosing where a result goes is not enabled on this server")
+    code, msg = delivery.check(delivery.normalize(items), work_space=getattr(p, "space", None) is not None)
+    if code:
+        raise ApiError(422, code, msg or code)
+    return delivery.normalize(items)
 
 
 async def _agent_ok(p: Principal, agent_id: Optional[str]) -> Optional[str]:
@@ -180,6 +196,8 @@ def public(s: Dict[str, Any]) -> Dict[str, Any]:
         out.update(checks=s.get("checks") or [], model_override=s.get("model_override"),
                    last_checked_at=s.get("last_checked_at"), quiet_streak=int(s.get("quiet_streak") or 0),
                    failures=int(s.get("failures") or 0), backoff_until=s.get("backoff_until"))
+    if delivery.enabled():            # SPEC §876: additive, only while the flag is on
+        out.update(delivery=delivery.stored(s), delivery_effective=delivery.effective(s))
     if s.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out.update(space_id=s["space_id"], project_id=s.get("project_id"), run_as=s.get("run_as"),
                    trigger=s.get("trigger") or "cron")
@@ -199,10 +217,13 @@ def _public(s: Dict[str, Any], tz: str) -> Dict[str, Any]:
 
 
 def public_run(r: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: r.get(k) for k in ("id", "schedule_id", "trigger", "status", "scheduled_for", "created",
-                                  "started", "finished", "conversation_id", "message_id", "result",
-                                  "error", "notified", "steps", "tools", "model")} | {
+    out = {k: r.get(k) for k in ("id", "schedule_id", "trigger", "status", "scheduled_for", "created",
+                                 "started", "finished", "conversation_id", "message_id", "result",
+                                 "error", "notified", "steps", "tools", "model")} | {
         "deep_link": f"brain://chat/{r['conversation_id']}" if r.get("conversation_id") else None}
+    if delivery.enabled():            # SPEC §876: the outcome per sink, e.g. {"chat": "ok", "push": "ok"}
+        out["delivery"] = r.get("delivery")
+    return out
 
 
 def _seen(sid: str, p: Principal) -> Dict[str, Any]:
@@ -270,6 +291,7 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
     agent_id = await _agent_ok(p, req.agent_id)
     cid = await _conversation_ok(p, req.conversation_id)
     pid = await _project_ok(p, req.project_id)
+    dlv = _delivery_ok(p, req.delivery)
     nxt = Cron.parse(expr).next_after(time.time(), c["tz"]) if req.enabled else None
     work = ({"space_id": sp.id, "project_id": pid, "run_as": spaces.person(p), "trigger": "cron"}
             if sp is not None else {})
@@ -279,10 +301,19 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
                       "max_runtime_s": _runtime(req.max_runtime_s, c), "enabled": req.enabled,
                       "next_run": nxt, "principal": {}, **work,
                       **({"checks": checks.validate(req.checks), "model_override": _model_ok(p, req.model_override)}
-                         if checks.enabled() else {})})
+                         if checks.enabled() else {}),
+                      **({"delivery": dlv} if dlv is not None else {})})
     store.update(s["id"], {"principal": runner.principal_snapshot(p, s["id"])}, touch=False)
     runner.wake()
     return public(store.get(s["id"]) or s)
+
+
+@router.get("/system")
+async def system_jobs(p: Principal = Depends(require_principal)):
+    """SPEC §876: the host-cron and worker jobs of the caller (a view of `GET /v1/automations`); declared before
+    `/{sid}` so that «system» is never read as a schedule id."""
+    from . import automations
+    return await automations.build(p, only_system=True)
 
 
 @router.get("/{sid}")
@@ -316,6 +347,8 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
                 f["quiet_streak"] = 0
         if "model_override" in sent:
             f["model_override"] = _model_ok(p, req.model_override)
+    if "delivery" in sent:
+        f["delivery"] = _delivery_ok(p, req.delivery)      # null = back to the default
     expr = s["cron"]
     if req.schedule is not None:
         expr = _cron_of(req.schedule, c)

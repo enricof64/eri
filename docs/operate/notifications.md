@@ -21,6 +21,26 @@ goes to Second Brain (the delivery result says `app_fallback`). Nothing is lost.
 Silent refreshes of the widget and of the note list are not notifications: they
 use `send_data()` and are not archived.
 
+## Where each recurring message is configured
+
+SPEC §876. With `AUTOMATIONS_LIST_ENABLED=1`, `GET /v1/automations` lists every recurring job that can message
+you, with where it runs, who executes it, where its result goes, your own time and next run, and where to edit it.
+
+| Message | Runs from | You change it in |
+|---|---|---|
+| Morning briefing | host cron, every 15 minutes between 06:00 and 10:45 | Settings > Notifications (on/off, time) and the Agenda preferences (days, sections) |
+| ERI News edition (morning, evening) and feed reading | host cron | Settings > News |
+| Birthday reminders | host cron, once a day | the operator (`BIRTHDAY_USERS`, the crontab) |
+| Weekly self-review | host cron, due test per person | the Self-review tab (mode, day, time) |
+| Your scheduled tasks | the in-process scheduler | Scheduled tasks |
+| Work-space routines you created | the same scheduler | the project's Routines |
+| Scheduled ERI Code sessions | the ERI Code scheduler (`CODE_SCHEDULES=1`) | ERI Code |
+
+System jobs are shown in the list but cannot be edited there yet. With `AUTOMATIONS_DELIVERY_ENABLED=1` a scheduled
+task can name where its result goes (`delivery`: `push`, `chat`, `whatsapp`; `mail` is not available yet). Without a
+list a task behaves as before: a chat message plus one notification of category `job` on the channel you chose for
+that category. The chat message is always kept; WhatsApp goes only to your own chat.
+
 ## What the lock screen shows (Android)
 
 By default the apps show **a generic line** («New notification», «Approval

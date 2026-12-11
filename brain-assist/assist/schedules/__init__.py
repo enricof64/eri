@@ -7,6 +7,9 @@ the system project «Scheduled tasks» and arrives as a notification.
 - `store`   — SQLite store of schedules and runs (claim-before-run)
 - `runner`  — in-process scheduler (one worker) and the execution of a run
 - `routes`  — `/v1/schedules` API
+- `delivery` — where a result goes: push, chat, WhatsApp (SPEC §876)
+- `system`, `automations` — the read-only list of every recurring job of a person (SPEC §876)
 """
+from .automations import router as automations_router  # noqa: F401
 from .routes import router  # noqa: F401
 from .runner import register_agent_resolver, start, stop  # noqa: F401

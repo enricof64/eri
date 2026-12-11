@@ -43,7 +43,7 @@ from ..errors import ApiError
 from ..agents import caps as agents_caps
 from ..agents import home as agents_home
 from ..agents import triggers as agents_triggers
-from . import checks, reliability, store
+from . import checks, delivery, reliability, store
 from .cron import Cron
 from .texts import t
 
@@ -466,6 +466,7 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         except Exception:  # noqa: BLE001
             log.exception("scheduled task %s: result not stored in the conversation", sch["id"])
     notified = None
+    res = None
     policy = sch.get("notify") or "always"
     if not quiet_answer and notice and (policy == "always" or (policy == "failure" and status != "ok")):
         title = sch["name"][:80] if status in ("ok", "skipped") else t("failed", name=sch["name"][:80])
@@ -473,12 +474,17 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
                    "deep_link": f"brain://chat/{cid}" if cid else "brain://notifications"}
         try:
             who, space = notify_target(sch, p)
-            res = await notify.notify(who, payload, category="job", source="schedule",
-                                      **({"space": space} if space else {}))
-            notified = bool(res.delivered)
+            route = delivery.notify_args(sch)      # SPEC §876: {} = as before; None = chat only
+            if route is not None:
+                res = await notify.notify(who, payload, category="job", source="schedule", **route,
+                                          **({"space": space} if space else {}))
+                notified = bool(res.delivered)
         except Exception:  # noqa: BLE001
             log.exception("scheduled task %s: notification failed", sch["id"])
             notified = False
+
+    if delivery.enabled():                         # SPEC §876: the outcome per sink on the run
+        store.update_run(rid, {"delivery": delivery.outcome(bool(mid), res)})
 
     if accepted and (quiet_answer or mid):
         checks.commit(sch, chk, time.time())           # cursors move only after the answer was accepted and posted

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1656 names: A=630, B=227, C=745, D=11, E=43 (class E is not listed below).
+1659 names: A=630, B=231, C=744, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -689,6 +689,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACH_AUDIT_RETENTION_DAYS` | attachment-gate | `90` | example (commented) | System > Instance > Retention |
 | `ATTACH_IMAGE_OCR_BUDGET_S` | brain-assist | `60` | - | Settings > Models > Budgets |
 | `ATTACH_RETENTION_DAYS` | attachment-gate | `14` | example (commented) | System > Instance > Retention |
+| `AUTOMATIONS_DELIVERY_ENABLED` | brain-assist |  | configuration | Settings > Features (rows driven by features.py) |
+| `AUTOMATIONS_LIST_ENABLED` | brain-assist |  | configuration | Settings > Features (rows driven by features.py) |
 | `AUTOTAG_ENABLED` | mem0-ingest | `1` | - | Settings > Features (rows driven by features.py) |
 | `BATCH_MODEL` | brain-assist, brain_core, install/scripts, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
 | `BATCH_MODEL_LOCAL` | brain_core | `True` | - | Settings > Models (model registry) / Instance settings |
@@ -799,10 +801,12 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNTS` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
+| `MAIL_AUTOREPLY_MODE` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_TRIAGE_DAYS` | brain-assist | `60` | - | System > Instance > Retention |
 | `MAIL_TRIAGE_MODE` | brain-assist | `off` | - | Settings > My connections > E-mail |
 | `MAIL_TRIAGE_MODEL` | brain-assist | `local-nothink` | - | Settings > Models (model registry) / Instance settings |
+| `MATRIX_MONICA_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `MCP_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `MCP_SERVER_NAME` | eri-coding-mcp, mem0-mcp | `second-brain` | example (commented), configuration | System > Instance |
 | `MEMORY_END_SESSION_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
@@ -841,7 +845,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `RERANK_MODEL` | docs-index, eri-rag-api, install/scripts, mem0-api | `reranker` | configuration | Settings > Models (model registry) / Instance settings |
 | `RESEARCH_EXTRACT_MODEL` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
 | `RESEARCH_LIVE` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
-| `RETENTION_MODE` | brain_core |  | - | System > Instance > Retention |
+| `RETENTION_MODE` | brain-assist, brain_core |  | - | System > Instance > Retention |
 | `SCHEDULES_MISFIRE_GRACE_S` | brain-assist |  | configuration | System > Jobs (schedules) |
 | `SCHEDULES_TZ` | brain-assist |  | configuration | System > Jobs (schedules) |
 | `SCHEDULES_WORKER` | brain-assist | `1` | configuration | System > Jobs (schedules) |
@@ -981,6 +985,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BG_WAIT_IN_TURN_S` | brain-assist | `180.0` | - |  |
 | `BG_WAIT_POLL_S` | brain-assist | `1.0` | - |  |
 | `BG_WORKER` | brain-assist | `1` | - |  |
+| `BIRTHDAY_USERS` | brain-assist |  | - |  |
 | `BRAIN_BROKER_JWKS_JSON` | integrations/broker-example |  | - |  |
 | `BRAIN_FACT_DATED_YEARS` | brain_core | `5` | - |  |
 | `BRAIN_HOUSEHOLD_NAMES` | brain-assist |  | configuration |  |
@@ -1333,7 +1338,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_AUTOREPLY_MAX_PER_DAY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MAX_PER_HOUR` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_MAX_PER_RUN` | (tests only) |  | - |  |
-| `MAIL_AUTOREPLY_MODE` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_NEVER_REPLY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_SENDER_PER_DAY` | (tests only) |  | - |  |
 | `MAIL_AUTOREPLY_STATE` | (tests only) |  | - |  |
@@ -1352,7 +1356,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_TRIAGE_PAUSE_S` | brain-assist | `0.4` | - |  |
 | `MAP_BASEMAP_PUBLIC_PREFIX` | brain-assist | `/assist` | configuration |  |
 | `MATRIX_HOMESERVER` | brain-assist |  | - |  |
-| `MATRIX_MONICA_MODE` | (tests only) |  | - |  |
 | `MATRIX_MONICA_OWNER_MXID` | (tests only) |  | - |  |
 | `MATRIX_MONICA_STATE_DB` | (tests only) |  | - |  |
 | `MAX_ARCHIVE` | install/scripts | `10` | configuration |  |

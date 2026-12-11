@@ -501,6 +501,8 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `SCHEDULES_MIN_INTERVAL_S` | no | `900` | Minimum interval between runs (seconds) |
 | `SCHEDULES_MAX_PER_USER` | no | `20` | Max scheduled tasks per person |
 | `SCHEDULES_WORKER` | no | `1` | 0 = no scheduler loop (tests) |
+| `AUTOMATIONS_LIST_ENABLED` | no | (off) | 1 = `GET /v1/automations`, the read-only list of every recurring job of a person, with where each is edited (SPEC §876) |
+| `AUTOMATIONS_DELIVERY_ENABLED` | no | (off) | 1 = a scheduled task can choose where its result goes (push, chat, WhatsApp) with `delivery`; off = every task behaves as before (SPEC §876) |
 | `ASSIST_LANG` | no | `en` | The server's default language: it, en or fr. Used for notifications, briefings, the speech-to-text hint, the title of the daily chat and the default of the system prompt. Empty = `CHAT_HISTORY_LANG`, then `en`. **An installation that was Italian before the default changed to English must set `ASSIST_LANG=it` in `brain-assist.env` before updating.** |
 
 ## brain-assist: follow-ups (SPEC §48)

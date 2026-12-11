@@ -56,6 +56,9 @@ _ADDED = (("space_id", "TEXT"), ("project_id", "TEXT"), ("trigger", "TEXT NOT NU
           ("checks", "TEXT"), ("model_override", "TEXT"), ("failures", "INTEGER NOT NULL DEFAULT 0"),
           ("backoff_until", "REAL"), ("last_checked_at", "REAL"), ("quiet_streak", "INTEGER NOT NULL DEFAULT 0"))
 _ADDED_RUNS = (("tokens", "INTEGER"), ("checks_result", "TEXT"))
+# SPEC §876 (delivery per schedule, per-sink outcome of a run); NULL = today's behaviour
+_ADDED = _ADDED + (("delivery", "TEXT"),)
+_ADDED_RUNS = _ADDED_RUNS + (("delivery", "TEXT"),)
 _MIGRATED: set = set()
 
 
@@ -99,6 +102,13 @@ def _decode(r: sqlite3.Row) -> Dict[str, Any]:
                 d[k] = None
         elif k in d:
             d[k] = None
+    if d.get("delivery"):                            # SPEC §876: a list on a schedule, an object on a run
+        try:
+            d["delivery"] = json.loads(d["delivery"])
+        except ValueError:
+            d["delivery"] = None
+    elif "delivery" in d:
+        d["delivery"] = None
     if "enabled" in d:
         d["enabled"] = bool(d["enabled"])
     if "notified" in d and d["notified"] is not None:
@@ -124,7 +134,7 @@ def write(sql: str, args: tuple = ()) -> int:
 
 def _enc(fields: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(fields)
-    for k in ("spec", "principal", "tools", "template", "checks", "checks_result"):
+    for k in ("spec", "principal", "tools", "template", "checks", "checks_result", "delivery"):
         if k in out and out[k] is not None and not isinstance(out[k], str):
             out[k] = json.dumps(out[k], ensure_ascii=False)
     for k in ("enabled", "notified"):
@@ -153,6 +163,14 @@ def list_for(owner: str, space_id: Optional[str] = None,
         sql += f" AND project_id IN ({','.join('?' * len(projects)) or 'NULL'})"
         args.extend(projects)
     return rows(sql + " ORDER BY created_at", tuple(args))
+
+
+def member_rows(person: str, space_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Every row (task or routine) of work spaces that `person` created, i.e. `run_as=person`. Never the rows
+    other members created in the same space (SPEC §876: the list of automations is per person)."""
+    if space_id is None:
+        return rows("SELECT * FROM schedules WHERE run_as=? AND space_id IS NOT NULL ORDER BY created_at", (person,))
+    return rows("SELECT * FROM schedules WHERE run_as=? AND space_id=? ORDER BY created_at", (person, space_id))
 
 
 def count(owner: str, run_as: Optional[str] = None) -> int:
