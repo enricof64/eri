@@ -36,6 +36,8 @@ interface VoiceChatSession {
     fun tapMic()
     fun toggleMute()
     fun stopAnswer()
+    /** Loudspeaker <-> earpiece (only offered when [VoiceChatUiState.routeToggle]); no-op where the platform has no such choice. */
+    fun toggleSpeaker() {}
     /** What ERI is saying right now, 0..1 (the bar's meter). */
     fun outputLevel(): Float
 }

@@ -24,7 +24,9 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,6 +120,7 @@ fun VoiceModeScreen(
     onMute: () -> Unit,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
+    onSpeaker: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     io.github.enricof64.eri.chat.ui.KeepScreenOn()
@@ -198,6 +201,11 @@ fun VoiceModeScreen(
                 if (ui.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                 stringResource(if (ui.muted) Res.string.voice_chat_unmute else Res.string.voice_chat_mute),
                 onMute, filled = ui.muted, enabled = !ui.starting,
+            )
+            if (ui.routeToggle) RoundButton(
+                if (ui.earpiece) Icons.Rounded.PhoneInTalk else Icons.AutoMirrored.Rounded.VolumeUp,
+                stringResource(if (ui.earpiece) Res.string.voice_route_to_speaker else Res.string.voice_route_to_earpiece),
+                onSpeaker, filled = ui.earpiece, enabled = !ui.starting,
             )
             RoundButton(Icons.AutoMirrored.Rounded.Chat, stringResource(Res.string.voice_mode_minimize), onMinimize)
             val end = stringResource(Res.string.voice_chat_end)

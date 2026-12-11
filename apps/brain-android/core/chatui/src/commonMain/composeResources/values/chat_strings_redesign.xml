@@ -43,4 +43,6 @@
         <item quantity="one">%1$d step</item>
         <item quantity="other">%1$d steps</item>
     </plurals>
+    <string name="voice_route_to_earpiece">Switch to the earpiece (hold the phone to your ear)</string>
+    <string name="voice_route_to_speaker">Switch to the loudspeaker</string>
 </resources>

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioTimestamp
 import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -29,7 +31,13 @@ import io.github.enricof64.eri.shared.assist.voice.VoiceActivityDetector
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import io.github.enricof64.eri.shared.assist.voice.VoiceOutput
+import io.github.enricof64.eri.shared.assist.voice.pickVoiceOutput
+import io.github.enricof64.eri.shared.assist.voice.voiceRouteToggleAvailable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
@@ -420,23 +428,71 @@ class TrackPlayback(
  * si sceglie esplicitamente cuffia > Bluetooth > altoparlante.
  * Il [BargeInGate] comune resta come seconda difesa se l'AEC non basta.
  */
-class CommunicationRoute(context: Context) {
+class CommunicationRoute(context: Context, preferEarpiece: Boolean = false, private val takeFocus: Boolean = false) {
     private val am = context.getSystemService(AudioManager::class.java)
     private var previousMode: Int? = null
+    private var focus: AudioFocusRequest? = null
+    @Volatile private var preferEarpiece = preferEarpiece
+
+    /** What is used right now and whether the speaker/earpiece toggle makes sense (UI: show or hide the button). */
+    data class State(val output: VoiceOutput? = null, val toggleAvailable: Boolean = false, val earpiece: Boolean = false)
+
+    private val _state = MutableStateFlow(State(earpiece = preferEarpiece))
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    // a headset plugged in or out while talking: re-pick (the toggle hides itself while a headset is in)
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { reapply() }
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { reapply() }
+    }
+
+    private fun kindOf(type: Int): VoiceOutput? = when (type) {
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET -> VoiceOutput.WIRED
+        AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> VoiceOutput.BLUETOOTH
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> VoiceOutput.EARPIECE
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> VoiceOutput.SPEAKER
+        else -> null
+    }
+
+    /** Picks and applies the output (minSdk is 31: `setCommunicationDevice`, no legacy `setSpeakerphoneOn` path needed). */
+    private fun reapply() {
+        val a = am ?: return
+        if (previousMode == null) return
+        runCatching {
+            val list = a.availableCommunicationDevices
+            val byKind = list.mapNotNull { d -> kindOf(d.type)?.let { it to d } }
+            val kinds = byKind.map { it.first }.toSet()
+            val want = pickVoiceOutput(kinds, preferEarpiece)
+            // among the devices of that kind the first (the old order: wired, USB, BLE, SCO)
+            val pick = want?.let { w -> byKind.firstOrNull { it.first == w }?.second }
+            if (pick != null) a.setCommunicationDevice(pick)
+            _state.value = State(want, voiceRouteToggleAvailable(kinds), preferEarpiece)
+            Log.i(TAG, "modalità comunicazione: uscita ${pick?.type}")
+        }.onFailure { Log.w(TAG, "uscita non scelta: ${it.message}") }
+    }
+
+    /** The person's choice (the voice screen's button); applied now if the conversation audio is up, else at the next [enter]. */
+    fun setEarpiece(on: Boolean) {
+        preferEarpiece = on
+        _state.value = _state.value.copy(earpiece = on)
+        reapply()
+    }
 
     fun enter() {
         if (am == null || previousMode != null) return
         runCatching {
             previousMode = am.mode
             am.mode = AudioManager.MODE_IN_COMMUNICATION
-            val devices = am.availableCommunicationDevices
-            val pick = listOf(
-                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET,
-                AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-            ).firstNotNullOfOrNull { t -> devices.firstOrNull { it.type == t } }
-            if (pick != null) am.setCommunicationDevice(pick)
-            Log.i(TAG, "modalità comunicazione: uscita ${pick?.type}")
+            // audio focus for a call-like stream: music pauses, and we are told if someone else takes it
+            if (takeFocus) focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                )
+                .setOnAudioFocusChangeListener { }
+                .build().also { am.requestAudioFocus(it) }
+            am.registerAudioDeviceCallback(devices, null)
+            reapply()
         }.onFailure { Log.w(TAG, "modalità comunicazione non attivata: ${it.message}") }
     }
 
@@ -444,8 +500,11 @@ class CommunicationRoute(context: Context) {
         val prev = previousMode ?: return
         previousMode = null
         runCatching {
+            am?.unregisterAudioDeviceCallback(devices)
             am?.clearCommunicationDevice()
             am?.mode = prev
+            focus?.let { am?.abandonAudioFocusRequest(it) }
+            focus = null
         }
     }
 }

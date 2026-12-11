@@ -1262,6 +1262,7 @@ fun ChatHome(
                 onMic = voiceChat::tapMic,
                 onMute = voiceChat::toggleMute,
                 onEnd = voiceChat::end,
+                onSpeaker = voiceChat::toggleSpeaker,
             )
         }
     }

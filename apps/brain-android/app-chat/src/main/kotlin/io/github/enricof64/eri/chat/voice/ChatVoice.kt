@@ -196,7 +196,8 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
                 return@launch
             }
             val s = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
-            val r = CommunicationRoute(appContext)
+            val prefs = appContext.getSharedPreferences("voice_route", Context.MODE_PRIVATE)
+            val r = CommunicationRoute(appContext, preferEarpiece = prefs.getBoolean("earpiece", false), takeFocus = true)
             val usingWav = testWav(appContext) != null
             val out = TrackPlayback()
             val sess = AssistVoiceSession(
@@ -232,6 +233,9 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
             scope = s; session = sess; route = r; playback = out
             if (!appContext.canRecord()) sess.setMicAvailable(false)
             val bridge = VoiceChatBridge(conversation.voiceSink)
+            launch {
+                r.state.collect { rs -> _state.value = _state.value?.copy(routeToggle = rs.toggleAvailable, earpiece = rs.earpiece) }
+            }
             launch {
                 sess.state.collect { v -> _state.value = _state.value?.copy(voice = v, starting = false) }
             }
@@ -271,6 +275,14 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
         val st = _state.value ?: return
         if (st.muted) return toggleMute()
         session?.toggleMic()
+    }
+
+    /** Loudspeaker <-> earpiece; the choice is remembered for the next voice chat. */
+    override fun toggleSpeaker() {
+        val r = route ?: return
+        val on = !r.state.value.earpiece
+        r.setEarpiece(on)
+        appContext.getSharedPreferences("voice_route", Context.MODE_PRIVATE).edit().putBoolean("earpiece", on).apply()
     }
 
     /** Stop ERI's answer (and keep the conversation going). */

@@ -43,4 +43,6 @@
         <item quantity="one">%1$d passaggio</item>
         <item quantity="other">%1$d passaggi</item>
     </plurals>
+    <string name="voice_route_to_earpiece">Passa all'auricolare (telefono all'orecchio)</string>
+    <string name="voice_route_to_speaker">Passa al vivavoce</string>
 </resources>
