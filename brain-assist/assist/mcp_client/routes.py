@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import crypto, netguard, oauth, openapi, protocol, registry, store, templates, userconn
+from . import crypto, netguard, oauth, openapi, protocol, registry, secretfile, store, templates, userconn
 
 router = APIRouter(prefix="/v1/mcp")
 
@@ -56,6 +56,10 @@ class AuthIn(BaseModel):
     header: str = Field("Authorization", max_length=64)
     # None (in a PATCH) = remove the stored secret
     value: Optional[str] = Field(None, max_length=4096)
+    # SPEC §891.4: instead of a value, a file under MCP_SECRET_FILES_DIR/<owner>/ (path relative to that folder),
+    # read at call time; `prefix` goes before its content in the header (e.g. «Bearer »)
+    file: Optional[str] = Field(None, max_length=128)
+    prefix: Optional[str] = Field(None, max_length=16)
 
 
 class ToolSetting(BaseModel):
@@ -191,6 +195,20 @@ def _secret(auth: AuthIn, server_id: str) -> Optional[str]:
     return crypto.encrypt(auth.value.strip(), auth_context(server_id))
 
 
+def _file_ref(auth: AuthIn, owner: str) -> tuple:
+    """(relative path, prefix) of a secret file after checking it can be read now; the content never leaves."""
+    if auth.value is not None and auth.value.strip():
+        raise ApiError(422, "mcp.secret_both", "send a secret value or a secret file, not both")
+    prefix = auth.prefix or ""
+    if not secretfile.PREFIX_RX.match(prefix):
+        raise ApiError(422, "mcp.secret_file_prefix", "prefix: letters, digits and spaces, at most 16")
+    try:
+        secretfile.check(owner, auth.file)
+    except secretfile.SecretFileError as e:
+        raise ApiError(422, e.code, e.message)
+    return auth.file.strip(), prefix
+
+
 def _settings(tools: Dict[str, ToolSetting], base: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     out = dict(base or {})
     for name, st in tools.items():
@@ -235,14 +253,15 @@ def public(s: Dict[str, Any], p: Principal) -> Dict[str, Any]:
             "offer_to_eri": s["offer_to_eri"], "tool_allow": s["tool_allow"], "tool_deny": s["tool_deny"],
             "tool_settings": s["tool_settings"], "timeout_s": s["timeout_s"],
             "auth": {"header": s.get("auth_header") or "Authorization",
-                     "configured": bool(s.get("auth_enc"))},
+                     "configured": bool(s.get("auth_enc") or s.get("auth_file")),
+                     **({"file": s["auth_file"]} if s.get("auth_file") else {})},
             "tools_count": len(ents), "tools_available": sum(1 for e in ents if e["available"]),
             "tools_fetched_at": s.get("tools_fetched_at"), "last_error": s.get("last_error"),
             "last_ok_at": s.get("last_ok_at"), "server_info": s.get("server_info") or {},
             "created_at": s["created_at"], "updated_at": s["updated_at"], "can_manage": can_manage(p),
             "template": s.get("template"),
             "share_mode": s.get("share_mode") if s.get("share_mode") in templates.SHARE_MODES else None,
-            "auth_type": "oauth" if registry.is_oauth(s) else ("header" if s.get("auth_enc") else "none"),
+            "auth_type": "oauth" if registry.is_oauth(s) else ("header" if (s.get("auth_enc") or s.get("auth_file")) else "none"),
             "oauth": oauth.status_of(s["id"]) if registry.is_oauth(s) else None}
 
 
@@ -326,7 +345,7 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
         slug = _unique_slug(_slugify(req.name))
     await _vet(req.url)
     spec_url = await _spec(req.type, req.url, req.spec_url)
-    header, enc = None, None
+    header, enc, file_ref = None, None, (None, None)
     new_id = uuid.uuid4().hex[:16]
     if req.auth_type == "oauth":
         _oauth_allowed(req.type, req.auth)
@@ -335,11 +354,15 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
                            "an OAuth connection belongs to one person: add the server to your own account")
     elif req.auth is not None:
         header = _check_header(req.auth.header)
-        enc = _secret(req.auth, new_id)
+        if req.auth.file:
+            file_ref = _file_ref(req.auth, owner)
+        else:
+            enc = _secret(req.auth, new_id)
     s = store.insert({"id": new_id, "owner": owner, "slug": slug, "name": registry.clean_text(req.name, 60),
                       "kind": req.type, "spec_url": spec_url,
                       "url": req.url.strip(), "transport": req.transport, "auth_header": header,
-                      "auth_enc": enc, "enabled": req.enabled, "offer_to_eri": req.offer_to_eri,
+                      "auth_enc": enc, "auth_file": file_ref[0], "auth_file_prefix": file_ref[1],
+                      "enabled": req.enabled, "offer_to_eri": req.offer_to_eri,
                       "tool_allow": _patterns(req.tool_allow), "tool_deny": _patterns(req.tool_deny),
                       "tool_settings": _settings(req.tools), "timeout_s": req.timeout_s,
                       "created_by": p.user_id, "template": template,
@@ -435,7 +458,7 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
         # the token is bound to ONE resource: it never follows the server to another address
         drop_oauth = registry.is_oauth(s)
         # A stored secret never follows the server to another origin by itself.
-        if s.get("auth_enc") and _origin(req.url) != _origin(s["url"]) and "auth" not in sent:
+        if (s.get("auth_enc") or s.get("auth_file")) and _origin(req.url) != _origin(s["url"]) and "auth" not in sent:
             raise ApiError(422, "mcp.auth_required",
                            "re-enter the secret (or remove it) when changing the server address")
         f["url"] = req.url.strip()
@@ -445,7 +468,7 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
     if req.auth_type is not None and (req.auth_type == "oauth") != registry.is_oauth(s):
         if req.auth_type == "oauth":
             _oauth_allowed(s["kind"], req.auth)
-            f["auth_type"], f["auth_header"], f["auth_enc"] = "oauth", None, None
+            f["auth_type"], f["auth_header"], f["auth_enc"], f["auth_file"] = "oauth", None, None, None
             sent = sent - {"auth"}
         else:
             await oauth.disconnect(s, keep_client=False)
@@ -454,11 +477,15 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
         raise ApiError(422, "mcp.oauth_auth", "a server uses OAuth or a static header, not both")
     if "auth" in sent:
         if req.auth is None:
-            f["auth_header"], f["auth_enc"] = None, None
+            f["auth_header"], f["auth_enc"], f["auth_file"], f["auth_file_prefix"] = None, None, None, None
         else:
             f["auth_header"] = _check_header(req.auth.header)
-            if "value" in req.auth.model_fields_set:
+            if req.auth.file:
+                f["auth_file"], f["auth_file_prefix"] = _file_ref(req.auth, s["owner"])
+                f["auth_enc"] = None
+            elif "value" in req.auth.model_fields_set:
                 f["auth_enc"] = _secret(req.auth, s["id"])
+                f["auth_file"], f["auth_file_prefix"] = None, None
     for k in ("transport", "enabled", "offer_to_eri", "timeout_s"):
         v = getattr(req, k)
         if v is not None:
@@ -480,7 +507,7 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
                 and (store.oauth_get(sid) or {}).get("status") in ("connected", "needs_reauth")):
             await oauth.disconnect(s2, keep_client=True)      # tokens of the old client: revoke first
         _oauth_config(s2, req.oauth)
-    if any(k in f for k in ("url", "spec_url", "transport", "auth_enc", "auth_header", "slug", "auth_type")):
+    if any(k in f for k in ("url", "spec_url", "transport", "auth_enc", "auth_file", "auth_header", "slug", "auth_type")):
         protocol.forget_session(sid)
         if (f.get("enabled", s["enabled"])):
             registry._refresh_later(sid)

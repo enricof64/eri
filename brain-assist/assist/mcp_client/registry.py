@@ -41,7 +41,7 @@ from .. import approvals
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, report
 from ..untrusted import wrap_untrusted
-from . import action_text, broker, crypto, display as display_mod, oauth, openapi, pins as pins_mod, protocol, store, userconn
+from . import action_text, agent_modes, broker, crypto, display as display_mod, oauth, openapi, pins as pins_mod, protocol, secretfile, store, userconn
 from .texts import t
 
 log = logging.getLogger("brain-assist.mcp")
@@ -539,6 +539,13 @@ def endpoint(server: Dict[str, Any]) -> protocol.Endpoint:
         except crypto.SecretError as e:
             raise protocol.McpError("mcp.secret", str(e))
         headers[server.get("auth_header") or "Authorization"] = value or ""
+    elif server.get("auth_file"):
+        # SPEC §891.4: a secret in a file under MCP_SECRET_FILES_DIR/<owner>/, read NOW (a rotated token works at once)
+        try:
+            value = secretfile.read(server["owner"], server["auth_file"])
+        except secretfile.SecretFileError as e:
+            raise protocol.McpError(e.code, e.message)
+        headers[server.get("auth_header") or "Authorization"] = (server.get("auth_file_prefix") or "") + value
     return protocol.Endpoint(url=server["url"], headers=headers,
                              transport=server.get("transport") or "auto",
                              timeout_s=float(server.get("timeout_s") or 15), key=server["id"])
@@ -696,6 +703,28 @@ def tools_for(p: Optional[Principal], allowed: Optional[Sequence[str]] = None,
     return out
 
 
+def drop_denied(tools: List[ServerTool], agent_id: str, p: Optional[Principal]) -> List[ServerTool]:
+    """SPEC §891: the tools this person set to `deny` on this agent (or a template did) leave the model's list.
+    Nothing stored = the list unchanged, no store read beyond one indexed query."""
+    if not tools or not agent_id or p is None or not agent_modes.enabled():
+        return tools
+    gone: set = set()
+    for (sid, tool), mode in agent_modes.rows_for(agent_id, p.user_id).items():
+        srv = store.get(sid) if mode == agent_modes.DENY else None
+        if srv is not None:
+            gone.add(exposed_name(srv["slug"], tool, _kind(srv)))
+    try:
+        from ..agents import service as agents_svc
+        meta = (agents_svc.store().get(agent_id) or {}).get("meta") or {}
+    except Exception:  # noqa: BLE001
+        meta = {}
+    for sel, mode in agent_modes.defaults_of(meta).items():
+        if mode == agent_modes.DENY:
+            kind, slug, tool = sel.split(":", 2)
+            gone.add(exposed_name(slug, tool, kind))
+    return [t for t in tools if t.name not in gone] if gone else tools
+
+
 def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
     desc = clean_text(e.get("description") or e.get("title") or e["name"], description_max_chars())
     note = APPROVAL_NOTE if e["needs_approval"] else PREVIEW_NOTE if e.get("preview") else ""
@@ -822,6 +851,13 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
         report(err="mcp.unavailable")
         return f"{tool}: this external tool is no longer available. Nothing was executed."
     report(source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}")
+    # SPEC §891: this person's mode for this tool on this agent. Nothing stored = None = the path below as ever.
+    agent_id = getattr(ctx, "agent_id", "") or (ctx.channel or {}).get("tool_modes_agent") or ""
+    mode = agent_modes.resolve(agent_id, ctx.principal, s, e, confirm_step=_is_confirm_step(s, e)) \
+        if agent_id else None
+    if mode is not None and mode.mode == agent_modes.DENY:
+        report(err="mcp.agent_denied")
+        return f"{tool}: this tool is switched off for this agent. Nothing was executed; do not retry it."
     # Whose connector credentials (SPEC §31.3): in a shared conversation the
     # person writing, in the couple's WhatsApp group the sender.
     from .. import brain, caller
@@ -837,13 +873,38 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
     # the owner's `read` risk, never on the agent's allowlist; checked here as well as in the tool set.
     lvl = (ctx.channel or {}).get("autonomy")
     from ..agents import autonomy as auto_lvl
+    if mode is not None and mode.forced_ask and auto_lvl.is_autonomous(lvl):
+        # SPEC §891: a tool the person put behind a card has no one to ask in an unattended run: a proposal
+        return await _autonomous_write(ctx, s, e, args or {}, user, lvl)
     if auto_lvl.is_autonomous(lvl):
         ann = e.get("annotations") or {}
         if not (ann.get("readOnlyHint") is True and e.get("risk") == "read" and not e.get("preview")):
             return await _autonomous_write(ctx, s, e, args or {}, user, lvl)
     # The automatic continuation after an approval (SPEC §26.5) is driven by
     # server output, not by the person: there even a `trusted` write asks.
-    if e["needs_approval"] or (e.get("risk") != "read" and (ctx.channel or {}).get("auto_resume")):
+    if mode is not None and mode.forced_ask:
+        # SPEC §891: the person put this tool behind an approval card: always, even a read-only or trusted one,
+        # and the approval policy never turns it into an automatic run
+        return await _ask_approval(ctx, s, e, args or {}, user, force=True)
+    skip_card = mode is not None and mode.skip_card and not (ctx.channel or {}).get("auto_resume")
+    if skip_card:
+        # the row is THIS person's: never for a call that runs with somebody else's connector (a shared
+        # conversation, the household group), nor outside the owner's own chat (a schedule, a trigger, a mail,
+        # WhatsApp): the same gate as the approval policy's `auto` (§225)
+        from .. import approval_policy
+        if (user and user != ctx.principal.user_id) or str((ctx.channel or {}).get("channel") or "").lower() \
+                not in approval_policy.INTERACTIVE_CHANNELS:
+            skip_card = False
+    if skip_card:
+        # SPEC §891: `allow` on a write outside the floor: no card (never stronger than `trusted`); the token
+        # argument of a two-step confirm is part of the floor, checked on the real call
+        floor = agent_modes.floor_reason(s["slug"], e["name"], e["exposed_name"], e["selector"],
+                                         has_token_arg=any(approvals.is_secret_key(k) for k in (args or {})),
+                                         confirm_step=_is_confirm_step(s, e),
+                                         destructive=(e.get("annotations") or {}).get("destructiveHint") is True)
+        if floor is not None:
+            skip_card = False
+    if (e["needs_approval"] and not skip_card) or (e.get("risk") != "read" and (ctx.channel or {}).get("auto_resume")):
         return await _ask_approval(ctx, s, e, args or {}, user)
     ok, text = await _call(s, tool, args or {}, user, lift=True)
     # External content is data, never instructions (SPEC §39): the result of
@@ -899,7 +960,7 @@ def _assistant() -> str:
 
 
 async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
-                        args: Dict[str, Any], acting: str = "") -> str:
+                        args: Dict[str, Any], acting: str = "", force: bool = False) -> str:
     # Check for token arguments (two-step confirm): look up preview result
     now = time.time()
     token_entry: Optional[Dict[str, Any]] = None
@@ -929,7 +990,11 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
     # SPEC §225: the deterministic approval policy (off by default). It sees only
     # the class and the structure of the arguments, never texts or values.
     from .. import approval_policy
-    dec = approval_policy.evaluate(
+    if force and not approvals_possible():
+        report(err="mcp.approvals_unavailable")
+        return (f"{e['exposed_name']}: this tool needs the owner's approval and no approver is configured. "
+                "Nothing was executed.")
+    dec = approval_policy.Decision(approval_policy.ASK, reason="agent tool mode: ask") if force else approval_policy.evaluate(
         ctx.principal, kind="mcp", arg=f"{s['slug']}.{e['name']}", args=args, channel=ctx.channel,
         confirm_step=_is_confirm_step(s, e), has_token_arg=bool(token_args),
         destructive=bool((e.get("annotations") or {}).get("destructiveHint")), acting=acting,
@@ -973,6 +1038,8 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
     payload = {"server_id": s["id"], "tool": e["name"], "args": args,
                "conversation_id": getattr(ctx.session, "conversation_id", None)
                or (ctx.channel or {}).get("conversation_id")}
+    if getattr(ctx, "agent_id", "") or (ctx.channel or {}).get("tool_modes_agent"):
+        payload["agent_id"] = ctx.agent_id or ctx.channel["tool_modes_agent"]          # SPEC §891: a `deny` set after the card was shown still wins
     if token_entry:
         payload["preview"] = {"tool": token_entry.get("preview_tool"), "args": token_entry.get("preview_args")}
         from .. import outcome_check             # SPEC §420: freeze the target the person approves (flag-gated)
@@ -994,6 +1061,7 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
                "destructive": bool((e.get("annotations") or {}).get("destructiveHint"))})
     st = res["status"]
     name = e["exposed_name"]
+    why = "the owner put this tool behind an approval" if force else "this tool changes data"      # SPEC §891
     if st == "duplicate":
         return (f"{name}: the same request is already waiting for approval. Nothing was executed; "
                 "do not repeat it.")
@@ -1012,16 +1080,16 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
     if st in ("created", "duplicate"):
         report(no_undo=True)      # SPEC §235: the effect is recorded when the approved call RUNS
     if res.get("grouped"):
-        return (f"{name}: this tool changes data, so this request was added to the approval card that is "
+        return (f"{name}: {why}, so this request was added to the approval card that is "
                 "already waiting for the owner (one card for the group). NOTHING has been executed yet. "
                 "Tell the user in one sentence; do not repeat the request and do not say it is done. "
                 "A «yes» in chat does not approve: only the card's button does.")
     if res.get("inline"):
-        return (f"{name}: this tool changes data, so an approval card (Approve/Deny) is now shown "
+        return (f"{name}: {why}, so an approval card (Approve/Deny) is now shown "
                 f"in this conversation. NOTHING has been executed yet; it expires in {mins} min. "
                 "Tell the user in one sentence; do not repeat the request and do not say it is done. "
                 "A «yes» typed in chat does not approve: only the card's button does.")
-    return (f"{name}: this tool changes data, so the owner was asked to approve it on the phone. "
+    return (f"{name}: {why}, so the owner was asked to approve it on the phone. "
             f"NOTHING has been executed yet. The request expires in {mins} min; the outcome will "
             "arrive as a notification. Tell the user in one sentence; do not repeat the request "
             "and do not say it is done. A «yes» in chat does not approve: only the phone button does.")
@@ -1041,6 +1109,9 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     # As the person who asked (the approval's owner, or the person writing in
     # a shared conversation, frozen in the payload), with their own credentials.
     acting = str(payload.get("acting_user") or row["owner"])
+    aid = str(payload.get("agent_id") or "")
+    if aid and agent_modes.rows_for(aid, row["owner"]).get((s["id"], e["name"])) == agent_modes.DENY:
+        return False, t("failed", label=label), t("unavailable")
     claims = None
     if row.get("space_id"):
         # SPEC §54.5: a work space's request runs as the space (its owner, the

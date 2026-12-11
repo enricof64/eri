@@ -6111,6 +6111,61 @@
             "surface": "The Architect is only available on the web and desktop app.",
             "generic": "Something went wrong."
           }
+        },
+        "tmodes": {
+          "title": "Tool permissions",
+          "hint": "Choose what this agent may do with each tool of your integrations. «Allow» runs on its own. «Ask» shows the approval card on your phone or computer, confirmed with your device unlock, before it runs. «Deny» hides the tool from the agent. Your choices apply to you only.",
+          "search": "Search tools",
+          "none": "No integration is connected yet. Add one in Settings, then its tools appear here.",
+          "no_match": "No tool matches your search.",
+          "counts": "{n} tools, {ask} ask, {deny} denied",
+          "always_asks": "Always asks",
+          "unavailable": "Not available",
+          "not_listed": "Not in this agent's list",
+          "no_approver": "No approver is configured on this server, so tools that change data are not offered at all.",
+          "saved": "Saved",
+          "history": "Show my changes",
+          "history_empty": "No changes yet.",
+          "history_line": "{tool} ({server}): {to}, {at}",
+          "mode": {
+            "allow": "Allow",
+            "ask": "Ask",
+            "deny": "Deny",
+            "default": "default"
+          },
+          "kind": {
+            "read": "read",
+            "preview": "preview",
+            "write": "write",
+            "destructive": "destructive"
+          },
+          "bulk": {
+            "reads_allow": "All reads: allow",
+            "writes_ask": "All writes: ask",
+            "reset": "Back to defaults"
+          },
+          "lock": {
+            "name_destructive": "It deletes or removes data, so it always asks.",
+            "name_outbound": "It sends, publishes or shares, so it always asks.",
+            "name_payment": "It pays, buys or moves money, so it always asks.",
+            "name_credential": "It touches passwords, keys or access, so it always asks.",
+            "name_hardware": "It controls a device or the host, so it always asks.",
+            "confirm_step": "It is the confirm step of a two-step tool: its card is your confirmation.",
+            "token_arg": "The call carries a confirmation token, so it always asks.",
+            "schema_changed": "The tool changed since you accepted it. Review it in Settings, then it can be allowed.",
+            "operator_list": "The administrator of this server keeps it behind the card.",
+            "operator_policy": "The approval policy of this server marks it as never automatic.",
+            "not_manager": "Only an owner of the connectors can let a tool that changes data run without a card.",
+            "other": "It always asks.",
+            "destructive_hint": "Its server marks it destructive, so it always asks."
+          },
+          "err": {
+            "floor": "That tool always asks and cannot be allowed.",
+            "forbidden": "Only an owner of the connectors can allow tools that change data.",
+            "unknown": "That tool is no longer connected. Reload the list.",
+            "preview": "A preview step cannot be put behind a card."
+          },
+          "ask_blocked": "A preview step changes nothing and its result must reach the agent, so it cannot be put behind a card."
         }
       },
       "proposals": {

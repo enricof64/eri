@@ -138,6 +138,11 @@ def _crews_capabilities() -> Dict[str, Any]:
     return {"crews": True} if enabled() else {}
 
 
+def _tool_modes_capabilities() -> Dict[str, Any]:
+    from . import tool_modes          # function-local: tool_modes imports the MCP registry (import-cycle ratchet)
+    return tool_modes.capabilities()
+
+
 def _handoff_capabilities() -> Dict[str, Any]:
     from ..tickets import handoff
     return {"handoff_record": True} if handoff.enabled() else {}
@@ -158,7 +163,9 @@ async def tools(p: Principal = Depends(require_principal)):
                          # SPEC §427/§428: the hand-off record (board). Added only while on; a client never probes.
                          **_handoff_capabilities(), **_crews_capabilities(),
                          # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
-                         **({"agent_notes": True} if notes_mod.enabled() else {})}}
+                         **({"agent_notes": True} if notes_mod.enabled() else {}),
+                         # SPEC §891: the per-tool authorisation (allow / ask / deny) of the Studio
+                         **_tool_modes_capabilities()}}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────

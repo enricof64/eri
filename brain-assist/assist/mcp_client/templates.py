@@ -80,12 +80,22 @@ TEMPLATES: List[Dict[str, Any]] = [
                          "en": "The address brain-assist sees; it must be in Wealthfolio's WF_MCP_ALLOWED_HOSTS "
                                "and in MCP_ALLOWED_HOSTS here."}),
                 _f("token", "secret", {"it": "Token di accesso agente di Wealthfolio",
-                                       "en": "Wealthfolio agent access token"}, "",
+                                       "en": "Wealthfolio agent access token"}, "", required=False,
                    help={"it": "Creato con mcp_token.py (sola lettura per cominciare). I permessi del token "
-                               "decidono quali strumenti esistono.",
+                               "decidono quali strumenti esistono. Lascialo vuoto se usi il file qui sotto.",
                          "en": "Made with mcp_token.py (read-only to start). The token's scopes decide which "
-                               "tools exist."})],
-     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+                               "tools exist. Leave it empty if you use the file below."}),
+                _f("token_file", "text", {"it": "File del token (al posto del token)",
+                                          "en": "Token file (instead of the token)"}, "wf_mcp_read",
+                   required=False,
+                   help={"it": "Nome del file nella tua cartella dei segreti del server "
+                               "(MCP_SECRET_FILES_DIR/<tu>/): il token non passa mai da qui e si legge a ogni "
+                               "chiamata.",
+                         "en": "Name of the file in your secrets folder on the server "
+                               "(MCP_SECRET_FILES_DIR/<you>/): the token never goes through this form and is "
+                               "read at every call."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}, "auth_file_field": "token_file",
+     "auth_one_of": ["token", "token_file"],
      "agent": {"preset": "eri-finance"}, "docs": "integrations/wealthfolio/docs/NATIVE_MCP.md"},
     {"id": "eri-health", "group": "eri", "per_person": True, "emoji": "🩺", "name": "ERI Health", "slug": "health",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
@@ -337,9 +347,17 @@ def build(tp: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
         if cfg:
             body["oauth"] = cfg
     auth = tp.get("auth")
+    one_of = tp.get("auth_one_of")
+    if one_of and not any(vals.get(k) for k in one_of):
+        raise ApiError(422, "mcp.template_field", f"{one_of[0]} or {one_of[1]}: one is required")
     if auth and not tp.get("oauth"):
         keys = _PH.findall(auth["value"])
-        if all(vals.get(k) for k in keys):
+        ffield = tp.get("auth_file_field")
+        if ffield and vals.get(ffield) and not vals.get("token"):
+            # SPEC §891.4: the secret stays in a file on the server; only its name is stored
+            prefix = auth["value"].split("{", 1)[0]
+            body["auth"] = {"header": auth["header"], "file": vals[ffield], "prefix": prefix}
+        elif all(vals.get(k) for k in keys):
             body["auth"] = {"header": auth["header"], "value": _sub(auth["value"], vals)}
     if tp.get("slug"):
         body["slug"] = tp["slug"]

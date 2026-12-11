@@ -38,7 +38,7 @@ from . import service as svc
 
 PRESET_KEYS = ("name", "emoji", "color", "description", "visibility", "model", "tools",
                "starters", "instructions", "knowledge", "lang", "i18n", "summary",
-               "keywords", "runs_on")
+               "keywords", "runs_on", "tool_modes")
 TEXT_KEYS = ("name", "description", "instructions", "starters")
 MAX_LANGS = 12
 _LANG_RX = re.compile(r"^([a-zA-Z]{2})(?:[-_][A-Za-z0-9]{2,8})*$")
@@ -66,6 +66,9 @@ def to_preset(a: Dict[str, Any]) -> Dict[str, Any]:
         out["keywords"] = list(meta["keywords"])  # SPEC §154: the routing hint
     if meta.get("runs_on") == "code":
         out["runs_on"] = "code"                   # SPEC §854.2: where it runs (chat is the default, left out)
+    from ..mcp_client import agent_modes as _modes
+    if _modes.defaults_of(meta):
+        out["tool_modes"] = _modes.defaults_of(meta)      # SPEC §891: template defaults (ask | deny only)
     # SPEC §264: informational on export (a version diff, a bundle keeps it); an IMPORT never applies it:
     # an agent that arrives from a file, a hub or a preset starts at autonomy off, not callable, no alias
     from . import autonomy as _auto
@@ -222,6 +225,9 @@ def import_preset(raw: Any, p: Any, owner: str, source_key: Optional[str] = None
     meta: Dict[str, Any] = svc.with_summary({"source": "preset"}, raw.get("summary"))
     meta = svc.with_keywords(meta, raw.get("keywords"))
     meta = svc.with_runs_on(meta, raw.get("runs_on"))
+    from ..mcp_client import agent_modes as _modes
+    if _modes.clean_defaults(raw.get("tool_modes")):
+        meta["tool_modes_default"] = _modes.clean_defaults(raw.get("tool_modes"))    # SPEC §891: tighten-only
     if chosen:
         meta["lang"] = chosen
         meta["i18n"] = variants

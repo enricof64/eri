@@ -78,6 +78,7 @@ from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router
+from .agents.tool_modes import router as agent_tool_modes_router
 from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
 from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
@@ -384,6 +385,7 @@ app.include_router(graph_refresh_router)   # a graph refresh after an approval (
 app.include_router(crews_router)           # agent crews (SPEC §854), CREWS flag
 app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)
+app.include_router(agent_tool_modes_router)  # per-agent tool authorisation: allow / ask / deny (SPEC §891)
 app.include_router(agent_notes_router)  # an agent's scratchpad notes: view, edit, undo (SPEC §422)
 app.include_router(agent_hooks_router)  # an agent's triggers: webhook, event, mail; off unless AGENT_TRIGGERS_ENABLED (SPEC §426)
 app.include_router(agent_webhook_router)  # POST /v1/hooks/agent/{id}: HMAC-signed, LAN/VPN only, NOT in the edge allowlist (SPEC §426)

@@ -297,6 +297,9 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     if agent.tools is not None:          # names or fnmatch patterns (SPEC §17.1)
         builtin = [n for n in builtin if any(fnmatch.fnmatchcase(n, pat) for pat in agent.tools)]
     mcp = [x for x in mcp_tools_for(p, agent.tools) if spaces.tool_allowed(p, x.name, extra=True)]
+    if agent.id:
+        from ..mcp_client import registry as mcp_registry
+        mcp = mcp_registry.drop_denied(mcp, agent.id, p)      # SPEC §891
     agent_level = agent.extra.get("autonomy") if agent.extra else None
     level = capability.run_level(sch.get("capability"), agent_level)       # SPEC §880: the lower of job class and agent
     inbox_run = (capability.effective(sch.get("capability"), agent_level) == "inbox"
@@ -321,6 +324,7 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     offered = set(names) | {x.name for x in mcp}
     ctx = ToolContext(principal=p, user_text=sch["prompt"],
                       channel={"channel": "schedule", "conversation_id": cid, "schedule_id": sch["id"],
+                               "tool_modes_agent": agent.id or "",     # SPEC §891: its own tool modes apply to its runs
                                **({"autonomy": level, "agent_id": agent.id, "agent_run": run_id}
                                   if agents_autonomy.is_autonomous(level) else {}),
                                **({"capability": "inbox", "job_name": sch.get("name") or "", "run_id": run_id}

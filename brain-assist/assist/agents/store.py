@@ -182,6 +182,33 @@ CREATE INDEX ix_agent_hook_seen_ts ON agent_hook_seen(ts);
     (9, "agent_prefs_added", """
 ALTER TABLE agent_prefs ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
 """),
+    # Tool authorisation (SPEC §891): per person, per agent, per tool server tool, one of allow | ask | deny, and the
+    # history of every change. Keyed by the server's id (a rename of its slug must never lose a `deny`). Additive.
+    (10, "agent_tool_modes", """
+CREATE TABLE agent_tool_modes (
+  agent_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  server_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  set_by TEXT,
+  at REAL NOT NULL,
+  PRIMARY KEY (agent_id, user_id, server_id, tool)
+);
+CREATE TABLE agent_tool_mode_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  server_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  before TEXT,
+  after TEXT,
+  by TEXT,
+  via TEXT,
+  at REAL NOT NULL
+);
+CREATE INDEX ix_agent_tool_mode_log ON agent_tool_mode_log(agent_id, user_id, id DESC);
+"""),
 ]
 
 MAX_VERSIONS = 30
@@ -319,6 +346,9 @@ class AgentStore:
         # SPEC §428: its triggers (and the replay digests of their signatures) go with it, none are left orphaned
         self._rows("DELETE FROM agent_hook_seen WHERE hook_id IN (SELECT id FROM agent_hooks WHERE agent_id=?)", (aid,))
         self._rows("DELETE FROM agent_hooks WHERE agent_id=?", (aid,))
+        # SPEC §891: its tool modes and their history
+        self._rows("DELETE FROM agent_tool_modes WHERE agent_id=?", (aid,))
+        self._rows("DELETE FROM agent_tool_mode_log WHERE agent_id=?", (aid,))
 
     # ── proposals (SPEC §264) ───────────────────────────────────────────────
 
@@ -549,6 +579,46 @@ class AgentStore:
         never overwrites a link, never touches `updated_at`."""
         self._rows("UPDATE agents SET source_key=COALESCE(source_key, ?), hub_ref=COALESCE(hub_ref, ?) "
                    "WHERE id=?", (source_key, hub_ref, aid))
+
+
+    # ── tool authorisation (SPEC §891) ──────────────────────────────────────
+
+    def tool_mode_rows(self, aid: str, user_id: str) -> Dict[tuple, str]:
+        """{(server_id, tool): mode} one person set on one agent."""
+        rows = self._rows("SELECT server_id, tool, mode FROM agent_tool_modes WHERE agent_id=? AND user_id=?",
+                          (aid, user_id))
+        return {(r["server_id"], r["tool"]): r["mode"] for r in rows}
+
+    def set_tool_modes(self, aid: str, user_id: str, changes: Sequence[tuple], by: str, via: str = "api") -> int:
+        """`changes` = (server_id, tool, mode|None); None removes the row (back to the default). One transaction;
+        only real changes are written and logged. Returns how many."""
+        now = time.time()
+        n = 0
+        c = self._connect()
+        try:
+            with c:
+                for sid, tool, mode in changes:
+                    cur = c.execute("SELECT mode FROM agent_tool_modes WHERE agent_id=? AND user_id=? AND server_id=? "
+                                    "AND tool=?", (aid, user_id, sid, tool)).fetchone()
+                    before = cur["mode"] if cur else None
+                    if before == mode:
+                        continue
+                    if mode is None:
+                        c.execute("DELETE FROM agent_tool_modes WHERE agent_id=? AND user_id=? AND server_id=? AND tool=?",
+                                  (aid, user_id, sid, tool))
+                    else:
+                        c.execute("INSERT OR REPLACE INTO agent_tool_modes (agent_id, user_id, server_id, tool, mode, "
+                                  "set_by, at) VALUES (?,?,?,?,?,?,?)", (aid, user_id, sid, tool, mode, by, now))
+                    c.execute("INSERT INTO agent_tool_mode_log (agent_id, user_id, server_id, tool, before, after, by, "
+                              "via, at) VALUES (?,?,?,?,?,?,?,?,?)", (aid, user_id, sid, tool, before, mode, by, via, now))
+                    n += 1
+        finally:
+            c.close()
+        return n
+
+    def tool_mode_log(self, aid: str, user_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+        return self._rows("SELECT server_id, tool, before, after, by, via, at FROM agent_tool_mode_log "
+                          "WHERE agent_id=? AND user_id=? ORDER BY id DESC LIMIT ?", (aid, user_id, int(limit)))
 
 
 def open_store(path: str) -> AgentStore:

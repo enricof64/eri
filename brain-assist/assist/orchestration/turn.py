@@ -33,6 +33,7 @@ from .. import ask_user, busy_offer, followups, openui, quality, secret_card, so
 from .. import context as budget
 from ..tools.brain_tools import fast_lane, fmt_memories, person_words, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
+from ..mcp_client import registry as _mcp_registry
 from ..agents import consult as consult_mod
 from ..agents.service import CHANNEL_ONLY
 from .. import desktops
@@ -384,6 +385,8 @@ def _plan_tools(p: Principal, speaker: Principal, sess: Session, channel: Option
         mcp = [t for t in _orch.mcp_tools_for(p, list(agent.tools)) if agent.allows(t.name)]
     else:
         mcp = _orch.mcp_tools_for(p, mcp_allowed, agent.tools if agent is not None else None)
+    if agent is not None and not agent.draft and agent.id:
+        mcp = _mcp_registry.drop_denied(mcp, agent.id, p)      # SPEC §891: a tool set to `deny` is not offered
     # SPEC §21.4: `project_files` only in a project with folders, AFTER every
     # other tool, so the cached prefix of the tool block is unchanged up to it.
     if proj is not None and not project_folders.tool_allowed(

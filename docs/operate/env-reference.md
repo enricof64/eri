@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1679 names: A=639, B=238, C=748, D=11, E=43 (class E is not listed below).
+1682 names: A=640, B=238, C=750, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -424,6 +424,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_OAUTH_ALLOW_HTTP` | brain-assist |  | - |  |
 | `MCP_OAUTH_MODE` | (compose only) | `oidc` | - |  |
 | `MCP_OWNERS` | brain-assist |  | configuration |  |
+| `MCP_SECRET_FILES_DIR` | brain-assist |  | - |  |
 | `MCP_SECRET_KEY` | brain-assist |  | configuration |  |
 | `MCP_SECRET_KEY_FILE` | brain-assist |  | configuration |  |
 | `MCP_SECRET_KEY_FILE_PREVIOUS` | brain-assist |  | - |  |
@@ -936,6 +937,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_PROPOSED_DONE` | brain-assist |  | - |  |
 | `AGENT_TICKET_PROJECT` | brain-assist |  | configuration |  |
 | `AGENT_TICKET_REPORT` | brain-assist |  | configuration |  |
+| `AGENT_TOOL_FLOOR` | brain-assist |  | - |  |
+| `AGENT_TOOL_MODES` | brain-assist | `on` | - |  |
 | `AGENT_TOOL_PACKS_MIN` | brain-assist |  | - |  |
 | `AGENT_TOOL_SUBPACKS` | brain-assist | `off` | - |  |
 | `AGENT_TRIGGERS_AGENT_PER_MIN` | brain-assist | `12` | - |  |

@@ -70,8 +70,14 @@ expiry (`--expires-days`). Rotate by creating the new token, updating the connec
 2. Add the connector: the Agent Studio template **Wealthfolio (native MCP)** (base URL + token), or, from the command
    line, `register.py` with `WF_MCP_URL=http://wealthfolio:8088` and `WF_MCP_TOKEN_FILE=/path/wf_mcp_read` (it registers
    the tool server `wealthfolio`, **agent-only** (`offer_to_eri` off), nothing trusted, and tests it).
+   **No token pasted in a chat or a form:** put the file `mcp_token.py` wrote in `MCP_SECRET_FILES_DIR/<your user id>/`
+   (the folder of the person who owns the connector, mounted read-only into brain-assist) and give the template's
+   *Token file* field its name (`wf_mcp_read`); the token is read from the file at every call, so a rotated token
+   needs no change in ERI, and the API never shows it (SPEC §891.4).
 3. It is **per person, never shared**: one token is one Wealthfolio user's portfolio, so each person adds their own
    connector. Do not create it under a shared account unless that is meant (the template is not `per_person`).
+   Per-tool choices: *Agent Studio → ERI Finance → Tool permissions* lists all 83 tools with `Allow` / `Ask` / `Deny`
+   (SPEC §891); a `commit_*` tool is a confirm step and stays behind the card.
 4. The packaged preset «ERI Finance» (2.2.0) allows 15 native **read** tools next to `oapi__finance__*`. Without the
    connector those names match nothing and the agent behaves as before. Writes are NOT offered natively yet (phase 2).
    **Raise `MCP_MAX_TOOLS`** (default 40, one cap for ALL tool servers, ordered by server slug): the Finance agent then

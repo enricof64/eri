@@ -1285,6 +1285,33 @@ button.pp-card:hover { border-color: var(--border-2); background: var(--surface-
 .rs-meter[data-tone="warn"] > span { background: var(--amber); }
 .rs-meter[data-tone="err"] > span { background: var(--red); }
 .st-section { display: contents; }
+/* SPEC §891: «Tool permissions» of an agent's edit screen: integrations that open into all their tools */
+.tm-q { width: 100%; min-width: 0; }
+.tm-bulk { margin: var(--s-2) 0; }
+.tm-server { border: 1px solid var(--border); border-radius: var(--radius-s); padding: var(--s-2); margin-top: var(--s-2); }
+.tm-server > summary { cursor: pointer; display: flex; gap: var(--s-2); align-items: baseline; flex-wrap: wrap; }
+.tm-tools { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: flex; flex-direction: column; }
+.tm-tool { display: flex; gap: var(--s-3); align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: var(--s-2) 0; border-top: 1px solid var(--border); }
+.tm-tool:first-child { border-top: 0; }
+.tm-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
+.tm-name { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tm-name code { overflow-wrap: anywhere; }
+.tm-desc, .tm-why { color: var(--text-muted); font-size: var(--f-xs); overflow-wrap: anywhere; }
+.tm-why { color: var(--amber); }
+.tm-badge { font-size: var(--f-xs); padding: 0 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); }
+.tm-badge[data-tone="read"], .tm-badge[data-tone="preview"] { border-color: var(--green); }
+.tm-badge[data-tone="write"] { border-color: var(--amber); }
+.tm-badge[data-tone="destructive"], .tm-badge[data-tone="lock"] { border-color: var(--red); color: var(--red); }
+.tm-seggroup { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; flex: 0 0 auto; }
+.tm-seg { background: var(--bg); color: var(--text); border: 0; padding: 6px 12px; min-height: 36px; cursor: pointer; font: inherit; }
+.tm-seg + .tm-seg { border-left: 1px solid var(--border); }
+.tm-seg.is-on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tm-tool[data-mode="deny"] .tm-seg.is-on { background: var(--red); color: var(--bg); }
+.tm-seg:disabled { opacity: .45; cursor: not-allowed; }
+.tm-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tm-hist { margin: var(--s-2) 0 0; padding-left: 1.2em; font-size: var(--f-xs); }
+@media (max-width: 600px) { .tm-seggroup { width: 100%; } .tm-seg { flex: 1 1 0; } }
 .al-add { margin-top: var(--s-2); }
 .al-add > summary { cursor: pointer; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .st-auto-opt { transition: none; } }

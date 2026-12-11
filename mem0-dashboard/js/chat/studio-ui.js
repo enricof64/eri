@@ -44,6 +44,7 @@ import * as panels from './studio-panels.js';
 import * as proposalsUi from './proposals-ui.js';
 import * as rosterUi from './roster-ui.js';
 import * as alarmUi from './studio-alarm.js';
+import * as toolModesUi from './studio-toolmodes.js';
 import * as notesUi from './studio-notes.js';
 import * as triggersUi from './studio-triggers.js';
 import * as boardUi from './studio-board.js';
@@ -60,6 +61,7 @@ panels.registerPanel(architectUi.panel);   // SPEC §814: only when GET /v1/buil
 panels.registerPanel(boardUi.panel);       // SPEC §428: only with `autonomy.handoff_record`
 // …and one per edit-screen section (SPEC §425: home, alarm clock and limits of an agent)
 panels.registerSection(alarmUi.section);
+panels.registerSection(toolModesUi.section);   // SPEC §891: allow / ask / deny per tool, only with `autonomy.tool_modes`
 panels.registerSection(architectUi.section);   // SPEC §814: «Modify with Architect» inside an agent's edit screen
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';

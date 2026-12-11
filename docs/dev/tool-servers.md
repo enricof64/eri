@@ -256,6 +256,17 @@ So:
   work this way; chef's writes that only ADD are trusted by choice
   (`register.py`), everything that overwrites or deletes asks.
 
+### Per-agent choices (SPEC §891)
+
+Those defaults are per server. A person can refine them per AGENT in Agent Studio → the agent → *Tool permissions*:
+every integration expands into all its tools with `Allow` / `Ask` / `Deny`. `Ask` forces the phone/computer approval
+card for that tool (also for a read, also for a `trusted` tool); `Deny` hides it from the agent; `Allow` runs a write
+without the card, except inside the safety floor (names that delete, send, pay, share, touch credentials or control
+hardware, the confirm step of a two-step tool, `AGENT_TOOL_FLOOR`, a `never` rule of the approval policy). Nothing to
+do in a tool server: the choices are made on the classification you already ship (`readOnlyHint`, `destructiveHint`,
+the method). API: `GET/PUT /v1/agents/{id}/tool-modes`. A secret may also be a file the operator keeps on the server
+(`MCP_SECRET_FILES_DIR/<owner>/<file>`, `auth.file` on the connector): it is read at every call and never shown.
+
 ## 5. Register the server and the agent
 
 `scripts/register.py` uses only the standard library. It is a dry run unless

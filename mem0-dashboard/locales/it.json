@@ -6187,6 +6187,61 @@
             "surface": "L'Architect è disponibile solo sul web e nell'app desktop.",
             "generic": "Qualcosa è andato storto."
           }
+        },
+        "tmodes": {
+          "title": "Permessi degli strumenti",
+          "hint": "Scegli cosa può fare questo agente con ogni strumento delle tue integrazioni. «Consenti» lo esegue da solo. «Chiedi» mostra prima la scheda di approvazione sul telefono o sul computer, confermata con lo sblocco del dispositivo. «Nega» nasconde lo strumento all'agente. Le scelte valgono solo per te.",
+          "search": "Cerca strumenti",
+          "none": "Nessuna integrazione collegata. Aggiungine una nelle Impostazioni e i suoi strumenti compariranno qui.",
+          "no_match": "Nessuno strumento corrisponde alla ricerca.",
+          "counts": "{n} strumenti, {ask} chiedono, {deny} negati",
+          "always_asks": "Chiede sempre",
+          "unavailable": "Non disponibile",
+          "not_listed": "Non nella lista di questo agente",
+          "no_approver": "Su questo server non è configurato nessun approvatore: gli strumenti che modificano dati non vengono offerti.",
+          "saved": "Salvato",
+          "history": "Mostra le mie modifiche",
+          "history_empty": "Nessuna modifica.",
+          "history_line": "{tool} ({server}): {to}, {at}",
+          "mode": {
+            "allow": "Consenti",
+            "ask": "Chiedi",
+            "deny": "Nega",
+            "default": "predefinito"
+          },
+          "kind": {
+            "read": "lettura",
+            "preview": "anteprima",
+            "write": "scrittura",
+            "destructive": "distruttivo"
+          },
+          "bulk": {
+            "reads_allow": "Tutte le letture: consenti",
+            "writes_ask": "Tutte le scritture: chiedi",
+            "reset": "Torna ai predefiniti"
+          },
+          "lock": {
+            "name_destructive": "Elimina o rimuove dati: chiede sempre.",
+            "name_outbound": "Invia, pubblica o condivide: chiede sempre.",
+            "name_payment": "Paga, acquista o sposta denaro: chiede sempre.",
+            "name_credential": "Tocca password, chiavi o accessi: chiede sempre.",
+            "name_hardware": "Comanda un dispositivo o il server: chiede sempre.",
+            "confirm_step": "È il passo di conferma di uno strumento a due passi: la sua scheda è la tua conferma.",
+            "token_arg": "La chiamata porta un codice di conferma: chiede sempre.",
+            "schema_changed": "Lo strumento è cambiato da quando l'hai accettato. Rivedilo nelle Impostazioni, poi potrà essere consentito.",
+            "operator_list": "L'amministratore di questo server lo tiene dietro la scheda.",
+            "operator_policy": "La politica di approvazione di questo server lo segna come mai automatico.",
+            "not_manager": "Solo un proprietario dei connettori può far eseguire senza scheda uno strumento che modifica dati.",
+            "other": "Chiede sempre.",
+            "destructive_hint": "Il server la segna come distruttiva: chiede sempre."
+          },
+          "err": {
+            "floor": "Quello strumento chiede sempre e non può essere consentito.",
+            "forbidden": "Solo un proprietario dei connettori può consentire strumenti che modificano dati.",
+            "unknown": "Quello strumento non è più collegato. Ricarica l'elenco.",
+            "preview": "Un passo di anteprima non può stare dietro una scheda."
+          },
+          "ask_blocked": "Un passo di anteprima non cambia nulla e il suo risultato deve arrivare all'agente: non può stare dietro una scheda."
         }
       },
       "proposals": {

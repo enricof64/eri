@@ -37,7 +37,10 @@ _ADDED = (("kind", "TEXT NOT NULL DEFAULT 'mcp'"), ("spec_url", "TEXT"),
           ("auth_type", "TEXT"),
           # SPEC §447: sharing mark of a server the administrator owns: 'household' = they confirmed that the
           # people an agent is shared with use THEIR access on it; 'admin_only' = never shared. NULL = neither.
-          ("share_mode", "TEXT"))
+          ("share_mode", "TEXT"),
+          # SPEC §891.4: the secret lives in a file under MCP_SECRET_FILES_DIR/<owner>/, read at call time;
+          # `auth_file` is that relative path (never the content), `auth_file_prefix` e.g. «Bearer »
+          ("auth_file", "TEXT"), ("auth_file_prefix", "TEXT"))
 # SPEC §247: one OAuth connection per server (tokens encrypted with a binding
 # to the server), and the one-shot authorization requests in flight.
 _OAUTH_TABLES = (

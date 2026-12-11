@@ -162,6 +162,7 @@ const INDIRECT = {
   'js/chat/self-review.js': [['/v1/self-review', 'assist']],
   'js/chat/space-chat.js': [['/v1/history/', 'assist']],
   'js/chat/stream.js': [['/v1/assist/ws', 'assist']],
+  'js/chat/studio-toolmodes.js': [['/v1/agents/', 'assist']],   // SPEC §891: /v1/agents/{id}/tool-modes (nginx: agents/.*)
   'js/chat/trash-ui.js': [['/v1/history/', 'assist']],
   'js/chat/trash.js': [['/v1/history/', 'assist'], ['/v1/spaces/', 'mem0']],
   'js/project-move-ui.js': [['/v1/spaces/', 'assist']],
