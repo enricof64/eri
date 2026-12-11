@@ -32,6 +32,19 @@
 # BRAIN_RELEASE_CERT_SHA256 (the certificate's SHA-256, hex, public): when set,
 # every APK must carry exactly that certificate.
 #
+# PARTIAL RELEASE (workflow_dispatch input `apps`): a comma list from
+# brain,chat,note,task,phone,messaggi, default `all` (= everything, as above; a pushed
+# tag always builds all). Apps NOT listed are not rebuilt: the SAME signed APK and R8
+# mapping of the latest earlier GitHub Release that has them are copied into the new
+# Release unchanged and under their original names (e.g. eri-brain-1.1.16.apk next to
+# eri-chat-1.1.17.apk), so their versionCode/versionName do not move and Obtainium sees
+# no new version for them. The copied APK must still carry the release certificate
+# (same apksigner rules and BRAIN_RELEASE_CERT_SHA256 as a new build, and the same
+# certificate as the new APKs); if a previous APK cannot be found the run FAILS.
+# SHA256SUMS is regenerated over every asset (built and copied). Logic and tests:
+# .github/scripts/android-release-carry.py, tests/test_android_release_carry.py;
+# how to use it: docs/dev/android.md ("Partial release").
+#
 # Runner: GitHub-hosted ubuntu-24.04 unless the repository variable CI_RUNNER
 # says otherwise (same rule as every other workflow).
 # ─────────────────────────────────────────────────────────────────────────────
@@ -45,6 +58,11 @@ on:
       tag:
         description: Release tag (e.g. v1.0.1). Created on this commit if missing.
         required: true
+        type: string
+      apps:
+        description: "Apps to build, comma list of brain,chat,note,task,phone,messaggi, or all. The others are copied unchanged from the previous Release."
+        required: false
+        default: all
         type: string
       draft:
         description: Create the Release as a draft.
@@ -107,6 +125,20 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+
+      # Which apps are built, which are copied from the previous Release.
+      - name: Plan (apps to build)
+        env:
+          APPS: ${{ inputs.apps || 'all' }}
+        run: |
+          set -euo pipefail
+          # A pushed tag has no inputs: always everything.
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || APPS=all
+          python3 .github/scripts/android-release-carry.py plan --apps "$APPS" \
+            --apps-json .github/android-apps.json > "$RUNNER_TEMP/plan.json"
+          echo "PLAN_FILE=$RUNNER_TEMP/plan.json" >> "$GITHUB_ENV"
+          echo "build: $(jq -r '[.build[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
+          echo "carried forward: $(jq -r '[.carry[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
 
       - name: Version
         id: versione
@@ -175,7 +207,7 @@ jobs:
         run: |
           [ -f /apk-drop/emulator.lock ] && echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV" || true
 
-      - name: assembleRelease (4 app)
+      - name: assembleRelease (apps to build)
         working-directory: apps/brain-android
         env:
           CODICE: ${{ steps.versione.outputs.codice }}
@@ -188,7 +220,7 @@ jobs:
           # Never the debug key, whatever the environment says.
           unset BRAIN_RELEASE_SIGN_WITH_DEBUG_KEY BRAIN_DEFAULT_SERVER_URL BRAIN_ASSISTANT_NAME
           [ -n "${BRAIN_RELEASE_KEY_PASSWORD:-}" ] || unset BRAIN_RELEASE_KEY_PASSWORD
-          mapfile -t MODS < <(jq -r '.[].module' "$GITHUB_WORKSPACE/.github/android-apps.json")
+          mapfile -t MODS < <(jq -r '.build[].module' "$PLAN_FILE")
           TASKS=()
           for m in "${MODS[@]}"; do TASKS+=(":$m:assembleRelease"); done
           $GRADLE_CMD "${TASKS[@]}" --no-daemon --stacktrace --max-workers=4 \
@@ -197,6 +229,7 @@ jobs:
       # Collect, rename and VERIFY every APK before anything is published.
       - name: Verify signature and version
         env:
+          GH_TOKEN: ${{ github.token }}
           NOME: ${{ steps.versione.outputs.nome }}
           CODICE: ${{ steps.versione.outputs.codice }}
           CERT_ATTESO: ${{ vars.BRAIN_RELEASE_CERT_SHA256 }}
@@ -213,9 +246,29 @@ jobs:
             echo "| App | File | Package | Certificate SHA-256 |"
             echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          while IFS=$'\t' read -r app mod; do
-            # Stable public name: second-brain is published as ERI Brain.
-            nome_app=$([ "$app" = second-brain ] && echo eri-brain || echo "$app")
+          # Signature rules shared by new and carried-forward APKs. Sets cert, pkg, vcode, vname.
+          check_apk() {
+            local f="$1"
+            "$BT/apksigner" verify --verbose "$f" > "$RUNNER_TEMP/verify.txt"
+            grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/verify.txt" ||
+              { cat "$RUNNER_TEMP/verify.txt"; echo "::error::$f: no v2 signature"; exit 1; }
+            local certs_out n_signers badging
+            certs_out=$("$BT/apksigner" verify --print-certs "$f")
+            if grep -q 'CN=Android Debug' <<< "$certs_out"; then
+              echo "::error::$f is signed with an Android DEBUG certificate: refusing to publish"; exit 1
+            fi
+            n_signers=$(grep -c 'certificate SHA-256 digest:' <<< "$certs_out")
+            [ "$n_signers" -eq 1 ] || { echo "::error::$f has $n_signers signers, expected 1"; exit 1; }
+            cert=$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certs_out")
+            certs+=("$cert")
+            badging=$("$BT/aapt2" dump badging "$f" | head -1)
+            pkg=$(sed -n "s/.*package: name='\([^']*\)'.*/\1/p" <<< "$badging")
+            vcode=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
+            vname=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+            case "$pkg" in *.debug) echo "::error::$f is a debug build ($pkg)"; exit 1 ;; esac
+          }
+          while IFS=$'\t' read -r nome_app mod; do
+            app="$nome_app"
             dir="apps/brain-android/$mod/build/outputs/apk/release"
             if ls "$dir"/*unsigned*.apk > /dev/null 2>&1; then
               echo "::error::$mod produced an UNSIGNED release APK: refusing to publish"; exit 1
@@ -230,27 +283,24 @@ jobs:
             test -s "$map" || { echo "::error::$map missing (R8 off?)"; exit 1; }
             cp "$map" "$OUT/mapping-$nome_app-$NOME.txt"
 
-            "$BT/apksigner" verify --verbose "$dst" > "$RUNNER_TEMP/verify.txt"
-            grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RUNNER_TEMP/verify.txt" ||
-              { cat "$RUNNER_TEMP/verify.txt"; echo "::error::$dst: no v2 signature"; exit 1; }
-            certs_out=$("$BT/apksigner" verify --print-certs "$dst")
-            if grep -q 'CN=Android Debug' <<< "$certs_out"; then
-              echo "::error::$dst is signed with an Android DEBUG certificate: refusing to publish"; exit 1
-            fi
-            n_signers=$(grep -c 'certificate SHA-256 digest:' <<< "$certs_out")
-            [ "$n_signers" -eq 1 ] || { echo "::error::$dst has $n_signers signers, expected 1"; exit 1; }
-            cert=$(sed -n 's/.*certificate SHA-256 digest: //p' <<< "$certs_out")
-            certs+=("$cert")
-
-            badging=$("$BT/aapt2" dump badging "$dst" | head -1)
-            pkg=$(sed -n "s/.*package: name='\([^']*\)'.*/\1/p" <<< "$badging")
-            vcode=$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")
-            vname=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
+            check_apk "$dst"
             [ "$vcode" = "$CODICE" ] || { echo "::error::$dst versionCode $vcode != $CODICE"; exit 1; }
             [ "$vname" = "$NOME" ] || { echo "::error::$dst versionName $vname != $NOME"; exit 1; }
-            case "$pkg" in *.debug) echo "::error::$dst is a debug build ($pkg)"; exit 1 ;; esac
             echo "| $app | \`$(basename "$dst")\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
-          done < <(jq -r '.[] | [.app, .module] | @tsv' .github/android-apps.json)
+          done < <(jq -r '.build[] | [.public, .module] | @tsv' "$PLAN_FILE")
+
+          # Apps not rebuilt: the previous signed APK and mapping, byte for byte, original names.
+          : > "$RUNNER_TEMP/carried.txt"
+          while read -r nome_app; do
+            [ -n "$nome_app" ] || continue
+            info=$(python3 .github/scripts/android-release-carry.py fetch --app "$nome_app" --out "$OUT" --exclude-tag "$TAG")
+            ctag=$(jq -r .tag <<< "$info"); capk=$(jq -r .apk <<< "$info"); cmap=$(jq -r '.mapping // empty' <<< "$info")
+            check_apk "$OUT/$capk"
+            [ "$capk" = "$nome_app-$vname.apk" ] || { echo "::error::$capk: file name does not match its versionName $vname"; exit 1; }
+            [ -n "$cmap" ] || echo "::warning::$ctag has no R8 mapping for $capk: crash traces of this app cannot be deobfuscated from this release."
+            echo "$nome_app $vname $ctag" >> "$RUNNER_TEMP/carried.txt"
+            echo "| $nome_app (carried from $ctag) | \`$capk\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.carry[].public' "$PLAN_FILE")
 
           # ONE release key for every app (profile sharing, in-place upgrades).
           uniq_certs=$(printf '%s\n' "${certs[@]}" | sort -u | wc -l)
@@ -261,7 +311,8 @@ jobs:
           else
             echo "::warning::BRAIN_RELEASE_CERT_SHA256 not set: the certificate is not pinned."
           fi
-          (cd "$OUT" && sha256sum ./*.apk | sed 's# \./# #' > SHA256SUMS)
+          # Every asset of the Release, built and carried forward (APKs and mappings).
+          (cd "$OUT" && sha256sum ./*.apk ./mapping-*.txt | sed 's# \./# #' > SHA256SUMS)
           cat "$OUT/SHA256SUMS"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
 
@@ -284,8 +335,13 @@ jobs:
             echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\`, \`^eri-task-\`, \`^eri-phone-\` or \`^eri-messaggi-\`."
             echo
             echo "Check the downloads against \`SHA256SUMS\`. All six APKs are signed with the same release certificate."
+            if [ -s "$RUNNER_TEMP/carried.txt" ]; then
+              echo
+              echo "Partial release: only $(jq -r '[.build[].public] | join(", ")' "$PLAN_FILE") rebuilt. Copied unchanged (same signed APK, same version) from an earlier release:"
+              while read -r a v t; do echo "- \`$a-$v.apk\` from $t"; done < "$RUNNER_TEMP/carried.txt"
+            fi
             echo
-            echo "\`mapping-<app>-$NOME.txt\`: the R8 mapping of each APK, to deobfuscate a crash trace (\`retrace mapping-eri-chat-$NOME.txt trace.txt\`)."
+            echo "\`mapping-<app>-<versionName>.txt\`: the R8 mapping of each APK, to deobfuscate a crash trace (\`retrace mapping-eri-chat-$NOME.txt trace.txt\`)."
           } > "$notes"
           args=(--title "ERI $TAG (apps $NOME)" --notes-file "$notes" --target "$GITHUB_SHA")
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then

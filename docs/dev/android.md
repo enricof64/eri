@@ -239,7 +239,7 @@ $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs <apk>
 
 **Publishing a release (CI).** `.github/workflows/android-release.yml` runs on
 a pushed tag `v*` (or by hand, `gh workflow run android-release.yml -f tag=v1.0.1`).
-It builds the four apps with `assembleRelease`, signs them with the release key
+It builds the apps with `assembleRelease` (all of them unless `apps` says otherwise, see below), signs them with the release key
 from the repository secrets `BRAIN_RELEASE_KEYSTORE_B64` (base64 of the
 keystore), `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS` and
 optionally `BRAIN_RELEASE_KEY_PASSWORD`, and attaches them to a GitHub Release
@@ -253,6 +253,33 @@ release is never unsigned or debug-signed. The version follows the debug
 builds (`BRAIN_VERSION_OFFSET` + commit count, `1.0.<code>`); the tag name does
 not change it. Release APKs are generic: `BRAIN_DEFAULT_SERVER_URL` and
 `BRAIN_ASSISTANT_NAME` are not applied.
+
+**Partial release (chat-only).** `workflow_dispatch` has an optional input
+`apps`: a comma list from `brain,chat,note,task,phone,messaggi`, default `all`
+(a pushed tag always builds all). Apps that are not listed are not rebuilt: the
+workflow copies the same signed APK and R8 mapping from the latest earlier
+GitHub Release that has them, unchanged and under their original names, checks
+that the copy still carries the release certificate (same `apksigner` rules and
+`BRAIN_RELEASE_CERT_SHA256` as a new build, and the same certificate as the new
+APKs), and regenerates `SHA256SUMS` over every asset of the new Release. If no
+earlier APK is found for an app the run fails, naming it. To cut a chat-only
+release (replace the tag):
+
+```bash
+gh workflow run android-release.yml -f tag=v1.1.17 -f apps=chat
+```
+
+What users see: the Release holds `eri-chat-1.1.17.apk` (versionCode and
+versionName new) next to, for example, `eri-brain-1.1.16.apk`, which keeps the
+versionCode `1.1.16` it was built with. The `^eri-<app>-` Obtainium filters are
+unchanged. For the apps not rebuilt Obtainium finds the same APK and the
+installed versionName already matches it, so no update should be offered, but
+only if the app is set to use the version from the APK; with the default
+"version from the release tag" Obtainium may compare `1.1.17` with the installed
+`1.1.16` and show an update that installs the same build. This has not been
+exercised on a real release yet: check one after the first partial release.
+Logic and its tests: `.github/scripts/android-release-carry.py`,
+`tests/test_android_release_carry.py`.
 
 **What is pinned.** The repo pins every version: Gradle in
 `gradle-wrapper.properties` (with its SHA-256), AGP and Kotlin in

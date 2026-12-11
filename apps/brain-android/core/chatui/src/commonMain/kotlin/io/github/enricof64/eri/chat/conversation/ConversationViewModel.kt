@@ -1200,8 +1200,9 @@ class ConversationViewModel(
         val cid = s.conversation?.id ?: return
         sendView(cid, visible = true)
         if (!s.loading && !s.offlineCopy) watchLive(cid)
-        // no socket: nothing replays the cards asked meanwhile (SPEC §47.2)
-        if (connection == null && !s.loading && !s.offlineCopy) viewModelScope.launch { refreshPendingApprovals(cid) }
+        // with no socket nothing replays the cards asked meanwhile, and a socket that stayed open while
+        // the app was away may have missed them: ask over REST either way (SPEC §47.2); merged by id
+        if (!s.loading && !s.offlineCopy) viewModelScope.launch { refreshPendingApprovals(cid) }
         when {
             resumeDetachedTurn() -> Unit
             // the socket looks open but may have died silently while away: ask the server

@@ -135,6 +135,22 @@ class ConversationViewModelTest {
         assertEquals(listOf(later), v.approvals.value.cards.filter { it.status == "pending" }.map { it.id })
     }
 
+    @Test fun comingBackWithALiveSocketAlsoRefreshesPendingCards() = runTest {
+        val v = vm()
+        v.send("hello")
+        val cid = v.state.value.conversation!!.id
+        val aid = "a".repeat(32)
+        history.pendingCards[cid] = listOf(io.github.enricof64.eri.shared.model.ApprovalCard(
+            id = aid, status = "pending", expires = 4e9, canApprove = true, nonce = "b".repeat(32), conversationId = cid))
+        v.onBackground()
+        v.onForeground()
+        assertEquals(listOf(aid), v.approvals.value.cards.map { it.id })
+        // asked again: merged by id, never duplicated
+        v.onBackground()
+        v.onForeground()
+        assertEquals(listOf(aid), v.approvals.value.cards.map { it.id })
+    }
+
     @Test fun goingToBackgroundTellsTheServer() = runTest {
         val v = vm()
         v.send("hello")
