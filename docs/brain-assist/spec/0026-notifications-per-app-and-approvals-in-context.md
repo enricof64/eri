@@ -50,7 +50,11 @@ l'import» su Media Library».
 The server knows which WebSocket clients are looking at what
 (`turns.viewers`): the conversation of the connection (hello, `text` with
 `conversation_id`, `attach`, or `view`), or — for a client without one, like the
-Assist pill — the session that asked. When a request is created:
+Assist pill — the session that asked. A client that was away (`view {visible:false}`) and comes back — a `view {visible:true}`
+or a `text` — gets the cards still pending in its conversation again (`replay: true`),
+also when the conversation is the same: a request asked meanwhile went to the phone as a
+push only, and its card would otherwise reach the chat after the next reload (2026-12-11).
+When a request is created:
 
 1. each viewing client gets
    `{"type":"approval_request","conversation_id","approval":{id, kind, verb, arg, text, title, body, agent, params, params_text, status, expires, expires_in, can_approve, nonce?, open_link?}}`.

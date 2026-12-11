@@ -247,3 +247,42 @@ def test_auto_resume_request_refused_after_a_recent_denial(client, fake, env, ph
     again = create({"auto_resume": True}, "tok-2")      # same item, new token
     assert again["status"] == "recently_refused" and len(phone.sent) == sent
     assert create({}, "tok-3")["status"] == "created"  # the person asking again may
+
+
+def _outcome_row(aid, status, created, cid="c-stale"):
+    return {"id": aid, "owner": "alice", "conversation_id": cid, "status": status, "created": created,
+            "result": "", "kind": "mcp"}
+
+
+def test_outcome_of_older_requests_is_a_silent_note_when_the_person_moved_on(monkeypatch, caplog):
+    """2026-12-11 10:14:56 -> 10:15:27: three cards were denied, the person asked again at once, and
+    the continuation of the denial ran AFTER the new turn and said «all denied» while new cards were
+    being approved. A turn newer than the requests: outcomes recorded, no turn, INFO log."""
+    import logging
+    from assist.history import service as history
+    cid, t0 = "c-stale", time.time() - 250
+    notes, started = [], []
+    monkeypatch.setattr(history, "can_note", lambda c, o: True)
+    monkeypatch.setattr(autoresume, "_note_only_impl", lambda row, c, o, prompt, extra: notes.append(row["id"]) or True)
+    monkeypatch.setattr(autoresume, "_start", lambda *a, **k: started.append(a) or None)
+    turns._USER_AT[cid] = t0 + 245                   # the person wrote again after the cards were asked
+    with caplog.at_level(logging.INFO, logger="brain-assist.autoresume"):
+        for i in range(3):
+            asyncio.run(autoresume.after_approval(_outcome_row(f"d{i}", "denied", t0), "Negato", "", ""))
+        asyncio.run(autoresume._flush(cid, "alice"))
+    assert notes == ["d0", "d1", "d2"] and started == []
+    assert any("without a turn (newer turn)" in r.message for r in caplog.records)
+
+
+def test_outcome_continues_when_nothing_newer_exists(monkeypatch):
+    from assist.history import service as history
+    cid, t0 = "c-fresh", time.time() - 20
+    notes, started = [], []
+    monkeypatch.setattr(history, "can_note", lambda c, o: True)
+    monkeypatch.setattr(history, "append_note", lambda *a, **k: "n1")
+    monkeypatch.setattr(autoresume, "_note_only_impl", lambda row, c, o, prompt, extra: notes.append(row["id"]) or True)
+    monkeypatch.setattr(autoresume, "_start", lambda *a, **k: started.append(a) or None)
+    turns._USER_AT[cid] = t0 - 5                     # the turn that asked started BEFORE the request
+    asyncio.run(autoresume.after_approval(_outcome_row("e0", "executed", t0, cid), "Fatto", "", ""))
+    asyncio.run(autoresume._flush(cid, "alice"))
+    assert notes == [] and len(started) == 1

@@ -409,3 +409,45 @@ def test_ws_view_message_updates_viewers(client, fake):
         assert json.loads(ws.receive_text())["type"] == "pong"
         assert turns.viewers("erin", "c-ws") == []
     assert turns.viewers("erin", "c-ws") == []
+
+
+# ── a card pushed while the client was away comes back with it (2026-12-11) ──
+
+def test_view_visible_again_replays_cards_asked_while_away(env):
+    from assist import ws
+    approvals.register_executor("demo", _demo_executor)
+    conn = FakeConn(ALICE, "c-9")
+    conn.sess.ephemeral = False
+    turns.add_conn(conn)
+    conn.viewing = False                      # `view {visible:false}`: the app went to the background
+    res = run(approvals.create_custom(ALICE, {"client": "chat", "conversation_id": "c-9"}, "s-1",
+                                      "demo", "demo", "x", "fare una prova", {}, "ERI vuole fare una prova",
+                                      "Scade fra 2 min.", "mcp"))
+    assert not res.get("inline") and conn.sent == []          # pushed, no card in the chat
+    # back on screen, SAME conversation: the card must arrive on this socket
+    run(ws.dispatch(conn, {"type": "view", "conversation_id": "c-9", "visible": True}))
+    cards = [e for e in conn.sent if e["type"] == "approval_request"]
+    assert len(cards) == 1 and cards[0]["replay"] and cards[0]["approval"]["can_approve"]
+    # a view that changes nothing does not resend
+    run(ws.dispatch(conn, {"type": "view", "conversation_id": "c-9", "visible": True}))
+    assert len([e for e in conn.sent if e["type"] == "approval_request"]) == 1
+    turns.drop_conn(conn)
+
+
+def test_send_after_being_away_replays_pending_cards(env):
+    from assist import ws
+
+    async def go(conn):
+        ws._switch_conversation(conn, {"conversation_id": "c-9"})
+        await asyncio.gather(*list(ws._REPLAYS))
+
+    approvals.register_executor("demo", _demo_executor)
+    conn = FakeConn(ALICE, "c-9")
+    turns.add_conn(conn)
+    conn.viewing = False
+    run(approvals.create_custom(ALICE, {"client": "chat", "conversation_id": "c-9"}, "s-1",
+                                "demo", "demo", "x", "fare una prova", {}, "ERI vuole fare una prova",
+                                "Scade fra 2 min.", "mcp"))
+    run(go(conn))
+    assert conn.viewing and [e["type"] for e in conn.sent] == ["approval_request"]
+    turns.drop_conn(conn)

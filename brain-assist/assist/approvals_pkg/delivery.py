@@ -159,7 +159,8 @@ async def show_inline(row: Dict[str, Any]) -> bool:
     if not row or row.get("status") != "pending":
         return False
     approver = False
-    for conn in _viewers(row):
+    viewers = _viewers(row)
+    for conn in viewers:
         c = card(row, getattr(conn, "p", None))
         try:
             await conn.send({"type": "approval_request", "conversation_id": row.get("conversation_id"),
@@ -173,6 +174,10 @@ async def show_inline(row: Dict[str, Any]) -> bool:
                 shown.add(row["id"])
     if not approver and any(viewer_can_approve(row, p) for p in _code_viewers(row)):
         approver = True        # the Code screen shows the card (it reads it on `approval_pending`)
+    from .. import turns
+    mine = [c for c in list(turns._CONNS) if getattr(getattr(c, "p", None), "user_id", None) == row["owner"]]
+    log.info("APPROVAZIONE %s: show_inline approver=%s viewers=%d sockets=%d not_viewing=%d", row["id"], approver,
+             len(viewers), len(mine), sum(1 for c in mine if not getattr(c, "viewing", True)))
     return approver
 
 

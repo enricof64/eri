@@ -166,6 +166,29 @@ def _event(row: Dict[str, Any], title: str, summary: str) -> Dict[str, Any]:
     return ev
 
 
+SUPERSEDED_MARGIN_S = 10.0     # approvals of one turn are created within seconds of each other
+
+
+def _superseded(cid: str, owner: str, rows: List[Dict[str, Any]]) -> str:
+    """Why an outcome would answer a conversation that already moved on ('' = it would not): the
+    person started a newer turn after the request was created, or newer requests of the
+    conversation are pending or approved."""
+    created = max(float(r.get("created") or 0.0) for r in rows)
+    if created and turns.last_user_turn(cid) > created:
+        return "newer turn"
+    try:
+        from . import approvals
+        ids = {r["id"] for r in rows}
+        for r in approvals._rows("SELECT id, created, status FROM approvals WHERE owner=? AND conversation_id=? "
+                                 "AND status IN ('pending','approved') AND created>?",
+                                 (owner, cid, created + SUPERSEDED_MARGIN_S)):
+            if r["id"] not in ids:
+                return "newer request " + str(r["status"])
+    except Exception:  # noqa: BLE001 - a failed look-up never blocks the continuation
+        log.exception("autoresume: supersede check failed")
+    return ""
+
+
 async def _flush(cid: str, owner: str) -> None:
     """The outcomes queued for `cid`: one entry, at most one turn."""
     if turns.running(cid) is not None:
@@ -186,6 +209,16 @@ async def _flush(cid: str, owner: str) -> None:
         if count >= max_chain():
             log.warning("autoresume: conversation %s, %d automatic continuations in a row: "
                         "outcomes recorded, no turn", cid, count)
+            for row, title, summary in items:
+                _note_only_impl(row, cid, owner, "[Esito dell'approvazione] "
+                                + ". ".join(x for x in (title, summary) if x).strip(),
+                                {"event": _event(row, title, summary), "silent": True})
+            return
+        stale = _superseded(cid, owner, [r for r, _t, _s in items])
+        if stale:
+            # the conversation moved on after these requests were asked (2026-12-11: «Tutto negato»
+            # answered 10 s after new cards were pending): record the outcomes, say nothing
+            log.info("autoresume: conversation %s, %d outcome(s) recorded without a turn (%s)", cid, len(items), stale)
             for row, title, summary in items:
                 _note_only_impl(row, cid, owner, "[Esito dell'approvazione] "
                                 + ". ".join(x for x in (title, summary) if x).strip(),

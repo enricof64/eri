@@ -1198,13 +1198,18 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         # SPEC §26.3: what the client shows. `visible:false` (app in
         # background, screen left) or another conversation: approvals shown
         # here go to the phone as a push.
-        before = conn.conversation_id
+        before, was_viewing = conn.conversation_id, conn.viewing
         conn.viewing = bool(msg.get("visible", True))
         if "conversation_id" in msg:
             cid = msg.get("conversation_id")
             conn.conversation_id = str(cid) if cid else None
+        log.info("view: visible=%s conversation=%s (was visible=%s conversation=%s)", conn.viewing,
+                 (conn.conversation_id or "-")[:8], was_viewing, (before or "-")[:8])
         await _approvals_viewer_changed(conn)
-        if conn.viewing and conn.conversation_id and conn.conversation_id != before:
+        # Back on screen (also on the SAME conversation): a request asked while the client
+        # was away went to the phone as a push and its card never reached this chat
+        # (2026-12-11: the card showed only after the next send).
+        if conn.viewing and conn.conversation_id and (conn.conversation_id != before or not was_viewing):
             await _replay_approvals(conn)
     elif t == "cancel":
         if conn.audio is not None and (not turn_id or turn_id == conn.audio_turn):
@@ -1355,16 +1360,25 @@ def _turn_thinking(msg: dict) -> tuple:
     return thinking, (level if LEVEL_RX.match(level) else None)
 
 
+_REPLAYS: "set[asyncio.Task]" = set()
+
+
 def _switch_conversation(conn: Conn, msg: dict) -> None:
     """A turn may name the conversation it continues (the chat app switching
     chat on the same connection). Ownership is checked by the turn itself."""
     cid = msg.get("conversation_id")
     if cid:
         changed = conn.conversation_id != str(cid)
+        was_viewing = conn.viewing
         conn.conversation_id = str(cid)
         conn.viewing = True
         if changed and conn.shown_approvals:
             asyncio.create_task(_approvals_viewer_changed(conn))
+        if not was_viewing:
+            # a send brings the client back on screen: cards pushed while it was away come to the chat
+            t = asyncio.create_task(_replay_approvals(conn))
+            _REPLAYS.add(t)                    # kept: a bare task may be collected before it runs
+            t.add_done_callback(_REPLAYS.discard)
 
 
 async def _replay_approvals(conn: Conn, cid: Optional[str] = None) -> None:
