@@ -639,8 +639,26 @@ class Conn:
                     continue
                 await run.emit({"type": "device_action", **a, "turn_id": turn_id})
             return
-        await run.emit({"type": "text_done", "turn_id": turn_id, "text": res.text})
+        # SPEC §893: the pill's answer that deserves the full chat gets the `handoff` object and, on the wire only
+        # (shown and spoken once, never stored, never in the prompt), one short suggestion line
+        from . import chat_handoff      # function-local: the import-cycle ratchet
+        handoff = None
+        shown = res.text
+        if run.client == chat_handoff.PILL_CLIENT:
+            handoff = chat_handoff.build(res.conversation_id, res.text, run.user_text, res.artifacts, res.steps)
+            if (handoff and handoff["suggest"] and chat_handoff.enabled() and res.text.strip()
+                    and not res.ask and not res.confirm and not res.secret_card and not res.mail_card):
+                line = chat_handoff.hint(self.p)
+                shown = f"{res.text.rstrip()}\n\n{line}"
+                handoff["hint"] = line
+                await on_delta(f"\n\n{line}")
+        await run.emit({"type": "text_done", "turn_id": turn_id, "text": shown})
         await sp.finish()
+        if handoff and handoff.get("hint"):
+            # the stored answer has no hint: its spoken pieces must not either (`played` splits the stored text)
+            hint_text = handoff["hint"]
+            while sp.pieces and sp.pieces[-1][0] in hint_text:
+                sp.pieces.pop()
         self.remember_spoken(run, sp, res)
         t = dict(res.timings)
         t["tts_first_audio"] = sp.first_audio_ms
@@ -654,6 +672,8 @@ class Conn:
                 "timings": t}
         if res.conversation_id:
             done["conversation_id"] = res.conversation_id
+        if handoff:
+            done["handoff"] = handoff
         if res.message_id:                  # a temporary chat's answer has a session-local id (`e-…`, SPEC §713.15)
             done["message_id"] = res.message_id
         if res.confirm:

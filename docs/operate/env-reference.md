@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1684 names: A=642, B=238, C=750, D=11, E=43 (class E is not listed below).
+1688 names: A=642, B=238, C=754, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1506,6 +1506,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PDF_PAGE_NUMBERS` | mem0-ingest | `1` | - |  |
 | `PDF_TEXT_ENGINE` | mem0-ingest |  | configuration |  |
 | `PER_DOC` | docs | `3` | - |  |
+| `PILL_HANDOFF_HINT` | brain-assist | `1` | - |  |
+| `PILL_HANDOFF_MIN_ANSWER_CHARS` | brain-assist | `500` | - |  |
+| `PILL_HANDOFF_MIN_QUESTION_CHARS` | brain-assist | `280` | - |  |
+| `PILL_HANDOFF_MIN_TOOL_CALLS` | brain-assist | `4` | - |  |
 | `PI_CODING_AGENT` | eri-pi |  | - |  |
 | `PRIVACY_GUARD_FINGERPRINTS` | install/scripts | `/nonexistent` | - |  |
 | `PRIVACY_GUARD_HOME` | install/scripts |  | - |  |

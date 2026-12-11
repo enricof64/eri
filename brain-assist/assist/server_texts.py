@@ -175,6 +175,10 @@ TEXTS = {
     "consult_doc_ready": {"it": "Documento pronto: «{title}» (tra i documenti di questa chat, id {id}).\n\n{head}",
                           "en": "Document ready: «{title}» (in this chat's documents, id {id}).\n\n{head}",
                           "fr": "Document prêt : « {title} » (dans les documents de cette conversation, id {id}).\n\n{head}"},
+    # ── pill → Chat handoff (SPEC §893) ─────────────────────────────────────
+    "pill_handoff_hint": {"it": "Se vuoi approfondire, possiamo continuare in Chat.",
+                          "en": "If you want to go deeper, we can continue in Chat.",
+                          "fr": "Si vous voulez approfondir, nous pouvons continuer dans Chat."},
     "voice_table_more": {"it": "Le altre {n} righe sono sullo schermo.", "en": "The other {n} rows are on the screen.",
                          "fr": "Les {n} autres lignes sont à l'écran."},
 }

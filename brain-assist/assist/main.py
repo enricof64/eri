@@ -676,6 +676,11 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
         out["transcript"] = extra["transcript"]
     if sess.ephemeral:
         out["ephemeral"] = True
+    if sess.client == "assist":         # SPEC §893: the pill's «continue in Chat» (REST: the object, no spoken hint)
+        from . import chat_handoff
+        ho = chat_handoff.build(res.conversation_id, res.text, req.text, res.artifacts, res.steps)
+        if ho:
+            out["handoff"] = ho
     return out
 
 
