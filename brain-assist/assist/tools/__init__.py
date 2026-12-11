@@ -162,6 +162,8 @@ class ToolContext:
     model: str = ""
     # The turn came in by voice (SPEC §843.3): no tool retry, a retry costs latency the person hears.
     voice: bool = False
+    # A LIVE voice conversation (SPEC §892): the answer is spoken aloud in a chat client. A consult is told so.
+    live_voice: bool = False
 
 
 MAX_RETRIES = 2

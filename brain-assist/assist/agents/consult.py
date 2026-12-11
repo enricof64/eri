@@ -666,7 +666,8 @@ def _confirm_note(name: str, conf: Dict[str, Any]) -> str:
             f"with confirm_id=\"{conf.get('id')}\".")
 
 
-async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: str) -> str:
+async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: str,
+                      artifact: bool = False) -> str:
     from .. import bgtasks
     name = str(a.get("name") or "")
     conv = (ctx.conversation or {}).get("id")
@@ -674,7 +675,8 @@ async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: 
         row = bgtasks.enqueue(ctx.principal, f"{name}: {_clip(question, 300)}", origin=ORIGIN,
                               conversation_id=conv,
                               meta={"agent_id": a["id"], "agent": name, "text": text,
-                                    "client": getattr(ctx.session, "client", "") or ""},
+                                    "client": getattr(ctx.session, "client", "") or "",
+                                    **({"artifact": True} if artifact else {})},
                               same=lambda r: (r.get("meta") or "").find(a["id"]) >= 0
                               and _clip(question, 300) in (r.get("goal") or ""))
     except ApiError as e:
@@ -684,8 +686,10 @@ async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: 
     if row.get("duplicate"):
         return (f"{name} is ALREADY working on this in the background (job {row['id']}): NOT started "
                 "again. " + bgtasks.next_step(row))
+    saved = (" Its answer will be saved as a document in this chat (an artifact), not read out."
+             if artifact else "")
     return (f"{name} is working on it in the background (job {row['id']}). Tell the user in one "
-            "short sentence. " + bgtasks.next_step(row))
+            "short sentence." + saved + " " + bgtasks.next_step(row))
 
 
 async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -836,7 +840,12 @@ async def _consult(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any], na
     c = cfg()
     p = ctx.principal
     if bg:
-        return await _background(ctx, a, question, text)
+        return await _background(ctx, a, question, text, artifact=_flag(args.get("as_artifact"), False))
+    if getattr(ctx, "live_voice", False):
+        # SPEC §892: the person is in a live voice conversation and this answer is relayed to be spoken:
+        # the specialist writes speech, not a Markdown table
+        from .. import voice_style
+        text += "\n\n" + voice_style.note()
     call_id = current_call_id()
     report(source=f"agent:{a['id'][:8]}")
     await _status(ctx, f"Chiedo a {name}…")
@@ -1063,14 +1072,45 @@ async def run_job(tid: str, row: Dict[str, Any], p: Any) -> Tuple[str, int]:
     main.client = str(meta.get("client") or "")
     main.conversation_id = row.get("conversation_id")
     channel = {"conversation_id": row.get("conversation_id")} if row.get("conversation_id") else {}
-    res = await _sub_turn(p, a, str(meta.get("text") or row.get("goal") or ""), main=main,
+    as_doc = bool(meta.get("artifact")) and bool(row.get("conversation_id"))
+    brief_text = str(meta.get("text") or row.get("goal") or "")
+    if as_doc:
+        from .. import voice_style
+        brief_text += "\n\n" + voice_style.ARTIFACT_BRIEF
+    res = await _sub_turn(p, a, brief_text, main=main,
                           channel=channel, turn_id=f"job-{tid}", max_steps=c["bg_max_steps"],
                           timeout=c["bg_timeout_s"])
     answer = (res.text or "").strip()
     if res.sources:
         answer = _merge_sources(answer, res.sources, None)
     steps = sum(1 for s in (res.steps or []) if s.get("kind") == "tool")
+    if as_doc and answer:
+        answer = _save_document(p, row, str(a.get("name") or ""), answer, tid) or answer
     return (_relay_text(str(a.get("name") or ""), answer, main.client) if answer else ""), steps
+
+
+DOC_PREVIEW_CHARS = 1200
+
+
+def _save_document(p: Any, row: Dict[str, Any], agent: str, answer: str, tid: str) -> str:
+    """SPEC §892: the answer of a background consult asked as a document, saved as a markdown artifact
+    of the conversation (the `extract.py` way: the job stores it, the specialist has no conversation to
+    attach one to). Returns the report text (what the chat and the follow-through read: the artifact's
+    name and the start of the document), or '' when nothing could be saved (the answer then stays the
+    report as it is)."""
+    from .. import server_texts, spaces
+    from ..artifacts.store import store as art_store
+    goal = str(row.get("goal") or "")
+    topic = goal.split(":", 1)[1].strip() if ":" in goal else goal
+    title = server_texts.t("consult_doc_title", agent=agent, topic=_clip(topic, 60))[:200]
+    try:
+        art = art_store().create(str(row["conversation_id"]), p.user_id, "markdown", title, answer,
+                                 turn_id=f"job-{tid}", space_id=spaces.space_id(p))
+    except Exception:  # noqa: BLE001 — the answer in the chat still works
+        log.exception("consult job %s: document not saved", tid)
+        return ""
+    head = _clip(answer, DOC_PREVIEW_CHARS)
+    return server_texts.t("consult_doc_ready", title=title, id=art["id"], head=head)
 
 
 _LIST_SPLIT = re.compile(r"\n+\s*(?:[-*•]|\d{1,2}[.)])\s+")
@@ -1161,6 +1201,9 @@ TOOL = register(ServerTool(
                      "self-contained, in the user's language. Not needed with continue_session."},
         "context": {"type": "string", "description": "Optional: facts from the conversation, "
                     "constraints, what you already know or tried (short)."},
+        "as_artifact": {"type": "boolean", "description": "Only with background=true. true: the agent "
+                        "writes a structured document that is saved in this chat (a table, a long report) "
+                        "instead of a message. Use it in a live voice conversation for what cannot be spoken."},
         "relay": {"type": "boolean", "description": "Default true: the agent's answer is the "
                   "reply. false: you get it back to combine with other data."},
         "background": {"type": "boolean", "description": "Default false. true: long work, the "

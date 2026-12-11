@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1677 names: A=639, B=238, C=746, D=11, E=43 (class E is not listed below).
+1679 names: A=639, B=238, C=748, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1626,8 +1626,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VOICE_ACK_AFTER_MS_CHAT` | (tests only) |  | - |  |
 | `VOICE_ACK_HINT` | brain-assist | `0` | - |  |
 | `VOICE_EARLY_STT` | brain-assist |  | - |  |
+| `VOICE_LIVE_STYLE` | brain-assist | `1` | - |  |
 | `VOICE_METRICS` | brain-assist | `True` | - |  |
 | `VOICE_SHADOW_PARTIALS` | brain-assist | `True` | - |  |
+| `VOICE_TABLE_MAX_ROWS` | brain-assist | `8` | - |  |
 | `VOICE_TEST_MAX_MB` | brain-assist | `200` | - |  |
 | `VOICE_WARM_CALENDAR` | brain-assist | `0` | - |  |
 | `VOICE_WARM_TTL_S` | brain-assist | `45` | - |  |

@@ -26,7 +26,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
                orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
-from . import desktops, speech_text
+from . import desktops, speech_text, voice_style
 from . import ephemeral
 from . import share as share_mod
 from . import pill_profiles
@@ -71,6 +71,15 @@ def split_sentences(buf: str, force_len: int = 90) -> tuple:
     audio of the weather arrived 1 s after the first token)."""
     out = []
     while True:
+        if buf.lstrip().startswith("|"):
+            # a table row (SPEC §892): only a whole line is a piece, never a cut inside a cell
+            nl = buf.find("\n")
+            if nl < 0:
+                return out, buf
+            piece, buf = buf[:nl].strip(), buf[nl + 1:]
+            if piece:
+                out.append(piece)
+            continue
         m = _BOUNDARY.search(buf)
         soft = _SOFT.search(buf)
         if soft and soft.start() >= MIN_SOFT and (not m or soft.start() < m.start()):
@@ -147,7 +156,7 @@ class Speaker:
         if not self.enabled:
             return
         self.buf += delta
-        if self._first:
+        if self._first and not self.buf.lstrip().startswith("|"):
             # SPEC §161: the first piece goes as soon as it can stand alone
             # (the TTS renders a piece whole before its first byte)
             cut = voice_rt.first_piece(self.buf)
@@ -207,31 +216,50 @@ class Speaker:
         order: asyncio.Queue = asyncio.Queue()
         jobs: list = []
 
+        async def put(sent: str) -> None:
+            """One piece to the voice."""
+            text = _STRIP.sub(" ", sent).strip()
+            if not re.search(r"\w", text):
+                return
+            # SPEC §853.5: the engine gets the spoken form of the RAW piece (a table
+            # row, a citation marker, «~» are only recognisable before `_STRIP`)
+            spoken = speech_text.speakable(_URLS.sub(" ", sent), default_lang())
+            if not re.search(r"\w", spoken):
+                return
+            self.sentences += 1
+            if self.first_piece_ms is None:
+                self.first_piece_ms = round((time.perf_counter() - self.t0) * 1000)
+            oq: asyncio.Queue = asyncio.Queue()
+            await sem.acquire()
+            # SPEC §853: `pieces` keeps the WRITTEN text (what is stored and what
+            # `heard_until` splits); only the engine gets the spoken form.
+            piece = [text, 0]
+            self.pieces.append(piece)
+            jobs.append(asyncio.create_task(
+                self._synth(spoken, oq, sem, piece)))
+            order.put_nowait(oq)
+
         async def feeder() -> None:
+            # SPEC §892: the lines of a markdown table arrive one piece each. They are held until the table
+            # ends, then spoken as sentences with the header and the separator consumed: read one by one
+            # the header would be spoken as if it were a row.
+            table: list = []
+
+            async def flush() -> None:
+                rows, table[:] = list(table), []
+                for line in speech_text.table_sentences(rows, speech_text.table_max_rows()):
+                    await put(line)
+
             while True:
                 sent = await self.q.get()
+                if sent is not None and speech_text.is_table_line(sent.strip()):
+                    table.append(sent.strip())
+                    continue
+                if table:
+                    await flush()
                 if sent is None:
                     break
-                text = _STRIP.sub(" ", sent).strip()
-                if not re.search(r"\w", text):
-                    continue
-                # SPEC §853.5: the engine gets the spoken form of the RAW piece (a table
-                # row, a citation marker, «~» are only recognisable before `_STRIP`)
-                spoken = speech_text.speakable(_URLS.sub(" ", sent), default_lang())
-                if not re.search(r"\w", spoken):
-                    continue
-                self.sentences += 1
-                if self.first_piece_ms is None:
-                    self.first_piece_ms = round((time.perf_counter() - self.t0) * 1000)
-                oq: asyncio.Queue = asyncio.Queue()
-                await sem.acquire()
-                # SPEC §853: `pieces` keeps the WRITTEN text (what is stored and what
-                # `heard_until` splits); only the engine gets the spoken form.
-                piece = [text, 0]
-                self.pieces.append(piece)
-                jobs.append(asyncio.create_task(
-                    self._synth(spoken, oq, sem, piece)))
-                order.put_nowait(oq)
+                await put(sent)
             order.put_nowait(None)
 
         feed = asyncio.create_task(feeder())
@@ -566,6 +594,11 @@ class Conn:
         assert self.p and self.sess
         # SPEC §165: the share mark is THIS turn's, never the connection's context
         turn_ctx = {**self.context, "share": share} if share is not None else (self.context or None)
+        # SPEC §892: a spoken turn of a chat client with the voice on is a LIVE conversation (per turn, never kept)
+        from . import prompt        # function-local: the import-cycle ratchet
+        if stt_ms is not None and self.tts and voice_style.mode_of(
+                run.client, "voice", True, prompt.style_for(run.client)) == voice_style.LIVE:
+            turn_ctx = {**(turn_ctx or {}), voice_style.CONTEXT_KEY: True}
         sp = Speaker(run, turn_id, t0, self.tts and run.conn is not None)
         self.speaker = run.speaker = sp
 

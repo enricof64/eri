@@ -28,7 +28,7 @@ from ..router import think_command
 from ..egress import PUBLIC_TOOLS
 from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
-from .. import livebus
+from .. import livebus, voice_style
 from .. import ask_user, busy_offer, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
 from ..tools.brain_tools import fast_lane, fmt_memories, person_words, prefetch_safe, start_speculative_ask
@@ -671,6 +671,11 @@ async def _compose_message(p: Principal, sess: Session, context: Optional[dict],
     if input_kind == "voice":
         # what Whisper heard, maybe wrong: IDENTITY says to ask, not to guess
         ctx_block += "\n" + prompt.VOICE_NOTE
+        if ctx.live_voice:
+            # SPEC §892: a live spoken conversation of a chat client: speech, not Markdown. In the user
+            # message (never the system prompt: the cache), and the history keeps only `asked`.
+            ctx_block += "\n" + voice_style.note(consult=consult_mod.NAME in r.server_tools,
+                                                 artifact=artifact_tool.NAME in r.server_tools)
     img_line = vision.label(image, (context or {}).get("foreground_app")) if image else ""
     # Files: only the line with the names stays in the history; the list and
     # the content live in THIS turn's message. On the next turn (within the
@@ -1042,6 +1047,7 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
                                       binding, on_event, proj, agent)
         ctx.model = model or ""
         ctx.voice = input_kind == "voice"          # SPEC §843.3: no tool retries on a voice turn
+        ctx.live_voice = voice_style.is_live(context, input_kind)          # SPEC §892
         if _image_turn(mode, deep, consult, text):
             # SPEC §712: the composer's image mode — the server draws, the model only acknowledges
             ctx.image_mode, ctx.image_model = True, (image_model or "")[:120]

@@ -346,6 +346,32 @@ def _speak_table(block: list) -> list:
     return out
 
 
+def is_table_line(line: str) -> bool:
+    """A markdown table row or separator line (it starts and ends with a pipe)."""
+    return bool(_ROW.match(line or ""))
+
+
+def table_max_rows() -> int:
+    """`VOICE_TABLE_MAX_ROWS` (default 8, 0 = no limit): rows of a table that the live voice reads."""
+    import os
+    try:
+        return max(0, int(os.getenv("VOICE_TABLE_MAX_ROWS", "8")))
+    except ValueError:
+        return 8
+
+
+def table_sentences(block: list, max_rows: int = 0) -> list:
+    """A WHOLE streamed table (its lines, in order) as the sentences to speak (SPEC §892): the header and the
+    separator are consumed (never read as a row), each data row is one sentence led by its first cell, and
+    past `max_rows` the rest is replaced by one sentence saying it is on the screen."""
+    out = _speak_table(block)
+    if max_rows and len(out) > max_rows:
+        from . import server_texts
+        n = len(out) - max_rows
+        out = out[:max_rows] + [server_texts.t("voice_table_more", n=n)]
+    return out
+
+
 def _tables(text: str) -> str:
     lines, out, i = text.split("\n"), [], 0
     while i < len(lines):

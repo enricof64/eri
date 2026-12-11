@@ -170,6 +170,13 @@ TEXTS = {
     "call_note_saved_monica": {"it": "Nota sulla chiamata con {who} salvata in Monica",
                                "en": "Note on the call with {who} saved in Monica",
                                "fr": "Note sur l'appel avec {who} enregistrée dans Monica"},
+    # ── live voice (SPEC §892) ──────────────────────────────────────────────
+    "consult_doc_title": {"it": "{agent}: {topic}", "en": "{agent}: {topic}", "fr": "{agent} : {topic}"},
+    "consult_doc_ready": {"it": "Documento pronto: «{title}» (tra i documenti di questa chat, id {id}).\n\n{head}",
+                          "en": "Document ready: «{title}» (in this chat's documents, id {id}).\n\n{head}",
+                          "fr": "Document prêt : « {title} » (dans les documents de cette conversation, id {id}).\n\n{head}"},
+    "voice_table_more": {"it": "Le altre {n} righe sono sullo schermo.", "en": "The other {n} rows are on the screen.",
+                         "fr": "Les {n} autres lignes sont à l'écran."},
 }
 
 
