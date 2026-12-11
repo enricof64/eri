@@ -398,6 +398,7 @@ app.include_router(news_router)         # ERI News: filtered stream + newsletter
 app.include_router(mcp_client.router)   # connected MCP servers (SPEC §19)
 app.include_router(schedules.router)    # scheduled tasks (SPEC §20)
 app.include_router(schedules.automations_router)  # every recurring job of a person, read-only (SPEC §876)
+app.include_router(schedules.exact_router)  # exact-time rows of the system jobs, off by default (SPEC §890)
 app.include_router(code_mod.router)     # ERI Code + model registry (SPEC §25)
 app.include_router(code_mod.forks.router)  # ERI Code: local forks of a project (SPEC §86)
 app.include_router(code_mod.local_llm.router)  # the eri CLI's models, relayed to code-egress (SPEC §93.5)

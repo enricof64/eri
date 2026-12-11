@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1659 names: A=630, B=231, C=744, D=11, E=43 (class E is not listed below).
+1661 names: A=630, B=232, C=745, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -846,7 +846,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `RESEARCH_EXTRACT_MODEL` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
 | `RESEARCH_LIVE` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `RETENTION_MODE` | brain-assist, brain_core |  | - | System > Instance > Retention |
-| `SCHEDULES_MISFIRE_GRACE_S` | brain-assist |  | configuration | System > Jobs (schedules) |
+| `SCHEDULES_MISFIRE_GRACE_S` | brain-assist | `3600` | configuration | System > Jobs (schedules) |
 | `SCHEDULES_TZ` | brain-assist |  | configuration | System > Jobs (schedules) |
 | `SCHEDULES_WORKER` | brain-assist | `1` | configuration | System > Jobs (schedules) |
 | `SCHEDULE_CARD` | brain-assist | `1` | - | System > Jobs (schedules) |
@@ -867,6 +867,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `STT_MODEL` | brain_core, install/scripts | `whisper-1` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
 | `STT_MODEL_OVERRIDE` | brain-assist | `deepdml/faster-whisper-large-v3-turbo-ct2` | - | Settings > Models (model registry) / Instance settings |
 | `SUPERSESSION_REPORT_DAYS` | install/scripts | `7` | - | System > Instance > Retention |
+| `SYSTEM_JOBS_MODE` | brain-assist | `off` | - | Settings > Features (rows driven by features.py) |
 | `TASKS_DEFAULT_LIST_NAME` | brain-assist | `Inbox` | - | System > Instance |
 | `TEXT_FIX_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `TEXT_REWRITE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -1563,6 +1564,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SUSPENDED_TURNS_MAX_BYTES` | brain-assist | `2000000` | - |  |
 | `SUSPENDED_TURNS_TTL_S` | brain-assist | `300` | - |  |
 | `SYNC_INTERVAL_S` | vdirsyncer | `1800` | - |  |
+| `SYSTEM_JOBS_GRACE_S` | brain-assist |  | - |  |
 | `SYSTEM_UPDATES_STALE_H` | mem0-api | `13` | - |  |
 | `TASKS_EXTERNAL` | brain-assist | `1` | - |  |
 | `TASKS_EXTERNAL_POLL_S` | brain-assist | `60` | - |  |
