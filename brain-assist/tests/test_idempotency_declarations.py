@@ -41,6 +41,7 @@ KEY = {
     "terapia_pianifica": "plans reminders, calendar events and a task (draft + confirm_id)",
     "ticket_create": "creates a work-space ticket (draft + confirm_id)",
     "ticket_comment": "comments a work-space ticket (draft + confirm_id)",
+    "ticket_report": "opens a ticket for the coding side from any agent (rate-limited, deduped by title, nothing starts)",
     "azione_server": "asks the owner's approval of a server action",
     "agent_create": "opens an approval card to create an agent (ERI Architect, SPEC §811)",
     "agent_update": "opens an approval card to change or enable an agent (ERI Architect)",

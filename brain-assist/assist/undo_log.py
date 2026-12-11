@@ -110,6 +110,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     "calendar_add": Rev(REVERSIBLE, "calendar_delete"),
     "ticket_create": Rev(REVERSIBLE, "ticket_trash"),
     "ticket_comment": Rev(REVERSIBLE, "ticket_trash"),
+    "ticket_report": Rev(REVERSIBLE, "ticket_trash"),
     "timer": Rev(REVERSIBLE, "timer_cancel", when=_not_act("list")),
     "follow_up": Rev(REVERSIBLE, "follow_up_cancel", when=_not_act("list")),
     "whatsapp_trust": Rev(REVERSIBLE, "whatsapp_trust", flip=_flip("action", {"add": "remove", "remove": "add"}),

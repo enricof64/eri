@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1651 names: A=629, B=225, C=743, D=11, E=43 (class E is not listed below).
+1656 names: A=630, B=227, C=745, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -34,6 +34,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_MAIL_AUTHSERV_ID` | brain-assist |  | - |  |
 | `AGENT_POLICY_STORE` | brain-assist |  | - |  |
 | `AGENT_PRESETS_DIR` | brain-assist |  | configuration |  |
+| `AGENT_TICKETS_STORE` | brain-assist |  | - |  |
 | `ALERT_NTFY_TOKEN` | wa-bridge |  | - |  |
 | `ALERT_NTFY_URL` | wa-bridge |  | - |  |
 | `APNS_HOST_SANDBOX` | brain-assist |  | - |  |
@@ -662,6 +663,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_ROSTER_ENABLED` | brain-assist |  | - | Studio |
 | `AGENT_SCHEDULE_BACKOFF` | brain-assist |  | - | System > Jobs (schedules) |
 | `AGENT_SCHEDULE_CATCHUP` | brain-assist |  | - | System > Jobs (schedules) |
+| `AGENT_TICKETS_DEDUPE_DAYS` | brain-assist | `7` | configuration | System > Instance > Retention |
+| `AGENT_TICKETS_PER_DAY` | brain-assist | `5` | configuration | Settings > Models > Budgets |
 | `AGENT_TOOLS_MODE` | brain-assist |  | - | Studio |
 | `AGENT_TOOL_PACKS` | brain-assist, install/scripts | `off` | - | Studio > agent > Tools (per agent) |
 | `AGENT_TRIGGERS_ENABLED` | brain-assist |  | - | Studio |
@@ -911,6 +914,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_PROPOSALS_INBOX` | brain-assist |  | - |  |
 | `AGENT_PROPOSALS_PUSH` | brain-assist |  | - |  |
 | `AGENT_PROPOSED_DONE` | brain-assist |  | - |  |
+| `AGENT_TICKET_PROJECT` | brain-assist |  | configuration |  |
+| `AGENT_TICKET_REPORT` | brain-assist |  | configuration |  |
 | `AGENT_TOOL_PACKS_MIN` | brain-assist |  | - |  |
 | `AGENT_TOOL_SUBPACKS` | brain-assist | `off` | - |  |
 | `AGENT_TRIGGERS_AGENT_PER_MIN` | brain-assist | `12` | - |  |

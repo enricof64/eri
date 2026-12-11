@@ -27,6 +27,7 @@ EXCEPTIONS = {
     "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",
     "mostra_ui": "draws a screen on the phone: needs an app surface, none in the eval",
     "save_skill": "writes a skill file: a refused write in an eval turn, behaviour not worth a case yet",
+    "ticket_report": "writes a ticket in the coding project: a refused write in an eval turn, and a ticket must never come out of a test run",
     **{t: "the public Hub (SPEC §852): needs a configured hub and, to install, an approval card; covered by tests/test_hub_discovery.py"
        for t in ("hub_search", "hub_describe", "hub_propose_install")},
     "load_skill": BACKLOG,

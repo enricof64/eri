@@ -261,7 +261,8 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         agent.baseline = baseline_mod.resolve(agent, REGISTRY, allowed_tools=allowed_tools, channel=channel,
                                               principal=p, consult=consult)
         r.server_tools += [n for n in agent.baseline if n not in CANONICAL and n not in r.server_tools
-                           and n != project_folders.TOOL_NAME and n != consult_mod.ASK_CALLER and n not in CHANNEL_ONLY]
+                           and n != project_folders.TOOL_NAME and n != consult_mod.ASK_CALLER and n not in CHANNEL_ONLY
+                           and n != "ticket_report"]       # offered at the tail below, for plain ERI too
     # Attached files (now or in the previous turn)
     if files:
         attachments.store(sess, files)
@@ -287,6 +288,9 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
         # SPEC §851: with CONTEXT_HISTORY on and a block summary in the context, the two history tools, last
         r.server_tools = history_tools.offer(r.server_tools, sess)
+        # SPEC §872: every agent can report a gap to the coding side; plain ERI too, so the block stays the same
+        from ..tickets import report as ticket_report      # local: the module registers a tool and imports `tools`
+        r.server_tools = ticket_report.offer(r.server_tools, p)
         # SPEC §422: an agent with its scratchpad notes on gets agent_notes_rewrite, last (a real turn of
         # that agent only; AgentTurn.allows refuses it again at execution)
         if agent_notes.turn_has_notes(agent):

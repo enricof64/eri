@@ -35,7 +35,7 @@ Not limited by the 10-minute window. Read-only, `idempotency=natural`, in `PRIVA
 ### 868.4 Baseline tools of agents (`agents/baseline.py`)
 
 Added at turn time to every agent with an allowlist, in an open signed-in chat; stored lists, preset hashes and versions are untouched. `AGENT_BASELINE_TOOLS` (comma list; `off` = none),
-default: `attachment_view, web_search, read_url, python, cerca_wiki, leggi_wiki, mostra_ui, artifact, ask_user, ask_caller, search_history, expand_history, load_skill, ask_brain`.
+default: `attachment_view, web_search, read_url, python, cerca_wiki, leggi_wiki, mostra_ui, artifact, ask_user, ask_caller, search_history, expand_history, load_skill, ask_brain, ticket_report` (`ticket_report` added by SPEC §872).
 Skipped: names not registered or already in the agent's list; any closed channel profile (`allowed_tools` set: secretary, WhatsApp, mail profiles, unattended follow-ups), channel tokens, non-owner
 channel roles, eval turns, consulted sub-turns, builder-profile agents, and agents with `meta.baseline_tools: false` (API field `baseline_tools`). The tools' own rules still run:
 egress after private reads, `nobrain`, per-person permissions, tool packs, read-only evals. `GET /v1/agents/{id}` shows `baseline_tools` (bool) and `baseline_tool_names` (read-only).

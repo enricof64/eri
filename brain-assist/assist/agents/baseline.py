@@ -24,7 +24,7 @@ from typing import Any, List, Optional, Sequence
 log = logging.getLogger("brain-assist.agent-baseline")
 
 DEFAULT = ("attachment_view", "web_search", "read_url", "python", "cerca_wiki", "leggi_wiki", "mostra_ui",
-           "artifact", "ask_user", "ask_caller", "search_history", "expand_history", "load_skill", "ask_brain")
+           "artifact", "ask_user", "ask_caller", "search_history", "expand_history", "load_skill", "ask_brain", "ticket_report")
 
 
 def names() -> List[str]:
