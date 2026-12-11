@@ -635,7 +635,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WA_TRUSTED_STORE` | brain-assist | `/data/wa-trusted.json` | - |  |
 | `WEALTHFOLIO_ALLOWED_URLS` | integrations/wealthfolio |  | - |  |
 | `WEALTHFOLIO_PASSWORD` | brain_core, install/scripts, integrations/wealthfolio, mem0-api |  | - |  |
-| `WEALTHFOLIO_PASSWORD_FILE` | mem0-api | `/data/kuzu/.wealthfolio-password` | - |  |
+| `WEALTHFOLIO_PASSWORD_FILE` | integrations/wealthfolio, mem0-api | `/data/kuzu/.wealthfolio-password` | - |  |
 | `WEALTHFOLIO_URL` | brain_core, install/scripts, integrations/wealthfolio, mem0-api |  | - |  |
 | `WEARABLES_ALLOWED_URLS` | integrations/open-wearables |  | - |  |
 | `WEARABLES_TOKEN` | brain_core, install/scripts, mem0-api, mem0-ingest, noop-bridge |  | example (commented), configuration |  |

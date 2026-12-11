@@ -1,0 +1,23 @@
+{
+  "code": "bf-isin-frac",
+  "name": "Boerse Frankfurt (ISIN, bond % -> fraction of nominal)",
+  "description": "Same as bf-isin but price x 0.01: use when bond quantity is held in EUR nominal (1 unit = 1 EUR face) and unit price is a fraction (0.99373).",
+  "priority": 50,
+  "useAsFallback": false,
+  "sources": [
+    {
+      "kind": "latest",
+      "format": "json",
+      "url": "https://api.boerse-frankfurt.de/v1/data/price_information/single?isin={ISIN}&mic=XFRA",
+      "pricePath": "$.lastPrice",
+      "datePath": "$.timestampLastPrice",
+      "dateFormat": "%Y-%m-%dT%H:%M:%S%z",
+      "currencyPath": "$.currency.originalValue",
+      "highPath": "$.dayHigh",
+      "lowPath": "$.dayLow",
+      "method": "GET",
+      "dateTimezone": "Europe/Berlin",
+      "factor": 0.01
+    }
+  ]
+}

@@ -27,7 +27,7 @@ def test_new_tools_are_read_only_and_connector_scoped():
         assert len(op["summary"]) <= 480, name                    # ERI caps tool descriptions
         assert (op.get("x-second-brain") == {"connector": "optional"}) == (name in MARKET_ONLY), name
     assert {k for k, (m, *_r) in o.items() if m == "post"} == {"registra_operazione", "aggiorna_prezzo_manuale", "modifica_operazione",
-                                                                                    "elimina_operazione"}
+                                                                                    "elimina_operazione", "imposta_fonte_prezzo"}
 
 
 def test_every_market_tool_needs_a_person(client):

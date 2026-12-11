@@ -39,11 +39,11 @@ AGENT_FILE = Path(os.environ.get("FINANCE_AGENT_FILE", "").strip()
 SLUG = "finance"
 
 # Everything is read-only except registra_operazione, modifica_operazione and elimina_operazione (ONE activity each) and
-# aggiorna_prezzo_manuale (ONE manual price) in the caller's Wealthfolio: they keep the phone approval (SPEC §19.3). That
+# aggiorna_prezzo_manuale (ONE manual price) and imposta_fonte_prezzo (ONE asset's price source) in the caller's Wealthfolio: they keep the phone approval (SPEC §19.3). That
 # approval card is the ONLY confirmation (a conferma=true flag the model sets
 # itself is no gate): never mark it trusted.
 TRUSTED: list = []
-APPROVAL = ["registra_operazione", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione"]
+APPROVAL = ["registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione"]
 
 
 def secret(name: str) -> str:

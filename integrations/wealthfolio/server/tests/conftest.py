@@ -89,6 +89,14 @@ class FakeWF:
         self.deleted = []
         self.frankfurt = {"XX0000000004"}               # ISINs the Frankfurt provider prices
         self.latest = {}                                 # assetId -> quote the fake already holds
+        # price sources (SPEC §873): providers on the instance, what a sync would fetch per (asset, provider code)
+        self.providers = [{"code": "bf-isin"}, {"code": "bf-isin-frac"}]
+        self.history = {}                 # assetId -> quotes already stored
+        self.fetch = {}                   # (assetId, code) -> the quote that provider delivers on sync
+        self.profile_puts = []
+        self.mode_puts = []
+        self.deleted_quotes = []
+        self.synced = []
         self.assets = [
             {"id": "ast-bond", "kind": "INVESTMENT", "displayCode": "XX0000000001", "instrumentSymbol": "XX0000000001",
              "quoteMode": "MANUAL", "quoteCcy": "EUR", "instrumentType": "BOND"},
@@ -227,6 +235,39 @@ class FakeWF:
             return ok(self.assets)
         if m == "PUT" and path.startswith("/market-data/quotes/"):
             self.quotes.append((path.rsplit("/", 1)[1], body))
+            return httpx.Response(204)
+        if path == "/custom-providers":
+            return ok(self.providers)
+        if m == "GET" and path == "/assets/profile":
+            a = next(x for x in self.assets if x["id"] == request.url.params["assetId"])
+            return ok({"id": a["id"], "displayCode": a["displayCode"], "name": "Test", "kind": "INVESTMENT", "isActive": True,
+                       "instrumentSymbol": a["instrumentSymbol"], "instrumentKey": "k", "exchangeName": "x", "createdAt": "t",
+                       "updatedAt": "t", "valuationMarketPrice": 1, "valuationMarketCurrency": "EUR", "quoteMode": a["quoteMode"],
+                       "isin": a["instrumentSymbol"] if a["instrumentSymbol"].startswith("XX") else None,
+                       "providerConfig": {"preferred_provider": "BOERSE_FRANKFURT"}})
+        if m == "PUT" and path.startswith("/assets/profile/"):
+            self.profile_puts.append((path.rsplit("/", 1)[1], body))
+            return ok({"id": path.rsplit("/", 1)[1]})
+        if m == "PUT" and path.startswith("/assets/pricing-mode/"):
+            aid = path.rsplit("/", 1)[1]
+            self.mode_puts.append((aid, body))
+            next(x for x in self.assets if x["id"] == aid)["quoteMode"] = body["quoteMode"]
+            return ok({"id": aid})
+        if m == "GET" and path == "/market-data/quotes/history":
+            return ok(self.history.get(request.url.params["symbol"], []))
+        if m == "DELETE" and path.startswith("/market-data/quotes/id/"):
+            qid = path.rsplit("/", 1)[1]
+            self.deleted_quotes.append(qid)
+            for lst in self.history.values():
+                lst[:] = [q for q in lst if q["id"] != qid]
+            return httpx.Response(204)
+        if m == "POST" and path == "/market-data/sync":
+            for aid in body["assetIds"]:
+                self.synced.append(aid)
+                prof = [p for a, p in self.profile_puts if a == aid]
+                code = prof[-1]["providerConfig"]["custom_provider_code"] if prof else None
+                if (aid, code) in self.fetch:
+                    self.history.setdefault(aid, []).append(self.fetch[(aid, code)])
             return httpx.Response(204)
         if path == "/activities/import":
             self.imported += body["activities"]

@@ -599,6 +599,9 @@ class OperazioneIn(BaseModel):
     prezzo_percentuale: Optional[bool] = Field(None, description="price is a % of nominal (bonds): the unit price recorded "
                                                                  "is prezzo/100 and the amount is nominal*prezzo/100. "
                                                                  "Empty = true for strumento BOND, false otherwise")
+    fonte_prezzo: str = Field("", description="BUY/TRANSFER_IN of an instrument identified by ISIN: also bind it to an automatic price "
+                                              "source after recording (auto = bf-isin-frac for a BOND, bf-isin otherwise; or bf-isin | "
+                                              "bf-isin-frac). Empty = do not touch the price source (imposta_fonte_prezzo does it later)")
     conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
 
 
@@ -679,6 +682,7 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
     if acc is None:
         raise HTTPException(400, "conto obbligatorio")
     act = build_activity(body, acc, oggi())
+    fonte = _fonte_in(body.fonte_prezzo, allow_manual=False)
     pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) else None
     text = describe(act, acc.get("name") or acc["id"], pct)
     link_note = ""
@@ -731,6 +735,15 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         warns.append("strumento a PREZZO MANUALE (nessun fornitore di mercati lo copre): Wealthfolio non lo aggiorna da solo, "
                      "usa aggiorna_prezzo_manuale con il prezzo attuale" + ("" if act.get("instrumentType")
                                                                            else "; tipo di strumento non indicato"))
+    if fonte:
+        bindable = act["activityType"] in ("BUY", "TRANSFER_IN") and bool(_ISIN.match(act.get("symbol") or ""))
+        itype = act.get("instrumentType") or _STRUMENTI.get(body.strumento.strip().upper())
+        warns.append(f"dopo la registrazione lego {act['symbol']} alla fonte di prezzo automatica «{_fonte_code(fonte, itype)}» "
+                     "(stessa approvazione)" if bindable else
+                     "fonte_prezzo ignorata: serve un BUY o TRANSFER_IN di uno strumento indicato con l'ISIN")
+        if bindable and not await _provider_codes(w, fonte, itype):
+            warns.append("ATTENZIONE: il fornitore di prezzo non esiste in questo Wealthfolio, il collegamento non riuscirà: "
+                         + _HOW_TO_CREATE)
     if body.conferma is False:
         return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{text}"
                      + (f"\nAvvisi: {'; '.join(warns)}" if warns else "")
@@ -750,6 +763,12 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         tail = " Prezzo manuale: aggiornalo con aggiorna_prezzo_manuale."
     elif auto_mic:
         tail = await _price_report(w, act["symbol"], auto_mic)
+    if act["activityType"] in ("BUY", "TRANSFER_IN") and _ISIN.match(act.get("symbol") or "") and (auto_mic or manual):
+        if fonte:
+            tail += "\n" + await _bind_after_import(w, act["symbol"], fonte)
+        elif manual or "Nessun prezzo" in tail:
+            tail += (" Per un prezzo automatico che non vada inserito a mano chiama imposta_fonte_prezzo "
+                     f"(simbolo {act['symbol']}, fonte auto).")
     return _text(f"Registrata in Wealthfolio: {text}. (import {res.get('importRunId', '')}){tail}")
 
 
@@ -1048,6 +1067,152 @@ async def aggiorna_prezzo_manuale(body: PrezzoManualeIn, w: Wealthfolio = Depend
         return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{what}")
     await w.put_manual_quote(asset["id"], d.isoformat(), unit, ccy)
     return _text(f"Registrato in Wealthfolio: {what}. Le posizioni si ricalcolano da sole in qualche secondo.")
+
+
+# ── automatic price source for an instrument (Wealthfolio custom providers, SPEC §873) ──
+# Built-in BOERSE_FRANKFURT cannot price bonds and Yahoo skips them, so `integrations/wealthfolio/providers/` defines two
+# CUSTOM_SCRAPER providers on the Frankfurt price_information JSON: bf-isin (price as quoted) and bf-isin-frac (x 0.01).
+# Valuation is quantity x latest quote with no /100: our bond convention is quantity = nominal, unitPrice = pct/100, so bonds
+# MUST use bf-isin-frac (a % quote on a nominal quantity values the bond 100 times too high).
+FONTI = ("bf-isin", "bf-isin-frac")
+_HOW_TO_CREATE = ("creali con integrations/wealthfolio/providers/install_providers.py (--apply), o in Wealthfolio: "
+                  "Impostazioni → Market data → Custom providers")
+
+
+def _fonte_in(raw: str, allow_manual: bool) -> str:
+    f = (raw or "").strip().lower()
+    ok = ("auto",) + FONTI + (("manuale",) if allow_manual else ())
+    if f and f not in ok:
+        raise HTTPException(400, "fonte: " + "|".join(ok))
+    return f
+
+
+def _fonte_code(fonte: str, instrument_type: Optional[str]) -> str:
+    return fonte if fonte in FONTI else ("bf-isin-frac" if (instrument_type or "").upper() == "BOND" else "bf-isin")
+
+
+async def _provider_codes(w: Wealthfolio, fonte: str, instrument_type: Optional[str]) -> bool:
+    code = _fonte_code(fonte, instrument_type)
+    return code in {str(p.get("code")) for p in await w.custom_providers()}
+
+
+def _scale_warning(instrument_type: Optional[str], close: Any, qty: Any, value: Any) -> str:
+    """A bond held as nominal EUR must be quoted as a fraction (~1). ~100 = the % quote came through (bf-isin): 100x too high;
+    ~0.01 = the fraction was applied to a quantity already in units of 100: 100x too low."""
+    if (instrument_type or "").upper() != "BOND":
+        return ""
+    cands = [x for x in (close, (value / qty) if qty and value is not None else None) if x is not None]
+    if any(x > 5 for x in cands):
+        return ("ATTENZIONE, valore 100 VOLTE TROPPO ALTO: la quotazione è in % del nominale (≈100) ma la quantità è il nominale in euro. "
+                "Questo strumento deve usare bf-isin-frac: richiama imposta_fonte_prezzo con fonte bf-isin-frac.")
+    if any(0 < x < 0.05 for x in cands):
+        return ("ATTENZIONE, valore 100 VOLTE TROPPO BASSO: la quotazione è ≈0,01 per unità. Controlla che la quantità sia il nominale in euro "
+                "(non in tagli da 100) e la fonte (bf-isin-frac vale per quantità = nominale).")
+    return ""
+
+
+async def _position_value(w: Wealthfolio, symbol: str) -> Tuple[float, Optional[float]]:
+    """(quantity, market value in the holding's currency) of an instrument summed over every account; value None if unknown."""
+    sym = symbol.upper()
+    qty, val = 0.0, None
+    for h in await w.holdings():
+        if (((h.get("instrument") or {}).get("symbol")) or "").upper() == sym:
+            qty += float(h.get("quantity") or 0)
+            mv = (h.get("marketValue") or {}).get("local")
+            if mv is not None:
+                val = (val or 0.0) + float(mv)
+    return qty, val
+
+
+async def _apply_source(w: Wealthfolio, asset: Dict[str, Any], code: str) -> str:
+    """Bind the asset to the provider and sync; return what Wealthfolio now shows, with the 100x check."""
+    aid = asset["id"]
+    if (asset.get("quoteMode") or "").upper() == "MANUAL":
+        await w.set_quote_mode(aid, "MARKET")          # a MANUAL asset ignores every provider
+    profile = await w.asset_profile(aid)
+    await w.bind_provider(aid, profile, code)
+    today = oggi().isoformat()
+    for q in await w.quote_history(aid):               # a same-day quote of another source blocks the incremental sync
+        if q.get("dataSource") != f"CUSTOM_SCRAPER:{code}" and str(q.get("timestamp") or "")[:10] == today and q.get("id"):
+            await w.delete_quote(str(q["id"]))
+    await w.sync_asset(aid)
+    ours = [q for q in await w.quote_history(aid) if q.get("dataSource") == f"CUSTOM_SCRAPER:{code}"]
+    name = asset.get("displayCode") or asset.get("instrumentSymbol") or aid
+    if not ours:
+        return (f"{name} legato alla fonte «{code}», ma nessuna quotazione è ancora arrivata: la sincronizzazione può metterci un po'. "
+                "Riprova tra poco con la stessa chiamata (è sicura da ripetere); se resta vuota, l'ISIN potrebbe non essere quotato a Francoforte.")
+    q = max(ours, key=lambda x: str(x.get("timestamp") or ""))
+    close = q.get("close")
+    out = f"{name} legato alla fonte «{code}»: prima quotazione {fmt.qty(close)} al {str(q.get('timestamp') or '')[:10]}."
+    try:
+        qty, val = await _position_value(w, name)
+    except WealthfolioError:
+        qty, val = 0.0, None
+    if qty and val is not None:
+        out += f" Posizione: quantità {fmt.qty(qty)}, valore {fmt.num(val, 2)} {asset.get('quoteCcy') or ''}.".replace("  ", " ")
+    else:
+        out += " Il valore della posizione si ricalcola da solo in qualche secondo: controllalo con posizioni."
+    warn = _scale_warning(asset.get("instrumentType"), float(close) if close is not None else None, qty, val)
+    return out + (f"\n{warn}" if warn else "")
+
+
+async def _bind_after_import(w: Wealthfolio, symbol: str, fonte: str) -> str:
+    """Part of the same approved write as registra_operazione: never turns a recorded activity into an error."""
+    try:
+        asset = await w.find_asset(symbol)
+        if not asset:
+            return f"Fonte di prezzo NON impostata: {symbol} non è ancora visibile in Wealthfolio, richiama imposta_fonte_prezzo."
+        code = _fonte_code(fonte, asset.get("instrumentType"))
+        if code not in {str(p.get("code")) for p in await w.custom_providers()}:
+            return f"Fonte di prezzo NON impostata: il fornitore «{code}» non esiste in questo Wealthfolio; {_HOW_TO_CREATE}."
+        return await _apply_source(w, asset, code)
+    except WealthfolioError as e:
+        return f"Operazione registrata ma fonte di prezzo NON impostata ({e.message}); richiama imposta_fonte_prezzo."
+
+
+class FontePrezzoIn(BaseModel):
+    simbolo: str = Field(..., description="symbol or ISIN of an instrument ALREADY in Wealthfolio")
+    fonte: str = Field("auto", description="auto = bf-isin-frac for a BOND (quantity = nominal, price as a fraction), bf-isin for "
+                                           "funds/ETFs not on Yahoo | bf-isin | bf-isin-frac | manuale = manual prices")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+@app.post("/operazioni/fonte-prezzo", operation_id="imposta_fonte_prezzo", **W,
+          summary="Bind an instrument already in Wealthfolio to an automatic price source (Boerse Frankfurt by ISIN) so nobody types "
+                  "prices by hand; reports the first quote and the position value. Writes at once: the user confirms on the ERI approval card")
+async def imposta_fonte_prezzo(body: FontePrezzoIn, w: Wealthfolio = Depends(wf_client)):
+    fonte = _fonte_in(body.fonte or "auto", allow_manual=True)
+    sym = body.simbolo.strip().upper()
+    asset = await w.find_asset(sym)
+    if not asset:
+        return _text(f"Strumento «{sym}» non trovato in Wealthfolio: registra prima un acquisto con registra_operazione.")
+    name = asset.get("displayCode") or sym
+    if fonte == "manuale":
+        what = f"{name}: passa a prezzi manuali (poi aggiorna_prezzo_manuale)"
+        if body.conferma is False:
+            return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{what}")
+        await w.set_quote_mode(asset["id"], "MANUAL")
+        return _text(f"Fatto: {what}. Wealthfolio non lo aggiornerà più da solo.")
+    code = _fonte_code(fonte or "auto", asset.get("instrumentType"))
+    if code not in {str(p.get("code")) for p in await w.custom_providers()}:
+        return _text(f"NON impostata: il fornitore «{code}» non esiste in questo Wealthfolio; {_HOW_TO_CREATE}. Poi richiama questo strumento.")
+    if not _ISIN.match((asset.get("instrumentSymbol") or asset.get("displayCode") or "").upper()):
+        if not (await w.asset_profile(asset["id"])).get("isin"):
+            return _text(f"NON impostata: «{name}» non ha un ISIN e le fonti {', '.join(FONTI)} cercano per ISIN.")
+    notes = []
+    if code == "bf-isin" and (asset.get("instrumentType") or "").upper() == "BOND":
+        notes.append("ATTENZIONE: bf-isin su un'obbligazione dà il prezzo in % (≈100): con quantità = nominale il valore verrebbe 100 volte troppo alto")
+    if code == "bf-isin-frac" and (asset.get("instrumentType") or "").upper() != "BOND":
+        notes.append("bf-isin-frac divide il prezzo per 100: va bene solo per obbligazioni a quantità = nominale")
+    if (asset.get("quoteMode") or "").upper() == "MANUAL":
+        notes.append("passa da prezzo manuale ad automatico")
+    what = f"{name} ({asset.get('instrumentType') or 'tipo n.d.'}): fonte di prezzo «{code}»"
+    if body.conferma is False:
+        return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{what}"
+                     + (f"\nAvvisi: {'; '.join(notes)}" if notes else "")
+                     + "\nScrive: profilo dell'asset, eventuale quotazione dello stesso giorno di un'altra fonte (cancellata), sincronizzazione.")
+    res = await _apply_source(w, asset, code)
+    return _text(f"Fatto: {res}" + (f"\nAvvisi: {'; '.join(notes)}" if notes else ""))
 
 
 # ══ FLUSSI DI CASSA (movimenti bancari, sola lettura) ═════════════════════════

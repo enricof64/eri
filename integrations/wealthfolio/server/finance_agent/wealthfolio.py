@@ -16,7 +16,12 @@ Endpoints used (all under /api/v1):
   GET  /exchange-rates/latest            GET /settings
   POST /activities/import/check          POST /activities/import
   GET  /assets                           PUT  /market-data/quotes/{assetId}   (manual quotes)
-Writes: the activity import and a manual quote (verified on a throwaway 3.13.1, 2026-12-11).
+  GET  /custom-providers                 GET  /assets/profile?assetId=   PUT /assets/profile/{assetId}
+  PUT  /assets/pricing-mode/{assetId}    GET  /market-data/quotes/history?symbol=   POST /market-data/sync
+  DELETE /market-data/quotes/id/{id}
+Writes (verified on a throwaway 3.13.1, 2026-12-11): the activity import, edit/delete of an activity, a manual quote, and
+binding an asset to a price source (profile PUT, pricing mode, stale-quote delete, sync). The generic `put` / `delete`
+helpers carry the last group; creating the custom providers themselves is NOT done here (integrations/wealthfolio/providers).
 `filter` is an AccountScope: {"type":"all"} | {"type":"account","accountId"}.
 """
 from __future__ import annotations
@@ -211,6 +216,43 @@ class Wealthfolio:
                  "open": price, "high": price, "low": price, "close": price, "adjclose": price, "volume": 0,
                  "currency": currency}
         await self.req("PUT", f"/market-data/quotes/{quote_path(asset_id)}", json=quote)
+
+
+    # ── price source of an asset (custom providers, verified on a throwaway 3.13.1, 2026-12-11) ──
+    async def put(self, path: str, body: Any) -> Any:
+        return await self.req("PUT", path, json=body)
+
+    async def delete(self, path: str) -> Any:
+        return await self.req("DELETE", path)
+
+    async def custom_providers(self) -> List[Dict[str, Any]]:
+        return await self.req("GET", "/custom-providers") or []
+
+    async def asset_profile(self, asset_id: str) -> Dict[str, Any]:
+        return await self.req("GET", "/assets/profile", params={"assetId": asset_id}) or {}
+
+    async def set_quote_mode(self, asset_id: str, mode: str) -> None:
+        await self.put(f"/assets/pricing-mode/{quote_path(asset_id)}", {"quoteMode": mode})
+
+    async def bind_provider(self, asset_id: str, profile: Dict[str, Any], code: str) -> None:
+        """PUT the asset's own profile back with providerConfig set to a CUSTOM_SCRAPER code.
+        Read-only fields of the GET are dropped (Wealthfolio refuses them on the PUT)."""
+        body = {k: v for k, v in profile.items() if k not in PROFILE_READONLY}
+        body["providerConfig"] = {"preferred_provider": "CUSTOM_SCRAPER", "custom_provider_code": code}
+        await self.put(f"/assets/profile/{quote_path(asset_id)}", body)
+
+    async def quote_history(self, asset_id: str) -> List[Dict[str, Any]]:
+        return await self.req("GET", "/market-data/quotes/history", params={"symbol": asset_id}) or []
+
+    async def delete_quote(self, quote_id: str) -> None:
+        await self.delete(f"/market-data/quotes/id/{quote_path(quote_id)}")
+
+    async def sync_asset(self, asset_id: str) -> None:
+        await self.req("POST", "/market-data/sync", json={"assetIds": [asset_id], "refetchAll": True})
+
+
+PROFILE_READONLY = ("kind", "isActive", "instrumentSymbol", "instrumentKey", "exchangeName", "createdAt", "updatedAt",
+                    "valuationMarketPrice", "valuationMarketCurrency")
 
 
 def scope(account: str = "") -> Dict[str, Any]:

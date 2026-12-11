@@ -1,0 +1,22 @@
+{
+  "code": "bf-isin",
+  "name": "Boerse Frankfurt (ISIN, latest)",
+  "description": "Latest XFRA price by ISIN from api.boerse-frankfurt.de price_information. Bonds are quoted in % of nominal; funds/ETFs in currency. Works for Euro govies (OAT, BTP, Bund, Bonos, EFSF) and EUR funds.",
+  "priority": 50,
+  "useAsFallback": true,
+  "sources": [
+    {
+      "kind": "latest",
+      "format": "json",
+      "url": "https://api.boerse-frankfurt.de/v1/data/price_information/single?isin={ISIN}&mic=XFRA",
+      "pricePath": "$.lastPrice",
+      "datePath": "$.timestampLastPrice",
+      "dateFormat": "%Y-%m-%dT%H:%M:%S%z",
+      "currencyPath": "$.currency.originalValue",
+      "highPath": "$.dayHigh",
+      "lowPath": "$.dayLow",
+      "method": "GET",
+      "dateTimezone": "Europe/Berlin"
+    }
+  ]
+}
