@@ -111,7 +111,7 @@ def test_isin_found_on_frankfurt_is_auto_priced_not_manual(client, fake):
     assert a["exchangeMic"] == "XFRA" and a["instrumentType"] == "BOND" and "quoteMode" not in a
     assert a["unitPrice"] == 0.985 and a["amount"] == 39400.0
     assert [c.get("exchangeMic") for c in _checks(fake)] == [None, "XFRA"]
-    assert "Nessun prezzo ancora" in r.text                                    # the fake holds no quote yet: said honestly
+    assert "lego da solo la fonte automatica" in r.text and "imposta_fonte_prezzo" in r.text   # no quote: bound alone, says what to call
 
 
 def test_after_import_a_stored_quote_is_reported(client, fake):

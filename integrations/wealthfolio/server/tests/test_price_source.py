@@ -114,9 +114,10 @@ def test_loud_warning_when_the_bond_is_100x_too_low(client, fake):
 
 # ── registra_operazione ──────────────────────────────────────────────────────
 
-def test_registra_hints_at_the_tool_when_no_price_arrived(client, fake):
+def test_registra_binds_alone_when_no_price_arrived_and_says_what_to_call_if_none_comes(client, fake):
     r = client.post("/operazioni/registra", json=FRA)
-    assert r.text.startswith("Registrata") and "imposta_fonte_prezzo" in r.text and fake.profile_puts == []
+    assert r.text.startswith("Registrata") and "imposta_fonte_prezzo" in r.text and "NON usare aggiorna_prezzo_manuale" in r.text
+    assert fake.profile_puts[0][1]["providerConfig"]["custom_provider_code"] == "bf-isin-frac"
 
 
 def test_registra_with_fonte_prezzo_binds_in_the_same_write(client, fake):
@@ -150,3 +151,88 @@ def test_registra_fonte_prezzo_is_validated_and_ignored_for_non_positions(client
     from test_app import OP
     r = client.post("/operazioni/registra", json=dict(OP, fonte_prezzo="auto"))
     assert r.text.startswith("Registrata") and fake.profile_puts == []
+
+
+# ── SPEC §874: the incident of 2026-12-11, the first rung accepts the ISIN so nothing used to bind ──────────────────────
+
+ISIN2 = "XX0000000008"
+FIRST_RUNG = dict(FRA, simbolo=ISIN2, tipo="TRANSFER_IN")
+
+
+def first_rung_fake(fake):
+    fake.known_symbols.add(ISIN2)                      # Wealthfolio accepts the ISIN as sent: rung 1 passes, no exchange, no manual
+    fake.assets.append({"id": "ast-known", "kind": "INVESTMENT", "displayCode": ISIN2, "instrumentSymbol": ISIN2,
+                        "quoteMode": "MARKET", "quoteCcy": "EUR", "instrumentType": "BOND"})
+    seed = {"id": "hk", "accountId": "a-cto", "holdingType": "security", "quantity": 40000,
+            "instrument": {"symbol": ISIN2, "name": "Bond", "currency": "EUR"},
+            "marketValue": {"local": 39772.0, "base": 39772.0}, "localCurrency": "EUR"}
+    fake.holdings.append(seed)
+
+
+def test_first_rung_import_without_quote_binds_alone_in_the_same_write(client, fake):
+    first_rung_fake(fake)
+    fake.fetch[("ast-known", "bf-isin-frac")] = quote("bf-isin-frac", 0.9943)
+    r = client.post("/operazioni/registra", json=FIRST_RUNG)
+    assert r.text.startswith("Registrata"), r.text
+    assert [c.get("exchangeMic") for c in [a for a in fake.imported]] == [None]          # really the first rung
+    aid, put = fake.profile_puts[0]
+    assert aid == "ast-known" and put["providerConfig"]["custom_provider_code"] == "bf-isin-frac"
+    assert "legato alla fonte «bf-isin-frac»" in r.text and "0,9943" in r.text and "39.772" in r.text and "ATTENZIONE" not in r.text
+    assert "aggiorna_prezzo_manuale" not in r.text.replace("NON usare aggiorna_prezzo_manuale", "")
+
+
+def test_first_rung_with_a_quote_already_there_is_left_alone(client, fake):
+    first_rung_fake(fake)
+    fake.latest["ast-known"] = {"close": 0.99, "timestamp": "2026-10-02T00:00:00Z"}
+    r = client.post("/operazioni/registra", json=FIRST_RUNG)
+    assert "Prezzo automatico attivo" in r.text and fake.profile_puts == []
+
+
+def test_first_rung_quote_arriving_with_the_sync_is_left_alone(client, fake, monkeypatch):
+    from finance_agent import wealthfolio as wfmod
+    first_rung_fake(fake)
+    orig = wfmod.Wealthfolio.sync_asset
+
+    async def sync(self, asset_id):
+        await orig(self, asset_id)
+        fake.latest[asset_id] = {"close": 0.99, "timestamp": "2026-10-02T00:00:00Z"}
+    monkeypatch.setattr(wfmod.Wealthfolio, "sync_asset", sync)
+    r = client.post("/operazioni/registra", json=FIRST_RUNG)
+    assert "Prezzo automatico attivo" in r.text and fake.profile_puts == [] and fake.synced == ["ast-known"]
+
+
+def test_first_rung_unpriceable_says_exactly_what_to_call(client, fake):
+    first_rung_fake(fake)
+    r = client.post("/operazioni/registra", json=FIRST_RUNG)                        # the provider delivers nothing
+    assert r.text.startswith("Registrata") and f"imposta_fonte_prezzo (simbolo {ISIN2}, fonte auto)" in r.text
+    fake.providers = []
+    fake.calls.clear()
+    fake.imported.clear()
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, data="2026-10-02"))
+    assert "NON impostata" in r.text and "install_providers.py" in r.text and "imposta_fonte_prezzo" in r.text and len(fake.imported) == 1
+
+
+def test_fonte_nessuna_never_binds_and_manual_quotazione_is_respected(client, fake):
+    first_rung_fake(fake)
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, fonte_prezzo="nessuna"))
+    assert r.text.startswith("Registrata") and fake.profile_puts == [] and fake.synced == []
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, data="2026-10-03", quotazione="manuale"))
+    assert r.text.startswith("Registrata") and fake.profile_puts == []
+
+
+def test_first_rung_preview_announces_the_automatic_binding(client, fake):
+    first_rung_fake(fake)
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, conferma=False))
+    assert r.text.startswith("ANTEPRIMA") and "bf-isin-frac" in r.text and "se nessun prezzo arriva" in r.text
+    assert fake.imported == [] and fake.profile_puts == [] and fake.synced == []
+    fake.providers = []
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, conferma=False))
+    assert "non esiste" in r.text and "install_providers.py" in r.text
+    r = client.post("/operazioni/registra", json=dict(FIRST_RUNG, conferma=False, fonte_prezzo="nessuna"))
+    assert "nessuna fonte di prezzo verrà collegata" in r.text
+
+
+def test_quote_and_positions_are_unaffected(client, fake):
+    first_rung_fake(fake)
+    client.post("/operazioni/registra", json=dict(FIRST_RUNG, fonte_prezzo="nessuna"))
+    assert client.get("/portafoglio/posizioni").status_code == 200 and fake.profile_puts == []

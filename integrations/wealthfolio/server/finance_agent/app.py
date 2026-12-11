@@ -601,7 +601,8 @@ class OperazioneIn(BaseModel):
                                                                  "Empty = true for strumento BOND, false otherwise")
     fonte_prezzo: str = Field("", description="BUY/TRANSFER_IN of an instrument identified by ISIN: also bind it to an automatic price "
                                               "source after recording (auto = bf-isin-frac for a BOND, bf-isin otherwise; or bf-isin | "
-                                              "bf-isin-frac). Empty = do not touch the price source (imposta_fonte_prezzo does it later)")
+                                              "bf-isin-frac). Empty = still automatic: if no quote arrives after the import, the source auto would pick is bound in the "
+                                              "same write. nessuna = never bind (price source untouched)")
     conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
 
 
@@ -682,7 +683,7 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
     if acc is None:
         raise HTTPException(400, "conto obbligatorio")
     act = build_activity(body, acc, oggi())
-    fonte = _fonte_in(body.fonte_prezzo, allow_manual=False)
+    fonte = _fonte_in(body.fonte_prezzo, allow_manual=False, allow_none=True)
     pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) else None
     text = describe(act, acc.get("name") or acc["id"], pct)
     link_note = ""
@@ -735,13 +736,19 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         warns.append("strumento a PREZZO MANUALE (nessun fornitore di mercati lo copre): Wealthfolio non lo aggiorna da solo, "
                      "usa aggiorna_prezzo_manuale con il prezzo attuale" + ("" if act.get("instrumentType")
                                                                            else "; tipo di strumento non indicato"))
-    if fonte:
-        bindable = act["activityType"] in ("BUY", "TRANSFER_IN") and bool(_ISIN.match(act.get("symbol") or ""))
-        itype = act.get("instrumentType") or _STRUMENTI.get(body.strumento.strip().upper())
-        warns.append(f"dopo la registrazione lego {act['symbol']} alla fonte di prezzo automatica «{_fonte_code(fonte, itype)}» "
-                     "(stessa approvazione)" if bindable else
-                     "fonte_prezzo ignorata: serve un BUY o TRANSFER_IN di uno strumento indicato con l'ISIN")
-        if bindable and not await _provider_codes(w, fonte, itype):
+    bindable = act["activityType"] in ("BUY", "TRANSFER_IN") and bool(_ISIN.match(act.get("symbol") or ""))
+    itype = act.get("instrumentType") or _STRUMENTI.get(body.strumento.strip().upper())
+    if fonte == "nessuna":
+        warns.append("fonte_prezzo=nessuna: nessuna fonte di prezzo verrà collegata")
+    elif fonte and not bindable:
+        warns.append("fonte_prezzo ignorata: serve un BUY o TRANSFER_IN di uno strumento indicato con l'ISIN")
+    elif bindable and (fonte or not manual):
+        # explicit source: bound after the import; none given: bound only if no quote arrives (SPEC §874)
+        code = _fonte_code(fonte or "auto", itype) if (fonte or itype) else "bf-isin-frac per un BOND, altrimenti bf-isin"
+        warns.append(f"dopo la registrazione lego {act['symbol']} alla fonte di prezzo automatica «{code}» "
+                     + ("(stessa approvazione)" if fonte else
+                        "se nessun prezzo arriva dai fornitori incorporati (stessa approvazione, nessun passo manuale)"))
+        if not await _provider_codes(w, fonte or "auto", itype):
             warns.append("ATTENZIONE: il fornitore di prezzo non esiste in questo Wealthfolio, il collegamento non riuscirà: "
                          + _HOW_TO_CREATE)
     if body.conferma is False:
@@ -758,17 +765,12 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         return _text(f"NON registrata ({text}). Esito Wealthfolio: importate {s.get('imported', 0)}, "
                      f"doppioni {s.get('duplicates', 0)}, scartate {s.get('skipped', 0)}.")
     log.info("activity imported for an account (type %s)", act["activityType"])
-    tail = ""
-    if manual:
-        tail = " Prezzo manuale: aggiornalo con aggiorna_prezzo_manuale."
-    elif auto_mic:
-        tail = await _price_report(w, act["symbol"], auto_mic)
-    if act["activityType"] in ("BUY", "TRANSFER_IN") and _ISIN.match(act.get("symbol") or "") and (auto_mic or manual):
-        if fonte:
-            tail += "\n" + await _bind_after_import(w, act["symbol"], fonte)
-        elif manual or "Nessun prezzo" in tail:
-            tail += (" Per un prezzo automatico che non vada inserito a mano chiama imposta_fonte_prezzo "
-                     f"(simbolo {act['symbol']}, fonte auto).")
+    tail = " Prezzo manuale: aggiornalo con aggiorna_prezzo_manuale." if manual else ""
+    if bindable and fonte != "nessuna" and (fonte or not manual):
+        tail += await _ensure_price(w, act["symbol"], fonte, auto_mic)
+    elif bindable and manual:
+        tail += (" Per un prezzo automatico che non vada inserito a mano chiama imposta_fonte_prezzo "
+                 f"(simbolo {act['symbol']}, fonte auto).")
     return _text(f"Registrata in Wealthfolio: {text}. (import {res.get('importRunId', '')}){tail}")
 
 
@@ -1009,19 +1011,34 @@ async def elimina_operazione(body: EliminaIn, w: Wealthfolio = Depends(wf_client
     return _text(f"Eliminata: {_row_text(a)}.\nCopia di sicurezza del database prima dell'eliminazione: {saved or 'n.d.'}.")
 
 
-async def _price_report(w: Wealthfolio, symbol: str, mic: str) -> str:
-    """After an import on an exchange found by ISIN: is a price actually there? Say so honestly."""
-    try:
-        asset = await w.find_asset(symbol)
-        q = await w.latest_quote(asset["id"]) if asset else None
-    except WealthfolioError:
-        q = None
-    if q and q.get("close") is not None:
-        return (f" Prezzo automatico attivo ({mic}): ultima quotazione {fmt.qty(q['close'])} "
-                f"al {str(q.get('timestamp') or '')[:10]}.")
-    return (f" Nessun prezzo ancora per {symbol} su {mic}: Wealthfolio lo scarica con la prossima sincronizzazione. "
-            "Se non arriva, imposta il prezzo a mano (aggiorna_prezzo_manuale funziona solo su strumenti a prezzo manuale: "
-            "va prima impostato come tale in Wealthfolio).")
+async def _ensure_price(w: Wealthfolio, symbol: str, fonte: str, mic: str) -> str:
+    """After EVERY import of an ISIN-symbol BUY/TRANSFER_IN (whichever rung accepted it): make sure a price source works.
+    An explicit `fonte` is always bound. Without one: sync, look for a quote; none arrived = bind the source `auto` picks, inside the
+    same approved write. Never turns a recorded activity into an error and never leaves the model to improvise (SPEC §874)."""
+    if not fonte:
+        try:
+            asset = await w.find_asset(symbol)
+            if asset and (asset.get("quoteMode") or "").upper() == "MANUAL":
+                return (" Strumento a prezzo manuale (scelta esplicita in Wealthfolio): fonte automatica NON collegata; "
+                        f"se la vuoi chiama imposta_fonte_prezzo (simbolo {symbol}, fonte auto).")
+            if asset:
+                q = await w.latest_quote(asset["id"])
+                if not (q and q.get("close") is not None):
+                    await w.sync_asset(asset["id"])
+                    q = await w.latest_quote(asset["id"])
+                if q and q.get("close") is not None:
+                    return (f" Prezzo automatico attivo{f' ({mic})' if mic else ''}: ultima quotazione {fmt.qty(q['close'])} "
+                            f"al {str(q.get('timestamp') or '')[:10]}.")
+        except WealthfolioError:
+            pass
+        fonte = "auto"
+        head = " Nessun prezzo dai fornitori incorporati: lego da solo la fonte automatica.\n"
+    else:
+        head = "\n"
+    res = await _bind_after_import(w, symbol, fonte)
+    if "NON" in res or "nessuna quotazione" in res:
+        res += f" Chiama imposta_fonte_prezzo (simbolo {symbol}, fonte auto); NON usare aggiorna_prezzo_manuale su questo strumento."
+    return head + res
 
 
 def _symbol_unknown(first: Dict[str, Any]) -> bool:
@@ -1079,9 +1096,9 @@ _HOW_TO_CREATE = ("creali con integrations/wealthfolio/providers/install_provide
                   "Impostazioni → Market data → Custom providers")
 
 
-def _fonte_in(raw: str, allow_manual: bool) -> str:
+def _fonte_in(raw: str, allow_manual: bool, allow_none: bool = False) -> str:
     f = (raw or "").strip().lower()
-    ok = ("auto",) + FONTI + (("manuale",) if allow_manual else ())
+    ok = ("auto",) + FONTI + (("manuale",) if allow_manual else ()) + (("nessuna",) if allow_none else ())
     if f and f not in ok:
         raise HTTPException(400, "fonte: " + "|".join(ok))
     return f
