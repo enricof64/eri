@@ -196,6 +196,36 @@ class Wealthfolio:
         res = await self.req("POST", "/utilities/database/backup", json={}) or {}
         return str(res.get("filename") or "")
 
+    # ── internal cash transfers (verified on a throwaway 3.13.1, 2026-12-11; SPEC §877) ──
+    async def spending_rows(self, dal: str, al: str) -> List[Dict[str, Any]]:
+        """The Spending view's own rows (POST /spending/cash-activities/search, accounts enabled for spending, no pagination):
+        `cashFlowBucket` spending|saving|income|neutral, `transferLinkStatus`, `visibleSpendingAmount`, `sourceGroupId`."""
+        res = await self.req("POST", "/spending/cash-activities/search", json={"dateFrom": dal, "dateTo": al}) or {}
+        return res.get("items") or []
+
+    async def transfer_pair(self, activity_id: str) -> Optional[Dict[str, Any]]:
+        """{transferOut, transferIn} of a linked transfer, None when the row is not part of one."""
+        try:
+            return await self.req("GET", f"/activities/{quote_path(activity_id)}/transfer-pair") or None
+        except WealthfolioError as e:
+            if e.status in (400, 404, 405):
+                return None
+            raise
+
+    async def convert_effects(self, activity_id: str, account_id: str) -> List[Dict[str, Any]]:
+        """Read-only review of what converting would discard (category splits)."""
+        return await self.req("POST", "/activities/convert-to-transfer/split-effects",
+                              json={"activityId": activity_id, "counterpartAccountId": account_id}) or []
+
+    async def convert_to_transfer(self, activity_id: str, account_id: str) -> Dict[str, Any]:
+        """An imported cash WITHDRAWAL becomes TRANSFER_OUT and Wealthfolio CREATES the TRANSFER_IN leg in `account_id`
+        (same amount and date, same note), both with one sourceGroupId: a LINKED internal transfer."""
+        return await self.req("POST", "/activities/convert-to-transfer",
+                              json={"activityId": activity_id, "counterpartAccountId": account_id}) or {}
+
+    async def unlink(self, a_id: str, b_id: str) -> None:
+        await self.req("POST", "/activities/unlink", json={"activityAId": a_id, "activityBId": b_id})
+
     # ── manual quotes (instruments the market-data providers do not cover) ─
     async def find_asset(self, symbol: str) -> Optional[Dict[str, Any]]:
         sym = (symbol or "").strip().upper()

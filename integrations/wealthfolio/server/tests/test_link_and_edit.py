@@ -25,37 +25,37 @@ def _write_rules(tmp_path, monkeypatch, **rules):
     monkeypatch.setenv("FINANCE_LINK_RULES_FILE", str(f))
 
 
-def test_transfer_in_has_no_cash_leg_and_links_the_outflow(client, fake):
+def test_transfer_in_has_no_cash_leg_and_warns_when_an_outflow_looks_like_its_payment(client, fake):
     outflow(fake, amount=39450.0)                                  # 39.400 + 5 fees + accrued interest 45 = within 1%
     r = client.post("/operazioni/registra", json=dict(TI, conferma=False))
-    assert r.text.startswith("ANTEPRIMA") and "Titoli in ingresso" in r.text and "Uscita collegata" in r.text and "(id w1-0000-" in r.text
+    assert r.text.startswith("ANTEPRIMA") and "Titoli in ingresso" in r.text and "ATTENZIONE: l'uscita Conto Corrente" in r.text
+    assert "uscita_collegata=w1-0000-" in r.text and "SPESA" in r.text
     r = client.post("/operazioni/registra", json=TI)
     assert r.text.startswith("Registrata"), r.text
     a = fake.imported[0]
     assert a["activityType"] == "TRANSFER_IN" and a["accountId"] == "a-cto" and a["quantity"] == 40000 and a["unitPrice"] == 0.985125 and a["fee"] == 0 and a["amount"] == 39405.0   # 5 fees folded (§875)
-    assert a["comment"].startswith("Collegata all'uscita Conto Corrente del 2026-09-30 di 39.450,00 (id w1-0000-)")
-    assert a["comment"].endswith("[ERI Finance]")
-    assert [x for x in fake.activities if x["id"].startswith("w1")][0]["comment"].startswith("PURCHASE")   # the bank row is untouched
+    assert "Collegata" not in a["comment"] and a["comment"].endswith("[ERI Finance]")        # no reference in the comment any more (§877)
+    row = [x for x in fake.activities if x["id"].startswith("w1")][0]
+    assert row["comment"].startswith("PURCHASE") and row["activityType"] == "WITHDRAWAL"      # the bank row is untouched: the BUY path converts it
 
 
-def test_no_matching_outflow_is_said_and_does_not_block(client, fake):
+def test_transfer_in_without_a_matching_outflow_is_quiet(client, fake):
     outflow(fake, amount=20000.0)                                  # far from the amount
     r = client.post("/operazioni/registra", json=dict(TI, conferma=False))
-    assert "nessuna uscita corrispondente" in r.text
+    assert "ATTENZIONE: l'uscita" not in r.text
     assert client.post("/operazioni/registra", json=TI).text.startswith("Registrata")
-    assert "Collegata" not in fake.imported[0]["comment"]
 
 
 def test_outflow_must_be_in_another_account_and_in_the_date_window(client, fake):
     outflow(fake, acc="a-cto", i="w1")                             # same account as the investment: not an outflow of its own
     outflow(fake, day="2026-08-01", i="w2")                        # too early
-    assert "nessuna uscita corrispondente" in client.post("/operazioni/registra", json=dict(TI, conferma=False)).text
+    assert "ATTENZIONE: l'uscita" not in client.post("/operazioni/registra", json=dict(TI, conferma=False)).text
 
 
-def test_buy_is_not_linked(client, fake):
+def test_buy_without_uscita_collegata_is_untouched(client, fake):
     outflow(fake)
     assert client.post("/operazioni/registra", json=dict(BOND)).text.startswith("Registrata")
-    assert "Collegata" not in fake.imported[0]["comment"]
+    assert fake.edited == [] and not getattr(fake, "converted", [])
 
 
 def test_rules_file_restricts_outflows_and_adds_name_and_quantity_patterns(client, fake, tmp_path, monkeypatch):
@@ -63,8 +63,9 @@ def test_rules_file_restricts_outflows_and_adds_name_and_quantity_patterns(clien
     outflow(fake, amount=39420.0, comment="SEC PURCHASE QTY 40.000 FOR ISIN", i="w2")
     _write_rules(tmp_path, monkeypatch, outflow_patterns=["SEC PURCHASE"], quantity_patterns=[r"QTY\s*([\d.,]+)"],
                  amount_tolerance_pct=0.5, days_window=5)
-    r = client.post("/operazioni/registra", json=TI)
-    assert "(id w2-0000-)" in fake.imported[0]["comment"], r.text                  # only the description the operator declared
+    buy = dict(TI, tipo="BUY", commissioni=5, uscita_collegata="auto")
+    r = client.post("/operazioni/registra", json=buy)
+    assert r.text.startswith("Registrata") and getattr(fake, "converted")[0]["activityId"].startswith("w2-"), r.text    # only the description the operator declared
     _write_rules(tmp_path, monkeypatch, outflow_patterns=["["])                    # an invalid regex is ignored: generic defaults
     fake.imported.clear()
     r = client.post("/operazioni/registra", json=dict(TI, data="2026-10-02", quantita=40000))

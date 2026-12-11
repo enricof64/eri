@@ -43,7 +43,8 @@ SLUG = "finance"
 # approval card is the ONLY confirmation (a conferma=true flag the model sets
 # itself is no gate): never mark it trusted.
 TRUSTED: list = []
-APPROVAL = ["registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione"]
+APPROVAL = ["registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione",
+            "riclassifica_trasferimento"]
 
 
 def secret(name: str) -> str:

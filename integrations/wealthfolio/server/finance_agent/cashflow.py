@@ -41,6 +41,47 @@ OUT_KINDS = {"WITHDRAWAL", "TRANSFER_OUT", "FEE", "TAX"}
 SKIP_KINDS = {"BUY", "SELL", "SPLIT"}
 DATA = Path(__file__).resolve().parent / "data"
 ALTRO_OUT, ALTRO_IN = "Altro", "Altre entrate"
+INVEST_CAT, TRANSFER_CAT = "Investimenti e risparmio", "Trasferimenti interni"
+
+# SPEC §877: a bank outflow that pays for securities is an internal transfer to the investment account, never spending.
+# Generic descriptions of such outflows (English, French, Italian); the operator's own bank wording goes in
+# FINANCE_LINK_RULES_FILE -> outflow_patterns. Deliberately specific: a bare "souscription" is also an insurance policy.
+SECURITIES_PATTERNS = (
+    r"\bPURCHASE\s+OF\s+(?:SECURITIES|BONDS|SHARES|FUNDS)", r"\bSECURITIES?\s+(?:PURCHASE|SUBSCRIPTION)",
+    r"\b(?:BOND|FUND|ETF)\s+(?:PURCHASE|SUBSCRIPTION)", r"\bSUBSCRIPTION\s+(?:OF\s+)?(?:FUND|UNITS|SHARES|BONDS)",
+    r"\bACHAT\s+(?:DE\s+)?(?:TITRES|VALEURS|OPCVM|PARTS|OBLIGATIONS)", r"\bORDRE\s+(?:DE\s+)?BOURSE",
+    r"\bSOUSCRIPTION\s+(?:DE\s+)?(?:PARTS|TITRES|OPCVM|FONDS|SICAV|SCPI|OBLIGATIONS)",
+    r"\bACQUISTO\s+(?:DI\s+)?(?:TITOLI|AZIONI|FONDI|QUOTE|OBBLIGAZIONI)",
+    r"\bSOTTOSCRIZIONE\s+(?:DI\s+)?(?:QUOTE|FONDO|FONDI|TITOLI|AZIONI|OBBLIGAZIONI)",
+)
+# A note some rows carry from the manual fix of 2026-12-11 («[Classificata come trasferimento interno: titoli in ingresso in …]»), folded.
+_RECLASS_FOLDED = "CLASSIFICATA COME TRASFERIMENTO INTERNO"
+
+
+def _rx(patterns: Iterable[str]):
+    good = []
+    for p in patterns:
+        try:
+            re.compile(p)
+            good.append(p)
+        except re.error:
+            continue
+    return re.compile("|".join(f"(?:{p})" for p in good), re.I) if good else None
+
+
+def securities_rx(env: Optional[Dict[str, str]] = None):
+    """Compiled regex of the descriptions that mean "paid for securities": generic defaults + the operator's outflow_patterns."""
+    env = os.environ if env is None else env
+    pats = list(SECURITIES_PATTERNS)
+    path = (env.get("FINANCE_LINK_RULES_FILE") or "").strip()
+    if path:
+        try:
+            raw = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                pats += [x for x in (raw.get("outflow_patterns") or []) if isinstance(x, str) and x]
+        except (OSError, ValueError):
+            pass
+    return _rx(pats)
 
 
 @dataclass(frozen=True)
@@ -208,8 +249,25 @@ def dedupe(rows: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
     return out, dropped
 
 
+def investment_outflow(desc: str, kind: str, amount: float, cat: str, tipo: str, sec_rx: Any) -> Optional[Tuple[str, str]]:
+    """SPEC §877: (category, tipo) when this outflow is not spending: a securities purchase paid from a bank account (counted as
+    invested) or a row Wealthfolio already holds as TRANSFER_OUT (an internal transfer). None = leave the categorisation alone.
+    A row some rule already called a transfer or an investment is never touched, and a row a rule called a specific
+    spending category stays spending (only the uncategorised «Altro» is reclassified on the description alone)."""
+    if amount >= 0 or tipo in ("trasferimento", "investimento"):
+        return None
+    d = fold(desc)
+    says_securities = bool(sec_rx is not None and sec_rx.search(d)) or _RECLASS_FOLDED + ": TITOLI" in d \
+        or _RECLASS_FOLDED + ": ACQUISTO DI TITOLI" in d
+    if str(kind).upper() == "TRANSFER_OUT":
+        return (INVEST_CAT, "investimento") if says_securities else (TRANSFER_CAT, "trasferimento")
+    if says_securities and cat == ALTRO_OUT:
+        return INVEST_CAT, "investimento"
+    return None
+
+
 def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequence[Regola],
-              own_names: Sequence[str] = ()) -> Tuple[List[Tx], Dict[str, int]]:
+              own_names: Sequence[str] = (), sec_rx: Any = None) -> Tuple[List[Tx], Dict[str, int]]:
     stats = {"righe": len(rows), "duplicati": 0, "scartate": 0, "trasferimenti_abbinati": 0}
     keep = []
     for r in rows:
@@ -222,13 +280,17 @@ def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequen
         keep.append(r)
     keep, stats["duplicati"] = dedupe(keep)
     owners = [fold(n) for n in own_names if n]
+    sec_rx = sec_rx if sec_rx is not None else securities_rx({})
     txs = []
     for r in keep:
         desc = r.get("description") or ""
         cat, tipo = categorize(desc, r["_amount"], rules)
         d = fold(desc)
         if tipo in ("entrata", "uscita") and owners and d.startswith("VIR") and any(o in d for o in owners):
-            cat, tipo = "Trasferimenti interni", "trasferimento"
+            cat, tipo = TRANSFER_CAT, "trasferimento"
+        inv = investment_outflow(desc, r.get("kind") or "", r["_amount"], cat, tipo, sec_rx)
+        if inv:
+            cat, tipo = inv
         c = conti.get(r["wealthfolio_account_id"])
         txs.append(Tx(r["date"], round(r["_amount"], 2), r["wealthfolio_account_id"], desc,
                       f"{r['provider']}:{r.get('src_uid') or ''}", merchant(desc), cat, tipo,

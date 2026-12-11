@@ -444,6 +444,8 @@
       "aggiorna_prezzo_manuale",
       "modifica_operazione",
       "elimina_operazione",
+      "riclassifica_trasferimento",
+      "cerca_trasferimenti_mancanti",
       "cerca_uscita_collegata",
       "controlla_cassa"
      ],

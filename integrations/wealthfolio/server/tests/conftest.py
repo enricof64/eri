@@ -87,6 +87,12 @@ class FakeWF:
         self.quotes = []
         self.edited = []
         self.deleted = []
+        self.convert_fails = False                       # SPEC §877: Wealthfolio's internal-transfer model
+        self.removed_splits = 0
+        self.spending_accounts = {"a-cash"}
+        self.unlinked = []
+        self.backup_fails = False                        # SPEC §877: the backup / the write of a reclassification can fail
+        self.put_fails = False
         self.frankfurt = {"XX0000000004"}               # ISINs the Frankfurt provider prices
         self.latest = {}                                 # assetId -> quote the fake already holds
         # price sources (SPEC §873): providers on the instance, what a sync would fetch per (asset, provider code)
@@ -217,10 +223,12 @@ class FakeWF:
                 out.append(a)
             return ok(out)
         if m == "PUT" and path == "/activities":
+            if self.put_fails:
+                return httpx.Response(500, json={"code": 500, "message": "boom"})
             self.edited.append(body)
             for a in self.activities:
                 if a["id"] == body["id"]:
-                    a.update(date=body["activityDate"], quantity=str(body["quantity"]), unitPrice=str(body["unitPrice"]),
+                    a.update(activityType=body["activityType"], date=body["activityDate"], quantity=str(body["quantity"]), unitPrice=str(body["unitPrice"]),
                              amount=str(body["amount"]), fee=str(body["fee"]), comment=body["comment"])
             return ok({"id": body["id"]})
         if m == "DELETE" and path.startswith("/activities/"):
@@ -229,6 +237,8 @@ class FakeWF:
             self.activities = [a for a in self.activities if a["id"] != gone]
             return ok({"id": gone})
         if m == "POST" and path == "/utilities/database/backup":
+            if self.backup_fails:
+                return httpx.Response(500, json={"code": 500, "message": "disk full"})
             return ok({"filename": "backup-test.db"})
         if path == "/market-data/quotes/latest":
             return ok({i: {"quote": self.latest[i]} for i in body["assetIds"] if i in self.latest})
@@ -273,9 +283,57 @@ class FakeWF:
         if path == "/activities/import":
             self.imported += body["activities"]
             # like Wealthfolio: what was imported is what /import/check flags as a duplicate next time
-            self.activities += [dict(a, id="imp-%04d-0000-0000" % len(self.activities)) for a in body["activities"]]
+            new = [dict(a, id="imp-%04d-0000-0000" % (len(self.activities) + i), assetSymbol=a.get("symbol") or "",
+                        accountName=next((x["name"] for x in self.accounts if x["id"] == a["accountId"]), "")) for i, a in enumerate(body["activities"])]
+            self.activities += new
             return ok({"activities": body["activities"], "importRunId": "run-1",
+                       "persistedRows": [{"index": i, "activityId": n["id"]} for i, n in enumerate(new)],
                        "summary": {"total": 1, "imported": 1, "skipped": 0, "duplicates": 0}})
+        # ── internal transfers and the Spending view (shapes verified on a throwaway 3.13.1, 2026-12-11) ──
+        def leg(a):
+            return {"id": a["id"], "accountId": a["accountId"], "activityType": a["activityType"], "activityDate": a["date"],
+                    "quantity": a.get("quantity"), "unitPrice": a.get("unitPrice"), "amount": a["amount"], "fee": a.get("fee"),
+                    "currency": a.get("currency"), "notes": a.get("comment"), "assetId": a.get("assetId") or None,
+                    "sourceGroupId": a.get("sourceGroupId")}
+        if m == "POST" and path == "/spending/cash-activities/search":
+            items = []
+            for a in self.activities:
+                if a["accountId"] not in self.spending_accounts or not (body["dateFrom"] <= a["date"][:10] <= body["dateTo"]):
+                    continue
+                if a.get("assetSymbol") or a["activityType"] not in ("DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT"):
+                    continue
+                linked = bool(a.get("sourceGroupId"))
+                bucket = ("income" if a["activityType"] in ("DEPOSIT",) else "spending") if not linked else "saving"
+                if a["activityType"] == "TRANSFER_IN" and not linked:
+                    bucket = "income"
+                items.append(dict(leg(a), accountId=a["accountId"], assetId=None, cashFlowBucket=bucket,
+                                  transferLinkStatus=("linked" if linked else "unlinked") if "TRANSFER" in a["activityType"] else None))
+            return ok({"items": items, "totalCount": len(items), "net": {"byCurrency": [], "converted": None}, "baseCurrency": "EUR"})
+        if m == "GET" and path.startswith("/activities/") and path.endswith("/transfer-pair"):
+            me = next((a for a in self.activities if a["id"] == path.split("/")[2]), None)
+            if not me or not me.get("sourceGroupId"):
+                return httpx.Response(404, json={"code": 404, "message": "no pair"})
+            g = [a for a in self.activities if a.get("sourceGroupId") == me["sourceGroupId"]]
+            return ok({"transferOut": leg(next(a for a in g if a["activityType"] == "TRANSFER_OUT")),
+                       "transferIn": leg(next(a for a in g if a["activityType"] == "TRANSFER_IN"))})
+        if m == "POST" and path == "/activities/convert-to-transfer/split-effects":
+            return ok([{"activityId": body["activityId"], "removedSplits": self.removed_splits, "hasRetainedCategoryAssignment": False}])
+        if m == "POST" and path == "/activities/convert-to-transfer":
+            if self.convert_fails:
+                return httpx.Response(400, json={"code": 400, "message": "The operation could not be completed."})
+            out = next(a for a in self.activities if a["id"] == body["activityId"])
+            grp = "grp-" + out["id"][:6]
+            out.update(activityType="TRANSFER_OUT", sourceGroupId=grp)
+            self.activities.append(dict(out, id="leg-" + out["id"][:8] + "-0000-0000", activityType="TRANSFER_IN", accountId=body["counterpartAccountId"],
+                                        accountName=next(x["name"] for x in self.accounts if x["id"] == body["counterpartAccountId"])))
+            self.converted = getattr(self, "converted", []) + [dict(body)]
+            return ok({"transferOut": leg(out)})
+        if m == "POST" and path == "/activities/unlink":
+            self.unlinked.append(body)
+            for a in self.activities:
+                if a["id"] in (body["activityAId"], body["activityBId"]):
+                    a["sourceGroupId"] = None
+            return ok([])
         return httpx.Response(404, json={"code": 404, "message": f"fake: {m} {path}"})
 
 

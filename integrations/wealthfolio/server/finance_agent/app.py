@@ -40,9 +40,10 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
-from . import cashflow, fmt, identity, portfolio, scenari, scopes
+from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes
 from .cashflow import Tx
 from .identity import Caller
+from .purchases import PurchaseError
 from .txsource import MemorySource, PgSource, SourceError, dsn_from_env
 from .wealthfolio import Wealthfolio, WealthfolioError
 
@@ -156,8 +157,20 @@ def _rules() -> List[cashflow.Regola]:
     return _RULES[key]
 
 
+_SEC: Dict[str, Any] = {}
+
+
+def _sec_rx() -> Any:
+    key = os.environ.get("FINANCE_LINK_RULES_FILE", "")
+    if key not in _SEC:
+        _SEC.clear()
+        _SEC[key] = cashflow.securities_rx()
+    return _SEC[key]
+
+
 def reset_caches() -> None:
     _RULES.clear()
+    _SEC.clear()
     identity.reset()
 
 
@@ -174,7 +187,7 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple
     sc, mine = _conti(who)
     conti = {c.id: c for c in mine}
     rows = await _source(request).transactions(list(conti), dal, al)
-    txs, stats = cashflow.normalize(rows, conti, _rules(), sc.nomi_di(who.user))
+    txs, stats = cashflow.normalize(rows, conti, _rules(), sc.nomi_di(who.user), _sec_rx())
     return txs, stats, conti
 
 
@@ -620,7 +633,7 @@ _MIC = re.compile(r"^[A-Z]{4}$")
 
 class OperazioneIn(BaseModel):
     conto: str = Field(..., description="name or id of the Wealthfolio account")
-    tipo: str = Field(..., description="BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|TRANSFER_IN|TRANSFER_OUT. TRANSFER_IN = securities bought with money that already left ANOTHER account (the bank outflow exists there): no cash leg here")
+    tipo: str = Field(..., description="BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|TRANSFER_IN|TRANSFER_OUT. TRANSFER_IN = securities that ARRIVE from another broker (no cash involved). Securities paid with cash that left a BANK account: BUY with uscita_collegata")
     data: str = Field(..., description="YYYY-MM-DD")
     simbolo: str = Field("", description="ticker as in Wealthfolio (e.g. CW8.PA) or, for an instrument no provider covers "
                                          "(government bonds), its ISIN; for BUY/SELL/DIVIDEND")
@@ -628,6 +641,10 @@ class OperazioneIn(BaseModel):
     prezzo: Optional[float] = Field(None, gt=0, description="unit price; for a bond the price in % of nominal (e.g. 99.30)")
     importo: Optional[float] = Field(None, gt=0, description="for DIVIDEND/DEPOSIT/WITHDRAWAL/INTEREST/FEE/TAX")
     commissioni: float = Field(0, ge=0)
+    uscita_collegata: str = Field("", description="BUY only, when the cash that paid for it LEFT ANOTHER ACCOUNT: auto = find that bank outflow, or its id "
+                                                  "(cerca_uscita_collegata). The outflow becomes a linked internal transfer to this account (it stops "
+                                                  "counting as spending) and the BUY fee absorbs accrued interest and rounding so the cash lands at 0. "
+                                                  "Empty = paid with this account's own cash")
     valuta: str = Field("", description="empty = the account's currency")
     nota: str = Field("", max_length=300)
     strumento: str = Field("", description="BOND|EQUITY|ETF|FUND; empty = let Wealthfolio decide. Say BOND for bonds")
@@ -740,15 +757,27 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
     pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) and not folded else None
     text = describe(act, acc.get("name") or acc["id"], pct)
     link_note = ""
-    if act["activityType"] == "TRANSFER_IN":
+    plan: Optional[Dict[str, Any]] = None             # SPEC §877: the bank outflow that paid for this BUY
+    uc = body.uscita_collegata.strip()
+    if uc and act["activityType"] != "BUY":
+        raise HTTPException(400, "uscita_collegata vale solo per tipo BUY")
+    if uc:
+        try:
+            plan = await _plan_funding(w, act, body, uc, acc)
+        except PurchaseError as e:
+            return _text(f"NON registrata: {e}")
+        act["fee"] = plan["fee"]
+        act["comment"] = f"{act['comment'][:-len(OWN_TAG)].rstrip()} [{plan['note']}] {OWN_TAG}".strip() if act["comment"].endswith(OWN_TAG) \
+            else f"{act['comment']} [{plan['note']}]".strip()
+        text = describe(act, acc.get("name") or acc["id"], pct)
+        link_note = plan["announce"]
+    elif act["activityType"] == "TRANSFER_IN":
         link = await _best_outflow(w, act, body)
         if link:
-            ref = _link_ref(link)
-            act["comment"] = f"{ref}. {act['comment']}"
-            link_note = f"Uscita collegata: {ref}."
-        else:
-            link_note = ("nessuna uscita corrispondente trovata negli altri conti: il denaro di questo acquisto non risulta "
-                         "uscito da nessun conto importato")
+            link_note = (f"ATTENZIONE: l'uscita {link['conto']} {link['data']} {fmt.num(link['importo'], 2)} (id {link['id'][:8]}) sembra "
+                         "aver pagato questi titoli. Un TRANSFER_IN la lascerebbe contata come SPESA in Wealthfolio: se il denaro è uscito "
+                         f"da lì NON registrare così, richiama con tipo BUY e uscita_collegata={link['id'][:8]}. TRANSFER_IN solo per titoli "
+                         "arrivati da un altro broker")
     checked = await w.check_import(act)
     first = checked[0] if checked else {}
     manual = act.get("quoteMode") == "MANUAL"
@@ -819,6 +848,12 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
     send = dict(first) if first else act
     send.update({"accountId": act["accountId"], "isDraft": False})
     send.update({k: act[k] for k in ("quoteMode", "instrumentType", "exchangeMic") if k in act})
+    saved = ""
+    if plan:
+        try:
+            saved = await w.backup()
+        except Exception as e:  # noqa: BLE001 - nothing was written yet
+            return _text(f"NON registrata: la copia di sicurezza del database è fallita ({purchases.guard(e)}); nulla è stato scritto.")
     res = await w.do_import(send)
     s = res.get("summary") or {}
     if int(s.get("imported") or 0) < 1:
@@ -826,6 +861,11 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
                      f"doppioni {s.get('duplicates', 0)}, scartate {s.get('skipped', 0)}.")
     log.info("activity imported for an account (type %s)", act["activityType"])
     tail = " Prezzo manuale: aggiornalo con aggiorna_prezzo_manuale." if manual else ""
+    if plan:
+        done = await _convert_after_buy(w, plan, res, acc, saved)
+        if done.startswith("NON registrata"):
+            return _text(done)
+        tail += "\n" + done
     if bindable and fonte != "nessuna" and (fonte or not manual):
         tail += await _ensure_price(w, act["symbol"], fonte, auto_mic)
     elif bindable and manual:
@@ -934,7 +974,7 @@ async def _outflows(w: Wealthfolio, importo: float, giorno: date, hints: List[st
             continue
         out.append({"id": str(a.get("id", "")), "conto": a.get("accountName") or names.get(a.get("accountId")) or "",
                     "data": _day(a), "importo": amt, "diff_pct": (amt - importo) / importo * 100,
-                    "nome": _hint_match(f"{cm} {a.get('assetSymbol') or ''}", hints, quantita, rules), "causale": cm})
+                    "nome": _hint_match(f"{cm} {a.get('assetSymbol') or ''}", hints, quantita, rules), "causale": cm, "row": a})
     out.sort(key=lambda c: (not c["nome"], abs(c["diff_pct"]), c["data"]))
     return out
 
@@ -943,20 +983,85 @@ def _link_ref(c: Dict[str, Any]) -> str:
     return f"Collegata all'uscita {c['conto']} del {c['data']} di {fmt.num(c['importo'], 2)} (id {c['id'][:8]})"
 
 
-async def _best_outflow(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> Optional[Dict[str, Any]]:
-    """The probable bank outflow behind a TRANSFER_IN: amount = price x quantity + fees within the tolerance, in the date
-    window, in another account; the instrument name / ISIN / quantity in the description makes it the best one."""
+async def _outflow_candidates(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> List[Dict[str, Any]]:
+    """The probable bank outflows behind a TRANSFER_IN, best first: amount = price x quantity + fees within the tolerance, in the
+    date window, in another account; the instrument name / ISIN / quantity in the description ranks a candidate first."""
     try:
         target = float(act["amount"]) + float(act.get("fee") or 0)
         if target <= 0:
-            return None
+            return []
         rules = link_rules()
         hints = [act.get("symbol") or ""] + [x for x in re.split(r"\W+", b.nota) if len(x) >= 4]
-        found = await _outflows(w, target, date.fromisoformat(act["date"]), hints, int(rules["days_window"]),
-                                float(rules["amount_tolerance_pct"]), act["accountId"], act.get("quantity"), True)
-        return found[0] if found else None
+        return await _outflows(w, target, date.fromisoformat(act["date"]), hints, int(rules["days_window"]),
+                               float(rules["amount_tolerance_pct"]), act["accountId"], act.get("quantity"), True)
     except (WealthfolioError, ValueError):
-        return None                          # a missing link must never block recording what happened
+        return []                            # a missing link must never block recording what happened
+
+
+async def _best_outflow(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> Optional[Dict[str, Any]]:
+    found = await _outflow_candidates(w, act, b)
+    return found[0] if found else None
+
+
+def _cands_text(cands: List[Dict[str, Any]], n: int = 5) -> str:
+    return "; ".join(f"{c['conto']} {c['data']} {fmt.num(c['importo'], 2)} id {c['id'][:8]}" for c in cands[:n]) \
+        + (f"; … altre {len(cands) - n}" if len(cands) > n else "")
+
+
+# ── SPEC §877: securities bought with cash from ANOTHER account (see purchases.py for the verified model) ──
+# BUY + `uscita_collegata`: the bank outflow becomes a LINKED internal cash transfer to the investment account (the Spending view
+# stops counting it) and the BUY fee absorbs accrued interest and rounding so the cash lands at 0 and the cost is what left the bank.
+
+async def _plan_funding(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn, uc: str, acc: Dict[str, Any]) -> Dict[str, Any]:
+    if uc.lower() == "auto":
+        cands = [c for c in await _outflow_candidates(w, act, b) if purchases.is_plain_outflow(c["row"])]
+        if not cands:
+            raise PurchaseError("nessuna uscita (prelievo non ancora collegato) corrisponde per importo e data in un altro conto: cerca con "
+                                "cerca_uscita_collegata, oppure è un acquisto pagato dalla liquidità di questo conto (ometti uscita_collegata)")
+        if len(cands) > 1:
+            raise PurchaseError(f"{len(cands)} uscite compatibili, la scelta è ambigua ({_cands_text(cands)}): richiama con "
+                                "uscita_collegata=<id> dell'uscita giusta. Non ho modificato nulla")
+        out = cands[0]["row"]
+    else:
+        out = await purchases.find_outflow(w, uc)
+    if not purchases.is_plain_outflow(out):
+        raise PurchaseError("la riga indicata non è un prelievo semplice non collegato (già trasferimento, o ha uno strumento)")
+    if out.get("accountId") == act["accountId"]:
+        raise PurchaseError("l'uscita è nello stesso conto dell'acquisto: se il denaro è di questo conto ometti uscita_collegata")
+    if (out.get("currency") or "EUR") != act["currency"]:
+        raise PurchaseError(f"valuta diversa fra uscita ({out.get('currency')}) e acquisto ({act['currency']}): non lo collego da solo")
+    o_amt = _num(out.get("amount"))
+    f = purchases.funding(o_amt, round(float(act["amount"]), 6), float(act.get("fee") or 0), float(link_rules()["amount_tolerance_pct"]))
+    conto = out.get("accountName") or out.get("accountId")
+    day = _day(out)
+    ann = (f"pagato con l'uscita {conto} {day} {fmt.num(o_amt, 2)} (id {str(out['id'])[:8]}): la converto in trasferimento interno "
+           f"collegato verso «{acc.get('name') or acc['id']}» (non conta più come spesa; importo, data e descrizione invariati); "
+           f"{purchases.fee_note(f['fee'], float(act.get('fee') or 0), f['extra'])}; prima copia di sicurezza del database")
+    return {"out": out, "fee": f["fee"], "extra": f["extra"], "announce": ann, "conto": conto, "day": day, "amount": o_amt,
+            "note": f"Pagato con l'uscita {conto} {day} {fmt.num(o_amt, 2)}; commissioni totali {fmt.num(f['fee'], 2)} incl. rateo e arrotondamenti"}
+
+
+async def _convert_after_buy(w: Wealthfolio, plan: Dict[str, Any], res: Dict[str, Any], acc: Dict[str, Any], saved: str) -> str:
+    """After the BUY import: convert the outflow. If that fails the BUY is removed again (cash would be negative): nothing changes."""
+    out = plan["out"]
+    try:
+        await purchases.convert_outflow(w, out, acc["id"])
+    except Exception as e:  # noqa: BLE001 - roll the BUY back, never leave a purchase without its funding
+        log.warning("outflow conversion failed (%s)", type(e).__name__)
+        rows = res.get("persistedRows") or []
+        try:
+            if len(rows) != 1:
+                raise PurchaseError("id dell'acquisto non noto")
+            await w.delete_activity(str(rows[0]["activityId"]))
+            undone = "L'acquisto appena registrato è stato annullato: nulla è cambiato."
+        except Exception as e2:  # noqa: BLE001
+            undone = (f"ATTENZIONE: non sono riuscito ad annullare l'acquisto ({purchases.guard(e2)}): eliminalo con elimina_operazione "
+                      "(id da cerca_operazioni) o ripristina la copia di sicurezza.")
+        return (f"NON registrata: la conversione dell'uscita {plan['conto']} {plan['day']} {fmt.num(plan['amount'], 2)} è fallita "
+                f"({purchases.guard(e)}). {undone}")
+    log.info("bank outflow converted into an internal transfer")
+    return (f"Uscita convertita in trasferimento interno collegato verso «{acc.get('name') or acc['id']}» (id {str(out['id'])[:8]}, non conta più "
+            f"come spesa); liquidità del conto titoli a 0, costo = uscita. Copia di sicurezza del database prima della modifica: {saved or 'n.d.'}.")
 
 
 @app.get("/operazioni/uscita-collegata", operation_id="cerca_uscita_collegata", **W,
@@ -1088,6 +1193,193 @@ async def elimina_operazione(body: EliminaIn, w: Wealthfolio = Depends(wf_client
     saved = await w.backup()
     await w.delete_activity(str(a["id"]))
     return _text(f"Eliminata: {_row_text(a)}.\nCopia di sicurezza del database prima dell'eliminazione: {saved or 'n.d.'}.")
+
+
+class RiclassificaIn(BaseModel):
+    id: str = Field(..., description="id (8-character prefix is enough) of the BANK outflow still counted as spending (cerca_trasferimenti_mancanti), "
+                                    "or, to undo, of the outflow already converted")
+    verso: str = Field("TRANSFER_OUT", description="TRANSFER_OUT = it paid for securities: make it a linked internal transfer to the investment "
+                                                   "account (and, if the securities were recorded as a transfer-in, replace that with a BUY); "
+                                                   "WITHDRAWAL = undo the conversion")
+    conto_titoli: str = Field("", description="name or id of the investment account that received the securities; empty = taken from the "
+                                              "matching purchase")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+async def _investment_matches(w: Wealthfolio, outs: List[Dict[str, Any]], dal: date, al: date) -> Dict[str, List[Dict[str, Any]]]:
+    """For each outflow row: the TRANSFER_IN / BUY of ANOTHER account that it probably paid for (an investment note that names the outflow's
+    id, or the same amount within the tolerance and the date window). Best first."""
+    rules = link_rules()
+    gg, tol = int(rules["days_window"]), float(rules["amount_tolerance_pct"])
+    inv = await w.activities("", ["TRANSFER_IN", "BUY"], (dal - timedelta(days=gg)).isoformat(),
+                             (al + timedelta(days=gg)).isoformat(), limit=3000)
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for o in outs:
+        oid, amt = str(o.get("id", "")), _num(o.get("amount"))
+        dd = _parse_day(purchases.day(o))
+        hits = []
+        for i in inv:
+            if i.get("accountId") == o.get("accountId"):
+                continue
+            ref = any(oid.startswith(r) for r in purchases.refs(str(i.get("comment") or "")))
+            tot = _num(i.get("amount")) + (_num(i.get("fee")) if i.get("activityType") == "BUY" else 0)
+            near = amt > 0 and abs(tot - amt) / amt * 100 <= tol
+            try:
+                close = dd is not None and abs((date.fromisoformat(_day(i)) - dd).days) <= gg
+            except ValueError:
+                close = False
+            if ref or (near and close):
+                hits.append((not ref, abs(tot - amt), i))
+        out[oid] = [i for _, _, i in sorted(hits, key=lambda x: x[:2])]
+    return out
+
+
+def _inv_text(i: Dict[str, Any]) -> str:
+    return (f"{_day(i)} {i.get('activityType')} {i.get('assetSymbol') or ''} {fmt.num(i.get('amount'), 2)} in "
+            f"{i.get('accountName') or i.get('accountId')} (id {str(i.get('id'))[:8]})").replace("  ", " ")
+
+
+@app.post("/operazioni/riclassifica", operation_id="riclassifica_trasferimento", **W,
+          summary="Stop counting ONE bank outflow that paid for securities as spending: it becomes a linked internal transfer to the investment "
+                  "account (Wealthfolio's own transfer model). Securities recorded as a transfer-in are replaced by a BUY whose fee closes the gap, "
+                  "so cash is 0 and cost = outflow. Dry run shows every step; backup first; verso=WITHDRAWAL undoes the conversion")
+async def riclassifica_trasferimento(body: RiclassificaIn, w: Wealthfolio = Depends(wf_client)):
+    verso = body.verso.strip().upper()
+    if verso not in ("TRANSFER_OUT", "WITHDRAWAL"):
+        raise HTTPException(400, "verso: TRANSFER_OUT|WITHDRAWAL")
+    a = await w.find_activity(body.id)
+    if not a:
+        return _text("Operazione non trovata (o id ambiguo): usa cerca_trasferimenti_mancanti o cerca_operazioni e passa almeno 8 "
+                     "caratteri dell'id.")
+    if verso == "WITHDRAWAL":
+        pair = await w.transfer_pair(str(a["id"]))
+        if not pair:
+            return _text(f"NON toccata: la riga non fa parte di un trasferimento collegato. Riga: {_row_text(a)}")
+        leg = pair.get("transferIn") or {}
+        pre = (f"Annullo il trasferimento collegato: la riga {_row_text(a)} torna un prelievo (conta di nuovo come spesa) e tolgo la "
+               f"gamba in ingresso {fmt.num(_num(leg.get('amount')), 2)} dal conto di destinazione. Se lì c'è un acquisto pagato con questa "
+               "liquidità, la liquidità diventa negativa: riporta prima l'acquisto come era.")
+        if body.conferma is False:
+            return _text("ANTEPRIMA (conferma=false) — nulla è stato scritto.\n" + pre)
+        saved = await w.backup()
+        try:
+            await purchases.undo_conversion(w, str(a["id"]))
+        except PurchaseError as e:
+            return _text(f"NON annullato: {e}. Copia di sicurezza già presa: {saved or 'n.d.'}; nulla è stato modificato.")
+        return _text(f"Annullato: {_row_text(a)} è di nuovo un prelievo. Copia di sicurezza del database prima della modifica: {saved or 'n.d.'}.")
+    if not purchases.is_plain_outflow(a):
+        return _text(f"NON toccata: posso convertire solo un prelievo di sola liquidità non ancora collegato. Riga: {_row_text(a)}")
+    day = _parse_day(purchases.day(a))
+    matches = (await _investment_matches(w, [a], day, day)).get(str(a["id"]), []) if day else []
+    accs, _ = await _wf_accounts(w)
+    dest = next((x for x in accs if x["id"] == _wf_account(accs, body.conto_titoli)), None) if body.conto_titoli.strip() else None
+    ti = next((m for m in matches if m.get("activityType") == "TRANSFER_IN" and not purchases.is_cash(m)), None)
+    if ti is not None and len([m for m in matches if m.get("activityType") == "TRANSFER_IN" and not purchases.is_cash(m)]) > 1:
+        return _text("NON toccata: più trasferimenti di titoli compatibili con questa uscita: " + "; ".join(_inv_text(m) for m in matches[:5]))
+    if dest is None:
+        tgt = ti or (matches[0] if matches else None)
+        dest = next((x for x in accs if tgt and x["id"] == tgt.get("accountId")), None)
+    if dest is None:
+        return _text("NON toccata: non so in quale conto titoli mettere il denaro: nessun acquisto corrispondente trovato. Richiama con "
+                     "conto_titoli (oppure registra l'acquisto con registra_operazione tipo BUY e uscita_collegata).")
+    if dest["id"] == a.get("accountId"):
+        return _text("NON toccata: il conto di destinazione è quello dell'uscita.")
+    lines = [f"Uscita: {_row_text(a)}",
+             f"1. copia di sicurezza del database;",
+             f"2. converto l'uscita in trasferimento interno collegato verso «{dest.get('name')}» (importo, data e descrizione invariati; non conta più come spesa)"]
+    buy: Optional[Dict[str, Any]] = None
+    first: Dict[str, Any] = {}
+    if ti is not None and ti.get("accountId") == dest["id"]:
+        try:
+            tol = float(link_rules()["amount_tolerance_pct"])
+            f = purchases.funding(_num(a.get("amount")), _num(ti.get("quantity")) * _num(ti.get("unitPrice")), 0.0, tol)
+            asset = await w.find_asset(str(ti.get("assetSymbol") or ""))
+            buy = purchases.buy_from_transfer_in(ti, f["fee"], a, asset)
+            chk = await w.check_import(buy)
+            first = chk[0] if chk else {}
+            errs = [f"{k}: {', '.join(v)}" for k, v in (first.get("errors") or {}).items() if v]
+            if errs:
+                return _text("NON toccata: Wealthfolio rifiuta il BUY sostitutivo: " + "; ".join(errs))
+        except (PurchaseError, WealthfolioError) as e:
+            return _text(f"NON toccata: {purchases.guard(e)}")
+        lines += [f"3. registro il BUY che sostituisce il trasferimento di titoli: {fmt.qty(buy['quantity'])} {buy['symbol']} a {fmt.qty(buy['unitPrice'])}, "
+                  f"commissioni {fmt.num(buy['fee'], 2)} (rateo e arrotondamenti) → costo {fmt.num(_num(a.get('amount')), 2)}, liquidità del conto 0",
+                  f"4. elimino il trasferimento di titoli sostituito: {_inv_text(ti)}; lo strumento e la sua fonte di prezzo restano"]
+    else:
+        lines.append("Nessun trasferimento di titoli da sostituire: la liquidità arriva nel conto titoli e resta ferma finché un BUY non la usa "
+                     "(registra_operazione tipo BUY, senza uscita_collegata: l'uscita è già convertita)."
+                     + (f" Acquisto già presente: {_inv_text(matches[0])}." if matches else ""))
+    if body.conferma is False:
+        return _text("ANTEPRIMA (conferma=false) — nulla è stato scritto.\n" + "\n".join(lines))
+    saved = await w.backup()
+    done = [f"copia di sicurezza: {saved or 'n.d.'}"]
+    try:
+        new_id = ""
+        if buy is not None:
+            send = dict(first) if first else buy
+            send.update({"accountId": buy["accountId"], "isDraft": False})
+            send.update({k: buy[k] for k in ("quoteMode", "instrumentType") if k in buy})
+            res = await w.do_import(send)
+            rows = res.get("persistedRows") or []
+            if int((res.get("summary") or {}).get("imported") or 0) < 1 or len(rows) != 1:
+                raise PurchaseError("il BUY sostitutivo non è stato importato")
+            new_id = str(rows[0]["activityId"])
+            done.append(f"BUY registrato (id {new_id[:8]})")
+            try:
+                await w.delete_activity(str(ti["id"]))
+            except Exception:
+                await w.delete_activity(new_id)
+                raise
+            done.append("trasferimento di titoli eliminato")
+        await purchases.convert_outflow(w, a, dest["id"])
+        done.append("uscita convertita")
+    except Exception as e:  # noqa: BLE001
+        log.warning("reclassification failed (%s)", type(e).__name__)
+        return _text(f"INTERROTTA: {purchases.guard(e)}. Fatto finora: {'; '.join(done)}. Ripristino dalla copia di sicurezza se lo stato non "
+                     "torna coerente; controlla con cerca_operazioni e conti.")
+    return _text(f"Fatto: {'; '.join(done)}. L'uscita {_row_text(a)} è ora un trasferimento interno collegato verso «{dest.get('name')}» "
+                 "(non conta più come spesa)." + ("" if buy else "\n" + lines[-1]))
+
+
+@app.get("/operazioni/trasferimenti-mancanti", operation_id="cerca_trasferimenti_mancanti", **W,
+         summary="READ ONLY: bank outflows that Wealthfolio's Spending view still counts as SPENDING but look like securities purchases, with the "
+                 "matching investment activity, so OLD purchases can be fixed one by one with riclassifica_trasferimento")
+async def cerca_trasferimenti_mancanti(dal: str = Query("", description="YYYY-MM-DD, YYYY-MM or YYYY; empty = 12 months ago"),
+                                       al: str = Query("", description="empty = today"),
+                                       limite: int = Query(40, ge=1, le=100), w: Wealthfolio = Depends(wf_client)):
+    d, a = _period(dal, al, 12)
+    rx = cashflow.securities_rx()
+    accs, names = await _wf_accounts(w)
+    rows = [r for r in await w.spending_rows(d.isoformat(), a.isoformat())
+            if r.get("cashFlowBucket") == "spending" and r.get("activityType") in ("WITHDRAWAL", "TRANSFER_OUT")
+            and _num(r.get("amount")) > 0 and not r.get("assetId") and r.get("transferLinkStatus") != "linked"]
+    rows = [dict(r, accountName=names.get(r.get("accountId"), r.get("accountId")), comment=r.get("notes") or "") for r in rows]
+    inv = await _investment_matches(w, rows, d, a) if rows else {}
+    out = []
+    for r in rows:
+        hits = inv.get(str(r.get("id", "")), [])
+        by_text = bool(rx and rx.search(cashflow.fold(str(r.get("comment") or ""))))
+        if by_text or any(any(str(r["id"]).startswith(x) for x in purchases.refs(str(i.get("comment") or ""))) for i in hits):
+            out.append((r, hits))
+    if not out:
+        return _text(f"Nessuna uscita che sembri un acquisto di titoli ancora contata come spesa nella vista Spese di Wealthfolio, dal "
+                     f"{d.isoformat()} al {a.isoformat()}. (Solo lettura: nulla è stato modificato.)")
+    out.sort(key=lambda x: (not x[1], _day(x[0])))
+
+    def action(r, h):
+        if not h:
+            return "verifica con l'utente"
+        return ("riclassifica_trasferimento (sostituisce il trasferimento di titoli con un BUY)"
+                if h[0].get("activityType") == "TRANSFER_IN" and not purchases.is_cash(h[0]) else "riclassifica_trasferimento")
+    table = fmt.table(["Id", "Conto", "Data", "Importo", "Causale", "Titoli corrispondenti", "Azione"],
+                      [[str(r.get("id"))[:8], fmt.short(r.get("accountName"), 16), _day(r), fmt.num(_num(r.get("amount")), 2),
+                        fmt.short(r.get("comment"), 36),
+                        (_inv_text(h[0]) + (f" (+{len(h) - 1})" if len(h) > 1 else "")) if h else "—", action(r, h)] for r, h in out[:limite]])
+    return _text(f"{len(out)} uscite contate come SPESA che sembrano acquisti di titoli (solo lettura: nulla è stato modificato)"
+                 + (f"; mostro le prime {limite}" if len(out) > limite else "") + ".\n\n" + table
+                 + "\n\nPer ognuna con titolo corrispondente: riclassifica_trasferimento con l'id dell'uscita (anteprima di tutti i passi, copia di "
+                   "sicurezza, conferma dell'utente). Senza titolo corrispondente verifica prima con l'utente: potrebbe essere un acquisto non "
+                   "ancora registrato (registralo con tipo BUY e uscita_collegata) o un'altra spesa.")
 
 
 async def _ensure_price(w: Wealthfolio, symbol: str, fonte: str, mic: str) -> str:
