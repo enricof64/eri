@@ -410,6 +410,8 @@ from .local_models_routes import router as local_models_router
 app.include_router(local_models_router)  # the one local model list + per-surface sampling (owner)
 from .job_models import router as job_models_router
 app.include_router(job_models_router)  # the model + thinking of each background job (owner; SPEC 840)
+from .google_access_routes import router as google_access_router
+app.include_router(google_access_router)  # GOOGLE_ACCESS mode + MCP health (administrators; SPEC §866)
 app.include_router(paid_models.router)  # paid API models via LiteLLM (SPEC §25.15)
 app.include_router(code_mod.github_app.router)  # the install's GitHub App, opt-in (SPEC §72)
 app.include_router(code_mod.github_users.router)  # «Connetti GitHub» for every person (SPEC §89)

@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from .. import drive_api, mailboxes
+from .. import drive_api, google_mcp, mailboxes
 from ..untrusted import wrap_untrusted
 from . import ServerTool, ToolContext, clip, register, report
 from . import files as ftools
@@ -89,9 +89,9 @@ async def _search(ctx: ToolContext, args: Dict[str, Any]) -> str:
     except (TypeError, ValueError):
         limit = SEARCH_DEFAULT
     kind = str(args.get("kind") or "").strip().lower()
-    q = drive_api.search_query(str(args.get("query") or ""), kind=kind)
     try:
-        rows = await drive_api.DriveReadClient(ctx.principal.user_id, str(acc["id"])).list(q, limit)
+        rows = await google_mcp.DriveAccess(ctx.principal.user_id, str(acc["id"])).search(
+            str(args.get("query") or ""), kind, limit)
     except drive_api.DriveError as e:
         return _err(e)
     report(source="google_drive", results=len(rows))
@@ -117,18 +117,14 @@ async def _read(ctx: ToolContext, args: Dict[str, Any]) -> str:
         offset = max(0, int(args.get("offset") or 0))
     except (TypeError, ValueError):
         offset = 0
-    cl = drive_api.DriveReadClient(ctx.principal.user_id, str(acc["id"]))
+    cl = google_mcp.DriveAccess(ctx.principal.user_id, str(acc["id"]))   # REST or Google's MCP server: GOOGLE_ACCESS
     try:
         meta = await cl.meta(fid)
         mime = str(meta.get("mimeType") or "")
         head = _line(meta) + (f"\nLink: {meta['webViewLink']}" if meta.get("webViewLink") else "")
-        text: Optional[str] = None
         if mime == drive_api.FOLDER:
             return wrap_untrusted("google drive file", head) + "\nThis is a folder: list it with drive_search(kind=\"folder\") or open the link."
-        if mime in drive_api.EXPORT:
-            text = await cl.export_text(fid, drive_api.EXPORT[mime])
-        elif mime.startswith("text/") or mime in ("application/json", "application/xml"):
-            text = await cl.media_text(fid)
+        text: Optional[str] = await cl.text(fid, mime)      # None: not a text type, details only
     except drive_api.DriveError as e:
         return _err(e)
     report(source="google_drive", results=1)

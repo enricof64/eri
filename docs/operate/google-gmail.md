@@ -39,6 +39,14 @@ What it is, and what it is not:
   attachment gate, never overwriting). It uses `messages.attachments.get`, which the `gmail.readonly` scope already covers: nothing to
   add on the consent screen and nobody has to reconnect.
 
+## Reading Gmail through Google's MCP server (SPEC §866)
+
+From 2027-02-01 Google wants AI agents to reach Gmail through its remote MCP server rather than the REST API (agent REST calls fall under Standard-tier quotas; paid tiers from 2027-04-01).
+`GOOGLE_ACCESS=auto` makes `mail_search` and `mail_read` on a Google-connected mailbox try `https://gmailmcp.googleapis.com/mcp/v1self` first and fall back to REST on a connection, authorization or
+«not enabled» failure; `mcp` uses MCP only; the default `rest` changes nothing. Same OAuth token, `gmail.readonly` is enough, and only read tools are ever called. Cloud steps (enable `gmailmcp.googleapis.com`
+and `drivemcp.googleapis.com`, keep the product APIs enabled, tick **Use this client for an AI-powered agent** on the OAuth client, scopes `drive.readonly` and `gmail.readonly`, audience *In production*), the diagnostic
+`GET /v1/google/access`, what stays on REST (attachments, triage scans) and the quota maths are in [google-drive.md](google-drive.md#googles-mcp-servers-2027-02-01-and-the-quota-spec-866).
+
 ## What the operator does in Google Cloud (once)
 
 Prerequisite: «Connect Google» already works for the calendar (`docs/operate/google-calendar-mirror.md`): connector

@@ -44,6 +44,48 @@ paste a folder's link (or its id) or **Browse my Drive**, optionally type a proj
 were seen and indexed, or *Last sync failed: will retry* / *Reconnect this Google account*. **Unlink** removes that folder's files from ERI's search.
 In chat, ERI has `drive_search` and `drive_read` for the person's own Drive.
 
+## Google's MCP servers, 2027-02-01 and the quota (SPEC §866)
+
+On 2026-11-24 Google announced that from **2027-02-01** AI agents and similar tools must reach Workspace data through Google's official remote MCP servers
+(or the Workspace CLI) instead of the REST APIs, and that agent traffic on the REST APIs falls under Standard-tier quotas (about 5,000 requests per day per
+project per product), with paid tiers from **2027-04-01**. ERI can reach Drive and Gmail through those servers, read only, behind one setting; nothing changes until you set it.
+
+| Setting (brain-assist) | Meaning |
+|---|---|
+| `GOOGLE_ACCESS=rest` (default) | ERI's chat tools use the REST APIs, as before |
+| `GOOGLE_ACCESS=auto` | MCP first; on a connection, authorization or «not enabled» failure it logs `google-access: ... falling back to REST` and uses REST. **Safe to turn on before the Cloud steps are done** |
+| `GOOGLE_ACCESS=mcp` | MCP only; a failure is shown to the person, no fallback. Use it once `auto` shows no fallback lines |
+| `GOOGLE_MCP_VARIANT=v1self` (default) | Google's endpoint for hosts without approval prompts (what ERI is). `v1` is the primary endpoint |
+| `GOOGLE_INGEST_ACCESS=rest` (mem0-ingest) | background Drive indexing; stays on REST, see below |
+
+**What the operator does in Google Cloud (once, same project as «Connect Google»)**
+
+1. **Enable the MCP services:** `gcloud services enable drivemcp.googleapis.com gmailmcp.googleapis.com` (or open each one in *APIs & Services → Library*). Keep
+   `drive.googleapis.com` and `gmail.googleapis.com` enabled too: the MCP servers use them, and so does the REST fallback.
+2. **Mark the OAuth client as an agent:** *Google Auth Platform → Clients →* your *Web application* client → tick **Use this client for an AI-powered agent** → Save. Without it Google answers
+   `invalid token` / «The caller does not have permission» on `tools/call`, even though sign-in works. No new client and no new redirect URI; people do not have to reconnect.
+3. **Scopes** on the consent screen (*Data Access*): `https://www.googleapis.com/auth/drive.readonly` and `https://www.googleapis.com/auth/gmail.readonly`. ERI uses only these two for reading; the other
+   scopes Google lists for its MCP servers (`drive.file`, `gmail.compose`, `gmail.modify`, `gmail.settings.basic`) are for writing and ERI does not call a tool that needs them.
+4. **Audience: *In production*** (not *Testing*, where refresh tokens expire after 7 days).
+5. Set `GOOGLE_ACCESS=auto` for brain-assist and restart it. Check **`GET /v1/google/access`** (administrator): `access_mode`, whether `tools/list` answers (it needs no token, so it only proves
+   the endpoint is up) and a one-call probe of your own account; `first_error` says what is missing. When both products show `probe.ok: true` and the log has no `falling back to REST` lines, you can set `mcp`.
+
+**Chat tools only.** The switch covers `drive_search`, `drive_read` and, for a Google-connected mailbox, `mail_search` and `mail_read`. Attachment downloads, reply drafting peeks and the bulk triage scans stay on REST (the Gmail MCP has no
+attachment download and a triage scan is one request per message). Over MCP the text of a Google Sheet is Google's own text rendering, not CSV.
+
+**The background indexer and the open question.** Google says «AI agents and similar tools». The chat tools are an agent; whether mem0-ingest, which indexes your linked Drive folders every 6 hours into ERI's search, is
+one is not settled by what Google published. It stays on REST (`GOOGLE_INGEST_ACCESS`; `mcp`/`auto` are accepted but have no effect yet: the MCP road for it is not built, SPEC §866.5). Rough REST quota maths for a household,
+per project and product, as estimates: nothing changed → about 70 requests per cycle for 2,000 files in 60 folders, so ~300 a day (6% of 5,000); each changed file ~2 requests; a first import of N files ~2N once (2,000 files ≈ 4,000, spread
+over several days by the 150-files-per-folder-per-cycle cap); each chat use ~2. A bulk mail triage scan costs one request per message (up to 2,000 per scan). If after 2027-02-01 Google counts the indexer and you hit the cap:
+link fewer or smaller folders, or accept a paid tier from 2027-04-01.
+
+| What you see | Cause | Fix |
+|---|---|---|
+| «the Google Drive MCP service is not enabled in the Google Cloud project» | step 1 skipped | enable `drivemcp.googleapis.com` / `gmailmcp.googleapis.com` |
+| «Google refused the Drive MCP call: ... tick «Use this client for an AI-powered agent»» | step 2 or scopes (step 3) | tick the box on the OAuth client |
+| `google-access: ... falling back to REST` in the brain-assist log (auto) | one of the above, or an outage | `GET /v1/google/access` shows which |
+| «Google asked for a human approval for this action» | Google wants a click ERI cannot give | use `v1self` (default); the answer is not retried over REST |
+
 ## Troubleshooting
 
 | What you see | Cause | Fix |

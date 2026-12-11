@@ -21,6 +21,7 @@ renames and moves), and removes what left the linked tree or was trashed.
 
 import asyncio
 import logging
+import os
 import time
 from typing import Any, Dict, List, Set, Tuple
 
@@ -37,6 +38,11 @@ from ingest_core.text import _md5
 log = logging.getLogger("ingest")
 
 SOURCE = "gdrive"
+#: How the indexer reaches Drive: `rest` (the Drive REST API, today and the default). Google's own MCP servers are the
+#: road for AI agents from 2027-02-01 (SPEC §866); whether a background indexer feeding a RAG counts as an «AI agent»
+#: is an open question (docs/operate/google-drive.md), and an MCP road for listing a folder tree and reading
+#: PDF/DOCX bodies is NOT implemented here: `mcp` / `auto` are accepted, logged, and the indexer stays on REST.
+INGEST_ACCESS = (os.getenv("GOOGLE_INGEST_ACCESS") or "rest").strip().lower()
 MAX_NEW_PER_FOLDER = 150          # files read per folder per cycle
 MAX_BINARY_BYTES = 20 * 1024 * 1024
 #: binary types whose text the ingest's extractors can read (the file is downloaded here, never executed)
@@ -103,6 +109,9 @@ def _ftype(mime: str) -> str:
 
 async def ingest_gdrive():
     """One pass over every linked Drive folder of every person."""
+    if INGEST_ACCESS not in ("rest", ""):
+        log.warning(f"Drive: GOOGLE_INGEST_ACCESS={INGEST_ACCESS!r} has no MCP road yet: the indexer stays on the Drive "
+                    "REST API (docs/operate/google-drive.md, «2027 quota and the open question»)")
     try:
         work = await asyncio.to_thread(_work_list)
     except Exception as e:

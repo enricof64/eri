@@ -41,7 +41,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 import httpx
 
-from . import gmail_token, himalaya, mail_triage
+from . import gmail_token, google_mcp, himalaya, mail_triage
 from .gmail_errors import (ApiDisabled, GmailError, HistoryGone, NeedsReauth, NotEnabled, NotFound,  # noqa: F401
                            RateLimited, ScopeMissing)
 
@@ -462,13 +462,23 @@ class GmailApiBackend:
         return got
 
     async def envelopes(self, *, folder: str = "INBOX", q: str = "", limit: int = 20) -> List[himalaya.Envelope]:
+        """`mail_search` and friends: by Google's MCP server or the REST API, as `GOOGLE_ACCESS` says (SPEC §866)."""
+        return await google_mcp.via(
+            "gmail", lambda: google_mcp.gmail_envelopes(self.user, self.account_id, folder=folder, q=q, limit=limit),
+            lambda: self._envelopes_rest(folder=folder, q=q, limit=limit))
+
+    async def _envelopes_rest(self, *, folder: str, q: str, limit: int) -> List[himalaya.Envelope]:
         lid = await self.label_id(folder)
         ids = await self.list_ids(q=q, label_ids=[lid] if lid else (), limit=limit, include_spam_trash=lid in ("SPAM", "TRASH"))
         return [envelope_from_gmail(d) for d in await self.metadata_many([i for i, _t in ids])]
 
     async def read(self, mid: str) -> himalaya.Message:
         """The ONE place `format=full` is used: the person (or their ask) opened this message."""
-        return message_from_gmail(await self.c.message_full(mid))
+        async def rest() -> himalaya.Message:
+            return message_from_gmail(await self.c.message_full(mid))
+        if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
+            return await rest()                       # the REST client refuses it, with its own message
+        return await google_mcp.via("gmail", lambda: google_mcp.gmail_read(self.user, self.account_id, mid), rest)
 
     async def attachments(self, mid: str, *, max_files: int = 50,
                           max_bytes: int = 0) -> Tuple[Dict[str, bytes], List[str]]:

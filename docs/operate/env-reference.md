@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1626 names: A=624, B=223, C=725, D=11, E=43 (class E is not listed below).
+1629 names: A=624, B=223, C=728, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1212,6 +1212,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GIT_SHA` | brain-assist |  | - |  |
 | `GMAIL_API_CONCURRENCY` | brain-assist | `8` | - |  |
 | `GMAIL_WRITE_FEATURES` | mem0-api |  | - |  |
+| `GOOGLE_ACCESS` | brain-assist |  | - |  |
+| `GOOGLE_INGEST_ACCESS` | mem0-ingest |  | - |  |
+| `GOOGLE_MCP_VARIANT` | brain-assist |  | - |  |
 | `GOOGLE_SYNC` | mem0-api | `1` | - |  |
 | `GOOGLE_WRITE` | mem0-api | `1` | - |  |
 | `GRAPHIFY_API_TIMEOUT` | (root) | `90` | - |  |
