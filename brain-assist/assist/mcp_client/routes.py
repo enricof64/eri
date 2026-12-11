@@ -130,6 +130,7 @@ class ProbeIn(BaseModel):
     auth: Optional[AuthIn] = None
     auth_type: Optional[AuthType] = None
     timeout_s: float = Field(15.0, ge=2, le=120)
+    owner: Optional[str] = Field(None, max_length=64)   # whose folder a secret file is read from
 
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -195,17 +196,18 @@ def _secret(auth: AuthIn, server_id: str) -> Optional[str]:
     return crypto.encrypt(auth.value.strip(), auth_context(server_id))
 
 
-def _file_ref(auth: AuthIn, owner: str) -> tuple:
+def _file_ref(auth: AuthIn, owner: str, check: bool = True) -> tuple:
     """(relative path, prefix) of a secret file after checking it can be read now; the content never leaves."""
     if auth.value is not None and auth.value.strip():
         raise ApiError(422, "mcp.secret_both", "send a secret value or a secret file, not both")
     prefix = auth.prefix or ""
     if not secretfile.PREFIX_RX.match(prefix):
         raise ApiError(422, "mcp.secret_file_prefix", "prefix: letters, digits and spaces, at most 16")
-    try:
-        secretfile.check(owner, auth.file)
-    except secretfile.SecretFileError as e:
-        raise ApiError(422, e.code, e.message)
+    if check:
+        try:
+            secretfile.check(owner, auth.file)
+        except secretfile.SecretFileError as e:
+            raise ApiError(422, e.code, e.message)
     return auth.file.strip(), prefix
 
 
@@ -670,10 +672,10 @@ async def test_unsaved(req: ProbeIn, p: Principal = Depends(require_principal)):
     """Try a server before saving it (nothing is stored)."""
     if not can_manage(p):
         raise ApiError(403, "mcp.forbidden", "only the owners can manage MCP servers")
-    return await _probe_unsaved(req)
+    return await _probe_unsaved(req, p)
 
 
-async def _probe_unsaved(req: ProbeIn) -> Dict[str, Any]:
+async def _probe_unsaved(req: ProbeIn, p: Principal) -> Dict[str, Any]:
     if req.auth_type == "oauth":
         # nothing is stored and nobody is signed in: only what discovery says
         _oauth_allowed(req.type, req.auth)
@@ -687,7 +689,18 @@ async def _probe_unsaved(req: ProbeIn) -> Dict[str, Any]:
                 "tools_count": 0, "tools": []}
     # SSRF: protocol/openapi vet every connection through netguard
     headers = {}
-    if req.auth is not None and req.auth.value:
+    if req.auth is not None and req.auth.file:
+        # SPEC §891.4: the secret file of the CALLING owner, read now; its content never leaves this function
+        owner = (req.owner or p.user_id).strip().lower()
+        if owner not in await registry.owners_for_async(p):
+            raise ApiError(403, "scope.denied", f"owner '{owner}' is outside this profile's scope")
+        header = _check_header(req.auth.header)
+        rel, prefix = _file_ref(req.auth, owner, check=False)
+        try:
+            headers[header] = prefix + secretfile.read(owner, rel)
+        except secretfile.SecretFileError as e:
+            return {"ok": False, "ms": 0, "error": {"code": e.code, "message": e.message}}
+    elif req.auth is not None and req.auth.value:
         headers[_check_header(req.auth.header)] = req.auth.value.strip()
     ep = protocol.Endpoint(url=req.url.strip(), headers=headers, transport=req.transport,
                            timeout_s=req.timeout_s)
@@ -762,7 +775,10 @@ async def test_template(tid: str, req: TemplateIn, p: Principal = Depends(requir
     if not can_manage(p):
         raise ApiError(403, "mcp.forbidden", "only the owners can manage MCP servers")
     body = templates.build(_template(tid), req.values)
-    return await _probe_unsaved(ProbeIn(**{k: v for k, v in body.items() if k in ProbeIn.model_fields}))
+    probe = {k: v for k, v in body.items() if k in ProbeIn.model_fields}
+    if req.owner:
+        probe["owner"] = req.owner
+    return await _probe_unsaved(ProbeIn(**probe), p)
 
 
 @router.post("/templates/{tid}", status_code=201)

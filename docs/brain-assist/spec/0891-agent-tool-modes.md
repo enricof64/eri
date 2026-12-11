@@ -103,7 +103,7 @@ A connector's header secret can be a FILE on the server instead of a value someb
 of text. It is read at CALL time (a rotated token works at once), nothing is copied into the store, and its content is
 never returned, logged or put in an error; the API shows only the relative name. Saving the connector checks the file
 can be read now. Unset folder = off. `mcp_token.py` already writes the token to a 0600 file: put it in that folder.
-Sending a value and a file together is refused. To turn it on, in a compose override of brain-assist:
+Sending a value and a file together is refused. The test before saving (`POST /v1/mcp/test`, `POST /v1/mcp/templates/{id}/test`) reads the file of the calling owner the same way and sends `prefix` plus its content, so «Try» and «Save» agree; a missing or invalid file answers `ok: false` with the stable `mcp.secret_file_*` code, never the content. To turn it on, in a compose override of brain-assist:
 
 ```yaml
 services:

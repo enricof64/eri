@@ -3,6 +3,7 @@
 owner), bob (a member, not an owner), carol. The tool server is the real one on 127.0.0.1 (tests/fake_mcp.py);
 the tool lists of extra tools are set straight in the store, so no other test's tool count changes."""
 import asyncio
+import os
 
 import pytest
 
@@ -530,3 +531,53 @@ def test_ask_on_a_preview_step_is_refused(client, fake, env):
     sid = store.by_slug("notes")["id"]
     agents.store().set_tool_modes(aid, "alice", [(sid, "preview_cleanup", "ask")], by="test")
     assert tool_of(client.get(f"/v1/agents/{aid}/tool-modes", headers=H()).json(), "preview_cleanup")["mode"] == "allow"
+
+
+def probe(client, env, file="tok", owner=None, **auth):
+    body = {"url": env["url"] + "/secure/mcp",
+            "auth": {"header": "Authorization", "file": file, "prefix": "Bearer ", **auth}}
+    if owner:
+        body["owner"] = owner
+    return client.post("/v1/mcp/test", json=body, headers=H())
+
+
+def test_unsaved_probe_sends_the_secret_file_as_header(client, env, secrets):
+    (secrets / "alice" / "tok").write_text("test-secret\n")
+    r = probe(client, env)
+    assert r.status_code == 200 and r.json()["ok"] and r.json()["tools_count"] == 4, r.text
+    assert "test-secret" not in r.text
+    (secrets / "alice" / "tok").write_text("wrong-secret\n")
+    r = probe(client, env)
+    assert r.json()["error"]["code"] == "mcp.http_401" and "wrong-secret" not in r.text
+
+
+def test_unsaved_probe_secret_file_errors_are_stable_codes(client, env, secrets):
+    r = probe(client, env, file="nope")
+    assert r.status_code == 200 and not r.json()["ok"] and r.json()["error"]["code"] == "mcp.secret_file_missing"
+    r = probe(client, env, file="../bob/tok")
+    assert not r.json()["ok"] and r.json()["error"]["code"] == "mcp.secret_file_path"
+    both = probe(client, env, value="x")
+    assert both.status_code == 422 and both.json()["error"]["code"] == "mcp.secret_both"
+    os.environ.pop("MCP_SECRET_FILES_DIR")
+    r = probe(client, env)
+    assert r.json()["error"]["code"] == "mcp.secret_file_off"
+
+
+def test_unsaved_probe_never_reads_another_owners_folder(client, env, secrets):
+    (secrets / "bob" / "tok").write_text("test-secret\n")
+    r = probe(client, env)                                       # alice's own folder is empty
+    assert r.json()["error"]["code"] == "mcp.secret_file_missing"
+    r = probe(client, env, owner="bob")                          # outside alice's scope
+    assert r.status_code == 403 and "test-secret" not in r.text
+
+
+def test_template_test_uses_the_secret_file(client, env, secrets, monkeypatch):
+    (secrets / "alice" / "tok").write_text("test-secret\n")
+    from assist.mcp_client import templates
+    tp = {"id": "t-file"}
+    monkeypatch.setattr(templates, "get", lambda tid: tp if tid == "t-file" else None)
+    monkeypatch.setattr(templates, "build", lambda t, v: {
+        "url": env["url"] + "/secure/mcp", "type": "mcp",
+        "auth": {"header": "Authorization", "file": "tok", "prefix": "Bearer "}})
+    r = client.post("/v1/mcp/templates/t-file/test", json={"values": {}}, headers=H())
+    assert r.status_code == 200 and r.json()["ok"] and "test-secret" not in r.text, r.text
