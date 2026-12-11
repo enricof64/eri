@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import checks, delivery, runner, store
+from . import capability, checks, delivery, runner, store
 from .cron import Cron, CronError, min_gap, to_cron
 
 router = APIRouter(prefix="/v1/schedules")
@@ -57,6 +57,8 @@ class ScheduleIn(BaseModel):
     # SPEC §876 (ignored-with-an-error while AUTOMATIONS_DELIVERY_ENABLED is off): where the result goes. None = today's
     # behaviour (chat + the category preference of `job`); `mail` is parsed but refused until phase 6
     delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
+    # SPEC §880: what an unattended run may do (`act` is not a class); 422 while SCHEDULES_INBOX is off
+    capability: Optional[Literal["read", "inbox", "propose"]] = None
 
 
 class SchedulePatch(BaseModel):
@@ -71,6 +73,7 @@ class SchedulePatch(BaseModel):
     checks: Optional[list] = Field(None, max_length=checks.MAX_CHECKS)
     model_override: Optional[str] = Field(None, max_length=120)
     delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
+    capability: Optional[Literal["read", "inbox", "propose"]] = None
 
 
 class PreviewIn(BaseModel):
@@ -138,6 +141,20 @@ def _model_ok(p: Principal, model: Optional[str]) -> Optional[str]:
     return m
 
 
+def _capability_ok(p: Principal, cls: Optional[str], agent_id: Optional[str]) -> Optional[str]:
+    """SPEC §880: the class a job may carry. Off by default; the inbox tools are for a person's own personal tasks
+    (not a work space's) and a crew has its own members' rules, so neither takes a class."""
+    if cls is None:
+        return None
+    if not capability.enabled():
+        raise ApiError(422, "schedule.capability_disabled", "capability classes are not enabled on this server")
+    if (agent_id or "").startswith("crew:"):
+        raise ApiError(422, "schedule.capability_crew", "a crew has no capability class")
+    if cls == "inbox" and getattr(p, "space", None) is not None:
+        raise ApiError(422, "schedule.capability_personal_only", "the inbox class is for personal tasks only")
+    return cls
+
+
 async def _conversation_ok(p: Principal, cid: Optional[str]) -> Optional[str]:
     if not cid:
         return None
@@ -198,6 +215,9 @@ def public(s: Dict[str, Any]) -> Dict[str, Any]:
                    failures=int(s.get("failures") or 0), backoff_until=s.get("backoff_until"))
     if delivery.enabled():            # SPEC §876: additive, only while the flag is on
         out.update(delivery=delivery.stored(s), delivery_effective=delivery.effective(s))
+    if capability.enabled():           # SPEC §880: additive, only while the switch is on
+        out.update(capability=capability.valid(s.get("capability")),
+                   capability_label=capability.plain_words(capability.valid(s.get("capability"))))
     if s.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out.update(space_id=s["space_id"], project_id=s.get("project_id"), run_as=s.get("run_as"),
                    trigger=s.get("trigger") or "cron")
@@ -223,6 +243,12 @@ def public_run(r: Dict[str, Any]) -> Dict[str, Any]:
         "deep_link": f"brain://chat/{r['conversation_id']}" if r.get("conversation_id") else None}
     if delivery.enabled():            # SPEC §876: the outcome per sink, e.g. {"chat": "ok", "push": "ok"}
         out["delivery"] = r.get("delivery")
+    if r.get("actions"):               # SPEC §880: what an `inbox` run did
+        import json
+        try:
+            out["actions"] = json.loads(r["actions"])
+        except ValueError:
+            pass
     return out
 
 
@@ -289,6 +315,7 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
         raise ApiError(409, "schedule.too_many", "too many scheduled tasks")
     expr = _cron_of(req.schedule, c)
     agent_id = await _agent_ok(p, req.agent_id)
+    cap = _capability_ok(p, req.capability, agent_id)
     cid = await _conversation_ok(p, req.conversation_id)
     pid = await _project_ok(p, req.project_id)
     dlv = _delivery_ok(p, req.delivery)
@@ -299,7 +326,7 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
                       "spec": req.schedule.model_dump(exclude_none=True), "cron": expr,
                       "agent_id": agent_id, "conversation_id": cid, "notify": req.notify,
                       "max_runtime_s": _runtime(req.max_runtime_s, c), "enabled": req.enabled,
-                      "next_run": nxt, "principal": {}, **work,
+                      "next_run": nxt, "principal": {}, **work, **({"capability": cap} if cap else {}),
                       **({"checks": checks.validate(req.checks), "model_override": _model_ok(p, req.model_override)}
                          if checks.enabled() else {}),
                       **({"delivery": dlv} if dlv is not None else {})})
@@ -340,6 +367,10 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
         f["agent_id"] = await _agent_ok(p, req.agent_id)
     if "conversation_id" in sent:
         f["conversation_id"] = await _conversation_ok(p, req.conversation_id)
+    if "capability" in sent:                 # SPEC §880 (null clears it)
+        f["capability"] = _capability_ok(p, req.capability, f["agent_id"] if "agent_id" in f else s.get("agent_id"))
+    elif s.get("capability") and (f.get("agent_id") or "").startswith("crew:"):
+        raise ApiError(422, "schedule.capability_crew", "a crew has no capability class")
     if checks.enabled():
         if "checks" in sent:
             f["checks"] = checks.validate(req.checks)

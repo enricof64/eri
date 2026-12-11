@@ -150,8 +150,9 @@ async def tools(p: Principal = Depends(require_principal)):
     acc = await history.access(p)
     return {"tools": svc.catalogue(p, for_picker=True), "models": svc.models(p),
             # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
-            "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
-                autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
+            "autonomy": {"levels": [lv for lv in autonomy.LEVELS if (lv != "act" or (
+                autonomy.act_enabled() and bool(getattr(acc, "admin", False)))) and (
+                lv != "inbox" or autonomy.inbox_enabled())],
                          **proposals_inbox.capabilities(), **caps.capabilities(), **triggers.capabilities(),
                          **({"catalog": True} if catalog.enabled() else {}),
                          # SPEC §427/§428: the hand-off record (board). Added only while on; a client never probes.

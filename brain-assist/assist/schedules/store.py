@@ -59,6 +59,9 @@ _ADDED_RUNS = (("tokens", "INTEGER"), ("checks_result", "TEXT"))
 # SPEC §876 (delivery per schedule, per-sink outcome of a run); NULL = today's behaviour
 _ADDED = _ADDED + (("delivery", "TEXT"),)
 _ADDED_RUNS = _ADDED_RUNS + (("delivery", "TEXT"),)
+# SPEC §880 (capability class of the job: read | inbox | propose; what an `inbox` run did, JSON already encoded)
+_ADDED = _ADDED + (("capability", "TEXT"),)
+_ADDED_RUNS = _ADDED_RUNS + (("actions", "TEXT"),)
 _MIGRATED: set = set()
 
 

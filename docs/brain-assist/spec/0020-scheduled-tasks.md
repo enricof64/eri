@@ -88,3 +88,4 @@ agent, notify policy, max runtime; run now; run history; open the result chat).
 | `SCHEDULES_MISFIRE_GRACE_S` · `SCHEDULES_MIN_INTERVAL_S` · `SCHEDULES_MAX_PER_USER` | 3600 · 900 · 20 | |
 | `ASSIST_LANG` | `CHAT_HISTORY_LANG` | `it\|en\|fr` for notification and project names |
 
+SPEC §880: the per-job capability class (`read` | `inbox` | `propose`), off unless `SCHEDULES_INBOX=1`.

@@ -20,15 +20,23 @@ from . import llm
 NOT_OFFERED = "__not_offered__"
 
 
+def _inbox_names() -> frozenset:
+    from .schedules.capability import INBOX_TOOLS         # late: schedules imports this module's callers
+    return frozenset(INBOX_TOOLS)
+
+
 async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]],
               offered: Iterable[str], model: str, max_steps: int,
               max_tokens: int, usage: Optional[Dict[str, Any]] = None,
-              token_cap: int = 0) -> Tuple[str, int, List[str]]:
+              token_cap: int = 0, inbox: Any = None) -> Tuple[str, int, List[str]]:
     """Run the loop to its final answer. Returns (text, steps, names of the
     tools the model called). `messages` is extended in place.
     If `usage` dict is provided, accumulates prompt_tokens, completion_tokens, and ms.
     `token_cap` (SPEC §264, needs `usage`): once the run's tokens reach it the next step goes without tools,
-    so the model must write its report with what it has."""
+    so the model must write its report with what it has.
+    `inbox` (SPEC §880, a `schedules.capability.Inbox`): the run's class is `inbox`. Each call is admitted BY NAME
+    before it executes: the three inbox tools within their caps, read-only tools as before, anything else refused
+    with a text of its own. Without it the inbox tools never run here, whoever offered them."""
     from .orchestrator import _exec_tool          # late import: no cycles
     allowed = set(offered)
     # No privacy exemption here: this loop also runs the server-configured background tasks (mail and memories read with
@@ -60,17 +68,43 @@ async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, An
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]
             if not calls or last:
                 return (msg.get("content") or "").strip(), steps, used
+            refused: Dict[str, str] = {}
             for c in calls:
                 c.setdefault("id", "call_" + uuid.uuid4().hex[:12])
+                name = c["function"]["name"]
                 # never a tool outside the offer, even one the model invents
-                if c["function"]["name"] not in allowed:
-                    c["function"]["name"] = NOT_OFFERED + c["function"]["name"]
+                if name not in allowed:
+                    c["function"]["name"] = NOT_OFFERED + name
+                elif inbox is not None or name in _inbox_names():
+                    # SPEC §880: by name, before anything runs; the arguments the class pins are rewritten here
+                    from .schedules import capability
+                    args, why = (inbox.admit(ctx, name, c["function"].get("arguments") or "{}") if inbox is not None
+                                 else (None, capability.REFUSED_TEXT.format(name=name)))
+                    if why:
+                        refused[c["id"]] = why
+                        c["function"]["name"] = NOT_OFFERED + name
+                        if inbox is not None:
+                            inbox.refused(name, why)
+                    else:
+                        c["function"]["arguments"] = args
+                        if name in _inbox_names():
+                            inbox.begin(c["id"], name, args)
                 used.append(c["function"]["name"])
             messages.append({"role": "assistant", "content": msg.get("content") or "",
                              "tool_calls": calls})
             # _exec_tool returns (id, name, text, ok, ms[, log entry]): only the
             # first three are read, so an extra field never breaks the worker.
-            for res in await asyncio.gather(*(_exec_tool(ctx, c) for c in calls)):
+            ran = {}
+            todo = [c for c in calls if c["id"] not in refused]
+            for res in await asyncio.gather(*(_exec_tool(ctx, c) for c in todo)):
+                ran[res[0]] = res
+            for c in calls:
+                if c["id"] in refused:
+                    messages.append({"role": "tool", "tool_call_id": c["id"], "content": refused[c["id"]]})
+                    continue
+                res = ran[c["id"]]
+                if inbox is not None:
+                    inbox.done(c["id"], res[2], bool(res[3]) if len(res) > 3 else True)
                 messages.append({"role": "tool", "tool_call_id": res[0], "content": res[2]})
     finally:
         for t in ctx.background:

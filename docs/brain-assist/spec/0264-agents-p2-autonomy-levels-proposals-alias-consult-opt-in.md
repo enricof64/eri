@@ -33,3 +33,4 @@ Outside work spaces a person's agent feeds the person's memory (end-of-conversat
 ERI Task on iOS shows the shared `:core:onboarding` screen when there is no profile (token, QR scan, sign-in with `oidcApp = "tasks"`)
 instead of the «No server yet» text; the Task target gets the camera usage text. Rebase on the Chat agent's changes to the module when they land.
 
+SPEC §880 adds the level `inbox` (between `read` and `propose`), the per-job capability class and the three-tool inbox allowlist.

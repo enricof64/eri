@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1661 names: A=630, B=232, C=745, D=11, E=43 (class E is not listed below).
+1668 names: A=631, B=238, C=745, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -363,6 +363,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `IMAGE_TAG` | brain-assist |  | - |  |
 | `IMMICH_API_KEY` | brain_core, install/scripts, mem0-ingest |  | example (commented), configuration |  |
 | `IMMICH_URL` | brain_core, mem0-ingest |  | example (commented), configuration |  |
+| `INBOX_TICKETS_STORE` | brain-assist |  | configuration |  |
 | `INGEST_LIVENESS_FILE` | mem0-ingest | `/tmp/ingest-alive` | - |  |
 | `INGEST_USER` | install/scripts, mem0-ingest | `alice` | example (commented), configuration |  |
 | `INSIGHTS_MAX_PER_USER` | install/scripts | `5` | - |  |
@@ -846,6 +847,12 @@ to move class B into the admin UI is SPEC section "env audit".
 | `RESEARCH_EXTRACT_MODEL` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
 | `RESEARCH_LIVE` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `RETENTION_MODE` | brain-assist, brain_core |  | - | System > Instance > Retention |
+| `SCHEDULES_INBOX` | brain-assist |  | configuration | System > Jobs (schedules) |
+| `SCHEDULES_INBOX_NOTES` | brain-assist |  | configuration | System > Jobs (schedules) |
+| `SCHEDULES_INBOX_TASKS` | brain-assist |  | configuration | System > Jobs (schedules) |
+| `SCHEDULES_INBOX_TICKETS_DEDUPE_DAYS` | brain-assist | `14` | configuration | System > Instance > Retention |
+| `SCHEDULES_INBOX_TICKETS_PER_DAY` | brain-assist | `4` | configuration | Settings > Models > Budgets |
+| `SCHEDULES_INBOX_TICKET_PROJECT` | brain-assist |  | configuration | System > Jobs (schedules) |
 | `SCHEDULES_MISFIRE_GRACE_S` | brain-assist | `3600` | configuration | System > Jobs (schedules) |
 | `SCHEDULES_TZ` | brain-assist |  | configuration | System > Jobs (schedules) |
 | `SCHEDULES_WORKER` | brain-assist | `1` | configuration | System > Jobs (schedules) |

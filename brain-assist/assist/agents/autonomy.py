@@ -12,6 +12,9 @@ Autonomy levels (what an UNATTENDED run of the agent, i.e. a schedule, may do):
 |-----------|-------------------------------------------------|------------------------------------------|
 | `off`     | as before (MyGPT; a schedule keeps today's flow) | owner approval card, as today            |
 | `read`    | read-only tools ONLY (`readOnlyHint`)           | impossible: not offered, refused at call |
+| `inbox`   | `read` + the three inbox tools (SPEC §880)      | only `task_add`, `journal_note` and      |
+|           |                                                 | `ticket_open`, capped; any other write   |
+|           |                                                 | is a proposal, as for `propose`          |
 | `propose` | read + write tools                              | a write is NEVER executed: it becomes a  |
 |           |                                                 | row of `agent_proposals` the person      |
 |           |                                                 | approves or rejects                      |
@@ -29,7 +32,8 @@ from typing import Any, Dict, List, Optional
 
 from ..errors import ApiError
 
-LEVELS = ("off", "read", "propose", "act")
+LEVELS = ("off", "read", "inbox", "propose", "act")
+INBOX_ENV = "SCHEDULES_INBOX"                   # SPEC §880: the `inbox` level and the per-job classes at all (default off)
 ACT_ENV = "AGENT_AUTONOMY_ACT"                 # accept `act` at all (default off)
 ACT_SPACE_ENV = "AGENT_AUTONOMY_SPACE_ACT"      # a space manager may set `act` (admin opt-in)
 ALIAS_RX = re.compile(r"^[a-z0-9][a-z0-9_-]{1,23}$")
@@ -47,6 +51,10 @@ def _flag(name: str) -> bool:
 
 def act_enabled() -> bool:
     return _flag(ACT_ENV)
+
+
+def inbox_enabled() -> bool:
+    return _flag(INBOX_ENV)
 
 
 def caps() -> Dict[str, float]:
@@ -73,11 +81,13 @@ def effective(meta: Any) -> str:
     lv = level_of(meta)
     if lv == "act" and not act_enabled():
         return "propose"
+    if lv == "inbox" and not inbox_enabled():
+        return "read"                       # a stored `inbox` with the switch off is held below what it asks for
     return lv
 
 
 def is_autonomous(level: Any) -> bool:
-    return level in ("read", "propose", "act")
+    return level in ("read", "inbox", "propose", "act")
 
 
 def clean_level(raw: Any, acc: Any, current: str) -> str:
@@ -88,7 +98,9 @@ def clean_level(raw: Any, acc: Any, current: str) -> str:
         return "off"
     lv = str(raw).strip().lower()
     if lv not in LEVELS:
-        raise ApiError(422, "agents.autonomy_invalid", "autonomy must be off, read, propose or act")
+        raise ApiError(422, "agents.autonomy_invalid", "autonomy must be off, read, inbox, propose or act")
+    if lv == "inbox" and lv != current and not inbox_enabled():
+        raise ApiError(422, "agents.autonomy_inbox_disabled", "the «inbox» level is not enabled on this server")
     if lv == "act" and lv != current:
         if not act_enabled():
             raise ApiError(422, "agents.autonomy_act_disabled", "the «act» level is not enabled on this server")

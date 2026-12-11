@@ -34,7 +34,7 @@ def derive(level: str, schedules: List[Dict[str, Any]], running_names: List[str]
         return {"state": "working", "detail": running_names[0]}
     if pending_approvals > 0 or pending_proposals > 0:
         return {"state": "waiting_for_you", "detail": ""}
-    if level not in ("read", "propose", "act") or (schedules and not any(s.get("enabled") for s in schedules)):
+    if not autonomy.is_autonomous(level) or (schedules and not any(s.get("enabled") for s in schedules)):
         return {"state": "paused", "detail": ""}
     return {"state": "idle", "detail": ""}
 

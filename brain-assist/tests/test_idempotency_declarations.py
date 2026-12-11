@@ -42,6 +42,7 @@ KEY = {
     "ticket_create": "creates a work-space ticket (draft + confirm_id)",
     "ticket_comment": "comments a work-space ticket (draft + confirm_id)",
     "ticket_report": "opens a ticket for the coding side from any agent (rate-limited, deduped by title, nothing starts)",
+    "ticket_open": "an unattended job opens a ticket for an agent to investigate (SPEC §880: per-run and daily caps, an open title gets a comment)",
     "azione_server": "asks the owner's approval of a server action",
     "agent_create": "opens an approval card to create an agent (ERI Architect, SPEC §811)",
     "agent_update": "opens an approval card to change or enable an agent (ERI Architect)",

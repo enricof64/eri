@@ -31,6 +31,7 @@ from .work_merge import router as work_merge_router
 from .push import router as push_router
 from .tools.image_gen import router as image_gen_router
 from .tickets import report as _ticket_report  # noqa: F401  SPEC §872 tool registers here, not in tools/__init__, to keep the import-cycle ratchet
+from .tickets import inbox as _ticket_open  # noqa: F401  SPEC §880 `ticket_open` registers here too, same reason
 from .tools import attachment_view as _attachment_view, drive as _drive, mail_attach as _mail_attach, nextcloud as _nextcloud  # noqa: F401  SPEC §859 tools register here, not in tools/__init__, to keep the import-cycle ratchet
 from .tools import share as _share  # noqa: F401  SPEC §861 share-link tools, same reason
 from .hub import tools as _hub_tools  # noqa: F401  registers hub_search/describe/propose_install (SPEC §852); here, not in tools/, to keep the import-cycle ratchet

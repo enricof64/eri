@@ -40,10 +40,11 @@ from .. import notify, prompt, workers
 from ..auth import Principal
 from ..config import settings
 from ..errors import ApiError
+from ..agents import autonomy as agents_autonomy
 from ..agents import caps as agents_caps
 from ..agents import home as agents_home
 from ..agents import triggers as agents_triggers
-from . import checks, delivery, reliability, store
+from . import capability, checks, delivery, reliability, store
 from .cron import Cron
 from .texts import t
 
@@ -67,7 +68,7 @@ AUTONOMOUS_NOTE = {
                 "becomes a proposal the person approves later. Propose only what is clearly useful, at most a "
                 "few, and list them in your report.]"),
 }
-AUTONOMOUS_NOTE["act"] = AUTONOMOUS_NOTE["propose"]
+AUTONOMOUS_NOTE["act"] = AUTONOMOUS_NOTE["inbox"] = AUTONOMOUS_NOTE["propose"]
 
 
 def _num(name: str, default: float) -> float:
@@ -296,7 +297,10 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     if agent.tools is not None:          # names or fnmatch patterns (SPEC §17.1)
         builtin = [n for n in builtin if any(fnmatch.fnmatchcase(n, pat) for pat in agent.tools)]
     mcp = [x for x in mcp_tools_for(p, agent.tools) if spaces.tool_allowed(p, x.name, extra=True)]
-    level = agent.extra.get("autonomy") if agent.extra else None
+    agent_level = agent.extra.get("autonomy") if agent.extra else None
+    level = capability.run_level(sch.get("capability"), agent_level)       # SPEC §880: the lower of job class and agent
+    inbox_run = (capability.effective(sch.get("capability"), agent_level) == "inbox"
+                 and getattr(p, "space", None) is None)
     if level == "read":
         # SPEC §264: a `read` agent is not even offered a tool the server does not declare read-only
         mcp = [x for x in mcp if getattr(x, "read_only", False)]
@@ -304,17 +308,30 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     from .. import egress
     names = egress.unattended_tools(await enabled(visible(builtin, p), p), [x.name for x in mcp],
                                     where="schedule")
+    inbox = None
+    if inbox_run:       # SPEC §880: the three inbox tools join the offer; `unattended.run` admits them by name
+        names += [n for n in await enabled(visible([n for n in capability.INBOX_TOOLS if n in REGISTRY
+                                                    and capability.cap_of(n) > 0
+                                                    and spaces.tool_allowed(p, n, unattended=True)
+                                                    and (agent.tools is None or any(
+                                                        fnmatch.fnmatchcase(n, pat) for pat in agent.tools))], p), p)
+                  if n not in names]
+        inbox = capability.Inbox(sch["id"], sch.get("name") or "", p.user_id, run_id)
     tools = schemas(names) + [x.schema() for x in mcp]
     offered = set(names) | {x.name for x in mcp}
     ctx = ToolContext(principal=p, user_text=sch["prompt"],
                       channel={"channel": "schedule", "conversation_id": cid, "schedule_id": sch["id"],
                                **({"autonomy": level, "agent_id": agent.id, "agent_run": run_id}
-                                  if level in ("read", "propose", "act") else {})},
+                                  if agents_autonomy.is_autonomous(level) else {}),
+                               **({"capability": "inbox", "job_name": sch.get("name") or "", "run_id": run_id}
+                                  if inbox is not None else {})},
                       extra_tools={x.name: x for x in mcp}, turn_id="s" + uuid.uuid4().hex[:8])
     system = agent.system_prompt or await prompt.system_prompt(p)
     parts = [prompt.context_block(None), INSTRUCTIONS.format(steps=c["steps"])]
-    if level in ("read", "propose", "act"):
+    if agents_autonomy.is_autonomous(level):
         parts.append(AUTONOMOUS_NOTE[level])
+    if inbox is not None:
+        parts.append(capability.INBOX_NOTE)
     if agent.instructions:
         parts.append(agent.instructions[:4000])
     if sch.get("last_result"):
@@ -328,9 +345,14 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     # Scheduled job LLM work goes through the background lane (2026-10-25).
     # An agent's own model is its owner's explicit choice (SPEC 73): the privacy gate lets exactly that one through, for
     # this run only. The configured schedule model is a background model like any other and is checked.
-    with llm.background(), llm.turn_model(agent.model):
-        text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000, usage=usage,
-                                                 token_cap=int(c.get("token_cap") or 0))
+    try:
+        with llm.background(), llm.turn_model(agent.model):
+            text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000,
+                                                     usage=usage, token_cap=int(c.get("token_cap") or 0),
+                                                     inbox=inbox)
+    finally:
+        if inbox is not None and run_id and inbox.actions:
+            store.update_run(run_id, {"actions": inbox.dump()})       # SPEC §880: in the run history, even when it fails
     return text, steps, used, model
 
 
@@ -385,8 +407,8 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             agent = await resolve_agent(p, sch.get("agent_id"))
         except ApiError as e:
             agent, agent_err = AgentSpec(id=str(sch.get("agent_id") or "")), e
-        level = (agent.extra or {}).get("autonomy")
-        autonomous = level in ("read", "propose", "act")
+        level = capability.run_level(sch.get("capability"), (agent.extra or {}).get("autonomy"))    # SPEC §880
+        autonomous = agents_autonomy.is_autonomous(level)
         # SPEC §425 hook 1: a cap of the agent stops an UNATTENDED run before it starts (off: None, nothing else changes)
         cap_stop = (agents_caps.check_unattended(run, (agent.extra or {}).get("agent"), time.time())
                     if autonomous and agent_err is None else None)

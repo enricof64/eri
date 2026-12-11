@@ -498,6 +498,11 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `SCHEDULES_DEFAULT_RUNTIME_S` | no | `300` | Default time limit of a run (seconds) |
 | `SCHEDULES_MAX_RUNTIME_S` | no | `1800` | Maximum time limit of a run (seconds) |
 | `SCHEDULES_MISFIRE_GRACE_S` | no | `3600` | A slot found later than this is recorded as missed |
+| `SCHEDULES_INBOX` | no | off | `1` turns on the per-job capability class (`read` / `inbox` / `propose`) and the agent level `inbox` (SPEC §880): an `inbox` job may, unattended, create a task, write a journal note and open a ticket for an agent, nothing else |
+| `SCHEDULES_INBOX_TASKS` · `SCHEDULES_INBOX_NOTES` · `SCHEDULES_INBOX_TICKETS` | no | `5` · `3` · `2` | Per-run cap of `task_add`, `journal_note` and `ticket_open` for an `inbox` job (`0` turns the tool off) |
+| `SCHEDULES_INBOX_TICKETS_PER_DAY` · `SCHEDULES_INBOX_TICKETS_DEDUPE_DAYS` | no | `4` · `14` | `ticket_open`: tickets one job may open in 24 h (`0` = off), and how long an open title gets a comment instead of a new ticket |
+| `SCHEDULES_INBOX_TICKET_PROJECT` | no | `AGENT_TICKET_PROJECT` | `ticket_open`: key, slug or name of the project that receives the tickets (default: the one of `ticket_report`, else `eri`) |
+| `INBOX_TICKETS_STORE` | no | `<data dir>/inbox_tickets.sqlite` | `ticket_open` ledger (daily cap, duplicates): person, job, title hash, ticket key |
 | `SCHEDULES_MIN_INTERVAL_S` | no | `900` | Minimum interval between runs (seconds) |
 | `SCHEDULES_MAX_PER_USER` | no | `20` | Max scheduled tasks per person |
 | `SCHEDULES_WORKER` | no | `1` | 0 = no scheduler loop (tests) |

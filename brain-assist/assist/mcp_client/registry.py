@@ -836,7 +836,8 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
     # turns every other call into a proposal a person decides. Keyed on the server's `readOnlyHint` and
     # the owner's `read` risk, never on the agent's allowlist; checked here as well as in the tool set.
     lvl = (ctx.channel or {}).get("autonomy")
-    if lvl in ("read", "propose", "act"):
+    from ..agents import autonomy as auto_lvl
+    if auto_lvl.is_autonomous(lvl):
         ann = e.get("annotations") or {}
         if not (ann.get("readOnlyHint") is True and e.get("risk") == "read" and not e.get("preview")):
             return await _autonomous_write(ctx, s, e, args or {}, user, lvl)

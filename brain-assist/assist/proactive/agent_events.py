@@ -35,7 +35,7 @@ log = logging.getLogger("brain-assist.proactive.agent_events")
 SOURCE = "agent_event"
 COOLDOWN_S = 30
 STORM_WINDOW_S = 3600
-LEVELS_OK = ("read", "propose")          # `act` behaves as `propose` (autonomy.effective); `off` never runs
+LEVELS_OK = ("read", "inbox", "propose")  # `act` behaves as `propose` (autonomy.effective); `off` never runs; a trigger run has no job class, so `inbox` runs as `read` (SPEC §880)
 
 
 def _num(name: str, default: int) -> int:

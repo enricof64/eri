@@ -111,6 +111,7 @@ REVERSIBILITY: Dict[str, Rev] = {
     "ticket_create": Rev(REVERSIBLE, "ticket_trash"),
     "ticket_comment": Rev(REVERSIBLE, "ticket_trash"),
     "ticket_report": Rev(REVERSIBLE, "ticket_trash"),
+    "ticket_open": Rev(REVERSIBLE, "ticket_trash"),           # SPEC §880: the inbox tool; closing the ticket undoes it
     "timer": Rev(REVERSIBLE, "timer_cancel", when=_not_act("list")),
     "follow_up": Rev(REVERSIBLE, "follow_up_cancel", when=_not_act("list")),
     "whatsapp_trust": Rev(REVERSIBLE, "whatsapp_trust", flip=_flip("action", {"add": "remove", "remove": "add"}),
