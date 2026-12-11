@@ -14,13 +14,17 @@ Endpoints used (all under /api/v1):
   POST /performance/summary              POST /income/summary/query {filter}
   GET  /goals                            POST /activities/search
   GET  /exchange-rates/latest            GET /settings
-  POST /activities/import/check          POST /activities/import   (the only write)
+  POST /activities/import/check          POST /activities/import
+  GET  /assets                           PUT  /market-data/quotes/{assetId}   (manual quotes)
+Writes: the activity import and a manual quote (verified on a throwaway 3.13.1, 2026-12-11).
 `filter` is an AccountScope: {"type":"all"} | {"type":"account","accountId"}.
 """
 from __future__ import annotations
 
 import hashlib
 import time
+from datetime import datetime, timezone
+from urllib.parse import quote as quote_path
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -165,6 +169,48 @@ class Wealthfolio:
 
     async def do_import(self, activity: Dict[str, Any]) -> Dict[str, Any]:
         return await self.req("POST", "/activities/import", json={"activities": [activity]}) or {}
+
+    # ── edit / delete / backup (verified on a throwaway 3.13.1, 2026-12-11) ─
+    async def find_activity(self, ident: str) -> Optional[Dict[str, Any]]:
+        """By full id or by a unique prefix of at least 8 characters (what the tools print)."""
+        ident = (ident or "").strip().lower()
+        if len(ident) < 8:
+            return None
+        hits = [a for a in await self.activities(limit=3000) if str(a.get("id", "")).lower().startswith(ident)]
+        return hits[0] if len(hits) == 1 else None
+
+    async def update_activity(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """PUT /activities: needs activityDate (not date), symbol as {"id": assetId} (omitted for cash rows)."""
+        return await self.req("PUT", "/activities", json=payload) or {}
+
+    async def delete_activity(self, activity_id: str) -> None:
+        await self.req("DELETE", f"/activities/{quote_path(activity_id)}")
+
+    async def backup(self) -> str:
+        """Database backup file BEFORE a destructive write; returns its file name."""
+        res = await self.req("POST", "/utilities/database/backup", json={}) or {}
+        return str(res.get("filename") or "")
+
+    # ── manual quotes (instruments the market-data providers do not cover) ─
+    async def find_asset(self, symbol: str) -> Optional[Dict[str, Any]]:
+        sym = (symbol or "").strip().upper()
+        for a in await self.req("GET", "/assets") or []:
+            if sym and sym in ((a.get("instrumentSymbol") or "").upper(), (a.get("displayCode") or "").upper()):
+                return a
+        return None
+
+    async def latest_quote(self, asset_id: str) -> Optional[Dict[str, Any]]:
+        """Latest stored quote of an asset (None = no price at all yet)."""
+        res = await self.req("POST", "/market-data/quotes/latest", json={"assetIds": [asset_id]}) or {}
+        return ((res.get(asset_id) or {}).get("quote")) or None
+
+    async def put_manual_quote(self, asset_id: str, day: str, price: float, currency: str) -> None:
+        """The shape the Wealthfolio web UI sends when you edit a manual price (204, no body)."""
+        quote = {"id": f"{asset_id}_{day}_MANUAL", "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                 "dataSource": "MANUAL", "timestamp": f"{day}T00:00:00Z", "assetId": asset_id,
+                 "open": price, "high": price, "low": price, "close": price, "adjclose": price, "volume": 0,
+                 "currency": currency}
+        await self.req("PUT", f"/market-data/quotes/{quote_path(asset_id)}", json=quote)
 
 
 def scope(account: str = "") -> Dict[str, Any]:

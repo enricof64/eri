@@ -84,6 +84,19 @@ class FakeWF:
         ]
         self.imported = []
         self.known_symbols = {"WRLD", "LUX", "TECH"}
+        self.quotes = []
+        self.edited = []
+        self.deleted = []
+        self.frankfurt = {"XX0000000004"}               # ISINs the Frankfurt provider prices
+        self.latest = {}                                 # assetId -> quote the fake already holds
+        self.assets = [
+            {"id": "ast-bond", "kind": "INVESTMENT", "displayCode": "XX0000000001", "instrumentSymbol": "XX0000000001",
+             "quoteMode": "MANUAL", "quoteCcy": "EUR", "instrumentType": "BOND"},
+            {"id": "ast-fra", "kind": "INVESTMENT", "displayCode": "XX0000000004", "instrumentSymbol": "XX0000000004",
+             "quoteMode": "MARKET", "quoteCcy": "EUR", "instrumentType": "BOND"},
+            {"id": "ast-wrld", "kind": "INVESTMENT", "displayCode": "WRLD", "instrumentSymbol": "WRLD",
+             "quoteMode": "MARKET", "quoteCcy": "EUR", "instrumentType": "EQUITY"},
+        ]
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/api/v1")
@@ -182,18 +195,43 @@ class FakeWF:
             for a in body["activities"]:
                 a = dict(a)
                 errs = {}
-                if a["activityType"] in ("BUY", "SELL", "DIVIDEND") and a["symbol"] not in self.known_symbols:
-                    errs["symbol"] = ["Symbol not found"]
+                on_frankfurt = a.get("exchangeMic") in ("XFRA", "XETR") and a["symbol"] in self.frankfurt
+                if (a["activityType"] in ("BUY", "SELL", "DIVIDEND") and a["symbol"] not in self.known_symbols
+                        and a.get("quoteMode") != "MANUAL" and not on_frankfurt):
+                    errs["symbol"] = [f"Could not find '{a['symbol']}' in market data. Please search for the correct ticker symbol."]
+                if a["symbol"] == "XX0000000002" and a.get("quoteMode") != "MANUAL":
+                    errs["fee"] = ["fee is not valid"]          # a second problem: no silent manual retry
                 dup = next((x["id"] for x in self.activities if x["accountId"] == a["accountId"]
                             and x["date"][:10] == a["date"] and x["activityType"] == a["activityType"]
                             and float(x["amount"]) == float(a.get("amount") or 0)), None)
                 a.update(errors=errs or None, isValid=not errs, duplicateOfId=dup, assetId="asset-" + a["symbol"])
                 out.append(a)
             return ok(out)
+        if m == "PUT" and path == "/activities":
+            self.edited.append(body)
+            for a in self.activities:
+                if a["id"] == body["id"]:
+                    a.update(date=body["activityDate"], quantity=str(body["quantity"]), unitPrice=str(body["unitPrice"]),
+                             amount=str(body["amount"]), fee=str(body["fee"]), comment=body["comment"])
+            return ok({"id": body["id"]})
+        if m == "DELETE" and path.startswith("/activities/"):
+            gone = path.rsplit("/", 1)[1]
+            self.deleted.append(gone)
+            self.activities = [a for a in self.activities if a["id"] != gone]
+            return ok({"id": gone})
+        if m == "POST" and path == "/utilities/database/backup":
+            return ok({"filename": "backup-test.db"})
+        if path == "/market-data/quotes/latest":
+            return ok({i: {"quote": self.latest[i]} for i in body["assetIds"] if i in self.latest})
+        if path == "/assets":
+            return ok(self.assets)
+        if m == "PUT" and path.startswith("/market-data/quotes/"):
+            self.quotes.append((path.rsplit("/", 1)[1], body))
+            return httpx.Response(204)
         if path == "/activities/import":
             self.imported += body["activities"]
             # like Wealthfolio: what was imported is what /import/check flags as a duplicate next time
-            self.activities += [dict(a, id="imp-%d" % len(self.activities)) for a in body["activities"]]
+            self.activities += [dict(a, id="imp-%04d-0000-0000" % len(self.activities)) for a in body["activities"]]
             return ok({"activities": body["activities"], "importRunId": "run-1",
                        "summary": {"total": 1, "imported": 1, "skipped": 0, "duplicates": 0}})
         return httpx.Response(404, json={"code": 404, "message": f"fake: {m} {path}"})

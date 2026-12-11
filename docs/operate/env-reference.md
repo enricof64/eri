@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1650 names: A=628, B=225, C=743, D=11, E=43 (class E is not listed below).
+1651 names: A=629, B=225, C=743, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -288,6 +288,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_FINNHUB_KEY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FRED_KEY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FRED_KEY_FILE` | (tests only) |  | - |  |
+| `FINANCE_LINK_RULES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PG_DSN_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRIMARY_USER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |

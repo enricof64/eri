@@ -1,0 +1,8 @@
+{
+  "_comment": "Optional, per operator: FINANCE_LINK_RULES_FILE points at a copy of this file next to the categories file (outside the repository). It teaches ERI Finance how YOUR bank words the outflow that paid for an investment. Without the file the generic rule applies: amount within the tolerance, date window, instrument name or ISIN in the description.",
+  "amount_tolerance_pct": 1.0,
+  "days_window": 7,
+  "outflow_patterns": ["SECURITIES PURCHASE", "FUND SUBSCRIPTION"],
+  "name_patterns": ["INSTRUMENT\\s*:\\s*(.+)", "\\|\\s*(.+)"],
+  "quantity_patterns": ["QTY\\s*:?\\s*([\\d.,]+)"]
+}

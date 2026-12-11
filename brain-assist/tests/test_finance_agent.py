@@ -16,10 +16,11 @@ from assist.mcp_client import broker, openapi, registry
 
 FIN = Path(__file__).resolve().parents[2] / "integrations" / "wealthfolio"
 PRESET = json.loads((FIN / "agent" / "eri-finance.json").read_text(encoding="utf-8"))
-WRITES = {"registra_operazione"}
+WRITES = {"registra_operazione", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione"}
 WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
                "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni",
-               "registra_operazione",
+               "registra_operazione", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione",
+               "cerca_uscita_collegata",
                "risk_metrics", "portfolio_stress", "benchmark_comparison", "dividend_calendar", "earnings_calendar",
                "news_for_holdings"}
 
@@ -31,6 +32,8 @@ def test_preset_is_a_valid_agent(client, fake):
     assert r.status_code == 201, r.text
     a = r.json()
     assert a["tools"] == PRESET["tools"] and a["name"] == "ERI Finance" and a["emoji"] == "📈"
+    assert a["can_consult"] is True and "consult_agent" in PRESET["instructions"]          # asks the tax specialists
+    assert "Italian citizen" not in PRESET["instructions"]                                  # nothing about one person in the repo
     assert a["instructions"] == PRESET["instructions"]          # within the 8000-char cap
     assert len(PRESET["instructions"]) < 8000
     assert a["starters"] == PRESET["starters"] and 6 <= len(a["starters"]) <= 8
@@ -55,7 +58,7 @@ def test_finance_openapi_document_is_read_by_eri():
     assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wealthfolio"]}
     ops = openapi.operations(doc)
     names = {op["name"] for op in ops}
-    assert len(ops) == 39 and WEALTHFOLIO <= names
+    assert len(ops) == 43 and WEALTHFOLIO <= names
     for op in ops:
         name = op["name"]
         assert len(registry.exposed_name("finance", name, "openapi")) <= 64

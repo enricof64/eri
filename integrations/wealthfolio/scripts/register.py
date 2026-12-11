@@ -38,12 +38,12 @@ AGENT_FILE = Path(os.environ.get("FINANCE_AGENT_FILE", "").strip()
                   or HERE.parent / "agent" / "eri-finance.json").expanduser()
 SLUG = "finance"
 
-# Everything is read-only except registra_operazione, which writes ONE activity
-# into the caller's Wealthfolio: it keeps the phone approval (SPEC §19.3). That
+# Everything is read-only except registra_operazione, modifica_operazione and elimina_operazione (ONE activity each) and
+# aggiorna_prezzo_manuale (ONE manual price) in the caller's Wealthfolio: they keep the phone approval (SPEC §19.3). That
 # approval card is the ONLY confirmation (a conferma=true flag the model sets
 # itself is no gate): never mark it trusted.
 TRUSTED: list = []
-APPROVAL = ["registra_operazione"]
+APPROVAL = ["registra_operazione", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione"]
 
 
 def secret(name: str) -> str:

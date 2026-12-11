@@ -24,6 +24,7 @@ dependencies, so it cannot drift).
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -565,39 +566,82 @@ async def cerca_operazioni(conto: str = Query(""), tipo: str = Query("", descrip
 TIPI_OP = {"BUY": "BUY", "ACQUISTO": "BUY", "SELL": "SELL", "VENDITA": "SELL", "DIVIDEND": "DIVIDEND",
            "DIVIDENDO": "DIVIDEND", "DEPOSIT": "DEPOSIT", "VERSAMENTO": "DEPOSIT", "WITHDRAWAL": "WITHDRAWAL",
            "PRELIEVO": "WITHDRAWAL", "INTEREST": "INTEREST", "INTERESSI": "INTEREST", "FEE": "FEE",
-           "COMMISSIONE": "FEE", "TAX": "TAX", "TASSA": "TAX"}
+           "COMMISSIONE": "FEE", "TAX": "TAX", "TASSA": "TAX",
+           # securities that arrive from / leave for another account without a cash leg in THIS account
+           "TRANSFER_IN": "TRANSFER_IN", "VERSAMENTO_TITOLI": "TRANSFER_IN",
+           "TRANSFER_OUT": "TRANSFER_OUT", "PRELIEVO_TITOLI": "TRANSFER_OUT"}
+_POSIZIONALI = ("BUY", "SELL", "TRANSFER_IN", "TRANSFER_OUT")     # carry symbol, quantity, unit price
+OWN_TAG = "[ERI Finance]"            # in the comment of what these tools write: the only way to tell it from bank-imported rows
+
+
+_STRUMENTI = {"BOND": "BOND", "EQUITY": "EQUITY", "ETF": "EQUITY", "FUND": "EQUITY"}   # Wealthfolio types seen live: EQUITY, BOND
+_ISIN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
+_MIC = re.compile(r"^[A-Z]{4}$")
 
 
 class OperazioneIn(BaseModel):
     conto: str = Field(..., description="name or id of the Wealthfolio account")
-    tipo: str = Field(..., description="BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX")
+    tipo: str = Field(..., description="BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|TRANSFER_IN|TRANSFER_OUT. TRANSFER_IN = securities bought with money that already left ANOTHER account (the bank outflow exists there): no cash leg here")
     data: str = Field(..., description="YYYY-MM-DD")
-    simbolo: str = Field("", description="ticker as in Wealthfolio (e.g. CW8.PA); for BUY/SELL/DIVIDEND")
-    quantita: Optional[float] = Field(None, gt=0)
-    prezzo: Optional[float] = Field(None, gt=0, description="unit price")
+    simbolo: str = Field("", description="ticker as in Wealthfolio (e.g. CW8.PA) or, for an instrument no provider covers "
+                                         "(government bonds), its ISIN; for BUY/SELL/DIVIDEND")
+    quantita: Optional[float] = Field(None, gt=0, description="units; for a bond the NOMINAL amount (e.g. 50000)")
+    prezzo: Optional[float] = Field(None, gt=0, description="unit price; for a bond the price in % of nominal (e.g. 99.30)")
     importo: Optional[float] = Field(None, gt=0, description="for DIVIDEND/DEPOSIT/WITHDRAWAL/INTEREST/FEE/TAX")
     commissioni: float = Field(0, ge=0)
     valuta: str = Field("", description="empty = the account's currency")
     nota: str = Field("", max_length=300)
+    strumento: str = Field("", description="BOND|EQUITY|ETF|FUND; empty = let Wealthfolio decide. Say BOND for bonds")
+    quotazione: str = Field("auto", description="auto = market data, falling back to a manual price if no provider "
+                                                "knows an ISIN or the instrument is a BOND; manuale = manual price from the start")
+    borsa: str = Field("", description="MIC of the exchange to look an ISIN up on when no provider knows it (default XFRA, "
+                                       "Borse Frankfurt, which prices bonds, ETFs and stocks; XETR also works)")
+    prezzo_percentuale: Optional[bool] = Field(None, description="price is a % of nominal (bonds): the unit price recorded "
+                                                                 "is prezzo/100 and the amount is nominal*prezzo/100. "
+                                                                 "Empty = true for strumento BOND, false otherwise")
     conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+def _extras(b: OperazioneIn) -> Dict[str, Any]:
+    """quoteMode/instrumentType to send with the activity; manual from the start only if asked."""
+    st = b.strumento.strip().upper()
+    if st and st not in _STRUMENTI:
+        raise HTTPException(400, "strumento: BOND|EQUITY|ETF|FUND")
+    if b.borsa.strip() and not _MIC.match(b.borsa.strip().upper()):
+        raise HTTPException(400, "borsa: MIC di 4 lettere (es. XFRA, XETR)")
+    q = (b.quotazione or "auto").strip().lower()
+    if q not in ("auto", "manuale"):
+        raise HTTPException(400, "quotazione: auto|manuale")
+    out: Dict[str, Any] = {}
+    if st:
+        out["instrumentType"] = _STRUMENTI[st]
+    if q == "manuale":
+        out["quoteMode"] = "MANUAL"
+    return out
+
+
+def _is_pct(b: OperazioneIn) -> bool:
+    return b.prezzo_percentuale if b.prezzo_percentuale is not None else b.strumento.strip().upper() == "BOND"
 
 
 def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dict[str, Any]:
     t = TIPI_OP.get(b.tipo.strip().upper())
     if not t:
-        raise HTTPException(400, "tipo: BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX")
+        raise HTTPException(400, "tipo: BUY|SELL|DIVIDEND|DEPOSIT|WITHDRAWAL|INTEREST|FEE|TAX|TRANSFER_IN|TRANSFER_OUT")
     d = _parse_day(b.data)
     if d is None or d > today or d.year < 1990:
         raise HTTPException(400, "data mancante, futura o implausibile")
     sym = b.simbolo.strip().upper()
     ccy = (b.valuta or account.get("currency") or "EUR").strip().upper()
     act: Dict[str, Any] = {"accountId": account["id"], "date": d.isoformat(), "activityType": t, "currency": ccy,
-                           "fee": b.commissioni, "comment": b.nota.strip() or None, "isDraft": False, "isValid": True,
+                           "fee": b.commissioni, "comment": f"{b.nota.strip()} {OWN_TAG}".strip(), "isDraft": False, "isValid": True,
                            "symbol": sym}
-    if t in ("BUY", "SELL"):
+    if t in _POSIZIONALI:
         if not sym or not b.quantita or not b.prezzo:
             raise HTTPException(400, f"{t} richiede simbolo, quantita e prezzo")
-        act.update(quantity=b.quantita, unitPrice=b.prezzo, amount=round(b.quantita * b.prezzo, 6))
+        unit = round(b.prezzo / 100, 8) if _is_pct(b) else b.prezzo          # a bond: 99,30 % of nominal = 0,993 per unit
+        act.update(quantity=b.quantita, unitPrice=unit, amount=round(b.quantita * unit, 6))
+        act.update(_extras(b))
     elif t == "DIVIDEND":
         if not sym or not b.importo:
             raise HTTPException(400, "DIVIDEND richiede simbolo e importo")
@@ -609,15 +653,22 @@ def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dic
     return act
 
 
-def describe(act: Dict[str, Any], name: str) -> str:
+def describe(act: Dict[str, Any], name: str, pct: Optional[float] = None) -> str:
     t = act["activityType"]
-    if t in ("BUY", "SELL"):
-        what = (f"{'Acquisto' if t == 'BUY' else 'Vendita'} di {fmt.qty(act['quantity'])} {act['symbol']} a "
-                f"{fmt.qty(act['unitPrice'])} {act['currency']} = {fmt.num(act['amount'], 2)} {act['currency']}")
+    if t in _POSIZIONALI:
+        verb = {"BUY": "Acquisto", "SELL": "Vendita", "TRANSFER_IN": "Titoli in ingresso (da altro conto)",
+                "TRANSFER_OUT": "Titoli in uscita (verso altro conto)"}[t]
+        if pct is not None:      # bond: nominal and % price, as the bank shows them
+            what = (f"{verb} di nominale {fmt.qty(act['quantity'])} {act['symbol']} a {fmt.qty(pct)}% = "
+                    f"{fmt.num(act['amount'], 2)} {act['currency']}")
+        else:
+            what = (f"{verb} di {fmt.qty(act['quantity'])} {act['symbol']} a "
+                    f"{fmt.qty(act['unitPrice'])} {act['currency']} = {fmt.num(act['amount'], 2)} {act['currency']}")
     else:
         what = f"{t} {act.get('symbol') or ''} di {fmt.num(act['amount'], 2)} {act['currency']}".replace("  ", " ")
     fee = f", commissioni {fmt.num(act['fee'], 2)}" if act.get("fee") else ""
-    return f"{what}{fee}, conto «{name}», data {act['date']}" + (f", nota «{act['comment']}»" if act.get("comment") else "")
+    note = (act.get("comment") or "").replace(OWN_TAG, "").strip()
+    return f"{what}{fee}, conto «{name}», data {act['date']}" + (f", nota «{note}»" if note else "")
 
 
 @app.post("/operazioni/registra", operation_id="registra_operazione", **W,
@@ -628,9 +679,42 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
     if acc is None:
         raise HTTPException(400, "conto obbligatorio")
     act = build_activity(body, acc, oggi())
-    text = describe(act, acc.get("name") or acc["id"])
+    pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) else None
+    text = describe(act, acc.get("name") or acc["id"], pct)
+    link_note = ""
+    if act["activityType"] == "TRANSFER_IN":
+        link = await _best_outflow(w, act, body)
+        if link:
+            ref = _link_ref(link)
+            act["comment"] = f"{ref}. {act['comment']}"
+            link_note = f"Uscita collegata: {ref}."
+        else:
+            link_note = ("nessuna uscita corrispondente trovata negli altri conti: il denaro di questo acquisto non risulta "
+                         "uscito da nessun conto importato")
     checked = await w.check_import(act)
     first = checked[0] if checked else {}
+    manual = act.get("quoteMode") == "MANUAL"
+    auto_mic = ""
+    typed = act.get("instrumentType")           # what the caller asked for; rung 2 guesses BOND, rung 3 must not keep the guess
+    if _symbol_unknown(first) and not manual and _ISIN.match(act.get("symbol") or ""):
+        # rung 2: Wealthfolio's own Frankfurt provider prices bonds/ETFs/stocks by ISIN with no key: auto-priced, nothing manual
+        auto_mic = (body.borsa.strip() or "XFRA").upper()
+        act.update({"exchangeMic": auto_mic, "instrumentType": act.get("instrumentType") or "BOND"})
+        checked = await w.check_import(act)
+        first = checked[0] if checked else {}
+        if _symbol_unknown(first):
+            act.pop("exchangeMic", None)
+            auto_mic = ""
+            if typed:
+                act["instrumentType"] = typed
+            else:
+                act.pop("instrumentType", None)
+    if _symbol_unknown(first) and not manual and not auto_mic and _may_go_manual(body, act):
+        # rung 3: only the symbol is wrong and no exchange knows it: record it as a manually priced instrument, openly
+        act.update({"quoteMode": "MANUAL"})
+        checked = await w.check_import(act)
+        first = checked[0] if checked else {}
+        manual = True
     errs = [f"{k}: {', '.join(v)}" for k, v in (first.get("errors") or {}).items() if v]
     if errs or first.get("isValid") is False:
         return _text(f"NON registrata. Wealthfolio rifiuta: {text}\nErrori: " + "; ".join(errs or ["non valida"]))
@@ -638,6 +722,15 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         return _text(f"NON registrata: sembra un DOPPIONE di un'operazione già presente ({text}). "
                      "Controlla con cerca_operazioni.")
     warns = [f"{k}: {', '.join(v)}" for k, v in (first.get("warnings") or {}).items() if v]
+    if link_note:
+        warns.append(link_note)
+    if auto_mic:
+        warns.append(f"ISIN non trovato dai fornitori usuali: cercato su {auto_mic} (Borsa di Francoforte), prezzo automatico "
+                     f"come {act['instrumentType']}; dopo la registrazione controllo che il prezzo arrivi davvero")
+    if manual:
+        warns.append("strumento a PREZZO MANUALE (nessun fornitore di mercati lo copre): Wealthfolio non lo aggiorna da solo, "
+                     "usa aggiorna_prezzo_manuale con il prezzo attuale" + ("" if act.get("instrumentType")
+                                                                           else "; tipo di strumento non indicato"))
     if body.conferma is False:
         return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{text}"
                      + (f"\nAvvisi: {'; '.join(warns)}" if warns else "")
@@ -645,13 +738,316 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
                        "dell'utente è la richiesta di approvazione di ERI.")
     send = dict(first) if first else act
     send.update({"accountId": act["accountId"], "isDraft": False})
+    send.update({k: act[k] for k in ("quoteMode", "instrumentType", "exchangeMic") if k in act})
     res = await w.do_import(send)
     s = res.get("summary") or {}
     if int(s.get("imported") or 0) < 1:
         return _text(f"NON registrata ({text}). Esito Wealthfolio: importate {s.get('imported', 0)}, "
                      f"doppioni {s.get('duplicates', 0)}, scartate {s.get('skipped', 0)}.")
     log.info("activity imported for an account (type %s)", act["activityType"])
-    return _text(f"Registrata in Wealthfolio: {text}. (import {res.get('importRunId', '')})")
+    tail = ""
+    if manual:
+        tail = " Prezzo manuale: aggiornalo con aggiorna_prezzo_manuale."
+    elif auto_mic:
+        tail = await _price_report(w, act["symbol"], auto_mic)
+    return _text(f"Registrata in Wealthfolio: {text}. (import {res.get('importRunId', '')}){tail}")
+
+
+# ── reconciling a bank outflow with the investment, editing and deleting rows ─
+# Generic by design: amount, date window, and the instrument name / ISIN / quantity in the bank description. Anything specific to ONE
+# bank (its description patterns, tolerances) lives in the operator's optional FINANCE_LINK_RULES_FILE (JSON, next to the categories
+# file), never in the repository: {"amount_tolerance_pct": 1.0, "days_window": 7, "outflow_patterns": ["regex", ...] (only matching
+# WITHDRAWAL descriptions are candidates), "name_patterns": ["regex with group 1 = instrument name", ...], "quantity_patterns":
+# ["regex with group 1 = quantity", ...]}. A missing or invalid file means the generic defaults.
+
+def link_rules() -> Dict[str, Any]:
+    out: Dict[str, Any] = {"amount_tolerance_pct": 1.0, "days_window": 7, "outflow_patterns": [], "name_patterns": [],
+                           "quantity_patterns": []}
+    path = os.environ.get("FINANCE_LINK_RULES_FILE", "").strip()
+    if not path:
+        return out
+    try:
+        with open(os.path.expanduser(path), encoding="utf-8") as f:
+            raw = json.load(f)
+        if isinstance(raw, dict):
+            for k in ("amount_tolerance_pct", "days_window"):
+                if isinstance(raw.get(k), (int, float)) and not isinstance(raw.get(k), bool) and raw[k] >= 0:
+                    out[k] = raw[k]
+            for k in ("outflow_patterns", "name_patterns", "quantity_patterns"):
+                pats = [x for x in (raw.get(k) or []) if isinstance(x, str) and x]
+                good = []
+                for x in pats:
+                    try:
+                        re.compile(x)
+                        good.append(x)
+                    except re.error:
+                        log.warning("link rules: bad regex ignored in %s", k)
+                out[k] = good
+    except (OSError, ValueError):
+        log.warning("link rules file unreadable: generic defaults")
+    return out
+
+
+def _qty_text(x: str) -> Optional[float]:
+    """«37.000» / «37 000,5» / «37,000.5» to a float, whatever the thousands separator."""
+    x = re.sub(r"[\s']", "", x or "")
+    if "," in x and "." in x:
+        x = x.replace(".", "").replace(",", ".") if x.rfind(",") > x.rfind(".") else x.replace(",", "")
+    elif "," in x:
+        x = x.replace(",", ".") if len(x.rsplit(",", 1)[1]) != 3 else x.replace(",", "")
+    elif x.count(".") > 1 or ("." in x and len(x.rsplit(".", 1)[1]) == 3):
+        x = x.replace(".", "")
+    try:
+        return float(x)
+    except ValueError:
+        return None
+
+
+def _hint_match(comment: str, hints: List[str], quantity: Optional[float], rules: Dict[str, Any]) -> bool:
+    """True when the bank description names the instrument (ISIN, a word of the name) or carries the same quantity."""
+    low = comment.lower()
+    if any(h and h.lower() in low for h in hints):
+        return True
+    for pat in rules["name_patterns"]:
+        for m in re.finditer(pat, comment, re.I):
+            got = (m.group(1) if m.groups() else m.group(0)).strip().lower()
+            if got and any(h and (h.lower() in got or got in h.lower()) for h in hints):
+                return True
+    if quantity:
+        for pat in rules["quantity_patterns"]:
+            for m in re.finditer(pat, comment, re.I):
+                if m.groups() and _qty_text(m.group(1)) == quantity:
+                    return True
+    return False
+
+
+def _num(x: Any) -> float:
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _day(a: Dict[str, Any]) -> str:
+    return str(a.get("date") or a.get("activityDate") or "")[:10]
+
+
+async def _outflows(w: Wealthfolio, importo: float, giorno: date, hints: List[str], giorni: int, tol_pct: float,
+                    escludi_conto: str = "", quantita: Optional[float] = None, only_patterns: bool = False
+                    ) -> List[Dict[str, Any]]:
+    """WITHDRAWAL rows of ANY account near the amount and the date, best first. A coupon bond's cash value is higher than
+    price x quantity + fees (accrued interest), hence a percentage tolerance, never an exact match."""
+    rules = link_rules()
+    accs, names = await _wf_accounts(w)
+    rows = await w.activities("", ["WITHDRAWAL"], (giorno - timedelta(days=giorni)).isoformat(),
+                              (giorno + timedelta(days=giorni)).isoformat(), limit=1000)
+    out = []
+    for a in rows:
+        if escludi_conto and a.get("accountId") == escludi_conto:
+            continue
+        amt = _num(a.get("amount"))
+        if amt <= 0 or abs(amt - importo) / importo * 100 > tol_pct:
+            continue
+        cm = str(a.get("comment") or "")
+        if only_patterns and rules["outflow_patterns"] and not any(re.search(x, cm, re.I) for x in rules["outflow_patterns"]):
+            continue
+        out.append({"id": str(a.get("id", "")), "conto": a.get("accountName") or names.get(a.get("accountId")) or "",
+                    "data": _day(a), "importo": amt, "diff_pct": (amt - importo) / importo * 100,
+                    "nome": _hint_match(f"{cm} {a.get('assetSymbol') or ''}", hints, quantita, rules), "causale": cm})
+    out.sort(key=lambda c: (not c["nome"], abs(c["diff_pct"]), c["data"]))
+    return out
+
+
+def _link_ref(c: Dict[str, Any]) -> str:
+    return f"Collegata all'uscita {c['conto']} del {c['data']} di {fmt.num(c['importo'], 2)} (id {c['id'][:8]})"
+
+
+async def _best_outflow(w: Wealthfolio, act: Dict[str, Any], b: OperazioneIn) -> Optional[Dict[str, Any]]:
+    """The probable bank outflow behind a TRANSFER_IN: amount = price x quantity + fees within the tolerance, in the date
+    window, in another account; the instrument name / ISIN / quantity in the description makes it the best one."""
+    try:
+        target = float(act["amount"]) + float(act.get("fee") or 0)
+        if target <= 0:
+            return None
+        rules = link_rules()
+        hints = [act.get("symbol") or ""] + [x for x in re.split(r"\W+", b.nota) if len(x) >= 4]
+        found = await _outflows(w, target, date.fromisoformat(act["date"]), hints, int(rules["days_window"]),
+                                float(rules["amount_tolerance_pct"]), act["accountId"], act.get("quantity"), True)
+        return found[0] if found else None
+    except (WealthfolioError, ValueError):
+        return None                          # a missing link must never block recording what happened
+
+
+@app.get("/operazioni/uscita-collegata", operation_id="cerca_uscita_collegata", **W,
+         summary="Find the bank outflow (WITHDRAWAL) that paid for an investment, across all accounts, by amount, date and name. "
+                 "Use it before recording securities bought with cash that already left another account")
+async def cerca_uscita_collegata(importo: float = Query(..., gt=0, description="amount paid, fees and accrued interest included"),
+                                 data: str = Query(..., description="YYYY-MM-DD of the trade"),
+                                 nome: str = Query("", description="security name, ISIN or a word of the bank description"),
+                                 tolleranza_giorni: Optional[int] = Query(None, ge=0, le=30, description="default 7"),
+                                 tolleranza_importo: Optional[float] = Query(None, ge=0, le=10, description="percent, default 1"),
+                                 w: Wealthfolio = Depends(wf_client)):
+    d = _parse_day(data)
+    if d is None:
+        raise HTTPException(400, "data non valida")
+    rules = link_rules()
+    gg = int(rules["days_window"]) if tolleranza_giorni is None else tolleranza_giorni
+    tol = float(rules["amount_tolerance_pct"]) if tolleranza_importo is None else tolleranza_importo
+    cs = await _outflows(w, importo, d, [x for x in re.split(r"\W+", nome) if x] + ([nome.strip()] if nome.strip() else []), gg, tol)
+    if not cs:
+        return _text(f"Nessuna uscita (WITHDRAWAL) vicina a {fmt.num(importo, 2)} entro {gg} giorni dal {d.isoformat()}.")
+    return _text(fmt.table(["Id", "Conto", "Data", "Importo", "Diff %", "Nome", "Causale"],
+                           [[c["id"][:8], fmt.short(c["conto"], 18), c["data"], fmt.num(c["importo"], 2),
+                             fmt.num(c["diff_pct"], 2), "sì" if c["nome"] else "—", fmt.short(c["causale"], 50)] for c in cs[:15]])
+                 + "\n\nLa differenza positiva può essere il rateo di interessi di un'obbligazione con cedola.")
+
+
+class ModificaIn(BaseModel):
+    id: str = Field(..., description="activity id (the 8-character prefix printed by cerca_operazioni is enough)")
+    data: str = Field("", description="YYYY-MM-DD; empty = unchanged")
+    quantita: Optional[float] = Field(None, gt=0)
+    prezzo: Optional[float] = Field(None, gt=0, description="unit price (with prezzo_percentuale: % of nominal)")
+    importo: Optional[float] = Field(None, gt=0)
+    commissioni: Optional[float] = Field(None, ge=0)
+    nota: Optional[str] = Field(None, max_length=300, description="new note; empty = keep the current one")
+    prezzo_percentuale: bool = Field(False, description="prezzo is a % of nominal (bonds)")
+    riga_non_mia: bool = Field(False, description="set ONLY if the user explicitly asked to change a row these tools did not write "
+                                                  "(bank import); never by default")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+class EliminaIn(BaseModel):
+    id: str = Field(..., description="activity id (8-character prefix is enough)")
+    riga_non_mia: bool = Field(False, description="set ONLY if the user explicitly asked to delete a row these tools did not write")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+def _row_text(a: Dict[str, Any]) -> str:
+    return (f"{_day(a)} {a.get('accountName') or a.get('accountId')} {a.get('activityType')} {a.get('assetSymbol') or ''} "
+            f"q.tà {fmt.qty(a.get('quantity'))} prezzo {fmt.qty(a.get('unitPrice'))} importo {fmt.num(a.get('amount'), 2)} "
+            f"comm. {fmt.num(a.get('fee'), 2)} nota «{fmt.short(a.get('comment'), 80)}» (id {str(a.get('id'))[:8]})").replace("  ", " ")
+
+
+async def _own_row(w: Wealthfolio, ident: str, riga_non_mia: bool) -> Tuple[Optional[Dict[str, Any]], str]:
+    a = await w.find_activity(ident)
+    if not a:
+        return None, "Operazione non trovata (o id ambiguo): usa cerca_operazioni e passa almeno 8 caratteri dell'id."
+    if OWN_TAG not in str(a.get("comment") or "") and not riga_non_mia:
+        return None, ("NON toccata: non l'ho scritta io (probabile import dalla banca). Se l'utente vuole davvero modificarla "
+                      f"o eliminarla chiedilo esplicitamente e ripeti con riga_non_mia=true. Riga: {_row_text(a)}")
+    return a, ""
+
+
+@app.post("/operazioni/modifica", operation_id="modifica_operazione", **W,
+          summary="Change ONE Wealthfolio transaction (date, quantity, price, amount, fees, note). Shows before/after; "
+                  "writes at once after the user confirms on the ERI approval card. Rows imported from the bank are refused")
+async def modifica_operazione(body: ModificaIn, w: Wealthfolio = Depends(wf_client)):
+    a, err = await _own_row(w, body.id, body.riga_non_mia)
+    if not a:
+        return _text(err)
+    typ = a["activityType"]
+    d = _parse_day(body.data) if body.data.strip() else _parse_day(_day(a))
+    if d is None or d > oggi() or d.year < 1990:
+        raise HTTPException(400, "data futura o implausibile")
+    qta = body.quantita if body.quantita is not None else _num(a.get("quantity"))
+    unit = _num(a.get("unitPrice"))
+    if body.prezzo is not None:
+        unit = round(body.prezzo / 100, 8) if body.prezzo_percentuale else body.prezzo
+    fee = body.commissioni if body.commissioni is not None else _num(a.get("fee"))
+    if body.importo is not None:
+        amount = body.importo
+    elif typ in _POSIZIONALI and (body.quantita is not None or body.prezzo is not None):
+        amount = round(qta * unit, 6)
+    else:
+        amount = _num(a.get("amount"))
+    own = OWN_TAG in str(a.get("comment") or "")
+    note = a.get("comment") if body.nota is None else (f"{body.nota.strip()} {OWN_TAG}".strip() if own else body.nota.strip())
+    new = {"id": a["id"], "accountId": a["accountId"], "activityType": typ, "activityDate": d.isoformat(), "quantity": qta,
+           "unitPrice": unit, "amount": amount, "currency": a.get("currency") or "EUR", "fee": fee, "comment": note,
+           "isDraft": False}
+    if a.get("assetId"):
+        new["symbol"] = {"id": a["assetId"]}
+    after = dict(a, date=d.isoformat(), quantity=qta, unitPrice=unit, amount=amount, fee=fee, comment=note)
+    preview = f"Prima: {_row_text(a)}\nDopo:  {_row_text(after)}"
+    if body.conferma is False:
+        return _text("ANTEPRIMA (conferma=false) — nulla è stato scritto.\n" + preview)
+    saved = await w.backup()
+    await w.update_activity(new)
+    return _text(f"Modificata.\n{preview}\nCopia di sicurezza del database prima della modifica: {saved or 'n.d.'}.")
+
+
+@app.post("/operazioni/elimina", operation_id="elimina_operazione", **W,
+          summary="Delete ONE Wealthfolio transaction. Shows the row; deletes after the user confirms on the ERI approval card. "
+                  "Rows imported from the bank are refused")
+async def elimina_operazione(body: EliminaIn, w: Wealthfolio = Depends(wf_client)):
+    a, err = await _own_row(w, body.id, body.riga_non_mia)
+    if not a:
+        return _text(err)
+    if body.conferma is False:
+        return _text(f"ANTEPRIMA (conferma=false) — nulla è stato eliminato.\nDa eliminare: {_row_text(a)}")
+    saved = await w.backup()
+    await w.delete_activity(str(a["id"]))
+    return _text(f"Eliminata: {_row_text(a)}.\nCopia di sicurezza del database prima dell'eliminazione: {saved or 'n.d.'}.")
+
+
+async def _price_report(w: Wealthfolio, symbol: str, mic: str) -> str:
+    """After an import on an exchange found by ISIN: is a price actually there? Say so honestly."""
+    try:
+        asset = await w.find_asset(symbol)
+        q = await w.latest_quote(asset["id"]) if asset else None
+    except WealthfolioError:
+        q = None
+    if q and q.get("close") is not None:
+        return (f" Prezzo automatico attivo ({mic}): ultima quotazione {fmt.qty(q['close'])} "
+                f"al {str(q.get('timestamp') or '')[:10]}.")
+    return (f" Nessun prezzo ancora per {symbol} su {mic}: Wealthfolio lo scarica con la prossima sincronizzazione. "
+            "Se non arriva, imposta il prezzo a mano (aggiorna_prezzo_manuale funziona solo su strumenti a prezzo manuale: "
+            "va prima impostato come tale in Wealthfolio).")
+
+
+def _symbol_unknown(first: Dict[str, Any]) -> bool:
+    """True when the ONLY thing wrong is that no market-data provider knows the symbol."""
+    errs = {k: v for k, v in (first.get("errors") or {}).items() if v}
+    if set(errs) != {"symbol"}:
+        return False
+    return all(re.search(r"could not find|not found", m, re.I) for m in errs["symbol"])
+
+
+def _may_go_manual(b: OperazioneIn, act: Dict[str, Any]) -> bool:
+    return bool(_ISIN.match(act.get("symbol") or "") or b.strumento.strip().upper() == "BOND")
+
+
+class PrezzoManualeIn(BaseModel):
+    simbolo: str = Field(..., description="symbol or ISIN of an instrument that is ALREADY in Wealthfolio with a manual price")
+    prezzo: float = Field(..., gt=0, description="current price; for a bond the price in % of nominal (e.g. 99.44)")
+    data: str = Field("", description="YYYY-MM-DD of the price; empty = today")
+    prezzo_percentuale: Optional[bool] = Field(None, description="price is a % of nominal: empty = true when the instrument is a BOND")
+    conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
+
+
+@app.post("/operazioni/prezzo-manuale", operation_id="aggiorna_prezzo_manuale", **W,
+          summary="Set today's price of an instrument that has manual pricing in Wealthfolio (a bond no provider covers). "
+                  "Writes at once: the user confirms on the ERI approval card")
+async def aggiorna_prezzo_manuale(body: PrezzoManualeIn, w: Wealthfolio = Depends(wf_client)):
+    d = _parse_day(body.data) if body.data.strip() else oggi()
+    if d is None or d > oggi() or d.year < 1990:
+        raise HTTPException(400, "data futura o implausibile")
+    asset = await w.find_asset(body.simbolo)
+    if not asset:
+        return _text(f"Strumento «{body.simbolo.strip().upper()}» non trovato in Wealthfolio: registra prima un acquisto "
+                     "con registra_operazione.")
+    if (asset.get("quoteMode") or "").upper() != "MANUAL":
+        return _text(f"«{body.simbolo.strip().upper()}» ha i prezzi automatici in Wealthfolio: il prezzo manuale non serve "
+                     "e non lo scrivo.")
+    pct = body.prezzo_percentuale if body.prezzo_percentuale is not None else (asset.get("instrumentType") == "BOND")
+    unit = round(body.prezzo / 100, 8) if pct else body.prezzo
+    ccy = (asset.get("quoteCcy") or "EUR").upper()
+    what = (f"Prezzo manuale di {asset.get('displayCode') or body.simbolo.strip().upper()}: "
+            f"{fmt.qty(body.prezzo)}{'%' if pct else ' ' + ccy} al {d.isoformat()}")
+    if body.conferma is False:
+        return _text(f"ANTEPRIMA (conferma=false) — nulla è stato scritto.\n{what}")
+    await w.put_manual_quote(asset["id"], d.isoformat(), unit, ccy)
+    return _text(f"Registrato in Wealthfolio: {what}. Le posizioni si ricalcolano da sole in qualche secondo.")
 
 
 # ══ FLUSSI DI CASSA (movimenti bancari, sola lettura) ═════════════════════════

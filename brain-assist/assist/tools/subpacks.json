@@ -439,7 +439,11 @@
       "costi_e_commissioni",
       "redditi_da_investimenti",
       "cerca_operazioni",
-      "registra_operazione"
+      "registra_operazione",
+      "aggiorna_prezzo_manuale",
+      "modifica_operazione",
+      "elimina_operazione",
+      "cerca_uscita_collegata"
      ],
      "words": [
       "patrimonio",
