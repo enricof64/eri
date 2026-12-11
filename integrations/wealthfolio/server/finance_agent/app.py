@@ -346,7 +346,7 @@ async def storico_patrimonio(dal: str = Query("", description="YYYY-MM-DD or YYY
 @app.get("/conti", operation_id="conti", **W,
          summary="Wealthfolio accounts with cash, invested, total, tax wrapper and date of the data")
 async def conti(w: Wealthfolio = Depends(wf_client)):
-    accs, _ = await _wf_accounts(w)
+    accs, names = await _wf_accounts(w)
     cur = await w.current()
     per = {x.get("accountId"): x for x in cur.get("accounts") or []}
     rows = []
@@ -357,10 +357,48 @@ async def conti(w: Wealthfolio = Depends(wf_client)):
                      fmt.eur(v.get("totalValueBase")), str(v.get("sourceDataAsOf") or "")[:10] or "—",
                      "" if a.get("isActive", True) else "inattivo"])
     s = cur.get("summary") or {}
-    return _text(f"{len(accs)} conti; totale conti finanziari {fmt.eur(s.get('totalValueBase'))} "
+    neg = _negative_cash(cur)
+    warn = (f"ATTENZIONE: liquidità negativa in {', '.join(str(names.get(x.get('accountId'), x.get('accountId'))) for x in neg)}: "
+            "controlla_cassa dice perché.\n") if neg else ""
+    return _text(warn + f"{len(accs)} conti; totale conti finanziari {fmt.eur(s.get('totalValueBase'))} "
                  f"(liquidità {fmt.eur(s.get('cashBalanceBase'))}, investito {fmt.eur(s.get('investmentMarketValueBase'))}).\n\n"
                  + fmt.table(["Conto", "Tipo", "Contenitore", "Valuta", "Liquidità", "Investito", "Totale",
                               "Dati al", ""], rows))
+
+
+def _negative_cash(cur: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [x for x in cur.get("accounts") or [] if _num(x.get("cashBalanceBase", x.get("cashBalance"))) < -0.005]
+
+
+_CASH_IN = ("DEPOSIT", "SELL", "DIVIDEND", "INTEREST")
+_CASH_OUT = ("BUY", "WITHDRAWAL", "FEE", "TAX")
+
+
+@app.get("/conti/controlla-cassa", operation_id="controlla_cassa", **W,
+         summary="Accounts with NEGATIVE cash and the activities that caused it (fees on securities transfers, missing deposits)")
+async def controlla_cassa(w: Wealthfolio = Depends(wf_client)):
+    accs, names = await _wf_accounts(w)
+    bad = _negative_cash(await w.current())
+    if not bad:
+        return _text("Nessun conto con liquidità negativa.")
+    out = [f"{len(bad)} conti con liquidità negativa."]
+    for x in bad:
+        acc = x.get("accountId")
+        rows = await w.activities(account=acc, limit=3000)
+        tf = [a for a in rows if a.get("activityType") in _TRASFERIMENTI and _num(a.get("fee")) > 0]
+        cin = sum(_num(a.get("amount")) for a in rows if a.get("activityType") in _CASH_IN)
+        cout = sum(_num(a.get("amount")) + (_num(a.get("fee")) if a.get("activityType") == "BUY" else 0)
+                   for a in rows if a.get("activityType") in _CASH_OUT)
+        out += ["", f"{names.get(acc, acc)}: liquidità {fmt.num(_num(x.get('cashBalanceBase', x.get('cashBalance'))), 2)} €"]
+        for a in tf:
+            out.append(f"- commissione {fmt.num(_num(a.get('fee')), 2)} su {a.get('activityType')} {a.get('assetSymbol') or ''} del "
+                       f"{_day(a)} (id {str(a.get('id'))[:8]}): senza gamba di cassa. Rimedio: modifica_operazione con "
+                       "ripiega_commissioni=true")
+        if cout > cin + 0.005:
+            out.append(f"- entrate di cassa registrate {fmt.num(cin, 2)} contro uscite {fmt.num(cout, 2)} (acquisti, commissioni, "
+                       f"prelievi): mancano versamenti? Se il denaro è uscito da un altro conto usa TRANSFER_IN, "
+                       f"altrimenti registra il versamento")
+    return _text("\n".join(out))
 
 
 @app.get("/portafoglio/posizioni", operation_id="posizioni", **W,
@@ -571,6 +609,7 @@ TIPI_OP = {"BUY": "BUY", "ACQUISTO": "BUY", "SELL": "SELL", "VENDITA": "SELL", "
            "TRANSFER_IN": "TRANSFER_IN", "VERSAMENTO_TITOLI": "TRANSFER_IN",
            "TRANSFER_OUT": "TRANSFER_OUT", "PRELIEVO_TITOLI": "TRANSFER_OUT"}
 _POSIZIONALI = ("BUY", "SELL", "TRANSFER_IN", "TRANSFER_OUT")     # carry symbol, quantity, unit price
+_TRASFERIMENTI = ("TRANSFER_IN",)                                   # no cash leg here: a `fee` would be charged to this account's cash (TRANSFER_OUT keeps its fee: a real charge on the source)
 OWN_TAG = "[ERI Finance]"            # in the comment of what these tools write: the only way to tell it from bank-imported rows
 
 
@@ -628,6 +667,17 @@ def _is_pct(b: OperazioneIn) -> bool:
     return b.prezzo_percentuale if b.prezzo_percentuale is not None else b.strumento.strip().upper() == "BOND"
 
 
+def fold_fees(act: Dict[str, Any], fees: float, quoted: float, pct: bool) -> None:
+    """SPEC §875: on a TRANSFER_IN/OUT the fees never travel as `fee` (Wealthfolio would debit them from this account's cash, which
+    has no leg to fund them); they go into unitPrice/amount so the cost basis carries them and the cash stays untouched."""
+    qty = float(act["quantity"])
+    total = round(qty * float(act["unitPrice"]) + fees, 6)
+    act.update(fee=0, amount=total, unitPrice=round(total / qty, 8))
+    said = f"quoted price {fmt.qty(quoted)}{'%' if pct else ''}, fees {fmt.num(fees, 2)} folded into the cost basis"
+    c = str(act.get("comment") or "")
+    act["comment"] = (c[:-len(OWN_TAG)].rstrip() + f" {said} {OWN_TAG}").strip() if c.endswith(OWN_TAG) else f"{c} {said}".strip()
+
+
 def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dict[str, Any]:
     t = TIPI_OP.get(b.tipo.strip().upper())
     if not t:
@@ -645,6 +695,8 @@ def build_activity(b: OperazioneIn, account: Dict[str, Any], today: date) -> Dic
             raise HTTPException(400, f"{t} richiede simbolo, quantita e prezzo")
         unit = round(b.prezzo / 100, 8) if _is_pct(b) else b.prezzo          # a bond: 99,30 % of nominal = 0,993 per unit
         act.update(quantity=b.quantita, unitPrice=unit, amount=round(b.quantita * unit, 6))
+        if t == "TRANSFER_IN" and b.commissioni:
+            fold_fees(act, b.commissioni, b.prezzo, _is_pct(b))
         act.update(_extras(b))
     elif t == "DIVIDEND":
         if not sym or not b.importo:
@@ -684,7 +736,8 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         raise HTTPException(400, "conto obbligatorio")
     act = build_activity(body, acc, oggi())
     fonte = _fonte_in(body.fonte_prezzo, allow_manual=False, allow_none=True)
-    pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) else None
+    folded = act["activityType"] == "TRANSFER_IN" and body.commissioni > 0
+    pct = body.prezzo if act["activityType"] in _POSIZIONALI and _is_pct(body) and not folded else None
     text = describe(act, acc.get("name") or acc["id"], pct)
     link_note = ""
     if act["activityType"] == "TRANSFER_IN":
@@ -727,6 +780,13 @@ async def registra_operazione(body: OperazioneIn, w: Wealthfolio = Depends(wf_cl
         return _text(f"NON registrata: sembra un DOPPIONE di un'operazione già presente ({text}). "
                      "Controlla con cerca_operazioni.")
     warns = [f"{k}: {', '.join(v)}" for k, v in (first.get("warnings") or {}).items() if v]
+    if folded:
+        warns.append(f"commissioni {fmt.num(body.commissioni, 2)} NON inviate come fee: incluse nel costo, prezzo unitario "
+                     f"{fmt.num(act['unitPrice'], 6)}, totale {fmt.num(act['amount'], 2)} {act['currency']}; nessun movimento di "
+                     "cassa in questo conto (le spese sono già nell'uscita collegata)")
+    if act["activityType"] == "TRANSFER_OUT" and body.commissioni > 0:
+        warns.append(f"commissioni {fmt.num(body.commissioni, 2)} inviate come fee: verranno addebitate alla liquidità di questo "
+                     "conto (la sorgente), come spesa reale")
     if link_note:
         warns.append(link_note)
     if auto_mic:
@@ -932,6 +992,8 @@ class ModificaIn(BaseModel):
     commissioni: Optional[float] = Field(None, ge=0)
     nota: Optional[str] = Field(None, max_length=300, description="new note; empty = keep the current one")
     prezzo_percentuale: bool = Field(False, description="prezzo is a % of nominal (bonds)")
+    ripiega_commissioni: bool = Field(False, description="TRANSFER_IN/OUT with fees: move the fees into the unit price and amount "
+                                                         "(cost basis) and set fee to 0, so the account's cash is not debited")
     riga_non_mia: bool = Field(False, description="set ONLY if the user explicitly asked to change a row these tools did not write "
                                                   "(bank import); never by default")
     conferma: Optional[bool] = Field(None, description="legacy, leave it out; false = dry run, writes nothing")
@@ -988,8 +1050,25 @@ async def modifica_operazione(body: ModificaIn, w: Wealthfolio = Depends(wf_clie
            "isDraft": False}
     if a.get("assetId"):
         new["symbol"] = {"id": a["assetId"]}
+    warn = ""
+    if typ == "TRANSFER_IN" and fee > 0:
+        base = round(qta * unit, 6)
+        tot = round(base + fee, 6)
+        if body.ripiega_commissioni:
+            tmp = {"quantity": qta, "unitPrice": unit, "comment": note or ""}
+            tmp["amount"] = base
+            fold_fees(tmp, fee, unit, False)
+            unit, amount, note, fee = tmp["unitPrice"], tmp["amount"], tmp["comment"], 0
+            warn = "\nCommissioni ripiegate nel costo: nessun movimento di cassa."
+        else:
+            warn = (f"\nATTENZIONE: un trasferimento di titoli non ha una gamba di cassa: la commissione {fmt.num(fee, 2)} verrebbe "
+                    f"addebitata alla liquidità del conto (negativa). Ripiegala nel costo: ripeti con ripiega_commissioni=true "
+                    f"(prezzo unitario {fmt.num(tot / qta, 6)}, totale {fmt.num(tot, 2)}, fee 0).")
+            if body.commissioni:             # asked to ADD a fee here: refuse to recreate the incident
+                return _text("NON modificata." + warn)
+    new["unitPrice"], new["amount"], new["fee"], new["comment"] = unit, amount, fee, note
     after = dict(a, date=d.isoformat(), quantity=qta, unitPrice=unit, amount=amount, fee=fee, comment=note)
-    preview = f"Prima: {_row_text(a)}\nDopo:  {_row_text(after)}"
+    preview = f"Prima: {_row_text(a)}\nDopo:  {_row_text(after)}{warn}"
     if body.conferma is False:
         return _text("ANTEPRIMA (conferma=false) — nulla è stato scritto.\n" + preview)
     saved = await w.backup()

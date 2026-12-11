@@ -32,7 +32,7 @@ def test_transfer_in_has_no_cash_leg_and_links_the_outflow(client, fake):
     r = client.post("/operazioni/registra", json=TI)
     assert r.text.startswith("Registrata"), r.text
     a = fake.imported[0]
-    assert a["activityType"] == "TRANSFER_IN" and a["accountId"] == "a-cto" and a["quantity"] == 40000 and a["unitPrice"] == 0.985
+    assert a["activityType"] == "TRANSFER_IN" and a["accountId"] == "a-cto" and a["quantity"] == 40000 and a["unitPrice"] == 0.985125 and a["fee"] == 0 and a["amount"] == 39405.0   # 5 fees folded (§875)
     assert a["comment"].startswith("Collegata all'uscita Conto Corrente del 2026-09-30 di 39.450,00 (id w1-0000-)")
     assert a["comment"].endswith("[ERI Finance]")
     assert [x for x in fake.activities if x["id"].startswith("w1")][0]["comment"].startswith("PURCHASE")   # the bank row is untouched

@@ -20,7 +20,7 @@ WRITES = {"registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manual
 WEALTHFOLIO = {"patrimonio", "storico_patrimonio", "conti", "posizioni", "allocazione", "rendimento",
                "redditi_da_investimenti", "costi_e_commissioni", "obiettivi", "cerca_operazioni",
                "registra_operazione", "imposta_fonte_prezzo", "aggiorna_prezzo_manuale", "modifica_operazione", "elimina_operazione",
-               "cerca_uscita_collegata",
+               "cerca_uscita_collegata", "controlla_cassa",
                "risk_metrics", "portfolio_stress", "benchmark_comparison", "dividend_calendar", "earnings_calendar",
                "news_for_holdings"}
 
@@ -58,7 +58,7 @@ def test_finance_openapi_document_is_read_by_eri():
     assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wealthfolio"]}
     ops = openapi.operations(doc)
     names = {op["name"] for op in ops}
-    assert len(ops) == 44 and WEALTHFOLIO <= names
+    assert len(ops) == 45 and WEALTHFOLIO <= names
     for op in ops:
         name = op["name"]
         assert len(registry.exposed_name("finance", name, "openapi")) <= 64

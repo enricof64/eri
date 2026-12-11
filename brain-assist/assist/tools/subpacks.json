@@ -444,7 +444,8 @@
       "aggiorna_prezzo_manuale",
       "modifica_operazione",
       "elimina_operazione",
-      "cerca_uscita_collegata"
+      "cerca_uscita_collegata",
+      "controlla_cassa"
      ],
      "words": [
       "patrimonio",

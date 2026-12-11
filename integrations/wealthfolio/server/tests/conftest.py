@@ -132,6 +132,7 @@ class FakeWF:
         if path == "/valuations/current/query":
             acc = acc_of(body)
             per = {"a-pea": (0.0, 18000.0), "a-cto": (0.0, 2000.0), "a-cash": (9000.0, 0.0)}
+            per.update(getattr(self, "cash_override", {}))
             rows = [{"accountId": k, "cashBalanceBase": c, "investmentMarketValueBase": i, "totalValueBase": c + i,
                      "sourceDataAsOf": "2026-10-11T00:00:00Z"} for k, (c, i) in per.items() if not acc or k == acc]
             cash = sum(r["cashBalanceBase"] for r in rows)
