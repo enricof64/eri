@@ -149,7 +149,7 @@ function expand(lit) {
 const INDIRECT = {
   'js/wiki/host.js': [['/v1/wiki/', 'assist']],        // SPEC §806: the native wiki, proxied by brain-assist
   'js/tabs/mail-connect.js': [['/v1/users/', 'mem0']],
-  'js/chat/artifacts.js': [['/v1/artifacts/', 'assist']],
+  'js/chat/artifacts.js': [['/v1/artifacts/', 'samples']],
   'js/chat/automation.js': [['/v1/schedules', 'skip']],
   'js/chat/browser.js': [['/v1/browser/', 'assist']],
   'js/chat/citations.js': [['/v1/app/document', 'skip']], // a prefix check on a server-sent URL
@@ -184,6 +184,9 @@ const INDIRECT = {
 };
 // Paths composed by helpers the expansion cannot follow: the shapes they build.
 const SAMPLES = {
+  // SPEC §81/§867: the viewer, the download and the card image of a sent file (the nginx allowlist must pass each)
+  'js/chat/artifacts.js': ['/v1/artifacts/art_0123abcd/render', '/v1/artifacts/art_0123abcd/download',
+    '/v1/artifacts/art_0123abcd/preview', '/v1/artifacts/art_0123abcd'],
   'js/chat/code-files.js': ['/v1/code/projects/pr_' + U + '/files', '/v1/code/projects/pr_' + U + '/file',
     '/v1/code/sessions/0123456789abcdef/files', '/v1/code/sessions/0123456789abcdef/file'],
   'js/chat/project-folders.js': ['/v1/history/folders/0123456789abcdef', '/v1/history/projects/0123456789abcdef'],
@@ -330,6 +333,16 @@ test('SPEC §865: the email card attachment previews pass nginx (thumb and previ
   for (const no of [`mail/cards/${id}/attachments`, `mail/cards/${id}/attachments/0`, `mail/cards/${id}/attachments/0/original`,
     `mail/cards/${id}/attachments/0/page`, `mail/cards/${id}/attachments/x/thumb`, `mail/cards/${id}/attachments/0/thumb/x`,
     `mail/cards/${id.toUpperCase()}/attachments/0/thumb`]) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+});
+
+test('SPEC §867: the card image of a sent file passes nginx next to render and download, nothing else under an artifact does', () => {
+  const re = allowRegex();
+  for (const ok of ['artifacts/art_0123abcd/preview', 'artifacts/art_0123abcd/download', 'artifacts/art_0123abcd/render']) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['artifacts/art_0123abcd/previews', 'artifacts/art_0123abcd/preview/x', 'artifacts/art_0123abcd/original']) {
     assert.equal(re.test('/assist/v1/' + no), false, no);
   }
 });

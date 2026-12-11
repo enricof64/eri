@@ -95,7 +95,7 @@ def test_filename():
 
 def test_create_returns_ref_records_it_and_lists_it(client, users):
     res = art_turn(client, users, {"action": "create", "type": "html", "title": "Demo", "content": PAGE})
-    assert offered(users, 0)[-5:] == ["artifact", "create_office_file", "ask_user", "timer", "follow_up"]   # last, after the canonical tools
+    assert offered(users, 0)[-5:] == ["create_office_file", "send_file", "ask_user", "timer", "follow_up"]   # last, after the canonical tools
     assert users.llm_requests[0]["max_tokens"] >= 8000          # room for a whole page
     [ref] = res["artifacts"]
     assert ref["type"] == "html" and ref["version"] == 1 and ref["title"] == "Demo"
@@ -204,7 +204,7 @@ def test_offered_to_chat_clients_only(client, users, monkeypatch):
     assert "artifact" not in offered(users)
     users.llm_reply("hi")
     client.post("/v1/assist", json={"text": "hello", "client": "chat"}, headers=A)
-    assert offered(users)[-5:] == ["artifact", "create_office_file", "ask_user", "timer",
+    assert offered(users)[-5:] == ["create_office_file", "send_file", "ask_user", "timer",
                                   "follow_up"]
     monkeypatch.setenv("ARTIFACT_CLIENTS", "")
     users.llm_reply("hi")
@@ -262,7 +262,8 @@ def test_download_is_an_attachment(client, users):
                                    "content": PAGE})
     r = client.get(f"/v1/artifacts/{res['artifacts'][0]['id']}/download?version=1", headers=A)
     assert r.status_code == 200 and r.content == PAGE.encode()
-    assert r.headers["content-disposition"].startswith("attachment; filename*=UTF-8''p%C3%A1gina-demo.html")
+    # SPEC §867: RFC 6266: an ASCII fallback (accents folded) AND the UTF-8 form
+    assert r.headers["content-disposition"] == "attachment; filename=\"pagina-demo.html\"; filename*=UTF-8''p%C3%A1gina-demo.html"
     assert r.headers["content-security-policy"].startswith("sandbox")
     assert r.headers["x-content-type-options"] == "nosniff"
     # SPEC §116: the latest number may still be amended by its turn: not cached

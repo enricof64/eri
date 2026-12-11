@@ -98,7 +98,7 @@ def test_tool_description_is_short_and_stable():
 def test_ask_ends_the_turn_and_is_stored(client, users):
     res = ask_turn(client, users)
     assert len(users.llm_requests) == 1                 # no second model step
-    assert offered(users)[-5:] == ["artifact", "create_office_file", "ask_user", "timer",
+    assert offered(users)[-5:] == ["create_office_file", "send_file", "ask_user", "timer",
                                   "follow_up"]
     ask = res["ask"]
     assert ask["id"].startswith("ask_") and [q["title"] for q in ask["questions"]] == ["Format", "Sections"]

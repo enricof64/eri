@@ -176,7 +176,7 @@ async def _resolve_artifact(ctx: Any, ref: str) -> Tuple[Optional[Dict[str, Any]
         return None, (f"«{_lab(art.get('title'), 50)}» is not a finished file (PDF, Word, Excel or PowerPoint): "
                       "convert_file or create_office_file make one.")
     data = bytes(v.get("data") or b"")
-    name = attachments.safe_filename(spec.filename(v.get("title") or art.get("title") or "document", v["type"]))
+    name = attachments.safe_filename(spec.file_name(v, art))       # SPEC §867: a sent file keeps its own name
     return {"src": "artifact", "ref": art["id"], "name": name, "size": len(data)}, ""
 
 

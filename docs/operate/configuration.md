@@ -329,6 +329,7 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `FILE_TEXT_KEEP_CHARS` | no | `200000` | Extracted text kept in memory per file |
 | `CONVERT_URL` | no | (empty) | Document converter URL; empty = no convert_file tool |
 | `CONVERT_MAX_BYTES` | no | `26214400` | Max size of an input file to convert |
+| `SEND_FILE_MAX_MB` | no | `25` | `send_file`: max size of one file handed to the person as a card (SPEC §867) |
 | `CONVERT_TIMEOUT_S` | no | `90` | Conversion timeout (seconds) |
 | `CONVERT_CONCURRENCY` | no | `1` | Conversions running in parallel |
 | `OFFICE_MAX_CHARS` | no | `200000` | `create_office_file`: max characters of a Word document body (SPEC §435) |

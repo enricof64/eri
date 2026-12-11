@@ -17,16 +17,17 @@
  * a frozen action, its height), each checked against the frame that sent it.
  */
 
-export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'docx', 'xlsx', 'pptx', 'ui', 'map'];
+export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'docx', 'xlsx', 'pptx', 'file', 'ui', 'map'];
 
 /** Binary artifacts (SPEC §81): a preview card and Download, no source view. */
-export const BINARY_TYPES = ['pdf', 'docx', 'xlsx', 'pptx'];
+/** `file` (SPEC §867): any other file `send_file` hands over, with its own name and a Download button. */
+export const BINARY_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'file'];
 
 /** The ONLY sandbox the preview frame ever gets. */
 export const IFRAME_SANDBOX = 'allow-scripts';
 
 export const ICONS = {
-  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', docx: '⎙', xlsx: '⎙', pptx: '⎙', ui: '▦', map: '⌖',
+  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', docx: '⎙', xlsx: '⎙', pptx: '⎙', file: '⇩', ui: '▦', map: '⌖',
 };
 
 /** Language for the source view's highlighter, per type. */
@@ -48,6 +49,7 @@ export function typeLabel(type, t) {
     case 'docx': return t('tab.chat.artifacts.type.docx');
     case 'xlsx': return t('tab.chat.artifacts.type.xlsx');
     case 'pptx': return t('tab.chat.artifacts.type.pptx');
+    case 'file': return t('tab.chat.artifacts.type.file');
     case 'ui': return t('tab.chat.artifacts.type.ui');
     default: return t('tab.chat.artifacts.type.other');
   }
@@ -60,11 +62,67 @@ export function cleanRef(r) {
   const version = Number(r.version || r.latest_version || 0);
   if (!/^art_[0-9a-f]{6,32}$/.test(id) || !Number.isInteger(version) || version < 1) return null;
   const type = TYPES.includes(r.type) ? r.type : 'code';
-  return {
+  const out = {
     id, version, type,
     title: String(r.title || '').slice(0, 120),
     language: r.language ? String(r.language).slice(0, 24) : null,
   };
+  // SPEC §867: a file handed over by `send_file` carries its real name, size and whether it has a card image
+  if (BINARY_TYPES.includes(type) && typeof r.filename === 'string' && r.filename.trim()) {
+    out.filename = cleanName(r.filename);
+    const size = Number(r.size);
+    if (Number.isFinite(size) && size >= 0) out.size = Math.floor(size);
+    if (typeof r.mime === 'string' && /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i.test(r.mime)) out.mime = r.mime.slice(0, 100).toLowerCase();
+    out.preview = r.preview === true;
+  }
+  return out;
+}
+
+/** A name from the network as one clean line: no path, no control or bidi characters, at most 120 characters. */
+export function cleanName(n) {
+  return String(n || '').replace(/\\/g, '/').split('/').pop()
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+/** The file extension (lower case, at most 5 characters), '' when there is none. */
+export function fileExt(name) {
+  const m = /\.([A-Za-z0-9]{1,5})$/.exec(String(name || ''));
+  return m ? m[1].toLowerCase() : '';
+}
+
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'avif', 'bmp']);
+
+/** What a file card draws for a file: 'image' and 'pdf' have a card image when the server made one, 'other' only an icon. */
+export function fileKind(r) {
+  const mime = String((r && r.mime) || '');
+  const ext = fileExt(r && (r.filename || r.title));
+  if (mime === 'application/pdf' || r.type === 'pdf' || ext === 'pdf') return 'pdf';
+  if ((mime.startsWith('image/') && mime !== 'image/svg+xml') || IMAGE_EXT.has(ext)) return 'image';
+  return 'other';
+}
+
+/** The card of one file ref (SPEC §867), or null when the ref is not a named file. `fmt`: bytes → «1.2 MB». */
+export function fileCard(r, fmt) {
+  if (!r || !BINARY_TYPES.includes(r.type) || !r.filename) return null;
+  const ext = fileExt(r.filename);
+  return {
+    id: r.id, version: r.version, name: r.filename, ext: ext ? ext.toUpperCase() : 'FILE',
+    kind: fileKind(r), size: Number.isFinite(r.size) ? (fmt ? fmt(r.size) : String(r.size)) : '',
+    thumb: r.preview === true,
+  };
+}
+
+/** «1.2 MB» for a byte count (the file cards; no locale: the unit is the same everywhere). */
+export function fmtSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+export function previewUrl(base, id, version, variant = 'full') {
+  return `${base}/v1/artifacts/${enc(id)}/preview?version=${Number(version)}&variant=${variant === 'thumb' ? 'thumb' : 'full'}`;
 }
 
 /** Refs of a message (history) — at most one per artifact, latest version. */
@@ -136,6 +194,11 @@ export function folderFor(rows, projectId, checkout) {
   return byPath ? byPath.path : null;
 }
 
+/** The file fields of a clean ref (none for every other artifact), to merge into an item. */
+function fileFields(r) {
+  return r.filename ? { filename: r.filename, size: r.size, mime: r.mime, preview: r.preview } : {};
+}
+
 /**
  * Panel state of ONE conversation: the artifacts known so far (tabs, in
  * creation order), the active one, the version shown of each, preview/code.
@@ -165,11 +228,11 @@ export class ArtifactPanelState {
     if (!r) return null;
     let it = this.items.get(r.id);
     if (!it) {
-      it = { id: r.id, type: r.type, title: r.title, language: r.language, latest: r.version, versions: null };
+      it = { id: r.id, type: r.type, title: r.title, language: r.language, latest: r.version, versions: null, ...fileFields(r) };
       this.items.set(r.id, it);
       this.order.push(r.id);
     } else if (r.version >= it.latest) {
-      Object.assign(it, { type: r.type, title: r.title || it.title, language: r.language, latest: r.version });
+      Object.assign(it, { type: r.type, title: r.title || it.title, language: r.language, latest: r.version }, fileFields(r));
     }
     if (it.versions && !it.versions.some(v => v.version === r.version)) {
       it.versions.push({ version: r.version, title: r.title, type: r.type });
@@ -186,8 +249,13 @@ export class ArtifactPanelState {
         it.versions = a.versions
           .filter(v => Number.isInteger(v.version) && v.version >= 1)
           .map(v => ({ version: v.version, title: String(v.title || ''), type: v.type,
-            size: v.size, created_at: v.created_at }))
+            size: v.size, created_at: v.created_at, filename: v.filename || '', mime: v.mime || '' }))
           .sort((x, y) => x.version - y.version);
+        // SPEC §867: the latest version of a sent file names the file (a reload has no message ref to say it)
+        const last = it.versions.find(v => v.version === it.latest);
+        if (last && last.filename && BINARY_TYPES.includes(it.type)) {
+          it.filename = cleanName(last.filename); it.size = last.size; it.mime = last.mime || it.mime;
+        }
       }
     }
   }

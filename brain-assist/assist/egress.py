@@ -66,7 +66,7 @@ AUTORESUME_AGENT_TOOLS = ("browser_read", "browser_look")
 # leaves the house) are refused for the rest of the turn: a person sees the
 # steps, but not in voice, WhatsApp or Android Auto, and not before the GET left.
 PRIVATE_READ_TOOLS = frozenset({"mail_read", "mail_show", "mail_search", "mail_accounts", "mail_save_attachments",
-                                "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "share_stage", "share_list", "calendar_list", "calendar_free",
+                                "nextcloud_list", "nextcloud_read", "drive_search", "drive_read", "share_stage", "share_list", "send_file", "calendar_list", "calendar_free",
                                 "calendar_get", "check_availability", "contact_info", "home_state", "location",
                                 "task_list", "agenda_brief"})
 EGRESS_AFTER_PRIVATE = EGRESS_TOOLS | frozenset({"web_search"})

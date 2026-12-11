@@ -3636,6 +3636,7 @@
   "tab.chat.artifacts.type.docx": "Word document",
   "tab.chat.artifacts.type.xlsx": "Excel spreadsheet",
   "tab.chat.artifacts.type.pptx": "PowerPoint presentation",
+  "tab.chat.artifacts.type.file": "File",
   "tab.chat.artifacts.type.ui": "Card",
   "tab.chat.artifacts.type.other": "Artifact",
   "tab.chat.artifacts.none": "No artifacts yet: ask for a page, a chart or a document in a chat.",

@@ -40,7 +40,7 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "azione_server": "Chiedo l'approvazione "
                                 + _owner.with_prep("a", _owner.static_name()) + "…",
                "artifact": "Preparo l'artifact…", "ask_user": "…", "timer": "Avvio il timer…",
-               "convert_file": "Converto il file…", "create_office_file": "Creo il file…",
+               "convert_file": "Converto il file…", "create_office_file": "Creo il file…", "send_file": "Preparo il file…",
                "cerca_wiki": "Cerco nella biblioteca offline…", "leggi_wiki": "Leggo l'articolo…",
                "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
                "github_repo": "Leggo il repository…",

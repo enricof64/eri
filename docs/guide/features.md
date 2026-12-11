@@ -33,6 +33,7 @@ a side service).
 | Health *(experimental)* | `health` profile + Open Wearables | — |
 | Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL` | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
+| Hand you a file as a card with Preview and Download (`send_file`): from Nextcloud, Paperless, the chat or an earlier document | Nextcloud/Paperless connected; the attachment gate for files from outside the chat | — |
 | Convert files to PDF (`convert_file`) | `convert` profile (a bundled Gotenberg) | — |
 | Better ranking of search results | `rerank` profile | — |
 | ERI Code *(experimental)* | overlay `docker-compose.code.yml` | — |

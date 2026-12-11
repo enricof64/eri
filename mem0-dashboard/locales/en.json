@@ -4259,6 +4259,7 @@
           "docx": "Word document",
           "xlsx": "Excel spreadsheet",
           "pptx": "PowerPoint presentation",
+          "file": "File",
           "ui": "Card",
           "other": "Artifact"
         },

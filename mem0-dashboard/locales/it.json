@@ -4323,6 +4323,7 @@
           "docx": "Documento Word",
           "xlsx": "Foglio di calcolo Excel",
           "pptx": "Presentazione PowerPoint",
+          "file": "File",
           "ui": "Scheda",
           "other": "Artifact"
         },

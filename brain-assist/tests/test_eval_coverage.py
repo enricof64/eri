@@ -42,6 +42,7 @@ EXCEPTIONS = {
     "leave_message": BACKLOG,
     "check_availability": BACKLOG,
     "convert_file": "needs an attached file (the harness cannot pass one yet, audit extension I)",
+    "send_file": "needs a file source the harness cannot hold (a Nextcloud or Paperless file): covered by tests/test_send_file.py",
     "create_office_file": "needs a file result the eval cannot inspect (audit extension I)",
     "credentials_for_page": "browser login helper: " + BROWSER,
     "github_repos": "negative only today (core `github-repo` asks for a repo): " + BACKLOG,

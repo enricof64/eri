@@ -26,7 +26,9 @@ def is_mail_view(content: Any) -> bool:
 # bytes, never written by the model: the version stores the bytes, and its
 # `content` is a short text summary for the model and the code view.
 # SPEC §435: docx/xlsx/pptx are made by `create_office_file` (built server-side).
-FILE_TYPES = ("pdf", "docx", "xlsx", "pptx")
+FILE_TYPES = ("pdf", "docx", "xlsx", "pptx", "file")
+# SPEC §867: `file` is any other file `send_file` hands to the person (an archive, an image, a CSV...): bytes in `data`, the
+# ORIGINAL name and the sniffed MIME in the version row (`filename`, `mime`).
 # Issue #354: an OpenUI card made by `mostra_ui` (content: JSON {openui, testo}),
 # validated there; never a type of the `artifact` tool (its enum is unchanged).
 UI_TYPES = ("ui",)
@@ -39,10 +41,11 @@ CHART_KINDS = ("line", "bar", "area", "pie", "scatter")
 # File extension for downloads; `code` uses its language.
 EXT = {"html": "html", "svg": "svg", "mermaid": "mmd", "markdown": "md", "chart": "json",
        "pdf": "pdf", "docx": "docx", "xlsx": "xlsx", "pptx": "pptx", "ui": "json",
-       "map": "json"}
+       "map": "json", "file": "bin"}
 MIME = {"html": "text/html", "svg": "image/svg+xml", "mermaid": "text/plain",
         "markdown": "text/markdown", "code": "text/plain", "chart": "application/json",
         "pdf": "application/pdf", "ui": "application/json", "map": "application/json",
+        "file": "application/octet-stream",
         "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
@@ -50,6 +53,67 @@ MIME = {"html": "text/html", "svg": "image/svg+xml", "mermaid": "text/plain",
 
 def is_binary(type_: str) -> bool:
     return type_ in FILE_TYPES
+
+
+# SPEC §867: what a file the person is handed may be called and served as.
+_MIME_RX = re.compile(r"^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$")
+# Types a browser could RENDER (and run) if it ever opened them: a downloaded file of these kinds goes out as an opaque
+# byte stream, so even a client that ignores `Content-Disposition` shows nothing active in the app's origin.
+ACTIVE_MIMES = frozenset({"text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml",
+                          "text/javascript", "application/javascript", "application/x-javascript", "text/css",
+                          "application/x-shockwave-flash", "application/pdf+xml", "text/xsl", "application/rdf+xml",
+                          "application/mathml+xml", "application/vnd.wap.xhtml+xml"})
+
+
+def send_max_bytes() -> int:
+    """Per-file cap of `send_file` (`SEND_FILE_MAX_MB`, default 25)."""
+    try:
+        mb = float(os.getenv("SEND_FILE_MAX_MB", "25") or 25)
+    except ValueError:
+        mb = 25.0
+    return max(1, int(mb * 1024 * 1024))
+
+
+def served_mime(mime: Any, type_: str = "file") -> str:
+    """The Content-Type of a download: the stored MIME when it is well-formed and not renderable, else the type's own
+    (a `file` falls back to an opaque byte stream)."""
+    m = str(mime or "").split(";")[0].strip().lower()
+    if m and _MIME_RX.match(m) and m not in ACTIVE_MIMES:
+        return m
+    return MIME.get(type_, "application/octet-stream") if type_ != "file" else "application/octet-stream"
+
+
+def clean_filename(raw: Any, fallback: str = "file") -> str:
+    """A name safe in a header, a path and a card: no directories, no control, bidi or format characters, no quotes."""
+    import unicodedata
+    n = unicodedata.normalize("NFC", str(raw or "")).replace("\\", "/").rsplit("/", 1)[-1]
+    n = "".join(" " if unicodedata.category(c) in ("Zl", "Zp", "Cc") else c for c in n
+                if unicodedata.category(c) not in ("Cf", "Cs", "Co", "Cn"))
+    n = re.sub(r"[\"<>|?*:\x00-\x1f\x7f]", "", n)
+    n = re.sub(r"\s+", " ", n).strip(" .")
+    if len(n) > 120:
+        stem, dot, ext = n.rpartition(".")
+        n = (stem[:110] + dot + ext[:8]) if dot and len(ext) <= 8 else n[:120]
+    return n or fallback
+
+
+def file_name(v: Dict[str, Any], art: Optional[Dict[str, Any]] = None) -> str:
+    """The name a version downloads under: the stored original name when it has one, else the title's slug."""
+    stored = str((v or {}).get("filename") or "").strip()
+    if stored:
+        return clean_filename(stored)
+    title = (v or {}).get("title") or (art or {}).get("title") or "artifact"
+    return filename(title, (v or {}).get("type") or (art or {}).get("type"), (v or {}).get("language"))
+
+
+def content_disposition(name: str) -> str:
+    """RFC 6266 / 5987: an ASCII fallback AND the UTF-8 form; never a quote, backslash or line break in the value."""
+    from urllib.parse import quote
+    safe = clean_filename(name)
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", safe).encode("ascii", "ignore").decode()       # «página» → «pagina»
+    ascii_name = re.sub(r"[^A-Za-z0-9._ +()-]", "_", folded or "file") or "file"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(safe, safe='')}"
 CODE_EXT = {
     "python": "py", "py": "py", "javascript": "js", "js": "js", "typescript": "ts", "ts": "ts",
     "kotlin": "kt", "java": "java", "go": "go", "rust": "rs", "c": "c", "cpp": "cpp",

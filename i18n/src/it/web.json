@@ -3700,6 +3700,7 @@
   "tab.chat.artifacts.type.docx": "Documento Word",
   "tab.chat.artifacts.type.xlsx": "Foglio di calcolo Excel",
   "tab.chat.artifacts.type.pptx": "Presentazione PowerPoint",
+  "tab.chat.artifacts.type.file": "File",
   "tab.chat.artifacts.type.ui": "Scheda",
   "tab.chat.artifacts.type.other": "Artifact",
   "tab.chat.artifacts.none": "Ancora nessun artefatto: chiedi una pagina, un grafico o un documento in una chat.",

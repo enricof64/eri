@@ -94,6 +94,11 @@ class ArtifactStore:
                 c.execute("ALTER TABLE artifact_versions ADD COLUMN edits INTEGER")
             if "updated_at" not in vhave:
                 c.execute("ALTER TABLE artifact_versions ADD COLUMN updated_at REAL")
+            # SPEC §867: a file handed over by `send_file`: its original name, its sniffed MIME and a raster preview
+            # (the first page of a PDF, a re-encoded image) shown on the card; all NULL for every other artifact
+            for col, decl in (("filename", "TEXT"), ("mime", "TEXT"), ("preview", "BLOB"), ("preview_mime", "TEXT")):
+                if col not in vhave:
+                    c.execute(f"ALTER TABLE artifact_versions ADD COLUMN {col} {decl}")
 
     _uri = False
 
@@ -113,7 +118,7 @@ class ArtifactStore:
         with self._conn() as c:
             rows = c.execute(
                 "SELECT artifact_id, version, type, language, title, size, message_id, created_at, "
-                "edits, updated_at FROM artifact_versions WHERE artifact_id=? ORDER BY version", (aid,)).fetchall()
+                "edits, updated_at, filename, mime FROM artifact_versions WHERE artifact_id=? ORDER BY version", (aid,)).fetchall()
         return [dict(r) for r in rows]
 
     def version(self, aid: str, version: Optional[int] = None) -> Optional[Dict[str, Any]]:
@@ -180,9 +185,11 @@ class ArtifactStore:
     # ── writes ───────────────────────────────────────────────────────────────
     def create(self, conversation_id: str, owner: str, type_: str, title: str, content: str,
                language: Optional[str] = None, turn_id: str = "",
-               space_id: Optional[str] = None, data: Optional[bytes] = None) -> Dict[str, Any]:
+               space_id: Optional[str] = None, data: Optional[bytes] = None,
+               filename: Optional[str] = None, mime: Optional[str] = None,
+               preview: Optional[bytes] = None, preview_mime: Optional[str] = None) -> Dict[str, Any]:
         """`data`: the bytes of a binary artifact (SPEC §81); `content` is then
-        its text summary and `size` the byte count."""
+        its text summary and `size` the byte count. `filename`, `mime`, `preview`: SPEC §867 (`send_file`)."""
         now = time.time()
         aid = new_id()
         size = len(data) if data is not None else len(content.encode())
@@ -193,9 +200,11 @@ class ArtifactStore:
             if space_id:
                 c.execute("UPDATE artifacts SET space_id=? WHERE id=?", (space_id, aid))
             c.execute("INSERT INTO artifact_versions (artifact_id, version, type, language, title, "
-                      "content, size, turn_id, created_at, data) VALUES (?,1,?,?,?,?,?,?,?,?)",
+                      "content, size, turn_id, created_at, data, filename, mime, preview, preview_mime) "
+                      "VALUES (?,1,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (aid, type_, language, title, content, size, turn_id, now,
-                       sqlite3.Binary(data) if data is not None else None))
+                       sqlite3.Binary(data) if data is not None else None, filename, mime,
+                       sqlite3.Binary(preview) if preview else None, preview_mime if preview else None))
         return self.get(aid)  # type: ignore[return-value]
 
     def add_version(self, aid: str, type_: str, title: str, content: str,

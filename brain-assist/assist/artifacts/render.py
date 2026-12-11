@@ -272,6 +272,15 @@ font:700 14px system-ui,sans-serif;display:flex;align-items:center;justify-conte
 PDF_HINT = {"it": "Usa «Scarica» per salvare il PDF.",
             "en": "Use Download to save the PDF.",
             "fr": "Utilisez « Télécharger » pour enregistrer le PDF."}
+# SPEC §867: any other file (`file` type)
+FILE_HINT = {"it": "Usa «Scarica» per salvare il file.",
+             "en": "Use Download to save the file.",
+             "fr": "Utilisez « Télécharger » pour enregistrer le fichier."}
+FILE_CSS = """
+.card .pv{display:block;max-width:100%;max-height:60vh;margin:12px 0 0;border:1px solid var(--line);
+border-radius:8px;object-fit:contain;background:#fff}
+.ico-file{background:#5d6678;font-size:11px}
+"""
 
 
 def _json_script(data: object) -> str:
@@ -520,19 +529,34 @@ def document(art: Dict[str, object], version: Dict[str, object], theme: str = "l
     if type_ == "code":
         body = f'<div id="root"><pre><code>{_html.escape(content)}</code></pre></div>'
         return _page(type_, title, theme, nonce, CODE_CSS, body, lang), nonce
-    if type_ in ("pdf", "docx", "xlsx", "pptx"):
+    if type_ in ("pdf", "docx", "xlsx", "pptx", "file"):
         # SPEC §81: no PDF viewer inside the sandbox (plugins and object-src
         # are off): a static card; the client's Download button saves it.
+        # SPEC §867: a file handed over by `send_file` may carry a raster preview (an <img> of a data: URI made by the
+        # server from a re-encoded image or the first page of a PDF): the only thing this frame ever draws of it.
         size = int(version.get("size") or 0)
         kb = f"{max(1, round(size / 1024))} KB" if size < 1024 * 1024 else \
             f"{size / 1024 / 1024:.1f} MB"
-        hint = PDF_HINT.get(lang, PDF_HINT["en"]).replace("PDF", type_.upper())
-        body = (f'<div id="root"><div class="card"><div class="ico ico-{type_}">{type_.upper()}</div><div>'
+        if type_ == "file":
+            fname = str(version.get("filename") or title)
+            ext = fname.rsplit(".", 1)[-1].upper() if "." in fname else ""
+            badge = ext if 1 <= len(ext) <= 4 and ext.isalnum() else "FILE"
+            hint = FILE_HINT.get(lang, FILE_HINT["en"])
+        else:
+            badge = type_.upper()
+            hint = PDF_HINT.get(lang, PDF_HINT["en"]).replace("PDF", type_.upper())
+        pv = ""
+        raw, pmime = version.get("preview"), str(version.get("preview_mime") or "")
+        if raw and pmime in ("image/jpeg", "image/png"):
+            pv = (f'<img class="pv" alt="" src="data:{pmime};base64,'
+                  f'{base64.b64encode(bytes(raw)).decode()}">')
+        cls = f"ico-{type_}" if type_ != "file" else "ico-file"
+        body = (f'<div id="root"><div class="card"><div class="ico {cls}">{_html.escape(badge)}</div><div>'
                 f'<div class="t">{_html.escape(title)}</div>'
                 f'<div class="m">{_html.escape(kb)}</div>'
-                f'<p>{_html.escape(content)}</p><p class="h">{_html.escape(hint)}</p>'
+                f'<p>{_html.escape(content)}</p>{pv}<p class="h">{_html.escape(hint)}</p>'
                 '</div></div></div>')
-        return _page(type_, title, theme, nonce, PDF_CSS, body, lang), nonce
+        return _page(type_, title, theme, nonce, PDF_CSS + FILE_CSS, body, lang), nonce
     if type_ == "ui":
         return _ui_page(title, theme, nonce, content, lang, shot), nonce
     if type_ == "map":

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1629 names: A=624, B=223, C=728, D=11, E=43 (class E is not listed below).
+1630 names: A=624, B=223, C=729, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1500,6 +1500,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SECOND_BRAIN_TRACE` | integrations/hermes |  | - |  |
 | `SELF_REVIEW_EVAL_SET` | brain-assist |  | - |  |
 | `SELF_REVIEW_TIME` | brain-assist |  | - |  |
+| `SEND_FILE_MAX_MB` | brain-assist | `25` | configuration |  |
 | `SETUP_HOST_CHANGES` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_MAX_MEMBERS` | brain-assist |  | - |  |
 | `SHARED_FOLDERS_SCOPE` | brain-assist |  | - |  |

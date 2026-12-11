@@ -131,7 +131,7 @@ CONSULT_TOOL = "consult_agent"
 # SPEC §154.12: the specialist's question back to ERI. Only inside a consult sub-turn (never a chat with the
 # agent, never a selectable tool): `AgentTurn.allows` and the tool itself both check it.
 ASK_CALLER_TOOL = "ask_caller"
-CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "create_office_file", "ask_user", "timer",
+CONSULT_BLOCKED = frozenset({CONSULT_TOOL, "artifact", "convert_file", "create_office_file", "send_file", "ask_user", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui", "save_skill"})
 SUMMARY_CHARS = 240
 # SPEC §154: words that make ERI think of the agent (a per-turn hint)

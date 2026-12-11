@@ -93,6 +93,7 @@ def enabled_for(client: str) -> bool:
 
 CONVERT = "convert_file"
 OFFICE = "create_office_file"
+SEND = "send_file"                      # SPEC §867: hand the person an existing file
 
 
 def offer(names: List[str], client: str) -> List[str]:
@@ -100,12 +101,13 @@ def offer(names: List[str], client: str) -> List[str]:
     if the router did not include it) or removed (everyone else). SPEC §81:
     `convert_file` right after it, same clients, when a converter is configured."""
     from ..convert import engine
-    names = [n for n in names if n not in (NAME, CONVERT, OFFICE)]
+    names = [n for n in names if n not in (NAME, CONVERT, OFFICE, SEND)]
     if enabled_for(client):
         names.append(NAME)
         if engine.enabled():
             names.append(CONVERT)
         names.append(OFFICE)             # SPEC §435: Word/Excel/PowerPoint, built natively
+        names.append(SEND)               # SPEC §867: an existing file as a card with Preview and Download
     return names
 
 
@@ -237,6 +239,10 @@ def context_line(cid: Optional[str]) -> str:
 def _listed_title(a: Dict[str, Any]) -> str:
     """The title as the model may see it: a mail shown to the person carries the sender's subject, and the
     model is not told it (the subject is outside text, and this list is not wrapped as such)."""
+    if a.get("type") == "file":
+        # SPEC §867: a file's name comes from the person's storage (anyone may have named it): one clean line
+        from ..attachment_gate import name_label
+        return name_label(a.get("title"), 80)
     if str(a.get("title") or "").startswith(spec.MAIL_VIEW_TITLE):
         try:
             if spec.is_mail_view((store().version(a["id"]) or {}).get("content")):
@@ -424,13 +430,14 @@ async def _quality(ctx: ToolContext, type_: str, content: str,
 
 async def _store_new(ctx: ToolContext, cid: str, owner: str, type_: str, title: str,
                      content: str, language: Optional[str], data: Optional[bytes] = None,
-                     note: str = "", review: Optional[Dict[str, Any]] = None) -> str:
+                     note: str = "", review: Optional[Dict[str, Any]] = None,
+                     file_meta: Optional[Dict[str, Any]] = None) -> str:
     """Create the artifact, or — for the SAME content created earlier in this
     turn — answer with that one instead of a duplicate (SPEC §81: a model in
     a loop made the same artifact over and over)."""
     st = store()
     h = hashlib.sha256()
-    for part in (type_, title, language or "", content):
+    for part in (type_, title, language or "", content, str((file_meta or {}).get("filename") or "")):
         h.update(part.encode() + b"\x00")
     if data is not None:
         h.update(data)
@@ -442,12 +449,18 @@ async def _store_new(ctx: ToolContext, cid: str, owner: str, type_: str, title: 
                 "nothing new was saved. Do not call artifact again for it; tell the user it is "
                 "in the side panel.")
     from .. import spaces
+    fm = file_meta or {}
     art = st.create(cid, owner, type_, title, content, language=language, turn_id=ctx.turn_id,
-                    space_id=spaces.space_id(ctx.principal), data=data)
+                    space_id=spaces.space_id(ctx.principal), data=data, filename=fm.get("filename"),
+                    mime=fm.get("mime"), preview=fm.get("preview"), preview_mime=fm.get("preview_mime"))
     if review is not None:
         st.save_review(art["id"], 1, review)
     seen[key] = art["id"]
     r = ref(art)
+    if fm.get("filename"):
+        # SPEC §867: the card needs the real name and size without a round trip
+        r.update({"filename": fm["filename"], "size": len(data or b""), "mime": spec.served_mime(fm.get("mime")),
+                  "preview": bool(fm.get("preview"))})
     await _emit(ctx, r)
     report(source="artifacts", results=1)
     note_suffix = note

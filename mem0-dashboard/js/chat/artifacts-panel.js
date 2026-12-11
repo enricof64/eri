@@ -12,7 +12,7 @@
  */
 import {
   ICONS, IFRAME_SANDBOX, BINARY_TYPES, typeLabel, sourceLang, messageRefs, cleanRef,
-  renderUrl, downloadUrl, contentPath, clampWidth,
+  renderUrl, downloadUrl, contentPath, clampWidth, fileCard, previewUrl, fmtSize,
 } from './artifacts.js';
 import { codeBlockHtml } from './markdown.js';
 import { listenMapTiles, tileFetcher } from './map-tiles-channel.js';
@@ -63,6 +63,11 @@ export function createArtifactPanel(o) {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
   };
+  // a card image that fails to load (no preview for this file) leaves the extension badge showing
+  chat.addEventListener('error', e => {
+    const img = e.target;
+    if (img && img.dataset && img.dataset.artThumb !== undefined) img.remove();
+  }, true);
   const w = Number(store.get(WIDTH_KEY));
   if (w > 0) chat.style.setProperty('--art-w', w + 'px');
 
@@ -123,9 +128,27 @@ export function createArtifactPanel(o) {
       title: r => typeLabel(r.type, t) }) + chipsHtml(chips);
   }
 
+  /** SPEC §867: a file handed over by `send_file`: icon or card image, name, size, Preview and Download. */
+  function fileChipHtml(f) {
+    const dl = t('tab.chat.artifacts.download');
+    const thumb = f.thumb
+      ? '<img class="art-file-img" data-art-thumb alt="" loading="lazy" decoding="async" src="'
+        + escHtml(previewUrl(base, f.id, f.version, 'thumb')) + '">' : '';
+    return '<div class="art-file" data-art-file="' + escHtml(f.kind) + '">'
+      + '<button type="button" class="art-file-main" data-art-open="' + escHtml(f.id) + '" data-art-ver="'
+      + escHtml(String(f.version)) + '" title="' + escHtml(t('tab.chat.artifacts.preview')) + '">'
+      + '<span class="art-file-thumb"><span class="art-file-ext" aria-hidden="true">' + escHtml(f.ext) + '</span>' + thumb + '</span>'
+      + '<span class="art-card-main"><span class="art-card-title">' + escHtml(f.name) + '</span>'
+      + '<span class="art-card-meta">' + escHtml([f.ext, f.size].filter(Boolean).join(' · ')) + '</span></span></button>'
+      + '<button type="button" class="art-file-dl" data-art-dl="' + escHtml(f.id) + '" data-art-ver="' + escHtml(String(f.version))
+      + '" aria-label="' + escHtml(dl + ': ' + f.name) + '" title="' + escHtml(dl) + '"><span aria-hidden="true">⇩</span> '
+      + escHtml(dl) + '</button></div>';
+  }
+
   function chipsHtml(list) {
     if (!list.length) return '';
-    return '<div class="art-cards">' + list.map(r => '<button type="button" class="art-card" data-art-open="'
+    const files = list.map(r => fileCard(r, fmtSize));
+    return '<div class="art-cards">' + list.map((r, i) => files[i] ? fileChipHtml(files[i]) : '<button type="button" class="art-card" data-art-open="'
       + escHtml(r.id) + '" data-art-ver="' + escHtml(String(r.version)) + '">'
       + '<span class="art-card-icon" aria-hidden="true">' + escHtml(ICONS[r.type] || '◻') + '</span>'
       + '<span class="art-card-main"><span class="art-card-title">' + escHtml(r.title || typeLabel(r.type, t))
@@ -145,7 +168,17 @@ export function createArtifactPanel(o) {
   }
 
   /** Delegated click from the chat; true when handled. */
+  function startDownload(id, version) {
+    const link = document.createElement('a');
+    link.href = downloadUrl(base, id, version);
+    link.rel = 'noopener';
+    link.download = '';
+    document.body.appendChild(link); link.click(); link.remove();
+  }
+
   function handleClick(x) {
+    const dl = x.closest('[data-art-dl]');
+    if (dl) { startDownload(dl.dataset.artDl, Number(dl.dataset.artVer)); return true; }
     const card = x.closest('[data-art-open]');
     if (card) {
       const id = card.dataset.artOpen;
@@ -184,13 +217,7 @@ export function createArtifactPanel(o) {
         if (c && o.onSendToCode) o.onSendToCode({ id: c.id, version: c.version, title: c.title || '' });
         break;
       case 'download':
-        if (c) {
-          const link = document.createElement('a');
-          link.href = downloadUrl(base, c.id, c.version);
-          link.rel = 'noopener';
-          link.download = '';
-          document.body.appendChild(link); link.click(); link.remove();
-        }
+        if (c) startDownload(c.id, c.version);
         break;
       default: return false;
     }

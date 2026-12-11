@@ -13,7 +13,6 @@ from __future__ import annotations
 import gzip
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
@@ -40,6 +39,8 @@ def public(art: Dict[str, Any], versions: Optional[List[Dict[str, Any]]] = None)
     if versions is not None:
         out["versions"] = [{"version": v["version"], "type": v["type"], "title": v["title"],
                             "language": v.get("language"), "size": v["size"],
+                            # SPEC §867: a sent file's name and type (None for every other artifact)
+                            "filename": v.get("filename"), "mime": v.get("mime"),
                             "message_id": v.get("message_id"), "created_at": v["created_at"],
                             # SPEC §116: updates folded into this version, last one
                             "edits": int(v.get("edits") or 1),
@@ -158,11 +159,13 @@ async def get_artifact(aid: str, version: Optional[int] = Query(None, ge=1),
     out = public(art, store_for(aid).versions(aid))
     out.update({"version": v["version"], "content": v["content"], "size": v["size"],
                 "version_title": v["title"], "version_type": v["type"],
-                "filename": spec.filename(v["title"], v["type"], v.get("language")),
-                "mime": spec.MIME[v["type"]]})
+                "filename": spec.file_name(v, art),
+                "mime": spec.served_mime(v["mime"], v["type"]) if v.get("mime") else spec.MIME[v["type"]]})
     if spec.is_binary(v["type"]):
         # SPEC §81: `content` is the summary; the bytes come from /download
         out["binary"] = True
+        if v.get("preview"):
+            out["preview"] = True          # SPEC §867: a card image is at /preview
     return out
 
 
@@ -171,18 +174,49 @@ async def download(aid: str, version: Optional[int] = Query(None, ge=1),
                    p: Principal = Depends(require_principal)):
     art = await visible(aid, p)
     v = _version(art, version)
-    name = spec.filename(v["title"], v["type"], v.get("language"))
+    name = spec.file_name(v, art)
     if spec.is_binary(v["type"]):
-        body, media = bytes(v.get("data") or b""), spec.MIME[v["type"]]      # SPEC §81
+        # SPEC §81; SPEC §867: a file handed over by `send_file` is served as its sniffed type, an opaque byte stream
+        # when that type could be rendered by a browser (html, svg, xml...)
+        body = bytes(v.get("data") or b"")
+        media = spec.served_mime(v["mime"], v["type"]) if v.get("mime") else spec.MIME[v["type"]]
     else:
         body, media = v["content"].encode(), spec.MIME[v["type"]] + "; charset=utf-8"
     # Always an attachment, never rendered here: the CSP sandbox is a second
     # lock in case a browser decides to display it anyway.
     return Response(body, media_type=media,
-                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+                    headers={"Content-Disposition": spec.content_disposition(name),
                              "Content-Security-Policy": "sandbox; default-src 'none'",
                              "X-Content-Type-Options": "nosniff",
                              "Cache-Control": _cache(art, version)})
+
+
+PREVIEW_MIMES = ("image/jpeg", "image/png")
+
+
+@router.get("/v1/artifacts/{aid}/preview")
+async def preview(aid: str, version: Optional[int] = Query(None, ge=1),
+                  variant: str = Query("full", pattern="^(thumb|full)$"),
+                  p: Principal = Depends(require_principal)):
+    """SPEC §867: the card image of a file handed over by `send_file` (a bounded JPEG or PNG made when it was sent: an
+    image re-encoded, a PDF's first page from the source's own renderer). Visibility = the conversation's. Never the
+    original bytes, never SVG or HTML; 404 `artifact.no_preview` when the file has none (the card shows its type icon)."""
+    from .. import share_card
+    art = await visible(aid, p)
+    v = _version(art, version)
+    raw = bytes(v.get("preview") or b"")
+    media = str(v.get("preview_mime") or "")
+    if not raw or media not in PREVIEW_MIMES:
+        raise ApiError(404, "artifact.no_preview", "no preview for this file")
+    if variant == "thumb":
+        small = share_card._reencode(raw, share_card.THUMB_PX)
+        if small is not None:
+            raw, media = small
+    resp = share_card.preview_response(raw, media)
+    resp.headers["Cache-Control"] = _cache(art, version).replace("no-store", "private, no-cache")
+    if is_ephemeral(art["conversation_id"]):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 class CardActionIn(BaseModel):

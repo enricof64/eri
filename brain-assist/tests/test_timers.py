@@ -61,7 +61,7 @@ def tool_msgs(fake, i=-1):
 def test_offered_last_to_chat_and_whatsapp_not_to_voice(client, users):
     users.llm_reply("ciao")
     client.post("/v1/assist", json={"text": "ciao", "client": "chat"}, headers=A)
-    assert offered(users)[-5:] == ["artifact", "create_office_file", "ask_user", "timer",
+    assert offered(users)[-5:] == ["create_office_file", "send_file", "ask_user", "timer",
                                   "follow_up"]
     users.llm_reply("ciao")
     client.post("/v1/assist", json={"text": "ciao", "client": "assist", "device_tools": [SET_TIMER]},

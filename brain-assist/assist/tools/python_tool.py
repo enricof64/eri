@@ -85,7 +85,7 @@ def _artifact_file(ctx: ToolContext, aid: str) -> Optional[Tuple[str, bytes]]:
     title = str(art.get("title") or "artifact")
     if title.startswith(TITLE_PREFIX):
         return title[len(TITLE_PREFIX):], raw
-    return spec.filename(title, art["type"], art.get("language")), raw
+    return spec.file_name(v, art), raw           # SPEC §867: a sent file keeps its own name
 
 
 def resolve_inputs(ctx: ToolContext, ids: List[str]) -> Tuple[List[Dict[str, str]], List[str], str]:
