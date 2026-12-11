@@ -12,6 +12,7 @@ pages assume you have read it.
 | [architecture.md](architecture.md) | understand how the services fit together, and follow one request through brain-assist |
 | [connectors.md](connectors.md) | bring a new external service (bookmarks, notes, photos…) into the brain |
 | [tool-servers.md](tool-servers.md) | build a new specialised agent backed by its own tool server, like `finance-agent` |
+| [integration-contract.md](integration-contract.md) | know what a public integration must ship (native-interface connector, scoped token guide, tool catalogue, approval classes, fake server, conformance check, privacy), with Wealthfolio as the reference |
 | [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md) | add a built-in tool to the assistant, or ship an agent preset |
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
 | [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |

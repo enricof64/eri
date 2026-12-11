@@ -62,6 +62,31 @@ TEMPLATES: List[Dict[str, Any]] = [
                 _f("token", "secret", API_KEY, "", required=False)],
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
      "agent": {"preset": "eri-finance"}},
+    # Wealthfolio's own MCP server (SPEC §878, 3.13+): the NATIVE interface of the product, with scoped personal
+    # access tokens (read-only / advisor / bookkeeper, see integrations/wealthfolio/docs/NATIVE_MCP.md). Not
+    # `per_person`: it is ONE Wealthfolio user's portfolio behind ONE token, so each person adds their own
+    # server (owner = that person) and it is never shared by accident. Previews (`prepare_*`, `record_*`) declare
+    # `readOnlyHint` and run at once; every `commit_*` is a write and goes through the phone approval, frozen.
+    {"id": "wealthfolio-native", "group": "eri", "emoji": "📈", "name": "Wealthfolio (native MCP)",
+     "slug": "wealthfolio", "type": "mcp", "transport": "streamable_http", "url": "{base}/mcp",
+     "offer_to_eri": False, "timeout_s": 60,
+     "description": {"it": "Il server MCP nativo di Wealthfolio (3.13+): conti, posizioni, operazioni, prezzi, "
+                           "spese e budget con un token a permessi. Le scritture chiedono conferma sul telefono.",
+                     "en": "Wealthfolio's own MCP server (3.13+): accounts, holdings, activities, prices, "
+                           "spending and budgets with a scoped token. Writes ask for approval on the phone."},
+     "fields": [_f("base", "url", BASE, "http://wealthfolio:8088", default="http://wealthfolio:8088",
+                   help={"it": "Indirizzo che vede brain-assist; deve essere in WF_MCP_ALLOWED_HOSTS di "
+                               "Wealthfolio e in MCP_ALLOWED_HOSTS qui.",
+                         "en": "The address brain-assist sees; it must be in Wealthfolio's WF_MCP_ALLOWED_HOSTS "
+                               "and in MCP_ALLOWED_HOSTS here."}),
+                _f("token", "secret", {"it": "Token di accesso agente di Wealthfolio",
+                                       "en": "Wealthfolio agent access token"}, "",
+                   help={"it": "Creato con mcp_token.py (sola lettura per cominciare). I permessi del token "
+                               "decidono quali strumenti esistono.",
+                         "en": "Made with mcp_token.py (read-only to start). The token's scopes decide which "
+                               "tools exist."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"},
+     "agent": {"preset": "eri-finance"}, "docs": "integrations/wealthfolio/docs/NATIVE_MCP.md"},
     {"id": "eri-health", "group": "eri", "per_person": True, "emoji": "🩺", "name": "ERI Health", "slug": "health",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
      "description": {"it": "Esami, farmaci, dispositivi indossabili (servizio health-agent).",

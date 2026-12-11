@@ -1,0 +1,404 @@
+{
+ "verified": "2026-12-11",
+ "note": "phase: 0 = stays as it is, 1 = native read preferred when connected (preset 2.2.0), 2 = native write behind our wrapper (not done yet)",
+ "operations": [
+  {
+   "op": "patrimonio",
+   "decision": "wrap",
+   "native": [
+    "get_net_worth"
+   ],
+   "why": "native for the totals (assets, liabilities, missing-FX status); ours for the tax-wrapper split and the stale-price flag (native has get_health_status for staleness)",
+   "phase": 1
+  },
+  {
+   "op": "storico_patrimonio",
+   "decision": "replace",
+   "native": [
+    "get_valuation_history",
+    "get_net_worth"
+   ],
+   "why": "daily valuations with net contributions; the month/quarter roll-up is a few lines of python in the model turn",
+   "phase": 1
+  },
+  {
+   "op": "conti",
+   "decision": "wrap",
+   "native": [
+    "get_accounts",
+    "get_cash_balances"
+   ],
+   "why": "native for accounts and per-currency cash; ours for the tax-wrapper label and the date of the data",
+   "phase": 1
+  },
+  {
+   "op": "posizioni",
+   "decision": "wrap",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "native for holdings, cost and gain/loss incl. FX; ours adds the concentration and weight columns",
+   "phase": 1
+  },
+  {
+   "op": "allocazione",
+   "decision": "wrap",
+   "native": [
+    "get_asset_allocation"
+   ],
+   "why": "native covers taxonomies (class, region, sector); the tax-wrapper and currency dimensions stay ours",
+   "phase": 1
+  },
+  {
+   "op": "rendimento",
+   "decision": "wrap",
+   "native": [
+    "get_performance"
+   ],
+   "why": "native TWR by period; ours adds MWR/IRR and the data-quality note per account",
+   "phase": 1
+  },
+  {
+   "op": "redditi_da_investimenti",
+   "decision": "wrap",
+   "native": [
+    "get_income"
+   ],
+   "why": "native income summary by period; ours adds the per-security and per-account breakdown by year",
+   "phase": 1
+  },
+  {
+   "op": "costi_e_commissioni",
+   "decision": "keep",
+   "native": [
+    "search_activities"
+   ],
+   "why": "fees and taxes per year/account plus the TER-to-check list: derived analytics, no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "obiettivi",
+   "decision": "replace",
+   "native": [
+    "get_goals"
+   ],
+   "why": "same data, native",
+   "phase": 1
+  },
+  {
+   "op": "cerca_operazioni",
+   "decision": "replace",
+   "native": [
+    "search_activities"
+   ],
+   "why": "native adds needsReview and the running cash balance",
+   "phase": 1
+  },
+  {
+   "op": "registra_operazione",
+   "decision": "wrap",
+   "native": [
+    "record_activity",
+    "commit_activity_draft",
+    "prepare_activity_import",
+    "commit_activity_import"
+   ],
+   "why": "native for plain cash/equity rows; ours keeps BOND percent-of-nominal arithmetic, ISIN/Frankfurt fallbacks, price-source binding, the backup file and the convert-to-transfer purchase flow",
+   "phase": 2
+  },
+  {
+   "op": "cerca_uscita_collegata",
+   "decision": "keep",
+   "native": [],
+   "why": "finds the bank outflow of a purchase paid from another account (amount tolerance, date window, operator patterns): no native tool",
+   "phase": 0
+  },
+  {
+   "op": "modifica_operazione",
+   "decision": "wrap",
+   "native": [
+    "prepare_activity_updates",
+    "commit_activity_updates"
+   ],
+   "why": "native does the edit (and void/approve); ours keeps the guard that refuses rows ERI did not write and the backup",
+   "phase": 2
+  },
+  {
+   "op": "elimina_operazione",
+   "decision": "wrap",
+   "native": [
+    "prepare_activity_deletions",
+    "commit_activity_deletions"
+   ],
+   "why": "native does the delete; ours keeps the ERI-ownership guard and the backup",
+   "phase": 2
+  },
+  {
+   "op": "riclassifica_trasferimento",
+   "decision": "wrap",
+   "native": [
+    "link_transfer_activities",
+    "unlink_transfer_activities"
+   ],
+   "why": "native links two existing legs; ours converts one outflow into a transfer and creates the other leg (REST convert-to-transfer, not in MCP)",
+   "phase": 2
+  },
+  {
+   "op": "cerca_trasferimenti_mancanti",
+   "decision": "wrap",
+   "native": [
+    "find_transfer_matches"
+   ],
+   "why": "native matches cash legs; ours also matches securities TRANSFER_IN against bank outflows",
+   "phase": 2
+  },
+  {
+   "op": "controlla_cassa",
+   "decision": "keep",
+   "native": [
+    "get_cash_balances",
+    "search_activities"
+   ],
+   "why": "negative-cash diagnosis with the causing activities; native gives the inputs (cash and running balance), the diagnosis stays ours",
+   "phase": 0
+  },
+  {
+   "op": "aggiorna_prezzo_manuale",
+   "decision": "wrap",
+   "native": [
+    "prepare_quote_import",
+    "commit_quote_import"
+   ],
+   "why": "native saves a manual quote; ours converts percent-of-nominal for bonds and refuses where a source is bound",
+   "phase": 2
+  },
+  {
+   "op": "imposta_fonte_prezzo",
+   "decision": "wrap",
+   "native": [
+    "prepare_asset_update",
+    "commit_asset_update",
+    "refresh_market_data",
+    "get_market_data_providers"
+   ],
+   "why": "native binds an existing provider (CUSTOM:<code>) and refreshes; ours picks the provider/symbol for a bond ISIN and installs the providers",
+   "phase": 2
+  },
+  {
+   "op": "conti_bancari",
+   "decision": "keep",
+   "native": [],
+   "why": "bank accounts of the raw feed, scoped per person: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "flussi_mensili",
+   "decision": "keep",
+   "native": [
+    "get_spending_report"
+   ],
+   "why": "monthly cash flow from the bank feed: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "spese_per_categoria",
+   "decision": "keep",
+   "native": [
+    "get_spending_report"
+   ],
+   "why": "spending by the owner's own categories: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "top_esercenti",
+   "decision": "keep",
+   "native": [],
+   "why": "top merchants: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "abbonamenti_ricorrenti",
+   "decision": "keep",
+   "native": [],
+   "why": "recurring-payment detection: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "spese_anomale",
+   "decision": "keep",
+   "native": [],
+   "why": "anomaly detection: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "cerca_movimenti",
+   "decision": "keep",
+   "native": [],
+   "why": "search of the raw bank transactions: reads the bank feed directly, not Wealthfolio's Spending view (which needs CASH accounts and its own settings)",
+   "phase": 0
+  },
+  {
+   "op": "simula_pac",
+   "decision": "keep",
+   "native": [],
+   "why": "scenario engine with explicit assumptions: no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "simula_fire",
+   "decision": "keep",
+   "native": [],
+   "why": "scenario engine with explicit assumptions: no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "simula_ribilanciamento",
+   "decision": "keep",
+   "native": [],
+   "why": "scenario engine with explicit assumptions: no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "fondo_emergenza",
+   "decision": "keep",
+   "native": [],
+   "why": "scenario engine with explicit assumptions: no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "monte_carlo_goal",
+   "decision": "keep",
+   "native": [],
+   "why": "scenario engine with explicit assumptions: no native equivalent",
+   "phase": 0
+  },
+  {
+   "op": "quote",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "price_history",
+   "decision": "keep",
+   "native": [
+    "get_quote_history"
+   ],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "instrument_profile",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "search_instrument",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "compare_instruments",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "fx_rate",
+   "decision": "keep",
+   "native": [
+    "get_exchange_rates"
+   ],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "rates_snapshot",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "macro_series",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "tax_wrapper_info",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "recent_filings",
+   "decision": "keep",
+   "native": [],
+   "why": "market-data layer (Yahoo, justETF, ECB, FRED, EDGAR, static tax notes): not Wealthfolio's stored quotes",
+   "phase": 0
+  },
+  {
+   "op": "risk_metrics",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  },
+  {
+   "op": "portfolio_stress",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  },
+  {
+   "op": "benchmark_comparison",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  },
+  {
+   "op": "dividend_calendar",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  },
+  {
+   "op": "earnings_calendar",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  },
+  {
+   "op": "news_for_holdings",
+   "decision": "keep",
+   "native": [
+    "get_holdings"
+   ],
+   "why": "portfolio-against-market analytics built on the holdings and live market data",
+   "phase": 0
+  }
+ ]
+}

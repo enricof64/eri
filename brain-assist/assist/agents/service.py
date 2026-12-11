@@ -488,10 +488,16 @@ def with_runs_on(meta: Optional[Dict[str, Any]], raw: Any) -> Dict[str, Any]:
     return out
 
 
+# A tool of a tool server by its deterministic exposed name (`mcp__<slug>__<tool>`, `oapi__<slug>__<op>`): accepted
+# before the server is connected, like a pattern, because a packaged preset names the native tools it prefers (SPEC §878)
+# and at run time only the caller's own servers can ever match.
+_SERVER_TOOL_RX = re.compile(r"^(?:mcp|oapi)__[a-z0-9][a-z0-9-]{0,23}__[A-Za-z0-9_.:\-]{1,70}$")
+
+
 def _tools(raw: Any, p: Any) -> Optional[List[str]]:
     """None = every tool of the role; [] = no tools. Literal names must be
-    tools this principal has; patterns (`*`, `?`) may name tools that do not
-    exist yet (future MCP servers)."""
+    tools this principal has, or the exposed name of a tool server's tool; patterns (`*`, `?`) may name
+    tools that do not exist yet (future MCP servers)."""
     if raw is None:
         return None
     if not isinstance(raw, list) or len(raw) > MAX_TOOLS:
@@ -503,7 +509,7 @@ def _tools(raw: Any, p: Any) -> Optional[List[str]]:
         if not TOOL_RE.match(t):
             raise ApiError(422, "agents.tools_invalid", f"invalid tool name: {t[:40]!r}")
         literal = not any(ch in t for ch in "*?")
-        if literal and t not in known and not t.startswith(DEVICE_PREFIX):
+        if literal and t not in known and not t.startswith(DEVICE_PREFIX) and not _SERVER_TOOL_RX.match(t):
             raise ApiError(422, "agents.tool_unknown", f"tool not available to this profile: {t}")
         if t not in out:
             out.append(t)

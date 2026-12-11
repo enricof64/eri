@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1668 names: A=631, B=238, C=745, D=11, E=43 (class E is not listed below).
+1677 names: A=639, B=238, C=746, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -269,6 +269,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_RAW_DIR` | brain-assist, brain_core |  | - |  |
 | `ERI_SOURCE_URL` | eri-pi, eri-rag-api, mem0-api |  | configuration |  |
 | `ERI_TOKEN` | brain-assist, integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
+| `ERI_TOKEN_FILE` | (tests only) |  | - |  |
 | `ERI_UPDATE_SIGNING_KEY` | eri-pi |  | - |  |
 | `ERI_URL` | brain-assist, integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_VOICE_IMAGE` | (compose only) | `ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu@sha256:2163775b6` | - |  |
@@ -505,7 +506,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `OPENUI_RENDER_URL` | brain-assist |  | - |  |
 | `OPS_APPROVALS_STORE` | brain-assist | `/data/ops_approvals.sqlite` | - |  |
 | `OPS_APPROVAL_KEY_FILE` | brain-assist |  | - |  |
-| `OPS_APPROVER_TOKENS` | brain-assist |  | - |  |
+| `OPS_APPROVER_TOKENS` | brain-assist |  | configuration |  |
 | `OPS_DEVICES_STORE` | brain-assist | `/data/ops_devices.sqlite` | - |  |
 | `OPS_OWNERS` | brain-assist |  | configuration |  |
 | `OPS_SSH_KEY` | brain-assist |  | - |  |
@@ -647,6 +648,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WEBPUSH_VAPID_PRIVATE_KEY_FILE` | (tests only) |  | configuration |  |
 | `WEBPUSH_VAPID_PUBLIC_KEY` | brain-assist |  | configuration |  |
 | `WEB_PUBLIC_URL` | brain-assist, mem0-api |  | - |  |
+| `WF_MCP_HOST` | integrations/wealthfolio |  | configuration |  |
+| `WF_MCP_TOKEN` | integrations/wealthfolio |  | configuration |  |
+| `WF_MCP_TOKEN_FILE` | (tests only) |  | configuration |  |
+| `WF_MCP_URL` | integrations/wealthfolio |  | configuration |  |
+| `WF_PASSWORD` | integrations/wealthfolio |  | configuration |  |
+| `WF_PASSWORD_FILE` | (tests only) |  | configuration |  |
+| `WF_URL` | integrations/wealthfolio |  | configuration |  |
 | `WIKI_API_TOKEN` | install/scripts |  | - |  |
 | `WIKI_API_URL` | install/scripts | `http://127.0.0.1:8050/v1/internal/wiki` | - |  |
 | `WIKI_AS_USER` | install/scripts |  | - |  |
@@ -1373,6 +1381,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_BROKER_IDENTITY` | brain-assist | `all` | configuration |  |
 | `MCP_BROKER_TTL_S` | brain-assist | `120` | configuration |  |
 | `MCP_MAX_RESPONSE_BYTES` | brain-assist | `2000000` | configuration |  |
+| `MCP_MAX_TOOLS` | brain-assist |  | configuration |  |
 | `MCP_RESULT_MAX_CHARS` | brain-assist |  | configuration |  |
 | `MCP_SCHEMA_MAX_CHARS` | brain-assist |  | configuration |  |
 | `MCP_SESSION_TTL_S` | brain-assist | `600` | configuration |  |

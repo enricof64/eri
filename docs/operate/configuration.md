@@ -687,6 +687,20 @@ installed with: these variables only change what is offered or registered next.
 Bank categories (`finance_agent/data/categorie.json`) are generic; personal
 rules go in `FINANCE_CATEGORIES_FILE`.
 
+## finance-agent: Wealthfolio's native MCP server (SPEC §878)
+
+Optional. Wealthfolio 3.13+ has its own MCP server; ERI Finance can use it for the generic reads. Full guide:
+[`integrations/wealthfolio/docs/NATIVE_MCP.md`](../../integrations/wealthfolio/docs/NATIVE_MCP.md). Nothing here is
+on by default: without the connector the agent works exactly as before.
+
+| Where | Variable | What it does |
+|---|---|---|
+| Wealthfolio | `WF_MCP_ENABLED`, `WF_MCP_AUDIT_ENABLED`, `WF_MCP_ALLOWED_HOSTS` | turn the endpoint and its audit log on; list the `Host` names clients use (`wealthfolio:8088`). Needs `WF_AUTH_PASSWORD_HASH` unless it listens on loopback |
+| `integrations/wealthfolio/scripts/mcp_token.py` | `WF_URL`, `WF_PASSWORD_FILE` (or `WF_PASSWORD`) | Wealthfolio's address and password: the helper makes, narrows and revokes access tokens (`read`, `advisor`, `bookkeeper`) and writes the token to a 0600 file |
+| `integrations/wealthfolio/scripts/register.py` | `WF_MCP_URL`, `WF_MCP_TOKEN_FILE` (or `WF_MCP_TOKEN`) | base URL as brain-assist sees it and the token file: also registers the agent-only tool server `wealthfolio` (`<base>/mcp`) |
+| `integrations/wealthfolio/scripts/mcp_conformance.py` | `WF_MCP_URL` (the full `/mcp` URL), `WF_MCP_TOKEN_FILE`, `WF_MCP_HOST` | read-only check of the server's tool list against the verified catalogue (never calls a tool); `WF_MCP_HOST` overrides the `Host` header |
+| brain-assist | `MCP_ALLOWED_HOSTS` or `MCP_ALLOWED_NETWORKS`, `MCP_SECRET_KEY(_FILE)`, `OPS_APPROVER_TOKENS` | let it reach Wealthfolio, store the token encrypted, and offer the write tools (each one asks for approval on the phone) |
+
 ## finance-agent: market data
 
 The market and advisory tools of ERI Finance (prices, ETF profiles, rates, inflation, risk,

@@ -1,5 +1,7 @@
 # Adding an agent tool server
 
+> Before building a server of your own, read [`integration-contract.md`](integration-contract.md): when the product has a native interface (MCP, OpenAPI) the generic part is a connector to it, and your server only adds what it lacks.
+
 A **tool server** is a small HTTP service that gives a specialised agent its
 abilities. ERI Chef (`integrations/mealie/`), ERI Finance (`integrations/wealthfolio/`) and ERI
 Health (`integrations/open-wearables/`) are tool servers. brain-assist reads the server's

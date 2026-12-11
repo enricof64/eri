@@ -1,0 +1,1987 @@
+{
+ "wealthfolio": "3.13.1",
+ "endpoint": "/mcp",
+ "verified": "2026-12-11",
+ "tool_count": 83,
+ "scopes": [
+  "accounts:read",
+  "accounts:write",
+  "activities:draft",
+  "activities:read",
+  "activities:write",
+  "budget:write",
+  "classification:read",
+  "classification:suggest",
+  "classification:write",
+  "financial-planning:read",
+  "health:read",
+  "holdings:read",
+  "holdings:write",
+  "market-data:write",
+  "performance:read",
+  "spending:read",
+  "spending:write"
+ ],
+ "tools": [
+  {
+   "tool": "get_holdings",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "posizioni"
+   ],
+   "lacks": "no concentration column or tax wrapper; treemap/table modes; gain/loss in base currency incl. FX",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_accounts",
+   "scopes": [
+    "accounts:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "conti"
+   ],
+   "lacks": "no tax wrapper, no scope by person (one token = one Wealthfolio user)",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_cash_balances",
+   "scopes": [
+    "accounts:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "conti",
+    "controlla_cassa"
+   ],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "search_activities",
+   "scopes": [
+    "activities:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "cerca_operazioni"
+   ],
+   "lacks": "no ERI-ownership marker; read-only",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_goals",
+   "scopes": [
+    "financial-planning:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "obiettivi"
+   ],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_valuation_history",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "storico_patrimonio"
+   ],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_income",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "redditi_da_investimenti"
+   ],
+   "lacks": "no per-security/per-account breakdown by year in our shape",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_asset_allocation",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "allocazione"
+   ],
+   "lacks": "taxonomies only (asset class, region, sector, custom): no tax-wrapper or currency dimension",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_performance",
+   "scopes": [
+    "performance:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "rendimento"
+   ],
+   "lacks": "TWR by period only: no MWR/IRR and no per-account data-quality note",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_health_status",
+   "scopes": [
+    "health:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "list_categorization_context",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "list_asset_taxonomies",
+   "scopes": [
+    "classification:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_asset_taxonomy_assignments",
+   "scopes": [
+    "classification:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "assetQuery"
+   ]
+  },
+  {
+   "tool": "get_portfolios",
+   "scopes": [
+    "accounts:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_net_worth",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "patrimonio",
+    "storico_patrimonio"
+   ],
+   "lacks": "no staleness flags on prices, no tax-wrapper split; liabilities and missing-FX status included",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_contribution_limits",
+   "scopes": [
+    "financial-planning:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "record_activity",
+   "scopes": [
+    "activities:draft"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "no BOND percentage-of-nominal arithmetic, no ISIN to ticker fallbacks (Frankfurt), no price-source binding to custom providers, no backup before write, no convert-to-transfer of the bank outflow",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "activityType",
+    "activityDate"
+   ]
+  },
+  {
+   "tool": "record_activities",
+   "scopes": [
+    "activities:draft"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "activities"
+   ]
+  },
+  {
+   "tool": "propose_transaction_categories",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": []
+  },
+  {
+   "tool": "create_categorization_rule",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "pattern",
+    "taxonomyId",
+    "categoryKey"
+   ]
+  },
+  {
+   "tool": "prepare_asset_classification",
+   "scopes": [
+    "classification:suggest"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "assetQuery",
+    "taxonomyId",
+    "assignments"
+   ]
+  },
+  {
+   "tool": "commit_activity_draft",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "stateless (takes the whole draft again), duplicate check built in, but no ERI backup file and no rule 'refuse rows ERI did not write'",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "draft"
+   ]
+  },
+  {
+   "tool": "commit_activity_drafts",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "drafts"
+   ]
+  },
+  {
+   "tool": "commit_asset_classification_draft",
+   "scopes": [
+    "classification:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "assetId",
+    "taxonomyId",
+    "assignments"
+   ]
+  },
+  {
+   "tool": "commit_categorization_rule",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "rule"
+   ]
+  },
+  {
+   "tool": "commit_transaction_categories",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "assignments"
+   ]
+  },
+  {
+   "tool": "list_categorization_rules",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "rerun_categorization_rules",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "preview_categorization_rules",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": []
+  },
+  {
+   "tool": "prepare_categorization_rule_change",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "ruleId",
+    "changes"
+   ]
+  },
+  {
+   "tool": "commit_categorization_rule_change",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "proposed"
+   ]
+  },
+  {
+   "tool": "list_categorization_presets",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "prepare_categorization_preset",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "presetId",
+    "action"
+   ]
+  },
+  {
+   "tool": "commit_categorization_preset",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "presetId",
+    "action"
+   ]
+  },
+  {
+   "tool": "get_spending_context",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "search_spending_transactions",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "cerca_movimenti"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_budget",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "list_spending_events",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_spending_report",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "flussi_mensili",
+    "spese_per_categoria"
+   ],
+   "lacks": "needs the Spending feature (CASH accounts, spending settings); our bank-feed analytics read the raw bank transactions",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "startDate",
+    "endDate"
+   ]
+  },
+  {
+   "tool": "get_spending_insight",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "spese_anomale"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "startDate",
+    "endDate"
+   ]
+  },
+  {
+   "tool": "get_event_spending_summaries",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "prepare_spending_splits",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "activityId",
+    "splits"
+   ]
+  },
+  {
+   "tool": "commit_spending_splits",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "splits"
+   ]
+  },
+  {
+   "tool": "prepare_spending_allocation_clear",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "activityId",
+    "taxonomyId"
+   ]
+  },
+  {
+   "tool": "commit_spending_allocation_clear",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "taxonomyId"
+   ]
+  },
+  {
+   "tool": "prepare_budget_change",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "change"
+   ]
+  },
+  {
+   "tool": "commit_budget_change",
+   "scopes": [
+    "budget:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "operation",
+    "periodKey",
+    "currency"
+   ]
+  },
+  {
+   "tool": "prepare_spending_event",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "event"
+   ]
+  },
+  {
+   "tool": "commit_spending_event",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "proposed",
+    "expectedTagCount"
+   ]
+  },
+  {
+   "tool": "prepare_spending_event_tag",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "activityId",
+    "eventId"
+   ]
+  },
+  {
+   "tool": "commit_spending_event_tag",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "activityId",
+    "eventId",
+    "expectedEventId"
+   ]
+  },
+  {
+   "tool": "prepare_spending_import_metadata",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "rows"
+   ]
+  },
+  {
+   "tool": "get_import_mapping",
+   "scopes": [
+    "activities:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "accountId"
+   ]
+  },
+  {
+   "tool": "prepare_activity_import",
+   "scopes": [
+    "activities:draft"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "activities"
+   ]
+  },
+  {
+   "tool": "commit_activity_import",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "registra_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "activities"
+   ]
+  },
+  {
+   "tool": "find_transfer_matches",
+   "scopes": [
+    "activities:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "cerca_trasferimenti_mancanti"
+   ],
+   "lacks": "cash legs only: securities TRANSFER_IN against a bank outflow (our purchase flow) is not matched",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "link_transfer_activities",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "riclassifica_trasferimento"
+   ],
+   "lacks": "links two existing legs; cannot convert one outflow into a transfer and create the other leg (POST /activities/convert-to-transfer is REST only)",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "pairs"
+   ]
+  },
+  {
+   "tool": "unlink_transfer_activities",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "riclassifica_trasferimento"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "pairs"
+   ]
+  },
+  {
+   "tool": "prepare_quote_import",
+   "scopes": [
+    "market-data:write"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "aggiorna_prezzo_manuale"
+   ],
+   "lacks": "no percent-of-nominal handling for bonds; one price per asset and day",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "quotes"
+   ]
+  },
+  {
+   "tool": "commit_quote_import",
+   "scopes": [
+    "market-data:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "aggiorna_prezzo_manuale"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "quotes"
+   ]
+  },
+  {
+   "tool": "prepare_activity_updates",
+   "scopes": [
+    "activities:draft"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "modifica_operazione"
+   ],
+   "lacks": "edits any row (incl. broker-synced); our guard refuses rows ERI did not write; has void/approve which ours lacks",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "updates"
+   ]
+  },
+  {
+   "tool": "commit_activity_updates",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "modifica_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "updates"
+   ]
+  },
+  {
+   "tool": "prepare_activity_deletions",
+   "scopes": [
+    "activities:draft"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "elimina_operazione"
+   ],
+   "lacks": "deletes any row; our guard refuses rows ERI did not write",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "activityIds"
+   ]
+  },
+  {
+   "tool": "commit_activity_deletions",
+   "scopes": [
+    "activities:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "elimina_operazione"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "activityIds"
+   ]
+  },
+  {
+   "tool": "list_transaction_categories",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "prepare_transaction_category",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "taxonomyId",
+    "name",
+    "key"
+   ]
+  },
+  {
+   "tool": "commit_transaction_category",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "category"
+   ]
+  },
+  {
+   "tool": "prepare_transaction_category_change",
+   "scopes": [
+    "spending:read"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "proposed"
+   ]
+  },
+  {
+   "tool": "commit_transaction_category_change",
+   "scopes": [
+    "spending:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "expected",
+    "proposed"
+   ]
+  },
+  {
+   "tool": "get_asset",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_quote_history",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": true,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "assetId"
+   ]
+  },
+  {
+   "tool": "get_market_data_providers",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway",
+    "called real (read token, shape only)"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "refresh_market_data",
+   "scopes": [
+    "market-data:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "mode"
+   ]
+  },
+  {
+   "tool": "prepare_asset_update",
+   "scopes": [
+    "market-data:write"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [
+    "imposta_fonte_prezzo"
+   ],
+   "lacks": "binds an existing custom provider (CUSTOM:<code>); creating the provider itself (Boerse Frankfurt ISIN pages) is not in MCP",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "assetId"
+   ]
+  },
+  {
+   "tool": "commit_asset_update",
+   "scopes": [
+    "market-data:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [
+    "imposta_fonte_prezzo"
+   ],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "assetId"
+   ]
+  },
+  {
+   "tool": "prepare_account_change",
+   "scopes": [
+    "accounts:write"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": []
+  },
+  {
+   "tool": "commit_account_change",
+   "scopes": [
+    "accounts:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "get_holdings_snapshots",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "accountId"
+   ]
+  },
+  {
+   "tool": "prepare_holdings_snapshot",
+   "scopes": [
+    "holdings:write"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "accountId",
+    "date",
+    "positions"
+   ]
+  },
+  {
+   "tool": "commit_holdings_snapshot",
+   "scopes": [
+    "holdings:write"
+   ],
+   "kind": "write",
+   "risk": "write-destructive",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": [
+    "accountId",
+    "date",
+    "positions"
+   ]
+  },
+  {
+   "tool": "get_exchange_rates",
+   "scopes": [
+    "holdings:read"
+   ],
+   "kind": "read",
+   "risk": "read",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": true,
+   "replaces": [
+    "fx_rate"
+   ],
+   "lacks": "stored Wealthfolio rates only; ECB reference rates and history are ours (fx_rate)",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list real",
+    "tools/list throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": false,
+   "required": []
+  },
+  {
+   "tool": "prepare_alternative_asset",
+   "scopes": [
+    "holdings:write"
+   ],
+   "kind": "preview",
+   "risk": "preview",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": false,
+   "preview_observed": true,
+   "required": [
+    "kind",
+    "name",
+    "currency",
+    "currentValue",
+    "valueDate"
+   ]
+  },
+  {
+   "tool": "commit_alternative_asset",
+   "scopes": [
+    "holdings:write"
+   ],
+   "kind": "write",
+   "risk": "write",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "in_read_token": false,
+   "replaces": [],
+   "lacks": "",
+   "preset_phase1": false,
+   "verified": [
+    "tools/list throwaway",
+    "called throwaway"
+   ],
+   "write_observed": true,
+   "preview_observed": false,
+   "required": [
+    "kind",
+    "name",
+    "currency",
+    "currentValue",
+    "valueDate"
+   ]
+  }
+ ]
+}

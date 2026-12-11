@@ -20,6 +20,10 @@ Standard library only. Dry run by default: it prints what it would do.
   path (Mealie-style) and the Wealthfolio connector has a password, not a token.
 - Bank accounts: who sees which account is the operator's scope file on the
   server (FINANCE_SCOPES_FILE), not a per-person setting.
+- Wealthfolio's NATIVE MCP server (SPEC §878, optional): set `WF_MCP_URL` (the base URL brain-assist sees, e.g.
+  http://wealthfolio:8088) and `WF_MCP_TOKEN_FILE` (a token made with mcp_token.py, read-only to start) and the same
+  run also registers the tool server `wealthfolio` (`<base>/mcp`, Bearer token, owner = the caller, NEVER trusted:
+  every write tool keeps the phone approval). Without `WF_MCP_URL` nothing about it happens.
 """
 from __future__ import annotations
 
@@ -67,6 +71,37 @@ def api(method: str, path: str, body=None):
         sys.exit(f"{method} {path}: HTTP {e.code} {e.read()[:400].decode('utf-8', 'replace')}")
 
 
+NATIVE_SLUG = "wealthfolio"
+
+
+def native_server() -> dict:
+    """The tool-server body of Wealthfolio's native MCP, or {} when `WF_MCP_URL` is not set."""
+    base = os.environ.get("WF_MCP_URL", "").strip().rstrip("/")
+    if not base:
+        return {}
+    token = secret("WF_MCP_TOKEN")
+    if not token:
+        sys.exit("WF_MCP_TOKEN or WF_MCP_TOKEN_FILE is required with WF_MCP_URL")
+    return {"name": "Wealthfolio (native MCP)", "slug": NATIVE_SLUG, "type": "mcp", "transport": "streamable_http",
+            "url": base + "/mcp", "enabled": True, "offer_to_eri": False, "timeout_s": 60,
+            "auth": {"header": "Authorization", "value": "Bearer " + token}}
+
+
+def apply_native(server: dict, commit: bool) -> None:
+    existing = next((s for s in api("GET", "/v1/mcp/servers").get("servers", []) if s.get("slug") == NATIVE_SLUG), None)
+    print(("UPDATE" if existing else "CREATE") + f" tool server '{NATIVE_SLUG}' -> {server['url']} (MCP, Bearer token, "
+          "previews run at once, every commit_* asks for approval, nothing trusted)")
+    if not commit:
+        return
+    if existing:
+        patch = {k: v for k, v in server.items() if k not in ("slug", "type", "transport")}
+        api("PATCH", f"/v1/mcp/servers/{existing['id']}", patch)
+        sid = existing["id"]
+    else:
+        sid = api("POST", "/v1/mcp/servers", server)["id"]
+    print("native MCP test:", json.dumps(api("POST", f"/v1/mcp/servers/{sid}/test"))[:300])
+
+
 def main() -> None:
     commit = "--commit" in sys.argv
     for var in ("ERI_URL", "FINANCE_URL"):
@@ -95,6 +130,9 @@ def main() -> None:
     print(("UPDATE" if existing else "CREATE") + f" tool server '{SLUG}' -> {server['url']} "
           f"(agent-only, auth {'yes' if key else 'NO'}, approval: {', '.join(APPROVAL)})")
     print(("UPDATE" if mine else "CREATE") + f" agent «{agent['name']}» tools={agent['tools']}")
+    native = native_server()
+    if native:
+        apply_native(native, commit)
     if not commit:
         print("dry run: add --commit to apply")
         return
