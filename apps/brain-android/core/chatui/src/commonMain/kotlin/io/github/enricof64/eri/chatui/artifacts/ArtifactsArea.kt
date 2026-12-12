@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Search
@@ -61,6 +62,7 @@ import io.github.enricof64.eri.chatui.resources.artifact_card_subtitle
 import io.github.enricof64.eri.chatui.resources.artifact_retry
 import io.github.enricof64.eri.chatui.resources.artifact_type_chart
 import io.github.enricof64.eri.chatui.resources.artifact_type_docx
+import io.github.enricof64.eri.chatui.resources.artifact_type_file
 import io.github.enricof64.eri.chatui.resources.artifact_type_pptx
 import io.github.enricof64.eri.chatui.resources.artifact_type_xlsx
 import io.github.enricof64.eri.chatui.resources.artifact_type_code
@@ -105,6 +107,7 @@ fun artifactIcon(type: String?): ImageVector = when (ArtifactType.fromWire(type)
     ArtifactType.DOCX -> Icons.Rounded.Description
     ArtifactType.XLSX -> Icons.Rounded.TableChart
     ArtifactType.PPTX -> Icons.Rounded.Slideshow
+    ArtifactType.FILE -> Icons.Rounded.AttachFile
     null -> Icons.Rounded.Widgets
 }
 
@@ -124,6 +127,7 @@ fun artifactTypeLabel(type: String?, language: String?): String {
         kind == ArtifactType.DOCX -> Res.string.artifact_type_docx
         kind == ArtifactType.XLSX -> Res.string.artifact_type_xlsx
         kind == ArtifactType.PPTX -> Res.string.artifact_type_pptx
+        kind == ArtifactType.FILE -> Res.string.artifact_type_file
         else -> Res.string.artifact_type_other
     }
     val base = stringResource(res)

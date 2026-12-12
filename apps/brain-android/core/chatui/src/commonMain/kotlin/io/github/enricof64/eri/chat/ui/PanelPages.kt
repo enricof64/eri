@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
@@ -316,6 +317,7 @@ private fun artifactIcon(type: String): ImageVector = when (ArtifactType.fromWir
     ArtifactType.PDF -> Icons.Rounded.PictureAsPdf
     ArtifactType.XLSX -> Icons.Rounded.TableChart
     ArtifactType.PPTX -> Icons.Rounded.Slideshow
+    ArtifactType.FILE -> Icons.Rounded.AttachFile
     ArtifactType.DOCX, ArtifactType.MARKDOWN, null -> Icons.Rounded.Description
 }
 

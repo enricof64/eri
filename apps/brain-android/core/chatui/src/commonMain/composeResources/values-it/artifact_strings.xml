@@ -35,6 +35,7 @@
     <string name="artifact_type_docx">Word</string>
     <string name="artifact_type_xlsx">Excel</string>
     <string name="artifact_type_pptx">PowerPoint</string>
+    <string name="artifact_type_file">File</string>
     <string name="artifact_type_other">Artefatto</string>
     <string name="artifact_download_failed">Impossibile scaricare il file.</string>
     <string name="artifact_retry">Riprova</string>

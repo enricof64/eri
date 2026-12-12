@@ -66,6 +66,13 @@ class ArtifactModelsTest {
         assertNull(ArtifactType.fromWire(null))
     }
 
+    @Test fun sentFileRefDecodesWithItsExtraKeys() {
+        // SPEC §867: a file ERI hands over; the ref also carries name, size, mime and preview (unknown to the app, ignored)
+        val m = BrainJson.decodeFromString(HistoryMessage.serializer(), """{"id":"m","artifacts":[{"id":"a","version":1,"type":"file","title":"Verbale.pdf","name":"Verbale.pdf","size":1234,"mime":"application/pdf","preview":true}]}""")
+        assertEquals(ArtifactType.FILE, m.artifacts.single().kind)
+        assertEquals("Verbale.pdf", m.artifacts.single().title)
+    }
+
     @Test fun pdfRefDecodes() {
         val m = BrainJson.decodeFromString(HistoryMessage.serializer(), """{"id":"m","artifacts":[{"id":"a","version":1,"type":"pdf","title":"Report"}]}""")
         assertEquals(ArtifactType.PDF, m.artifacts.single().kind)

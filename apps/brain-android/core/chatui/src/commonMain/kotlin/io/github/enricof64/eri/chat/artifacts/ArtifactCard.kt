@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Widgets
@@ -49,6 +50,7 @@ fun artifactIcon(kind: ArtifactType?): ImageVector = when (kind) {
     ArtifactType.DOCX -> Icons.Rounded.Description
     ArtifactType.XLSX -> Icons.Rounded.TableChart
     ArtifactType.PPTX -> Icons.Rounded.Slideshow
+    ArtifactType.FILE -> Icons.Rounded.AttachFile
     null -> Icons.Rounded.Widgets
 }
 
@@ -67,6 +69,7 @@ fun artifactTypeLabel(kind: ArtifactType?, language: String?): String {
             ArtifactType.DOCX -> Res.string.artifact_type_docx
             ArtifactType.XLSX -> Res.string.artifact_type_xlsx
             ArtifactType.PPTX -> Res.string.artifact_type_pptx
+            ArtifactType.FILE -> Res.string.artifact_type_file
             null -> Res.string.artifact_type_other
         },
     )

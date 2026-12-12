@@ -24,7 +24,10 @@ enum class ArtifactType(val wire: String) {
     /** Office files ERI creates (SPEC §435): binary like [PDF] (`binary:true`, the bytes come from `/download`). */
     DOCX("docx"),
     XLSX("xlsx"),
-    PPTX("pptx");
+    PPTX("pptx"),
+
+    /** A file ERI hands over (SPEC §867, `send_file`): binary, any type; the bytes come from `/download`. */
+    FILE("file");
 
     companion object {
         fun fromWire(s: String?): ArtifactType? = entries.firstOrNull { it.wire == s?.trim()?.lowercase() }

@@ -99,3 +99,7 @@ icon branch in `ArtifactCard.kt`, `ArtifactsArea.kt`, `PanelPages.kt`), the card
 traversal and symlinks in Nextcloud paths and server folders, secrets, sniffed type against a lying name, hostile names,
 active content downloaded as an opaque attachment and never rendered, the preview routes and their visibility, registration);
 `mem0-dashboard/tests/artifacts.test.mjs` (the card model), `assist-allowlist.test.mjs` (nginx).
+
+### 867.8 Native type in the apps (done)
+
+`ArtifactType.FILE` (`file`) exists in the shared Kotlin model, with the label «File» (en, it) and the paperclip icon in the three icon/label maps (`ArtifactCard.kt`, `ArtifactsArea.kt`, `PanelPages.kt`); `ArtifactModelsTest.sentFileRefDecodesWithItsExtraKeys` pins the decoding. It is shared `commonMain` code, so Android and iOS get it together. Opening the file is unchanged (the existing binary viewer with Download/Save). Not done: the card row with the server thumbnail (`/preview?variant=thumb`) and its own Download button; the web already has it.
