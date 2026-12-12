@@ -9,6 +9,8 @@ import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.dropConnection
 import io.github.enricof64.eri.chat.conversation.paidToConfirm
 import io.github.enricof64.eri.chat.conversation.sendTurn
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.secret_card_sent
 import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPage
 import io.github.enricof64.eri.shared.history.ConversationListPage
@@ -110,6 +112,8 @@ class ChatHost(
     val voice: ChatVoiceHook? = null,
     /** The email cards of this chat (SPEC §281); null = this host draws none and does not declare them. */
     val mailCards: io.github.enricof64.eri.chatui.mailcard.MailCardRegistry? = null,
+    /** The secure setup cards of this chat (brain-assist SPEC §838); null = this host draws none and does not declare them. */
+    val secretCards: io.github.enricof64.eri.chatui.secretcard.SecretCardRegistry? = null,
     /** The composer's model picker, thinking selector, Deep Search, ring and cost: off unless the host asks (iOS Chat does). */
     composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** The platform's microphone (and later pickers) for the composer; null = no dictation. */
@@ -567,7 +571,7 @@ class ChatHost(
         connect = { h ->
             connSpace = backend.spaces?.active()
             // `cards` only when the screen really draws the email card; `device_tools` only on this connection (it answers a device_action)
-            backend.connect(h.copy(cards = if (mailCards != null) listOf("mail") else null, deviceTools = deviceTools?.specs.orEmpty()))
+            backend.connect(h.copy(cards = listOfNotNull("mail".takeIf { mailCards != null }, "secret".takeIf { secretCards != null }).ifEmpty { null }, deviceTools = deviceTools?.specs.orEmpty()))
         },
         hello = { sid -> hello().copy(sessionId = sid) },
         readAttachment = { f -> tools?.read(f) ?: throw IllegalStateException("cannot read ${f.name}") },
@@ -1292,6 +1296,12 @@ class ChatHost(
 
     /** The chat the pane acts on: the temporary one while it is up (SPEC §713, plan B6), else the person's. The wrappers the pane calls use it. */
     init {
+        // SPEC §838: a card the person finished makes one turn that carries only its id; the server writes the note from the card row
+        secretCards?.onFinished = { w ->
+            scope.launch {
+                active.sendSecretCardFollowUp(w.id, org.jetbrains.compose.resources.getString(Res.string.secret_card_sent))
+            }
+        }
         // files that a share or a draft handed over and the rules left out are reported like a picker's
         conv.onAttachmentReadFailed = { _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.FAILED) }
         conv.onAttachmentIssues = { issues ->

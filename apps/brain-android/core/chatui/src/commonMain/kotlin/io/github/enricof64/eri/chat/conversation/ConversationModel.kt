@@ -97,6 +97,8 @@ data class UiMessage(
     val totalMs: Double? = null,
     /** SPEC §263: the email composer card of this answer; null = none (or a malformed ref, dropped). */
     val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
+    /** SPEC §838: the secure setup card of this answer (id, nonce, kind); the person types the key into it, never into the chat. */
+    val secretCard: io.github.enricof64.eri.shared.secretcard.SecretCardWire? = null,
     /** SPEC §350: the earlier message this one answers (from the archive, or the quote the user just chose). */
     val replyTo: io.github.enricof64.eri.shared.history.ReplyRef? = null,
     /** The writer's name of a user message when the server stored it (couple group); "" = none. */
@@ -236,6 +238,7 @@ object ConversationReducer {
         eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
         totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
         mailCard = m.mailCard?.takeIf { it.valid },
+        secretCard = m.secretCard?.takeIf { it.valid && it.drawable },
         replyTo = m.replyTo?.takeIf { it.excerpt.isNotBlank() },
         senderName = if (m.isUser) ((m.sender as? kotlinx.serialization.json.JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() else "",
         outcomes = if (m.kind == "approval_outcome") io.github.enricof64.eri.shared.model.ApprovalOutcomes.events(m.approvals, m.event)
@@ -381,6 +384,7 @@ object ConversationReducer {
                 timers = ChatTimers.merge(m.timers, message.timers),
                 sources = message.sources.ifEmpty { m.sources },
                 mailCard = message.mailCard?.takeIf { it.valid } ?: m.mailCard,
+                secretCard = message.secretCard?.takeIf { it.valid && it.drawable } ?: m.secretCard,
             )
         }.let { s -> s.withoutStaleCopy(message.messageId, message.turnId) }
             .let { if (message.turnId == state.turnId) it.copy(busy = false, turnId = null, status = null, reattaching = false) else it }

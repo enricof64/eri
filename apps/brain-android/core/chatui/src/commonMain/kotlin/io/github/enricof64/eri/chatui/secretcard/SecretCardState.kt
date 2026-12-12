@@ -56,7 +56,7 @@ data class SecretOutcome(val status: String, val count: Int? = null) {
     val key: String? get() = if (status in KNOWN) status else null
 
     companion object {
-        val KNOWN = setOf("connected", "auth_failed", "unreachable", "wrong_url", "blocked", "timeout", "failed", "saved_unverified", "cancelled")
+        val KNOWN = setOf("connected", "auth_failed", "unreachable", "wrong_url", "blocked", "timeout", "failed", "saved_unverified", "cancelled", "stored")
     }
 }
 
@@ -94,6 +94,13 @@ class SecretCardForm(private val view: SecretCardView) {
         if (view.fields.any { it.key == key }) typed[key] = text
     }
 
+    /** What the person has typed in [key] (the field shows it; nothing else reads it). */
+    fun get(key: String): String = typed[key].orEmpty()
+
+    /** The non-secret values typed so far: kept across a failed check, so only the secret has to be typed again. */
+    fun plainValues(): Map<String, String> =
+        view.fields.filter { !it.secret }.associate { it.key to typed[it.key].orEmpty() }
+
     /** The key of the first required field that is empty (a secret already stored counts as filled), or null. */
     fun missing(): String? {
         for (f in view.fields) {
@@ -127,3 +134,18 @@ class SecretCardForm(private val view: SecretCardView) {
 class SecretSaveBody(val nonce: String, val values: Map<String, String>) {
     override fun toString(): String = "SecretSaveBody(fields=${values.keys.sorted()})"
 }
+
+/** The server's card, as the form needs it. [ref] carries the nonce the server only ever gave with the message. */
+fun io.github.enricof64.eri.shared.secretcard.SecretCardDto.toView(ref: SecretCardRef): SecretCardView = SecretCardView(
+    ref = ref,
+    connector = connector,
+    label = label,
+    docs = docs,
+    phase = SecretCardPhase.of(state),
+    tries = tries,
+    maxTries = maxTries,
+    fields = fields.map {
+        SecretField(it.key, it.label, it.type, it.required, it.secret, if (it.secret) "" else it.value, it.isSet, it.placeholder, it.help)
+    },
+    outcome = outcome?.let { SecretOutcome(it.status, it.count) },
+)

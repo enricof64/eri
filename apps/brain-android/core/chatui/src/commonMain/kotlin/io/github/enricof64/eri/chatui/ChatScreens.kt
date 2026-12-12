@@ -166,6 +166,7 @@ fun rememberChatHost(
                 now = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
                 strings = io.github.enricof64.eri.chatui.mailcard.MailCardStrings.forLanguage(mailLang),
             ),
+            secretCards = io.github.enricof64.eri.chatui.secretcard.SecretCardRegistry(api = { backend.secretCards() }),
         )
     }
     DisposableEffect(controller) { onDispose { controller.close() } }
@@ -203,7 +204,10 @@ fun ChatRoot(
     val front = io.github.enricof64.eri.chatui.code.rememberAppInFront()
     var wasFront by remember { mutableStateOf(front) }
     LaunchedEffect(front) { if (front && !wasFront) controller.onForeground(); wasFront = front }
-    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards,
+        io.github.enricof64.eri.chatui.secretcard.LocalSecretCards provides controller.secretCards,
+    ) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 AnimatedContent(targetState = state.open, label = "chat-screen") { open ->

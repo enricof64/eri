@@ -202,6 +202,8 @@ sealed class ClientMessage {
         @SerialName("image_model") val imageModel: String? = null,
         /** The agent of this turn (SPEC §17, §713.13): only a TEMPORARY chat sends it (a stored chat's agent is the conversation's). Null = not sent. */
         @SerialName("agent_id") val agentId: String? = null,
+        /** SPEC §838: the card the person just finished; the server writes the text of the turn from the card row (this one is empty). */
+        @SerialName("secret_card_id") val secretCardId: String? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */
@@ -393,6 +395,8 @@ sealed class ServerMessage {
         val sources: List<io.github.enricof64.eri.shared.history.ChatSource> = emptyList(),
         /** SPEC §263: the email card ERI prepared in this turn (id + nonce); the person's click sends it. */
         @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
+        /** SPEC §838: the secure setup card ERI asked for in this turn (id + nonce + kind); the person types the key into it, never into the chat. */
+        @SerialName("secret_card") val secretCard: io.github.enricof64.eri.shared.secretcard.SecretCardWire? = null,
     ) : ServerMessage()
 
     /**

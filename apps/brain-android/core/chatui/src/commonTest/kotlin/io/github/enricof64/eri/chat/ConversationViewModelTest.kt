@@ -352,6 +352,19 @@ class ConversationViewModelTest {
         assertFalse(noToggle.reasoning.value)
     }
 
+    @Test fun aFinishedSecretCardMakesATurnWithNoTextOfItsOwn() = runTest {
+        // brain-assist SPEC §838: the card's id is all that leaves; the server writes the note. The bubble only says «done».
+        val socket = FakeSocket().apply { autoAnswer = false }      // the turn stays in flight: the stored page would replace the local bubble
+        nextSocket = { socket }
+        val v = vm()
+        val id = "sc_" + "a".repeat(32)
+        assertTrue(v.sendSecretCardFollowUp(id, "Done in the card."))
+        val t = texts().single()
+        assertEquals("", t.text)
+        assertEquals(id, t.secretCardId)
+        assertEquals("Done in the card.", v.state.value.messages.last { it.role == Role.USER }.text)
+    }
+
     @Test fun deepSearchIsSentForTheNextMessageOnlyAndShownOnIt() = runTest {
         val v = vm()
         assertFalse(v.deepSearch.value, "off by default")

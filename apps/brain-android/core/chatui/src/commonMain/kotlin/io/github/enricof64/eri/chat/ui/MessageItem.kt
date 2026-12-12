@@ -332,6 +332,8 @@ private fun AssistantMessage(
         CitationChips(m.citations) { ct -> actions.onCitation?.invoke(ct) }
         // SPEC §263: the email ERI prepared; the person's click on Send is the only way it leaves
         m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = 8.dp)) }
+        // brain-assist SPEC §838: the key is typed into this card, never into the chat
+        m.secretCard?.let { ref -> io.github.enricof64.eri.chatui.secretcard.SecretCardSlotView(ref, Modifier.padding(top = 8.dp)) }
         m.ask?.takeIf { it.questions.isNotEmpty() }?.let { ask -> AskCard(ask, askAnswerable, onSend = { d -> onAnswerAsk?.invoke(d) }, answer = askAnswer) }
         m.timers.forEach { t -> TimerCard(t, actions.onCancelTimer) }
         if (m.steps.isEmpty()) ToolsUsed(m)

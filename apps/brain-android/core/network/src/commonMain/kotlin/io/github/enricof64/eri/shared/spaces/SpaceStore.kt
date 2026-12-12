@@ -86,6 +86,8 @@ object SpaceRules {
         "/v1/history/spaces",
         // SPEC §263: a personal mailbox is never reached through a work space (the server answers 403)
         "/v1/mail",
+        // brain-assist SPEC §838: the secure setup card is the person's own, never a work space's
+        "/v1/secret-cards",
     )
 
     /** The `space` of a deep link (`brain://chat/<id>?space=ws_…`, SPEC §54.6); null = none or malformed. */

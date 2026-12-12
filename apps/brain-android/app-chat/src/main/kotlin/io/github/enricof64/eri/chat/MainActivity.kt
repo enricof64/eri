@@ -17,6 +17,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.secret_card_sent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -428,6 +430,9 @@ private fun ChatApp(
             strings = io.github.enricof64.eri.chatui.mailcard.MailCardStrings.forLanguage(Locale.getDefault().language),
         )
     }
+    // brain-assist SPEC §838.11: what the person types is NOT kept by a view-model that survives a rotation: `remember`, dropped with the screen
+    val secretCards = remember(vmKey) { io.github.enricof64.eri.chatui.secretcard.SecretCardRegistry(api = { app.repository.secretCards() }) }
+    androidx.compose.runtime.DisposableEffect(secretCards) { onDispose { secretCards.clear() } }
     val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
     // SPEC §425: the roster page (offered only when the server's catalogue says so)
     val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
@@ -464,7 +469,7 @@ private fun ChatApp(
                     sessionId = sessionId,
                     client = ConversationViewModel.CHAT_CLIENT,
                     // SPEC §263: this screen draws the email composer card (ConversationPane / MessageItem)
-                    cards = listOf("mail"),
+                    cards = listOf("mail", "secret"),
                 )
             },
             readAttachment = { a -> readAttachment(context.contentResolver, a) },
@@ -576,7 +581,22 @@ private fun ChatApp(
     // SPEC §40: the chat on screen = a position may be read; the permission dialog lives here
     io.github.enricof64.eri.chat.ui.LocationPermissionHost()
     WithTokenBanner(account) {
-    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides mailCards.registry) {
+    // a card the person finished makes one turn that carries only its id (the server writes the note from the card row)
+    val finishScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(secretCards, conversation) {
+        secretCards.onFinished = { w ->
+            finishScope.launch {
+                val shown = org.jetbrains.compose.resources.getString(Res.string.secret_card_sent)
+                (conversation.temporaryVm.value ?: conversation).sendSecretCardFollowUp(w.id, shown)
+            }
+        }
+    }
+    val secureScreen = LocalContext.current.let { c -> remember(c) { (c as? android.app.Activity)?.let { io.github.enricof64.eri.chat.ui.WindowSecureScreen(it) } } }
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides mailCards.registry,
+        io.github.enricof64.eri.chatui.secretcard.LocalSecretCards provides secretCards,
+        io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen provides secureScreen,
+    ) {
     ChatHome(
         platform = LocalContext.current.let { activity -> remember(activity) { io.github.enricof64.eri.chat.ui.AndroidChatHomePlatform(activity) } },
         history = history,

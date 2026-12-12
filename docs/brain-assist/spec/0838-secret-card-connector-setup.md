@@ -127,7 +127,7 @@ Off unless `CODE_PROJECT_SECRETS=1` on code-runner (and `SECRET_CARD=1` on brain
 - **Gating:** board children and work-space sessions are refused; the tools exist only in sessions of an owner (`CODE_OWNERS`) because only those sessions
   exist; a normal chat has no such tool.
 
-Not built: the optional `.env*` file target on the card (the helper exists, `project_secrets.write_env_var`), Android and iOS rendering of the card.
+Not built: the optional `.env*` file target on the card (the helper exists, `project_secrets.write_env_var`), Android and iOS rendering of the card (now built: §838.12).
 
 ### 838.10 Level 3: typed host changes, proposed by the chat, approved by the administrator, applied by a command the person types (phase 5)
 
@@ -155,8 +155,19 @@ chat while proposals are open; a banner on every dashboard page is not built.
 `:core:chatui` (`commonMain`, package `chatui.secretcard`): `SecretCardState.kt`, the PURE part of the card for both apps, mirrored from the web card and covered by
 `commonTest/.../SecretCardStateTest.kt`: the id/nonce shape check, the field list from the server's card view, the form that sends only filled fields (a blank secret
 means «keep»), wipes every value when the request body is built, never prints a value, and refuses Save unless the card is open; the closed outcome vocabulary; an
-http(s)-only docs link. **Not built:** the Compose view, the iOS host, the socket `hello` that declares `cards: ["secret"]`, reading `done.secret_card` /
+http(s)-only docs link. **Built since in §838.12 (was not built here):** the Compose view, the iOS host, the socket `hello` that declares `cards: ["secret"]`, reading `done.secret_card` /
 `meta.secret_card` into the message model, and the API calls (`GET/POST /v1/secret-cards/{id}[/save|/cancel]`). The rules for those, from the design: the value never in
 `rememberSaveable`, a saved-instance-state bundle or a view-model that survives a configuration change; `FLAG_SECURE` and a password input type with autofill and the IME's
 learning off on Android; secure text entry and no snapshot on iOS; the follow-up turn carries only `secret_card_id`. This slice was written WITHOUT a JDK or Gradle on the
 machine: it has not been compiled, and the CI build is the first compiler it meets.
+
+### 838.12 The card in ERI Chat (Android and iOS, shared Kotlin)
+
+The apps draw the card natively and declare `cards: ["mail", "secret"]` (Android's `MainActivity` hello; `ChatHost` for iOS and desktop, only when the host has a `SecretCardRegistry`). Declaring `secret` also makes the server use the card path for a share link's password and result (§863), so the app draws all three kinds: `connector_setup`, `share_password`, `share_result`; any other kind is never drawn.
+
+- **Wire.** `done.secret_card` and the stored message's `secret_card` (`{id, nonce, kind, connector}`) decode into `SecretCardWire` (`:core:model`, `shared.secretcard`); `UiMessage.secretCard` carries it only when the ids are well formed and the kind is drawable. `SecretCardsHttp` (`:core:network`) calls `GET /v1/secret-cards/{id}`, `POST …/save`, `POST …/cancel`; `/v1/secret-cards` never carries the work-space header. A refusal is reported by its code only; the response body is never copied into an error.
+- **Where a value lives.** In the field's own text, held by `SecretCardForm` inside `SecretCardController` (a plain holder, never `rememberSaveable`, never a saved-instance-state bundle), then in the one request body. `toBody()` wipes the form as it builds the request; a failed check keeps only the non-secret values (the address), so the key is typed again; a card that leaves the screen wipes its form (`DisposableEffect`), and the registry is `remember`ed by the screen, NOT held by a view-model (§838.11 rule: no typed value survives a configuration change, so a rotation drops what was typed). Nothing is logged, shown in a notification or put in the conversation.
+- **Screen security.** While a card is on screen the window is `FLAG_SECURE` on Android (`WindowSecureScreen`, counted): no screenshot, no recording, a blank recents thumbnail, which also covers a locked screen's preview. iOS: the hook `LocalSecureScreen` exists but the SwiftUI host provides none yet (no snapshot protection there; see «not verified»).
+- **The next turn.** When the person's Save or «Not now» leaves the card final, the host sends ONE turn with an empty text and `secret_card_id`; the server writes the note from the card row (§838.1). The bubble says «Done in the card.» (en/it). A card found already final, and a share result, ask for no turn. Never queued offline and never kept in the outbox (a resend without the id would be an empty message); refused on the phone's own model.
+- **Tests.** `SecretCardModelsTest` (wire, kinds, the follow-up body, no value in `toString`), `SecretCardsHttpTest` (routes, nonce in the body only, no echo), `SecretCardControllerTest` (save wipes, failed check keeps the address, refusal, cancel once, final card, share result, malformed ref, registry), `ConversationViewModelTest.aFinishedSecretCardMakesATurnWithNoTextOfItsOwn`.
+- **Not verified on a device:** the look of the card and the keyboard (no suggestions on a password field), `FLAG_SECURE` and the recents thumbnail, the iOS host (no snapshot protection yet; the hook is there), a real save against a live connector from a phone, TalkBack.

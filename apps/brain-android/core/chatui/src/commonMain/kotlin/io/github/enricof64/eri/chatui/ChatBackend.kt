@@ -72,6 +72,9 @@ interface ChatBackend {
     /** The email composer card's calls (SPEC §281); the real backend uses the active profile, never a work space. */
     suspend fun mailCards(): MailCardApi = throw IllegalStateException("this backend has no mail cards")
 
+    /** The secure setup card calls (brain-assist SPEC §838); the real backend uses the active profile, never a work space. */
+    suspend fun secretCards(): io.github.enricof64.eri.shared.secretcard.SecretCardApi = throw IllegalStateException("this backend has no secret cards")
+
     /** The list shows the All / Chat / Voice / Code filter row; false (the default) = the list is the chats only, as before. */
     val supportsFilters: Boolean get() = false
 
@@ -313,6 +316,8 @@ class RepositoryChatBackend(
     override suspend fun regenerate(id: String) { repository.history().regenerate(id) }
 
     override suspend fun mailCards(): MailCardApi = repository.mailCards()
+
+    override suspend fun secretCards(): io.github.enricof64.eri.shared.secretcard.SecretCardApi = repository.secretCards()
 
     override val supportsLibrary: Boolean get() = fullActions
 

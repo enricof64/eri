@@ -30,11 +30,17 @@ import kotlinx.coroutines.withContext
 // Sending a turn: the outbox, the offline (local) path and stopping.
 // Extensions of ConversationViewModel, split from the class file: no behaviour change.
 
-internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?, withFiles: Boolean = true): Boolean {
+/**
+ * [secretCardId]: the turn that follows a finished secure card (SPEC §838): its text is empty, the SERVER writes the note from the card
+ * row, and [shown] is only what the bubble says. Never queued, never kept in the outbox (a resend without the card id would be an empty message).
+ */
+internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?, withFiles: Boolean = true, secretCardId: String? = null, shown: String? = null): Boolean {
     val clean = text.trim()
-    val files = if (withFiles) _attachments.value else emptyList()
+    val files = if (withFiles && secretCardId == null) _attachments.value else emptyList()
     val s = _state.value
-    if ((clean.isEmpty() && files.isEmpty()) || s.busy || !(s.canSend || canQueueHere(s))) return false
+    if ((clean.isEmpty() && files.isEmpty() && secretCardId == null) || s.busy || !(s.canSend || canQueueHere(s))) return false
+    // a card belongs to the server: never answer it on the phone's own model or from a read-only copy
+    if (secretCardId != null && (s.phonePick || s.offlineCopy || (s.offlineRoute != null && s.offlineRoute != ChatRoute.SERVER))) return false
     // its page is still coming (the messages shown may be a copy): the turn would answer the wrong parent
     if (s.loading && s.conversation != null) return false
     // picked in the selector: the phone answers even with the server reachable (stored there right after)
@@ -64,7 +70,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     // SPEC §392: a message that can wait (no files, not an edit, not a card answer) is kept on the device from now on
     val queue = offlineQueue
     // (a picture request is never queued: it needs the server now and may cost)
-    val record = if (queue != null && queue.accepts() && files.isEmpty() && edit == null && askAnswer == null && !image) PendingMessage(
+    val record = if (queue != null && queue.accepts() && files.isEmpty() && edit == null && askAnswer == null && !image && secretCardId == null) PendingMessage(
         turnId = turnId, conversationId = s.conversation?.id, draftKey = if (s.conversation == null) draftKey else null,
         create = if (s.conversation == null) newChatRequest(s) else null,
         text = clean, model = tm.model, mode = if (deep) ClientMessage.Text.MODE_DEEP_RESEARCH else null, thinking = tm.thinking,
@@ -78,7 +84,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         return true
     }
     if (record != null) queue?.live(record)
-    _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep, imageMode = image,
+    _state.update { ConversationReducer.userTurn(it, turnId, if (secretCardId != null) shown.orEmpty() else clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep, imageMode = image,
         reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
     // the bytes the chips already read go with the turn; taken before the composer is emptied (that drops the cache)
     val readyBytes = if (withFiles) files.mapNotNull { f -> attachmentCache.remove(f.id)?.let { f.id to it } }.toMap() else emptyMap()
@@ -101,7 +107,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
             if (cid != null) queue?.adopt(turnId, cid)
             // kept until the conversation shows it (SPEC §16.8.1); what the offline queue keeps (record != null) is not kept twice,
             // but what it cannot (a file, an edit, a card answer, a picture request) goes in the outbox even with a queue (SPEC §714)
-            if (cid != null && (record == null || queue == null)) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
+            if (cid != null && (record == null || queue == null) && secretCardId == null) outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
                 hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId, imageModel = imageModel))
             val conn = connected()
             for (f in files) {
@@ -125,6 +131,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
                     imageModel = imageModel,
                     // a temporary chat has no conversation to hold its agent: it names it on every turn (SPEC §713.13)
                     agentId = if (temporaryMode) s.agentId else null,
+                    secretCardId = secretCardId,
                 ),
             )
             if (files.isNotEmpty()) releaseAttachments?.invoke(files)

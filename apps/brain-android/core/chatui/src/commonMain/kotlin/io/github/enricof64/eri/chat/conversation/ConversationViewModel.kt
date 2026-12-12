@@ -768,6 +768,10 @@ class ConversationViewModel(
         return sendTurn(text, null)
     }
 
+    /** SPEC §838: the person finished a secure card. The turn has no text of its own: the server writes the note from the card row; [shown] is what the bubble says. */
+    fun sendSecretCardFollowUp(cardId: String, shown: String): Boolean =
+        sendTurn("", null, withFiles = false, secretCardId = cardId, shown = shown)
+
     // ── citations and the reasoning block (SPEC §37) ────────────────────────
 
     /** The user's chat preferences from the server; a failure (offline, older server) keeps the cached ones. */

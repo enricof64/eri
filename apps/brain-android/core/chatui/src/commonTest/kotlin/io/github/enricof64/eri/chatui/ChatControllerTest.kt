@@ -199,6 +199,11 @@ class ChatControllerTest {
         withCards.newChat(); withCards.send("hi"); advanceUntilIdle()
         assertEquals(listOf("mail"), seen.single().cards); assertEquals("chat", seen.single().client)
         seen.clear()
+        val withSecret = ChatHost(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", mailCards = reg,
+            secretCards = io.github.enricof64.eri.chatui.secretcard.SecretCardRegistry { backend.secretCards() }, newTurnId = { "tB" })
+        withSecret.newChat(); withSecret.send("hi"); advanceUntilIdle()
+        assertEquals(listOf("mail", "secret"), seen.single().cards)       // brain-assist SPEC §838: declared only when this host draws the secure card
+        seen.clear()
         val without = controller(backend)
         without.newChat(); without.send("hi"); advanceUntilIdle()
         assertNull(seen.single().cards)

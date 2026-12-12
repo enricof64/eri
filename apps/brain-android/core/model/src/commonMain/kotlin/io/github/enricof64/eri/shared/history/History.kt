@@ -362,6 +362,8 @@ data class HistoryMessage(
     @SerialName("approval_id") val approvalId: String? = null,
     /** SPEC §263: the email card of this answer (id + nonce); its state lives on the server. */
     @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
+    /** SPEC §838: the secure setup card of this answer (id, nonce, kind); its state lives on the server. */
+    @SerialName("secret_card") val secretCard: io.github.enricof64.eri.shared.secretcard.SecretCardWire? = null,
     /** SPEC §350.2: the earlier message this one answers (a snapshot: it renders even when the original is elsewhere). */
     @SerialName("reply_to") val replyTo: ReplyRef? = null,
 ) {
