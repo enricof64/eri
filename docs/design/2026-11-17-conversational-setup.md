@@ -1121,7 +1121,7 @@ and **never follows a symlink out of the root**; service detection returns the c
 
 ## 20. Status on 2026-12-12 (checked against `main`)
 
-The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, #1065 (2026-12-03); the installer's first-run blockers as #1092 (2026-12-05). Verdict: **about 70 % done**; the server, web, QuERI and ERI Code halves exist and are tested, the phone apps and the long tail do not.
+The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, #1065 (2026-12-03); the installer's first-run blockers as #1092 (2026-12-05). Verdict: **about 80 % done** (the phone apps landed the same day, #1218); the long tail is not.
 
 | Phase | State on `main` |
 |---|---|
@@ -1131,7 +1131,7 @@ The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, #1
 | 1c Settings chat (closed toolset, memory-only rows) | done; needs a real sign-in (the LAN identity is refused for secrets) |
 | 2 QuERI `/secret`, `request_secret` | done (`eri-pi/core/src/secrets.ts`) |
 | 3 / 3b ERI Code project secrets | done in the runner, the gate and the web Code page; the optional `.env*` target on the card is not built; the docker-exec path was not run against a live sandbox |
-| 4 Android + iOS card | **not built**: `chatui/secretcard/SecretCardState.kt` (pure state, tested) only; no component, no API client, and the apps declare `cards: ["mail"]` only, so the tool is never offered to them |
+| 4 Android + iOS card | done 2026-12-12 (#1218, SPEC §838.12): shared `commonMain` card, API client, follow-up turn with the card id only, `FLAG_SECURE` on Android, `cards: ["mail","secret"]` declared where the screen exists; share-link password/result drawn too. **Not verified on a device**; the iOS host provides no snapshot protection yet |
 | 5 §3.6 guard (a key pasted in a normal chat) | not built |
 | 6 more connectors | not started (a `probe_summary` and a recipe each) |
 | Level 2 discovery (`install.sh --discover`, `setup_discovery`) | done |
