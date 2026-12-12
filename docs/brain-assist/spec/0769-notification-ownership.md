@@ -36,6 +36,10 @@ The server controls it: `NOTIFY_LOCKSCREEN=full` adds `lock: "public"` to every 
 
 **What the app cannot decide:** on a phone set to «Show all notification content» on the lock screen, Android shows the full version whatever the app asks; the public version appears only when the user's own setting hides sensitive content. This is Android's rule and it is documented in `docs/operate/notifications.md`. iOS: unchanged here — APNs already sends the short title/body (§460.4) and the system's «Show Previews: When Unlocked» is what delivers «full only when unlocked»; a server-side generic text would hide it after unlocking too, so it stays opt-in per device (`preview:false`).
 
+### 769.5 ERI Message: the tap opens the room
+
+The notification's tap carries `room_id` (one constant, `LaunchTarget.EXTRA_ROOM_ID`). `MainActivity.consumeLaunchIntent` reads it on a cold start and on a re-delivered intent (`singleTop`); `MessaggiApp` opens that room once the person is signed in and the room is synced, and never sets an id that is not known. A tap on a locked phone does not show the room: Android asks for the unlock first, and the lock-screen text stays the private one (§769.3). There is no ERI Message on iOS, so nothing to mirror there. Test: `MessaggiNotifierTest.notificationRoomExtraIsTheKeyTheLaunchRouterReads` and `LaunchTargetTest`.
+
 ### 769.4 Tests and what is verified
 
 `brain-assist/tests/test_notify_owner.py` (the table, the source coverage, the one-exit guard, check-in, `send_data`, the lock field) and the updated `test_notify_routing.py`, `test_tasks_shared.py` (the shared-list event is archived exactly once); Kotlin: `PushTest` (the `lock` field) and `ChatLockScreenTest` (Robolectric: private + generic public version without the text, full when asked, approval line). They fail on the code before §769.

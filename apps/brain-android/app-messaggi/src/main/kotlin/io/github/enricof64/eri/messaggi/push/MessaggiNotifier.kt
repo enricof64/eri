@@ -64,12 +64,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `RemoteInput` can only be exercised on a device/emulator, same limitation [resolve] below
  * already has).
  *
- * The tap only opens the app with a [EXTRA_ROOM_ID] extra: which screen that leads to is a
- * router/navigation decision that belongs to another change (see that change's own scope on
- * `MainActivity`/`MessaggiApp.kt`) — nothing here reads this extra back.
+ * The tap opens the app with a [EXTRA_ROOM_ID] extra; `MainActivity.consumeLaunchIntent` reads it
+ * (also on a cold start) and `MessaggiApp` opens that room once signed in and synced (SPEC 769.5).
  */
 object MessaggiNotifier {
-    const val EXTRA_ROOM_ID = "room_id"
+    /** The key `MainActivity` reads back ([LaunchTarget.EXTRA_ROOM_ID]): one constant, so the producer and the consumer cannot drift. */
+    const val EXTRA_ROOM_ID = io.github.enricof64.eri.messaggi.domain.LaunchTarget.EXTRA_ROOM_ID
 
     /** [MessaggiNotificationActionReceiver]'s own extras/actions — kept here, not on the
      * receiver, so every constant describing this notification's wire shape lives next to
@@ -789,9 +789,6 @@ object MessaggiNotifier {
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_ROOM_ID, roomId)
-            // TODO(roadmap: messaggi-room-deeplink): read this extra in MainActivity/the
-            // NavHost and open the room it names. This module only produces the extra; the
-            // navigation lives in MainActivity.kt / MessaggiApp.kt.
         }
 }
 

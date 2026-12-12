@@ -67,7 +67,6 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 - `smoke-spazi`: the settings smoke test skips the `spazi` section behind its flag; add a fixture for `/v1/spaces` and turn the flag on (`mem0-dashboard/tests/smoke/settings_smoke.py`, `docs/dev/good-first-issues.md`).
 
 **Apps**
-- `messaggi-room-deeplink`: a message notification carries the room id, but `MainActivity` does not yet open that room (`apps/brain-android/app-messaggi/.../push/MessaggiNotifier.kt`).
 - `messaggi-call-buttons`: the call, video and menu buttons of the chat header are no-ops; ERI Message is a bridge, not a dialer (`apps/brain-android/app-messaggi/.../ui/ConversationScreen.kt`).
 
 **Assistant**

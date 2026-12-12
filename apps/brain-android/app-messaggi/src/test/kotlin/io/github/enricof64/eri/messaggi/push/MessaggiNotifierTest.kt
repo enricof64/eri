@@ -37,6 +37,15 @@ class MessaggiNotifierTest {
             },
         )
 
+    /** The notification writes the key that `MainActivity` reads back (SPEC 769.5): a rename on one side must fail here. */
+    @Test fun notificationRoomExtraIsTheKeyTheLaunchRouterReads() {
+        assertEquals("room_id", MessaggiNotifier.EXTRA_ROOM_ID)
+        assertEquals(
+            io.github.enricof64.eri.messaggi.domain.LaunchTarget.OpenRoom("!r:s"),
+            io.github.enricof64.eri.messaggi.domain.LaunchTarget.from("!r:s", null),
+        )
+    }
+
     @Test fun nullEventFallsBackToGenericBody() {
         assertEquals(NotificationBody.Text("Nuovo messaggio"), MessaggiNotifier.notificationBodyFor(null))
     }
