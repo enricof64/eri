@@ -5,15 +5,17 @@
 # Triggers: a pushed tag `v*`, or workflow_dispatch with a tag name (the tag is
 # created on the dispatched commit if it does not exist yet).
 #
-# Assets of the Release (stable names, one regex per app in Obtainium):
-#   eri-brain-<versionName>.apk      (:androidApp, "Second Brain" / ERI Brain)
-#   eri-chat-<versionName>.apk       (:app-chat)
-#   eri-note-<versionName>.apk       (:app-notes)
-#   eri-task-<versionName>.apk       (:app-tasks)
-#   eri-phone-<versionName>.apk      (:app-phone, ERI Telefono)
-#   eri-messaggi-<versionName>.apk   (:app-messaggi, ERI Message)
-#   SHA256SUMS
-#   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
+# ONE GitHub Release PER APP (Obtainium compares the release's version string with the
+# installed versionName, and one release can carry only one version string: a shared
+# release made every app look outdated after a partial release). For each built app:
+#   tag      <app>-<TAG>            e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi)
+#   title    <ERI name> <version>   e.g. "ERI Chat 1.1.21"
+#   assets   eri-<app>-<versionName>.apk (stable name, one regex per app in Obtainium)
+#            mapping-eri-<app>-<versionName>.txt (R8 mapping, for retrace)
+#            SHA256SUMS (of those two files)
+# Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
+# phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message).
+# The plain `<TAG>` tag is never created by this workflow.
 #
 # Version: the same rule as the debug builds (_android-app.yml, "Version"):
 # versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD`,
@@ -33,17 +35,12 @@
 # every APK must carry exactly that certificate.
 #
 # PARTIAL RELEASE (workflow_dispatch input `apps`): a comma list from
-# brain,chat,note,task,phone,messaggi, default `all` (= everything, as above; a pushed
-# tag always builds all). Apps NOT listed are not rebuilt: the SAME signed APK and R8
-# mapping of the latest earlier GitHub Release that has them are copied into the new
-# Release unchanged and under their original names (e.g. eri-brain-1.1.16.apk next to
-# eri-chat-1.1.17.apk), so their versionCode/versionName do not move and Obtainium sees
-# no new version for them. The copied APK must still carry the release certificate
-# (same apksigner rules and BRAIN_RELEASE_CERT_SHA256 as a new build, and the same
-# certificate as the new APKs); if a previous APK cannot be found the run FAILS.
-# SHA256SUMS is regenerated over every asset (built and copied). Logic and tests:
-# .github/scripts/android-release-carry.py, tests/test_android_release_carry.py;
-# how to use it: docs/dev/android.md ("Partial release").
+# brain,chat,note,task,phone,messaggi, default `all` (a pushed tag always builds all).
+# Only the listed apps are built and released; the others get NO release this time, so
+# their latest release (and the version installed on the phones) stays as it is.
+# Obtainium needs, per app: APK filter `^eri-<app>-`, "Fallback to older releases" ON and
+# the version trim regex `\d+\.\d+\.\d+` (docs/dev/android.md, "Obtainium"). Logic and
+# tests: .github/scripts/android-release-carry.py (`plan`), tests/test_android_release_carry.py.
 #
 # Runner: GitHub-hosted ubuntu-24.04 unless the repository variable CI_RUNNER
 # says otherwise (same rule as every other workflow).
@@ -56,11 +53,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v1.0.1). Created on this commit if missing.
+        description: Version tag (e.g. v1.0.1). It sets the versionName; each built app gets its own release and tag <app>-<this tag> (e.g. chat-v1.0.1), created on this commit.
         required: true
         type: string
       apps:
-        description: "Apps to build, comma list of brain,chat,note,task,phone,messaggi, or all. The others are copied unchanged from the previous Release."
+        description: "Apps to build and release, comma list of brain,chat,note,task,phone,messaggi, or all. The others are not touched."
         required: false
         default: all
         type: string
@@ -138,7 +135,7 @@ jobs:
             --apps-json .github/android-apps.json > "$RUNNER_TEMP/plan.json"
           echo "PLAN_FILE=$RUNNER_TEMP/plan.json" >> "$GITHUB_ENV"
           echo "build: $(jq -r '[.build[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
-          echo "carried forward: $(jq -r '[.carry[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
+          echo "not released this time: $(jq -r '[.carry[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
 
       - name: Version
         id: versione
@@ -246,7 +243,7 @@ jobs:
             echo "| App | File | Package | Certificate SHA-256 |"
             echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
-          # Signature rules shared by new and carried-forward APKs. Sets cert, pkg, vcode, vname.
+          # Signature rules for every built APK. Sets cert, pkg, vcode, vname.
           check_apk() {
             local f="$1"
             "$BT/apksigner" verify --verbose "$f" > "$RUNNER_TEMP/verify.txt"
@@ -289,19 +286,6 @@ jobs:
             echo "| $app | \`$(basename "$dst")\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
           done < <(jq -r '.build[] | [.public, .module] | @tsv' "$PLAN_FILE")
 
-          # Apps not rebuilt: the previous signed APK and mapping, byte for byte, original names.
-          : > "$RUNNER_TEMP/carried.txt"
-          while read -r nome_app; do
-            [ -n "$nome_app" ] || continue
-            info=$(python3 .github/scripts/android-release-carry.py fetch --app "$nome_app" --out "$OUT" --exclude-tag "$TAG")
-            ctag=$(jq -r .tag <<< "$info"); capk=$(jq -r .apk <<< "$info"); cmap=$(jq -r '.mapping // empty' <<< "$info")
-            check_apk "$OUT/$capk"
-            [ "$capk" = "$nome_app-$vname.apk" ] || { echo "::error::$capk: file name does not match its versionName $vname"; exit 1; }
-            [ -n "$cmap" ] || echo "::warning::$ctag has no R8 mapping for $capk: crash traces of this app cannot be deobfuscated from this release."
-            echo "$nome_app $vname $ctag" >> "$RUNNER_TEMP/carried.txt"
-            echo "| $nome_app (carried from $ctag) | \`$capk\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
-          done < <(jq -r '.carry[].public' "$PLAN_FILE")
-
           # ONE release key for every app (profile sharing, in-place upgrades).
           uniq_certs=$(printf '%s\n' "${certs[@]}" | sort -u | wc -l)
           [ "$uniq_certs" -eq 1 ] || { echo "::error::the APKs carry $uniq_certs different certificates"; exit 1; }
@@ -311,12 +295,11 @@ jobs:
           else
             echo "::warning::BRAIN_RELEASE_CERT_SHA256 not set: the certificate is not pinned."
           fi
-          # Every asset of the Release, built and carried forward (APKs and mappings).
-          (cd "$OUT" && sha256sum ./*.apk ./mapping-*.txt | sed 's# \./# #' > SHA256SUMS)
-          cat "$OUT/SHA256SUMS"
           echo "OUT=$OUT" >> "$GITHUB_ENV"
 
-      - name: GitHub Release
+      # One Release per built app (see the header). Every tag is checked BEFORE the first one
+      # is created, so a clash leaves nothing half published.
+      - name: GitHub Releases (one per app)
         env:
           GH_TOKEN: ${{ github.token }}
           NOME: ${{ steps.versione.outputs.nome }}
@@ -324,39 +307,43 @@ jobs:
           DRAFT: ${{ inputs.draft && 'true' || 'false' }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::Release $TAG already exists: delete it or use a new tag (assets are never overwritten)."
-            exit 1
-          fi
-          notes="$RUNNER_TEMP/notes.md"
-          {
-            echo "Android apps **$NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
-            echo
-            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\`, \`^eri-task-\`, \`^eri-phone-\` or \`^eri-messaggi-\`."
-            echo
-            echo "Check the downloads against \`SHA256SUMS\`. All six APKs are signed with the same release certificate."
-            if [ -s "$RUNNER_TEMP/carried.txt" ]; then
-              echo
-              echo "Partial release: only $(jq -r '[.build[].public] | join(", ")' "$PLAN_FILE") rebuilt. Copied unchanged (same signed APK, same version) from an earlier release:"
-              while read -r a v t; do echo "- \`$a-$v.apk\` from $t"; done < "$RUNNER_TEMP/carried.txt"
-            fi
-            echo
-            echo "\`mapping-<app>-<versionName>.txt\`: the R8 mapping of each APK, to deobfuscate a crash trace (\`retrace mapping-eri-chat-$NOME.txt trace.txt\`)."
-          } > "$notes"
-          args=(--title "ERI $TAG (apps $NOME)" --notes-file "$notes" --target "$GITHUB_SHA")
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
-            # An existing tag must point at the commit that was built.
-            tagged=$(git rev-parse "refs/tags/$TAG^{commit}" 2>/dev/null || git ls-remote origin "refs/tags/$TAG^{}" "refs/tags/$TAG" | head -1 | cut -f1)
-            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$tagged" != "$GITHUB_SHA" ]; then
-              echo "::error::Tag $TAG exists on another commit (${tagged:0:7}), this run built ${GITHUB_SHA:0:7}."
+          rel_tags=$(jq -r --arg t "$TAG" '.build[] | .tag_prefix + "-" + $t' "$PLAN_FILE")
+          for t in $rel_tags; do
+            if gh release view "$t" > /dev/null 2>&1; then
+              echo "::error::Release $t already exists: delete it or use a new tag (assets are never overwritten)."
               exit 1
             fi
-            args+=(--verify-tag)
-          fi
-          # Otherwise (dispatch with a new tag) gh creates it on GITHUB_SHA.
-          if [ "$DRAFT" = true ]; then args+=(--draft); fi
-          gh release create "$TAG" "${args[@]}" "$OUT"/*.apk "$OUT/SHA256SUMS" "$OUT"/mapping-*.txt
-          echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+            if git ls-remote --exit-code --tags origin "refs/tags/$t" > /dev/null; then
+              tagged=$(git ls-remote origin "refs/tags/$t^{}" "refs/tags/$t" | tail -1 | cut -f1)
+              if [ "$tagged" != "$GITHUB_SHA" ]; then
+                echo "::error::Tag $t exists on another commit (${tagged:0:7}), this run built ${GITHUB_SHA:0:7}."
+                exit 1
+              fi
+            fi
+          done
+          while IFS=$'\t' read -r app_pub prefix title; do
+            rtag="$prefix-$TAG"
+            dir="$RUNNER_TEMP/rel-$prefix"
+            mkdir -p "$dir"
+            cp "$OUT/$app_pub-$NOME.apk" "$OUT/mapping-$app_pub-$NOME.txt" "$dir/"
+            (cd "$dir" && sha256sum ./*.apk ./mapping-*.txt | sed 's# \./# #' > SHA256SUMS)
+            notes="$dir/notes.md"
+            {
+              echo "**$title $NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
+              echo
+              echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL, then in the app's settings set *Filter APKs by regular expression* to \`^$app_pub-\`, turn on *Fallback to older releases* and set *Trim version string with RegEx* to \`\\d+\\.\\d+\\.\\d+\`. Every ERI app has its own release; this one carries only $title."
+              echo
+              echo "Check the download against \`SHA256SUMS\`. Signed with the same release certificate as the other ERI apps."
+              echo
+              echo "\`mapping-$app_pub-$NOME.txt\`: the R8 mapping of this APK, to deobfuscate a crash trace (\`retrace mapping-$app_pub-$NOME.txt trace.txt\`)."
+            } > "$notes"
+            args=(--title "$title $NOME" --notes-file "$notes" --target "$GITHUB_SHA")
+            if git ls-remote --exit-code --tags origin "refs/tags/$rtag" > /dev/null; then args+=(--verify-tag); fi
+            if [ "$DRAFT" = true ]; then args+=(--draft); fi
+            # Not the repository's "Latest": the six releases would fight over the badge.
+            gh release create "$rtag" "${args[@]}" --latest=false "$dir/$app_pub-$NOME.apk" "$dir/mapping-$app_pub-$NOME.txt" "$dir/SHA256SUMS"
+            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$rtag" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.build[] | [.public, .tag_prefix, .title] | @tsv' "$PLAN_FILE")
 
       - name: Remove the key
         if: always()

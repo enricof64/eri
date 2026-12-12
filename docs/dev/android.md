@@ -244,7 +244,7 @@ from the repository secrets `BRAIN_RELEASE_KEYSTORE_B64` (base64 of the
 keystore), `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS` and
 optionally `BRAIN_RELEASE_KEY_PASSWORD`, and attaches them to a GitHub Release
 as `eri-brain-<ver>.apk`, `eri-chat-<ver>.apk`, `eri-note-<ver>.apk`,
-`eri-task-<ver>.apk` plus `SHA256SUMS`. Before publishing it checks with
+`eri-task-<ver>.apk` plus `SHA256SUMS` (one Release per app, below). Before publishing it checks with
 `apksigner` and `aapt2` that each APK has one non-debug signer, the same
 certificate for all four (and the one in the variable
 `BRAIN_RELEASE_CERT_SHA256`, when set), no `.debug` package and the expected
@@ -254,32 +254,44 @@ builds (`BRAIN_VERSION_OFFSET` + commit count, `1.0.<code>`); the tag name does
 not change it. Release APKs are generic: `BRAIN_DEFAULT_SERVER_URL` and
 `BRAIN_ASSISTANT_NAME` are not applied.
 
-**Partial release (chat-only).** `workflow_dispatch` has an optional input
-`apps`: a comma list from `brain,chat,note,task,phone,messaggi`, default `all`
-(a pushed tag always builds all). Apps that are not listed are not rebuilt: the
-workflow copies the same signed APK and R8 mapping from the latest earlier
-GitHub Release that has them, unchanged and under their original names, checks
-that the copy still carries the release certificate (same `apksigner` rules and
-`BRAIN_RELEASE_CERT_SHA256` as a new build, and the same certificate as the new
-APKs), and regenerates `SHA256SUMS` over every asset of the new Release. If no
-earlier APK is found for an app the run fails, naming it. To cut a chat-only
-release (replace the tag):
+**One Release per app.** Each built app gets its own GitHub Release: tag
+`<app>-<TAG>` (`chat-v1.1.21`; the prefixes are `brain`, `chat`, `note`, `task`,
+`phone`, `messaggi`), title `ERI Chat 1.1.21`, assets `eri-chat-1.1.21.apk`, its R8
+mapping and a `SHA256SUMS` of those two files. The plain `v1.1.21` tag is not created.
+Why: Obtainium compares one version string per release (the tag) with the installed
+versionName. With one shared release an app that was not rebuilt (copied unchanged,
+still `1.1.16`) was offered as an update to `v1.1.19`. With a release per app it is
+simply not touched.
+
+`workflow_dispatch` has an optional input `apps`: a comma list from
+`brain,chat,note,task,phone,messaggi`, default `all` (a pushed tag always builds all).
+Apps not listed are not built and get no release; their latest release stays as it is.
+Every tag is checked before the first is created. To cut a chat-only release:
 
 ```bash
-gh workflow run android-release.yml -f tag=v1.1.17 -f apps=chat
+gh workflow run android-release.yml -f tag=v1.1.22 -f apps=chat
 ```
 
-What users see: the Release holds `eri-chat-1.1.17.apk` (versionCode and
-versionName new) next to, for example, `eri-brain-1.1.16.apk`, which keeps the
-versionCode `1.1.16` it was built with. The `^eri-<app>-` Obtainium filters are
-unchanged. For the apps not rebuilt Obtainium finds the same APK and the
-installed versionName already matches it, so no update should be offered, but
-only if the app is set to use the version from the APK; with the default
-"version from the release tag" Obtainium may compare `1.1.17` with the installed
-`1.1.16` and show an update that installs the same build. This has not been
-exercised on a real release yet: check one after the first partial release.
-Logic and its tests: `.github/scripts/android-release-carry.py`,
-`tests/test_android_release_carry.py`.
+The versionName is the tag without `v` for every app built in that run, so the
+versions of the six apps differ only by which run built them last. Logic and tests:
+`.github/scripts/android-release-carry.py` (`plan`), `tests/test_android_release_carry.py`.
+
+**Obtainium (per app, once).** Checked in Obtainium's source (`github.dart`,
+`apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
+the update test is «installed versionName differs from that string», and nothing is read
+from the APK. So set, for each of the six entries:
+
+| Setting | Value |
+|---|---|
+| Filter APKs by regular expression | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Fallback to older releases | on (the newest release is often another app's) |
+| Trim version string with RegEx | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
+| Reconcile version string with version detected from OS | on (default) |
+
+When the first release of this kind is cut, cut it with `apps=all`: the older shared
+`v1.1.N` releases still hold copies of apps that were not rebuilt, with a tag newer than
+those apps' installed versions, and keep showing an update until each app has a release
+of its own with a newer version.
 
 **What is pinned.** The repo pins every version: Gradle in
 `gradle-wrapper.properties` (with its SHA-256), AGP and Kotlin in

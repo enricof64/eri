@@ -43,43 +43,34 @@ def test_bad_input_fails(bad):
         carry.plan(bad, APPS)
 
 
-REL = [
-    {"tag": "v1.1.16", "assets": ["eri-chat-1.1.16.apk", "eri-brain-1.1.16.apk", "mapping-eri-brain-1.1.16.txt", "SHA256SUMS"]},
-    {"tag": "v1.1.15", "assets": ["eri-note-1.1.15.apk", "mapping-eri-note-1.1.15.txt"]},
-]
+def test_every_app_gets_its_own_release_tag_and_title():
+    r = carry.plan("all", APPS)
+    got = {e["public"]: (e["tag_prefix"], e["title"]) for e in r["build"]}
+    assert got == {
+        "eri-brain": ("brain", "ERI Brain"),
+        "eri-chat": ("chat", "ERI Chat"),
+        "eri-note": ("note", "ERI Note"),
+        "eri-task": ("task", "ERI Task"),
+        "eri-phone": ("phone", "ERI Telefono"),
+        "eri-messaggi": ("messaggi", "ERI Message"),
+    }
+    # the tag prefixes are the short names accepted by the `apps` input, and are unique
+    assert len({e["tag_prefix"] for e in r["build"]}) == 6
 
 
-def test_find_previous_picks_newest_and_its_mapping():
-    assert carry.find_previous("eri-brain", REL) == ("v1.1.16", "eri-brain-1.1.16.apk", "mapping-eri-brain-1.1.16.txt")
-    assert carry.find_previous("eri-chat", REL) == ("v1.1.16", "eri-chat-1.1.16.apk", None)
-    assert carry.find_previous("eri-note", REL)[0] == "v1.1.15"
+def test_unbuilt_apps_get_no_release():
+    r = carry.plan("note", APPS)
+    assert names(r, "build") == ["eri-note"]
+    assert "eri-chat" in names(r, "carry")
 
 
-def test_find_previous_does_not_confuse_prefixes_or_mappings():
-    assert carry.find_previous("eri-task", REL) is None
-    assert carry.find_previous("eri-ch", REL) is None
+WORKFLOW = (ROOT / ".github/workflows/android-release.yml").read_text()
 
 
-def test_fetch_downloads_unchanged_name_and_fails_when_missing(tmp_path):
-    calls = []
-
-    def run(*a):
-        calls.append(a)
-        if a[:2] == ("release", "download"):
-            (tmp_path / "eri-note-1.1.15.apk").write_bytes(b"apk")
-        return ""
-
-    r = carry.fetch("eri-note", tmp_path, "v1.1.17", run=run, releases=REL)
-    assert r == {"tag": "v1.1.15", "apk": "eri-note-1.1.15.apk", "mapping": "mapping-eri-note-1.1.15.txt"}
-    assert "--pattern" in calls[0]
-    with pytest.raises(LookupError, match="eri-phone"):
-        carry.fetch("eri-phone", tmp_path, "v1.1.17", run=run, releases=REL)
-
-
-def test_list_releases_skips_the_tag_being_cut():
-    def run(*a):
-        if a[1] == "list":
-            return json.dumps([{"tagName": "v1.1.17"}, {"tagName": "v1.1.16"}])
-        return json.dumps({"assets": [{"name": "eri-chat-1.1.16.apk"}]})
-
-    assert carry.list_releases("v1.1.17", run=run) == [{"tag": "v1.1.16", "assets": ["eri-chat-1.1.16.apk"]}]
+def test_workflow_publishes_per_app_and_never_copies_old_apks():
+    # one Release per built app, tagged <prefix>-<TAG>; no copy of an earlier APK into a new Release
+    assert 'rtag="$prefix-$TAG"' in WORKFLOW
+    assert "--latest=false" in WORKFLOW
+    assert "android-release-carry.py fetch" not in WORKFLOW
+    assert "carried.txt" not in WORKFLOW
+    assert 'gh release create "$TAG"' not in WORKFLOW

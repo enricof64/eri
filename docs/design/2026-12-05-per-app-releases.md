@@ -2,6 +2,8 @@
 
 Status: **design proposal, 2026-12-05**. Documentation only: no workflow, code or tag is changed. Every statement is marked **[code]** (read in this repository at `b8863ae69`), **[web]** (read online 2026-12-05) or **[unverified]**.
 
+> **Update 2026-12-12.** The per-app Release part (section 3, 4 and 5) is implemented in `android-release.yml`: one Release per built app, tag `<app>-vX.Y.Z`, no carried-forward APKs. Obtainium's open points are now read in its source (`github.dart`, `apps_provider_updates.dart`): the version string of a release is its tag (or its title), the update test is «installed versionName differs», and the *Trim version string with RegEx* setting makes `chat-v1.1.21` equal to `1.1.21`; the sort is by the version found in the tag name, so tag families mix correctly. The affected-app detection (section 2), the server minimum client (section 6) and the iOS wrapper are **not** done. Settings per app: `docs/dev/android.md`, «Obtainium».
+
 ## Riepilogo in italiano
 
 Oggi ogni release `v1.1.N` ricostruisce e ripubblica tutte e sei le app Android con una sola versione. Proposta: ogni app ha il proprio tag (`chat-v1.1.8`) e la propria release con un solo APK.

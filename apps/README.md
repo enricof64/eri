@@ -30,12 +30,18 @@ There is no store listing yet. Install and update the apps from GitHub
 Releases with [Obtainium](https://github.com/ImranR98/Obtainium):
 
 1. In Obtainium, *Add app* → URL `https://github.com/enricof64/eri`.
-2. Set *Filter APKs by regular expression* to the app you want:
-   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-`, `^eri-task-`,
-   `^eri-messaggi-` or `^eri-phone-`.
-3. Repeat for each app. Obtainium then installs every new release.
+2. Open the app's settings and set **three things**:
+   - *Filter APKs by regular expression*: `^eri-brain-` (ERI Brain), `^eri-chat-`,
+     `^eri-note-`, `^eri-task-`, `^eri-messaggi-` or `^eri-phone-`.
+   - *Fallback to older releases*: **on**. Each app has its own release, so the newest
+     release of the repository is often another app's.
+   - *Trim version string with RegEx*: `\d+\.\d+\.\d+`. The release tag is
+     `chat-v1.1.21`, the installed version `1.1.21`: the trim makes them equal.
+   Leave *Reconcile version string with version detected from OS* on.
+3. Repeat for each app. Obtainium then offers an update for an app only when that app
+   has a new release.
 
-Every Release lists the APKs' SHA-256 in `SHA256SUMS`; all the apps carry the
+Every app has its own Release (tag `chat-v1.1.21`, title *ERI Chat 1.1.21*); it lists the APK's SHA-256 in `SHA256SUMS`, and all the apps carry the
 same release certificate. The apps need your own ERI server: the first launch
 asks for its address (or a QR code from the dashboard).
 **F-Droid:** coming.
