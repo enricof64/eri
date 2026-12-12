@@ -4,6 +4,7 @@ package io.github.enricof64.eri.chat.conversation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.chat.data.AttachmentBytes
+import io.github.enricof64.eri.chat.data.AttachmentLoad
 import io.github.enricof64.eri.chat.data.AttachmentRules
 import io.github.enricof64.eri.chat.data.ChatCache
 import io.github.enricof64.eri.chat.data.ConversationBus
@@ -188,6 +189,15 @@ class ConversationViewModel(
     internal val _attachments = MutableStateFlow<List<PendingAttachment>>(emptyList())
     val attachments: StateFlow<List<PendingAttachment>> = _attachments.asStateFlow()
 
+    /** The read of each chip's file, started the moment it is picked: the chip spins until READY (SPEC §13.1). */
+    internal val _attachmentLoads = MutableStateFlow<Map<String, AttachmentLoad>>(emptyMap())
+    val attachmentLoads: StateFlow<Map<String, AttachmentLoad>> = _attachmentLoads.asStateFlow()
+    /** The bytes already read, kept (within [ATTACH_CACHE_BYTES]) so the send does not read them twice. */
+    internal val attachmentCache = mutableMapOf<String, AttachmentBytes>()
+    internal val attachmentReads = mutableMapOf<String, Job>()
+    /** The host's way to tell the person that a picked file could not be read; null = no host listening. */
+    var onAttachmentReadFailed: ((PendingAttachment) -> Unit)? = null
+
     /** The user message being edited (its text is in the composer). */
     internal val _editing = MutableStateFlow<UiMessage?>(null)
     val editing: StateFlow<UiMessage?> = _editing.asStateFlow()
@@ -337,6 +347,7 @@ class ConversationViewModel(
         if (!temporaryMode) viewModelScope.launch {
             ChatFocus.refresh.collect { cid -> if (_state.value.conversation?.id == cid) open(cid, refresh = true) }
         }
+        viewModelScope.launch { _attachments.collect { syncAttachmentLoads(it) } }
         loadModels()
         loadChatPrefs()
         // «Sul telefono» picked or not: where the next turn goes, and what the composer says
@@ -1558,6 +1569,9 @@ class ConversationViewModel(
 
         /** Re-attach attempts after the socket closed mid-turn: immediately, then 1 and 2 s. */
         const val REATTACH_TRIES = ReattachPolicy.TRIES
+
+        /** Bytes kept from the early read of the chips; a larger file is read again at send (one at a time, as before). */
+        const val ATTACH_CACHE_BYTES = 32L * 1024 * 1024
 
         /** SPEC §217: the server announced a restart: about a minute and a half of jittered back-off (cap 30 s). */
         const val RESTART_REATTACH_TRIES = 8

@@ -6,6 +6,7 @@ import io.github.enricof64.eri.chat.conversation.MemoryReasoningStore
 import io.github.enricof64.eri.chat.conversation.ReasoningStore
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.data.AttachmentBytes
+import io.github.enricof64.eri.chat.data.AttachmentLoad
 import io.github.enricof64.eri.chat.data.ConversationBus
 import io.github.enricof64.eri.chat.data.InMemoryChatCache
 import io.github.enricof64.eri.chat.data.PendingAttachment
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.setMain
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import io.github.enricof64.eri.chat.conversation.allReady
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -45,6 +47,11 @@ class ConversationViewModelTest {
 
     private var reasoningStore: ReasoningStore = MemoryReasoningStore()
 
+    /** The reads the view model asked for, a gate that holds them (a slow provider) and the names that cannot be read. */
+    private val reads = mutableListOf<String>()
+    private var readGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    private val unreadable = mutableSetOf<String>()
+
     private val decisions = mutableListOf<Triple<String, String, String>>()
     private val remembered = mutableListOf<String>()
 
@@ -55,7 +62,12 @@ class ConversationViewModelTest {
         connect = { h -> hellos += h; nextSocket().also { sockets += it; it.send(h) } },
         // the app's hello WITHOUT client: the view model must add it
         hello = { sid -> ClientMessage.Hello(deviceId = "d", appVersion = "t", tts = false, sessionId = sid) },
-        readAttachment = { a -> AttachmentBytes(a.name, a.mime, ByteArray((a.size ?: 0).toInt()) { 7 }) },
+        readAttachment = { a ->
+            reads += a.id
+            readGate?.await()
+            if (a.name in unreadable) error("cannot open")
+            AttachmentBytes(a.name, a.mime, ByteArray((a.size ?: 0).toInt()) { 7 })
+        },
         reasoningModel = reasoningModel,
         texts = ConversationViewModel.Texts("closed", "no actions", "offline"),
         describe = { it.message ?: "error" },
@@ -487,6 +499,42 @@ class ConversationViewModelTest {
         assertEquals(1, sent.count { it is ClientMessage.FileStart }, "big file in chunks")
         assertTrue(v.attachments.value.isEmpty())
         assertEquals(listOf("photo.jpg", "big.pdf"), v.state.value.messages.first { it.role == Role.USER }.attachments.map { it.name })
+    }
+
+    @Test fun aPickedFileSpinsUntilItsReadIsDone() = runTest {
+        readGate = kotlinx.coroutines.CompletableDeferred()
+        val v = vm()
+        v.addAttachments(listOf(PendingAttachment("a", "content://x/1", "a.pdf", "application/pdf", 10)))
+        assertEquals(AttachmentLoad.READING, v.attachmentLoads.value["a"])
+        assertFalse(v.attachmentLoads.value.allReady(v.attachments.value), "send waits")
+        readGate!!.complete(Unit)
+        assertEquals(AttachmentLoad.READY, v.attachmentLoads.value["a"])
+        assertTrue(v.attachmentLoads.value.allReady(v.attachments.value))
+    }
+
+    @Test fun anUnreadableFileFailsItsChipTellsTheHostAndBlocksSend() = runTest {
+        unreadable += "bad.pdf"
+        val v = vm()
+        val told = mutableListOf<String>()
+        v.onAttachmentReadFailed = { told += it.id }
+        v.addAttachments(listOf(PendingAttachment("a", "content://x/1", "bad.pdf", "application/pdf", 10)))
+        assertEquals(AttachmentLoad.FAILED, v.attachmentLoads.value["a"])
+        assertEquals(listOf("a"), told)
+        assertFalse(v.attachmentLoads.value.allReady(v.attachments.value))
+        v.removeAttachment("a")
+        assertTrue(v.attachmentLoads.value.isEmpty(), "the removed chip leaves no state")
+        assertTrue(v.attachmentLoads.value.allReady(v.attachments.value))
+    }
+
+    @Test fun theBytesReadWhenPickedAreNotReadAgainAtSend() = runTest {
+        nextSocket = { FakeSocket().apply { autoAnswer = false } }
+        val v = vm()
+        v.addAttachments(listOf(PendingAttachment("a", "content://x/1", "a.pdf", "application/pdf", 10)))
+        assertEquals(listOf("a"), reads)
+        v.send("read it")
+        assertEquals(listOf("a"), reads, "one read, at the pick")
+        assertEquals(1, sockets.single().sent.count { it is ClientMessage.File })
+        assertTrue(v.attachmentLoads.value.isEmpty())
     }
 
     @Test fun pagesOlderMessagesWithTheSeqCursor() = runTest {

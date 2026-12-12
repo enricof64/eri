@@ -78,6 +78,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     }
     if (code != null && codeSid != null) { io.github.enricof64.eri.chatui.code.CodePaneHost(host, code, codeSid, modifier); return }
     val attachments by conv.attachments.collectAsState()
+    val attachmentLoads by conv.attachmentLoads.collectAsState()
     val editing by conv.editing.collectAsState()
     val reasoning by conv.reasoning.collectAsState()
     val draft by conv.draft.collectAsState()
@@ -177,7 +178,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     ) {
     ConversationPane(
         model = ConversationPaneModel(
-            state = cs, attachments = attachments, editing = editing, reasoning = reasoning, reasoningModel = null,
+            state = cs, attachments = attachments, attachmentLoads = attachmentLoads, editing = editing, reasoning = reasoning, reasoningModel = null,
             assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
             deepSearch = deep, imageMode = imageMode,
             deepSearchOffered = host.composerEnabled, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },

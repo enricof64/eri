@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.outlined.Lightbulb as LightbulbOutlined
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -85,7 +87,9 @@ import io.github.enricof64.eri.shared.history.ModelThinking
 import io.github.enricof64.eri.shared.history.ReasoningOptionDetail
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.chat.conversation.ChatModels
+import io.github.enricof64.eri.chat.data.AttachmentLoad
 import io.github.enricof64.eri.chat.data.PendingAttachment
+import io.github.enricof64.eri.chat.conversation.allReady
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -124,6 +128,8 @@ fun Composer(
     busy: Boolean,
     attachments: List<PendingAttachment>,
     editing: UiMessage?,
+    /** SPEC §13.1: the early read of each file; the chip spins until READY and send waits for all of them. */
+    attachmentLoads: Map<String, AttachmentLoad> = emptyMap(),
     /** SPEC §123: the one reasoning selector's options (`off`, levels, `on`); empty = no selector. */
     reasoningOptions: List<String> = emptyList(),
     /** … the option in force for the next message … */
@@ -261,8 +267,9 @@ fun Composer(
     val activeReasoningDetails = (models.firstOrNull { it.id == selectedModel } ?: defaultModel)?.reasoningOptionsDetail.orEmpty()
     val deepOffered = !imageOn && !compact && showDeepSearch && offlineLabel == null
 
+    val filesReady = attachmentLoads.allReady(attachments)
     fun submit() {
-        if (blocked) return
+        if (blocked || !filesReady) return
         // an armed second opinion runs on send (it works on the chat's last turns); what was typed goes as its question; the paid confirmation follows
         if (secondArmed) { onSecondOpinion?.invoke(secondModel!!, input.trim()); secondModel = null; input = ""; return }
         if (onSend(input)) input = ""
@@ -300,7 +307,7 @@ fun Composer(
         if (reply != null) ReplyChip(reply, assistantName, replyWhatsApp, onCancelReply)
         if (attachments.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                attachments.forEach { a -> AttachmentPreview(a, platform, onRemove = { onRemoveAttachment(a.id) }) }
+                attachments.forEach { a -> AttachmentPreview(a, platform, attachmentLoads[a.id], onRemove = { onRemoveAttachment(a.id) }) }
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
@@ -428,7 +435,7 @@ fun Composer(
                         contentAlignment = Alignment.Center,
                     ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton, onDevice = orbLink.onDevice) }
                 }
-                PrimaryAction.SEND -> if (primary.enabled) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { submit() })
+                PrimaryAction.SEND -> if (primary.enabled && filesReady) RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = { submit() })
                     else RoundAction(Icons.Rounded.ArrowUpward, stringResource(Res.string.send), onClick = {}, enabled = false)
             }
         }
@@ -559,7 +566,7 @@ internal fun ModelSelector(models: List<CodeModelInfo>, selected: String?, local
 }
 
 @Composable
-private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, onRemove: () -> Unit) {
+private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, load: AttachmentLoad?, onRemove: () -> Unit) {
     val thumb by produceState<ImageBitmap?>(a.thumb, a.uri) { value = if (a.isImage) a.thumb ?: platform.thumbnail(a) else null }
     Box {
         Row(
@@ -573,6 +580,11 @@ private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, 
                 Icon(Icons.Rounded.AttachFile, null, Modifier.size(20.dp), tint = BrainTheme.colors.t2)
                 Spacer(Modifier.width(6.dp))
                 Text(a.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            }
+            when (load) {
+                AttachmentLoad.READING -> CircularProgressIndicator(Modifier.padding(horizontal = 4.dp).size(18.dp), strokeWidth = 2.dp, color = BrainTheme.colors.t2)
+                AttachmentLoad.FAILED -> Icon(Icons.Rounded.ErrorOutline, stringResource(Res.string.chat_attach_failed), Modifier.padding(horizontal = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.error)
+                else -> Unit
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Rounded.Close, stringResource(Res.string.remove_attachment), Modifier.size(14.dp))

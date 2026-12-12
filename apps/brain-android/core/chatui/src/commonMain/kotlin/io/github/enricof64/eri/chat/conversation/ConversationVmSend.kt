@@ -80,6 +80,8 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
     if (record != null) queue?.live(record)
     _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep, imageMode = image,
         reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
+    // the bytes the chips already read go with the turn; taken before the composer is emptied (that drops the cache)
+    val readyBytes = if (withFiles) files.mapNotNull { f -> attachmentCache.remove(f.id)?.let { f.id to it } }.toMap() else emptyMap()
     if (withFiles) _attachments.value = emptyList()
     _editing.value = null
     if (deep) _deepSearch.value = false
@@ -103,7 +105,7 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
                 hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId, imageModel = imageModel))
             val conn = connected()
             for (f in files) {
-                val bytes = readAttachment(f)
+                val bytes = readyBytes[f.id] ?: readAttachment(f)
                 for (m in AttachmentRules.messages(turnId, bytes)) conn.send(m)
             }
             textSent = true

@@ -1293,6 +1293,7 @@ class ChatHost(
     /** The chat the pane acts on: the temporary one while it is up (SPEC §713, plan B6), else the person's. The wrappers the pane calls use it. */
     init {
         // files that a share or a draft handed over and the rules left out are reported like a picker's
+        conv.onAttachmentReadFailed = { _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.FAILED) }
         conv.onAttachmentIssues = { issues ->
             issues.forEach { _notices.tryEmit(if (it == io.github.enricof64.eri.chat.data.AttachmentRules.Issue.TOO_BIG) io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_BIG else io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY) }
         }

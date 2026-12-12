@@ -205,6 +205,7 @@ fun ChatHome(
         onDispose { queue?.refreshList = null }
     }
     val attachments by conversation.attachments.collectLifecycle()
+    val attachmentLoads by conversation.attachmentLoads.collectLifecycle()
     val editing by conversation.editing.collectLifecycle()
     val replyDraft by conversation.replyTo.collectLifecycle()
     val replyHighlight by conversation.highlight.collectLifecycle()
@@ -360,6 +361,7 @@ fun ChatHome(
     // Share sheet, widget, shortcut: a new chat with an agent, attachments, maybe the voice mode.
     val chatRequest = chatRequests?.collectLifecycle()?.value
     val micDeniedText = stringResource(Res.string.mic_denied)
+    val attachFailedText = stringResource(Res.string.chat_attach_failed)
     val withMic = platform.rememberWithMic(onDenied = { toast(micDeniedText) })
     // SPEC §165: a share always lands in the personal space; one try to move there first
     var shareMoveTried by remember { mutableStateOf(false) }
@@ -453,6 +455,8 @@ fun ChatHome(
         }
     }
     LaunchedEffect(Unit) { history.notices.collect { toast(it) } }
+    // a picked file the phone could not read (its chip shows the error and the X): say so once
+    LaunchedEffect(conversation) { conversation.onAttachmentReadFailed = { toast(attachFailedText) } }
     LaunchedEffect(projectFolders) {
         projectFolders?.events?.collect { e ->
             when (e) {
@@ -869,6 +873,7 @@ fun ChatHome(
             }
             ConversationPane(
             model = ConversationPaneModel(cs, attachments, editing, reasoning, conversation.reasoningModel, assistantName, online, project,
+                attachmentLoads = attachmentLoads,
                 agents = ags.agents, agent = agent, folders = folders, draft = draft, modelChoice = modelChoice,
                 approvals = inlineApprovals,
                 deepSearch = deepSearch,

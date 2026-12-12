@@ -23,6 +23,9 @@ data class PendingAttachment(
     fun toHistory() = HistoryAttachment(name = name, mime = mime, size = size, kind = if (isImage) "image" else "file")
 }
 
+/** Where a picked file is on its way to being sendable: being read from its provider, read, or unreadable (SPEC §13.1). */
+enum class AttachmentLoad { READING, READY, FAILED }
+
 class AttachmentBytes(val name: String, val mime: String, val bytes: ByteArray)
 
 /** Limits of SPEC §13.1 (server defaults): 5 files per turn. */

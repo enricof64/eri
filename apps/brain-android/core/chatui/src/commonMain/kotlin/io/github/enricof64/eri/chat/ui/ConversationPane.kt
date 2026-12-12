@@ -139,6 +139,8 @@ class ConversationPaneModel(
     val assistantName: String,
     val online: Boolean,
     val project: HistoryProject?,
+    /** SPEC §13.1: where each attached file is in its early read (a chip without an entry counts as ready). */
+    val attachmentLoads: Map<String, io.github.enricof64.eri.chat.data.AttachmentLoad> = emptyMap(),
     /** Agents of the picker (SPEC §17) and the one of this conversation / new chat. */
     val agents: List<ChatAgent> = emptyList(),
     val agent: ChatAgent? = null,
@@ -584,6 +586,7 @@ fun ConversationPane(
                     assistantName = model.speaker,
                     busy = ConversationReducer.running(s),
                     attachments = model.attachments,
+                    attachmentLoads = model.attachmentLoads,
                     editing = model.editing,
                     reasoningOptions = model.thinking.options,
                     reasoningOption = model.thinking.option,
