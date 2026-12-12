@@ -447,8 +447,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                             Tab.RECENTS -> {
                                 val list: @Composable () -> Unit = {
                                     RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
-                                        onCall = { r -> call(r.number, r.name, null) },
+                                        onCall = { r -> if (r.source == io.github.enricof64.eri.phone.domain.WaMissed.SOURCE) openWhatsApp(ctx) else call(r.number, r.name, null) },
                                         onOpen = { r ->
+                                            if (r.source == io.github.enricof64.eri.phone.domain.WaMissed.SOURCE) { openWhatsApp(ctx); return@RecentsScreen }
                                             open = ui.contacts.firstOrNull { c -> c.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
                                                 ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
                                         },
@@ -632,6 +633,9 @@ private fun EriScreen(
     var recordingOn by remember { mutableStateOf(app.recorder.enabled) }
     var meterOn by remember { mutableStateOf(app.recorder.meterEnabled) }
     var voipOn by remember { mutableStateOf(app.voipPrefs.enabled) }
+    var waOn by remember { mutableStateOf(app.waMissed.enabled) }
+    // Android's own «notification access» grant; read again each time the screen recomposes (after coming back from its settings page)
+    val waAccess = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
     var wifiAutoSwitch by remember { mutableStateOf(app.wifiGuard.autoSwitch) }
     var simDiag by remember { mutableStateOf<List<String>?>(null) }
     // G4 (what the default dialer needs to ring at all) and §189.25 (full-screen intent) are
@@ -661,6 +665,12 @@ private fun EriScreen(
             ctx.startActivity(ctx.getSystemService(android.telecom.TelecomManager::class.java).createManageBlockedNumbersIntent()
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         } },
+        waOn = waOn, waAccess = waAccess,
+        onWaChange = { on -> waOn = on; app.waMissed.enabled = on },
+        onWaGrant = {
+            waOn = true; app.waMissed.enabled = true // the person asked for it; it works as soon as Android's access is on
+            runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
         onSaveReplies = { app.replies.set(it) },
         onSpamChange = { app.spam.set(it) },
         onRecordingChange = { recordingOn = it; app.recorder.enabled = it },
@@ -680,4 +690,12 @@ private fun EriScreen(
         } },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+
+/** A WhatsApp row has no number to ring: it opens WhatsApp itself (§895), where the person calls back. */
+private fun openWhatsApp(ctx: android.content.Context) {
+    val pm = ctx.packageManager
+    val i = io.github.enricof64.eri.phone.domain.WaMissed.PACKAGES.firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) } ?: return
+    runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

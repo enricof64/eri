@@ -123,6 +123,11 @@ fun ImpostazioniScreen(
     onAutoRecordMode: (AutoRecordMode) -> Unit,
     onRunSimDiag: () -> Unit,
     onOpenSimulator: () -> Unit,
+    /** §895: WhatsApp's missed calls in Recenti: the switch, whether Android's notification access is granted, and the way to grant it. */
+    waOn: Boolean = false,
+    waAccess: Boolean = false,
+    onWaChange: (Boolean) -> Unit = {},
+    onWaGrant: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -196,6 +201,15 @@ fun ImpostazioniScreen(
                     Spacer(Modifier.height(2.dp))
                     Text(stringResource(Res.string.meter_needs_shizuku), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 }
+            }
+
+            // WHATSAPP PERSE (§895): off until switched on, and only once Android's access is granted
+            SettingsGroup(stringResource(Res.string.wa_missed_title)) {
+                ToggleRow(
+                    icon = Icons.Rounded.Apps, title = stringResource(Res.string.wa_missed_title), subtitle = stringResource(Res.string.wa_missed_body),
+                    checked = waOn && waAccess, onCheckedChange = { on -> if (on && !waAccess) onWaGrant() else onWaChange(on) }, divider = waOn && !waAccess,
+                )
+                if (waOn && !waAccess) ChevronRow(Icons.Rounded.Apps, stringResource(Res.string.wa_missed_grant), null, divider = false, onClick = onWaGrant)
             }
 
             // REGISTRAZIONE

@@ -22,6 +22,8 @@ data class RecentCall(
     val durationSeconds: Long,
     /** The SIM / account label when the phone has more than one. */
     val account: String? = null,
+    /** Where the row comes from when it is not the system call log: `whatsapp` (SPEC §895, notification-derived). */
+    val source: String? = null,
 )
 
 /** Consecutive calls with the same number and kind collapse into one row with a count, as every dialer does. */
@@ -40,14 +42,19 @@ object Recents {
         for (c in calls.sortedByDescending { it.atMillis }) {
             val last = out.lastOrNull()
             val sameDay = last != null && localDate(last.first.atMillis, zone) == localDate(c.atMillis, zone)
-            if (last != null && sameDay && last.first.kind == c.kind &&
-                (last.first.number == c.number || PhoneNumbers.same(last.first.number, c.number))
+            if (last != null && sameDay && last.first.kind == c.kind && last.first.source == c.source &&
+                sameCaller(last.first, c)
             ) {
                 out[out.lastIndex] = last.copy(count = last.count + 1, ids = last.ids + c.id)
             } else out += RecentGroup(c, 1)
         }
         return out
     }
+
+    /** A row with no number (a WhatsApp notification only knows the name) is the same caller only by name. */
+    private fun sameCaller(a: RecentCall, b: RecentCall): Boolean =
+        if (a.number.isBlank() || b.number.isBlank()) a.number.isBlank() && b.number.isBlank() && a.name == b.name
+        else a.number == b.number || PhoneNumbers.same(a.number, b.number)
 
     private fun localDate(atMillis: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(atMillis).toLocalDateTime(zone).date
 

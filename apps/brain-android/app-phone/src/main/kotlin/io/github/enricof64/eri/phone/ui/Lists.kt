@@ -265,6 +265,7 @@ private fun RecentRow(
     onBlock: (String, Boolean) -> Unit,
 ) {
     val c = BrainTheme.colors
+    val waLabel = stringResource(Res.string.wa_missed_label)
     val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
     // DESIGN.md §3 "unknown numbers": driven by the existing lookup verdict, only for numbers with no cached name
     val spam = g.first.name == null && (verdict == "spam" || verdict == "likely_spam")
@@ -316,6 +317,7 @@ private fun RecentRow(
                             if (g.first.durationSeconds > 0) append(" · ").append(Recents.duration(g.first.durationSeconds))
                             if (g.first.name != null) append(" · ").append(g.first.number)
                             simLabel(g.first.account)?.let { append(" · ").append(it) }
+                            if (g.first.source != null) append(" · ").append(waLabel)
                             // NOTE: the design spec's example metadata also shows the call's channel
                             // ("WhatsApp") and the number's country ("FR"). Neither is in RecentCall
                             // today — WhatsApp calls don't reach CallLog and there is no country/region

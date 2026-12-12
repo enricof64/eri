@@ -55,6 +55,8 @@ class PhoneContainer(context: Context) {
         kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.w("EriPhone", "background coroutine failed", e) })
 
     val provider = PhoneProvider(context)
+    /** §895: WhatsApp's missed calls, from its notifications; off until switched on. */
+    val waMissed = io.github.enricof64.eri.phone.data.WaMissedStore(context)
     val calls = PhoneCalls(context, provider)
     val channels = ChannelStore(context)
     val contactsWriter = io.github.enricof64.eri.phone.data.ContactsWriter(context)

@@ -115,6 +115,17 @@
                 android:value="Detects other apps' calls to offer recording (SPEC §189.27); no overlay, user opt-in." />
         </service>
 
+        <!-- §895: notification access, used only to notice WhatsApp's «missed call» notification; off until the person turns it on -->
+        <service
+            android:name=".incall.WaMissedListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".incall.EriInCallService"
             android:exported="true"

@@ -232,6 +232,10 @@
     <string name="waiting_call">Incoming call: %1$s</string>
     <string name="websites">Websites</string>
     <string name="whatsapp_clone_hint">Chat only, with Shizuku; Android does not show its contacts here</string>
+    <string name="wa_missed_title">WhatsApp missed calls in Recents</string>
+    <string name="wa_missed_body">Reads only WhatsApp's «missed call» notification: name, time, voice or video. No messages, nothing leaves the phone.</string>
+    <string name="wa_missed_grant">Allow notification access (WhatsApp only)</string>
+    <string name="wa_missed_label">WhatsApp</string>
     <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
     <string name="wifi_auto_body">Before an outgoing call that automatic recording will record, ERI switches Wi-Fi calling off (through Shizuku) so the call goes out on the mobile network, and switches it back on afterwards, also after a crash.</string>
     <string name="wifi_auto_title">Mobile network for recorded calls</string>

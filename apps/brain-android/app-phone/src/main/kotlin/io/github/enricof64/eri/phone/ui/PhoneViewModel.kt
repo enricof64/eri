@@ -3,6 +3,7 @@ package io.github.enricof64.eri.phone.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.drop
 import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.data.CallWatch
 import io.github.enricof64.eri.phone.data.RoleGate
@@ -86,6 +87,8 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         safeScope.launch { app.profiles.state.collect { st -> _ui.update { it.copy(connected = st.active != null) } } }
         app.callWatch.start()
         app.recorder.refresh()
+        // §895: a WhatsApp missed call noticed (or the switch flipped) shows up in Recenti at once; the first value is the initial load
+        safeScope.launch { app.waMissed.changes.drop(1).collect { reload() } }
         safeScope.launch {
             var was = app.callWatch.state.value
             app.callWatch.state.collect { s ->
@@ -116,12 +119,17 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     /** Deletes call-log rows; false = no WRITE_CALL_LOG (only the default dialer can get it on a sideloaded app). */
     fun deleteCalls(ids: List<Long>): Boolean {
-        val n = app.provider.deleteCalls(ids)
+        // WhatsApp rows live in our own store, not in the call log (§895)
+        val wa = ids.filter { io.github.enricof64.eri.phone.domain.WaMissed.isWaRow(it) }
+        if (wa.isNotEmpty()) app.waMissed.remove(wa)
+        val rest = ids - wa.toSet()
+        val n = if (rest.isEmpty()) 0 else app.provider.deleteCalls(rest)
         if (n >= 0) reload()
         return n >= 0
     }
 
     fun deleteAllCalls(): Boolean {
+        app.waMissed.clear()
         val n = app.provider.deleteAllCalls()
         if (n >= 0) reload()
         return n >= 0
@@ -184,7 +192,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun reload() {
         safeScope.launch {
-            val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to app.provider.recents() }
+            val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to (app.provider.recents() + app.waMissed.recents()).sortedByDescending { it.atMillis } }
             if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
             isDefault.value = RoleGate.isDefault(app.context)
