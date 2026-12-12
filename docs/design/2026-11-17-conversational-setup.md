@@ -1117,3 +1117,26 @@ and **never follows a symlink out of the root**; service detection returns the c
 | T28 | APFS fixture: `~/ERI` and `~/eri` give one root and one folder entry; per-OS roots: the Unraid strings (`/mnt/user`, `/mnt/cache`, `/boot`) appear only in the Unraid profile (grep test over shared code); WSL/Windows paths normalise |
 | T29 | Level 3: with the profile off the routes are 404 and no broker runs; a proposal outside the allow-list of change kinds is refused; the applied change equals the approved line byte for byte; expiry removes the banner and the broker; every step is audited without values |
 | T30 | A level change is reflected by the toolset on the next turn; a fresh install is Level 1 |
+
+
+## 20. Status on 2026-12-12 (checked against `main`)
+
+The stack of draft PRs in §17 (#1058-#1064) was closed and landed as one PR, #1065 (2026-12-03); the installer's first-run blockers as #1092 (2026-12-05). Verdict: **about 70 % done**; the server, web, QuERI and ERI Code halves exist and are tested, the phone apps and the long tail do not.
+
+| Phase | State on `main` |
+|---|---|
+| 0 benchmark | not run as a gate; the model-level eval (`docs/dev/eval-ab.md`) can do it |
+| 1a server (`secret_card`, `/v1/secret-cards`, `…/connect`, flag `SECRET_CARD`) | done; **on in production since 2026-12-10**; `probe_summary` only for Paperless, other connectors save as `saved_unverified`; mailbox (multi-account) not covered end to end |
+| 1b web card | done |
+| 1c Settings chat (closed toolset, memory-only rows) | done; needs a real sign-in (the LAN identity is refused for secrets) |
+| 2 QuERI `/secret`, `request_secret` | done (`eri-pi/core/src/secrets.ts`) |
+| 3 / 3b ERI Code project secrets | done in the runner, the gate and the web Code page; the optional `.env*` target on the card is not built; the docker-exec path was not run against a live sandbox |
+| 4 Android + iOS card | **not built**: `chatui/secretcard/SecretCardState.kt` (pure state, tested) only; no component, no API client, and the apps declare `cards: ["mail"]` only, so the tool is never offered to them |
+| 5 §3.6 guard (a key pasted in a normal chat) | not built |
+| 6 more connectors | not started (a `probe_summary` and a recipe each) |
+| Level 2 discovery (`install.sh --discover`, `setup_discovery`) | done |
+| Level 3 host changes (`hostchanges.py`) | done behind `SETUP_HOST_CHANGES` (**off** in production); 8 kinds offered, 4 not (`add_healthcheck`, `create_named_volume`, `add_proxy_route`, `enable_jobs_timer`) |
+| Installer ships a local model (§1.3) | done: `--with-models`, tiers by detected hardware, `docs/install/models.md` |
+| Banner on every dashboard page | not started |
+
+The three open questions of §16 still carry the defaults chosen while building (cloud model allowed with one line of notice, the card in all chats, Code secrets only into approved named commands).

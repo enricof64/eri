@@ -25,6 +25,7 @@
 - **Kanban**: the project board on work tickets in ERI Brain's Progetti and ERI Task (SPEC 778).
 
 **Project**
+- **Conversational setup** (SPEC 838): the Settings chat with a closed toolset and no transcript, the secure secret card on web, QuERI `/secret` and project secrets in ERI Code, the discovery file and typed host changes (8 of 12 kinds). The installer ships a local model (`--with-models`, tiers by hardware). Status on 2026-12-12: server, web, CLI and Code are in `main`; `SECRET_CARD` is on in production, `SETUP_HOST_CHANGES` is off. **Not built:** the card in the Android and iOS apps (only the pure state model exists), 4 host-change kinds, the §3.6 «key pasted in a normal chat» guard, `probe_summary` for connectors other than Paperless. Phase-by-phase table: `docs/design/2026-11-17-conversational-setup.md` §20.
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
 - A light CLA, signed with a pull-request comment and checked in CI, next to the DCO (ADR 0010).
 - English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341).
@@ -45,7 +46,6 @@
 ## Parked (decided, not started)
 
 - **Credential hand-off** (let the assistant log in to a site with an item chosen from the person's password manager, the model never seeing the secret). Design: `docs/design/2026-11-16-credential-handoff.md`. Done: the server half, flag off (SPEC 232), and the Vaultwarden-client spike (GO with conditions). Parked on 2026-11-16 because the rest takes too many resources for now (shared Rust core, then Android, iOS, desktop and web clients, about 55 person-days in all). Decisions already taken: unlock by the person (biometrics or the device passcode) on their own device, exact-host origin matching, mobile + desktop + web, a 4-digit app PIN only as a fallback for devices with no lock of their own and only with hardware-counted attempts, banks and payments excluded.
-- **Conversational setup** (the installer only sets up the base stack and a local model; everything else is configured in a Settings chat that saves no transcript). Design: `docs/design/2026-11-17-conversational-setup.md`, status «proposed», no code. Phase 0 is a benchmark of the local model on tool calls; the model-level eval above can be used for it.
 - **Local DAG planning**: the first benchmark was negative and v1 is **not built** (`docs/design/2026-11-15-local-dag-planning.md`, §7). The second benchmark (history padded to 14-40k tokens, tasks of 30+ steps) is the only thing that would reopen it.
 
 ## Next, when there is room
