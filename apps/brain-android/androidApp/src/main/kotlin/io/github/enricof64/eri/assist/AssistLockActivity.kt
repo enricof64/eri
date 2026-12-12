@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,14 +26,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.util.lerp
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.VoiceOrb
+import io.github.enricof64.eri.ui.components.reducedMotion
+import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
+import io.github.enricof64.eri.ui.theme.Motion
+import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.ui.theme.TimeOfDay
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -96,6 +143,14 @@ class AssistLockActivity : ComponentActivity() {
     private var heard by mutableStateOf("")
     private var answer by mutableStateOf("")
     private var listening by mutableStateOf(false)
+    /** A lookup is running (transcribing, weather, server): the orb thinks. */
+    private var busy by mutableStateOf(false)
+    /** Unlock done: the panel is animating into the classic pill before the full Assist takes over. */
+    private var leaving by mutableStateOf(false)
+    @Volatile private var micLevel = 0f
+    private var pendingQuestion: String? = null
+    private var contentShown = false
+    private var handOverDone = false
     private var typed by mutableStateOf("")
     private var listenJob: Job? = null
     private var tts: TextToSpeech? = null
@@ -115,6 +170,7 @@ class AssistLockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         log("aperto (da=${intent.getStringExtra(EXTRA_SOURCE)}) display=${displayId()} bloccato=${locked()}")
@@ -126,6 +182,7 @@ class AssistLockActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, userPresent, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         tts = TextToSpeech(applicationContext) { ttsReady = it == TextToSpeech.SUCCESS }
         status = if (canListen()) getString(io.github.enricof64.eri.R.string.lock_listening) else getString(io.github.enricof64.eri.R.string.lock_type_question)
+        contentShown = true
         setContent { BrainTheme { Panel() } }
         if (canListen()) listen()
         // ACTION_USER_PRESENT non arriva sempre (sblocco senza credenziale, dismiss
@@ -180,6 +237,8 @@ class AssistLockActivity : ComponentActivity() {
                 .onFailure { log("ascolto fallito: ${it.message}") }
                 .getOrNull()
             listening = false
+            busy = false
+            micLevel = 0f
             if (text.isNullOrBlank()) {
                 status = getString(io.github.enricof64.eri.R.string.lock_heard_nothing)
             } else {
@@ -197,6 +256,7 @@ class AssistLockActivity : ComponentActivity() {
         try {
             withTimeoutOrNull(25_000) {
                 MicCapture(this@AssistLockActivity, MediaRecorder.AudioSource.VOICE_RECOGNITION).frames().first { f ->
+                    micLevel = maxOf(LockPanelModel.level(f), micLevel * 0.8f)
                     val ev = ep.onFrame(vad.isSpeech(f))
                     if (started) speech.add(f) else {
                         pre.addLast(f)
@@ -213,7 +273,9 @@ class AssistLockActivity : ComponentActivity() {
             vad.close()
         }
         if (!started || speech.isEmpty()) return null
-        status = "Trascrivo…"
+        micLevel = 0f
+        busy = true
+        status = getString(io.github.enricof64.eri.R.string.lock_transcribing)
         val pcm = ShortArray(speech.sumOf { it.size }).also { out ->
             var o = 0
             for (f in speech) { f.copyInto(out, o); o += f.size }
@@ -247,6 +309,7 @@ class AssistLockActivity : ComponentActivity() {
                     reply(KeyguardAssist.dateAnswer(it.dayOfWeek.value, it.dayOfMonth, it.monthValue, turn.lang), turn.lang)
                 }
                 is LockedTurn.Weather -> {
+                    busy = true
                     status = getString(io.github.enricof64.eri.R.string.lock_weather)
                     val w = withTimeoutOrNull(6_000) {
                         runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, null)?.weather() } }.getOrNull()
@@ -280,6 +343,7 @@ class AssistLockActivity : ComponentActivity() {
 
     /** True when the server answered here. False = could not or must not: the caller asks to unlock. */
     private suspend fun askFromLockScreen(question: String, categories: List<String>, lang: String): Boolean {
+        busy = true
         status = getString(io.github.enricof64.eri.R.string.lock_asking)
         val r = withTimeoutOrNull(25_000) {
             runCatching { withContext(Dispatchers.IO) { ApprovalsCore.api(this@AssistLockActivity, container.profiles.state.value.active?.id)?.lockedAsk(question, categories) } }
@@ -288,6 +352,7 @@ class AssistLockActivity : ComponentActivity() {
         if (r == null || r.needsUnlock || r.answer.isBlank()) {
             log("lock-screen ask: unlock needed (server replied=${r != null})") // i18n-ok: log line
             status = ""
+            busy = false
             return false
         }
         log("answered from the lock screen (voice recognised, categories=$categories)") // i18n-ok: log line
@@ -300,6 +365,7 @@ class AssistLockActivity : ComponentActivity() {
     private fun reply(text: String, lang: String) {
         answer = text
         status = ""
+        busy = false
         if (ttsReady) {
             tts?.language = when (lang) { "fr" -> Locale.FRANCE; "en" -> Locale.UK; else -> Locale.ITALY }
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lock-${System.nanoTime()}")
@@ -345,9 +411,23 @@ class AssistLockActivity : ComponentActivity() {
         handedOver = true
         listenJob?.cancel()
         tts?.stop()
+        busy = false
         log("$why: passo all'Assist completo (domanda=${question != null})")
-        BrainVoiceInteractionService.reopen(question)
+        pendingQuestion = question
+        if (!contentShown) { completeHandOver(); return }
+        // The orb and the card glide into the classic pill (SPEC §850.5); the Panel calls completeHandOver() when done.
+        leaving = true
+        // Safety net: a screen that is off or a missed frame never blocks the hand-over.
+        lifecycleScope.launch { delay(HANDOVER_MAX_MS); completeHandOver() }
+    }
+
+    /** The full Assist (session) takes over with the same question; the panel goes away without a window animation of its own. */
+    private fun completeHandOver() {
+        if (handOverDone) return
+        handOverDone = true
+        BrainVoiceInteractionService.reopen(pendingQuestion)
         finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     private fun log(msg: String) = Log.i(TAG, "pannello blocco: $msg")
@@ -356,51 +436,199 @@ class AssistLockActivity : ComponentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun Panel() {
-        Column(
-            Modifier.fillMaxSize().background(BrainTheme.colors.bg).safeDrawingPadding().imePadding().padding(20.dp),
-            verticalArrangement = Arrangement.Bottom,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .background(BrainTheme.colors.s2, RoundedCornerShape(28.dp)).padding(20.dp),
-            ) {
-                Text(stringResource(io.github.enricof64.eri.R.string.lock_title), style = MaterialTheme.typography.labelLarge, color = BrainTheme.colors.t2)
-                Spacer(Modifier.height(12.dp))
-                if (heard.isNotEmpty()) Text("«$heard»", color = BrainTheme.colors.t2, modifier = Modifier.testTag("lock_heard"))
-                if (answer.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(answer, style = MaterialTheme.typography.titleLarge, color = BrainTheme.colors.t1, modifier = Modifier.testTag("lock_answer"))
-                }
-                if (status.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(status, color = BrainColors.Amber, modifier = Modifier.testTag("lock_status"))
-                }
-                Spacer(Modifier.height(16.dp))
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    modifier = Modifier.fillMaxWidth().testTag("lock_input"),
-                    placeholder = { Text("Ora, data, meteo, timer, sveglia…") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendTyped() }),
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canListen()) {
-                        OutlinedButton(onClick = { listen() }, enabled = !listening) { Text(if (listening) "Ascolto…" else "Parla") }
-                    }
-                    Button(onClick = { sendTyped() }, modifier = Modifier.testTag("lock_send")) { Text("Invia") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { askUnlock(heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() }) }, modifier = Modifier.testTag("lock_unlock")) {
-                        Text("Sblocca e chiedi a ERI")
-                    }
-                    TextButton(onClick = { log("chiuso dall'utente"); finish() }) { Text("Chiudi") }
-                }
+        val c = BrainTheme.colors
+        val density = LocalDensity.current
+        val phase = LockPanelModel.phase(listening, busy, heard, answer, unlockNeeded())
+        val reduced = remember { reducedMotion() }
+        val progress = remember { Animatable(0f) }
+        // Hand-over (SPEC §850.5): the orb travels to where the classic pill draws its own, the card cross-fades into the pill panel.
+        LaunchedEffect(leaving) {
+            if (leaving) {
+                progress.animateTo(1f, tween(if (reduced) 220 else 420, easing = Motion.Emphasized))
+                completeHandOver()
             }
         }
+        val p = progress.value
+        val travel = LockPanelModel.travel(p, reduced)
+        val visuals = rememberVoiceVisuals(
+            mode = LockPanelModel.orbMode(phase),
+            inputLevel = { micLevel },
+            // no audio level for the system TTS: a gentle breathing while it speaks
+            outputLevel = { if (phase == LockPhase.ANSWERED) 0.22f + 0.1f * sin(System.nanoTime() / 1.2e8f) else 0f },
+            haptics = false,
+        )
+        val orbStyle = OrbStyle.Voice.copy(bias = remember { TimeOfDay.now().bias })
+        var root by remember { mutableStateOf(IntSize.Zero) }
+        var orbCenter by remember { mutableStateOf(Offset.Zero) }
+        val navBottom = WindowInsets.navigationBars.getBottom(density)
+        val orbDp = with(density) { (root.height.toDp() * 0.2f).coerceIn(96.dp, 176.dp) }
+        val orbPx = with(density) { orbDp.toPx() }
+        val pillOrbDp = 46.dp
+        val pillW = minOf(with(density) { root.width.toDp() } - Space.md * 2, 640.dp)
+        val target = with(density) {
+            Offset(
+                x = ((root.width.toDp() - pillW) / 2 + Space.md + 23.dp).toPx(),
+                y = root.height - navBottom - (Space.md + 34.dp).toPx(),
+            )
+        }
+        val orbDesc = stringResource(io.github.enricof64.eri.R.string.lock_orb_desc)
+        val answerDesc = stringResource(io.github.enricof64.eri.R.string.lock_answer_desc)
+
+        Box(Modifier.fillMaxSize().background(c.bg).onSizeChanged { root = it }) {
+            // the pill panel the card turns into (same geometry as AssistOverlayPanel's Pill)
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = with(density) { navBottom.toDp() })
+                    .padding(Space.md).widthIn(max = 640.dp).fillMaxWidth().height(68.dp)
+                    .alpha(p)
+                    .background(c.s2, RoundedCornerShape(34.dp))
+                    .border(1.dp, c.line2, RoundedCornerShape(34.dp)),
+            )
+            Column(
+                Modifier.fillMaxSize().alpha(1f - (p * 1.6f).coerceAtMost(1f))
+                    .windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(16.dp))
+                // place of the orb; the orb itself is drawn on top so it can travel
+                Box(
+                    Modifier.size(orbDp).onGloballyPositioned {
+                        if (!leaving) {
+                            val r = it.positionInRoot()
+                            orbCenter = Offset(r.x + it.size.width / 2f, r.y + it.size.height / 2f)
+                        }
+                    },
+                )
+                Column(
+                    Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (heard.isNotEmpty()) {
+                        Text(
+                            "«$heard»", style = MaterialTheme.typography.headlineSmall, color = c.t1, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().testTag("lock_heard"),
+                        )
+                    }
+                    if (status.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            status,
+                            style = if (heard.isEmpty()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                            color = if (heard.isEmpty()) c.t2 else BrainColors.Amber, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().testTag("lock_status").semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    if (answer.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        Column(
+                            Modifier.fillMaxWidth().background(c.s2, RoundedCornerShape(28.dp)).padding(horizontal = 20.dp, vertical = 18.dp)
+                                .semantics(mergeDescendants = true) { contentDescription = "$answerDesc: $answer"; liveRegion = LiveRegionMode.Polite },
+                        ) {
+                            Text(answer, style = MaterialTheme.typography.headlineSmall, color = c.t1, modifier = Modifier.testTag("lock_answer"))
+                        }
+                    }
+                    if (phase == LockPhase.IDLE) {
+                        Spacer(Modifier.height(20.dp))
+                        val lang = remember { LockChip.langOf(Locale.getDefault().language) }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (chip in LockChip.entries) {
+                                AssistChip(
+                                    onClick = { askChip(chip.query(lang)) },
+                                    label = { Text(stringResource(chip.label())) },
+                                    modifier = Modifier.testTag("lock_chip_${chip.name.lowercase()}"),
+                                )
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth().imePadding().padding(top = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val unlockQuestion = { askUnlock(heard.ifBlank { null }?.takeIf { answer.isEmpty() || unlockNeeded() }) }
+                    if (phase == LockPhase.NEEDS_UNLOCK) {
+                        Button(onClick = unlockQuestion, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("lock_unlock")) {
+                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask), style = MaterialTheme.typography.titleMedium)
+                        }
+                    } else {
+                        TextButton(onClick = unlockQuestion, modifier = Modifier.testTag("lock_unlock")) {
+                            Text(stringResource(io.github.enricof64.eri.R.string.lock_unlock_ask))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (canListen()) {
+                            IconButton(
+                                onClick = { toggleListening() },
+                                modifier = Modifier.testTag("lock_mic"),
+                            ) {
+                                Icon(
+                                    if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                    stringResource(if (listening) io.github.enricof64.eri.R.string.lock_mic_stop else io.github.enricof64.eri.R.string.lock_mic),
+                                    tint = if (listening) c.t1 else c.t2,
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it },
+                            modifier = Modifier.weight(1f).testTag("lock_input"),
+                            placeholder = { Text(stringResource(io.github.enricof64.eri.R.string.lock_input_hint)) },
+                            singleLine = true,
+                            shape = CircleShape,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { sendTyped() }),
+                        )
+                        IconButton(onClick = { sendTyped() }, enabled = typed.isNotBlank(), modifier = Modifier.testTag("lock_send")) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, stringResource(io.github.enricof64.eri.R.string.lock_send))
+                        }
+                    }
+                    TextButton(onClick = { log("chiuso dall'utente"); finish() }, modifier = Modifier.testTag("lock_close")) {
+                        Text(stringResource(io.github.enricof64.eri.R.string.lock_close), color = c.t2)
+                    }
+                }
+            }
+            // the orb: lock-screen place and size → the pill's orb (scale + move), drawn above both layers
+            if (orbCenter != Offset.Zero) {
+                val scale = lerp(1f, with(density) { pillOrbDp.toPx() } / orbPx, travel)
+                Box(
+                    Modifier.size(orbDp)
+                        .offset { IntOffset((orbCenter.x - orbPx / 2).roundToInt(), (orbCenter.y - orbPx / 2).roundToInt()) }
+                        .graphicsLayer {
+                            translationX = (target.x - orbCenter.x) * travel
+                            translationY = (target.y - orbCenter.y) * travel
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .semantics { contentDescription = orbDesc },
+                ) { VoiceOrb(visuals, size = orbDp, style = orbStyle) }
+            }
+        }
+    }
+
+    private fun LockChip.label(): Int = when (this) {
+        LockChip.TIME -> io.github.enricof64.eri.R.string.lock_chip_time
+        LockChip.DATE -> io.github.enricof64.eri.R.string.lock_chip_date
+        LockChip.WEATHER -> io.github.enricof64.eri.R.string.lock_chip_weather
+        LockChip.TIMER -> io.github.enricof64.eri.R.string.lock_chip_timer
+        LockChip.ALARM -> io.github.enricof64.eri.R.string.lock_chip_alarm
+    }
+
+    private fun toggleListening() {
+        if (listening) {
+            listenJob?.cancel()
+            listening = false
+            busy = false
+            micLevel = 0f
+            status = ""
+        } else listen()
+    }
+
+    private fun askChip(q: String) {
+        listenJob?.cancel()
+        listening = false
+        micLevel = 0f
+        ask(q)
     }
 
     private fun unlockNeeded(): Boolean = heard.isNotBlank() && !answeredHere && KeyguardAssist.classify(heard) is LockedTurn.NeedsUnlock
@@ -417,6 +645,8 @@ class AssistLockActivity : ComponentActivity() {
     companion object {
         const val TAG = BrainVoiceInteractionService.TAG
         const val EXTRA_SOURCE = "source"
+        /** The hand-over animation lasts ~420 ms; this is only the cap if it never runs. */
+        private const val HANDOVER_MAX_MS = 1_200L
 
         fun intent(context: Context, source: String): Intent =
             Intent(context, AssistLockActivity::class.java)

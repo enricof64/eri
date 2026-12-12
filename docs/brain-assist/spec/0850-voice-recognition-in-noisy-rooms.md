@@ -82,6 +82,13 @@ and web searches**, Siri-style. Nothing changes for the unlocked dialogue, which
   gets the marker `[[NEEDS_UNLOCK]]`, which becomes `needs_unlock: true` and then the unlock prompt. Tests assert every offered tool is in `READ_ONLY` and no write tool is in any category.
 - **Visible.** The panel shows «Answered from the lock screen · your voice was recognised» and logs `answered from the lock screen`. Android's own lock rules still
   apply (the panel is the existing `showWhenLocked` activity; nothing bypasses the keyguard). The unlock after an answered question does not ask it again.
+- **Panel design (2026-12-12).** The panel shows the ERI orb v2 (`VoiceOrb`, the pill's orb) centred at the top: it follows the mic level while listening, thinks while
+  a lookup runs, breathes while the answer is spoken. The recognised sentence is large under it; the answer is a card with large type; when idle, chips (time, date,
+  weather, timer, alarm) ask a question that is answered on the lock screen. A question that needs the owner gets one filled button, «Unlock and ask ERI», and a quiet
+  «Close»; the mic toggle, the text field and send share one row (`LockPanelModel`, `LockChip`: unit tested). **Hand-over to the pill:** when the phone unlocks (dismiss
+  succeeded, or unlocked by the user), the orb scales and moves (~420 ms, emphasized easing) onto the place of the pill's orb while the content fades into a pill-shaped panel;
+  then `BrainVoiceInteractionService.reopen(question)` starts the full Assist with the same question. Two windows cannot share an element, so both ends are drawn with the
+  same geometry instead. With «remove animations» only the cross-fade runs. The hand-over is capped at 1.2 s. Behaviour (what is answered, unlock flow) is unchanged.
 - **Not done / to measure.** Accuracy on a recorded imitation or a played-back recording (a replay attack is possible and is why sensitive rows never open); the
   real ms of `verifyClipIsOwner` on the phone (logged: `lock screen voice check: n windows, score=…`); the lock screen of ERI Chat; iOS; home devices.
 

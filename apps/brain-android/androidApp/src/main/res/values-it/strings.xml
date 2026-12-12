@@ -95,4 +95,18 @@
     <string name="lock_title">ERI · telefono bloccato</string>
     <string name="lock_asking">Chiedo a ERI…</string>
     <string name="lock_answered_here">Risposto da bloccato · voce riconosciuta</string>
+    <string name="lock_chip_time">Ora</string>
+    <string name="lock_chip_date">Data</string>
+    <string name="lock_chip_weather">Meteo</string>
+    <string name="lock_chip_timer">Timer</string>
+    <string name="lock_chip_alarm">Sveglia</string>
+    <string name="lock_unlock_ask">Sblocca e chiedi a ERI</string>
+    <string name="lock_close">Chiudi</string>
+    <string name="lock_send">Invia</string>
+    <string name="lock_mic">Parla</string>
+    <string name="lock_mic_stop">Smetti di ascoltare</string>
+    <string name="lock_input_hint">Scrivi una domanda</string>
+    <string name="lock_transcribing">Trascrivo…</string>
+    <string name="lock_orb_desc">ERI</string>
+    <string name="lock_answer_desc">Risposta di ERI</string>
 </resources>

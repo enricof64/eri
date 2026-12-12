@@ -99,4 +99,18 @@
     <string name="lock_title">ERI · phone locked</string>
     <string name="lock_asking">Asking ERI…</string>
     <string name="lock_answered_here">Answered from the lock screen · your voice was recognised</string>
+    <string name="lock_chip_time">Time</string>
+    <string name="lock_chip_date">Date</string>
+    <string name="lock_chip_weather">Weather</string>
+    <string name="lock_chip_timer">Timer</string>
+    <string name="lock_chip_alarm">Alarm</string>
+    <string name="lock_unlock_ask">Unlock and ask ERI</string>
+    <string name="lock_close">Close</string>
+    <string name="lock_send">Send</string>
+    <string name="lock_mic">Speak</string>
+    <string name="lock_mic_stop">Stop listening</string>
+    <string name="lock_input_hint">Type a question</string>
+    <string name="lock_transcribing">Transcribing…</string>
+    <string name="lock_orb_desc">ERI</string>
+    <string name="lock_answer_desc">ERI answer</string>
 </resources>
