@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_others_title">Also running for you</string>
+    <string name="auto_others_intro">ERI runs these on its own. Here you only see them; each is changed in its own settings.</string>
+    <string name="auto_delivery">Reaches you by: %1$s</string>
+    <string name="auto_delivery_push">notification</string>
+    <string name="auto_delivery_chat">chat</string>
+    <string name="auto_delivery_whatsapp">WhatsApp</string>
+    <string name="auto_delivery_mail">mail</string>
+    <string name="auto_delivery_other">other</string>
+    <string name="auto_scope_operator">For the whole installation</string>
+    <string name="auto_edit_settings">Changed in the settings</string>
+    <string name="auto_edit_operator">Changed only by the administrator</string>
+    <string name="auto_warn_time_after_tick">The time you chose is after the last check of the day (10:45): it will not fire.</string>
+    <string name="auto_warn_generic">Needs attention.</string>
+</resources>

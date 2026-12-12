@@ -2,6 +2,7 @@
 package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.automation.AuthChange
+import io.github.enricof64.eri.shared.automation.AutomationList
 import io.github.enricof64.eri.shared.automation.McpAgentDraft
 import io.github.enricof64.eri.shared.automation.McpTemplateList
 import io.github.enricof64.eri.shared.automation.McpOverview
@@ -137,6 +138,16 @@ class AutomationApi(
 
     suspend fun scheduleRuns(id: String, limit: Int = 20): List<ScheduleRun> =
         getJson("/v1/schedules/${seg(id)}/runs", ScheduleRunList.serializer()) { parameter("limit", limit) }.runs
+
+    /**
+     * SPEC §876.1: every recurring or proactive job of the person in one list. Null when the server has the list switched
+     * off (404 `automations.off`) or does not know the route yet (an older server): the screen then shows only the tasks.
+     */
+    suspend fun automations(): AutomationList? = try {
+        getJson("/v1/automations", AutomationList.serializer())
+    } catch (e: BrainApiException) {
+        if (e.status == 404 || e.code == "automations.off" || e.code == "automations.forbidden") null else throw e
+    }
 
     // ── mechanics (same as HistoryApi) ──────────────────────────────────────
     private enum class Verb { POST, PATCH }

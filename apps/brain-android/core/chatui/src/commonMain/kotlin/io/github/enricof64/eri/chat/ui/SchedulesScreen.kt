@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import androidx.compose.foundation.background
 import io.github.enricof64.eri.chat.automation.ScheduleForm
 import io.github.enricof64.eri.chat.automation.SchedulesState
 import io.github.enricof64.eri.chat.automation.SchedulesViewModel
+import io.github.enricof64.eri.shared.automation.AutomationItem
 import io.github.enricof64.eri.shared.automation.NotifyPolicy
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.ScheduleKind
@@ -197,12 +199,73 @@ private fun ScheduleList(st: SchedulesState, vm: SchedulesViewModel, words: Sche
                 io.github.enricof64.eri.ui.components.BrainSwitch(checked = s.enabled, onCheckedChange = { vm.setEnabled(s, it) })
             }
         }
+        if (st.others.isNotEmpty()) {
+            item("others-h") {
+                Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(Res.string.auto_others_title), style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1)
+                    Text(stringResource(Res.string.auto_others_intro), style = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp), color = c.t3)
+                }
+            }
+            items(st.others, key = { "o-" + it.id }) { a -> OtherAutomationCard(a) }
+        }
         item("new") {
             io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.sched_new_task), onClick = onNew, icon = Icons.Rounded.Add, height = 44.dp,
                 modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
+
+/** A job that ERI runs for the person but that is not a scheduled task: shown, not edited here (SPEC §895). */
+@Composable
+private fun OtherAutomationCard(a: AutomationItem) {
+    val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val mono = io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 11.5.sp)
+    val meta = io.github.enricof64.eri.ui.theme.BrainType.meta.copy(fontSize = 12.sp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Schedule, null, Modifier.size(20.dp), tint = c.t2)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(a.name, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            a.cadence?.takeIf { it.isNotBlank() }?.let { Text(it, style = mono, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            val next = if (a.enabled == false) null else whenText(a.nextRun)
+            when {
+                a.enabled == false -> Text(stringResource(Res.string.sched_paused), style = mono, color = c.t3)
+                next != null -> Text(stringResource(Res.string.sched_next, next), style = mono, color = c.t3)
+            }
+            statusLabel(a.lastStatus)?.let {
+                Text(stringResource(Res.string.sched_last, it), style = meta, color = if (a.lastStatus == "ok") c.t3 else c.rose)
+            }
+            val channels = a.delivery.map { deliveryLabel(it) }   // map is inline: joinToString's lambda is not, and the label is @Composable
+            if (channels.isNotEmpty()) Text(stringResource(Res.string.auto_delivery, channels.joinToString(" · ")), style = meta, color = c.t3)
+            if (a.scope == "operator") Text(stringResource(Res.string.auto_scope_operator), style = meta, color = c.t3)
+            a.editWhere?.let { w ->
+                Text(stringResource(if (w == "operator") Res.string.auto_edit_operator else Res.string.auto_edit_settings), style = meta, color = c.t3)
+            }
+            a.warnings.forEach { w -> Text(warningLabel(w), style = meta, color = c.rose) }
+        }
+    }
+}
+
+@Composable
+private fun deliveryLabel(code: String) = stringResource(when (code) {
+    "push" -> Res.string.auto_delivery_push
+    "chat" -> Res.string.auto_delivery_chat
+    "whatsapp" -> Res.string.auto_delivery_whatsapp
+    "mail" -> Res.string.auto_delivery_mail
+    else -> Res.string.auto_delivery_other
+})
+
+@Composable
+private fun warningLabel(code: String) = stringResource(when (code) {
+    "time_after_last_tick" -> Res.string.auto_warn_time_after_tick
+    else -> Res.string.auto_warn_generic
+})
 
 @Composable
 private fun ScheduleDetail(

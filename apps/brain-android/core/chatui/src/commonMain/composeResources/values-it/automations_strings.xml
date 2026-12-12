@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_others_title">Gira anche per te</string>
+    <string name="auto_others_intro">ERI li esegue da sola. Qui li vedi soltanto; ognuno si cambia dalle sue impostazioni.</string>
+    <string name="auto_delivery">Ti arriva da: %1$s</string>
+    <string name="auto_delivery_push">notifica</string>
+    <string name="auto_delivery_chat">chat</string>
+    <string name="auto_delivery_whatsapp">WhatsApp</string>
+    <string name="auto_delivery_mail">posta</string>
+    <string name="auto_delivery_other">altro</string>
+    <string name="auto_scope_operator">Per tutta l'installazione</string>
+    <string name="auto_edit_settings">Si cambia dalle impostazioni</string>
+    <string name="auto_edit_operator">Lo cambia solo l'amministratore</string>
+    <string name="auto_warn_time_after_tick">L'orario scelto è dopo l'ultimo controllo della giornata (10:45): non partirà.</string>
+    <string name="auto_warn_generic">Richiede attenzione.</string>
+</resources>

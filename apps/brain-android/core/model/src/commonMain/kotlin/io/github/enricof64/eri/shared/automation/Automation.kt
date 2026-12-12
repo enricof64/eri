@@ -4,6 +4,7 @@ package io.github.enricof64.eri.shared.automation
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
  * Connected MCP servers (SPEC, `/v1/mcp`) and scheduled tasks (SPEC,
@@ -457,3 +458,42 @@ data class ScheduleRunList(val runs: List<ScheduleRun> = emptyList())
 
 @Serializable
 data class ScheduleRunNow(val run: ScheduleRun? = null, val schedule: Schedule? = null)
+
+/**
+ * One line of `GET /v1/automations` (SPEC §876.1, §895): anything that runs by itself for the person, in one shape.
+ * Only what the list shows is read; unknown fields are ignored. `edit` is kept raw (its keys differ by kind).
+ */
+@Serializable
+data class AutomationItem(
+    val id: String,
+    /** system | schedule | routine | code_schedule */
+    val kind: String = "",
+    /** person | operator (an install-wide job, shown to an administrator) */
+    val scope: String = "person",
+    val name: String = "",
+    val description: String = "",
+    val enabled: Boolean? = null,
+    @SerialName("read_only") val readOnly: Boolean = false,
+    /** A cron expression for a stored row, a sentence for a host job. */
+    val cadence: String? = null,
+    @SerialName("next_run") val nextRun: Double? = null,
+    @SerialName("next_run_local") val nextRunLocal: String? = null,
+    @SerialName("last_run_at") val lastRunAt: Double? = null,
+    @SerialName("last_status") val lastStatus: String? = null,
+    /** Channels the result can reach (push, chat, whatsapp, mail). */
+    val delivery: List<String> = emptyList(),
+    val edit: JsonObject? = null,
+    /** Stable codes, e.g. `time_after_last_tick`. */
+    val warnings: List<String> = emptyList(),
+) {
+    /** Where the job is edited (`settings`, `tab`, `panel`, `api`, `operator`), when the server says. */
+    val editWhere: String? get() = (edit?.get("where") as? JsonPrimitive)?.takeIf { it.isString }?.content
+    /** True for the rows the Schedules screen already edits itself (kind `schedule`). */
+    val isEditableSchedule: Boolean get() = kind == "schedule"
+}
+
+@Serializable
+data class AutomationList(
+    val automations: List<AutomationItem> = emptyList(),
+    val timezone: String = "",
+)

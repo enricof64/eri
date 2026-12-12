@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.AuthChange
+import io.github.enricof64.eri.shared.automation.AutomationList
 import io.github.enricof64.eri.shared.automation.McpAuthIn
 import io.github.enricof64.eri.shared.automation.McpOverview
 import io.github.enricof64.eri.shared.automation.McpProbe
@@ -64,6 +65,9 @@ interface AutomationSource {
     suspend fun previewSchedule(spec: ScheduleSpec): SchedulePreview
     suspend fun runScheduleNow(id: String): ScheduleRunNow
     suspend fun scheduleRuns(id: String): List<ScheduleRun>
+
+    /** SPEC §895: the unified read-only list (system jobs, routines, ERI Code schedules); null when the server does not offer it. */
+    suspend fun automations(): AutomationList? = null
 }
 
 /** The real one: the API of the ACTIVE profile. */
@@ -89,6 +93,7 @@ class ApiAutomationSource(private val repository: BrainRepository) : AutomationS
     override suspend fun previewSchedule(spec: ScheduleSpec) = api().previewSchedule(spec)
     override suspend fun runScheduleNow(id: String) = api().runScheduleNow(id)
     override suspend fun scheduleRuns(id: String) = api().scheduleRuns(id)
+    override suspend fun automations() = api().automations()
 }
 
 // ── MCP ─────────────────────────────────────────────────────────────────────

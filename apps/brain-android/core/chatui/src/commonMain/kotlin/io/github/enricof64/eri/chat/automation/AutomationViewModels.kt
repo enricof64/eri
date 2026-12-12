@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.AuthChange
+import io.github.enricof64.eri.shared.automation.AutomationItem
 import io.github.enricof64.eri.shared.automation.McpAuthIn
 import io.github.enricof64.eri.shared.automation.McpOverview
 import io.github.enricof64.eri.shared.automation.McpProbe
@@ -101,6 +102,8 @@ data class SchedulesState(
     val preview: SchedulePreview? = null,
     val previewError: String? = null,
     val saving: Boolean = false,
+    /** SPEC §895: what ERI also runs for the person (system jobs, routines, ERI Code), read-only; empty when the server does not offer the list. */
+    val others: List<AutomationItem> = emptyList(),
 )
 
 class SchedulesViewModel(
@@ -124,11 +127,24 @@ class SchedulesViewModel(
         try {
             val l = source.schedules()
             _state.update { it.copy(loading = false, schedules = l.schedules, timezone = l.timezone, limits = l.limits) }
+            loadOthers()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(loading = false, error = describe(e)) }
         }
+    }
+
+    /** The extra list never fails the screen: an older server, the switch off or any error just leaves it out. */
+    private suspend fun loadOthers() {
+        val rest = try {
+            source.automations()?.automations.orEmpty().filterNot { it.isEditableSchedule }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        _state.update { it.copy(others = rest) }
     }
 
     private fun replace(s: Schedule) = _state.update { st -> st.copy(schedules = st.schedules.map { if (it.id == s.id) s else it }) }
