@@ -11,7 +11,7 @@
  * a production page must not show invented money.
  */
 import { viewPath, classifyError } from './contract.js';
-import { demoGet, demoPut } from './demo.js';
+import { demoGet, demoPut, demoPost, demoApproval } from './demo.js';
 
 const DEV_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -73,5 +73,33 @@ export function createClient({ transport, demo = false } = {}) {
       throw e;
     }
   }
-  return { get, put, demo };
+  async function sender() {
+    if (!send) {
+      const m = await import('../chat/client.js');
+      send = (path, opts) => m.assist(path, opts);
+    }
+    return send;
+  }
+  /**
+   * The writes of SPEC §919: `post('statement', file, { params: { account, filename } })` (a File goes as the raw body),
+   * `post('accounts' | 'link/start' | 'link/complete', object)`. The answer is `{ status: 'approval_pending', approval_id }`:
+   * nothing happened yet, the person approves on the phone (`approval(id)` tells when).
+   */
+  async function post(name, body, { params = {}, signal } = {}) {
+    try {
+      if (demo) return JSON.parse(JSON.stringify(demoPost(name, body, params)));
+      return await (await sender())(viewPath(name, params), { method: 'POST', body, signal, space: false });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      if (e && typeof e === 'object' && !e.kind) e.kind = classifyError(e);
+      throw e;
+    }
+  }
+  /** One approval request of the person (`status`, `summary`, `result`): what the page polls while the card waits on the phone. */
+  async function approval(id, { signal } = {}) {
+    if (!/^[0-9a-f]{32}$/.test(String(id))) throw new Error('finance: not an approval id');
+    if (demo) return JSON.parse(JSON.stringify(demoApproval(id)));
+    return (await sender())('/v1/app/approvals/' + id, { signal, space: false });
+  }
+  return { get, put, post, approval, demo };
 }

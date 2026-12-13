@@ -161,3 +161,14 @@ def test_statement_for_somebody_elses_account_or_a_bad_file(w):
     assert post(c, "/statement?account=acc-main&sha256=zz", content=CSV.encode()).status_code == 422
     big = b"x" * (5 * 1024 * 1024 + 1)
     assert post(c, "/statement/check?account=acc-main", content=big).status_code == 413
+
+
+def test_status_tells_the_apps_what_the_data_tab_may_offer(w, monkeypatch):
+    c, _ = w
+    d = c.get("/app/view/v1/status", headers=CAROL).json()["capabilities"]
+    assert d["statement_import"] is True and d["bank_link"] is True
+    monkeypatch.delenv("FINANCE_LINK_REDIRECT_URL")
+    assert c.get("/app/view/v1/status", headers=CAROL).json()["capabilities"]["bank_link"] is False
+    monkeypatch.delenv("FINANCE_NATIVE_ENABLED")
+    caps = c.get("/app/view/v1/status", headers=CAROL).json()["capabilities"]
+    assert caps["statement_import"] is False and caps["bank_link"] is False

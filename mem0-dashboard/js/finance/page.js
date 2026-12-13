@@ -4,12 +4,14 @@
  *
  * Mounted by `tabs/finanza.js` once the contract answers (`status`). Every request carries a sequence number and an
  * AbortController: a slow answer of an old click can never land on a newer screen (the same reason `finanza.js` and
- * `mappa.js` keep a counter). Nothing here writes: the contract is read only (SPEC §900).
+ * `mappa.js` keep a counter). The contract is read only (SPEC §900) except the person's own sharing switch (§911) and the Data tab (§919),
+ * whose writes wait for an approval on the phone.
  */
 import { escHtml, spinner, orb } from '../ui.js';
 import { t, has, lang } from '../i18n.js';
 import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
+import { createDataTab } from './data-tab.js';
 import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderState } from './screens.js';
 
 export function createState() {
@@ -46,6 +48,17 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   let timer = 0;
   let drillSeq = 0;
   const h = makeHelpers(() => currency);
+
+  // the Data tab's flow (SPEC §919): its writes wait for a phone approval, so it keeps its own small state
+  const dataTab = createDataTab({
+    client, st, h, paint: html => paint(html),
+    navigate: url => { try { location.assign(url); } catch { /* the link stays on the screen */ } },
+    where: {
+      get search() { return typeof location !== 'undefined' ? location.search : ''; },
+      get hash() { return typeof location !== 'undefined' ? location.hash : ''; },
+      clear: () => { try { history.replaceState(null, '', location.pathname); } catch { /* cosmetic */ } },
+    },
+  });
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
   const body = el.querySelector('#fx-body');
@@ -105,6 +118,10 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         paint(renderBank(data.bank, st, h));
       } else if (st.view === 'budget') {
         await loadBudget(mine);
+      } else if (st.view === 'data') {
+        announce();
+        body.innerHTML = renderShell(st, shellData(), h);
+        await dataTab.load();
       } else if (st.view === 'household') {
         data.household = await get('household');
         if (mine !== seq) return;
@@ -214,6 +231,12 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
       st.cat = st.cat === n.dataset.fxCat ? '' : n.dataset.fxCat; data.drill = null;
       if (st.cat) { paint(renderBudget({ budget: data.budget, drill: null }, st, h)); loadDrill(); } else { drillSeq++; paint(renderBudget({ budget: data.budget }, st, h)); }
     }
+    else if (q('[data-fx-stmt-send]')) dataTab.sendStatement(document.getElementById('fx-stmt-acc') && document.getElementById('fx-stmt-acc').value);
+    else if (q('[data-fx-acct-add]')) dataTab.addAccount();
+    else if (q('[data-fx-banks-find]')) dataTab.findBanks();
+    else if ((n = q('[data-fx-bank-pick]'))) dataTab.pickBank(n.dataset.fxBankPick);
+    else if (q('[data-fx-link-finish]')) dataTab.finishLink();
+    else if (q('[data-fx-data-cancel]')) dataTab.cancel();
     else if ((n = q('[data-fx-share]'))) setSharing(n.dataset.fxShare === 'on');
     else if ((n = q('[data-ask]'))) ask(n.dataset.ask);
     else if (q('[data-ask-open]')) ask('');
@@ -233,6 +256,6 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   load();
   return {
     refresh: () => load(),
-    destroy: () => { seq++; clearTimeout(timer); if (abort) abort.abort(); el.innerHTML = ''; },
+    destroy: () => { dataTab.destroy(); seq++; clearTimeout(timer); if (abort) abort.abort(); el.innerHTML = ''; },
   };
 }

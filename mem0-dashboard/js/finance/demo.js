@@ -19,6 +19,7 @@ const CAPS = {
   net_worth: true, history: true, allocation: true, accounts: true, positions: true, performance: true,
   movements: true, dividends: true, movers: true, goals: true, bank_feed: true,
   lots: false, envelopes: false, movers_period: false, household: true,
+  statement_import: true, bank_link: true, app_writes: true,
 };
 
 function meta(extra = {}) {
@@ -348,6 +349,32 @@ export function demoPut(name, body) {
   return household();
 }
 
+/* ── the writes of SPEC §919: the demo «approves» at once, nothing is stored ────────────────────────── */
+
+const APPROVALS = new Map();
+
+/** What the server answers to a write: `202 approval_pending`. The demo's approval turns executed on the first poll. */
+export function demoPost(name, body, params = {}) {
+  const ok = ['statement', 'accounts', 'link/start', 'link/complete'];
+  if (!ok.includes(name)) { const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e; }
+  const id = (APPROVALS.size + 1).toString(16).padStart(32, '0');
+  const text = { statement: 'Imported: Statement (demo): 12 new movement(s), 0 already there.', accounts: 'Added: the account is ready for statement files.',
+    'link/start': 'Ready: open the bank\'s page.', 'link/complete': 'Linked: Example Bank, 2 account(s) added.' }[name];
+  APPROVALS.set(id, { id, status: 'executed', result: text, summary: text });
+  const out = { status: 'approval_pending', approval_id: id };
+  if (name === 'statement') out.preview = { account_name: 'Current account', format: 'csv', rows: 12, first: '2026-11-01', last: '2026-11-30', errors: 0, balance_in_file: false };
+  return out;
+}
+
+export function demoApproval(id) {
+  const a = APPROVALS.get(id);
+  if (!a) { const e = new Error('demo: unknown approval'); e.status = 404; e.code = 'approvals.not_found'; throw e; }
+  return a;
+}
+
+const INSTITUTIONS = [{ id: 'XX:Example Bank', name: 'Example Bank', country: 'FR', logo_url: '', max_consent_days: 90 },
+  { id: 'XX:Sample Credit', name: 'Sample Credit', country: 'FR', logo_url: '', max_consent_days: 180 }];
+
 export function status() {
   return { enabled: true, contract_version: '1', provider: 'demo', capabilities: CAPS, periods: Object.keys(PERIOD_CFG), reason: null };
 }
@@ -359,6 +386,7 @@ export function status() {
 export function demoGet(name, params = {}) {
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(name);
   if (acc) return acc[2] === 'investment' ? investment(acc[1], params.period || 'ALL') : bank(acc[1], params);
+  if (/^link\/[0-9a-f]{32}$/.test(name)) return { url: ['https:', '', 'bank.example', 'consent?demo=1'].join('/'), state: 'demo-state-0001', valid_until: null };
   switch (name) {
     case 'status': return status();
     case 'overview': return overview(params.period || '1M');
@@ -374,6 +402,7 @@ export function demoGet(name, params = {}) {
     case 'recurring': return recurring();
     case 'budget': return budget(params);
     case 'household': return household();
+    case 'native/institutions': return { provider: 'demo', country: String(params.country || 'FR').toUpperCase(), institutions: INSTITUTIONS };
     default: {
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
     }

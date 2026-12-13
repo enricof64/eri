@@ -79,7 +79,12 @@ def test_needs_a_signed_in_person(client, finance):
 
 def test_status_reports_the_capabilities(client, finance):
     d = client.get("/v1/finance/view/status", headers=A).json()
-    assert d["available"] and d["provider"] == "wealthfolio" and d["capabilities"] == {"net_worth": True}
+    assert d["available"] and d["provider"] == "wealthfolio" and d["capabilities"] == {"net_worth": True, "app_writes": False}
+
+
+def test_status_says_whether_the_apps_may_write(client, finance, monkeypatch):
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "1")                      # SPEC §919
+    assert client.get("/v1/finance/view/status", headers=A).json()["capabilities"]["app_writes"] is True
 
 
 def test_each_call_carries_the_callers_identity_and_service_key(client, finance):

@@ -63,6 +63,15 @@ def _provider(request: Request) -> providers.BankFeedProvider:
         raise HTTPException(404, str(e)[:200])
 
 
+def capabilities(request: Request) -> Dict[str, bool]:
+    """What the Data tab may offer this person (`/status`): a statement needs the native store; linking a bank also needs the operator's provider
+    and return page. Whether brain-assist lets the apps write at all is its own switch (`app_writes`, SPEC §919)."""
+    on = native.get_store(request) is not None
+    linkable = bool(getattr(request.app.state, "bank_provider", None) or (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip())
+    redirect = (os.environ.get("FINANCE_LINK_REDIRECT_URL") or "").strip().startswith(("https://", "http://"))
+    return {"statement_import": on, "bank_link": on and linkable and redirect}
+
+
 def _redirect() -> str:
     u = (os.environ.get("FINANCE_LINK_REDIRECT_URL") or "").strip()
     if not u.startswith(("https://", "http://")):

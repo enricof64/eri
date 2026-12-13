@@ -8950,7 +8950,8 @@
       "today": "Today",
       "portfolio": "Portfolio",
       "budget": "Budget",
-      "household": "Household"
+      "household": "Household",
+      "data": "Data"
     },
     "mode": {
       "region": "Where the numbers come from",
@@ -9282,6 +9283,72 @@
       "counted": "Counted once",
       "notcounted": "Not counted: not everyone shares",
       "privacy": "Only totals are shared. Nobody sees another adult's accounts, movements, spending or categories."
+    },
+    "data": {
+      "off": "Nothing to do here on this server.",
+      "privacy": "Only the file you choose, an account and the fields you type are sent. Every action waits for your approval on the phone, and nothing is imported without it.",
+      "kind": {
+        "bank": "Current account",
+        "savings": "Savings account",
+        "cash": "Cash"
+      },
+      "wait": {
+        "title": "Waiting for your approval",
+        "body": "Open ERI on your phone and approve the request. Nothing happens before.",
+        "stop": "Stop waiting",
+        "waiting": "Waiting for your approval",
+        "done": "Done",
+        "failed": "It did not work",
+        "denied": "You declined the request",
+        "expired": "The request expired"
+      },
+      "done": {
+        "title": "Done"
+      },
+      "notdone": {
+        "title": "Not done"
+      },
+      "stmt": {
+        "title": "Upload a statement",
+        "body": "Add the movements of a bank statement (CSV, OFX or QIF). Movements already there are skipped, so the same file twice changes nothing.",
+        "account": "Account",
+        "file": "Statement file",
+        "send": "Upload",
+        "noaccount": "Add an account first: statements are imported into an account of yours.",
+        "wait": "Importing «{name}»"
+      },
+      "acct": {
+        "title": "Add an account",
+        "body": "An account with no bank connection, for statement files. It is yours alone.",
+        "name": "Name",
+        "kind": "Type",
+        "add": "Add the account",
+        "wait": "Adding «{name}»"
+      },
+      "link": {
+        "title": "Link a bank",
+        "body": "You go to your bank's own page to give consent: ERI never sees your bank credentials.",
+        "country": "Country (2 letters)",
+        "find": "Find banks",
+        "pick": "Link",
+        "none": "No bank found for this country.",
+        "wait": "Linking {name}",
+        "go": "Continue at your bank"
+      },
+      "return": {
+        "title": "Finish linking your bank",
+        "body": "You gave consent at your bank. Confirm to add your accounts to ERI Finance.",
+        "finish": "Finish linking",
+        "wait": "Finishing the link"
+      },
+      "err": {
+        "off": "This is not enabled on this server.",
+        "generic": "Something went wrong. Try again.",
+        "nofile": "Choose an account and a file.",
+        "big": "The file is larger than 5 MB.",
+        "noname": "Give the account a name.",
+        "country": "Type the two-letter country code, for example FR."
+      }
     }
   }
 }

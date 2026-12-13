@@ -80,6 +80,8 @@ export function renderShell(st, d, h) {
   ];
   // the Household tab exists only where the server says it applies to this person (a household is set up and the store is on)
   if (st.caps && st.caps.household === true) tabs.push({ value: 'household', label: h.t('finance.nav.household') });
+  // the Data tab (statement upload, bank link, an account with no feed; SPEC §919) exists only where the server enabled the writes and can do one
+  if (st.caps && st.caps.app_writes === true && (st.caps.statement_import === true || st.caps.bank_link === true)) tabs.push({ value: 'data', label: h.t('finance.nav.data') });
   const nav = segment(tabs, st.view, 'fx-view', h.t('finance.nav.region'), h);
   const mode = `<div class="fx-seg" role="group" aria-label="${escHtml(h.t('finance.mode.region'))}">` +
     `<button type="button" data-fx-mode="wrapper" aria-pressed="true">${escHtml(h.t('finance.mode.wrapper'))}</button>` +

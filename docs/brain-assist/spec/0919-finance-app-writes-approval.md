@@ -44,3 +44,24 @@ the card comes first and nothing is imported before it (the only call before app
 card of another owner, a tampered payload and a vanished file; the staged file is removed on settlement and pruned; the consent address is read once
 and only by its owner and is not in the outcome text; the code leaves the row; hourly limit per person; kind never batched nor `auto`.
 **Not verified**: a real phone card end to end (the approval store is stubbed in the tests, as for §854.14), a live bank provider, the web screens (next).
+
+### 919.3 The web «Data» tab (2026-12-13, branch `fin-web-writes`)
+
+The web client of the writes above. A fifth section, **«Data»**, next to Today, Portfolio, Budget and Household, shown only when `status.capabilities.app_writes` is true
+(brain-assist: `FINANCE_WRITES_ENABLED` and the screens are on) and the finance service declares `statement_import` (the native store is on) or `bank_link` (also a
+provider and `FINANCE_LINK_REDIRECT_URL`). `GET /status` of finance-agent gained those two capabilities; brain-assist adds `app_writes`.
+
+- **Upload a statement**: an account of the person (bank, savings, cash) and a file (CSV, OFX, QIF; 5 MB checked before sending) are sent as the raw body to `POST statement`; the answer is
+  `approval_pending`, the page says «Waiting for your approval» and polls `GET /v1/app/approvals/{id}` every two seconds (it stops after 16 minutes, when the card ends, or when the
+  person leaves or presses «Stop waiting»; nothing is sent again). The outcome is the approval's own summary; a refusal, an expiry or a failure is said as such, never as done.
+- **Add an account** with no feed (name, type): the same card flow. **Link a bank**: the country (two letters) → `GET native/institutions` → «Link» on a bank → card → once approved the page reads the
+  consent address once (`GET link/{approval_id}`, https only) and goes to the bank's own page. The bank returns to `FINANCE_LINK_REDIRECT_URL`, which the operator sets to the page of the
+  dashboard that shows ERI Finance: the page reads `code` and `state` from the query (or the query part of the hash), offers «Finish linking» and posts them to `link/complete` (second card), then clears
+  them from the address. The code is never drawn.
+- Nothing else is sent: the file, an account id, the typed name and type, the bank id and country. Names from the person's data are escaped. English and Italian strings (`finance.data.*`, `finance.nav.data`).
+  The demo (`?finance-demo=1` on localhost) «approves» at once so the flow can be seen without a server.
+- **Not done, on purpose**: the per-person Wrapper/Native switch (still «soon»: see §919.1), a column-mapping editor, the apps.
+
+Tests: `finance-data` (the allowed paths and nothing else, the tab only when declared, escaping, the polling to the end, refusal/expiry/failure, size and name checks, the bank flow with the address read once and only https
+opened, the return with code and state, stopping the wait, the demo), `finance-i18n`, the `/v1/` literal classification; `test_native_writes_app.py` (+1: the status capabilities), `test_finance_view.py` (+1: `app_writes`).
+**Not verified**: a real browser, a real phone card, a real bank.

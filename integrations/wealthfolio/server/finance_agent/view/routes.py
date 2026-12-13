@@ -126,18 +126,20 @@ def _has_bank(who: Caller) -> bool:
 
 @router.get("/status", dependencies=[Depends(_on)])
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    from . import writes                         # SPEC §919: imported here, it imports this module
     A = _A()
     linked = who.wealthfolio() is not None
     st = native.get_store(request)
     if st is not None and native.mode_for(who.user, linked) == "native":
         nat = NativeAdapter(st, who.user)
         return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
-                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who)},
+                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
+                                 **writes.capabilities(request)},
                 "periods": list(PERIODS),
                 "reason": None if await st.accounts(who.user) else "nothing_linked"}
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
-    caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who)}
+    caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request)}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}

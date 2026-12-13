@@ -9064,7 +9064,8 @@
       "today": "Oggi",
       "portfolio": "Portafoglio",
       "budget": "Budget",
-      "household": "Famiglia"
+      "household": "Famiglia",
+      "data": "Dati"
     },
     "mode": {
       "region": "Da dove arrivano i numeri",
@@ -9396,6 +9397,72 @@
       "counted": "Contato una volta",
       "notcounted": "Non contato: non tutti condividono",
       "privacy": "Si condividono solo i totali. Nessuno vede conti, movimenti, spese o categorie di un altro adulto."
+    },
+    "data": {
+      "off": "Qui non c'è nulla da fare su questo server.",
+      "privacy": "Vengono inviati solo il file che scegli, un conto e i campi che scrivi. Ogni azione aspetta la tua approvazione sul telefono e senza non si importa nulla.",
+      "kind": {
+        "bank": "Conto corrente",
+        "savings": "Conto risparmio",
+        "cash": "Contanti"
+      },
+      "wait": {
+        "title": "In attesa della tua approvazione",
+        "body": "Apri ERI sul telefono e approva la richiesta. Prima di allora non succede nulla.",
+        "stop": "Smetti di aspettare",
+        "waiting": "In attesa della tua approvazione",
+        "done": "Fatto",
+        "failed": "Non è andata a buon fine",
+        "denied": "Hai rifiutato la richiesta",
+        "expired": "La richiesta è scaduta"
+      },
+      "done": {
+        "title": "Fatto"
+      },
+      "notdone": {
+        "title": "Non eseguito"
+      },
+      "stmt": {
+        "title": "Carica un estratto conto",
+        "body": "Aggiungi i movimenti di un estratto conto (CSV, OFX o QIF). I movimenti già presenti vengono saltati, quindi lo stesso file due volte non cambia nulla.",
+        "account": "Conto",
+        "file": "File dell'estratto conto",
+        "send": "Carica",
+        "noaccount": "Aggiungi prima un conto: gli estratti conto si importano in un tuo conto.",
+        "wait": "Importo «{name}»"
+      },
+      "acct": {
+        "title": "Aggiungi un conto",
+        "body": "Un conto senza collegamento alla banca, per i file degli estratti conto. È solo tuo.",
+        "name": "Nome",
+        "kind": "Tipo",
+        "add": "Aggiungi il conto",
+        "wait": "Aggiungo «{name}»"
+      },
+      "link": {
+        "title": "Collega una banca",
+        "body": "Vai alla pagina della tua banca per dare il consenso: ERI non vede mai le credenziali della banca.",
+        "country": "Paese (2 lettere)",
+        "find": "Cerca banche",
+        "pick": "Collega",
+        "none": "Nessuna banca trovata per questo paese.",
+        "wait": "Collego {name}",
+        "go": "Continua sul sito della banca"
+      },
+      "return": {
+        "title": "Completa il collegamento della banca",
+        "body": "Hai dato il consenso alla banca. Conferma per aggiungere i tuoi conti a ERI Finance.",
+        "finish": "Completa il collegamento",
+        "wait": "Completo il collegamento"
+      },
+      "err": {
+        "off": "Non è attivo su questo server.",
+        "generic": "Qualcosa è andato storto. Riprova.",
+        "nofile": "Scegli un conto e un file.",
+        "big": "Il file supera 5 MB.",
+        "noname": "Dai un nome al conto.",
+        "country": "Scrivi il codice paese di due lettere, ad esempio FR."
+      }
     }
   }
 }

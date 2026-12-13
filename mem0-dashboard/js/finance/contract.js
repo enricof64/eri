@@ -27,9 +27,14 @@ const ALLOWED = {
   recurring: ['ambito'],
   budget: ['month', 'ambito'],
   household: [],
+  'native/institutions': ['country'],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [] };
+/** The writes of SPEC §919 (statement upload, bank link, an account with no feed): each answers `202 approval_pending` and waits for the phone. */
+export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [] };
+/** The approval ids are 32 hex characters; the bank's consent address of an approved link is read once at `link/<id>`. */
+const LINK_ADDRESS = /^link\/([0-9a-f]{32})$/;
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
 /**
@@ -40,12 +45,15 @@ export function viewPath(name, params = {}) {
   let keys;
   let path = String(name || '');
   if (Object.prototype.hasOwnProperty.call(WRITES, path)) return '/v1/finance/view/' + path;
+  if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
   if (acc) {
     keys = ACCOUNT_PARTS[acc[2]];
     path = `accounts/${encodeURIComponent(decodeURIComponent(acc[1]))}/${acc[2]}`;
   } else if (Object.prototype.hasOwnProperty.call(ALLOWED, path)) {
-    keys = ALLOWED[path];
+    keys = ALLOWED[path];                 // `accounts` is a read AND a write (the same path, another method): the read's keys are none
+  } else if (Object.prototype.hasOwnProperty.call(POSTS, path)) {
+    keys = POSTS[path];
   } else {
     throw new Error('finance view: unknown path ' + path);
   }
