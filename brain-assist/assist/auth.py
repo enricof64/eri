@@ -576,6 +576,8 @@ async def require_principal(request: Request) -> Principal:
     p = await principal_from_headers(request.headers)
     if p is None:
         raise ApiError(401, "auth.missing", "missing or malformed bearer token (sbmcp_*)")
+    from . import ratelimit
+    ratelimit.check_user(p)      # SPEC §909: inside the guard, keyed on the verified person
     return p
 
 

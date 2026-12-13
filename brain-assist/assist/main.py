@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import __version__, attachments, http, llm, orchestrator, prompt, secure_defaults, vision
+from . import __version__, attachments, http, llm, orchestrator, prompt, ratelimit, secure_defaults, vision
 from .auth import Principal, require_principal
 from .errors import ApiError, body
 from .gateway import router as app_router
@@ -293,6 +293,7 @@ async def _lifespan(_app):
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **secure_defaults.docs_kwargs())
 app.add_middleware(secure_defaults.SecurityHeaders)
+app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
 app.include_router(finance_view_router)  # the finance read contract for the screens, off by default (SPEC §900)
@@ -441,7 +442,7 @@ load_extensions(app)
 async def _http_exc(request: Request, exc: StarletteHTTPException):
     if isinstance(exc.detail, dict) and "code" in exc.detail:
         return JSONResponse(body(exc.detail["code"], exc.detail.get("message", "")),
-                            status_code=exc.status_code)
+                            status_code=exc.status_code, headers=exc.headers)
     return JSONResponse(body(f"http.{exc.status_code}", str(exc.detail)), status_code=exc.status_code)
 
 

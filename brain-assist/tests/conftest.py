@@ -342,6 +342,17 @@ def _fresh_registry_cache():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_rate_limits(monkeypatch):
+    """SPEC §909: counters from another test must never count against this one."""
+    from assist import ratelimit
+    for _t in ratelimit.TIERS:
+        monkeypatch.delenv(f"ASSIST_RATE_{_t.upper()}", raising=False)
+    ratelimit.reset()
+    yield
+    ratelimit.reset()
+
+
+@pytest.fixture(autouse=True)
 def _no_reader_backoff(monkeypatch):
     """Research readers retry with a backoff (SPEC §76.6): no real sleeping in tests."""
     from assist import research_read
