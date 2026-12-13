@@ -1,0 +1,133 @@
+{
+ "accounts": [
+  {
+   "active": true,
+   "as_of": "2026-12-10",
+   "cash": 500.0,
+   "currency": "EUR",
+   "group": "Investments",
+   "id": "a-pea",
+   "institution": "Example Bank",
+   "invested": 13500.0,
+   "kind": "investment",
+   "name": "Equity plan",
+   "value": 14000.0,
+   "wrapper": "PEA"
+  },
+  {
+   "active": true,
+   "as_of": "2026-12-10",
+   "cash": null,
+   "currency": "EUR",
+   "group": "Investments",
+   "id": "a-life",
+   "institution": null,
+   "invested": 6000.0,
+   "kind": "investment",
+   "name": "Life insurance",
+   "value": 6000.0,
+   "wrapper": "Life"
+  },
+  {
+   "active": true,
+   "as_of": "2026-12-09",
+   "cash": null,
+   "currency": "EUR",
+   "group": "Cash",
+   "id": "acc-alice",
+   "institution": "Example Bank",
+   "invested": null,
+   "kind": "bank",
+   "name": "Current account",
+   "value": 2400.0,
+   "wrapper": ""
+  },
+  {
+   "active": true,
+   "as_of": "2026-10-30",
+   "cash": null,
+   "currency": "EUR",
+   "group": "Cash",
+   "id": "acc-joint",
+   "institution": null,
+   "invested": null,
+   "kind": "bank",
+   "name": "Joint account",
+   "value": 1800.0,
+   "wrapper": ""
+  },
+  {
+   "active": true,
+   "as_of": null,
+   "cash": null,
+   "currency": "EUR",
+   "group": "Loans",
+   "id": "a-loan",
+   "institution": null,
+   "invested": null,
+   "kind": "loan",
+   "name": "Home loan",
+   "value": -108000.0,
+   "wrapper": ""
+  }
+ ],
+ "basis": {
+  "as_of": "2026-12-10",
+  "excludes": [
+   "Accounts not connected",
+   "Cars and collectibles at a manual price"
+  ],
+  "includes": [
+   "Investment accounts",
+   "Cash accounts",
+   "Manual valuations"
+  ],
+  "note": "",
+  "source": "Example provider"
+ },
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ }
+}

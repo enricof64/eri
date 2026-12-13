@@ -1,0 +1,73 @@
+{
+ "cards": [
+  {
+   "account_id": null,
+   "detail": "World ETF has not been priced for 94 days.",
+   "kind": "stale_prices",
+   "severity": "warn",
+   "since": "2026-09-07",
+   "title": "Two prices are old"
+  },
+  {
+   "account_id": "acc-joint",
+   "detail": "Joint account: last transaction 41 days ago.",
+   "kind": "frozen_account",
+   "severity": "alert",
+   "since": "2026-10-30",
+   "title": "A bank feed stopped"
+  },
+  {
+   "account_id": "a-pea",
+   "detail": "",
+   "kind": "negative_cash",
+   "severity": "info",
+   "since": null,
+   "title": "Cash below zero in one account"
+  }
+ ],
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ }
+}

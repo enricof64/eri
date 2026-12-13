@@ -1,0 +1,124 @@
+{
+ "basis": {
+  "as_of": "2026-12-10",
+  "excludes": [
+   "Accounts not connected",
+   "Cars and collectibles at a manual price"
+  ],
+  "includes": [
+   "Investment accounts",
+   "Cash accounts",
+   "Manual valuations"
+  ],
+  "note": "",
+  "source": "Example bank feed"
+ },
+ "end": "2026-12-31",
+ "income": 2500.0,
+ "links": [
+  {
+   "source": "income",
+   "target": "hub",
+   "value": 2500.0
+  },
+  {
+   "source": "hub",
+   "target": "housing",
+   "value": 900.0
+  },
+  {
+   "source": "hub",
+   "target": "groceries",
+   "value": 520.0
+  },
+  {
+   "source": "hub",
+   "target": "invested",
+   "value": 400.0
+  },
+  {
+   "source": "hub",
+   "target": "savings",
+   "value": 680.0
+  }
+ ],
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ },
+ "nodes": [
+  {
+   "id": "income",
+   "kind": "income",
+   "label": "Income"
+  },
+  {
+   "id": "hub",
+   "kind": "hub",
+   "label": "Cash flow"
+  },
+  {
+   "id": "housing",
+   "kind": "expense",
+   "label": "Housing"
+  },
+  {
+   "id": "groceries",
+   "kind": "expense",
+   "label": "Groceries"
+  },
+  {
+   "id": "invested",
+   "kind": "invested",
+   "label": "Invested"
+  },
+  {
+   "id": "savings",
+   "kind": "savings",
+   "label": "Savings"
+  }
+ ],
+ "outflow": 1820.0,
+ "start": "2026-12-01"
+}

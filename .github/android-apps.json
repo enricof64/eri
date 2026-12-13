@@ -8,11 +8,15 @@
     "inputs": {
       ":core:kanban": [
         "shared/board-golden"
+      ],
+      ":core:finance": [
+        "integrations/wealthfolio/contract/finance-read-v1"
       ]
     },
     "paths": [
       "apps/brain-android",
       "shared/board-golden",
+      "integrations/wealthfolio/contract/finance-read-v1",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
@@ -30,6 +34,7 @@
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
       ":core:kanban:testDebugUnitTest",
+      ":core:finance:testDebugUnitTest",
       ":core:today:testDebugUnitTest",
       ":core:wiki:testDebugUnitTest",
       ":core:brainshell:testDebugUnitTest",
@@ -46,7 +51,8 @@
       ":core:model:lintDebug",
       ":core:network:lintDebug",
       ":core:assist:lintDebug",
-      ":core:kanban:lintDebug"
+      ":core:kanban:lintDebug",
+      ":core:finance:lintDebug"
     ],
     "release": false
   },

@@ -1,0 +1,29 @@
+{
+ "capabilities": {
+  "allocation": true,
+  "bank_feed": true,
+  "consent": false,
+  "dividends": true,
+  "envelopes": false,
+  "lots": false,
+  "movements": true,
+  "movers_period": false,
+  "net_worth": true,
+  "returns": true,
+  "sparklines": false
+ },
+ "contract_version": "1",
+ "enabled": true,
+ "periods": [
+  "1D",
+  "7D",
+  "1M",
+  "3M",
+  "6M",
+  "YTD",
+  "1Y",
+  "ALL"
+ ],
+ "provider": "example",
+ "reason": null
+}

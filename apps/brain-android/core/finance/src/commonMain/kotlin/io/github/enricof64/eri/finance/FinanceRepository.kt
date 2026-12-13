@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package io.github.enricof64.eri.finance
+
+import io.github.enricof64.eri.shared.model.BrainJson
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.KSerializer
+
+/** The last good payload of one screen, as the server sent it. */
+data class CachedPayload(val json: String, val savedAtMs: Long)
+
+/**
+ * Where the last good payload of each screen is kept so the app can show it with "offline, updated 3 days ago". It is an interface
+ * so each platform plugs its own store (encrypted preferences on Android, the keychain-backed store on iOS): this module has none.
+ * Entries are keyed by owner (the profile): one person's payload is never read for another's.
+ */
+interface FinanceCache {
+    fun get(key: String): CachedPayload?
+    fun put(key: String, payload: CachedPayload)
+    fun remove(key: String)
+    fun clear()
+}
+
+/** The default cache: memory only, gone with the process (and with the profile switch). */
+class MemoryFinanceCache : FinanceCache {
+    private val map = HashMap<String, CachedPayload>()
+    override fun get(key: String): CachedPayload? = map[key]
+    override fun put(key: String, payload: CachedPayload) { map[key] = payload }
+    override fun remove(key: String) { map.remove(key) }
+    override fun clear() = map.clear()
+}
+
+/** Why a screen has nothing to show. */
+enum class FinanceReason {
+    /** The server's switch is off: show "not active", not an error. */
+    DISABLED,
+
+    /** No Wealthfolio and no bank account linked yet: show how to link one. */
+    NOT_LINKED,
+    NO_BANK_ACCOUNTS,
+    NOT_FOUND,
+    AUTH,
+    UNREACHABLE,
+    TIMEOUT,
+    SERVER,
+    INVALID,
+
+    /** The answer was not the contract (an old app against a newer server, or a broken proxy). */
+    DECODE,
+}
+
+/** The data come from the last good payload because the server could not be reached. */
+data class Offline(val savedAtMs: Long, val daysOld: Int)
+
+/** What a screen shows for one read. */
+sealed interface FinanceLoad<out T> {
+    data object Loading : FinanceLoad<Nothing>
+
+    /** [offline] is set when this is the cached payload and not a fresh answer. */
+    data class Ready<T>(val data: T, val offline: Offline? = null) : FinanceLoad<T>
+
+    data class Unavailable(val reason: FinanceReason, val code: String = "") : FinanceLoad<Nothing>
+}
+
+/**
+ * Reads the contract through a [FinanceSource] and keeps the last good payload per screen and owner. No logging of any kind in
+ * this module: an amount never reaches a log, a crash report or an error message.
+ *
+ * On a failed read: when the server is only unreachable (network, timeout, server error) and a payload is cached, the cached data
+ * is returned as [FinanceLoad.Ready] with [Offline]; when the feature is off, nothing is linked or the sign-in is refused, nothing
+ * is shown and the cached payload of that screen is dropped (it would be stale for a reason the person must see).
+ */
+class FinanceRepository(
+    private val source: FinanceSource,
+    private val owner: String,
+    private val cache: FinanceCache = MemoryFinanceCache(),
+    private val nowMs: () -> Long,
+) {
+    suspend fun <T> load(path: String, query: Map<String, String>, serializer: KSerializer<T>): FinanceLoad<T> {
+        val key = cacheKey(path, query)
+        val text = try {
+            source.fetch(path, query)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FinanceException) {
+            return failed(key, e, serializer)
+        } catch (e: Exception) {
+            return failed(key, FinanceException(FinanceFailure.UNREACHABLE, "network", e::class.simpleName ?: "error", e), serializer)
+        }
+        val data = try {
+            BrainJson.decodeFromString(serializer, text)
+        } catch (e: Exception) {
+            return FinanceLoad.Unavailable(FinanceReason.DECODE, "decode")
+        }
+        cache.put(key, CachedPayload(text, nowMs()))
+        return FinanceLoad.Ready(data)
+    }
+
+    private fun <T> failed(key: String, e: FinanceException, serializer: KSerializer<T>): FinanceLoad<T> {
+        val reason = when (e.failure) {
+            FinanceFailure.DISABLED -> FinanceReason.DISABLED
+            FinanceFailure.NOT_LINKED -> FinanceReason.NOT_LINKED
+            FinanceFailure.NO_BANK_ACCOUNTS -> FinanceReason.NO_BANK_ACCOUNTS
+            FinanceFailure.NOT_FOUND -> FinanceReason.NOT_FOUND
+            FinanceFailure.INVALID -> FinanceReason.INVALID
+            FinanceFailure.AUTH -> FinanceReason.AUTH
+            FinanceFailure.UNREACHABLE -> FinanceReason.UNREACHABLE
+            FinanceFailure.TIMEOUT -> FinanceReason.TIMEOUT
+            FinanceFailure.SERVER -> FinanceReason.SERVER
+        }
+        val keepCache = e.failure == FinanceFailure.UNREACHABLE || e.failure == FinanceFailure.TIMEOUT || e.failure == FinanceFailure.SERVER
+        if (keepCache) {
+            val c = cache.get(key)
+            val data = c?.let { runCatching { BrainJson.decodeFromString(serializer, it.json) }.getOrNull() }
+            if (c != null && data != null) {
+                val days = ((nowMs() - c.savedAtMs).coerceAtLeast(0L) / FinanceDates.DAY_MS).toInt()
+                return FinanceLoad.Ready(data, Offline(c.savedAtMs, days))
+            }
+        } else {
+            cache.remove(key)
+        }
+        return FinanceLoad.Unavailable(reason, e.code)
+    }
+
+    /** Forget every payload of this owner (sign-out, profile switch). */
+    fun forgetAll() = cache.clear()
+
+    private fun cacheKey(path: String, query: Map<String, String>): String =
+        owner + "|" + path + "?" + query.entries.filter { it.value.isNotEmpty() }.sortedBy { it.key }.joinToString("&") { it.key + "=" + it.value }
+
+    // ── the screens' reads, one per route (SPEC §900.1) ─────────────────────
+
+    suspend fun status() = load("status", emptyMap(), FinanceStatus.serializer())
+    suspend fun overview(period: String = "1M") = load("overview", mapOf("period" to period), Overview.serializer())
+    suspend fun netWorth(period: String = "1M") = load("net-worth", mapOf("period" to period), NetWorth.serializer())
+    suspend fun allocation(dimension: String = "class") = load("allocation", mapOf("dimension" to dimension), Allocation.serializer())
+    suspend fun accounts() = load("accounts", emptyMap(), Accounts.serializer())
+    suspend fun investment(accountId: String, period: String = "ALL") =
+        load("accounts/$accountId/investment", mapOf("period" to period), InvestmentAccount.serializer())
+
+    suspend fun bank(accountId: String, filter: BankFilter = BankFilter()) =
+        load("accounts/$accountId/bank", filter.toQuery(), BankAccount.serializer())
+
+    suspend fun movers(period: String = "ALL") = load("movers", mapOf("period" to period), Movers.serializer())
+    suspend fun goals() = load("goals", emptyMap(), Goals.serializer())
+    suspend fun cashflow(range: DateRange = DateRange()) = load("cashflow", range.toQuery(), Cashflow.serializer())
+    suspend fun categories(range: DateRange = DateRange()) = load("categories", range.toQuery(), Categories.serializer())
+    suspend fun sankey(range: DateRange = DateRange(), top: Int = 8) =
+        load("sankey", range.toQuery() + ("top" to top.toString()), Sankey.serializer())
+
+    suspend fun recurring() = load("recurring", emptyMap(), Recurring.serializer())
+    suspend fun budget(month: String = "") = load("budget", mapOf("month" to month), Budget.serializer())
+    suspend fun attention() = load("attention", emptyMap(), Attention.serializer())
+}
+
+/** The search of a bank account (SPEC §900.1: `q`, `category`, `direction`, `dal`, `al`). `direction` is `all`, `in` or `out`. */
+data class BankFilter(
+    val q: String = "",
+    val category: String = "",
+    val direction: String = "all",
+    val from: String = "",
+    val to: String = "",
+) {
+    fun toQuery(): Map<String, String> =
+        mapOf("q" to q, "category" to category, "direction" to (if (direction == "all") "" else direction), "dal" to from, "al" to to)
+}
+
+/** A date range `YYYY-MM-DD`; empty means "the server's default" (the current month). */
+data class DateRange(val from: String = "", val to: String = "") {
+    fun toQuery(): Map<String, String> = mapOf("dal" to from, "al" to to)
+}

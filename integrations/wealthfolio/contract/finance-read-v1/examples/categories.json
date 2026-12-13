@@ -1,0 +1,127 @@
+{
+ "basis": {
+  "as_of": "2026-12-10",
+  "excludes": [
+   "Accounts not connected",
+   "Cars and collectibles at a manual price"
+  ],
+  "includes": [
+   "Investment accounts",
+   "Cash accounts",
+   "Manual valuations"
+  ],
+  "note": "",
+  "source": "Example bank feed"
+ },
+ "categories": [
+  {
+   "amount": 900.0,
+   "category": "Housing",
+   "change_ratio": 0.0,
+   "previous": 900.0,
+   "ratio": 0.4737,
+   "trend": [
+    900.0,
+    900.0,
+    900.0,
+    900.0,
+    900.0,
+    900.0
+   ]
+  },
+  {
+   "amount": 520.0,
+   "category": "Groceries",
+   "change_ratio": 0.0833,
+   "previous": 480.0,
+   "ratio": 0.2737,
+   "trend": [
+    470.0,
+    500.0,
+    450.0,
+    480.0,
+    480.0,
+    520.0
+   ]
+  },
+  {
+   "amount": 280.0,
+   "category": "Leisure",
+   "change_ratio": -0.2,
+   "previous": 350.0,
+   "ratio": 0.1474,
+   "trend": [
+    300.0,
+    320.0,
+    260.0,
+    340.0,
+    350.0,
+    280.0
+   ]
+  },
+  {
+   "amount": 200.0,
+   "category": "Subscriptions",
+   "change_ratio": 0.0,
+   "previous": 200.0,
+   "ratio": 0.1053,
+   "trend": [
+    180.0,
+    190.0,
+    200.0,
+    200.0,
+    200.0,
+    200.0
+   ]
+  }
+ ],
+ "end": "2026-12-31",
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ },
+ "previous_total": 1930.0,
+ "start": "2026-12-01",
+ "total": 1900.0
+}

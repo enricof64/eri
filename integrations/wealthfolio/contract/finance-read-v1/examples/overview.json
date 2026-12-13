@@ -1,0 +1,350 @@
+{
+ "attention": [
+  {
+   "account_id": null,
+   "detail": "World ETF has not been priced for 94 days.",
+   "kind": "stale_prices",
+   "severity": "warn",
+   "since": "2026-09-07",
+   "title": "Two prices are old"
+  },
+  {
+   "account_id": "acc-joint",
+   "detail": "Joint account: last transaction 41 days ago.",
+   "kind": "frozen_account",
+   "severity": "alert",
+   "since": "2026-10-30",
+   "title": "A bank feed stopped"
+  },
+  {
+   "account_id": "a-pea",
+   "detail": "",
+   "kind": "negative_cash",
+   "severity": "info",
+   "since": null,
+   "title": "Cash below zero in one account"
+  }
+ ],
+ "goals": [
+  {
+   "achieved": false,
+   "current": 229000.0,
+   "name": "Independence",
+   "on_track": true,
+   "progress": 0.3817,
+   "target": 600000.0,
+   "target_date": "2046-01-01"
+  },
+  {
+   "achieved": true,
+   "current": 3000.0,
+   "name": "Holiday",
+   "on_track": null,
+   "progress": 1.0,
+   "target": 3000.0,
+   "target_date": null
+  }
+ ],
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ },
+ "movers": {
+  "best": [
+   {
+    "change_abs": 450.0,
+    "change_ratio": 0.0526,
+    "name": "World ETF",
+    "symbol": "WLD",
+    "value": 9000.0
+   }
+  ],
+  "meta": {
+   "as_of": "2026-12-10",
+   "assumptions": [
+    "Returns are computed from dated flows when the provider has none."
+   ],
+   "capabilities": {
+    "allocation": true,
+    "bank_feed": true,
+    "consent": false,
+    "dividends": true,
+    "envelopes": false,
+    "lots": false,
+    "movements": true,
+    "movers_period": false,
+    "net_worth": true,
+    "returns": true,
+    "sparklines": false
+   },
+   "contract_version": "1",
+   "currency": "EUR",
+   "provider": "example",
+   "sources": [
+    {
+     "as_of": "2026-12-10",
+     "id": "prov",
+     "kind": "provider",
+     "label": "Example provider"
+    },
+    {
+     "as_of": "2026-12-09",
+     "id": "bank",
+     "kind": "bank_feed",
+     "label": "Example bank feed"
+    },
+    {
+     "as_of": "2026-11-01",
+     "id": "man",
+     "kind": "manual",
+     "label": "Manual valuations"
+    }
+   ],
+   "warnings": [
+    "Two prices are older than 30 days."
+   ]
+  },
+  "period": "1M",
+  "worst": [
+   {
+    "change_abs": -90.0,
+    "change_ratio": -0.0361,
+    "name": "Europe small caps",
+    "symbol": "EUS",
+    "value": 2400.0
+   }
+  ]
+ },
+ "net_worth": {
+  "change_abs": 29000.0,
+  "change_ratio": 0.145,
+  "components": [
+   {
+    "key": "property",
+    "kind": "asset",
+    "label": "Properties",
+    "manual": true,
+    "value": 300000.0
+   },
+   {
+    "key": "portfolio",
+    "kind": "asset",
+    "label": "Investments",
+    "manual": false,
+    "value": 20000.0
+   },
+   {
+    "key": "cash",
+    "kind": "asset",
+    "label": "Cash",
+    "manual": false,
+    "value": 17000.0
+   },
+   {
+    "key": "mortgage",
+    "kind": "liability",
+    "label": "Mortgage",
+    "manual": false,
+    "value": 108000.0
+   }
+  ],
+  "contributions_in_period": 2000.0,
+  "history": [
+   {
+    "assets": 330000.0,
+    "date": "2026-07-01",
+    "liabilities": 130000.0,
+    "net": 200000.0,
+    "net_contribution": 12000.0,
+    "portfolio": 16000.0
+   },
+   {
+    "assets": 331000.0,
+    "date": "2026-08-01",
+    "liabilities": 127000.0,
+    "net": 204000.0,
+    "net_contribution": 12000.0,
+    "portfolio": 16800.0
+   },
+   {
+    "assets": 332500.0,
+    "date": "2026-09-01",
+    "liabilities": 124000.0,
+    "net": 208500.0,
+    "net_contribution": 13500.0,
+    "portfolio": 17500.0
+   },
+   {
+    "assets": 334000.0,
+    "date": "2026-10-01",
+    "liabilities": 121000.0,
+    "net": 213000.0,
+    "net_contribution": 13500.0,
+    "portfolio": 18200.0
+   },
+   {
+    "assets": 335500.0,
+    "date": "2026-11-01",
+    "liabilities": 114500.0,
+    "net": 221000.0,
+    "net_contribution": 14000.0,
+    "portfolio": 19000.0
+   },
+   {
+    "assets": 337000.0,
+    "date": "2026-12-01",
+    "liabilities": 108000.0,
+    "net": 229000.0,
+    "net_contribution": 14000.0,
+    "portfolio": 20000.0
+   }
+  ],
+  "meta": {
+   "as_of": "2026-12-10",
+   "assumptions": [
+    "Returns are computed from dated flows when the provider has none."
+   ],
+   "capabilities": {
+    "allocation": true,
+    "bank_feed": true,
+    "consent": false,
+    "dividends": true,
+    "envelopes": false,
+    "lots": false,
+    "movements": true,
+    "movers_period": false,
+    "net_worth": true,
+    "returns": true,
+    "sparklines": false
+   },
+   "contract_version": "1",
+   "currency": "EUR",
+   "provider": "example",
+   "sources": [
+    {
+     "as_of": "2026-12-10",
+     "id": "prov",
+     "kind": "provider",
+     "label": "Example provider"
+    },
+    {
+     "as_of": "2026-12-09",
+     "id": "bank",
+     "kind": "bank_feed",
+     "label": "Example bank feed"
+    },
+    {
+     "as_of": "2026-11-01",
+     "id": "man",
+     "kind": "manual",
+     "label": "Manual valuations"
+    }
+   ],
+   "warnings": [
+    "Two prices are older than 30 days."
+   ]
+  },
+  "period": "6M",
+  "stale": [
+   {
+    "days": 94,
+    "label": "World ETF"
+   }
+  ],
+  "totals": [
+   {
+    "basis": {
+     "as_of": "2026-12-10",
+     "excludes": [
+      "Accounts not connected",
+      "Cars and collectibles at a manual price"
+     ],
+     "includes": [
+      "Investment accounts",
+      "Cash accounts",
+      "Manual valuations"
+     ],
+     "note": "",
+     "source": "Example provider"
+    },
+    "value": 337000.0,
+    "view": "total"
+   },
+   {
+    "basis": {
+     "as_of": "2026-12-10",
+     "excludes": [
+      "Accounts not connected",
+      "Cars and collectibles at a manual price"
+     ],
+     "includes": [
+      "Investment accounts",
+      "Cash accounts",
+      "Manual valuations"
+     ],
+     "note": "Mortgage subtracted.",
+     "source": "Example provider"
+    },
+    "value": 229000.0,
+    "view": "net"
+   },
+   {
+    "basis": {
+     "as_of": "2026-12-10",
+     "excludes": [
+      "Cash accounts",
+      "Property"
+     ],
+     "includes": [
+      "Investment accounts"
+     ],
+     "note": "",
+     "source": "Example provider"
+    },
+    "value": 20000.0,
+    "view": "financial"
+   }
+  ]
+ }
+}

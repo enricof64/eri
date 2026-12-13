@@ -1,0 +1,124 @@
+{
+ "average_expenses": 1916.67,
+ "average_income": 2500.0,
+ "basis": {
+  "as_of": "2026-12-10",
+  "excludes": [
+   "Accounts not connected",
+   "Cars and collectibles at a manual price"
+  ],
+  "includes": [
+   "Investment accounts",
+   "Cash accounts",
+   "Manual valuations"
+  ],
+  "note": "",
+  "source": "Example bank feed"
+ },
+ "end": "2026-12-31",
+ "expenses": 11500.0,
+ "income": 15000.0,
+ "invested": 2400.0,
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ },
+ "months": [
+  {
+   "count": 40,
+   "expenses": 1900.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-07",
+   "net": 200.0,
+   "savings_ratio": 0.24
+  },
+  {
+   "count": 41,
+   "expenses": 2100.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-08",
+   "net": 0.0,
+   "savings_ratio": 0.16
+  },
+  {
+   "count": 42,
+   "expenses": 1800.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-09",
+   "net": 300.0,
+   "savings_ratio": 0.28
+  },
+  {
+   "count": 43,
+   "expenses": 1950.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-10",
+   "net": 150.0,
+   "savings_ratio": 0.22
+  },
+  {
+   "count": 44,
+   "expenses": 2050.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-11",
+   "net": 50.0,
+   "savings_ratio": 0.18
+  },
+  {
+   "count": 45,
+   "expenses": 1700.0,
+   "income": 2500.0,
+   "invested": 400.0,
+   "month": "2026-12",
+   "net": 400.0,
+   "savings_ratio": 0.32
+  }
+ ],
+ "start": "2026-07-01"
+}

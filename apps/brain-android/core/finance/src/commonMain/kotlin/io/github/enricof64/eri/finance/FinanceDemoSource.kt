@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package io.github.enricof64.eri.finance
+
+/**
+ * The demo source: the contract's example responses with INVENTED numbers (generated from
+ * integrations/wealthfolio/contract/finance-read-v1/examples). For tests, the design gallery and a screen that has to show something
+ * without a server. It answers the same routes as the real client and ignores the query (the examples are fixed), so a screen
+ * exercised against it behaves like against a server that has one example of everything. Never offered to a person as their data.
+ */
+class FinanceDemoSource : FinanceSource {
+    override suspend fun fetch(path: String, query: Map<String, String>): String {
+        val stem = when {
+            path.startsWith("accounts/") && path.endsWith("/investment") -> "investment"
+            path.startsWith("accounts/") && path.endsWith("/bank") -> "bank"
+            else -> path
+        }
+        return FinanceDemoJson.bodies[stem]
+            ?: throw FinanceException(FinanceFailure.NOT_FOUND, "finance.not_found", "no demo for this route")
+    }
+
+    companion object {
+        /** A repository over the demo data: memory cache, its own owner so it never mixes with a real profile's payloads. */
+        fun repository(nowMs: () -> Long): FinanceRepository = FinanceRepository(FinanceDemoSource(), owner = "demo", nowMs = nowMs)
+    }
+}

@@ -1,0 +1,89 @@
+{
+ "items": [
+  {
+   "active": true,
+   "amount": 13.5,
+   "cadence": "monthly",
+   "category": "Subscriptions",
+   "count": 18,
+   "fixed": true,
+   "joint": false,
+   "last": "2026-12-08",
+   "merchant": "Streaming service",
+   "next": "2027-01-08",
+   "yearly": 162.0
+  },
+  {
+   "active": true,
+   "amount": 35.0,
+   "cadence": "monthly",
+   "category": "Leisure",
+   "count": 24,
+   "fixed": true,
+   "joint": true,
+   "last": "2026-12-02",
+   "merchant": "Gym",
+   "next": "2027-01-02",
+   "yearly": 420.0
+  },
+  {
+   "active": false,
+   "amount": 60.0,
+   "cadence": "yearly",
+   "category": "Subscriptions",
+   "count": 3,
+   "fixed": true,
+   "joint": false,
+   "last": "2025-05-04",
+   "merchant": "Old magazine",
+   "next": null,
+   "yearly": 60.0
+  }
+ ],
+ "meta": {
+  "as_of": "2026-12-10",
+  "assumptions": [
+   "Returns are computed from dated flows when the provider has none."
+  ],
+  "capabilities": {
+   "allocation": true,
+   "bank_feed": true,
+   "consent": false,
+   "dividends": true,
+   "envelopes": false,
+   "lots": false,
+   "movements": true,
+   "movers_period": false,
+   "net_worth": true,
+   "returns": true,
+   "sparklines": false
+  },
+  "contract_version": "1",
+  "currency": "EUR",
+  "provider": "example",
+  "sources": [
+   {
+    "as_of": "2026-12-10",
+    "id": "prov",
+    "kind": "provider",
+    "label": "Example provider"
+   },
+   {
+    "as_of": "2026-12-09",
+    "id": "bank",
+    "kind": "bank_feed",
+    "label": "Example bank feed"
+   },
+   {
+    "as_of": "2026-11-01",
+    "id": "man",
+    "kind": "manual",
+    "label": "Manual valuations"
+   }
+  ],
+  "warnings": [
+   "Two prices are older than 30 days."
+  ]
+ },
+ "yearly_active": 1260.0
+}
