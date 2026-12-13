@@ -3,6 +3,7 @@
 misfire grace, reconcile on a preference change, the dispatch interface (the live handlers are never called in phase 4),
 the off-by-default switch and the API. Fictional people: alice and carol."""
 import asyncio
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -258,7 +259,8 @@ def test_phase4_default_never_calls_the_live_handlers(env, monkeypatch):
     asyncio.run(news_prefs.put("alice", {"enabled": True}))
     prefs("alice", "09:00")
     sr.sync_all(at(2026, 12, 11, 5, 0))
-    ids = asyncio.run(sr.run_due(at(2026, 12, 11, 23, 59) + 86400 * 2))
+    # rows are planned from the real clock, so the horizon must come from it too: a fixed date went stale on 2026-12-13
+    ids = asyncio.run(sr.run_due(time.time() + 86400 * 3))
     assert ids
     assert {x["last_status"] for x in sr.list_for("alice") if x["last_status"]} <= {"recorded", "missed"}
 
