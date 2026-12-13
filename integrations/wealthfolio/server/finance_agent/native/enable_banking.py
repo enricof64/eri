@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Enable Banking (https://enablebanking.com) as a `BankFeedProvider` (SPEC §904).
+
+This is the logic the host's n8n workflow ran (pull PSD2 data with the
+application's signed token) moved into ERI. The calls and field names follow
+Enable Banking's public API reference (`/aspsps`, `/auth`, `/sessions`,
+`/accounts/{uid}/balances|transactions`); they are exercised in the tests against a fake transport, NOT against
+the live service from this repository's CI.
+
+Credentials, as host files (never in the repository):
+- `FINANCE_EB_APP_ID` or `FINANCE_EB_APP_ID_FILE`: the application id (the `kid` of the token);
+- `FINANCE_EB_KEY_FILE`: the application's RSA private key (PEM).
+The terms of the free tier limit it to personal use of private individuals, sandbox and evaluation.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import time
+from datetime import date, datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+import httpx
+
+from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
+from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, register, secret
+
+BASE_URL = "https://api.enablebanking.com"
+MAX_PAGES = 60
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def make_jwt(app_id: str, private_pem: str, now: float, ttl: int = 3600) -> str:
+    """RS256 token as Enable Banking expects it: iss/aud fixed, `kid` = application id."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    header = {"typ": "JWT", "alg": "RS256", "kid": app_id}
+    payload = {"iss": "enablebanking.com", "aud": "api.enablebanking.com", "iat": int(now), "exp": int(now) + ttl}
+    signing = _b64(json.dumps(header, separators=(",", ":")).encode()) + "." + \
+        _b64(json.dumps(payload, separators=(",", ":")).encode())
+    try:
+        key = serialization.load_pem_private_key(private_pem.encode(), password=None)
+    except Exception as e:  # noqa: BLE001 - never echo the key
+        raise NotConfigured("the Enable Banking private key is not a valid PEM key") from e
+    sig = key.sign(signing.encode(), padding.PKCS1v15(), hashes.SHA256())
+    return signing + "." + _b64(sig)
+
+
+def _iso(d: datetime) -> str:
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+
+
+def _parse_dt(s: Any) -> Optional[datetime]:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _parse_day(s: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(s)[:10]) if s else None
+    except ValueError:
+        return None
+
+
+class EnableBankingProvider(BankFeedProvider):
+    id = "enable_banking"
+    caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
+
+    def __init__(self, app_id: str, private_pem: str, base_url: str = BASE_URL,
+                 client: Optional[httpx.AsyncClient] = None, clock=time.time):
+        if not app_id or not private_pem:
+            raise NotConfigured("Enable Banking needs FINANCE_EB_APP_ID and FINANCE_EB_KEY_FILE")
+        self.app_id, self._pem, self.base = app_id, private_pem, base_url.rstrip("/")
+        self._client = client or httpx.AsyncClient(timeout=30)
+        self._own = client is None
+        self._clock = clock
+
+    async def aclose(self) -> None:
+        if self._own:
+            await self._client.aclose()
+
+    # ── transport ───────────────────────────────────────────────────────────
+    async def _call(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
+                    body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        token = make_jwt(self.app_id, self._pem, self._clock())
+        try:
+            r = await self._client.request(method, self.base + path, params=params, json=body,
+                                           headers={"Authorization": "Bearer " + token})
+        except httpx.HTTPError as e:
+            raise ProviderError(f"Enable Banking unreachable ({type(e).__name__})") from None
+        if r.status_code >= 400:
+            text = ""
+            try:
+                d = r.json()
+                text = str(d.get("error") or d.get("message") or "")[:120]
+            except ValueError:
+                pass
+            if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
+                raise ConsentExpired("the consent is over: link the bank again")
+            if r.status_code == 429:
+                raise ProviderError("Enable Banking rate limit: try again later")
+            raise ProviderError(f"Enable Banking answered {r.status_code} {text}".strip())
+        try:
+            d = r.json()
+        except ValueError:
+            raise ProviderError("Enable Banking answered something that is not JSON") from None
+        return d if isinstance(d, dict) else {}
+
+    # ── interface ───────────────────────────────────────────────────────────
+    async def institutions(self, country: str) -> List[Institution]:
+        c = (country or "").upper()
+        d = await self._call("GET", "/aspsps", params={"country": c})
+        out = []
+        for a in d.get("aspsps") or []:
+            name = str(a.get("name") or "").strip()
+            if not name:
+                continue
+            mv = a.get("maximum_consent_validity")
+            out.append(Institution(id=f"{a.get('country') or c}:{name}", name=name, country=str(a.get("country") or c),
+                                   provider=self.id, logo_url=str(a.get("logo") or ""),
+                                   max_consent_days=int(mv) // 86400 if isinstance(mv, (int, float)) and mv else None))
+        return out
+
+    async def start_consent(self, institution_id: str, country: str, redirect_url: str, state: str,
+                            valid_days: int) -> ConsentStart:
+        cc, _, name = institution_id.partition(":")
+        if not name:
+            cc, name = (country or "").upper(), institution_id
+        until = datetime.now(timezone.utc) + timedelta(days=max(1, min(int(valid_days), 180)))
+        d = await self._call("POST", "/auth", body={
+            "access": {"valid_until": _iso(until)}, "aspsp": {"name": name, "country": cc}, "state": state,
+            "redirect_url": redirect_url, "psu_type": "personal"})
+        url = str(d.get("url") or "")
+        if not url:
+            raise ProviderError("Enable Banking did not return the consent address")
+        return ConsentStart(url=url, state=state, valid_until=until)
+
+    async def complete_consent(self, code: str, person: str) -> Tuple[Connection, List[FeedAccount]]:
+        d = await self._call("POST", "/sessions", body={"code": code})
+        sid = str(d.get("session_id") or "")
+        if not sid:
+            raise ProviderError("Enable Banking did not return a session")
+        asp = d.get("aspsp") or {}
+        accs = []
+        for a in d.get("accounts") or []:
+            uid = str(a.get("uid") or "")
+            if not uid:
+                continue
+            ident = a.get("account_id") or {}
+            iban = str(ident.get("iban") or ident.get("other") or "")
+            accs.append(FeedAccount(uid=uid, name=str(a.get("name") or a.get("product") or "Account")[:60],
+                                    currency=str(a.get("currency") or "EUR"), mask=iban[-4:] if iban else "",
+                                    kind="savings" if "SVGS" in str(a.get("cash_account_type") or "").upper() else "bank"))
+        conn = Connection(id=sid, provider=self.id, institution_id=f"{asp.get('country', '')}:{asp.get('name', '')}",
+                          institution_name=str(asp.get("name") or ""), person=person,
+                          consent_expires_at=_parse_dt((d.get("access") or {}).get("valid_until")),
+                          last_ok_at=datetime.now(timezone.utc))
+        return conn, accs
+
+    async def balances(self, connection: Connection, account_uid: str) -> List[FeedBalance]:
+        d = await self._call("GET", f"/accounts/{account_uid}/balances")
+        rows = d.get("balances") or []
+        prefer = {"CLBD": 0, "ITBD": 1, "XPCD": 2, "ITAV": 3, "CLAV": 4}
+        rows = sorted(rows, key=lambda b: prefer.get(str(b.get("balance_type") or ""), 9))
+        out = []
+        for b in rows:
+            amt = b.get("balance_amount") or {}
+            try:
+                v = float(amt.get("amount"))
+            except (TypeError, ValueError):
+                continue
+            out.append(FeedBalance(account_uid=account_uid, amount=v, currency=str(amt.get("currency") or "EUR"),
+                                   as_of=_parse_day(b.get("reference_date"))))
+        return out
+
+    async def transactions(self, connection: Connection, account_uid: str, since: date,
+                           until: date) -> List[FeedTransaction]:
+        out: List[FeedTransaction] = []
+        key = ""
+        for _ in range(MAX_PAGES):
+            params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": "BOOK"}
+            if key:
+                params["continuation_key"] = key
+            d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
+            for t in d.get("transactions") or []:
+                x = self._tx(account_uid, t)
+                if x is not None:
+                    out.append(x)
+            key = str(d.get("continuation_key") or "")
+            if not key:
+                break
+        return out
+
+    @staticmethod
+    def _tx(account_uid: str, t: Dict[str, Any]) -> Optional[FeedTransaction]:
+        if str(t.get("status") or "BOOK").upper() != "BOOK":
+            return None
+        amt = t.get("transaction_amount") or {}
+        try:
+            v = abs(float(amt.get("amount")))
+        except (TypeError, ValueError):
+            return None
+        debit = str(t.get("credit_debit_indicator") or "").upper() == "DBIT"
+        day = _parse_day(t.get("booking_date")) or _parse_day(t.get("value_date")) or _parse_day(t.get("transaction_date"))
+        if day is None:
+            return None
+        party = (t.get("creditor") if debit else t.get("debtor")) or {}
+        rem = t.get("remittance_information") or []
+        desc = " ".join(str(x) for x in rem) if isinstance(rem, list) else str(rem)
+        return FeedTransaction(account_uid=account_uid, booked_at=day, amount=-v if debit else v,
+                               currency=str(amt.get("currency") or "EUR"), counterparty=str(party.get("name") or ""),
+                               description=(desc or str(t.get("note") or "")).strip()[:300],
+                               uid=str(t.get("entry_reference") or t.get("transaction_id") or ""))
+
+
+def _factory(env: Dict[str, str]) -> EnableBankingProvider:
+    key_path = (env.get("FINANCE_EB_KEY_FILE") or "").strip()
+    pem = ""
+    if key_path:
+        try:
+            with open(key_path, encoding="utf-8") as fh:
+                pem = fh.read()
+        except OSError:
+            pem = ""
+    return EnableBankingProvider(secret(env, "FINANCE_EB_APP_ID"), pem, (env.get("FINANCE_EB_BASE_URL") or BASE_URL))
+
+
+register("enable_banking", _factory)

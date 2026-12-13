@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1694 names: A=643, B=240, C=757, D=11, E=43 (class E is not listed below).
+1696 names: A=643, B=241, C=758, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -775,6 +775,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
+| `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_VIEW_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FOLLOWUPS_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FULL_RESCAN_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
@@ -1247,6 +1248,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_JUSTETF` | integrations/wealthfolio | `1` | configuration |  |
 | `FINANCE_MARKET_BACKOFF` | integrations/wealthfolio | `0.6` | configuration |  |
 | `FINANCE_MARKET_CACHE` | integrations/wealthfolio | `/tmp/finance-market-cache.sqlite` | configuration |  |
+| `FINANCE_NATIVE_USERS` | integrations/wealthfolio |  | - |  |
 | `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio | `Prima di vendere: tasse sulle plusvalenze e contenitore (in ` | configuration |  |
 | `FINANCE_SEC_USER_AGENT` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SLUG` | brain-assist | `finance` | - |  |

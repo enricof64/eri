@@ -21,6 +21,10 @@ from .. import cashflow
 from ..identity import Caller
 from ..wealthfolio import Wealthfolio
 from . import bank, engine
+from ..native import wiring as native
+from ..native.adapter import NativeAdapter
+from ..native.store import StoreError
+from ..native.sync import health_cards
 from .adapters import AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
 from .contract import (CONTRACT_VERSION, PERIODS, Accounts, Allocation, Attention, BankAccount, Budget, Cashflow,
                        Categories, Goals, InvestmentAccount, Meta, Movers, NetWorth, Overview, Recurring, Sankey,
@@ -33,9 +37,16 @@ def enabled() -> bool:
     return (os.environ.get("FINANCE_VIEW_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-async def _on() -> None:
+async def _on(request: Request) -> None:
     if not enabled():
         raise HTTPException(404, "the finance view is not enabled on this server (FINANCE_VIEW_ENABLED)")
+    st = native.get_store(request)                  # SPEC §904: the native accounts join the scopes of this request
+    if st is not None:
+        from .. import scopes
+        try:
+            scopes.EXTRA = await native.scopes_extra(st)
+        except StoreError:                          # a store that is down must not take the wrapper mode with it:
+            scopes.EXTRA = {}                       # native requests answer 503 where they read it
 
 
 def _A():
@@ -62,6 +73,17 @@ def _adapter(w: Optional[Wealthfolio]) -> ViewAdapter:
     if w is None:
         raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
     return WealthfolioAdapter(ReadOnlyWealthfolio(w))
+
+
+def _is_native(request: Request, who: Caller, w: Optional[Wealthfolio]) -> bool:
+    return native.get_store(request) is not None and native.mode_for(who.user, w is not None) == "native"
+
+
+def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAdapter:
+    """Wrapper (the person's Wealthfolio) or native (ERI's own store): one contract, two backends (SPEC §904)."""
+    if _is_native(request, who, w):
+        return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR")
+    return _adapter(w)
 
 
 def _period(code: str) -> str:
@@ -110,11 +132,18 @@ def _has_bank(who: Caller) -> bool:
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     A = _A()
     linked = who.wealthfolio() is not None
+    st = native.get_store(request)
+    if st is not None and native.mode_for(who.user, linked) == "native":
+        nat = NativeAdapter(st, who.user)
+        return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
+                "capabilities": nat.meta(A.oggi()).capabilities, "periods": list(PERIODS),
+                "reason": None if await st.accounts(who.user) else "nothing_linked"}
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
-            "capabilities": caps, "periods": list(PERIODS), "reason": None if (linked or bank_on) else "nothing_linked"}
+            "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
+            "reason": None if (linked or bank_on) else "nothing_linked"}
 
 
 @router.get("/schema", dependencies=[Depends(_on)])
@@ -125,39 +154,43 @@ async def schema() -> Dict[str, Any]:
 # ── portfolio (provider) ────────────────────────────────────────────────────
 
 @router.get("/net-worth", dependencies=[Depends(_on)], response_model=NetWorth)
-async def net_worth(period: str = Query("1M"), w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _adapter(w).net_worth(_period(period), _A().oggi())
+async def net_worth(request: Request, period: str = Query("1M"), who: Caller = Depends(_caller),
+                    w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _provider(request, who, w).net_worth(_period(period), _A().oggi())
 
 
 @router.get("/allocation", dependencies=[Depends(_on)], response_model=Allocation)
-async def allocation(dimension: str = Query("class"), w: Optional[Wealthfolio] = Depends(_wf)):
+async def allocation(request: Request, dimension: str = Query("class"), who: Caller = Depends(_caller),
+                     w: Optional[Wealthfolio] = Depends(_wf)):
     try:
-        return await _adapter(w).allocation(dimension, _A().oggi())
+        return await _provider(request, who, w).allocation(dimension, _A().oggi())
     except AdapterError as e:
         raise HTTPException(400, str(e)) from None
 
 
 @router.get("/accounts", dependencies=[Depends(_on)], response_model=Accounts)
-async def accounts(w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _adapter(w).accounts(_A().oggi())
+async def accounts(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _provider(request, who, w).accounts(_A().oggi())
 
 
 @router.get("/accounts/{account_id}/investment", dependencies=[Depends(_on)], response_model=InvestmentAccount)
-async def investment_account(account_id: str, period: str = Query("ALL"), w: Optional[Wealthfolio] = Depends(_wf)):
+async def investment_account(request: Request, account_id: str, period: str = Query("ALL"),
+                             who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
     try:
-        return await _adapter(w).investment_account(account_id, _period(period), _A().oggi())
+        return await _provider(request, who, w).investment_account(account_id, _period(period), _A().oggi())
     except AdapterError as e:
         raise HTTPException(404, str(e)) from None
 
 
 @router.get("/movers", dependencies=[Depends(_on)], response_model=Movers)
-async def movers(period: str = Query("ALL"), w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _adapter(w).movers(_period(period), _A().oggi())
+async def movers(request: Request, period: str = Query("ALL"), who: Caller = Depends(_caller),
+                 w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _provider(request, who, w).movers(_period(period), _A().oggi())
 
 
 @router.get("/goals", dependencies=[Depends(_on)], response_model=Goals)
-async def goals(w: Optional[Wealthfolio] = Depends(_wf)):
-    return await _adapter(w).goals(_A().oggi())
+async def goals(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _provider(request, who, w).goals(_A().oggi())
 
 
 # ── bank feed ───────────────────────────────────────────────────────────────
@@ -176,7 +209,10 @@ async def bank_account(request: Request, account_id: str, q: str = Query("", max
     fresh = await A._source(request).freshness([account_id])
     last = max((f["last"] for f in fresh if f.get("last")), default=None)
     balance = None
-    if w is not None:
+    if _is_native(request, who, w):
+        row = next((a for a in await native.get_store(request).accounts(who.user) if a.id == account_id), None)
+        balance = None if row is None or row.balance is None else round(row.balance, 2)
+    elif w is not None:
         cur = await ReadOnlyWealthfolio(w).current(account_id)
         row = next((x for x in cur.get("accounts") or [] if x.get("accountId") == account_id), None)
         balance = None if row is None else round(float(row.get("totalValueBase") or 0), 2)
@@ -273,7 +309,10 @@ async def _attention(request: Request, who: Caller, w: Optional[Wealthfolio], t:
         names = {c.id: c.nome for c in mine}
         txs, _, _ = await _txs(request, who, A._month_start(t, 12), t)
         fresh = await A._source(request).freshness(list(names))
-    return bank.attention(_bank_meta(t), txs, fresh, names, t, stale, neg)
+    att = bank.attention(_bank_meta(t), txs, fresh, names, t, stale, neg)
+    if _is_native(request, who, w):                     # consent ending / over, feed in error (SPEC §904)
+        att.cards.extend(await health_cards(native.get_store(request), who.user, t))
+    return att
 
 
 @router.get("/overview", dependencies=[Depends(_on)], response_model=Overview)
@@ -281,7 +320,7 @@ async def overview(request: Request, period: str = Query("1M"), who: Caller = De
                    w: Optional[Wealthfolio] = Depends(_wf)):
     A = _A()
     t = A.oggi()
-    ad = _adapter(w)
+    ad = _provider(request, who, w)
     nw = await ad.net_worth(_period(period), t)
     gl = await ad.goals(t)
     mv = await ad.movers("ALL", t)
@@ -292,3 +331,8 @@ async def overview(request: Request, period: str = Query("1M"), who: Caller = De
 
 def install(app: Any) -> None:
     app.include_router(router)
+
+    @app.exception_handler(StoreError)
+    async def _store_down(request: Request, exc: StoreError):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": "the native store is not available"}, status_code=503)

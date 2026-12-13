@@ -148,7 +148,9 @@ def _source(request: Request):
     if src is None:
         src = PgSource(dsn_from_env())
         request.app.state.tx_source = src
-    return src
+    from .native import wiring as native_wiring
+    ns = native_wiring.get_store(request)           # None unless FINANCE_NATIVE_ENABLED (SPEC §904)
+    return native_wiring.CompositeSource(src, ns) if ns is not None else src
 
 
 _RULES: Dict[str, Any] = {}

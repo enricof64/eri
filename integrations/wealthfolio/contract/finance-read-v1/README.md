@@ -11,3 +11,5 @@ Rules: fractions are ratios (0.052 = 5.2 %); amounts are in `meta.currency`; a f
 (what it includes and excludes, from where, as of when); `meta.capabilities` says what the provider can supply and a screen hides the rest.
 
 Changing the contract: add optional fields inside v1; anything breaking goes to a new `finance-read-v2` folder.
+
+Two adapters answer this contract: Wealthfolio (wrapper, SPEC §900) and ERI's own store (native, SPEC §904, `docs/operate/finance-native.md`); `meta.provider` says which and `meta.capabilities` what it can supply.

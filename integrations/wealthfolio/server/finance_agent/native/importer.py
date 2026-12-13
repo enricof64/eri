@@ -1,0 +1,265 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Statement files as a bank feed (SPEC §904): CSV, OFX and QIF.
+
+For installers whose bank no provider covers, and as the fallback when a
+consent lapses. Pure functions: bytes/text in, `FeedTransaction` rows out, with
+a stable fingerprint per movement, so importing the same statement twice, or two
+overlapping statements, never counts a movement twice.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Dict, List, Optional, Sequence, Union
+
+from .model import FeedBalance, FeedTransaction, with_fingerprints
+
+MAX_BYTES = 5 * 1024 * 1024
+MAX_ROWS = 20000
+DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d.%m.%y", "%Y/%m/%d", "%Y%m%d")
+
+
+class ImportError_(ValueError):
+    """The file cannot be read as a statement (wrong format, too big)."""
+
+
+@dataclass
+class CsvMapping:
+    """How the columns of one bank's export map to a movement. Columns by header name (or 0-based index as text)."""
+    date: str = "date"
+    amount: str = ""                    # one signed column ...
+    debit: str = ""                     # ... or two columns (both positive numbers)
+    credit: str = ""
+    description: Sequence[str] = ("description",)
+    counterparty: str = ""
+    currency: str = ""
+    default_currency: str = "EUR"
+    delimiter: str = ""                 # "" = detect
+    decimal: str = "."
+    date_format: str = ""               # "" = try the common ones (day first)
+    skip_lines: int = 0
+    has_header: bool = True
+    invert_sign: bool = False           # some exports list a card's spending as positive
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, object]) -> "CsvMapping":
+        known = {k: v for k, v in (d or {}).items() if k in cls.__dataclass_fields__}
+        if isinstance(known.get("description"), str):
+            known["description"] = (known["description"],)
+        return cls(**known)  # type: ignore[arg-type]
+
+
+@dataclass
+class ImportResult:
+    rows: List[FeedTransaction] = field(default_factory=list)
+    balance: Optional[FeedBalance] = None
+    errors: List[str] = field(default_factory=list)      # «line 7: bad date» — the file is imported, the bad lines are listed
+    format: str = ""
+
+
+def decode(data: Union[bytes, str]) -> str:
+    if isinstance(data, str):
+        return data
+    if len(data) > MAX_BYTES:
+        raise ImportError_(f"the file is larger than {MAX_BYTES // (1024 * 1024)} MB")
+    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    raise ImportError_("the file is not text")
+
+
+def parse_amount(s: str, decimal: str = ".") -> Optional[float]:
+    t = (s or "").strip()
+    if not t:
+        return None
+    neg = t.startswith("(") and t.endswith(")") or t.startswith("-") or t.endswith("-") or t.upper().endswith("DR")
+    t = re.sub(r"[^0-9.,]", "", t)
+    if decimal == ",":
+        t = t.replace(".", "").replace(",", ".")
+    else:
+        t = t.replace(",", "")
+    try:
+        v = abs(float(t))
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def parse_date(s: str, fmt: str = "") -> Optional[date]:
+    t = (s or "").strip()[:19]
+    if not t:
+        return None
+    for f in ([fmt] if fmt else list(DATE_FORMATS)):
+        for cand in (t, t[:10], t[:8]):
+            try:
+                return datetime.strptime(cand, f).date()
+            except ValueError:
+                continue
+    return None
+
+
+def detect(text: str) -> str:
+    head = text.lstrip()[:2000].upper()
+    if "<OFX>" in head or "OFXHEADER" in head or "<STMTTRN>" in text.upper():
+        return "ofx"
+    if head.startswith("!TYPE:") or re.search(r"^\^$", text, re.M) and re.search(r"^T[-+0-9]", text, re.M):
+        return "qif"
+    return "csv"
+
+
+# ── CSV ─────────────────────────────────────────────────────────────────────
+
+def _col(row: List[str], header: List[str], ref: str) -> str:
+    if not ref:
+        return ""
+    if header and ref in header:
+        i = header.index(ref)
+    elif ref.isdigit():
+        i = int(ref)
+    else:
+        return ""
+    return row[i].strip() if 0 <= i < len(row) else ""
+
+
+def parse_csv(text: str, m: CsvMapping, account_uid: str) -> ImportResult:
+    lines = text.splitlines()[m.skip_lines:]
+    sample = "\n".join(lines[:5])
+    delim = m.delimiter or (";" if sample.count(";") > sample.count(",") else ("\t" if sample.count("\t") > sample.count(",") else ","))
+    rd = list(csv.reader(io.StringIO("\n".join(lines)), delimiter=delim))
+    res = ImportResult(format="csv")
+    header: List[str] = []
+    if m.has_header and rd:
+        header = [h.strip() for h in rd[0]]
+        rd = rd[1:]
+    if len(rd) > MAX_ROWS:
+        raise ImportError_(f"more than {MAX_ROWS} rows")
+    for n, row in enumerate(rd, start=m.skip_lines + (2 if m.has_header else 1)):
+        if not any(c.strip() for c in row):
+            continue
+        d = parse_date(_col(row, header, m.date), m.date_format)
+        if d is None:
+            res.errors.append(f"line {n}: bad or missing date")
+            continue
+        if m.amount:
+            v = parse_amount(_col(row, header, m.amount), m.decimal)
+        else:
+            dv = parse_amount(_col(row, header, m.debit), m.decimal)
+            cv = parse_amount(_col(row, header, m.credit), m.decimal)
+            v = None if dv is None and cv is None else (abs(cv or 0.0) - abs(dv or 0.0))
+        if v is None:
+            res.errors.append(f"line {n}: bad or missing amount")
+            continue
+        if m.invert_sign:
+            v = -v
+        desc = " ".join(x for x in (_col(row, header, c) for c in m.description) if x)
+        res.rows.append(FeedTransaction(account_uid=account_uid, booked_at=d, amount=round(v, 2),
+                                        currency=(_col(row, header, m.currency) or m.default_currency).upper()[:3],
+                                        counterparty=_col(row, header, m.counterparty), description=desc[:300]))
+    return res
+
+
+# ── OFX ─────────────────────────────────────────────────────────────────────
+
+_TAG = re.compile(r"<([A-Z0-9.]+)>([^<\r\n]*)")
+
+
+def _ofx_day(s: str) -> Optional[date]:
+    return parse_date(s.strip()[:8], "%Y%m%d")
+
+
+def parse_ofx(text: str, account_uid: str) -> ImportResult:
+    res = ImportResult(format="ofx")
+    cur = (re.search(r"<CURDEF>\s*([A-Z]{3})", text) or [None, "EUR"])[1]
+    blocks = re.findall(r"<STMTTRN>(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>)|\Z)", text, re.S | re.I)
+    if len(blocks) > MAX_ROWS:
+        raise ImportError_(f"more than {MAX_ROWS} rows")
+    for i, b in enumerate(blocks, start=1):
+        f = {k.upper(): v.strip() for k, v in _TAG.findall(b)}
+        d = _ofx_day(f.get("DTPOSTED", ""))
+        v = parse_amount(f.get("TRNAMT", ""), ".")
+        if d is None or v is None:
+            res.errors.append(f"transaction {i}: bad date or amount")
+            continue
+        res.rows.append(FeedTransaction(account_uid=account_uid, booked_at=d, amount=round(v, 2), currency=cur,
+                                        counterparty=f.get("NAME", ""), description=" ".join(
+                                            x for x in (f.get("NAME", ""), f.get("MEMO", "")) if x)[:300],
+                                        uid=f.get("FITID", "")))
+    bal = re.search(r"<LEDGERBAL>.*?<BALAMT>\s*([-+0-9.,]+).*?<DTASOF>\s*([0-9]{8})", text, re.S | re.I)
+    if bal:
+        v = parse_amount(bal.group(1))
+        if v is not None:
+            res.balance = FeedBalance(account_uid=account_uid, amount=round(v, 2), currency=cur, as_of=_ofx_day(bal.group(2)))
+    return res
+
+
+# ── QIF ─────────────────────────────────────────────────────────────────────
+
+def _qif_date(s: str, dayfirst: bool) -> Optional[date]:
+    t = s.replace("'", "/").replace(" ", "").strip()
+    m = re.fullmatch(r"(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})", t)
+    if not m:
+        return None
+    a, b, c = (int(x) for x in m.groups())
+    if a > 31:                                   # year first
+        y, mo, d = a, b, c
+    else:
+        d, mo, y = (a, b, c) if dayfirst else (b, a, c)
+    if y < 100:
+        y += 2000 if y < 70 else 1900
+    try:
+        return date(y, mo, d)
+    except ValueError:
+        return None
+
+
+def parse_qif(text: str, account_uid: str, dayfirst: bool = True, decimal: str = ".") -> ImportResult:
+    res = ImportResult(format="qif")
+    cur: Dict[str, str] = {}
+    n = 0
+    for line in text.splitlines() + ["^"]:
+        if not line:
+            continue
+        c, rest = line[0], line[1:].strip()
+        if c == "^":
+            if cur:
+                n += 1
+                d = _qif_date(cur.get("D", ""), dayfirst)
+                v = parse_amount(cur.get("T", cur.get("U", "")), decimal)
+                if d is None or v is None:
+                    res.errors.append(f"record {n}: bad date or amount")
+                else:
+                    res.rows.append(FeedTransaction(account_uid=account_uid, booked_at=d, amount=round(v, 2),
+                                                    counterparty=cur.get("P", ""),
+                                                    description=" ".join(x for x in (cur.get("P", ""), cur.get("M", "")) if x)[:300],
+                                                    uid=cur.get("N", "")))
+            cur = {}
+        elif c in "DTUPMN":
+            cur[c] = rest
+    if len(res.rows) > MAX_ROWS:
+        raise ImportError_(f"more than {MAX_ROWS} rows")
+    return res
+
+
+# ── entry point ─────────────────────────────────────────────────────────────
+
+def parse(data: Union[bytes, str], account_uid: str, fmt: str = "", mapping: Optional[CsvMapping] = None,
+          dayfirst: bool = True) -> ImportResult:
+    text = decode(data)
+    kind = (fmt or detect(text)).lower()
+    if kind == "ofx":
+        res = parse_ofx(text, account_uid)
+    elif kind == "qif":
+        res = parse_qif(text, account_uid, dayfirst)
+    elif kind == "csv":
+        if mapping is None:
+            raise ImportError_("a CSV file needs a column mapping (date, amount or debit/credit, description)")
+        res = parse_csv(text, mapping, account_uid)
+    else:
+        raise ImportError_("format must be csv, ofx or qif")
+    res.rows = with_fingerprints(account_uid, res.rows)
+    return res

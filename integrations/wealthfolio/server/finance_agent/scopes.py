@@ -81,7 +81,18 @@ def parse(doc: Any) -> Scopes:
     return out
 
 
+# SPEC §904: the accounts of the native store (who may see which), refreshed on every request by the view routes.
+EXTRA: Dict[str, Conto] = {}
+
+
 def load(env: Optional[Dict[str, str]] = None) -> Scopes:
+    sc = _load_file(env)
+    for cid, c in EXTRA.items():
+        sc.conti.setdefault(cid, c)
+    return sc
+
+
+def _load_file(env: Optional[Dict[str, str]] = None) -> Scopes:
     env = os.environ if env is None else env
     raw = (env.get("FINANCE_SCOPES") or "").strip()
     path = (env.get("FINANCE_SCOPES_FILE") or "").strip()
