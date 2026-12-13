@@ -36,6 +36,8 @@ table). Server only: no Kotlin, no screen, nothing deployed, nothing written to 
   first pass 90 days), idempotent by fingerprint, one bad bank never stops the others, an expired consent is recorded without calling the bank, the
   freshness ledger (`data_health`) is written. The Today strip gets `consent_expiring` (warn within 14 days, alert within 3 or over) and `frozen_account`
   (feed in error; plus the existing no-movement card).
+- **Scopes are per request** (fix 2026-12-13): the native accounts join `scopes.load()` through an app-level dependency (`native.wiring.bind_scopes`, a ContextVar), so the
+  agent's cash-flow tools see them without any screen call and one failed read cannot empty them for other requests; a store that is down answers 503 (not 403) to people who live there.
 - **Not done, on purpose**: HTTP endpoints to start a link or upload a statement (`service.start_link`, `complete_link`, `import_statement` are ready;
   they need the approval card of the apps and brain-assist forwards GET only today), the screens, writes to Wealthfolio, any deploy or flag switch,
   envelopes and split rules beyond the model, Powens.

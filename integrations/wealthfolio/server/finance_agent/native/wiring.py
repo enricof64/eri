@@ -77,6 +77,20 @@ async def scopes_extra(store: NativeStore) -> Dict[str, Conto]:
     return out
 
 
+async def bind_scopes(request: Any) -> None:
+    """App-level dependency: the native accounts of this request join `scopes.load()`; a store that is down is
+    remembered so the cash-flow routes answer 503 (not 403 «no account enabled») to people who live there."""
+    from .. import scopes
+    st = get_store(request)
+    if st is None:
+        scopes.bind({})
+        return
+    try:
+        scopes.bind(await scopes_extra(st))
+    except StoreError:
+        scopes.bind({}, store_down=True)
+
+
 def store_from_env(env: Optional[Dict[str, str]] = None) -> NativeStore:
     from .store import PgStore, dsn_from_env
     return PgStore(dsn_from_env(env))

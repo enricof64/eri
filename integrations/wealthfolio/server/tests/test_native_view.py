@@ -28,7 +28,7 @@ def native(client, monkeypatch):
     appmod.app.state.native_store = store
     yield client, store
     appmod.app.state.native_store = None
-    scopes.EXTRA = {}
+    scopes.bind({})
 
 
 def get(c, path, model=None, headers=CAROL, status=200):
@@ -170,3 +170,28 @@ def test_a_native_store_that_is_down_answers_503_there_and_never_takes_the_wrapp
     assert c.get(PREFIX + "/net-worth?period=1M").status_code == 200                      # alice, wrapper mode
     assert c.get(PREFIX + "/accounts/acc-alice/bank").status_code == 200                  # the host's own feed still reads
     assert c.get(PREFIX + "/cashflow").status_code == 200
+
+
+# ── scopes of the native accounts, per request (not a process global) ───────
+
+def test_the_agents_cash_flow_tools_see_native_accounts_without_any_screen_call(native):
+    c, _ = native
+    # no /app/view call first: a restart, or the agent being the first caller
+    r = c.get("/flussi/mensile", headers=CAROL)
+    assert r.status_code == 200, r.text[:300]
+
+
+def test_a_store_that_is_down_answers_503_to_the_native_person_not_403(native):
+    c, store = native
+
+    async def boom(*a, **k):
+        raise StoreError("down")
+    store.accounts = boom
+    assert c.get("/flussi/mensile", headers=CAROL).status_code == 503
+    assert c.get(PREFIX + "/cashflow", headers=CAROL).status_code == 503
+
+
+def test_one_request_never_leaves_scopes_behind_for_the_next(native):
+    c, _ = native
+    assert c.get("/flussi/mensile", headers=CAROL).status_code == 200
+    assert c.get("/flussi/mensile", headers=ERIN).status_code == 403          # erin has no account, whoever came before

@@ -40,13 +40,6 @@ def enabled() -> bool:
 async def _on(request: Request) -> None:
     if not enabled():
         raise HTTPException(404, "the finance view is not enabled on this server (FINANCE_VIEW_ENABLED)")
-    st = native.get_store(request)                  # SPEC §904: the native accounts join the scopes of this request
-    if st is not None:
-        from .. import scopes
-        try:
-            scopes.EXTRA = await native.scopes_extra(st)
-        except StoreError:                          # a store that is down must not take the wrapper mode with it:
-            scopes.EXTRA = {}                       # native requests answer 503 where they read it
 
 
 def _A():

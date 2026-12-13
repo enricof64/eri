@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -81,13 +82,27 @@ def parse(doc: Any) -> Scopes:
     return out
 
 
-# SPEC §904: the accounts of the native store (who may see which), refreshed on every request by the view routes.
-EXTRA: Dict[str, Conto] = {}
+# SPEC §904: the accounts of the native store (who may see which). Bound PER REQUEST by an app-level dependency
+# (`native.wiring.bind_scopes`), never a process global: a global was filled only by the view routes (the agent's
+# cash-flow tools saw no native account until a screen had been opened) and one failed read emptied it for every
+# request in flight.
+_EXTRA: ContextVar[Optional[Dict[str, Conto]]] = ContextVar("finance_scopes_extra", default=None)
+_DOWN: ContextVar[bool] = ContextVar("finance_scopes_store_down", default=False)
+
+
+def bind(extra: Optional[Dict[str, Conto]], store_down: bool = False) -> None:
+    """Set the native accounts of THIS request (and whether the store that holds them could not be read)."""
+    _EXTRA.set(dict(extra or {}))
+    _DOWN.set(bool(store_down))
+
+
+def store_down() -> bool:
+    return _DOWN.get()
 
 
 def load(env: Optional[Dict[str, str]] = None) -> Scopes:
     sc = _load_file(env)
-    for cid, c in EXTRA.items():
+    for cid, c in (_EXTRA.get() or {}).items():
         sc.conti.setdefault(cid, c)
     return sc
 

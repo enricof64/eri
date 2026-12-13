@@ -50,7 +50,12 @@ from .wfmcp import WfMcp
 
 log = logging.getLogger("finance-agent")
 
-app = FastAPI(title="ERI Finance", version="1.0.0",
+async def _bind_scopes(request: Request) -> None:
+    from .native import wiring as native_wiring
+    await native_wiring.bind_scopes(request)
+
+
+app = FastAPI(title="ERI Finance", version="1.0.0", dependencies=[Depends(_bind_scopes)],
               description="ERI's financial analyst: net worth and investments (Wealthfolio), cash flows from bank accounts, simulations.",
               docs_url=None, redoc_url=None)
 
@@ -184,6 +189,8 @@ def reset_caches() -> None:
 def _conti(who: Caller) -> Tuple[scopes.Scopes, List[scopes.Conto]]:
     sc = scopes.load()
     mine = sc.per(who.user)
+    if not mine and scopes.store_down():
+        raise HTTPException(503, "the native store is not available")
     if not mine:
         raise HTTPException(403, f"nessun conto bancario abilitato per {who.user}: l'amministratore deve "
                                  "assegnarli nel file degli ambiti (FINANCE_SCOPES_FILE). Nulla è stato letto.")
