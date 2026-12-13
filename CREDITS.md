@@ -150,8 +150,7 @@ Cooking* is linked as the reference for the sous-vide notes.
   **[Lucide](https://lucide.dev/)**, whose stroke style the dashboard's
   hand-drawn icons follow.
 - **[Mermaid](https://mermaid.js.org/)** by Knut Sveidqvist and
-  **[marked](https://marked.js.org/)**: the artifact viewer and the diagrams of
-  this README.
+  **[marked](https://marked.js.org/)**: the artifact viewer and the diagrams it renders.
 
 ---
 

@@ -61,8 +61,10 @@ def main() -> int:
     for i in range(len(ts) - 1, 0, -1):
         date = git("log", "-1", "--format=%as", ts[i]).strip()
         items = subjects(f"{ts[i - 1]}..{ts[i]}")
+        if not items:
+            continue  # a tag with no feature/fix subjects has nothing to say
         lines.append(f"\n## {ts[i]} ({date})\n")
-        lines += [f"- {s} ({h})" for h, s in items] or ["- (no feature or fix subjects)"]
+        lines += [f"- {s} ({h})" for h, s in items]
     open(a.out, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print(f"{a.out}: {len(ts) - 1} releases")
     return 0

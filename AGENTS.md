@@ -190,7 +190,7 @@ This repository is public. **No real personal data, ever** — not as an "exampl
   - One job builds every touched image, then `.github/scripts/image-smoke.sh` starts each one offline (imports resolved inside the image, real import, or the real CMD + health check). Only an image that passes is pushed: tests run the source tree and cannot see a file the Dockerfile forgot (mem0-api/app_login.py, 2026-10-20). A new service needs a case in `image-smoke.sh`.
   - Same-repo PRs publish to GHCR as `pr-<N>` and `sha-<head>`.
   - The merge to `main` (`publish.yml`) retags the PR image `sha-<main>` and `latest` without rebuilding.
-  - A new service, or a new `COPY`, **must be added to `CATALOGO`**.
+  - A new service, or a new `COPY`, **must be added to the `CATALOGO` (the image catalog in `images.yml`)**.
 - **Merge gate.** The required check is the single "Checks result" job.
 - **Android.** `_android-app.yml`: unit tests, lint, then a debug APK, in one Gradle run for all the apps a PR touches (catalog: `.github/android-apps.json`). `android-*-apk.yml` call it on `main` for one app each.
   - `versionCode = git rev-list --count HEAD`, `versionName = 0.1.<code>`.

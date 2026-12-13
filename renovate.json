@@ -115,18 +115,6 @@
       "allowedVersions": "/^3\\.14\\./"
     },
     {
-      "description": "The iii engine moves with the iii-sdk of the agentmemory release, never alone (agentmemory/Dockerfile): only digest updates here.",
-      "matchPackageNames": [
-        "iiidev/iii"
-      ],
-      "matchUpdateTypes": [
-        "major",
-        "minor",
-        "patch"
-      ],
-      "enabled": false
-    },
-    {
       "description": "androidx.core 1.19+ needs compileSdk 37 and AGP >= 9.1 (aar-metadata): capped until the AGP 9 migration of apps/brain-android.",
       "matchPackageNames": [
         "androidx.core:**"

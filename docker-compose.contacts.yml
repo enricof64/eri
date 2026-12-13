@@ -46,6 +46,8 @@ services:
     image: mariadb:11.8.8@sha256:efb4959ef2c835cd735dbc388eb9ad6aab0c78dd64febcd51bc17481111890c4
     pull_policy: missing
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     mem_limit: 1g
     environment:
       MYSQL_DATABASE: monica
@@ -67,6 +69,8 @@ services:
     image: monica:4.1.2@sha256:5f284189a14792883675e15f03c04446b6947209f8006417b9f935136e19b73a
     pull_policy: missing
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     mem_limit: 1g
     environment:
       APP_ENV: production
@@ -108,6 +112,8 @@ services:
       context: .
       dockerfile: vdirsyncer/Dockerfile
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     mem_limit: 128m
     environment:
       # Names the pair and its storages; vdirsyncer binds its state to it, so

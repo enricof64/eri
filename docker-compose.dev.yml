@@ -108,6 +108,3 @@ services:
       # the image — and the interface would show the raw keys. Uncomment it
       # only when the JSON files are present on the host.
       # - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/locales:/usr/share/nginx/html/locales:ro
-
-  # vdirsyncer: config.tmpl is now in the image, but the base file's mount
-  # still wins. Nothing is needed here.

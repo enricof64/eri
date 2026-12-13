@@ -4,14 +4,16 @@
 #  This file is meant for ANY machine, not the author's: no absolute paths
 #  (`/srv/appdata/...`), no containers that exist only on that host. All state
 #  lives in named volumes, which Docker creates on first start.
-#  Docker crea al primo avvio.
 #
 #  Minimal path, from scratch:
 #
 #      git clone https://github.com/enricof64/eri.git
 #      cd eri
-#      cp .env.example .env      # and fill in the few mandatory variables
-#      docker compose up -d
+#      cp .env.essential .env    # and fill the three model lines
+#      ./install.sh              # secrets + start + check
+#
+#  .env.essential = the minimum for a first install; .env.example = the standard
+#  settings (next step); .env.full = every variable, generated (reference only).
 #      # then open http://localhost:8769
 #
 #  Truly mandatory (compose REFUSES to start if they are missing, instead of

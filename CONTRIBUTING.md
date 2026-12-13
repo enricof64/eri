@@ -38,9 +38,8 @@ dashboard, testing, security — are in [`docs/dev/`](docs/dev/README.md).
 
 ## Translations
 
-You do not need Git to translate ERI. Once the repository is public, the
-translation tool (Weblate) will be linked here; until then, edit the files
-directly. How it works, in short:
+You do not need Git to translate ERI: edit the files directly (a Weblate setup
+exists in `weblate/` but is not public yet). How it works, in short:
 
 - **Where the strings live.** `i18n/src/<lang>/<domain>.json` (see
   [`i18n/README.md`](i18n/README.md)). Today the web dashboard still reads

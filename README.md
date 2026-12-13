@@ -86,10 +86,10 @@ external services you can plug in. Why it is built this way, question by questio
 ## Why it works well with local models
 
 - **Any OpenAI-compatible endpoint**: llama.cpp, llama-swap, Ollama, vLLM or a paid API; [`docs/install/models.md`](docs/install/models.md) sizes the hardware.
-- **Tool packs** (`AGENT_TOOL_PACKS`, off by default): a scoped agent's big connector is loaded on demand instead of declaring all its schemas, which saves thousands of tokens per turn (SPEC 745).
-- **Cache discipline**: the tool block is byte-identical between turns, the system prompt carries no date or time (they travel in the turn's context block) and its blocks come in a fixed order with the persona last, so llama.cpp reuses the prompt cache (SPEC 17.3, 114).
-- **Less work for the model**: counting documents is an exact count over the index, not an estimate from search hits (SPEC 118).
-- **Cloud only on your click**: when the local GPU is busy, the assistant shows a card offering an API model; nothing is sent off the machine unless you choose it (SPEC 198).
+- **Tool packs** (`AGENT_TOOL_PACKS`, off by default): a scoped agent's big connector is loaded on demand instead of declaring all its schemas, which saves thousands of tokens per turn ([SPEC 745](docs/brain-assist/spec/0745-agent-tool-packs.md)).
+- **Cache discipline**: the tool block is byte-identical between turns, the system prompt carries no date or time (they travel in the turn's context block) and its blocks come in a fixed order with the persona last, so llama.cpp reuses the prompt cache ([SPEC 17.3](docs/brain-assist/spec/0017-custom-agents-and-open-webui-import.md), [114](docs/brain-assist/spec/0114-the-system-prompt-follows-the-client-and-the-configuration.md)).
+- **Less work for the model**: counting documents is an exact count over the index, not an estimate from search hits ([SPEC 118](docs/brain-assist/spec/0118-document-query-list-and-count-documents-not-chunks.md)).
+- **Cloud only on your click**: when the local GPU is busy, the assistant shows a card offering an API model; nothing is sent off the machine unless you choose it ([SPEC 198](docs/brain-assist/spec/0198-everyday-driver-busy-offer-cloud-lane-crash-detector.md)).
 - **Measure before you switch**: a fixed synthetic set compares two models or two prompts ([model A/B eval](docs/dev/eval-ab.md)).
 - **Offline phone mode** exists, but is experimental (see the status table).
 
@@ -108,7 +108,7 @@ cp .env.essential .env        # fill the three model lines
 ./install.sh                # generates the secrets, starts the stack, checks it end to end
 ```
 
-`.env.essential` is the whole first-install configuration (blank secrets are generated, blank user lines are asked; the embedding model cannot change after the first document):
+Three env files: `.env.essential` (the minimum, start here), `.env.example` (the standard settings, the next step) and `.env.full` (every variable, generated, reference only). `.env.essential` is the whole first-install configuration (blank secrets are generated, blank user lines are asked; the embedding model cannot change after the first document):
 
 ```bash
 LLM_BASE_URL=
