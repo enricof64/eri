@@ -257,6 +257,15 @@ author, or the lead, runs `spec-renumber.py N --base <commit before that merge>`
 Conflict markers left by step 2 in a section file (you and main both edited
 it) must be resolved by hand; CI stays red until they are.
 
+Two notes on the map, because the names mislead:
+
+- `apps/brain-android/` is the root of the whole Kotlin Multiplatform build, not only of Android: besides the Android
+  apps it holds the shared `core/` and the iOS shells `app-ios-*` (Swift). One Gradle build, one folder.
+- `shared/` and `packages/brain_core/` are not the same thing. `packages/brain_core/` is the Python library that the
+  services import (installed into their images). `shared/` is a handful of small modules that are copied
+  into several images because the services must not depend on each other, plus fixtures read by Python, JavaScript
+  and Kotlin.
+
 ## CI cost: light on every push, heavy once
 
 **Before you push, run `scripts/precheck.sh`.** It runs, in seconds and offline,

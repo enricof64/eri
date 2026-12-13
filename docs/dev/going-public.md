@@ -111,11 +111,11 @@ pushes.
 | D1 | **Last scan = go/no-go.** Repeat gitleaks, the privacy-guard history scan and the texts scan. Any new finding: stop. | as in T-minus 2 and 3 | all clean |
 | D2 | **Switch to public.** | `gh repo edit enricof64/eri --visibility public --accept-visibility-change-consequences` (or Settings, Danger zone) | `gh repo view --json visibility` says `PUBLIC` |
 | D3 | **Lock down Actions first.** Outside contributors' workflows wait for approval, the token is read-only, only the listed actions are allowed. | `scripts/public-launch.sh --apply --only actions` | no workflow is queued from a fork |
-| D4 | **Security and rules.** Secret scanning, push protection, private vulnerability reporting, the `main` ruleset (PR required, required checks, no force push, no deletion), release-tag protection, description, topics, Discussions off. | `scripts/public-launch.sh --apply --only security --only ruleset --only repo` | `--only verify` |
+| D4 | **Security and rules.** Secret scanning, push protection, private vulnerability reporting, the `main` ruleset (PR required, required checks `Checks result` + `Privacy guard` only, no force push, no deletion), release-tag protection, description, topics, Discussions off. | `scripts/public-launch.sh --apply --only security --only ruleset --only repo` | `--only verify` |
 | D5 | **Images public.** For each package in `.github/images.json` except the private one: GitHub profile, Packages, the package, Package settings, Change visibility, Public (no API for this). Do not touch the legacy `second-brain/*` and `jarvis-*` packages. | web UI | from a machine **logged out of ghcr.io**: `docker pull ghcr.io/enricof64/eri/mem0-api:latest` works |
 | D6 | **Self-hosted runners off.** Stop the three runner containers on the server first (a job that starts on a runner while it is being removed fails), then run the script step. | server: stop the containers; then `scripts/public-launch.sh --apply --only runners` | `gh api repos/enricof64/eri/actions/runners` shows 0; `gh variable list` has no `CI_RUNNER` |
-| D7 | **Prove the walls hold.** Open a throwaway PR from a second account's fork: its workflows must wait for approval; after approving, check that the jobs run on `ubuntu-24.04` and see no secret. Close it. | web UI | PR shows "workflows awaiting approval" |
-| D8 | **Prove the pipelines.** Anonymous `git clone`, anonymous download of a release APK (the Obtainium URL), a normal PR with `ci:full` (jobs now on GitHub-hosted runners), and the desktop installers: `gh workflow run desktop-release.yml -f tag=desktop-v0.2.2` (the 0.2.2 run failed only because the private account's billing; see "What changes with a public repository"). | | all green |
+| D7 | **Prove the walls hold.** Open a throwaway PR from a second account's fork: its workflows must wait for approval; after approving, check that the jobs run on `ubuntu-24.04`, see no secret, and that `Checks result` and `Privacy guard` can turn green (the ruleset needs nothing else from a fork). Close it. | web UI | PR shows "workflows awaiting approval" |
+| D8 | **Prove the pipelines.** Anonymous `git clone`, anonymous download of a release APK (the Obtainium URL), a normal PR with `ci:full` (jobs now on GitHub-hosted runners), and that the fork PR of D7 can reach a green `Checks result` + `Privacy guard` (its `Full CI` stays pending: expected), and the desktop installers: `gh workflow run desktop-release.yml -f tag=desktop-v0.2.2` (the 0.2.2 run failed only because the private account's billing; see "What changes with a public repository"). | | all green |
 | D9 | **Follow-ups in the repo (PRs).** `docs/dev/ci-policy.md` ("the repository is private on the free plan: branch protection is not available") and the header of `ios-build.yml` and spec 774 are now wrong: update them. Comments in workflows that mention `CI_RUNNER` as the normal case. | PR | |
 | D10 | **Announce** only after D7 and D8 are green. | | |
 
@@ -177,7 +177,14 @@ After a rollback:
   (it says to log in or to use `--build`).
 - **Scheduled workflows** are paused by GitHub after 60 days without
   repository activity.
-- **Required checks.** `Full CI` is a commit status the
-  heavy CI run writes on the PR head, so requiring it in the ruleset fits the
-  one-PR-at-a-time flow. The owner can bypass the ruleset only
-  *through a pull request*, never by pushing to `main`.
+- **Required checks.** The ruleset requires `Checks result` and `Privacy guard`,
+  the two checks a pull request from a **fork** can also produce. `Full CI` is
+  deliberately **not** required: it is a commit status `pr.yml` writes with
+  `github.token`, which is read-only on a fork PR (the write only warns), so it
+  would stay pending forever and block every outside contribution. It is
+  enforced where the code is trusted: the merge tool (`merge2.sh`) merges only
+  with `Full CI` = `success`, and the promotion on `main` only reuses a head
+  whose `Full CI` starts with `full`. `Checks result` is correct for forks: it
+  is computed from `needs.*.result` and the step summary, and a failed status
+  write is only a warning. The owner can bypass the ruleset only *through a
+  pull request*, never by pushing to `main`.

@@ -14,7 +14,9 @@
   the light checks (after GitHub's approval for outside collaborators) on
   GitHub-hosted runners with a read-only token and no secrets. A maintainer
   reviews the diff quickly, adds `ci:full`, and merges by hand once `Full CI` is
-  green.
+  green. The `main` ruleset requires only `Checks result` and `Privacy guard`
+  (`scripts/public-launch.sh`): on a fork PR the token is read-only, so the
+  `Full CI` status can never be written there and cannot be a required check.
 - Before every push: `scripts/precheck.sh` (next section).
 
 **History: the merge train.** On 2026-11-30 a "merge train" was tried (a script
@@ -78,10 +80,13 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
   - `success` "full: ..." / `failure` - result of a full run.
 - A commit status (not a failing check) is used on purpose: it stays
   `pending` without turning the run red, so no failure e-mail per push.
-- **The repository is private on the free plan: branch protection is not
-  available.** Nothing in GitHub enforces "Checks result" or "Full CI"; the
-  merge tool (`merge2.sh`) must. Merge only when `Full CI` is `success` on the
-  head SHA and no check failed. Add the label **before** waiting:
+- **What GitHub enforces and what the merge tool enforces.** The `main`
+  ruleset requires `Checks result` and `Privacy guard` only: the checks a PR
+  from a fork can produce. `Full CI` is NOT in the ruleset (a fork PR cannot
+  write it, see above), so the merge tool (`merge2.sh`) must enforce it: merge
+  only when `Full CI` is `success` on the head SHA and no check failed.
+  `Checks result` itself works for forks: it is derived from the jobs' results
+  and a failed status write is only a warning. Add the label **before** waiting:
   `gh pr edit <N> --add-label ci:full`.
 - Renovate/dependabot PRs behave like any other: add the label (docs-only PRs
   need nothing).

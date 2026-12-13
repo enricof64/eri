@@ -27,9 +27,12 @@ ONLY=()
 DESCRIPTION="ERI - a self-hosted second brain and assistant: memories, documents, chat, tasks, voice. AGPL-3.0."
 TOPICS=(second-brain self-hosted ai-assistant rag mcp llm docker android kotlin-multiplatform homelab agpl)
 # Required status checks on main (the names the merge tooling and the CI write
-# on every PR head; see docs/dev/ci-policy.md). `Full CI` is a commit status
-# that the PR workflow writes on the PR head.
-REQUIRED_CHECKS=("Checks result" "Privacy guard" "Full CI")
+# on every PR head; see docs/dev/ci-policy.md). Only checks a PR from a FORK can
+# produce: `Full CI` is a commit status pr.yml writes with github.token, which
+# is read-only on a fork PR, so requiring it would block every outside
+# contributor forever. It stays enforced by the merge tooling (merge2.sh) and
+# by the promotion on main, which only trusts a head with Full CI = full.
+REQUIRED_CHECKS=("Checks result" "Privacy guard")
 # Third-party actions the workflows use (all pinned by commit SHA).
 ALLOWED_ACTIONS=("gradle/actions/*" "docker/*" "android-actions/setup-android@*" "renovatebot/github-action@*" "astral-sh/setup-uv@*")
 RUNNERS=(eri-1 eri-2 eri-3)
