@@ -86,3 +86,33 @@ internal fun severityLabel(severity: String): String = stringResource(
         else -> Res.string.fin_severity_info
     },
 )
+
+@Composable
+internal fun allocDimLabel(dim: String): String = stringResource(
+    when (dim) {
+        "type" -> Res.string.fin_alloc_dim_type
+        "class" -> Res.string.fin_alloc_dim_class
+        else -> Res.string.fin_alloc_dim_asset
+    },
+)
+
+@Composable
+internal fun kindLabel(kind: String): String = stringResource(if (kind == "bank") Res.string.fin_kind_bank else Res.string.fin_kind_investment)
+
+/** The label of a movement type («Purchase», «Dividend», …); a type the app does not know is shown as the server sent it. */
+@Composable
+internal fun movementLabel(type: String): String = when (FinanceView.movementKey(type)) {
+    "buy" -> stringResource(Res.string.fin_movement_buy)
+    "sell" -> stringResource(Res.string.fin_movement_sell)
+    "dividend" -> stringResource(Res.string.fin_movement_dividend)
+    "deposit" -> stringResource(Res.string.fin_movement_deposit)
+    "withdrawal" -> stringResource(Res.string.fin_movement_withdrawal)
+    "fee" -> stringResource(Res.string.fin_movement_fee)
+    "interest" -> stringResource(Res.string.fin_movement_interest)
+    "tax" -> stringResource(Res.string.fin_movement_tax)
+    "transfer" -> stringResource(Res.string.fin_movement_transfer)
+    else -> type
+}
+
+/** A quantity of units (shares): up to four decimals, trailing zeros dropped. */
+internal fun units(v: Double): String = io.github.enricof64.eri.brainshell.sections.formatDecimal(v, if (v % 1.0 == 0.0) 0 else 4, grouping = true)

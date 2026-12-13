@@ -20,7 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +93,7 @@ private fun HeroCard(ui: TodayUi, overview: Overview, controller: TodayControlle
     val label = viewLabel(ui.view)
     val viewLabels = TodayController.VIEWS.associateWith { viewShort(it) }
     val periodLabels = FINANCE_PERIODS.associateWith { periodShort(it) }
-    SectionCard(label, Icons.Rounded.ShowChart, c.aqua) {
+    SectionCard(label, Icons.AutoMirrored.Rounded.ShowChart, c.aqua) {
         ChipRow(
             TodayController.VIEWS, ui.view, { viewLabels.getValue(it) }, { it?.let(controller::setView) },
             allLabel = null, gutter = 0.dp,

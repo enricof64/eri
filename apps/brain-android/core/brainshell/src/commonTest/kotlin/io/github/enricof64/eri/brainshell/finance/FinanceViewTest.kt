@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.brainshell.finance
 
+import io.github.enricof64.eri.finance.AccountSummary
 import io.github.enricof64.eri.finance.AttentionCard
 import io.github.enricof64.eri.finance.FinanceDemoSource
 import io.github.enricof64.eri.finance.FinanceLoad
@@ -84,5 +85,43 @@ class FinanceViewTest {
         for (v in TodayController.VIEWS) assertNotNull(ov.netWorth.total(v), "total $v")
         assertTrue(FinanceView.series(ov.netWorth.history, "net")!!.size >= 2)
         assertTrue(FinanceView.attention(ov.attention).first().severity in listOf("alert", "warn", "info"))
+    }
+
+    private fun acc(id: String, kind: String, group: String, value: Double, active: Boolean = true) =
+        AccountSummary(id = id, name = id, kind = kind, group = group, value = value, active = active)
+
+    @Test fun accountsAreGroupedBiggestGroupFirstAndLoansAreNotAssets() {
+        val accounts = listOf(
+            acc("a", "investment", "Investments", 14000.0), acc("b", "investment", "Investments", 6000.0),
+            acc("c", "bank", "Cash", 2400.0), acc("d", "bank", "Cash", 1800.0), acc("e", "loan", "Loans", -108000.0),
+            acc("f", "bank", "Cash", 0.0), acc("g", "bank", "Old", 500.0, active = false),
+        )
+        val groups = FinanceView.groupAccounts(accounts)
+        assertEquals(listOf("Investments", "Cash"), groups.map { it.group })
+        assertEquals(20000.0, groups[0].total, 1e-9)
+        assertEquals(listOf("a", "b"), groups[0].accounts.map { it.name })
+        assertEquals(listOf("c", "d"), groups[1].accounts.map { it.name })
+        assertEquals(listOf("e"), FinanceView.liabilities(accounts).map { it.name })
+    }
+
+    @Test fun onlyInvestmentAndBankAccountsOpen() {
+        assertTrue(FinanceView.openable("investment"))
+        assertTrue(FinanceView.openable("bank"))
+        assertTrue(!FinanceView.openable("savings") && !FinanceView.openable("loan") && !FinanceView.openable("other"))
+    }
+
+    @Test fun movementTypesKnownAndUnknown() {
+        assertEquals("buy", FinanceView.movementKey("BUY"))
+        assertEquals("withdrawal", FinanceView.movementKey("Withdrawal"))
+        assertNull(FinanceView.movementKey("spin_off"))
+    }
+
+    @Test fun theDemoAccountsGroupLikeTheExample() = runTest {
+        val repo = FinanceDemoSource.repository { 0L }
+        val accounts = (repo.accounts() as FinanceLoad.Ready).data
+        val groups = FinanceView.groupAccounts(accounts.accounts)
+        assertTrue(groups.isNotEmpty())
+        assertTrue(FinanceView.liabilities(accounts.accounts).isNotEmpty())
+        assertEquals(FinanceView.ALLOCATION_DIMENSIONS, listOf("asset", "type", "class"))
     }
 }

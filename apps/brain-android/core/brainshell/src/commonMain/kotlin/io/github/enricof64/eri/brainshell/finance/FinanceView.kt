@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package io.github.enricof64.eri.brainshell.finance
 
+import io.github.enricof64.eri.finance.AccountSummary
 import io.github.enricof64.eri.finance.AttentionCard
 import io.github.enricof64.eri.finance.HistoryPoint
 import io.github.enricof64.eri.finance.StaleItem
@@ -64,4 +65,30 @@ internal object FinanceView {
         val letters = name.trim().split(' ', '-', '_', '.').filter { it.isNotEmpty() }.take(2).mapNotNull { it.firstOrNull { c -> c.isLetterOrDigit() } }
         return letters.joinToString("").uppercase().ifEmpty { "?" }
     }
+
+    // ── Portfolio ──────────────────────────────────────────────────────────
+
+    /** The accounts of one group and what they add up to (an empty [group] is shown as «Other»). */
+    data class AccountGroup(val group: String, val total: Double, val accounts: List<AccountSummary>)
+
+    /** Only investment and bank accounts have a detail screen; the other kinds (savings, other) stay on the list. */
+    fun openable(kind: String): Boolean = kind == "investment" || kind == "bank"
+
+    /** Assets by group, the biggest group first (loans are not assets: see [liabilities]); inactive accounts and accounts at zero are left out. */
+    fun groupAccounts(accounts: List<AccountSummary>): List<AccountGroup> =
+        accounts.filter { it.kind != "loan" && it.active && abs(it.value) > 1e-9 }
+            .groupBy { it.group }
+            .map { (g, list) -> AccountGroup(g, list.sumOf { it.value }, list.sortedByDescending { abs(it.value) }) }
+            .sortedByDescending { it.total }
+
+    /** What is owed: the loan accounts. */
+    fun liabilities(accounts: List<AccountSummary>): List<AccountSummary> = accounts.filter { it.kind == "loan" && it.active }
+
+    /** The key of a movement's type for its label, or null for a type the app does not know (it then shows the type as sent). */
+    fun movementKey(type: String): String? = type.lowercase().takeIf { it in MOVEMENT_TYPES }
+
+    private val MOVEMENT_TYPES = setOf("buy", "sell", "dividend", "deposit", "withdrawal", "fee", "interest", "tax", "transfer")
+
+    /** The three groupings of the allocation the screen offers, in order. */
+    val ALLOCATION_DIMENSIONS: List<String> = listOf("asset", "type", "class")
 }

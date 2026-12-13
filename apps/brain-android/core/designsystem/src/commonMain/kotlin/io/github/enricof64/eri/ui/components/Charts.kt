@@ -198,3 +198,56 @@ fun ShareBar(parts: List<Pair<Double, Color>>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** One slice of a [DonutChart]: its size and its data colour. */
+data class DonutSlice(val value: Double, val color: Color)
+
+/** Data colours for the slices and series of a chart, in a fixed order so a legend and its ring always agree (the theme's four, then four more). */
+object ChartPalette {
+    private val colors = listOf(
+        BrainColors.Aqua, BrainColors.Lilac, BrainColors.Amber, BrainColors.Rose,
+        Color(0xFF8FB8FF), Color(0xFFB7E08A), Color(0xFFF2A6C7), Color(0xFFE0C98F),
+    )
+
+    fun colorAt(index: Int): Color = colors[((index % colors.size) + colors.size) % colors.size]
+}
+
+/**
+ * A ring with one slice per entry (allocation of a portfolio, spending by category). Slices of zero or less are skipped; with nothing to
+ * draw it draws nothing. [centerTitle] / [centerValue] sit in the hole. [description] is what a screen reader says: the numbers are in
+ * the legend and the data table next to it, so the ring itself carries one sentence.
+ */
+@Composable
+fun DonutChart(
+    slices: List<DonutSlice>,
+    modifier: Modifier = Modifier,
+    size: Dp = 176.dp,
+    centerTitle: String = "",
+    centerValue: String = "",
+    description: String = "",
+) {
+    val parts = slices.filter { it.value > 0.0 }
+    val total = parts.sumOf { it.value }
+    if (parts.isEmpty() || total <= 0.0) return
+    var started by remember(slices) { mutableStateOf(false) }
+    LaunchedEffect(slices) { started = true }
+    val grow by animateFloatAsState(if (started) 1f else 0f, tween(700), label = "donut")
+    Box(modifier.size(size).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = 22.dp.toPx()
+            val inset = stroke / 2
+            val arc = Size(this.size.width - stroke, this.size.height - stroke)
+            val gap = if (parts.size > 1) 2f else 0f
+            var start = -90f
+            parts.forEach { p ->
+                val sweep = (360f * (p.value / total).toFloat() * grow)
+                if (sweep > gap) drawArc(p.color, start, sweep - gap, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+                start += 360f * (p.value / total).toFloat() * grow
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (centerTitle.isNotEmpty()) Text(centerTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (centerValue.isNotEmpty()) Text(centerValue, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}

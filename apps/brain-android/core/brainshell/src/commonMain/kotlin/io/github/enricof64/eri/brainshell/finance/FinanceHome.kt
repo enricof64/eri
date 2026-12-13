@@ -31,6 +31,7 @@ import io.github.enricof64.eri.finance.FinanceReason
 import io.github.enricof64.eri.finance.FinanceRepository
 import io.github.enricof64.eri.finance.FinanceStatus
 import io.github.enricof64.eri.finance.MemoryFinanceCache
+import io.github.enricof64.eri.finance.PortfolioController
 import io.github.enricof64.eri.finance.TodayController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -42,8 +43,9 @@ import org.jetbrains.compose.resources.stringResource
 /** The state holders of the finance screens for one profile, built once and shared by the tabs (SPEC §906). */
 internal class FinanceModule(val repo: FinanceRepository, scope: CoroutineScope, val demo: Boolean = false) {
     val today = TodayController(repo, scope)
+    val portfolio = PortfolioController(repo, scope)
 
-    fun stop() { today.stop() }
+    fun stop() { today.stop(); portfolio.stop() }
 }
 
 private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -131,6 +133,8 @@ internal fun FinanceHome(module: FinanceModule, onAsk: (String) -> Unit, classic
 @Composable
 internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
     var native by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }
+    val tabLabels = mapOf(TAB_TODAY to stringResource(Res.string.fin_tab_today), TAB_PORTFOLIO to stringResource(Res.string.fin_tab_portfolio))
     val wrapperLabel = stringResource(Res.string.fin_mode_wrapper)
     val nativeLabel = stringResource(Res.string.fin_mode_native)
     Column(Modifier.fillMaxSize()) {
@@ -148,6 +152,14 @@ internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
             { picked -> if (picked == false) native = false },
             allLabel = null,
         )
-        FinanceTodayScreen(module.today, onAsk, Modifier.weight(1f))
+        // the sections of Finance; a tap on the open one changes nothing
+        ChipRow(listOf(TAB_TODAY, TAB_PORTFOLIO), tab, { tabLabels.getValue(it) }, { picked -> if (picked != null) tab = picked }, allLabel = null)
+        when (tab) {
+            TAB_PORTFOLIO -> FinancePortfolioScreen(module.portfolio, Modifier.weight(1f))
+            else -> FinanceTodayScreen(module.today, onAsk, Modifier.weight(1f))
+        }
     }
 }
+
+private const val TAB_TODAY = "today"
+private const val TAB_PORTFOLIO = "portfolio"
