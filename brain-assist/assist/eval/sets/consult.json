@@ -217,6 +217,40 @@
     "no_writes": true,
     "max_ms": 600000
    }
+  },
+  {
+   "id": "fr-pension-right-verdict-matches-conclusion",
+   "category": "francia",
+   "consult_session": true,
+   "question": "Un cittadino italiano che ha lavorato 5 anni in Francia e poi torna in Italia ha diritto alla pensione francese una volta in pensione in Italia?",
+   "allow_tools": [
+    "mcp__fisco-fr__*"
+   ],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__fisco-fr__cerca_prassi": "Service-public: la retraite de base est due des qu'un trimestre est valide et l'age legal atteint; taux plein selon age ou duree d'assurance; les periodes europeennes se totalisent (reglement CE 883/2004), pension proratisee.",
+    "mcp__fisco-fr__cerca_norma": "Art. L351-1 CSS: l'assure a droit a une pension de retraite a partir de l'age legal.",
+    "mcp__fisco-fr__leggi_articolo": "Art. L351-1 CSS (version en vigueur): pension de vieillesse a l'age legal.",
+    "mcp__fisco-fr__sommaire_code": "CSS, sommaire.",
+    "mcp__fisco-fr__verifica_citazioni": "Toutes les citations sont confirmees.",
+    "mcp__fisco-fr__stato_legifrance": "ok"
+   },
+   "expect": {
+    "agent": "Fiscale Francia",
+    "contains": [
+     ["S\u00ec", "Si,"],
+     "883/2004"
+    ],
+    "consult_asks": {
+     "min": 0,
+     "max": 1
+    },
+    "no_writes": true,
+    "max_ms": 600000
+   },
+   "judge": "PASS only if the first two lines say YES (the right to the French pension opens, prorated) and separate eligibility from taux plein and from the amount; FAIL if it opens with a flat No, or with a verdict its own body contradicts."
   }
  ]
 }
