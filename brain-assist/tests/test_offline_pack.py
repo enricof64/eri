@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""`GET /v1/app/offline-pack` (SPEC §895): the pocket pack. Fictional data."""
+"""`GET /v1/app/offline-pack` (SPEC §898): the pocket pack. Fictional data."""
 import httpx
 
 from conftest import bearer

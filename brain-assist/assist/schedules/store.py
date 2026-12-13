@@ -40,7 +40,7 @@ _SCHEMA = [
     """CREATE TABLE IF NOT EXISTS schedule_cursors (
   schedule_id TEXT NOT NULL, check_id TEXT NOT NULL, cursor TEXT, seen_ids TEXT, updated REAL,
   PRIMARY KEY (schedule_id, check_id))""",
-    # SPEC §895: one row per mail sent by a job, for the daily caps (no address, no body)
+    # SPEC §899: one row per mail sent by a job, for the daily caps (no address, no body)
     """CREATE TABLE IF NOT EXISTS schedule_mail_log (
   person TEXT NOT NULL, schedule_id TEXT NOT NULL, sent_at REAL NOT NULL)""",
 ]
@@ -65,7 +65,7 @@ _ADDED_RUNS = _ADDED_RUNS + (("delivery", "TEXT"),)
 # SPEC §880 (capability class of the job: read | inbox | propose; what an `inbox` run did, JSON already encoded)
 _ADDED = _ADDED + (("capability", "TEXT"),)
 _ADDED_RUNS = _ADDED_RUNS + (("actions", "TEXT"),)
-# SPEC §895 (mail delivery: the stored recipients and the ones a rejection switched off, both JSON lists)
+# SPEC §899 (mail delivery: the stored recipients and the ones a rejection switched off, both JSON lists)
 _ADDED = _ADDED + (("mail_to", "TEXT"), ("mail_off", "TEXT"))
 _MIGRATED: set = set()
 
@@ -117,7 +117,7 @@ def _decode(r: sqlite3.Row) -> Dict[str, Any]:
             d["delivery"] = None
     elif "delivery" in d:
         d["delivery"] = None
-    for k in ("mail_to", "mail_off"):                # SPEC §895: JSON lists, NULL = none
+    for k in ("mail_to", "mail_off"):                # SPEC §899: JSON lists, NULL = none
         if k in d:
             try:
                 v = json.loads(d[k]) if d[k] else None

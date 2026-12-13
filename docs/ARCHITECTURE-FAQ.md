@@ -827,7 +827,7 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 - brain-assist runs one worker (sessions in memory); WhatsApp conversation context resets on a deploy.
 - iOS apps are in internal TestFlight testing, not on the App Store; the desktop apps are a pre-release
   ([`ROADMAP.md`](ROADMAP.md)).
-- `GET /v1/app/offline-pack` is built (server side, [SPEC 895](brain-assist/spec/0895-offline-pack.md)); no app downloads it yet; "Standard providers" without Nextcloud is
+- `GET /v1/app/offline-pack` is built (server side, [SPEC 898](brain-assist/spec/0898-offline-pack.md)); no app downloads it yet; "Standard providers" without Nextcloud is
   partly design only ([SPEC 784](brain-assist/spec/0784-standard-providers-without-nextcloud.md)).
 - The reranker image is amd64 only; Docker cannot use an Apple GPU, so on a Mac the model runs outside
   Docker ([`install/macos.md`](install/macos.md)).

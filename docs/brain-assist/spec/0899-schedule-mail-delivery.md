@@ -1,11 +1,11 @@
-## 895. Mail delivery of a scheduled job: typed recipients, fixed template, PDF (2026-12-12, branch `auto-p6-mail`)
+## 899. Mail delivery of a scheduled job: typed recipients, fixed template, PDF (2026-12-12, branch `auto-p6-mail`)
 
 Phase 6 of `docs/design/2026-12-11-unified-schedules-v2.md` (decision D2), on top of the delivery list of §876.
 Off unless `AUTOMATIONS_MAIL_ENABLED=1` **and** the assistant's own mailbox is configured (`MAIL_AUTOREPLY_ACCOUNT`):
 otherwise `mail` stays refused (422 `schedule.delivery_mail`), the mail routes answer the same, a stored list is never
 used and nothing in any response changes. With `AUTOMATIONS_DELIVERY_ENABLED` off the whole §876 surface is off too.
 
-### 895.1 Who may be written to, and who decides
+### 899.1 Who may be written to, and who decides
 
 - **Recipients are typed by the person** and fixed on the job (`schedules.mail_to`, a JSON list, at most 5). A model, a
   prompt, a tool result or a document never reads or changes them: the runner re-reads the stored list at send time and
@@ -20,7 +20,7 @@ used and nothing in any response changes. With `AUTOMATIONS_DELIVERY_ENABLED` of
   takes `mail` out of `delivery` clears the list. A work-space task never mails (422 `schedule.delivery_work`, as for WhatsApp).
 - The API shows `mail_to` and `mail_off` back on the job (the person's own list) while `mail` is in its delivery.
 
-### 895.2 What goes out
+### 899.2 What goes out
 
 - **Sender**: the assistant's own mailbox only. `himalaya.send_raw(..., autoreply_job=True)` opens only for
   `himalaya.is_autoreply`; a person's mailbox still needs a `SendAuthority` that no job holds (a test pins this). The AST
@@ -42,7 +42,7 @@ used and nothing in any response changes. With `AUTOMATIONS_DELIVERY_ENABLED` of
 - **Privacy**: the run's per-sink outcome has `mail` (`ok`/`error`/`skipped`) and possibly `mail_pdf`; logs carry
   channel and outcome only, never an address or a body.
 
-### 895.3 Tests and what is verified
+### 899.3 Tests and what is verified
 
 `brain-assist/tests/test_schedule_mail.py` (23 tests: normalisation and external flags, refusal of anything but a plain
 address, the token of exactly that list and person, a list needs `mail` and the other way round, edit asks again and

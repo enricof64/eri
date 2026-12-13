@@ -508,10 +508,10 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `SCHEDULES_WORKER` | no | `1` | 0 = no scheduler loop (tests) |
 | `AUTOMATIONS_LIST_ENABLED` | no | (off) | 1 = `GET /v1/automations`, the read-only list of every recurring job of a person, with where each is edited (SPEC §876) |
 | `AUTOMATIONS_DELIVERY_ENABLED` | no | (off) | 1 = a scheduled task can choose where its result goes (push, chat, WhatsApp) with `delivery`; off = every task behaves as before (SPEC §876) |
-| `AUTOMATIONS_MAIL_ENABLED` | no | (off) | 1 = a scheduled task can mail its result (`delivery: mail`) to recipients the person typed and confirmed, from the assistant mailbox (`MAIL_AUTOREPLY_ACCOUNT`, required), with a PDF when `CONVERT_URL` is set; needs `AUTOMATIONS_DELIVERY_ENABLED` (SPEC §895) |
-| `AUTOMATIONS_MAIL_PER_JOB_DAY` | no | `3` | mails one job may send per rolling 24 h; beyond it the mail sink is skipped (SPEC §895) |
-| `AUTOMATIONS_MAIL_PER_PERSON_DAY` | no | `10` | mails all of a person's jobs may send per rolling 24 h (SPEC §895) |
-| `AUTOMATIONS_MAIL_RETRY_S` | no | `20` | seconds before the one retry of a failed scheduled mail (SPEC §895) |
+| `AUTOMATIONS_MAIL_ENABLED` | no | (off) | 1 = a scheduled task can mail its result (`delivery: mail`) to recipients the person typed and confirmed, from the assistant mailbox (`MAIL_AUTOREPLY_ACCOUNT`, required), with a PDF when `CONVERT_URL` is set; needs `AUTOMATIONS_DELIVERY_ENABLED` (SPEC §899) |
+| `AUTOMATIONS_MAIL_PER_JOB_DAY` | no | `3` | mails one job may send per rolling 24 h; beyond it the mail sink is skipped (SPEC §899) |
+| `AUTOMATIONS_MAIL_PER_PERSON_DAY` | no | `10` | mails all of a person's jobs may send per rolling 24 h (SPEC §899) |
+| `AUTOMATIONS_MAIL_RETRY_S` | no | `20` | seconds before the one retry of a failed scheduled mail (SPEC §899) |
 | `ASSIST_LANG` | no | `en` | The server's default language: it, en or fr. Used for notifications, briefings, the speech-to-text hint, the title of the daily chat and the default of the system prompt. Empty = `CHAT_HISTORY_LANG`, then `en`. **An installation that was Italian before the default changed to English must set `ASSIST_LANG=it` in `brain-assist.env` before updating.** |
 
 ## brain-assist: follow-ups (SPEC §48)

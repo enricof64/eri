@@ -59,7 +59,7 @@ class ScheduleIn(BaseModel):
     delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
     # SPEC §880: what an unattended run may do (`act` is not a class); 422 while SCHEDULES_INBOX is off
     capability: Optional[Literal["read", "inbox", "propose"]] = None
-    # SPEC §895: the recipients of `mail` delivery, typed by the person, and the confirmation token `POST /mail-check`
+    # SPEC §899: the recipients of `mail` delivery, typed by the person, and the confirmation token `POST /mail-check`
     # returned for exactly that list. Never read from a model, a prompt or a document.
     mail_to: Optional[List[str]] = Field(None, max_length=deliver_mail.MAX_RECIPIENTS)
     mail_confirm: Optional[str] = Field(None, max_length=64)
@@ -214,7 +214,7 @@ def _in_space(s: Dict[str, Any], p: Principal) -> bool:
 
 
 def _mail_fields(p: Principal, dlv: Optional[List[str]], req: Any, sent: set, cur: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """SPEC §895: the `mail_to` / `mail_off` columns for a create (`cur` None) or a patch, after the checks.
+    """SPEC §899: the `mail_to` / `mail_off` columns for a create (`cur` None) or a patch, after the checks.
 
     A list is saved only with the confirmation token of exactly that list and that person; `mail` in the delivery needs a
     list; a list without `mail` in the delivery is refused; leaving `mail` out clears the list. Editing the list resets the
@@ -252,7 +252,7 @@ def public(s: Dict[str, Any]) -> Dict[str, Any]:
                    failures=int(s.get("failures") or 0), backoff_until=s.get("backoff_until"))
     if delivery.enabled():            # SPEC §876: additive, only while the flag is on
         out.update(delivery=delivery.stored(s), delivery_effective=delivery.effective(s))
-        if "mail" in (delivery.stored(s) or []):      # SPEC §895: shown back with the job (the person's own list)
+        if "mail" in (delivery.stored(s) or []):      # SPEC §899: shown back with the job (the person's own list)
             out.update(mail_to=s.get("mail_to") or [], mail_off=s.get("mail_off") or [])
     if capability.enabled():           # SPEC §880: additive, only while the switch is on
         out.update(capability=capability.valid(s.get("capability")),
@@ -346,7 +346,7 @@ async def preview(req: PreviewIn, p: Principal = Depends(require_principal)):
 
 @router.post("/mail-check")
 async def mail_check(req: MailCheckIn, p: Principal = Depends(require_principal)):
-    """SPEC §895: the step that shows the typed recipients back. Returns the normalised list, the addresses that are not one
+    """SPEC §899: the step that shows the typed recipients back. Returns the normalised list, the addresses that are not one
     of the person's own (`external`: the form shows the warning) and the `confirm` token the save must carry."""
     _guard(p)
     from .. import spaces
@@ -436,7 +436,7 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
             f["model_override"] = _model_ok(p, req.model_override)
     if "delivery" in sent:
         f["delivery"] = _delivery_ok(p, req.delivery)      # null = back to the default
-    if "delivery" in sent or "mail_to" in sent:            # SPEC §895
+    if "delivery" in sent or "mail_to" in sent:            # SPEC §899
         eff = f["delivery"] if "delivery" in f else delivery.stored(s)
         f.update(_mail_fields(p, eff, req, sent, s))
     expr = s["cron"]

@@ -17,7 +17,7 @@
 - **Tool packs** and agents that declare only their own tools (SPEC 692, 745, 751); a thinking budget for the local model (SPEC 696).
 - **Memories from documents**: classify, extract per fact, verify against the text, a review queue and a daily «is it still true?» (SPEC 729-733, `docs/operate/memories-from-documents.md`).
 - **Answer quality**: the in-ERI eval with a smoke set and a registry coverage test (SPEC 162, 742, `docs/dev/eval.md`), shadow verification of answers (SPEC 698). The model-level A/B eval is in flight (below).
-- **Pocket pack**: `GET /v1/app/offline-pack`, one versioned JSON (person, main contacts, pinned and recent memories, open tasks, 30 days of calendar, key documents) with a cursor for incremental pulls; the server side only, the apps do not download it yet (SPEC 895).
+- **Pocket pack**: `GET /v1/app/offline-pack`, one versioned JSON (person, main contacts, pinned and recent memories, open tasks, 30 days of calendar, key documents) with a cursor for incremental pulls; the server side only, the apps do not download it yet (SPEC 898).
 - **Cloud models**: bring-your-own-key providers, Mistral as the fifth (SPEC 773).
 
 **Coding**

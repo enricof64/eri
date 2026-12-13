@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Mail delivery of a scheduled run (SPEC §895, design 2026-12-11 unified schedules, phase 6, decision D2).
+"""Mail delivery of a scheduled run (SPEC §899, design 2026-12-11 unified schedules, phase 6, decision D2).
 
 The threat is a model-written body sent to an address the model (or an injected document) chose. So:
 

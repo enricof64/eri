@@ -512,7 +512,7 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
     mail_out: Optional[Dict[str, str]] = None
     if (delivery.enabled() and "mail" in (delivery.stored(sch) or []) and not quiet_answer and notice
             and (policy == "always" or (policy == "failure" and status != "ok"))):
-        # SPEC §895: mail goes to the recipients the person typed and confirmed, from the assistant's mailbox, one message each
+        # SPEC §899: mail goes to the recipients the person typed and confirmed, from the assistant's mailbox, one message each
         try:
             who, space = notify_target(sch, p)
             mail_out = ({"mail": "skipped"} if space else await deliver_mail.deliver(sch, who, text if status == "ok" else body))

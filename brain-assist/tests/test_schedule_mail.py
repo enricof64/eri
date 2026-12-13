@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Mail delivery of a scheduled run (SPEC §895, phase 6): typed recipients with a confirmation step, the fixed template,
+"""Mail delivery of a scheduled run (SPEC §899, phase 6): typed recipients with a confirmation step, the fixed template,
 the PDF, caps, retry, a refused address switched off, and the guarantees that no model text picks a recipient and that
 only the assistant's own mailbox can send. Fictional people: alice and carol; addresses on example.org."""
 import asyncio

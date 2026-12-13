@@ -310,6 +310,6 @@ async def app_location(user_id: Optional[str] = None, p: Principal = Depends(req
 
 @router.get("/offline-pack")
 async def app_offline_pack(since: Optional[str] = None, p: Principal = Depends(require_principal)):
-    """SPEC §895: the pocket pack. `since` = the `cursor` of an earlier pack (incremental memories)."""
+    """SPEC §898: the pocket pack. `since` = the `cursor` of an earlier pack (incremental memories)."""
     from . import offline_pack
     return await offline_pack.build(p, since)

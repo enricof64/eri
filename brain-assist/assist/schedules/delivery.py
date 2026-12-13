@@ -10,7 +10,7 @@ A schedule may carry a `delivery` list: any of `push`, `chat`, `whatsapp`, `mail
   notification goes ONLY to the listed channels: `push`, `whatsapp` (the person's own WhatsApp chat, through the
   existing `notify()` path: no new send authority) or both. No channel fallback: a person who asked for push
   only never gets a WhatsApp because the push failed. A list without `push` and `whatsapp` is «chat only».
-- `mail` (SPEC §895, phase 6) goes to the recipients the person typed and confirmed, from the assistant's own mailbox; it is
+- `mail` (SPEC §899, phase 6) goes to the recipients the person typed and confirmed, from the assistant's own mailbox; it is
   refused unless `AUTOMATIONS_MAIL_ENABLED` is on and that mailbox is configured.
 
 Everything here is behind `AUTOMATIONS_DELIVERY_ENABLED` (off by default). With the switch off the field is not
@@ -22,7 +22,7 @@ import os
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 CHANNELS = ("push", "chat", "whatsapp", "mail")
-SENDABLE = ("push", "chat", "whatsapp", "mail")  # `mail` (SPEC §895) is sent by `deliver_mail`, not by `notify()`
+SENDABLE = ("push", "chat", "whatsapp", "mail")  # `mail` (SPEC §899) is sent by `deliver_mail`, not by `notify()`
 DEFAULT = ["chat", "push"]                      # what an unset list means (push follows the category preference)
 
 
@@ -74,7 +74,7 @@ def outcome(posted: bool, res: Any, extra: Optional[Dict[str, str]] = None) -> D
     out: Dict[str, str] = {"chat": "ok" if posted else "skipped"}
     for name, r in (getattr(res, "channels", None) or {}).items():
         out[str(name)] = "ok" if (r or {}).get("ok") else "error"
-    out.update(extra or {})                       # the mail sink (SPEC §895): `mail`, and `mail_pdf` when no PDF was made
+    out.update(extra or {})                       # the mail sink (SPEC §899): `mail`, and `mail_pdf` when no PDF was made
     return out
 
 
