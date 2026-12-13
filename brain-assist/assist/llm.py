@@ -821,6 +821,9 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
     return stt_filter.clean_text(text.strip(), prompt=prompt or "")
 
 
+_tts_log = logging.getLogger("assist.tts")
+
+
 async def speech_stream(text: str, fmt: str = "pcm", lang: Optional[str] = None) -> AsyncIterator[bytes]:
     """Streaming TTS: returns bytes as they arrive.
     `pcm` = PCM16 mono (24 kHz for pocket-tts).
@@ -843,8 +846,20 @@ async def speech_stream(text: str, fmt: str = "pcm", lang: Optional[str] = None)
             if r.status_code >= 400:
                 body = (await r.aread()).decode(errors="replace")[:200]
                 raise ApiError(502, "tts.error", f"TTS HTTP {r.status_code}: {body}")
+            # SPEC §897: a stalled voice is a gap between two pieces of audio. Numbers only (no text): the
+            # wait for the first byte and any later pause longer than TTS_GAP_LOG_S are logged, so a «the
+            # voice froze for 20 s» report can be matched with the load of the machine at that moment.
+            gap_s = _env_num("TTS_GAP_LOG_S", 2.0)
+            last = time.monotonic()
+            first = True
             async for chunk in r.aiter_bytes():
                 if chunk:
+                    now = time.monotonic()
+                    if gap_s > 0 and now - last > gap_s:
+                        _tts_log.warning("tts gap %.1fs (%s, %d chars of text)", now - last,
+                                         "wait for the first audio" if first else "mid-stream", len(text))
+                    last = now
+                    first = False
                     yield chunk
     except httpx.HTTPError as e:
         raise ApiError(502, "tts.unreachable", type(e).__name__)

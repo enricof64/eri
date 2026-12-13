@@ -187,6 +187,9 @@ fun ProfileSheet(
             // ERI Agenda: briefing del mattino e calendario di lavoro del telefono
             io.github.enricof64.eri.agenda.AgendaSettingsCard()
             Spacer(Modifier.height(Space.md))
+            // SPEC §897: which volume slider the pill's voice answers to (assistant or call)
+            io.github.enricof64.eri.assist.voice.VoiceVolumeCard()
+            Spacer(Modifier.height(Space.md))
             // SPEC §41: voice cues of the pill (only when the server offers a pack to this profile)
             io.github.enricof64.eri.assist.earcons.EarconsSettingsCard(state.active?.id)
             Spacer(Modifier.height(Space.md))

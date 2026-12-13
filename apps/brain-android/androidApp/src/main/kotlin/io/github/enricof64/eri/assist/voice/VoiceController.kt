@@ -14,6 +14,7 @@ import io.github.enricof64.eri.shared.assist.voice.AssistVoiceSession
 import io.github.enricof64.eri.shared.assist.voice.AudioCapture
 import io.github.enricof64.eri.shared.assist.voice.VoiceConfig
 import io.github.enricof64.eri.shared.assist.voice.VoiceEvent
+import io.github.enricof64.eri.shared.assist.voice.VoiceVolumePolicy
 import io.github.enricof64.eri.shared.model.AssistMode
 import io.github.enricof64.eri.shared.model.ClientMessage
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,9 @@ class VoiceController(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
-    private val playback = TrackPlayback()
+    // SPEC §897: one volume for the whole voice: the answers and the cues use the same stream
+    private val volume = VoiceVolumeStore.get(appContext).mode
+    private val playback = TrackPlayback(usage = VoiceVolumePolicy.stream(volume).toUsage())
     private val route = CommunicationRoute(appContext)
 
     /** Il WAV di prova (solo debug): se c'è, sostituisce il microfono. */
@@ -102,7 +105,7 @@ class VoiceController(
             // Modalità comunicazione solo finché il microfono è aperto (ascolto,
             // ERI che pensa o parla): a conversazione ferma l'audio del telefono
             // torna normale anche se la chat resta aperta.
-            if (testWav == null) { if (active) route.enter() else route.exit() }
+            if (testWav == null && VoiceVolumePolicy.usesCommunicationMode(volume)) { if (active) route.enter() else route.exit() }
         },
         log = { Log.i(TAG, it); recorder?.log(it) },
         contextProvider = { currentContext() },

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1696 names: A=643, B=241, C=758, D=11, E=43 (class E is not listed below).
+1697 names: A=643, B=241, C=759, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1626,6 +1626,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `TOOL_TIMEOUT_S` | brain-assist |  | - |  |
 | `TRASH_PURGE` | brain-assist | `1` | - |  |
 | `TRASH_PURGE_S` | brain-assist | `86400` | - |  |
+| `TTS_GAP_LOG_S` | brain-assist | `2.0` | - |  |
 | `TURN_DRAIN_S` | brain-assist | `20` | configuration |  |
 | `TURN_NOTIFY_GRACE_S` | brain-assist | `3` | - |  |
 | `UNDO_LOG` | brain-assist | `0` | - |  |

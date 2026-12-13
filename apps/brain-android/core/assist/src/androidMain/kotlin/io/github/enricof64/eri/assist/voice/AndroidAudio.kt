@@ -49,6 +49,9 @@ import java.util.concurrent.TimeUnit
 
 private const val TAG = "BrainVoice"
 
+/** SPEC §897.4: a pause between two audio blocks of one answer that is worth a log line. */
+private const val GAP_LOG_MS = 2_000L
+
 fun Context.hasMicPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -256,6 +259,9 @@ class TrackPlayback(
     @Volatile private var ending = false
     @Volatile private var rebuffering = false
     private var underruns = 0
+    // SPEC §897.4: diagnostics of a frozen voice (numbers only, never the spoken text)
+    @Volatile private var lastBlockNs = 0L
+    @Volatile private var rebufferSinceNs = 0L
     private val levels = ArrayDeque<Pair<Long, Float>>()
     private var writer: Thread? = null
 
@@ -263,6 +269,7 @@ class TrackPlayback(
         synchronized(lock) {
             ending = false; rebuffering = false
             answerStart = queuedFrames
+            lastBlockNs = 0L; rebufferSinceNs = 0L
             if (track != null && rate == sampleRate) return
             closeTrack()
             rate = sampleRate
@@ -294,6 +301,13 @@ class TrackPlayback(
     override fun write(pcm: ByteArray) {
         if (released) return
         val g = gen
+        // a pause longer than GAP_LOG_MS between two audio blocks of the same answer: the audio did not arrive
+        val now = System.nanoTime()
+        val prev = lastBlockNs
+        lastBlockNs = now
+        if (prev != 0L && (now - prev) / 1_000_000 > GAP_LOG_MS) {
+            Log.i(TAG, "voce: pausa di ${(now - prev) / 1_000_000} ms tra due blocchi audio")
+        }
         synchronized(lock) {
             // un livello ogni 40 ms di audio, legato alla sua posizione nel flusso
             val win = rate / 25
@@ -335,10 +349,18 @@ class TrackPlayback(
         runCatching {
             if (!playing) {
                 val need = rate.toLong() * (if (rebuffering) 300 else 450) / 1000
-                if (buffered > 0 && (buffered >= need || ending)) { t.play(); playing = true }
+                if (buffered > 0 && (buffered >= need || ending)) {
+                    t.play(); playing = true
+                    val since = rebufferSinceNs
+                    if (since != 0L) {
+                        rebufferSinceNs = 0L
+                        Log.i(TAG, "voce: ripresa dopo ${(System.nanoTime() - since) / 1_000_000} ms")
+                    }
+                }
             } else if (buffered <= 0 && queue.isEmpty() && !ending) {
                 // riserva finita a metà risposta: pausa e si riaccumula (niente singhiozzo)
                 t.pause(); playing = false; rebuffering = true
+                rebufferSinceNs = System.nanoTime()
                 underruns++
                 Log.i(TAG, "voce: riserva esaurita, riaccumulo (vuoti: $underruns)")
             }

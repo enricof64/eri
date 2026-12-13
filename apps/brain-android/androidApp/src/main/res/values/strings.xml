@@ -113,4 +113,10 @@
     <string name="lock_transcribing">Transcribing…</string>
     <string name="lock_orb_desc">ERI</string>
     <string name="lock_answer_desc">ERI answer</string>
+    <string name="voice_volume_title">Voice volume</string>
+    <string name="voice_volume_body">Which volume the assistant pill\'s voice answers to: the opening cue and the spoken answers always use the same one. Applies the next time the pill opens.</string>
+    <string name="voice_volume_assistant">Assistant volume (default)</string>
+    <string name="voice_volume_call">Call volume</string>
+    <string name="voice_volume_risk">With the assistant volume the phone\'s echo cancellation may work less well: on the loudspeaker ERI can hear itself and interrupt its own answer. If it happens, choose \"Call volume\" (it only affects the next opening).</string>
+    <string name="voice_volume_call_note">With the call volume the volume keys move the call slider while the pill is listening or speaking. It is the setting with the best echo cancellation.</string>
 </resources>

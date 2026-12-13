@@ -109,4 +109,10 @@
     <string name="lock_transcribing">Trascrivo…</string>
     <string name="lock_orb_desc">ERI</string>
     <string name="lock_answer_desc">Risposta di ERI</string>
+    <string name="voice_volume_title">Volume della voce</string>
+    <string name="voice_volume_body">A quale volume risponde la voce della pillola: il saluto e le risposte parlate usano sempre lo stesso. Vale dalla prossima apertura della pillola.</string>
+    <string name="voice_volume_assistant">Volume dell\'assistente (predefinito)</string>
+    <string name="voice_volume_call">Volume della chiamata</string>
+    <string name="voice_volume_risk">Con il volume dell\'assistente la cancellazione dell\'eco del telefono può funzionare meno bene: dall\'altoparlante ERI può sentirsi e interrompere la propria risposta. Se succede, scegli \"Volume della chiamata\" (cambia solo dalla prossima apertura).</string>
+    <string name="voice_volume_call_note">Con il volume della chiamata i tasti del volume muovono il cursore della chiamata mentre la pillola ascolta o parla. È l\'impostazione con la migliore cancellazione dell\'eco.</string>
 </resources>

@@ -7,21 +7,19 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.util.Log
+import io.github.enricof64.eri.assist.voice.VoiceVolumeStore
+import io.github.enricof64.eri.assist.voice.toUsage
+import io.github.enricof64.eri.shared.assist.voice.VoiceVolumePolicy
 import java.io.File
 
 /**
  * Plays one earcon at a time (SPEC brain-assist §41).
  *
- * A cue is a bit of ERI's voice, so it goes out exactly like ERI's voice:
- * - while the pill's microphone is open the phone is in communication mode
- *   ([io.github.enricof64.eri.assist.voice.CommunicationRoute]) and ERI's answers play
- *   as `USAGE_VOICE_COMMUNICATION` (TrackPlayback): the cue uses the same
- *   usage, so it comes out of the same device at the same volume and the
- *   phone's echo canceller, which uses that stream as its reference, keeps the
- *   cue out of the microphone;
- * - otherwise (the preview in Profili, a cue after the microphone closed)
- *   `USAGE_ASSISTANT`, the media-like stream ERI's spoken answers would use
- *   without a call mode.
+ * A cue is a bit of ERI's voice, so it goes out exactly like ERI's voice, on the stream the person chose in
+ * Profili → «Volume della voce» (SPEC §897), the same one the spoken answers use, so there is ONE volume:
+ * - Assistant (default): `USAGE_ASSISTANT`, the phone is never put in communication mode;
+ * - Call: `USAGE_VOICE_COMMUNICATION`, like the answers while the pill's microphone is open (the phone's echo
+ *   canceller uses that stream as its reference and keeps the cue out of the microphone).
  * Neither stream follows the ringer: with the phone on silent or vibrate the
  * cues play whenever ERI's voice does. Do Not Disturb is checked before a cue
  * by [EarconDriver] (§41.6: silenced under DND unless the person turned that
@@ -41,9 +39,9 @@ class EarconPlayer(context: Context) {
 
     /** The attributes of ERI's voice right now (see the class comment). */
     private fun attributes(): AudioAttributes {
-        val call = runCatching { am?.mode == AudioManager.MODE_IN_COMMUNICATION }.getOrDefault(false)
+        val stream = VoiceVolumePolicy.stream(VoiceVolumeStore.get(app).mode)
         return AudioAttributes.Builder()
-            .setUsage(if (call) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT)
+            .setUsage(stream.toUsage())
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
     }
