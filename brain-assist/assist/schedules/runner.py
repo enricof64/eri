@@ -44,7 +44,7 @@ from ..agents import autonomy as agents_autonomy
 from ..agents import caps as agents_caps
 from ..agents import home as agents_home
 from ..agents import triggers as agents_triggers
-from . import capability, checks, delivery, reliability, store
+from . import capability, checks, deliver_mail, delivery, reliability, store
 from .cron import Cron
 from .texts import t
 
@@ -509,8 +509,18 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             log.exception("scheduled task %s: notification failed", sch["id"])
             notified = False
 
+    mail_out: Optional[Dict[str, str]] = None
+    if (delivery.enabled() and "mail" in (delivery.stored(sch) or []) and not quiet_answer and notice
+            and (policy == "always" or (policy == "failure" and status != "ok"))):
+        # SPEC §895: mail goes to the recipients the person typed and confirmed, from the assistant's mailbox, one message each
+        try:
+            who, space = notify_target(sch, p)
+            mail_out = ({"mail": "skipped"} if space else await deliver_mail.deliver(sch, who, text if status == "ok" else body))
+        except Exception:  # noqa: BLE001 - the chat post and the notification are already done
+            log.exception("scheduled task %s: mail delivery failed", sch["id"])
+            mail_out = {"mail": "error"}
     if delivery.enabled():                         # SPEC §876: the outcome per sink on the run
-        store.update_run(rid, {"delivery": delivery.outcome(bool(mid), res)})
+        store.update_run(rid, {"delivery": delivery.outcome(bool(mid), res, mail_out)})
 
     if accepted and (quiet_answer or mid):
         checks.commit(sch, chk, time.time())           # cursors move only after the answer was accepted and posted

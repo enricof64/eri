@@ -10,7 +10,8 @@ A schedule may carry a `delivery` list: any of `push`, `chat`, `whatsapp`, `mail
   notification goes ONLY to the listed channels: `push`, `whatsapp` (the person's own WhatsApp chat, through the
   existing `notify()` path: no new send authority) or both. No channel fallback: a person who asked for push
   only never gets a WhatsApp because the push failed. A list without `push` and `whatsapp` is «chat only».
-- `mail` is reserved for phase 6 and is refused when a list is saved.
+- `mail` (SPEC §895, phase 6) goes to the recipients the person typed and confirmed, from the assistant's own mailbox; it is
+  refused unless `AUTOMATIONS_MAIL_ENABLED` is on and that mailbox is configured.
 
 Everything here is behind `AUTOMATIONS_DELIVERY_ENABLED` (off by default). With the switch off the field is not
 stored, not shown and not read: the runner takes the old path.
@@ -21,7 +22,7 @@ import os
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 CHANNELS = ("push", "chat", "whatsapp", "mail")
-SENDABLE = ("push", "chat", "whatsapp")          # `mail` is reserved: phase 6
+SENDABLE = ("push", "chat", "whatsapp", "mail")  # `mail` (SPEC §895) is sent by `deliver_mail`, not by `notify()`
 DEFAULT = ["chat", "push"]                      # what an unset list means (push follows the category preference)
 
 
@@ -67,21 +68,25 @@ def notify_args(sch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return {"channel": "both" if len(ch) == 2 else ch[0], "fallback": False}
 
 
-def outcome(posted: bool, res: Any) -> Dict[str, str]:
+def outcome(posted: bool, res: Any, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     """Per-sink result stored on the run: `ok`, `error`, `skipped`. Channel names and outcomes only, never a
     body or an address. `res` is the `DeliveryResult` of the notification, or None when none was sent."""
     out: Dict[str, str] = {"chat": "ok" if posted else "skipped"}
     for name, r in (getattr(res, "channels", None) or {}).items():
         out[str(name)] = "ok" if (r or {}).get("ok") else "error"
+    out.update(extra or {})                       # the mail sink (SPEC §895): `mail`, and `mail_pdf` when no PDF was made
     return out
 
 
-def check(delivery: Optional[List[str]], *, work_space: bool) -> Tuple[Optional[str], Optional[str]]:
+def check(delivery: Optional[List[str]], *, work_space: bool, mail_available: bool = False) -> Tuple[Optional[str], Optional[str]]:
     """(error code, message) for a list the API refuses, else (None, None)."""
     if delivery is None:
         return None, None
     if "mail" in delivery:
-        return "schedule.delivery_mail", "mail delivery is not available yet"
+        if work_space:
+            return "schedule.delivery_work", "a work-space task never goes to a personal channel such as mail"
+        if not mail_available:
+            return "schedule.delivery_mail", "mail delivery is not available on this server"
     if work_space and "whatsapp" in delivery:
         return "schedule.delivery_work", "a work-space task never goes to a personal channel such as WhatsApp"
     return None, None

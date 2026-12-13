@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import capability, checks, delivery, runner, store
+from . import capability, checks, deliver_mail, delivery, runner, store
 from .cron import Cron, CronError, min_gap, to_cron
 
 router = APIRouter(prefix="/v1/schedules")
@@ -59,6 +59,10 @@ class ScheduleIn(BaseModel):
     delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
     # SPEC §880: what an unattended run may do (`act` is not a class); 422 while SCHEDULES_INBOX is off
     capability: Optional[Literal["read", "inbox", "propose"]] = None
+    # SPEC §895: the recipients of `mail` delivery, typed by the person, and the confirmation token `POST /mail-check`
+    # returned for exactly that list. Never read from a model, a prompt or a document.
+    mail_to: Optional[List[str]] = Field(None, max_length=deliver_mail.MAX_RECIPIENTS)
+    mail_confirm: Optional[str] = Field(None, max_length=64)
 
 
 class SchedulePatch(BaseModel):
@@ -74,6 +78,12 @@ class SchedulePatch(BaseModel):
     model_override: Optional[str] = Field(None, max_length=120)
     delivery: Optional[List[Literal["push", "chat", "whatsapp", "mail"]]] = Field(None, max_length=4)
     capability: Optional[Literal["read", "inbox", "propose"]] = None
+    mail_to: Optional[List[str]] = Field(None, max_length=deliver_mail.MAX_RECIPIENTS)
+    mail_confirm: Optional[str] = Field(None, max_length=64)
+
+
+class MailCheckIn(BaseModel):
+    addresses: List[str] = Field(..., max_length=deliver_mail.MAX_RECIPIENTS)
 
 
 class PreviewIn(BaseModel):
@@ -112,7 +122,8 @@ def _delivery_ok(p: Principal, items: Optional[List[str]]) -> Optional[List[str]
         return None
     if not delivery.enabled():
         raise ApiError(422, "schedule.delivery_off", "choosing where a result goes is not enabled on this server")
-    code, msg = delivery.check(delivery.normalize(items), work_space=getattr(p, "space", None) is not None)
+    code, msg = delivery.check(delivery.normalize(items), work_space=getattr(p, "space", None) is not None,
+                               mail_available=deliver_mail.available())
     if code:
         raise ApiError(422, code, msg or code)
     return delivery.normalize(items)
@@ -202,6 +213,32 @@ def _in_space(s: Dict[str, Any], p: Principal) -> bool:
         or s.get("run_as") == spaces.person(p)
 
 
+def _mail_fields(p: Principal, dlv: Optional[List[str]], req: Any, sent: set, cur: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """SPEC §895: the `mail_to` / `mail_off` columns for a create (`cur` None) or a patch, after the checks.
+
+    A list is saved only with the confirmation token of exactly that list and that person; `mail` in the delivery needs a
+    list; a list without `mail` in the delivery is refused; leaving `mail` out clears the list. Editing the list resets the
+    recipients a rejection had switched off."""
+    from .. import spaces
+    who = str(spaces.person(p) or p.user_id)
+    has_mail = "mail" in (dlv or [])
+    stored = (cur or {}).get("mail_to") or []
+    if "mail_to" in sent and req.mail_to is not None:
+        addrs, err = deliver_mail.normalize(req.mail_to)
+        if err:
+            raise ApiError(422, "schedule.mail_to", err)
+        if not has_mail:
+            raise ApiError(422, "schedule.mail_to", "recipients need `mail` in delivery")
+        if not addrs or not deliver_mail.verify(who, addrs, req.mail_confirm):
+            raise ApiError(422, "schedule.mail_confirm", "confirm the recipients first (POST /v1/schedules/mail-check)")
+        return {"mail_to": addrs, "mail_off": None}
+    if has_mail and not stored:
+        raise ApiError(422, "schedule.mail_to", "delivery by mail needs the recipients")
+    if cur is not None and "delivery" in sent and not has_mail and (stored or cur.get("mail_off")):
+        return {"mail_to": None, "mail_off": None}
+    return {}
+
+
 def _iso(ts: Optional[float], tz: str) -> Optional[str]:
     return datetime.fromtimestamp(ts, ZoneInfo(tz)).isoformat() if ts else None
 
@@ -215,6 +252,8 @@ def public(s: Dict[str, Any]) -> Dict[str, Any]:
                    failures=int(s.get("failures") or 0), backoff_until=s.get("backoff_until"))
     if delivery.enabled():            # SPEC §876: additive, only while the flag is on
         out.update(delivery=delivery.stored(s), delivery_effective=delivery.effective(s))
+        if "mail" in (delivery.stored(s) or []):      # SPEC §895: shown back with the job (the person's own list)
+            out.update(mail_to=s.get("mail_to") or [], mail_off=s.get("mail_off") or [])
     if capability.enabled():           # SPEC §880: additive, only while the switch is on
         out.update(capability=capability.valid(s.get("capability")),
                    capability_label=capability.plain_words(capability.valid(s.get("capability"))))
@@ -305,6 +344,22 @@ async def preview(req: PreviewIn, p: Principal = Depends(require_principal)):
             "next_runs_local": [_iso(x, c["tz"]) for x in runs]}
 
 
+@router.post("/mail-check")
+async def mail_check(req: MailCheckIn, p: Principal = Depends(require_principal)):
+    """SPEC §895: the step that shows the typed recipients back. Returns the normalised list, the addresses that are not one
+    of the person's own (`external`: the form shows the warning) and the `confirm` token the save must carry."""
+    _guard(p)
+    from .. import spaces
+    if not deliver_mail.available():
+        raise ApiError(422, "schedule.delivery_mail", "mail delivery is not available on this server")
+    if getattr(p, "space", None) is not None:
+        raise ApiError(422, "schedule.delivery_work", "a work-space task never goes to a personal channel such as mail")
+    out = await deliver_mail.check(str(spaces.person(p) or p.user_id), req.addresses)
+    if out.get("error"):
+        raise ApiError(422, "schedule.mail_to", out["error"])
+    return out
+
+
 @router.post("", status_code=201)
 async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
     c = _guard(p)
@@ -319,6 +374,7 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
     cid = await _conversation_ok(p, req.conversation_id)
     pid = await _project_ok(p, req.project_id)
     dlv = _delivery_ok(p, req.delivery)
+    mail = _mail_fields(p, dlv, req, req.model_fields_set, None)
     nxt = Cron.parse(expr).next_after(time.time(), c["tz"]) if req.enabled else None
     work = ({"space_id": sp.id, "project_id": pid, "run_as": spaces.person(p), "trigger": "cron"}
             if sp is not None else {})
@@ -329,7 +385,7 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
                       "next_run": nxt, "principal": {}, **work, **({"capability": cap} if cap else {}),
                       **({"checks": checks.validate(req.checks), "model_override": _model_ok(p, req.model_override)}
                          if checks.enabled() else {}),
-                      **({"delivery": dlv} if dlv is not None else {})})
+                      **({"delivery": dlv} if dlv is not None else {}), **mail})
     store.update(s["id"], {"principal": runner.principal_snapshot(p, s["id"])}, touch=False)
     runner.wake()
     return public(store.get(s["id"]) or s)
@@ -380,6 +436,9 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
             f["model_override"] = _model_ok(p, req.model_override)
     if "delivery" in sent:
         f["delivery"] = _delivery_ok(p, req.delivery)      # null = back to the default
+    if "delivery" in sent or "mail_to" in sent:            # SPEC §895
+        eff = f["delivery"] if "delivery" in f else delivery.stored(s)
+        f.update(_mail_fields(p, eff, req, sent, s))
     expr = s["cron"]
     if req.schedule is not None:
         expr = _cron_of(req.schedule, c)

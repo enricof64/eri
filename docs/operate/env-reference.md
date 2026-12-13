@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1688 names: A=642, B=238, C=754, D=11, E=43 (class E is not listed below).
+1692 names: A=642, B=239, C=757, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -703,6 +703,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACH_RETENTION_DAYS` | attachment-gate | `14` | example (commented) | System > Instance > Retention |
 | `AUTOMATIONS_DELIVERY_ENABLED` | brain-assist |  | configuration | Settings > Features (rows driven by features.py) |
 | `AUTOMATIONS_LIST_ENABLED` | brain-assist |  | configuration | Settings > Features (rows driven by features.py) |
+| `AUTOMATIONS_MAIL_ENABLED` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `AUTOTAG_ENABLED` | mem0-ingest | `1` | - | Settings > Features (rows driven by features.py) |
 | `BATCH_MODEL` | brain-assist, brain_core, install/scripts, integrations/mealie |  | - | Settings > Models (model registry) / Instance settings |
 | `BATCH_MODEL_LOCAL` | brain_core | `True` | - | Settings > Models (model registry) / Instance settings |
@@ -994,6 +995,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACH_THUMB_PX` | brain-assist | `480` | - |  |
 | `ATTACH_TTL_S` | brain-assist | `600` | - |  |
 | `ATTACH_WA_OWNER` | brain-assist |  | example (commented) |  |
+| `AUTOMATIONS_MAIL_PER_JOB_DAY` | brain-assist |  | configuration |  |
+| `AUTOMATIONS_MAIL_PER_PERSON_DAY` | brain-assist |  | configuration |  |
+| `AUTOMATIONS_MAIL_RETRY_S` | brain-assist | `20` | configuration |  |
 | `AUTORESUME_DEBOUNCE_S` | brain-assist | `3.0` | - |  |
 | `AUTORESUME_MAX_CHAIN` | brain-assist | `2` | - |  |
 | `AUTORESUME_MAX_CONCURRENT` | brain-assist | `1` | - |  |
