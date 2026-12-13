@@ -24,7 +24,7 @@
 # `v1.0.0` on a fresh repository with BRAIN_VERSION_OFFSET=1000 gives 1.0.1001.
 # A code below FLOOR (above every APK published before the v1.0 reset) fails.
 #
-# Signing: ONLY the release key, from repository secrets:
+# Signing: ONLY the release key, from the secrets of the `release` environment:
 #   BRAIN_RELEASE_KEYSTORE_B64       base64 of the keystore (PKCS12 or JKS)
 #   BRAIN_RELEASE_KEYSTORE_PASSWORD
 #   BRAIN_RELEASE_KEY_ALIAS
@@ -79,12 +79,10 @@ jobs:
     name: Signed APKs → GitHub Release
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
-    # TODO(roadmap: go-public-release-env): add `environment: release` here (required reviewer, and
-    # move the BRAIN_RELEASE_* secrets from repository to that environment) so a
-    # release key is only released after a human approval. NOT enabled yet on
-    # purpose: until the owner creates the environment, `environment: release`
-    # would create an empty one with no secrets and the next release would fail.
-    # Steps: docs/dev/go-public-checklist.md (section "Environments").
+    # The BRAIN_RELEASE_* secrets live in the `release` environment (not at
+    # repository level). Its required reviewer is set after the repository goes
+    # public (docs/dev/go-public-checklist.md, section "Environments").
+    environment: release
     permissions:
       # gh release create / upload.
       contents: write

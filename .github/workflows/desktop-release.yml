@@ -103,11 +103,11 @@ jobs:
           - { product: task, pname: "ERI Task", name: "ERI Task, Windows x64 (.msi)", os: windows-2022, target: x86_64-pc-windows-msvc, bundles: msi, ext: .msi, plat: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # TODO(roadmap: go-public-release-env): add `environment: release` here (required reviewer, and
-    # move the APPLE_* and TAURI_SIGNING_* secrets from repository to that
-    # environment). NOT enabled yet on purpose: until the owner creates the
-    # environment, the next desktop release would run without its signing
-    # secrets. Steps: docs/dev/go-public-checklist.md (section "Environments").
+    # TODO(roadmap: go-public-release-env): add `environment: release` here once the
+    # APPLE_* and TAURI_SIGNING_* secrets are moved from repository to the `release`
+    # environment (it already holds the BRAIN_RELEASE_* ones; required reviewer is
+    # set after the repository goes public). NOT enabled yet on purpose: until they
+    # are moved, the next desktop release would run without its signing secrets. Steps: docs/dev/go-public-checklist.md (section "Environments").
     steps:
       # Skip the whole build when this tag's Release already carries this product's installer for this OS (built by the other path: tag push or dispatch). A failed leg
       # has no asset, so a re-run or a new dispatch still retries it;

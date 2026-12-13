@@ -20,11 +20,16 @@ owner is the only maintainer.
 Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
 `main` for manual runs), `testflight` to `main` and tags `chat-v*`.
 
-**Order matters for `release`.** `android-release.yml` and `desktop-release.yml`
-do NOT declare `environment: release` yet (a `TODO(roadmap: go-public-release-env)` marks the line).
-First create the environment and move the secrets, then add the line
-`environment: release` to the signing jobs in a pull request. Doing it in the
-other order makes the next release run without its secrets.
+**State of `release`.** The environment exists and already holds the
+`BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD` and
+`BRAIN_RELEASE_KEY_ALIAS` secrets; `android-release.yml` declares
+`environment: release`. The **required reviewer is set after the switch to
+public** (environment protection rules need a public repository or a paid
+plan). `desktop-release.yml` does NOT declare it yet (a
+`TODO(roadmap: go-public-release-env)` marks the line): first move the
+`APPLE_*` and `TAURI_SIGNING_*` secrets into the environment, then add the line
+in a pull request; the other order makes the next desktop release run without
+its secrets.
 `ios-testflight-chat.yml` already declares `environment: testflight`, so it
 stays blocked until that environment and its secrets exist.
 
