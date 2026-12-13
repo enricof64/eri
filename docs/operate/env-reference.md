@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1707 names: A=645, B=242, C=760, D=14, E=46 (class E is not listed below).
+1712 names: A=647, B=244, C=761, D=14, E=46 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -292,11 +292,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_FINNHUB_KEY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FRED_KEY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FRED_KEY_FILE` | (tests only) |  | - |  |
+| `FINANCE_LINK_REDIRECT_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_LINK_RULES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PG_DSN_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRIMARY_USER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SECRETS_DIR` | (compose only) | `./secrets/finance` | - |  |
+| `FINANCE_STAGING_DIR` | brain-assist |  | - |  |
 | `FINANCE_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_VIEW_BASE` | brain-assist |  | - |  |
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | (compose only) |  | - |  |
@@ -780,6 +782,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_VIEW_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_WRITES_ENABLED` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_WRITES_PER_HOUR` | brain-assist | `20` | - | Settings > Models > Budgets |
 | `FOLLOWUPS_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FULL_RESCAN_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `GIF_MAX_CALLS_PER_HOUR` | brain-assist | `80` | - | Settings > Models > Budgets |
@@ -1244,6 +1248,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_CHARS` | brain-assist | `48000` | configuration |  |
 | `FILE_TEXT_WINDOW_SHARE` | brain-assist | `0.35` | configuration |  |
 | `FINANCE_ALLOW_UNSIGNED_IDENTITY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_BANK_PROVIDER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
 | `FINANCE_DEFAULT_BENCHMARK` | integrations/wealthfolio |  | configuration |  |

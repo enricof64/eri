@@ -40,9 +40,9 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|native/institutions|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
-              "offset", "month", "top")
+              "offset", "month", "top", "country")
 
 
 def enabled() -> bool:
@@ -63,6 +63,11 @@ def _server() -> Optional[Dict[str, Any]]:
 
 
 async def _target(p: Principal) -> Tuple[str, Dict[str, str]]:
+    return await target_for(p.user_id)
+
+
+async def target_for(user_id: str) -> Tuple[str, Dict[str, str]]:
+    """The finance service and the headers of ONE person's call (also used by the approved writes, SPEC §919)."""
     s = _server()
     if s is None:
         raise ApiError(501, "finance.unavailable", "no ERI Finance service is registered for the screens on this server")
@@ -70,7 +75,7 @@ async def _target(p: Principal) -> Tuple[str, Dict[str, str]]:
     try:
         auth = dict(registry.endpoint(s).headers)
         # connector optional: a person without Wealthfolio still gets the bank side (the service answers per route)
-        mine = await broker.headers_for(s, p.user_id, connector_optional=True)
+        mine = await broker.headers_for(s, user_id, connector_optional=True)
     except userconn.Unavailable:
         raise ApiError(503, "finance.unavailable", "the connector registry is not reachable")
     except Exception as e:  # noqa: BLE001

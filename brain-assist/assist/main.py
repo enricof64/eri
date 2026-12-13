@@ -77,6 +77,7 @@ from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
+from .finance_writes import router as finance_writes_router
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
@@ -296,6 +297,7 @@ app.add_middleware(secure_defaults.SecurityHeaders)
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
+app.include_router(finance_writes_router)  # writes from the apps after a phone approval (SPEC §919): BEFORE the view's catch-all GET
 app.include_router(finance_view_router)  # the finance read contract for the screens, off by default (SPEC §900)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)

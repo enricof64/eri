@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""SPEC §919: finance writes from the apps wait for a phone approval; the card freezes the arguments. finance-agent is mocked."""
+import asyncio
+import hashlib
+import json
+import os
+
+import httpx
+import pytest
+
+from conftest import bearer
+from assist import approvals, finance_writes
+
+A, B = (bearer(f"sbmcp_{u}") for u in ("alice", "bob"))
+BASE = "http://finance:8000"
+CSV = b"Date;Description;Amount\n2026-10-01;COFFEE;-3,50\n"
+SHA = hashlib.sha256(CSV).hexdigest()
+cards = []
+
+
+@pytest.fixture
+def world(fake, monkeypatch, tmp_path):
+    from assist.mcp_client import crypto, userconn
+    from assist.mcp_client import store as mcp_store
+    fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human"},
+                  {"user_id": "bob", "display_name": "Bob", "kind": "human"}]
+    for u in ("alice", "bob"):
+        fake.add_token(f"sbmcp_{u}", u, [u], name=f"app-{u}")
+    monkeypatch.setenv("MCP_USER_CONNECTORS", "")
+    monkeypatch.setenv("MCP_BROKER_TRUSTED", BASE)
+    monkeypatch.setenv("MCP_STORE", str(tmp_path / "mcp.sqlite"))
+    monkeypatch.setenv("MCP_SECRET_KEY", "k" * 40)
+    monkeypatch.setenv("FINANCE_VIEW_BASE", BASE)
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "1")
+    monkeypatch.setenv("OPS_APPROVALS_STORE", str(tmp_path / "approvals.sqlite"))
+    monkeypatch.setenv("FINANCE_STAGING_DIR", str(tmp_path / "stage"))
+    userconn.reset()
+    mcp_store.insert({"id": "fin0000000000001", "owner": "alice", "slug": "finance", "name": "ERI Finance", "kind": "openapi", "spec_url": None,
+                      "url": BASE, "transport": "auto", "auth_header": "Authorization",
+                      "auth_enc": crypto.encrypt("Bearer svc-key", "mcp-server|fin0000000000001|auth"), "enabled": True, "offer_to_eri": False,
+                      "tool_allow": [], "tool_deny": [], "tool_settings": {}, "timeout_s": 15.0, "created_by": "alice",
+                      "server_info": {"broker": {"connectors": []}}})
+    seen = []
+
+    def route(name, answer):
+        def h(req):
+            seen.append({"path": req.url.path, "user": req.headers.get("x-brain-user"), "query": dict(req.url.params),
+                         "method": req.method, "body": req.content})
+            return answer(req)
+        return h
+    fake.routes["POST finance/app/view/v1/native/statement/check"] = route("check", lambda r: httpx.Response(200, json={
+        "account": "acc-1", "account_name": "Main account", "format": "csv", "rows": 1, "first": "2026-10-01", "last": "2026-10-01",
+        "errors": 0, "balance_in_file": False, "sha256": hashlib.sha256(r.content).hexdigest()}))
+    fake.routes["POST finance/app/view/v1/native/statement"] = route("stmt", lambda r: httpx.Response(
+        200, json={"inserted": 1, "already_there": 0, "errors": []}))
+    fake.routes["POST finance/app/view/v1/native/link/start"] = route("ls", lambda r: httpx.Response(
+        200, json={"url": "https://bank.example/consent?s=abc", "state": "st-abcdefgh", "valid_until": None}))
+    fake.routes["POST finance/app/view/v1/native/link/complete"] = route("lc", lambda r: httpx.Response(
+        200, json={"institution": "Example Bank", "accounts": [{"id": "a1", "name": "Current"}]}))
+    fake.routes["POST finance/app/view/v1/native/accounts"] = route("ac", lambda r: httpx.Response(200, json={"id": "acc-9"}))
+    fake.routes["GET finance/app/view/v1/native/institutions"] = route("in", lambda r: httpx.Response(200, json={"institutions": []}))
+    finance_writes._ASKED.clear()
+    finance_writes._LINKS.clear()
+    cards.clear()
+
+    async def create_custom(p, channel, session_id, kind, verb, arg, label, payload, title, body, source, **kw):
+        cards.append({"kind": kind, "verb": verb, "arg": arg, "label": label, "payload": json.dumps(payload, sort_keys=True),
+                      "owner": p.user_id, "title": title, "body": body, "id": f"ap{len(cards)}"})
+        return {"status": "created", "row": {"id": f"ap{len(cards) - 1}"}}
+    monkeypatch.setattr(approvals, "create_custom", create_custom)
+    yield seen, tmp_path
+    userconn.reset()
+
+
+def run(c):
+    return asyncio.run(c)
+
+
+def test_off_by_default_and_without_the_screens(client, world, monkeypatch):
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "")
+    r = client.post("/v1/finance/view/accounts", json={"name": "x"}, headers=A)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "finance.writes_disabled"
+    monkeypatch.setenv("FINANCE_WRITES_ENABLED", "1")
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
+    assert client.post("/v1/finance/view/accounts", json={"name": "x"}, headers=A).status_code == 404
+    assert not cards
+
+
+def test_a_statement_waits_for_the_card_and_nothing_is_written_before(client, world):
+    seen, tmp = world
+    r = client.post("/v1/finance/view/statement?account=acc-1&filename=october.csv", content=CSV, headers=A)
+    assert r.status_code == 202 and r.json()["status"] == "approval_pending"
+    assert r.json()["preview"]["rows"] == 1
+    assert [s["path"] for s in seen] == ["/app/view/v1/native/statement/check"]          # the read-only check, no import yet
+    c = cards[0]
+    pl = json.loads(c["payload"])
+    assert c["kind"] == "finance_write" and c["title"] == "Import 1 movement into «Main account»?"
+    assert pl["sha256"] == SHA and pl["owner"] == "alice" and pl["account"] == "acc-1" and "october.csv" in c["body"]
+    assert os.path.isfile(os.path.join(str(tmp), "stage", pl["staged"] + ".bin"))
+    assert oct(os.stat(os.path.join(str(tmp), "stage", pl["staged"] + ".bin")).st_mode)[-3:] == "600"
+    ok, title, text = run(finance_writes.execute_approved({**c, "owner": "alice"}))
+    assert ok and "1 new movement" in text
+    last = seen[-1]
+    assert last["path"] == "/app/view/v1/native/statement" and last["user"] == "alice" and last["body"] == CSV
+    assert last["query"]["sha256"] == SHA and last["query"]["account"] == "acc-1"
+
+
+def test_a_file_changed_after_the_card_or_a_card_of_somebody_else_does_nothing(client, world):
+    seen, tmp = world
+    client.post("/v1/finance/view/statement?account=acc-1", content=CSV, headers=A)
+    c = {**cards[0], "owner": "alice"}
+    pl = json.loads(c["payload"])
+    path = os.path.join(str(tmp), "stage", pl["staged"] + ".bin")
+    open(path, "wb").write(CSV + b"2026-10-02;EVIL;-999\n")
+    n = len(seen)
+    ok, _t, text = run(finance_writes.execute_approved(c))
+    assert not ok and "changed" in text and len(seen) == n
+    for bad in ({**c, "owner": "bob"}, {**c, "payload": json.dumps({**pl, "op": "other"})},
+                {**c, "payload": json.dumps({**pl, "owner": "bob"})}, {**c, "payload": "not json"}):
+        assert not run(finance_writes.execute_approved(bad))[0]
+    assert len(seen) == n
+    os.unlink(path)
+    ok, _t, text = run(finance_writes.execute_approved(c))
+    assert not ok and "upload it again" in text
+
+
+def test_the_cleanup_removes_the_staged_file_when_the_card_is_settled(client, world):
+    _, tmp = world
+    client.post("/v1/finance/view/statement?account=acc-1", content=CSV, headers=A)
+    pl = json.loads(cards[0]["payload"])
+    path = os.path.join(str(tmp), "stage", pl["staged"] + ".bin")
+    assert os.path.exists(path)
+    run(finance_writes._cleanup({"payload": cards[0]["payload"], "status": "denied", "id": "x"}))
+    assert not os.path.exists(path)
+    assert finance_writes.prune() == 0
+
+
+def test_old_staged_files_are_pruned(client, world):
+    _, tmp = world
+    client.post("/v1/finance/view/statement?account=acc-1", content=CSV, headers=A)
+    assert finance_writes.prune(now=1e12) == 1
+
+
+def test_statement_inputs(client, world):
+    for q in ("account=../x", "account=acc-1&format=exe", "account="):
+        assert client.post(f"/v1/finance/view/statement?{q}", content=CSV, headers=A).status_code in (404, 422)
+    assert client.post("/v1/finance/view/statement?account=acc-1", content=b"", headers=A).status_code == 422
+    assert client.post("/v1/finance/view/statement?account=acc-1", content=b"x" * (5 * 1024 * 1024 + 1), headers=A).status_code == 413
+    assert not cards
+
+
+def test_link_start_card_then_the_address_is_read_once_and_only_by_its_owner(client, world):
+    seen, _ = world
+    r = client.post("/v1/finance/view/link/start", json={"institution_id": "XX:Example Bank", "country": "fr"}, headers=A)
+    assert r.status_code == 202 and not seen                                           # nothing reaches the finance service yet
+    c = cards[0]
+    assert c["title"] == "Link «Example Bank» to ERI Finance?" and "never sees your bank credentials" in c["body"]
+    assert json.loads(c["payload"]) == {"op": "start_link", "owner": "alice", "institution_id": "XX:Example Bank", "country": "FR"}
+    ok, _t, text = run(finance_writes.execute_approved({**c, "owner": "alice", "id": "ap0"}))
+    assert ok and "bank.example" not in text and "bank.example" not in json.dumps(_t)   # the address is not in the card's outcome
+    assert client.get("/v1/finance/view/link/ap0", headers=B).status_code == 404       # not bob's
+    got = client.get("/v1/finance/view/link/ap0", headers=A)
+    assert got.status_code == 200 and got.json()["url"].startswith("https://bank.example")
+    assert client.get("/v1/finance/view/link/ap0", headers=A).status_code == 404       # once
+
+
+def test_link_complete_and_account_cards(client, world):
+    seen, _ = world
+    r = client.post("/v1/finance/view/link/complete", json={"state": "st-abcdefgh", "code": "the-code"}, headers=A)
+    assert r.status_code == 202
+    ok, title, text = run(finance_writes.execute_approved({**cards[0], "owner": "alice"}))
+    assert ok and "Example Bank" in title and "1 account" in text
+    assert seen[-1]["path"].endswith("/link/complete") and seen[-1]["user"] == "alice"
+    client.post("/v1/finance/view/accounts", json={"name": "Old bank\nline", "kind": "bank", "currency": "eur"}, headers=A)
+    pl = json.loads(cards[1]["payload"])
+    assert pl["name"] == "Old bank line" and pl["currency"] == "EUR"
+    ok, _t, _x = run(finance_writes.execute_approved({**cards[1], "owner": "alice"}))
+    assert ok and seen[-1]["path"].endswith("/native/accounts")
+
+
+def test_the_code_leaves_the_row_once_the_link_is_settled(client, world, monkeypatch):
+    client.post("/v1/finance/view/link/complete", json={"state": "st-abcdefgh", "code": "the-code"}, headers=A)
+    written = []
+    monkeypatch.setattr(approvals, "_write", lambda sql, args=(): written.append(args) or 1)
+    run(finance_writes._cleanup({**cards[0], "status": "executed"}))
+    assert written and "the-code" not in written[0][0] and "st-abcdefgh" not in written[0][0]
+
+
+def test_bodies_name_nobody_and_the_hourly_limit(client, world, monkeypatch):
+    assert client.post("/v1/finance/view/accounts", json={"name": "x", "person": "bob"}, headers=A).status_code == 422
+    assert client.post("/v1/finance/view/link/start", json={"institution_id": "x", "country": "FR", "user": "bob"}, headers=A).status_code == 422
+    assert not cards
+    monkeypatch.setenv("FINANCE_WRITES_PER_HOUR", "2")
+    codes = [client.post("/v1/finance/view/accounts", json={"name": f"n{i}"}, headers=A).status_code for i in range(3)]
+    assert codes == [202, 202, 429]
+    assert client.post("/v1/finance/view/accounts", json={"name": "b"}, headers=B).status_code == 202      # per person
+
+
+def test_institutions_is_a_read_the_view_forwards(client, world):
+    seen, _ = world
+    r = client.get("/v1/finance/view/native/institutions?country=FR", headers=A)
+    assert r.status_code == 200 and seen[-1]["query"] == {"country": "FR"}
+
+
+def test_the_kind_is_never_batched_and_never_auto():
+    from assist import approval_batch
+    from assist import approval_policy
+    assert "finance_write" in approval_batch.NO_BATCH_KINDS
+    assert approval_policy.never(approval_policy.class_of("finance_write", "acc-1"))      # a rule can never make it `auto`
