@@ -36,3 +36,9 @@ store, providers and sync: SPEC §904. **Off by default; nothing here is needed 
 Linking a bank and uploading a statement are functions of `finance_agent/native/service.py`; their HTTP endpoints and screens come with the apps (they
 need the approval card). The native store holds balances and movements, not priced positions: lots, per-period movers, regions and sectors are
 declared unavailable and the screens hide them. Rollback: unset `FINANCE_NATIVE_ENABLED`; the `finance` schema stays and nothing else changes.
+
+## Household view (SPEC §917)
+
+Two or more people can see each other's **totals** (never spending, categories or merchants), each only if they turned sharing on. The operator lists the household in
+the scope file (`"households": {"home": ["alice", "bob"]}`); the figures are kept in the `finance` schema, so `FINANCE_NATIVE_ENABLED` must be on even if everybody stays on
+the wrapper (put nobody in `FINANCE_NATIVE_USERS`). Joint accounts are counted once, when all their holders share. Turning sharing off deletes the person's figures.

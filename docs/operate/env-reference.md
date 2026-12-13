@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1706 names: A=645, B=242, C=759, D=14, E=46 (class E is not listed below).
+1707 names: A=645, B=242, C=760, D=14, E=46 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1253,6 +1253,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_MARKET_CACHE` | integrations/wealthfolio | `/tmp/finance-market-cache.sqlite` | configuration |  |
 | `FINANCE_NATIVE_USERS` | integrations/wealthfolio |  | - |  |
 | `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_SCOPES` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SEC_USER_AGENT` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SLUG` | brain-assist | `finance` | - |  |
 | `FINANCE_TODAY` | integrations/wealthfolio |  | - |  |

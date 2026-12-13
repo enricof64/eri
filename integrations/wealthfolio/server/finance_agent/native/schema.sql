@@ -163,3 +163,17 @@ CREATE TABLE IF NOT EXISTS finance.audit (
 );
 
 INSERT INTO finance.schema_version (version) VALUES (1) ON CONFLICT DO NOTHING;
+
+-- what each person agreed to share with their household (SPEC §917): opt-in, totals only. Turning the consent off
+-- deletes the figures. Membership of a household is operator configuration (the scope file), not stored here.
+CREATE TABLE IF NOT EXISTS finance.household_share (
+  person          text PRIMARY KEY,
+  include_assets  boolean NOT NULL DEFAULT false,
+  as_of           date,
+  currency        char(3) NOT NULL DEFAULT 'EUR',
+  assets          numeric(16, 2) NOT NULL DEFAULT 0,
+  liabilities     numeric(16, 2) NOT NULL DEFAULT 0,
+  financial       numeric(16, 2) NOT NULL DEFAULT 0,
+  joint           jsonb NOT NULL DEFAULT '[]',
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);

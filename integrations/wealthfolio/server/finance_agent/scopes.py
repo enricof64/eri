@@ -25,6 +25,8 @@ same JSON inline in `FINANCE_SCOPES`:
   (`tipo: cointestato`) is listed for every holder. Nobody else sees anything:
   without a file, or for a person not in it, every cash-flow tool answers
   "no account enabled" (fail closed).
+- `households` (optional, SPEC §917): `{"home": ["alice", "bob"]}`, who forms a household (two people or more, ids as in
+  `titolari`). Only the operator edits it; it is what lets the household view show a person the shared totals of the others.
 - `nomi_titolari` (optional): how the bank writes the holders' names, used to
   spot transfers between one's own accounts ("VIR ... /DE ROSSI ALICE").
 """
@@ -55,6 +57,16 @@ class Conto:
 class Scopes:
     conti: Dict[str, Conto] = field(default_factory=dict)
     nomi: Dict[str, List[str]] = field(default_factory=dict)
+    famiglie: Dict[str, tuple] = field(default_factory=dict)       # household id -> members (SPEC §917), operator-owned
+
+    def household_of(self, user: str):
+        """`(household id, members)` of the household this person belongs to, or None. Membership is OPERATOR
+        configuration, like the account map: a person can never add themselves to a household."""
+        u = (user or "").strip().lower()
+        for hid, members in sorted(self.famiglie.items()):
+            if u and u in members:
+                return hid, members
+        return None
 
     def per(self, user: str) -> List[Conto]:
         u = (user or "").strip().lower()
@@ -79,6 +91,10 @@ def parse(doc: Any) -> Scopes:
     for u, names in (doc.get("nomi_titolari") or {}).items():
         if isinstance(names, list):
             out.nomi[str(u).lower()] = [str(n) for n in names if str(n).strip()]
+    for hid, members in (doc.get("households") or {}).items():
+        mem = tuple(sorted({str(m).strip().lower() for m in members or [] if str(m).strip()})) if isinstance(members, list) else ()
+        if len(mem) >= 2 and str(hid).strip():
+            out.famiglie[str(hid).strip()] = mem
     return out
 
 

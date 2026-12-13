@@ -403,8 +403,44 @@ class Overview(_M):
     movers: Optional[Movers] = None
 
 
+# ── household (SPEC §917) ───────────────────────────────────────────────────
+
+class HouseholdMember(_M):
+    """One adult of the household. The figures exist only when THAT person turned sharing on: otherwise they are
+    absent (`None`), never zero. Nothing else of a person is ever here: no account, movement, category or merchant."""
+    person: str
+    is_me: bool = False
+    shared: bool = False
+    waiting: bool = False                 # sharing is on but their first figures have not arrived yet
+    total: Optional[float] = None         # personal accounts only; joint accounts are listed apart
+    net: Optional[float] = None
+    financial: Optional[float] = None
+    as_of: Optional[date] = None
+    stale_days: Optional[int] = None
+
+
+class HouseholdJoint(_M):
+    """A joint account, listed once whoever of the holders published it."""
+    id: str
+    name: str
+    kind: AccountKind
+    value: float
+    holders: List[str]
+    counted: bool
+    reason: str = ""                      # `not_all_holders_shared` when it is left out of the totals
+
+
+class Household(_M):
+    meta: Meta
+    household_id: str
+    my_sharing: bool
+    members: List[HouseholdMember]
+    totals: List[TotalLine]               # of what is shared: the members who agreed and the joint accounts all holders agreed to
+    joint: List[HouseholdJoint]
+
+
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
-          Categories, Sankey, Recurring, Budget, Attention, Overview)
+          Categories, Sankey, Recurring, Budget, Attention, Overview, Household)
 
 
 def json_schema() -> dict:

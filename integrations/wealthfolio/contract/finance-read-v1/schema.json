@@ -424,6 +424,152 @@
    "title": "HistoryPoint",
    "type": "object"
   },
+  "HouseholdJoint": {
+   "additionalProperties": false,
+   "description": "A joint account, listed once whoever of the holders published it.",
+   "properties": {
+    "counted": {
+     "title": "Counted",
+     "type": "boolean"
+    },
+    "holders": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Holders",
+     "type": "array"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "investment",
+      "bank",
+      "savings",
+      "loan",
+      "other"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "reason": {
+     "default": "",
+     "title": "Reason",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "kind",
+    "value",
+    "holders",
+    "counted"
+   ],
+   "title": "HouseholdJoint",
+   "type": "object"
+  },
+  "HouseholdMember": {
+   "additionalProperties": false,
+   "description": "One adult of the household. The figures exist only when THAT person turned sharing on: otherwise they are\nabsent (`None`), never zero. Nothing else of a person is ever here: no account, movement, category or merchant.",
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "financial": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Financial"
+    },
+    "is_me": {
+     "default": false,
+     "title": "Is Me",
+     "type": "boolean"
+    },
+    "net": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net"
+    },
+    "person": {
+     "title": "Person",
+     "type": "string"
+    },
+    "shared": {
+     "default": false,
+     "title": "Shared",
+     "type": "boolean"
+    },
+    "stale_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stale Days"
+    },
+    "total": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total"
+    },
+    "waiting": {
+     "default": false,
+     "title": "Waiting",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "person"
+   ],
+   "title": "HouseholdMember",
+   "type": "object"
+  },
   "Lot": {
    "additionalProperties": false,
    "properties": {
@@ -1794,6 +1940,53 @@
     "goals"
    ],
    "title": "Goals",
+   "type": "object"
+  },
+  "Household": {
+   "additionalProperties": false,
+   "properties": {
+    "household_id": {
+     "title": "Household Id",
+     "type": "string"
+    },
+    "joint": {
+     "items": {
+      "$ref": "#/$defs/HouseholdJoint"
+     },
+     "title": "Joint",
+     "type": "array"
+    },
+    "members": {
+     "items": {
+      "$ref": "#/$defs/HouseholdMember"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "my_sharing": {
+     "title": "My Sharing",
+     "type": "boolean"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/TotalLine"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "household_id",
+    "my_sharing",
+    "members",
+    "totals",
+    "joint"
+   ],
+   "title": "Household",
    "type": "object"
   },
   "InvestmentAccount": {

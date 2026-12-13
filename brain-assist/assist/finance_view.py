@@ -13,7 +13,8 @@ Which finance-agent: the registered tool server whose URL is `FINANCE_VIEW_BASE`
 (for example `http://finance-agent:8000`); its API key is the one stored,
 encrypted, on that record. OFF unless `FINANCE_VIEW_ENABLED` is truthy: with the
 flag off every route answers 404 `finance.view_disabled`. Read-only by design:
-only GET is forwarded and only the paths below.
+only GET is forwarded and only the paths below, with ONE exception (SPEC §917): `PUT /household/consent`, the
+person's own sharing switch for the household view (`{"include": bool}`), which only ever acts on the caller.
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "top")
 
@@ -101,13 +102,15 @@ def _raise(r: httpx.Response) -> None:
     raise ApiError(502, "finance.provider_error", "ERI Finance refused the request" if r.status_code in (401, 403) else d)
 
 
-async def _call(p: Principal, path: str, params: Dict[str, str]) -> Dict[str, Any]:
+async def _call(p: Principal, path: str, params: Dict[str, str], method: str = "GET",
+                body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     base, headers = await _target(p)
     url = base + UPSTREAM + "/" + path
     if params:
         url += "?" + urlencode(params)
     try:
-        r = await http.client().get(url, headers={"Accept": "application/json", **headers}, timeout=TIMEOUT_S)
+        r = await http.client().request(method, url, headers={"Accept": "application/json", **headers}, json=body,
+                                        timeout=TIMEOUT_S)
     except httpx.TimeoutException:
         raise ApiError(504, "finance.timeout", "ERI Finance did not answer in time")
     except httpx.HTTPError as e:
@@ -143,6 +146,21 @@ async def status(p: Principal = Depends(require_principal)):
         return {"available": False, "reason": e.code}
     return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
             "provider": d.get("provider"), "capabilities": d.get("capabilities") or {}}
+
+
+@router.put("/household/consent")
+async def household_consent(request: Request, p: Principal = Depends(require_principal)):
+    """The caller turns their own sharing for the household view on or off. The identity is the signed one: the body
+    names nobody, and a body with anything but `include` is refused by the finance service (422)."""
+    if not enabled():
+        raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(422, "finance.invalid", "a JSON body {\"include\": true|false} is expected")
+    if not isinstance(body, dict) or set(body) != {"include"} or not isinstance(body["include"], bool):
+        raise ApiError(422, "finance.invalid", "a JSON body {\"include\": true|false} is expected")
+    return await _call(p, "household/consent", {}, method="PUT", body=body)
 
 
 @router.get("/{path:path}")

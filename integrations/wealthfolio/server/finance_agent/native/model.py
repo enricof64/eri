@@ -131,3 +131,18 @@ def with_fingerprints(account: str, txs: List[FeedTransaction]) -> List[FeedTran
         t.fingerprint = t.fingerprint or fingerprint(account, t.booked_at, t.amount, t.description or t.counterparty, n)
         out.append(t)
     return out
+
+
+@dataclass
+class HouseholdShare:
+    """What ONE person agreed to share with their household (SPEC §917): totals only, never a movement, a category
+    or a merchant. Joint accounts are listed apart (id, name, kind, value, holders) so the household counts each
+    once, whoever of the holders published it."""
+    person: str
+    include: bool = False
+    as_of: Optional[date] = None
+    currency: str = "EUR"
+    assets: float = 0.0
+    liabilities: float = 0.0
+    financial: float = 0.0
+    joint: List[Dict] = field(default_factory=list)

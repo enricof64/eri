@@ -54,8 +54,9 @@ def finance(fake, monkeypatch, tmp_path):
                                                  "capabilities": {"net_worth": True}, "reason": None})
             return httpx.Response(200, json={"meta": {"contract_version": "1"}, "ok": path})
         return h
-    for p in ("status", "net-worth", "cashflow", "accounts/a1/bank", "accounts/missing/bank", "schema"):
+    for p in ("status", "net-worth", "cashflow", "accounts/a1/bank", "accounts/missing/bank", "schema", "household"):
         fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
+    fake.routes["PUT finance/app/view/v1/household/consent"] = route("household/consent")
     yield seen
     userconn.reset()
 
@@ -120,3 +121,34 @@ def test_no_finance_service_registered(client, finance, monkeypatch):
     monkeypatch.setenv("FINANCE_VIEW_BASE", "http://other:8000")
     assert client.get("/v1/finance/view/net-worth", headers=A).json()["error"]["code"] == "finance.unavailable"
     assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "reason": "finance.unavailable"}
+
+
+def test_household_is_a_contract_path_and_its_consent_is_the_one_write(client, finance):
+    assert client.get("/v1/finance/view/household", headers=A).json()["ok"] == "household"
+    r = client.put("/v1/finance/view/household/consent", headers=A, json={"include": True})
+    assert r.status_code == 200
+    s = finance[-1]
+    assert s["method"] == "PUT" and s["user"] == "alice" and claims(s["identity"])["sub"] == "alice"
+    assert s["path"].endswith("/household/consent")
+
+
+@pytest.mark.parametrize("body", [{"include": "yes"}, {"include": True, "person": "bob"}, {}, [True], "x"])
+def test_the_consent_body_is_exactly_one_boolean_and_names_nobody(client, finance, body):
+    n = len(finance)
+    r = client.put("/v1/finance/view/household/consent", headers=A, json=body)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "finance.invalid"
+    assert len(finance) == n
+
+
+def test_no_other_write_is_forwarded(client, finance):
+    for path in ("net-worth", "household", "household/other", "accounts/a1/bank"):
+        assert client.put(f"/v1/finance/view/{path}", headers=A, json={"include": True}).status_code in (404, 405), path
+    assert client.delete("/v1/finance/view/household/consent", headers=A).status_code in (404, 405)
+    assert finance == []
+
+
+def test_consent_is_off_with_the_switch_and_needs_a_person(client, finance, monkeypatch):
+    assert client.put("/v1/finance/view/household/consent", json={"include": True}).status_code == 401
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
+    r = client.put("/v1/finance/view/household/consent", headers=A, json={"include": True})
+    assert r.json()["error"]["code"] == "finance.view_disabled" and finance == []

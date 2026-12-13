@@ -13,12 +13,15 @@ pairing of `cashflow.py` read native data unchanged.
 from __future__ import annotations
 
 import abc
+import copy
 import os
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .model import Connection, FeedTransaction, Health, StoredAccount, StoredGoal
+import json
+
+from .model import Connection, FeedTransaction, HouseholdShare, Health, StoredAccount, StoredGoal
 
 
 class StoreError(Exception):
@@ -69,6 +72,18 @@ class NativeStore(abc.ABC):
     @abc.abstractmethod
     async def save_health(self, h: Health) -> None: ...
 
+    # ── household shares (SPEC §917) ────────────────────────────────────────
+    @abc.abstractmethod
+    async def household_shares(self, persons: Sequence[str]) -> List[HouseholdShare]: ...
+
+    @abc.abstractmethod
+    async def household_consent(self, person: str, include: bool) -> None:
+        """Turn the person's sharing on or off. Off deletes the figures at once."""
+
+    @abc.abstractmethod
+    async def household_publish(self, share: HouseholdShare) -> None:
+        """Store the person's figures; a person who has not consented is ignored (the statement is conditional)."""
+
 
 def raw_row(account_id: str, source: str, t: FeedTransaction) -> Dict[str, Any]:
     return {"provider": source, "src_uid": t.account_uid, "wealthfolio_account_id": account_id,
@@ -85,6 +100,7 @@ class MemoryStore(NativeStore):
         self._tx: Dict[str, Dict[str, Dict[str, Any]]] = {}        # account -> fingerprint -> row
         self._goals: Dict[str, StoredGoal] = {}
         self._health: Dict[str, Health] = {}
+        self._shares: Dict[str, HouseholdShare] = {}
         self.schema_ensured = 0
 
     async def ensure_schema(self) -> None:
@@ -156,6 +172,19 @@ class MemoryStore(NativeStore):
     async def save_health(self, h: Health) -> None:
         self._health[h.account_id] = h
 
+    async def household_shares(self, persons: Sequence[str]) -> List[HouseholdShare]:
+        return [copy.deepcopy(self._shares[p]) for p in persons if p in self._shares]
+
+    async def household_consent(self, person: str, include: bool) -> None:
+        self._shares[person] = HouseholdShare(person=person, include=bool(include))      # on or off: figures start over
+
+    async def household_publish(self, share: HouseholdShare) -> None:
+        cur = self._shares.get(share.person)
+        if cur is None or not cur.include:
+            return
+        share.include = True
+        self._shares[share.person] = copy.deepcopy(share)
+
 
 # ── Postgres ────────────────────────────────────────────────────────────────
 
@@ -215,12 +244,22 @@ SQL_SAVE_HEALTH = (
     "(%(account_id)s, %(last_data_at)s, %(last_ok_at)s, %(consent_expires_at)s, %(state)s, %(note)s) "
     "ON CONFLICT (account_id) DO UPDATE SET last_data_at = EXCLUDED.last_data_at, last_ok_at = EXCLUDED.last_ok_at, "
     "consent_expires_at = EXCLUDED.consent_expires_at, state = EXCLUDED.state, note = EXCLUDED.note")
+SQL_SHARES = ("SELECT person, include_assets, as_of, currency, assets, liabilities, financial, joint "
+              "FROM finance.household_share WHERE person = ANY(%(persons)s)")
+SQL_SHARE_CONSENT = (
+    "INSERT INTO finance.household_share (person, include_assets) VALUES (%(person)s, %(include)s) "
+    "ON CONFLICT (person) DO UPDATE SET include_assets = EXCLUDED.include_assets, as_of = NULL, assets = 0, "
+    "liabilities = 0, financial = 0, joint = '[]'::jsonb, updated_at = now()")
+SQL_SHARE_PUBLISH = (
+    "UPDATE finance.household_share SET as_of = %(as_of)s, currency = %(currency)s, assets = %(assets)s, "
+    "liabilities = %(liabilities)s, financial = %(financial)s, joint = %(joint)s::jsonb, updated_at = now() "
+    "WHERE person = %(person)s AND include_assets")
 SQL_ROLE_CHECK = ("SELECT r.rolsuper, has_schema_privilege(current_user, 'finance', 'CREATE') AS can_create FROM pg_roles r "
                   "WHERE r.rolname = current_user")
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 STATEMENTS = (SQL_CONNECTIONS, SQL_SAVE_CONNECTION, SQL_DELETE_CONNECTION, SQL_ACCOUNTS, SQL_SAVE_ACCOUNT, SQL_SET_BALANCE, SQL_ADD_TX,
               SQL_TRANSACTIONS, SQL_FRESHNESS, SQL_GOALS, SQL_SAVE_GOAL, SQL_CLEAR_GOAL_ACCOUNTS, SQL_ADD_GOAL_ACCOUNT,
-              SQL_HEALTH, SQL_SAVE_HEALTH)
+              SQL_HEALTH, SQL_SAVE_HEALTH, SQL_SHARES, SQL_SHARE_CONSENT, SQL_SHARE_PUBLISH)
 CONN_OPTIONS = "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=30000"
 
 
@@ -404,6 +443,28 @@ class PgStore(NativeStore):
         await self._run([(SQL_SAVE_HEALTH, {"account_id": h.account_id, "last_data_at": h.last_data_at,
                                             "last_ok_at": h.last_ok_at, "consent_expires_at": h.consent_expires_at,
                                             "state": h.state, "note": h.note})])
+
+    async def household_shares(self, persons: Sequence[str]) -> List[HouseholdShare]:
+        if not persons:
+            return []
+        rows = await self._run([(SQL_SHARES, {"persons": list(persons)})], fetch=True)
+        out = []
+        for r in rows:
+            joint = r["joint"]
+            out.append(HouseholdShare(person=r["person"], include=bool(r["include_assets"]), as_of=r["as_of"],
+                                      currency=str(r["currency"]).strip(), assets=float(r["assets"]),
+                                      liabilities=float(r["liabilities"]), financial=float(r["financial"]),
+                                      joint=json.loads(joint) if isinstance(joint, str) else list(joint or [])))
+        return out
+
+    async def household_consent(self, person: str, include: bool) -> None:
+        await self._run([(SQL_SHARE_CONSENT, {"person": person, "include": bool(include)})])
+
+    async def household_publish(self, share: HouseholdShare) -> None:
+        await self._run([(SQL_SHARE_PUBLISH, {
+            "person": share.person, "as_of": share.as_of, "currency": share.currency[:3], "assets": round(share.assets, 2),
+            "liabilities": round(share.liabilities, 2), "financial": round(share.financial, 2),
+            "joint": json.dumps(share.joint)})])
 
 
 def utcnow() -> datetime:

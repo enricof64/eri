@@ -11,26 +11,29 @@ bank accounts their scope file lists. Nothing here writes.
 """
 from __future__ import annotations
 
+import logging
 import os
 from datetime import date, timedelta
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict
 
 from .. import cashflow
 from ..identity import Caller
 from ..wealthfolio import Wealthfolio
-from . import bank, engine
+from . import bank, engine, household
 from ..native import wiring as native
 from ..native.adapter import NativeAdapter
 from ..native.store import StoreError
 from ..native.sync import health_cards
 from .adapters import AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
 from .contract import (CONTRACT_VERSION, PERIODS, Accounts, Allocation, Attention, BankAccount, Budget, Cashflow,
-                       Categories, Goals, InvestmentAccount, Meta, Movers, NetWorth, Overview, Recurring, Sankey,
+                       Categories, Goals, Household, InvestmentAccount, Meta, Movers, NetWorth, Overview, Recurring, Sankey,
                        Source, json_schema)
 
 router = APIRouter(prefix="/app/view/v1", include_in_schema=False)
+log = logging.getLogger("finance-agent.view")
 
 
 def enabled() -> bool:
@@ -129,14 +132,19 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     if st is not None and native.mode_for(who.user, linked) == "native":
         nat = NativeAdapter(st, who.user)
         return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
-                "capabilities": nat.meta(A.oggi()).capabilities, "periods": list(PERIODS),
+                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who)},
+                "periods": list(PERIODS),
                 "reason": None if await st.accounts(who.user) else "nothing_linked"}
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
-    caps = {**caps, "bank_feed": bank_on}
+    caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who)}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
+
+
+async def _household_available(request: Request, who: Caller) -> bool:
+    return native.get_store(request) is not None and _A().scopes.load().household_of(who.user) is not None
 
 
 @router.get("/schema", dependencies=[Depends(_on)])
@@ -318,8 +326,72 @@ async def overview(request: Request, period: str = Query("1M"), who: Caller = De
     gl = await ad.goals(t)
     mv = await ad.movers("ALL", t)
     att = await _attention(request, who, w, t)
+    st = native.get_store(request)
+    if st is not None and _A().scopes.load().household_of(who.user) is not None:      # keep the shared figures fresh
+        await _publish(request, who, w, st, _A().scopes.load(), t, nw=nw, ad=ad)
     return Overview(meta=ad.meta(t, nw.meta.sources, nw.meta.warnings), net_worth=nw, goals=gl.goals,
                     attention=att.cards, movers=mv)
+
+
+# ── household (SPEC §917) ───────────────────────────────────────────────────
+
+class _Consent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    include: bool
+
+
+def _household_ctx(request: Request, who: Caller):
+    st = native.get_store(request)
+    if st is None:
+        raise HTTPException(404, "the household view needs the native store (FINANCE_NATIVE_ENABLED)")
+    from .. import scopes
+    sc = scopes.load()
+    h = sc.household_of(who.user)
+    if h is None:
+        raise HTTPException(404, "no household is set up for this person")
+    return st, sc, h
+
+
+async def _publish(request: Request, who: Caller, w: Optional[Wealthfolio], st, sc, t: date, nw=None, ad=None) -> None:
+    """Refresh THIS person's shared figures from their own reads. Best effort: a read that fails leaves the previous
+    figures (their date says how old they are). Does nothing unless the person turned sharing on."""
+    try:
+        mine = await st.household_shares([who.user.lower()])
+        if not mine or not mine[0].include:
+            return
+        ad = ad or _provider(request, who, w)
+        nw = nw or await ad.net_worth("1M", t)
+        acc = await ad.accounts(t)
+        await st.household_publish(household.snapshot(who.user, nw, acc, sc, nw.meta.currency))
+    except Exception as e:  # noqa: BLE001 - never break the screen that asked
+        log.warning("household: could not refresh the shared figures (%s)", type(e).__name__)
+
+
+async def _household_view(request: Request, who: Caller, st, hid: str, members, t: date) -> Household:
+    shares = {s.person: s for s in await st.household_shares(list(members))}
+    meta = Meta(provider="eri-household", as_of=t, currency=os.environ.get("FINANCE_BASE_CURRENCY") or "EUR")
+    return household.build(meta, hid, members, who.user, shares, t)
+
+
+@router.get("/household", dependencies=[Depends(_on)], response_model=Household)
+async def household_view(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
+    st, sc, (hid, members) = _household_ctx(request, who)
+    t = _A().oggi()
+    await _publish(request, who, w, st, sc, t)
+    return await _household_view(request, who, st, hid, members, t)
+
+
+@router.put("/household/consent", dependencies=[Depends(_on)], response_model=Household)
+async def household_consent(body: _Consent, request: Request, who: Caller = Depends(_caller),
+                            w: Optional[Wealthfolio] = Depends(_wf)):
+    """The caller turns THEIR OWN sharing on or off (identity from the signed header, never from the body). Off
+    deletes their figures at once; on starts from nothing and then publishes what their own reads show."""
+    st, sc, (hid, members) = _household_ctx(request, who)
+    t = _A().oggi()
+    await st.household_consent(who.user.lower(), body.include)
+    if body.include:
+        await _publish(request, who, w, st, sc, t)
+    return await _household_view(request, who, st, hid, members, t)
 
 
 def install(app: Any) -> None:
