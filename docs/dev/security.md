@@ -4,7 +4,8 @@ ERI holds the most private data a person has: documents, health,
 money, mail, location, and family members' data. It serves several people from
 one installation. These rules apply to every change, and they are what a
 reviewer checks first. Report vulnerabilities privately through GitHub's
-security advisory form, not in a public issue.
+security advisory form, not in a public issue. The adversaries and the numbered claims these
+rules protect are in [`docs/security/THREAT-MODEL.md`](../security/THREAT-MODEL.md).
 
 ## 1. Multi-user: act for the caller, and only the caller
 
