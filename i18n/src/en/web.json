@@ -7631,5 +7631,22 @@
   "finance.cadence.weekly": "weekly",
   "finance.cadence.monthly": "monthly",
   "finance.cadence.quarterly": "quarterly",
-  "finance.cadence.yearly": "yearly"
+  "finance.cadence.yearly": "yearly",
+  "finance.nav.household": "Household",
+  "finance.hh.share.title": "Share with my household",
+  "finance.hh.share.body": "Share only the totals of my assets and debts with the people of my household. They never see my accounts, spending or categories. You can stop at any time and your figures are deleted.",
+  "finance.hh.share.start": "Start sharing",
+  "finance.hh.share.stop": "Stop sharing",
+  "finance.hh.total": "Household total",
+  "finance.hh.none": "Nobody is sharing yet.",
+  "finance.hh.members": "People",
+  "finance.hh.you": "you",
+  "finance.hh.notshared": "Not shared",
+  "finance.hh.waiting": "Sharing is on; your figures will appear as soon as they are read.",
+  "finance.hh.pending": "Waiting for figures",
+  "finance.hh.stale": "{days} days old",
+  "finance.hh.joint": "Joint accounts",
+  "finance.hh.counted": "Counted once",
+  "finance.hh.notcounted": "Not counted: not everyone shares",
+  "finance.hh.privacy": "Only totals are shared. Nobody sees another adult's accounts, movements, spending or categories."
 }

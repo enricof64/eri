@@ -9063,7 +9063,8 @@
       "region": "Sezioni di Finanza",
       "today": "Oggi",
       "portfolio": "Portafoglio",
-      "budget": "Budget"
+      "budget": "Budget",
+      "household": "Famiglia"
     },
     "mode": {
       "region": "Da dove arrivano i numeri",
@@ -9375,6 +9376,26 @@
       "monthly": "mensile",
       "quarterly": "trimestrale",
       "yearly": "annuale"
+    },
+    "hh": {
+      "share": {
+        "title": "Condividi con la mia famiglia",
+        "body": "Condivido solo i totali del mio patrimonio e dei miei debiti con le persone della mia famiglia. Non vedono mai i miei conti, le spese o le categorie. Puoi smettere quando vuoi e i tuoi dati vengono cancellati.",
+        "start": "Inizia a condividere",
+        "stop": "Smetti di condividere"
+      },
+      "total": "Totale della famiglia",
+      "none": "Nessuno condivide ancora.",
+      "members": "Persone",
+      "you": "tu",
+      "notshared": "Non condiviso",
+      "waiting": "La condivisione è attiva; i tuoi dati compariranno appena letti.",
+      "pending": "In attesa dei dati",
+      "stale": "{days} giorni fa",
+      "joint": "Conti cointestati",
+      "counted": "Contato una volta",
+      "notcounted": "Non contato: non tutti condividono",
+      "privacy": "Si condividono solo i totali. Nessuno vede conti, movimenti, spese o categorie di un altro adulto."
     }
   }
 }

@@ -73,11 +73,14 @@ export function advisorBar(questions, h) {
 /* ── the shell: sub-navigation, provider mode, source line ──────────────────────────────────────── */
 
 export function renderShell(st, d, h) {
-  const nav = segment([
+  const tabs = [
     { value: 'today', label: h.t('finance.nav.today') },
     { value: 'portfolio', label: h.t('finance.nav.portfolio') },
     { value: 'budget', label: h.t('finance.nav.budget') },
-  ], st.view, 'fx-view', h.t('finance.nav.region'), h);
+  ];
+  // the Household tab exists only where the server says it applies to this person (a household is set up and the store is on)
+  if (st.caps && st.caps.household === true) tabs.push({ value: 'household', label: h.t('finance.nav.household') });
+  const nav = segment(tabs, st.view, 'fx-view', h.t('finance.nav.region'), h);
   const mode = `<div class="fx-seg" role="group" aria-label="${escHtml(h.t('finance.mode.region'))}">` +
     `<button type="button" data-fx-mode="wrapper" aria-pressed="true">${escHtml(h.t('finance.mode.wrapper'))}</button>` +
     `<button type="button" data-fx-mode="native" aria-pressed="false" disabled aria-disabled="true" title="${escHtml(h.t('finance.mode.soon'))}">${escHtml(h.t('finance.mode.native'))} · ${escHtml(h.t('finance.mode.soon'))}</button></div>`;
@@ -453,4 +456,38 @@ function renderRecurring(rc, h) {
       return `<div class="fx-row"><div class="fx-l"><span>${escHtml(i.merchant)}</span><span class="fx-muted">${escHtml([i.category, cad].filter(Boolean).join(' \u00b7 '))}${i.next ? ' \u00b7 ' + escHtml(h.t('finance.budget.recurring.next', { date: h.day(i.next, 'short') })) : ''}</span></div>` +
         `<div class="fx-r fx-num"><span>${escHtml(h.money(i.amount, { decimals: 2 }))}</span><span class="fx-muted">${escHtml(h.t('finance.budget.recurring.peryear', { amount: h.money(i.yearly) }))}</span></div></div>`;
     }).join('') + `<p class="fx-hint">${escHtml(h.t('finance.budget.recurring.note'))}</p></section>`;
+}
+
+
+/* ── Household (SPEC §911): totals each adult agreed to share, joint accounts once; never spending or categories ───────── */
+
+const NW_ORDER = ['total', 'net', 'financial'];
+
+export function renderHousehold(d, st, h) {
+  const mine = d.members.find(m => m.is_me);
+  const toggle = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.hh.share.title'))}</h2></div>` +
+    `<p class="fx-muted">${escHtml(h.t('finance.hh.share.body'))}</p>` +
+    `<button type="button" class="fx-btn" data-fx-share="${d.my_sharing ? 'off' : 'on'}" aria-pressed="${String(d.my_sharing)}">${escHtml(h.t(d.my_sharing ? 'finance.hh.share.stop' : 'finance.hh.share.start'))}</button>` +
+    (mine && mine.waiting ? `<p class="fx-hint" role="note">${escHtml(h.t('finance.hh.waiting'))}</p>` : '') + '</section>';
+  const lines = NW_ORDER.map(v => d.totals.find(t => t.view === v)).filter(Boolean);
+  const anyShared = d.members.some(m => m.shared && !m.waiting);
+  const hero = `<section class="fx-card fx-hero"><p class="fx-lbl">${escHtml(h.t('finance.hh.total'))}</p>` +
+    (anyShared
+      ? lines.map(l => `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t(NW_LABEL[l.view]))}</span></div><span class="fx-num">${escHtml(h.money(l.value))}</span></div>`).join('') + (lines[0] ? String(basisHtml(lines[0].basis, h)) : '')
+      : `<p class="fx-hint">${escHtml(h.t('finance.hh.none'))}</p>`) + '</section>';
+  const members = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.hh.members'))}</h2></div>` + d.members.map(m => {
+    const name = escHtml(m.person) + (m.is_me ? ` <span class="fx-muted">(${escHtml(h.t('finance.hh.you'))})</span>` : '');
+    if (!m.shared) return `<div class="fx-row"><div class="fx-l">${String(avatar(m.person, h, { small: true }))}<span>${String(name)}</span></div><span class="fx-chip">${escHtml(h.t('finance.hh.notshared'))}</span></div>`;
+    if (m.waiting || m.total === null) return `<div class="fx-row"><div class="fx-l">${String(avatar(m.person, h, { small: true }))}<span>${String(name)}</span></div><span class="fx-muted">${escHtml(h.t('finance.hh.pending'))}</span></div>`;
+    const age = m.stale_days >= 7 ? ` <span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.hh.stale', { days: m.stale_days }))}</span>` : '';
+    return `<div class="fx-row"><div class="fx-l">${String(avatar(m.person, h, { small: true }))}<span>${String(name)}</span>${String(age)}</div>` +
+      `<div class="fx-r"><span class="fx-num">${escHtml(h.money(m.net))}</span><span class="fx-muted">${escHtml(h.t('finance.nwshort.net'))} · ${escHtml(h.day(m.as_of, 'medium'))}</span></div></div>`;
+  }).join('') + '</section>';
+  const joint = d.joint.length
+    ? `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.hh.joint'))}</h2></div>` + d.joint.map(j =>
+      `<div class="fx-row"><div class="fx-l"><span>${escHtml(j.name)}</span> <span class="fx-muted">${escHtml(j.holders.join(', '))}</span></div>` +
+      `<div class="fx-r"><span class="fx-num">${escHtml(h.money(j.value))}</span>${j.counted ? `<span class="fx-chip fx-chip-ok">${escHtml(h.t('finance.hh.counted'))}</span>` : `<span class="fx-chip">${escHtml(h.t('finance.hh.notcounted'))}</span>`}</div></div>`).join('') + '</section>'
+    : '';
+  const privacy = `<p class="fx-basis">${escHtml(h.t('finance.hh.privacy'))}</p>`;
+  return toggle + hero + members + joint + privacy;
 }

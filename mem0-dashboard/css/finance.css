@@ -131,3 +131,5 @@
 .fx-legend li > button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; width: 100%; text-align: left; padding: 4px 0; min-height: 32px; color: inherit; font-size: 13px; }
 .fx-legend li > button[aria-pressed="true"] { color: var(--amber); }
 .fx-spark { flex: none; }
+.fx-btn { padding: 8px 14px; min-height: 40px; border-radius: 999px; font-weight: 500; font-size: 14px; background: var(--s3); color: var(--t1); border: 1px solid var(--line); }
+.fx-btn[aria-pressed="true"] { color: var(--amber); }

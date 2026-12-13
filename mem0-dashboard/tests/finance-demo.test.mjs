@@ -45,7 +45,7 @@ const CASES = [
   ...PERIODS.map(p => ['net-worth', 'NetWorth', { period: p }]),
   ...ALLOC_DIMS.map(d => ['allocation', 'Allocation', { dimension: d }]),
   ['cashflow', 'Cashflow', {}], ['cashflow', 'Cashflow', { dal: '2026-10-01', al: '2026-12-31' }], ['categories', 'Categories', {}], ['categories', 'Categories', { dal: '2026-09-01', al: '2026-09-30' }],
-  ['sankey', 'Sankey', {}], ['sankey', 'Sankey', { dal: '2026-08-01', al: '2026-08-31' }], ['recurring', 'Recurring', {}], ['budget', 'Budget', {}], ['budget', 'Budget', { month: '2026-09' }],
+  ['household', 'Household', {}], ['sankey', 'Sankey', {}], ['sankey', 'Sankey', { dal: '2026-08-01', al: '2026-08-31' }], ['recurring', 'Recurring', {}], ['budget', 'Budget', {}], ['budget', 'Budget', { month: '2026-09' }],
   ['accounts/c1/bank', 'BankAccount', { q: 'super', direction: 'out' }],
   ['accounts/c1/bank', 'BankAccount', { q: 'zzzz-nothing' }],
 ];

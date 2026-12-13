@@ -26,7 +26,10 @@ const ALLOWED = {
   sankey: ['dal', 'al', 'ambito'],
   recurring: ['ambito'],
   budget: ['month', 'ambito'],
+  household: [],
 };
+/** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
+export const WRITES = { 'household/consent': [] };
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
 /**
@@ -36,6 +39,7 @@ const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'directi
 export function viewPath(name, params = {}) {
   let keys;
   let path = String(name || '');
+  if (Object.prototype.hasOwnProperty.call(WRITES, path)) return '/v1/finance/view/' + path;
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
   if (acc) {
     keys = ACCOUNT_PARTS[acc[2]];

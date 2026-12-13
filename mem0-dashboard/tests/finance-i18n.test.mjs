@@ -25,6 +25,7 @@ test('the dynamic key families are complete in both languages', () => {
     'finance.severity.': ['alert', 'warn', 'info'],
     'finance.budget.view.': ['overview', 'categories', 'flows', 'recurring'],
     'finance.cadence.': ['weekly', 'monthly', 'quarterly', 'yearly'],
+    'finance.nav.': ['today', 'portfolio', 'budget', 'household'],
     'finance.movement.': ['buy', 'sell', 'dividend', 'deposit', 'withdrawal', 'fee', 'interest', 'tax', 'transfer'],
   };
   for (const lang of ['en', 'it']) {

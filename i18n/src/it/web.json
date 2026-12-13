@@ -7745,5 +7745,22 @@
   "finance.cadence.weekly": "settimanale",
   "finance.cadence.monthly": "mensile",
   "finance.cadence.quarterly": "trimestrale",
-  "finance.cadence.yearly": "annuale"
+  "finance.cadence.yearly": "annuale",
+  "finance.nav.household": "Famiglia",
+  "finance.hh.share.title": "Condividi con la mia famiglia",
+  "finance.hh.share.body": "Condivido solo i totali del mio patrimonio e dei miei debiti con le persone della mia famiglia. Non vedono mai i miei conti, le spese o le categorie. Puoi smettere quando vuoi e i tuoi dati vengono cancellati.",
+  "finance.hh.share.start": "Inizia a condividere",
+  "finance.hh.share.stop": "Smetti di condividere",
+  "finance.hh.total": "Totale della famiglia",
+  "finance.hh.none": "Nessuno condivide ancora.",
+  "finance.hh.members": "Persone",
+  "finance.hh.you": "tu",
+  "finance.hh.notshared": "Non condiviso",
+  "finance.hh.waiting": "La condivisione è attiva; i tuoi dati compariranno appena letti.",
+  "finance.hh.pending": "In attesa dei dati",
+  "finance.hh.stale": "{days} giorni fa",
+  "finance.hh.joint": "Conti cointestati",
+  "finance.hh.counted": "Contato una volta",
+  "finance.hh.notcounted": "Non contato: non tutti condividono",
+  "finance.hh.privacy": "Si condividono solo i totali. Nessuno vede conti, movimenti, spese o categorie di un altro adulto."
 }

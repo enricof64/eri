@@ -8949,7 +8949,8 @@
       "region": "Finance sections",
       "today": "Today",
       "portfolio": "Portfolio",
-      "budget": "Budget"
+      "budget": "Budget",
+      "household": "Household"
     },
     "mode": {
       "region": "Where the numbers come from",
@@ -9261,6 +9262,26 @@
       "monthly": "monthly",
       "quarterly": "quarterly",
       "yearly": "yearly"
+    },
+    "hh": {
+      "share": {
+        "title": "Share with my household",
+        "body": "Share only the totals of my assets and debts with the people of my household. They never see my accounts, spending or categories. You can stop at any time and your figures are deleted.",
+        "start": "Start sharing",
+        "stop": "Stop sharing"
+      },
+      "total": "Household total",
+      "none": "Nobody is sharing yet.",
+      "members": "People",
+      "you": "you",
+      "notshared": "Not shared",
+      "waiting": "Sharing is on; your figures will appear as soon as they are read.",
+      "pending": "Waiting for figures",
+      "stale": "{days} days old",
+      "joint": "Joint accounts",
+      "counted": "Counted once",
+      "notcounted": "Not counted: not everyone shares",
+      "privacy": "Only totals are shared. Nobody sees another adult's accounts, movements, spending or categories."
     }
   }
 }

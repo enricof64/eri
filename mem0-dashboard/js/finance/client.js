@@ -11,7 +11,7 @@
  * a production page must not show invented money.
  */
 import { viewPath, classifyError } from './contract.js';
-import { demoGet } from './demo.js';
+import { demoGet, demoPut } from './demo.js';
 
 const DEV_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -58,5 +58,20 @@ export function createClient({ transport, demo = false } = {}) {
       throw e;
     }
   }
-  return { get, demo };
+  /** The contract's one write (the household sharing switch): `put('household/consent', { include: true })` → the new `Household`. */
+  async function put(name, body, { signal } = {}) {
+    try {
+      if (demo) return JSON.parse(JSON.stringify(demoPut(name, body)));
+      if (!send) {
+        const m = await import('../chat/client.js');
+        send = (path, opts) => m.assist(path, opts);
+      }
+      return await send(viewPath(name), { method: 'PUT', body, signal, space: false });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      if (e && typeof e === 'object' && !e.kind) e.kind = classifyError(e);
+      throw e;
+    }
+  }
+  return { get, put, demo };
 }

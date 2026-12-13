@@ -10,7 +10,7 @@ import { escHtml, spinner, orb } from '../ui.js';
 import { t, has, lang } from '../i18n.js';
 import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
-import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderState } from './screens.js';
+import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderState } from './screens.js';
 
 export function createState() {
   return {
@@ -36,8 +36,9 @@ export function makeHelpers(getCurrency) {
  * `mount(el, { client, gotoSettings })`: draws the page in `el` and returns `{ refresh, destroy }`.
  * `client` = `createClient()` of `client.js`; `gotoSettings()` opens Impostazioni (the «link it» state).
  */
-export function mount(el, { client, gotoSettings = () => {} }) {
+export function mount(el, { client, gotoSettings = () => {}, status = null, setContext = () => {} }) {
   const st = createState();
+  st.caps = (status && status.capabilities) || {};
   let currency = 'EUR';
   let seq = 0;
   let abort = null;
@@ -57,7 +58,14 @@ export function mount(el, { client, gotoSettings = () => {} }) {
 
   function shellData() { return data.overview || data.accounts || data.status || null; }
 
+  /** Tell the advisor (the dock) which screen the person is looking at, so «explain this» needs no context typed in. */
+  function announce() {
+    const where = st.view === 'budget' && st.month ? `${t('finance.nav.budget')} ${st.month}` : t(`finance.nav.${st.view}`);
+    try { setContext(`${t('finance.region')} · ${where}`); } catch { /* the dock is optional */ }
+  }
+
   function paint(inner, { keep = '' } = {}) {
+    announce();
     const hadFocus = keep || focusKey();
     const d = shellData();
     body.innerHTML = renderShell(st, d, h) + inner;
@@ -97,6 +105,11 @@ export function mount(el, { client, gotoSettings = () => {} }) {
         paint(renderBank(data.bank, st, h));
       } else if (st.view === 'budget') {
         await loadBudget(mine);
+      } else if (st.view === 'household') {
+        data.household = await get('household');
+        if (mine !== seq) return;
+        currency = data.household.meta.currency;
+        paint(renderHousehold(data.household, st, h));
       } else if (st.view === 'portfolio') {
         const [accounts, allocation, overview] = [await get('accounts'), await get('allocation', { dimension: st.dim }), data.overview || await get('overview', { period: st.period })];
         if (mine !== seq) return;
@@ -153,6 +166,16 @@ export function mount(el, { client, gotoSettings = () => {} }) {
     paint(renderBudget({ budget: data.budget, drill: data.drill }, st, h));
   }
 
+  /** The person's own sharing switch (SPEC §911): the server answers with the new household, which is what is drawn. */
+  async function setSharing(include) {
+    const mine = ++seq;
+    try {
+      data.household = await client.put('household/consent', { include });
+      if (mine !== seq) return;
+      paint(renderHousehold(data.household, st, h));
+    } catch (e) { if (mine === seq) failure(e); }
+  }
+
   /** Redraw from what is already loaded (a switch that needs no new request). */
   function redraw() {
     if (st.detail && st.detail.kind === 'investment' && data.investment) paint(renderInvestment(data.investment, st, h));
@@ -191,6 +214,7 @@ export function mount(el, { client, gotoSettings = () => {} }) {
       st.cat = st.cat === n.dataset.fxCat ? '' : n.dataset.fxCat; data.drill = null;
       if (st.cat) { paint(renderBudget({ budget: data.budget, drill: null }, st, h)); loadDrill(); } else { drillSeq++; paint(renderBudget({ budget: data.budget }, st, h)); }
     }
+    else if ((n = q('[data-fx-share]'))) setSharing(n.dataset.fxShare === 'on');
     else if ((n = q('[data-ask]'))) ask(n.dataset.ask);
     else if (q('[data-ask-open]')) ask('');
     else if (q('[data-fx-retry]')) load();

@@ -72,9 +72,10 @@ export async function init(el) {
   const client = createClient({ demo: demoAllowed() });
   let viewOff = false;
   try {
-    await client.get('status');
+    const status = await client.get('status');
     const m = await import('../finance/page.js');
-    page = m.mount(el, { client, gotoSettings: () => showTab('sistema') });
+    page = m.mount(el, { client, gotoSettings: () => showTab('sistema'), status,
+      setContext: label => import('../dock.js').then(d => d.setDockPage('finanza', label)).catch(() => {}) });
     return;
   } catch (e) {
     viewOff = !e || e.kind === 'disabled' || e.kind === 'not_found';

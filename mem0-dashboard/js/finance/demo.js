@@ -18,7 +18,7 @@ const SRC = [{ id: 'demo', label: 'Demo', kind: 'provider', as_of: TODAY }];
 const CAPS = {
   net_worth: true, history: true, allocation: true, accounts: true, positions: true, performance: true,
   movements: true, dividends: true, movers: true, goals: true, bank_feed: true,
-  lots: false, envelopes: false, movers_period: false,
+  lots: false, envelopes: false, movers_period: false, household: true,
 };
 
 function meta(extra = {}) {
@@ -315,6 +315,39 @@ export function overview(period = '1M') {
   return { meta: meta(), net_worth: netWorth(period), goals: goals().goals, attention: attention().cards, movers: movers() };
 }
 
+/* ── the household (SPEC §911): `alice` is the person looking, `bob` already shares; the joint account needs both ─────── */
+
+const HH = { me: false, bob: true };
+
+function household() {
+  const meShare = HH.me, bobShare = HH.bob;
+  const mem = (person, is_me, shared, total, net, financial) => ({
+    person, is_me, shared, waiting: false, total: shared ? total : null, net: shared ? net : null,
+    financial: shared ? financial : null, as_of: shared ? TODAY : null, stale_days: shared ? 0 : null });
+  const both = meShare && bobShare;
+  const jointValue = 6400;
+  const sum = (a, b, j) => Math.round((a * meShare + b * bobShare + j * both) * 100) / 100;
+  const inc = [meShare ? 'alice' : null, bobShare ? 'bob' : null, both ? 'Joint account' : null].filter(Boolean);
+  const exc = [meShare ? null : 'alice', bobShare ? null : 'bob', both ? null : 'Joint account'].filter(Boolean);
+  const line = (view, value) => ({ view, value, basis: { includes: inc, excludes: exc, source: 'Shared totals of the household', as_of: TODAY, note: 'Joint accounts are counted once, only when every holder shares.' } });
+  return {
+    meta: meta({ provider: 'demo', capabilities: { household: true }, assumptions: ['Only totals are shared; nobody sees another adult\'s accounts, spending or categories.'] }),
+    household_id: 'home', my_sharing: meShare,
+    members: [mem('alice', true, meShare, 182400, 98400, 61200), mem('bob', false, bobShare, 54300, 54300, 21800)],
+    totals: [line('total', sum(182400, 54300, jointValue)), line('net', sum(98400, 54300, jointValue)), line('financial', sum(61200, 21800, 0))],
+    joint: [{ id: 'joint-1', name: 'Joint account', kind: 'bank', value: jointValue, holders: ['alice', 'bob'], counted: both, reason: both ? '' : 'not_all_holders_shared' }],
+  };
+}
+
+/** The contract's one write, as the server would answer it (the demo keeps the switch in memory). */
+export function demoPut(name, body) {
+  if (name !== 'household/consent' || !body || typeof body.include !== 'boolean') {
+    const e = new Error('demo: no such write ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
+  }
+  HH.me = body.include;
+  return household();
+}
+
 export function status() {
   return { enabled: true, contract_version: '1', provider: 'demo', capabilities: CAPS, periods: Object.keys(PERIOD_CFG), reason: null };
 }
@@ -340,6 +373,7 @@ export function demoGet(name, params = {}) {
     case 'sankey': return sankey(params);
     case 'recurring': return recurring();
     case 'budget': return budget(params);
+    case 'household': return household();
     default: {
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
     }
