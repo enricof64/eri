@@ -110,3 +110,76 @@ export function dataTable({ caption = '', columns = [], rows = [] } = {}) {
   const bodyHtml = rows.map(r => `<tr>${r.map((c, i) => (i === 0 ? `<th scope="row">${escHtml(c)}</th>` : `<td>${escHtml(c)}</td>`)).join('')}</tr>`).join('');
   return `<table class="fx-sr">${caption ? `<caption>${escHtml(caption)}</caption>` : ''}<thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table>`;
 }
+
+/* ── Sankey ───────────────────────────────────────────────────────────────────────────────────────
+ * The contract's flow (income → hub → expenses / invested / savings / deficit) is a small layered graph, so the layout is a few dozen lines
+ * here and not a library: columns by depth, nodes stacked in the order the server gave, every link as a filled ribbon whose width is its value.
+ * Conservation is visible by construction: a node is as tall as the larger of what enters and what leaves it. */
+
+const KIND_COLOR = { income: 'var(--aqua)', hub: 'var(--t3)', invested: 'var(--lilac)', savings: 'var(--aqua)', deficit: 'var(--rose)' };
+
+/**
+ * `nodes`: [{id, label, kind}], `links`: [{source, target, value}]. Returns `{nodes, links, depth}` with geometry:
+ * node {id,label,kind,col,x,y,h,w,value}, link {source,target,value,w,d} (d = the ribbon's path).
+ * Links with a non-positive value or an unknown end are dropped; nodes with no link are dropped (nothing to show).
+ */
+export function sankeyLayout(nodes, links, { width = 440, height = 250, nodeWidth = 8, pad = 10, left = 128, right = 116 } = {}) {
+  const byId = new Map((nodes || []).map(n => [n.id, { ...n, in: 0, out: 0, col: 0 }]));
+  const ls = (links || []).filter(l => isNum(l.value) && l.value > 0 && byId.has(l.source) && byId.has(l.target) && l.source !== l.target);
+  ls.forEach(l => { byId.get(l.source).out += l.value; byId.get(l.target).in += l.value; });
+  const used = [...byId.values()].filter(n => n.in > 0 || n.out > 0);
+  if (!used.length) return { nodes: [], links: [], depth: 0 };
+  // depth = the longest path from a source (a node nothing enters); bounded so a cycle in bad data cannot loop
+  for (let pass = 0; pass < used.length; pass++) {
+    let moved = false;
+    for (const l of ls) { const a = byId.get(l.source), b = byId.get(l.target); if (b.col < a.col + 1) { b.col = a.col + 1; moved = true; } }
+    if (!moved) break;
+  }
+  const depth = Math.max(...used.map(n => n.col));
+  used.forEach(n => { n.value = Math.max(n.in, n.out); });
+  const cols = Array.from({ length: depth + 1 }, (_, c) => used.filter(n => n.col === c));
+  const usable = height - 2 * pad;
+  const k = Math.min(...cols.map(c => (usable - pad * (c.length - 1)) / (c.reduce((s, n) => s + n.value, 0) || 1)));
+  const plotW = width - left - right - nodeWidth;
+  cols.forEach((c, ci) => {
+    const total = c.reduce((s, n) => s + Math.max(n.value * k, 2), 0) + pad * (c.length - 1);
+    let y = pad + Math.max(0, (usable - total) / 2);
+    c.forEach(n => { n.h = Math.max(n.value * k, 2); n.w = nodeWidth; n.x = left + (depth ? plotW * ci / depth : 0); n.y = y; y += n.h + pad; n.oy = 0; n.iy = 0; });
+  });
+  const out = ls.map(l => ({ ...l, w: l.value * k })).sort((a, b) => byId.get(a.target).y - byId.get(b.target).y);
+  const placed = out.map(l => {
+    const a = byId.get(l.source), b = byId.get(l.target);
+    const y0 = a.y + a.oy, y1 = b.y + b.iy; a.oy += l.w; b.iy += l.w;
+    const x0 = a.x + a.w, x1 = b.x, mx = (x0 + x1) / 2;
+    return { source: l.source, target: l.target, value: l.value, w: l.w,
+      d: `M${r1(x0)} ${r1(y0)}C${r1(mx)} ${r1(y0)} ${r1(mx)} ${r1(y1)} ${r1(x1)} ${r1(y1)}L${r1(x1)} ${r1(y1 + l.w)}C${r1(mx)} ${r1(y1 + l.w)} ${r1(mx)} ${r1(y0 + l.w)} ${r1(x0)} ${r1(y0 + l.w)}Z` };
+  });
+  const bottom = Math.max(...used.map(n => n.y + n.h)) + pad;
+  return { nodes: used.map(n => ({ id: n.id, label: n.label, kind: n.kind, col: n.col, x: n.x, y: n.y, h: n.h, w: n.w, value: n.value })), links: placed, depth, height: Math.max(bottom, 40) };
+}
+
+/**
+ * The Sankey as an SVG: ribbons coloured by their target, nodes by kind, labels at the two outer columns (`labelOf(node)` writes them,
+ * already localised and with the amount). The hub has no label of its own: the ribbons say what it is.
+ */
+export function sankey(nodes, links, { width = 440, height = 250, label = '', labelOf = n => n.label } = {}) {
+  const g = sankeyLayout(nodes, links, { width, height });
+  if (!g.nodes.length) return '';
+  const colorOf = (n, i) => KIND_COLOR[n.kind] || colorAt(i);
+  const idx = new Map(g.nodes.map((n, i) => [n.id, i]));
+  const ribbonsHtml = g.links.map(l => `<path d="${escHtml(l.d)}" fill="${escHtml(colorOf(g.nodes[idx.get(l.target)], idx.get(l.target)))}" opacity=".35"/>`).join('');
+  // labels of one column never overlap: each sits at its node's middle or one line below the previous label
+  const labelY = new Map();
+  for (const side of [0, g.depth]) {
+    let prev = -99;
+    g.nodes.filter(n => n.col === side).sort((p, q) => p.y - q.y).forEach(n => { const y = Math.max(n.y + n.h / 2 + 3, prev + 13); labelY.set(n.id, y); prev = y; });
+  }
+  const rectsHtml = g.nodes.map((n, i) => {
+    const first = n.col === 0, last = n.col === g.depth && g.depth > 0;
+    const ty = Number(r1(labelY.get(n.id) || 0));
+    const textHtml = first ? `<text x="${Number(r1(n.x - 6))}" y="${Number(ty)}" text-anchor="end" class="fx-slab">${escHtml(labelOf(n))}</text>`
+      : last ? `<text x="${Number(r1(n.x + n.w + 6))}" y="${Number(ty)}" class="fx-slab">${escHtml(labelOf(n))}</text>` : '';
+    return `<rect x="${Number(r1(n.x))}" y="${Number(r1(n.y))}" width="${Number(n.w)}" height="${Number(r1(n.h))}" rx="3" fill="${escHtml(colorOf(n, i))}"/>${textHtml}`;
+  }).join('');
+  return `<svg class="fx-chart" viewBox="0 0 ${Number(width)} ${Number(r1(g.height))}" width="100%" role="img" aria-label="${escHtml(label)}">${ribbonsHtml}${rectsHtml}</svg>`;
+}

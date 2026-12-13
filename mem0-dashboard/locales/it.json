@@ -9062,7 +9062,8 @@
     "nav": {
       "region": "Sezioni di Finanza",
       "today": "Oggi",
-      "portfolio": "Portafoglio"
+      "portfolio": "Portafoglio",
+      "budget": "Budget"
     },
     "mode": {
       "region": "Da dove arrivano i numeri",
@@ -9128,7 +9129,9 @@
       "return": "Rendimento",
       "weight": "peso",
       "qty": "Quantità",
-      "cost": "Costo unitario"
+      "cost": "Costo unitario",
+      "month": "Mese",
+      "flow": "Flusso"
     },
     "stale": {
       "line": "Non aggiornato: {label}, ultimo aggiornamento {days} g fa.",
@@ -9307,6 +9310,71 @@
         "title": "Non riesco a leggere le tue finanze",
         "body": "Qualcosa è andato storto. Non è stato cambiato niente: questa vista legge soltanto."
       }
+    },
+    "budget": {
+      "region": "Viste del budget",
+      "view": {
+        "overview": "Panoramica",
+        "categories": "Categorie",
+        "flows": "Flussi",
+        "recurring": "Ricorrenti"
+      },
+      "prev": "Mese precedente",
+      "next": "Mese successivo",
+      "in": "Entrate",
+      "out": "Uscite",
+      "saved": "risparmiati nel mese",
+      "ofincome": "delle entrate",
+      "recurring": {
+        "month": "Pagamenti ricorrenti nel mese: {amount}",
+        "title": "Abbonamenti e pagamenti ricorrenti",
+        "yearly": "{amount} all’anno",
+        "peryear": "{amount} all’anno",
+        "none": "Nessun pagamento ricorrente trovato.",
+        "next": "prossimo {date}",
+        "note": "Rilevati dai movimenti che si ripetono, non da un elenco scritto a mano. Un aumento di prezzo compare come importo nuovo."
+      },
+      "flows": {
+        "title": "Entrate e uscite",
+        "where": "Dove vanno le entrate",
+        "none": "Nessun flusso da mostrare in questo mese.",
+        "deficit": "Questo mese hai speso più di quanto hai guadagnato: la differenza entra da «disavanzo», cioè da risparmi o credito.",
+        "note": "Ogni fascia è proporzionale all’importo. I giroconti tra i tuoi conti non sono contati; gli investimenti sono mostrati a parte dalle spese."
+      },
+      "months": "ultimi {n} mesi",
+      "chart": {
+        "flows": "Entrate e uscite per mese",
+        "cats": "Uscite per categoria",
+        "sankey": "Flusso dalle entrate alle uscite, agli investimenti e al risparmio"
+      },
+      "average": "Media mensile: entrate {income}, uscite {expenses}",
+      "envelopes": "Buste",
+      "nocats": "Nessuna spesa in questo mese.",
+      "cats": {
+        "title": "Uscite per categoria",
+        "hint": "tocca una categoria"
+      },
+      "trend": {
+        "title": "Tendenza per categoria",
+        "hint": "ultimi 6 mesi, variazione rispetto al mese prima",
+        "note": "Una spesa che sale è in rosso, una che scende in verde. La freccia e il segno dicono sempre in che direzione."
+      },
+      "drill": {
+        "loading": "Carico i movimenti…",
+        "none": "Nessun movimento trovato nei tuoi conti per questa categoria.",
+        "clear": "Mostra tutte le categorie"
+      },
+      "savings": "Risparmio",
+      "invested": "Investito",
+      "deficit": "Disavanzo",
+      "other": "Altre spese",
+      "pool": "Tutte le entrate"
+    },
+    "cadence": {
+      "weekly": "settimanale",
+      "monthly": "mensile",
+      "quarterly": "trimestrale",
+      "yearly": "annuale"
     }
   }
 }

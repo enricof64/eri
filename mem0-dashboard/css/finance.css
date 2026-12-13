@@ -120,3 +120,14 @@
 /* states: empty, not linked, error */
 .fx-state { align-items: flex-start; }
 .fx-btn { padding: 8px 14px; min-height: 40px; border-radius: 10px; background: var(--t1); color: var(--bg); font-weight: 600; font-size: 13px; }
+
+/* Budget */
+.fx-monthbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-monthbar h2 { font-size: 16px; text-transform: capitalize; }
+.fx-monthbar button { width: 40px; height: 40px; border-radius: 50%; background: var(--s2); color: var(--t1); font-size: 20px; line-height: 1; }
+.fx-monthbar button[disabled] { opacity: .4; cursor: not-allowed; }
+.fx-slab { fill: var(--t1); font-size: 10px; }
+.fx-lnk { color: var(--amber); padding: 4px 0; min-height: 32px; font-size: 13px; }
+.fx-legend li > button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; width: 100%; text-align: left; padding: 4px 0; min-height: 32px; color: inherit; font-size: 13px; }
+.fx-legend li > button[aria-pressed="true"] { color: var(--amber); }
+.fx-spark { flex: none; }

@@ -18,7 +18,7 @@ const isNum = v => typeof v === 'number' && Number.isFinite(v);
 export function fmtMoney(value, currency = 'EUR', { decimals, signed = false, compact = false } = {}, loc) {
   if (!isNum(value)) return DASH;
   const opts = { style: 'currency', currency: /^[A-Z]{3}$/.test(currency || '') ? currency : 'EUR' };
-  if (compact) { opts.notation = 'compact'; opts.maximumFractionDigits = 1; }
+  if (compact) { opts.notation = 'compact'; opts.maximumFractionDigits = Math.abs(value) < 1000 ? 0 : 1; }
   else if (decimals !== undefined) { opts.minimumFractionDigits = decimals; opts.maximumFractionDigits = decimals; }
   else { opts.maximumFractionDigits = Math.abs(value) < 100 && value % 1 !== 0 ? 2 : 0; }
   if (signed) opts.signDisplay = 'exceptZero';
@@ -94,3 +94,37 @@ export function hashIndex(text, modulo) {
 
 /** Clamp a ratio to 0..1 for a progress bar. */
 export function clamp01(v) { return !isNum(v) ? 0 : Math.max(0, Math.min(1, v)); }
+
+/* ── months ("2026-12") ────────────────────────────────────────────────────────────────────────── */
+
+const MONTH = /^(\d{4})-(\d{2})$/;
+
+/** «December 2026» / «dicembre 2026». The empty string for something that is not a month. */
+export function monthLabel(ym, loc) {
+  const m = MONTH.exec(String(ym || ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+  return new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(new Date(Number(m[1]), Number(m[2]) - 1, 1));
+}
+
+/** «Dec» / «dic»: the short name for a chart axis. */
+export function monthShort(ym, loc) {
+  const m = MONTH.exec(String(ym || ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+  return new Intl.DateTimeFormat(loc, { month: 'short' }).format(new Date(Number(m[1]), Number(m[2]) - 1, 1));
+}
+
+/** The month `delta` months from `ym` ("2026-01", -1 → "2025-12"). Empty for a bad month. */
+export function shiftMonth(ym, delta) {
+  const m = MONTH.exec(String(ym || ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+  const i = Number(m[1]) * 12 + (Number(m[2]) - 1) + Math.trunc(delta);
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
+}
+
+/** First and last day of a month, as the contract's `dal` / `al` query values. */
+export function monthRange(ym) {
+  const m = MONTH.exec(String(ym || ''));
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  const last = new Date(Number(m[1]), Number(m[2]), 0).getDate();
+  return { dal: `${m[1]}-${m[2]}-01`, al: `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` };
+}

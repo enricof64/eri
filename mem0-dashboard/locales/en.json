@@ -8948,7 +8948,8 @@
     "nav": {
       "region": "Finance sections",
       "today": "Today",
-      "portfolio": "Portfolio"
+      "portfolio": "Portfolio",
+      "budget": "Budget"
     },
     "mode": {
       "region": "Where the numbers come from",
@@ -9014,7 +9015,9 @@
       "return": "Return",
       "weight": "weight",
       "qty": "Quantity",
-      "cost": "Unit cost"
+      "cost": "Unit cost",
+      "month": "Month",
+      "flow": "Flow"
     },
     "stale": {
       "line": "Out of date: {label}, last update {days} d ago.",
@@ -9193,6 +9196,71 @@
         "title": "Could not read your finances",
         "body": "Something went wrong. Nothing was changed: this view only reads."
       }
+    },
+    "budget": {
+      "region": "Budget views",
+      "view": {
+        "overview": "Overview",
+        "categories": "Categories",
+        "flows": "Flows",
+        "recurring": "Recurring"
+      },
+      "prev": "Previous month",
+      "next": "Next month",
+      "in": "Income",
+      "out": "Expenses",
+      "saved": "saved this month",
+      "ofincome": "of income",
+      "recurring": {
+        "month": "Recurring payments this month: {amount}",
+        "title": "Subscriptions and recurring payments",
+        "yearly": "{amount} a year",
+        "peryear": "{amount} a year",
+        "none": "No recurring payments found.",
+        "next": "next {date}",
+        "note": "Found in the movements that repeat, not from a list you typed. A price increase shows up as a new amount."
+      },
+      "flows": {
+        "title": "Income and expenses",
+        "where": "Where the income goes",
+        "none": "No flows to show in this month.",
+        "deficit": "This month spent more than it earned: the gap enters from «deficit», that is savings or credit.",
+        "note": "Each band is proportional to its amount. Transfers between your own accounts are not counted; investments are shown apart from expenses."
+      },
+      "months": "last {n} months",
+      "chart": {
+        "flows": "Income and expenses by month",
+        "cats": "Expenses by category",
+        "sankey": "Flow from income to expenses, investments and savings"
+      },
+      "average": "Monthly average: income {income}, expenses {expenses}",
+      "envelopes": "Envelopes",
+      "nocats": "No expenses in this month.",
+      "cats": {
+        "title": "Expenses by category",
+        "hint": "tap a category"
+      },
+      "trend": {
+        "title": "Trend by category",
+        "hint": "last 6 months, change against the month before",
+        "note": "Spending going up is shown in red and going down in green. The arrow and the sign always say which way."
+      },
+      "drill": {
+        "loading": "Loading the movements…",
+        "none": "No movements found in your bank accounts for this category.",
+        "clear": "Show all categories"
+      },
+      "savings": "Savings",
+      "invested": "Invested",
+      "deficit": "Deficit",
+      "other": "Other expenses",
+      "pool": "All income"
+    },
+    "cadence": {
+      "weekly": "weekly",
+      "monthly": "monthly",
+      "quarterly": "quarterly",
+      "yearly": "yearly"
     }
   }
 }

@@ -182,3 +182,66 @@ test('destroy stops everything: no late answer redraws, the host is emptied', as
   assert.equal(el.innerHTML, '');
   assert.ok(!/Total assets/.test(body.innerHTML));
 });
+
+test('Budget: the month comes from the server first, then the six-month flows ending on it; a month step asks both again', async () => {
+  const { el, body, click } = host(); const c = spyClient();
+  mount(el, { client: c }); await settle();
+  click({ 'fx-view': 'budget' }); await settle();
+  assert.deepEqual(c.calls.slice(1), [['budget', { month: '' }], ['cashflow', { dal: '2026-07-01', al: '2026-12-31' }]]);
+  assert.match(body.innerHTML, /<h2>December 2026<\/h2>/); assert.match(body.innerHTML, /data-fx-bd="overview" aria-pressed="true"/);
+  click({ 'fx-month': 'prev' }); await settle();
+  assert.deepEqual(c.calls.slice(-2), [['budget', { month: '2026-11' }], ['cashflow', { dal: '2026-06-01', al: '2026-11-30' }]]);
+  assert.match(body.innerHTML, /<h2>November 2026<\/h2>/);
+  click({ 'fx-month': 'next' }); await settle();
+  assert.deepEqual(c.calls.at(-2), ['budget', { month: '2026-12' }]);
+});
+
+test('Budget: each view asks only what it needs', async () => {
+  const { el, body, click } = host(); const c = spyClient();
+  mount(el, { client: c }); await settle();
+  click({ 'fx-view': 'budget' }); await settle();
+  let n = c.calls.length;
+  click({ 'fx-bd': 'flows' }); await settle();
+  assert.deepEqual(c.calls.slice(n), [['budget', { month: '2026-12' }], ['sankey', { dal: '2026-12-01', al: '2026-12-31' }]]);
+  assert.match(body.innerHTML, /Where the income goes/);
+  n = c.calls.length;
+  click({ 'fx-bd': 'categories' }); await settle();
+  assert.deepEqual(c.calls.slice(n).map(x => x[0]), ['budget']);
+  assert.match(body.innerHTML, /Expenses by category/);
+  n = c.calls.length;
+  click({ 'fx-bd': 'recurring' }); await settle();
+  assert.deepEqual(c.calls.slice(n), [['recurring', {}]]);
+  assert.match(body.innerHTML, /Subscriptions and recurring payments/);
+  assert.ok(!body.innerHTML.includes('data-fx-month'));
+});
+
+test('Budget: a category reads its movements from each bank account of the person, newest first; clicking it again closes it', async () => {
+  const { el, body, click } = host(); const c = spyClient();
+  mount(el, { client: c }); await settle();
+  click({ 'fx-view': 'budget' }); await settle();
+  click({ 'fx-bd': 'categories' }); await settle();
+  const n = c.calls.length;
+  click({ 'fx-cat': 'Casa' });
+  assert.match(body.innerHTML, /Loading the movements/);        // painted at once, before the answer
+  await settle();
+  const asked = c.calls.slice(n);
+  assert.equal(asked[0][0], 'accounts', 'the person\u2019s accounts are asked once (when the Portfolio was not opened before)');
+  const banks = asked.slice(1);
+  assert.equal(banks.length, 2, 'then only the two bank accounts');
+  assert.ok(banks.every(([name, p]) => /^accounts\/c[12]\/bank$/.test(name) && p.category === 'Casa' && p.dal === '2026-12-01' && p.al === '2026-12-31' && p.direction === 'out'));
+  assert.match(body.innerHTML, /Gas/); assert.match(body.innerHTML, /Energia elettrica/);
+  assert.ok(body.innerHTML.indexOf('Gas') < body.innerHTML.indexOf('Energia elettrica'), 'Dec 9 before Dec 6');
+  click({ 'fx-cat': 'Casa' });
+  assert.ok(!body.innerHTML.includes('Show all categories'));
+});
+
+test('Budget: a failed movements read becomes «none found», not a broken screen', async () => {
+  const { el, body, click } = host();
+  const real = createClient({ demo: true });
+  const c = { calls: [], demo: true, get: async (name, p, o) => { if (/\/bank$/.test(name)) throw new Error('down'); return real.get(name, p, o); } };
+  mount(el, { client: c }); await settle();
+  click({ 'fx-view': 'budget' }); await settle();
+  click({ 'fx-bd': 'categories' }); await settle();
+  click({ 'fx-cat': 'Casa' }); await settle();
+  assert.match(body.innerHTML, /No movements found in your bank accounts/);
+});

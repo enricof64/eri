@@ -65,3 +65,17 @@ test('initials and a stable colour index', () => {
   assert.ok(hashIndex('anything', 6) >= 0 && hashIndex('anything', 6) < 6);
   assert.equal(clamp01(2), 1); assert.equal(clamp01(-1), 0); assert.equal(clamp01(0.3), 0.3); assert.equal(clamp01(NaN), 0);
 });
+
+test('months: label, short name, shifting across the year, the first and last day', async () => {
+  const { monthLabel, monthShort, shiftMonth, monthRange } = await import('../js/finance/format.js');
+  assert.equal(monthLabel('2026-12', 'en'), 'December 2026');
+  assert.match(monthLabel('2026-12', 'it'), /dicembre 2026/);
+  assert.equal(monthShort('2026-03', 'en'), 'Mar');
+  assert.equal(monthLabel('2026-13', 'en'), ''); assert.equal(monthLabel('nope', 'en'), ''); assert.equal(monthLabel('', 'en'), '');
+  assert.equal(shiftMonth('2026-01', -1), '2025-12'); assert.equal(shiftMonth('2026-12', 1), '2027-01'); assert.equal(shiftMonth('2026-06', -18), '2024-12'); assert.equal(shiftMonth('2026-06', 0), '2026-06');
+  assert.equal(shiftMonth('bad', 1), '');
+  assert.deepEqual(monthRange('2026-02'), { dal: '2026-02-01', al: '2026-02-28' });
+  assert.deepEqual(monthRange('2028-02'), { dal: '2028-02-01', al: '2028-02-29' });
+  assert.deepEqual(monthRange('2026-12'), { dal: '2026-12-01', al: '2026-12-31' });
+  assert.equal(monthRange('2026-00'), null);
+});

@@ -199,6 +199,95 @@ export function bank(id = 'c1', { q = '', category = '', direction = 'all' } = {
   };
 }
 
+/* ── the Budget: cash flow, categories, the Sankey, recurring ─────────────────────────────────────── */
+
+const CATS = ['Casa', 'Spesa', 'Trasporti', 'Tempo libero', 'Abbonamenti', 'Altro'];
+const R2 = v => Math.round(v * 100) / 100;
+
+/** What one month looks like: December is the ledger above; the others are invented from it by a stable factor per category. */
+function monthFlows(month) {
+  if (month === '2026-12') {
+    const by = {}; let income = 0;
+    LEDGER.forEach(t => { if (t.amount > 0) income += t.amount; else by[t.category] = (by[t.category] || 0) - t.amount; });
+    return { income: R2(income), by: Object.fromEntries(CATS.map(c => [c, R2(by[c] || 0)])), invested: 250 };
+  }
+  const dec = monthFlows('2026-12'); const r = rng(hash(month));
+  const by = Object.fromEntries(CATS.map(c => [c, R2(dec.by[c] * (0.8 + r() * 0.4))]));
+  return { income: R2(3200 + Math.round(r() * 6) * 100), by, invested: r() > 0.3 ? 250 : 0 };
+}
+const sumBy = by => R2(Object.values(by).reduce((s, v) => s + v, 0));
+
+function monthsBetween(dal, al) {
+  const out = []; let [y, m] = dal.slice(0, 7).split('-').map(Number);
+  const [ey, em] = al.slice(0, 7).split('-').map(Number);
+  while (y < ey || (y === ey && m <= em)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } }
+  return out;
+}
+const lastDay = ym => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+const prevMonth = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+
+function bankBasis(extra = {}) {
+  return { includes: ['the bank accounts of the bank feed'], excludes: ['transfers between your own accounts', 'investments are not expenses'], source: 'ERI bank feed', as_of: TODAY, note: '', ...extra };
+}
+
+export function cashflow({ dal, al } = {}) {
+  dal = dal || '2026-07-01'; al = al || '2026-12-31';
+  const months = monthsBetween(dal, al).map(month => {
+    const f = monthFlows(month); const expenses = sumBy(f.by);
+    return { month, income: f.income, expenses, invested: f.invested, net: R2(f.income - expenses), savings_ratio: f.income ? (f.income - expenses) / f.income : null, count: 20 };
+  });
+  const tot = k => R2(months.reduce((s, m) => s + m[k], 0));
+  return {
+    meta: meta(), start: dal, end: al, income: tot('income'), expenses: tot('expenses'), invested: tot('invested'), months,
+    average_income: months.length ? R2(tot('income') / months.length) : null, average_expenses: months.length ? R2(tot('expenses') / months.length) : null,
+    basis: bankBasis(),
+  };
+}
+
+function categoryRows(month) {
+  const f = monthFlows(month); const total = sumBy(f.by); const prev = monthFlows(prevMonth(month));
+  const trend = c => { const out = []; let m = month; for (let i = 0; i < 6; i++) { out.unshift(monthFlows(m).by[c]); m = prevMonth(m); } return out; };
+  return CATS.map(c => ({ category: c, amount: f.by[c], ratio: total ? f.by[c] / total : 0, previous: prev.by[c], change_ratio: prev.by[c] ? (f.by[c] - prev.by[c]) / prev.by[c] : null, trend: trend(c) }))
+    .filter(r => r.amount > 0).sort((a, b) => b.amount - a.amount);
+}
+
+export function categories({ dal, al } = {}) {
+  dal = dal || '2026-12-01'; al = al || '2026-12-31';
+  const month = dal.slice(0, 7); const rows = categoryRows(month);
+  return { meta: meta(), start: dal, end: al, total: sumBy(monthFlows(month).by), previous_total: sumBy(monthFlows(prevMonth(month)).by), categories: rows, basis: bankBasis() };
+}
+
+export function sankey({ dal, al } = {}) {
+  dal = dal || '2026-12-01'; al = al || '2026-12-31';
+  const month = dal.slice(0, 7); const f = monthFlows(month); const spent = sumBy(f.by);
+  const sources = month === '2026-12' ? [['Stipendio', 3200], ['Rimborso spese', 650], ['Bonifico ricevuto', 100]] : [['Stipendio', f.income]];
+  const income = R2(sources.reduce((s, x) => s + x[1], 0));
+  const nodes = [{ id: 'hub', label: 'hub', kind: 'hub' }]; const links = [];
+  sources.forEach(([k, v]) => { nodes.push({ id: 'in:' + k, label: k, kind: 'income' }); links.push({ source: 'in:' + k, target: 'hub', value: v }); });
+  const gap = R2(spent + f.invested - income);
+  if (gap > 0) { nodes.push({ id: 'deficit', label: 'deficit', kind: 'deficit' }); links.push({ source: 'deficit', target: 'hub', value: gap }); }
+  Object.entries(f.by).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => { nodes.push({ id: 'out:' + k, label: k, kind: 'expense' }); links.push({ source: 'hub', target: 'out:' + k, value: v }); });
+  if (f.invested > 0) { nodes.push({ id: 'invested', label: 'invested', kind: 'invested' }); links.push({ source: 'hub', target: 'invested', value: f.invested }); }
+  const saved = R2(income - spent - f.invested);
+  if (saved > 0) { nodes.push({ id: 'savings', label: 'savings', kind: 'savings' }); links.push({ source: 'hub', target: 'savings', value: saved }); }
+  return { meta: meta(), start: dal, end: al, income, outflow: R2(spent + f.invested), nodes, links, basis: bankBasis() };
+}
+
+export function recurring() {
+  const items = [
+    ['Streaming video', 'Abbonamenti', 12.99, 'monthly', '2026-12-03', '2027-01-03'], ['Archivio nel cloud', 'Abbonamenti', 2.99, 'monthly', '2026-12-05', '2027-01-05'],
+    ['Palestra', 'Abbonamenti', 31.02, 'monthly', '2026-12-07', '2027-01-07'], ['Affitto o rata casa', 'Casa', 610, 'monthly', '2026-12-02', '2027-01-02'],
+    ['Assicurazione auto', 'Trasporti', 480, 'yearly', '2026-03-15', '2027-03-15'],
+  ].map(([merchant, category, amount, cadence, last, next]) => ({ merchant, category, cadence, amount, fixed: true, yearly: cadence === 'yearly' ? amount : R2(amount * 12), count: cadence === 'yearly' ? 3 : 12, last, next, active: true, joint: false }));
+  return { meta: meta(), items, yearly_active: R2(items.reduce((s, i) => s + i.yearly, 0)) };
+}
+
+export function budget({ month } = {}) {
+  month = month || '2026-12';
+  const f = monthFlows(month); const out = sumBy(f.by); const rec = recurring().items.filter(i => i.cadence === 'monthly').reduce((s, i) => s + i.amount, 0);
+  return { meta: meta(), month, money_in: f.income, money_out: out, savings: R2(f.income - out), savings_ratio: f.income ? (f.income - out) / f.income : null, recurring: R2(rec), categories: categoryRows(month), envelopes: [], basis: bankBasis() };
+}
+
 export function movers() {
   const m = (symbol, name, value, ratio) => ({ symbol, name, value, change_abs: Math.round(value * ratio / (1 + ratio) * 100) / 100, change_ratio: ratio });
   return {
@@ -246,6 +335,11 @@ export function demoGet(name, params = {}) {
     case 'movers': return movers();
     case 'goals': return goals();
     case 'attention': return attention();
+    case 'cashflow': return cashflow(params);
+    case 'categories': return categories(params);
+    case 'sankey': return sankey(params);
+    case 'recurring': return recurring();
+    case 'budget': return budget(params);
     default: {
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;
     }

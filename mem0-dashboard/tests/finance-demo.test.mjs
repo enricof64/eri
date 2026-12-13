@@ -44,6 +44,8 @@ const CASES = [
   ['attention', 'Attention', {}], ['accounts/i1/investment', 'InvestmentAccount', {}], ['accounts/c1/bank', 'BankAccount', {}], ['accounts/c2/bank', 'BankAccount', {}],
   ...PERIODS.map(p => ['net-worth', 'NetWorth', { period: p }]),
   ...ALLOC_DIMS.map(d => ['allocation', 'Allocation', { dimension: d }]),
+  ['cashflow', 'Cashflow', {}], ['cashflow', 'Cashflow', { dal: '2026-10-01', al: '2026-12-31' }], ['categories', 'Categories', {}], ['categories', 'Categories', { dal: '2026-09-01', al: '2026-09-30' }],
+  ['sankey', 'Sankey', {}], ['sankey', 'Sankey', { dal: '2026-08-01', al: '2026-08-31' }], ['recurring', 'Recurring', {}], ['budget', 'Budget', {}], ['budget', 'Budget', { month: '2026-09' }],
   ['accounts/c1/bank', 'BankAccount', { q: 'super', direction: 'out' }],
   ['accounts/c1/bank', 'BankAccount', { q: 'zzzz-nothing' }],
 ];
@@ -92,4 +94,23 @@ test('the demo has no real data: generic names only, a demo provider, lots hones
 
 test('an unknown demo path fails like a missing route', () => {
   assert.throws(() => demoGet('nope'), e => e.status === 404 && e.code === 'finance.not_found');
+});
+
+test('the Budget demo adds up: income - expenses = savings, the categories sum to the expenses, the Sankey balances at the hub', () => {
+  for (const month of ['2026-07', '2026-09', '2026-12']) {
+    const b = demoGet('budget', { month });
+    assert.ok(Math.abs(b.money_in - b.money_out - b.savings) < 0.005, month);
+    assert.ok(Math.abs(b.categories.reduce((s, c) => s + c.amount, 0) - b.money_out) < 0.005, month);
+    assert.ok(Math.abs(b.categories.reduce((s, c) => s + c.ratio, 0) - 1) < 1e-9, month);
+    const [dal, al] = [`${month}-01`, `${month}-28`];
+    const sk = demoGet('sankey', { dal, al });
+    const into = sk.links.filter(l => l.target === 'hub').reduce((s, l) => s + l.value, 0), out = sk.links.filter(l => l.source === 'hub').reduce((s, l) => s + l.value, 0);
+    assert.ok(Math.abs(into - out) < 0.01, `hub ${month}: ${into} vs ${out}`);
+    const ids = new Set(sk.nodes.map(n => n.id));
+    assert.ok(sk.links.every(l => ids.has(l.source) && ids.has(l.target)));
+  }
+  const cf = demoGet('cashflow', {});
+  assert.equal(cf.months.length, 6);
+  assert.ok(cf.months.every(m => Math.abs(m.income - m.expenses - m.net) < 0.005));
+  assert.equal(demoGet('budget', {}).envelopes.length, 0);          // the demo provider has no envelopes, and says so
 });

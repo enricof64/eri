@@ -15,9 +15,9 @@
  *     logo is `data-logo` on the avatar: the page may swap in a cached image the provider gave at runtime, falling back to the initials.
  */
 import { escHtml } from './esc.js';
-import { initials, hashIndex, clamp01, trend, arrow, DASH, fmtNum } from './format.js';
+import { initials, hashIndex, clamp01, trend, arrow, DASH, fmtNum, monthLabel, monthShort, shiftMonth } from './format.js';
 import { PERIODS, NW_VIEWS, ALLOC_DIMS, can, totalFor, seriesFor, seriesChange, groupAccounts, liabilitiesOf } from './contract.js';
-import { lineArea, donut, dataTable, colorAt } from './charts.js';
+import { lineArea, donut, bars, sparkline, sankey, dataTable, colorAt } from './charts.js';
 
 const AVATAR_COLORS = ['#F4B860', '#B3A6FF', '#7FD6C8', '#FF8A80', '#E0C48A', '#8AB4F8'];
 
@@ -76,6 +76,7 @@ export function renderShell(st, d, h) {
   const nav = segment([
     { value: 'today', label: h.t('finance.nav.today') },
     { value: 'portfolio', label: h.t('finance.nav.portfolio') },
+    { value: 'budget', label: h.t('finance.nav.budget') },
   ], st.view, 'fx-view', h.t('finance.nav.region'), h);
   const mode = `<div class="fx-seg" role="group" aria-label="${escHtml(h.t('finance.mode.region'))}">` +
     `<button type="button" data-fx-mode="wrapper" aria-pressed="true">${escHtml(h.t('finance.mode.wrapper'))}</button>` +
@@ -332,3 +333,124 @@ export function renderState(kind, h, detail = '') {
     (detail ? `<p class="fx-muted">${escHtml(detail)}</p>` : '') + retry + settings + '</section>';
 }
 
+
+/* ── Budget ─────────────────────────────────────────────────────────────────────────────────────── */
+
+const BUDGET_VIEWS = ['overview', 'categories', 'flows', 'recurring'];
+const CADENCE = new Set(['weekly', 'monthly', 'quarterly', 'yearly']);
+const STRUCTURAL = { hub: '', savings: 'finance.budget.savings', invested: 'finance.budget.invested', deficit: 'finance.budget.deficit' };
+
+/** A category name is content, but the server's own «other» bucket is a structural id the client localises. */
+function nodeName(n, h) {
+  if (n.id === 'hub') return '';                      // the pool has no name of its own
+  if (n.id === 'out:other_expenses') return h.t('finance.budget.other');
+  return STRUCTURAL[n.id] ? h.t(STRUCTURAL[n.id]) : n.label;
+}
+
+/** A long name on a chart label: cut with an ellipsis (the full name is in the data table). */
+function clip(text, max) {
+  const chars = Array.from(String(text || ''));
+  return chars.length > max ? chars.slice(0, max - 1).join('') + '\u2026' : chars.join('');
+}
+
+/** Spending going up is the bad direction: the colour is inverted (the sign and the arrow still say what happened). */
+function spendTrend(ratio) { return ratio === null || ratio === undefined || ratio === 0 ? 'flat' : ratio > 0 ? 'dn' : 'up'; }
+
+function monthBar(b, h) {
+  const asOf = String(b.meta.as_of || '').slice(0, 7);
+  const next = shiftMonth(b.month, 1);
+  const canNext = next && asOf && next <= asOf;
+  return `<div class="fx-monthbar"><button type="button" data-fx-month="prev" aria-label="${escHtml(h.t('finance.budget.prev'))}">\u2039</button>` +
+    `<h2>${escHtml(monthLabel(b.month, h.loc))}</h2>` +
+    `<button type="button" data-fx-month="next" aria-label="${escHtml(h.t('finance.budget.next'))}"${canNext ? '' : ' disabled aria-disabled="true"'}>\u203A</button></div>`;
+}
+
+export function renderBudget(d, st, h) {
+  const view = BUDGET_VIEWS.includes(st.bd) ? st.bd : 'overview';
+  const seg = segment(BUDGET_VIEWS.map(v => ({ value: v, label: h.t(`finance.budget.view.${v}`) })), view, 'fx-bd', h.t('finance.budget.region'), h);
+  if (view === 'recurring') return `<section class="fx-card">${String(seg)}</section>` + renderRecurring(d.recurring, h);
+  const b = d.budget;
+  const head = `<section class="fx-card">${String(monthBar(b, h))}${String(seg)}</section>`;
+  if (view === 'categories') return head + renderCategories(b, d.drill, st, h);
+  if (view === 'flows') return head + renderFlows(d.sankey, h);
+  return head + renderOverview(b, d.cashflow, h);
+}
+
+function renderOverview(b, cf, h) {
+  const ratio = typeof b.savings_ratio === 'number' ? ` (${h.pct(b.savings_ratio, { digits: 0, signed: false })} ${h.t('finance.budget.ofincome')})` : '';
+  let html = `<section class="fx-card"><div class="fx-two"><div><p class="fx-lbl">${escHtml(h.t('finance.budget.in'))}</p><p class="fx-score fx-num fx-up">${escHtml(h.money(b.money_in))}</p></div>` +
+    `<div><p class="fx-lbl">${escHtml(h.t('finance.budget.out'))}</p><p class="fx-score fx-num">${escHtml(h.money(b.money_out))}</p></div></div>` +
+    `<p class="fx-delta">${String(signed(b.savings, h))} <span class="fx-muted">${escHtml(h.t('finance.budget.saved') + ratio)}</span></p>`;
+  if (b.recurring) html += `<p class="fx-muted">${escHtml(h.t('finance.budget.recurring.month', { amount: h.money(b.recurring) }))}</p>`;
+  html += basisHtml(b.basis, h) + '</section>';
+  if (cf && cf.months && cf.months.length) {
+    const label = h.t('finance.budget.chart.flows');
+    const months = cf.months.map(m => ({ label: monthShort(m.month, h.loc), income: m.income, expenses: m.expenses }));
+    html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.flows.title'))}</h2><span class="fx-muted">${escHtml(h.t('finance.budget.months', { n: cf.months.length }))}</span></div>` +
+      bars(months, { fmt: v => h.money(v, { compact: true }), label }) +
+      `<div class="fx-fl"><span class="fx-chip fx-chip-ok"><i class="fx-dot" style="background:var(--aqua);margin:0"></i> ${escHtml(h.t('finance.budget.in'))}</span><span class="fx-chip fx-chip-warn"><i class="fx-dot" style="background:var(--amber);margin:0"></i> ${escHtml(h.t('finance.budget.out'))}</span></div>` +
+      (typeof cf.average_income === 'number' ? `<p class="fx-muted">${escHtml(h.t('finance.budget.average', { income: h.money(cf.average_income), expenses: h.money(cf.average_expenses) }))}</p>` : '') +
+      dataTable({ caption: label, columns: [h.t('finance.col.month'), h.t('finance.budget.in'), h.t('finance.budget.out')], rows: cf.months.map(m => [monthLabel(m.month, h.loc), h.money(m.income), h.money(m.expenses)]) }) +
+      basisHtml(cf.basis, h) + '</section>';
+  }
+  html += (b.envelopes && b.envelopes.length)
+    ? `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.envelopes'))}</h2></div>${b.envelopes.map(e => `<div class="fx-row"><div class="fx-l"><span>${escHtml(e.name || e.category || '')}</span></div></div>`).join('')}</section>`
+    : `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.envelopes'))}</h2></div>${String(unavailable('finance.budget.envelopes', h))}</section>`;
+  return html;
+}
+
+function renderCategories(b, drill, st, h) {
+  const cats = b.categories || [];
+  if (!cats.length) return `<section class="fx-card"><p class="fx-muted">${escHtml(h.t('finance.budget.nocats'))}</p></section>`;
+  const slices = cats.map((c, i) => ({ label: c.category, value: c.amount, color: colorAt(i), ratio: c.ratio }));
+  const donutHtml = donut(slices, { center: [h.t('finance.budget.out'), h.money(b.money_out)], label: h.t('finance.budget.chart.cats'), selected: st.cat });
+  let html = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.cats.title'))}</h2><span class="fx-muted">${escHtml(h.t('finance.budget.cats.hint'))}</span></div>` +
+    `<div class="fx-donutwrap">${donutHtml}` +
+    `<ul class="fx-legend">` + slices.map(s => `<li><button type="button" data-fx-cat="${escHtml(s.label)}" aria-pressed="${st.cat === s.label}"><span><i class="fx-dot" style="background:${escHtml(s.color)}"></i>${escHtml(s.label)}</span><span class="fx-num">${escHtml(h.pct(s.ratio, { digits: 0, signed: false }))} \u00b7 ${escHtml(h.money(s.value))}</span></button></li>`).join('') + '</ul></div>' +
+    dataTable({ caption: h.t('finance.budget.chart.cats'), columns: [h.t('finance.col.name'), h.t('finance.col.share'), h.t('finance.col.value')], rows: slices.map(s => [s.label, h.pct(s.ratio, { digits: 0, signed: false }), h.money(s.value)]) }) +
+    basisHtml(b.basis, h) + '</section>';
+  if (st.cat) html += renderDrill(st.cat, drill, h);
+  html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.trend.title'))}</h2><span class="fx-muted">${escHtml(h.t('finance.budget.trend.hint'))}</span></div>` +
+    cats.map(c => {
+      const cls = spendTrend(c.change_ratio);
+      const sparkHtml = sparkline(c.trend, { up: cls !== 'dn' });
+      const change = c.change_ratio === null || c.change_ratio === undefined ? `<span class="fx-muted">${String(DASH)}</span>` : `<span class="fx-num fx-${escHtml(cls)}">${String(arrow(c.change_ratio) ? arrow(c.change_ratio) + ' ' : '')}${escHtml(h.pct(c.change_ratio, { digits: 0 }))}</span>`;
+      return `<div class="fx-row"><div class="fx-l"><span>${escHtml(c.category)}</span><span class="fx-muted fx-num">${escHtml(h.money(c.amount))}</span></div>${sparkHtml}<div class="fx-r">${String(change)}</div></div>`;
+    }).join('') + `<p class="fx-hint">${escHtml(h.t('finance.budget.trend.note'))}</p></section>`;
+  return html;
+}
+
+/** The movements of the chosen category: `drill` is null while loading, an array (possibly empty) once read. */
+function renderDrill(cat, drill, h) {
+  let body;
+  if (drill === null || drill === undefined) body = `<p class="fx-muted">${escHtml(h.t('finance.budget.drill.loading'))}</p>`;
+  else if (!drill.length) body = `<p class="fx-hint">${escHtml(h.t('finance.budget.drill.none'))}</p>`;
+  else body = drill.map(t => `<div class="fx-tx"><div class="fx-d">${escHtml(t.description)}<div class="fx-muted">${escHtml(h.day(t.date, 'medium'))}${t.account_name ? ' \u00b7 ' + escHtml(t.account_name) : ''}</div></div><div class="fx-num">${escHtml(h.money(t.amount, { decimals: 2, signed: true }))}</div></div>`).join('');
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(cat)}</h2><button type="button" class="fx-lnk" data-fx-cat="">${escHtml(h.t('finance.budget.drill.clear'))}</button></div>${String(body)}</section>`;
+}
+
+function renderFlows(sk, h) {
+  if (!sk || !sk.links || !sk.links.length) return `<section class="fx-card"><p class="fx-muted">${escHtml(h.t('finance.budget.flows.none'))}</p></section>`;
+  const label = h.t('finance.budget.chart.sankey');
+  const rows = sk.links.map(l => {
+    const a = sk.nodes.find(n => n.id === l.source), z = sk.nodes.find(n => n.id === l.target);
+    return [`${nodeName(a, h) || h.t('finance.budget.pool')} \u2192 ${nodeName(z, h) || h.t('finance.budget.pool')}`, h.money(l.value)];
+  });
+  const deficit = sk.nodes.some(n => n.kind === 'deficit');
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.flows.where'))}</h2></div>` +
+    sankey(sk.nodes, sk.links, { label, labelOf: n => `${clip(nodeName(n, h), 15)} ${h.money(n.value, { compact: true })}` }) +
+    (deficit ? `<p class="fx-hint">${escHtml(h.t('finance.budget.flows.deficit'))}</p>` : '') +
+    dataTable({ caption: label, columns: [h.t('finance.col.flow'), h.t('finance.col.value')], rows }) +
+    `<p class="fx-muted">${escHtml(h.t('finance.budget.flows.note'))}</p>${String(basisHtml(sk.basis, h))}</section>`;
+}
+
+function renderRecurring(rc, h) {
+  const items = ((rc && rc.items) || []).filter(i => i.active !== false).sort((a, b) => b.yearly - a.yearly);
+  if (!items.length) return `<section class="fx-card"><p class="fx-muted">${escHtml(h.t('finance.budget.recurring.none'))}</p></section>`;
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.budget.recurring.title'))}</h2><span class="fx-num">${escHtml(h.t('finance.budget.recurring.yearly', { amount: h.money(rc.yearly_active) }))}</span></div>` +
+    items.map(i => {
+      const cad = CADENCE.has(i.cadence) ? h.t(`finance.cadence.${i.cadence}`) : i.cadence;
+      return `<div class="fx-row"><div class="fx-l"><span>${escHtml(i.merchant)}</span><span class="fx-muted">${escHtml([i.category, cad].filter(Boolean).join(' \u00b7 '))}${i.next ? ' \u00b7 ' + escHtml(h.t('finance.budget.recurring.next', { date: h.day(i.next, 'short') })) : ''}</span></div>` +
+        `<div class="fx-r fx-num"><span>${escHtml(h.money(i.amount, { decimals: 2 }))}</span><span class="fx-muted">${escHtml(h.t('finance.budget.recurring.peryear', { amount: h.money(i.yearly) }))}</span></div></div>`;
+    }).join('') + `<p class="fx-hint">${escHtml(h.t('finance.budget.recurring.note'))}</p></section>`;
+}

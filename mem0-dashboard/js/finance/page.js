@@ -8,14 +8,15 @@
  */
 import { escHtml, spinner, orb } from '../ui.js';
 import { t, has, lang } from '../i18n.js';
-import { fmtMoney, fmtPct, fmtDay } from './format.js';
+import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
-import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderState } from './screens.js';
+import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderState } from './screens.js';
 
 export function createState() {
   return {
     view: 'today', nw: 'total', period: '1M', dim: 'asset', detail: null, invTab: 'positions', invPeriod: 'ALL',
     bank: { q: '', dir: 'all', cat: '' },
+    bd: 'overview', month: '', cat: '',
   };
 }
 
@@ -42,6 +43,7 @@ export function mount(el, { client, gotoSettings = () => {} }) {
   let abort = null;
   let data = {};
   let timer = 0;
+  let drillSeq = 0;
   const h = makeHelpers(() => currency);
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
@@ -93,6 +95,8 @@ export function mount(el, { client, gotoSettings = () => {} }) {
         if (mine !== seq) return;
         currency = data.bank.meta.currency;
         paint(renderBank(data.bank, st, h));
+      } else if (st.view === 'budget') {
+        await loadBudget(mine);
       } else if (st.view === 'portfolio') {
         const [accounts, allocation, overview] = [await get('accounts'), await get('allocation', { dimension: st.dim }), data.overview || await get('overview', { period: st.period })];
         if (mine !== seq) return;
@@ -106,6 +110,47 @@ export function mount(el, { client, gotoSettings = () => {} }) {
         paint(renderToday(data.overview, st, h));
       }
     } catch (e) { if (mine === seq) failure(e); }
+  }
+
+  /** The Budget: the month's numbers first (the server says which month is «current»), then what the chosen view needs. */
+  async function loadBudget(mine) {
+    if (st.bd === 'recurring') {
+      data.recurring = await get('recurring');
+      if (mine !== seq) return;
+      currency = data.recurring.meta.currency;
+      paint(renderBudget({ recurring: data.recurring }, st, h));
+      return;
+    }
+    const budget = await get('budget', { month: st.month });
+    if (mine !== seq) return;
+    st.month = budget.month; currency = budget.meta.currency; data.budget = budget;
+    const range = monthRange(budget.month);
+    if (st.bd === 'overview') {
+      data.cashflow = await get('cashflow', { dal: monthRange(shiftMonth(budget.month, -5)).dal, al: range.al });
+    } else if (st.bd === 'flows') {
+      data.sankey = await get('sankey', { dal: range.dal, al: range.al });
+    }
+    if (mine !== seq) return;
+    paint(renderBudget({ budget, cashflow: data.cashflow, sankey: data.sankey, drill: data.drill }, st, h));
+    if (st.bd === 'categories' && st.cat) loadDrill();
+  }
+
+  /** The movements of a category: read from each bank account of the person (the contract's bank read takes a category and a range). */
+  async function loadDrill() {
+    const cat = st.cat, month = st.month, token = ++drillSeq;
+    data.drill = null;
+    try {
+      const accounts = data.accounts || (data.accounts = await client.get('accounts', {}, {}));
+      const range = monthRange(month);
+      const banks = (accounts.accounts || []).filter(a => a.kind === 'bank' && a.active !== false).slice(0, 8);
+      const lists = await Promise.all(banks.map(a => client.get(`accounts/${a.id}/bank`, { category: cat, dal: range.dal, al: range.al, direction: 'out' }, {})));
+      if (token !== drillSeq || st.cat !== cat || st.month !== month) return;
+      data.drill = lists.flatMap(l => l.days.flatMap(g => g.items)).sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
+    } catch (e) {
+      if (token !== drillSeq) return;
+      data.drill = [];
+    }
+    paint(renderBudget({ budget: data.budget, drill: data.drill }, st, h));
   }
 
   /** Redraw from what is already loaded (a switch that needs no new request). */
@@ -140,6 +185,12 @@ export function mount(el, { client, gotoSettings = () => {} }) {
     else if ((n = q('[data-fx-inv]'))) { st.invTab = n.dataset.fxInv; redraw(); }
     else if ((n = q('[data-fx-invperiod]'))) { st.invPeriod = n.dataset.fxInvperiod; load(); }
     else if ((n = q('[data-fx-dir]'))) { st.bank.dir = n.dataset.fxDir; load(); }
+    else if ((n = q('[data-fx-bd]'))) { st.bd = n.dataset.fxBd; st.cat = ''; load(); }
+    else if ((n = q('[data-fx-month]'))) { st.month = shiftMonth(st.month, n.dataset.fxMonth === 'next' ? 1 : -1) || st.month; st.cat = ''; load(); }
+    else if ((n = q('[data-fx-cat]'))) {
+      st.cat = st.cat === n.dataset.fxCat ? '' : n.dataset.fxCat; data.drill = null;
+      if (st.cat) { paint(renderBudget({ budget: data.budget, drill: null }, st, h)); loadDrill(); } else { drillSeq++; paint(renderBudget({ budget: data.budget }, st, h)); }
+    }
     else if ((n = q('[data-ask]'))) ask(n.dataset.ask);
     else if (q('[data-ask-open]')) ask('');
     else if (q('[data-fx-retry]')) load();

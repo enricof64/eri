@@ -23,6 +23,8 @@ test('the dynamic key families are complete in both languages', () => {
     'finance.inv.tab.': ['positions', 'performance', 'lots', 'movements', 'dividends'],
     'finance.attention.kind.': ['stale_prices', 'frozen_account', 'consent_expiring', 'anomaly', 'missing_price', 'negative_cash'],
     'finance.severity.': ['alert', 'warn', 'info'],
+    'finance.budget.view.': ['overview', 'categories', 'flows', 'recurring'],
+    'finance.cadence.': ['weekly', 'monthly', 'quarterly', 'yearly'],
     'finance.movement.': ['buy', 'sell', 'dividend', 'deposit', 'withdrawal', 'fee', 'interest', 'tax', 'transfer'],
   };
   for (const lang of ['en', 'it']) {

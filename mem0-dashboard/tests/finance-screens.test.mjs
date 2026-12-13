@@ -5,11 +5,11 @@ import { makeH } from './_finance-h.mjs';
 import { demoGet } from '../js/finance/demo.js';
 import { PERIODS, ALLOC_DIMS } from '../js/finance/contract.js';
 import {
-  renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderState, basisHtml, unavailable, avatar, sampleRows,
+  renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderState, basisHtml, unavailable, avatar, sampleRows,
 } from '../js/finance/screens.js';
 
 const h = makeH('en');
-const st = (o = {}) => ({ view: 'today', nw: 'total', period: '1M', dim: 'asset', detail: null, invTab: 'positions', invPeriod: 'ALL', bank: { q: '', dir: 'all', cat: '' }, ...o });
+const st = (o = {}) => ({ view: 'today', nw: 'total', period: '1M', dim: 'asset', detail: null, invTab: 'positions', invPeriod: 'ALL', bank: { q: '', dir: 'all', cat: '' }, bd: 'overview', month: '', cat: '', ...o });
 const clean = (s, what) => assert.ok(!/NaN|undefined|\[object|>null<|Infinity/.test(s), `${what}: bad token in ${s.match(/.{0,40}(NaN|undefined|\[object|>null<|Infinity).{0,40}/)?.[0]}`);
 const portfolioData = (dim = 'asset') => ({ accounts: demoGet('accounts'), allocation: demoGet('allocation', { dimension: dim }), net_worth: demoGet('net-worth', {}) });
 
@@ -90,11 +90,12 @@ test('Today: the advisor has an orb button and quick questions that carry the pe
   assert.match(html, /data-ask="Go through what needs my attention/);
 });
 
-test('the shell: Today / Portfolio, the wrapper mode on and the native mode off, the source line, the demo notice', () => {
+test('the shell: Today / Portfolio / Budget, the wrapper mode on and the native mode off, the source line, the demo notice', () => {
   const d = demoGet('overview', {});
   const html = renderShell(st(), d, h);
   assert.match(html, /data-fx-view="today" aria-pressed="true"/);
   assert.match(html, /data-fx-view="portfolio" aria-pressed="false"/);
+  assert.match(html, /data-fx-view="budget" aria-pressed="false"/);
   assert.match(html, /data-fx-mode="wrapper" aria-pressed="true"/);
   assert.match(html, /data-fx-mode="native" aria-pressed="false" disabled aria-disabled="true"[^>]*>Native · coming soon/);
   assert.match(html, /Source: demo · data as of Dec 11, 2026/);
