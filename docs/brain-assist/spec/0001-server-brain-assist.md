@@ -58,7 +58,7 @@ Aggiunte del 2026-10-06 (server P0), retro-compatibili:
 | `POST /v1/app/ask` | `/v1/ask` del Brain (ricerca unificata) |
 | `GET /v1/app/documents?q=` · `GET /v1/app/documents/{doc_id}` | documenti |
 | `GET /v1/app/location/current` | posizione (Dawarich) |
-| `GET /v1/app/offline-pack?since=` | **pacchetto per il "Brain in tasca"**: persona, contatti principali, memorie recenti e "fissate", task aperti, calendario 30 giorni, documenti marcati importanti. JSON versionato, con `generated_at` e `cursor` per gli incrementali. Dimensione obiettivo < 5 MB. |
+| `GET /v1/app/offline-pack?since=` | **pacchetto per il "Brain in tasca"**: persona, contatti principali, memorie recenti e "fissate", task aperti, calendario 30 giorni, documenti marcati importanti. JSON versionato, con `generated_at` e `cursor` per gli incrementali. Dimensione obiettivo < 5 MB. Realizzato: §895. |
 | `GET /v1/app/memory-list?q=&category=&tag=&type=&user_id=&limit=` | memorie con filtri (sezione Memorie). `type` default `memory` (filtrato in brain-assist: le memorie senza `type` contano come `memory`); `all` per tutto |
 | `GET /v1/app/memory-facets` | categorie e tag in uso, con conteggi (ultime 1.000 memorie) |
 | `GET /v1/app/memories/{id}` · `PATCH` `{text}` · `DELETE` | una memoria: il proprietario si controlla DOPO averla letta; fuori scope → **404** (non si conferma che esista) |

@@ -17,6 +17,7 @@
 - **Tool packs** and agents that declare only their own tools (SPEC 692, 745, 751); a thinking budget for the local model (SPEC 696).
 - **Memories from documents**: classify, extract per fact, verify against the text, a review queue and a daily «is it still true?» (SPEC 729-733, `docs/operate/memories-from-documents.md`).
 - **Answer quality**: the in-ERI eval with a smoke set and a registry coverage test (SPEC 162, 742, `docs/dev/eval.md`), shadow verification of answers (SPEC 698). The model-level A/B eval is in flight (below).
+- **Pocket pack**: `GET /v1/app/offline-pack`, one versioned JSON (person, main contacts, pinned and recent memories, open tasks, 30 days of calendar, key documents) with a cursor for incremental pulls; the server side only, the apps do not download it yet (SPEC 895).
 - **Cloud models**: bring-your-own-key providers, Mistral as the fifth (SPEC 773).
 
 **Coding**
@@ -70,7 +71,6 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 - `messaggi-call-buttons`: the call, video and menu buttons of the chat header are no-ops; ERI Message is a bridge, not a dialer (`apps/brain-android/app-messaggi/.../ui/ConversationScreen.kt`).
 
 **Assistant**
-- `offline-pack`: `GET /v1/app/offline-pack` answers 501; the pocket pack (person, main contacts, recent and pinned memories, open tasks, 30 days of calendar, key documents; versioned JSON with a cursor) is not built (`brain-assist/assist/gateway.py`).
 - `news-spoken-audio`: the spoken news script is generated, but nothing turns it into audio (`docs/brain-assist/spec/0096-eri-news-the-filtered-stream-and-the-morning-evening.md`).
 
 ## Decided
