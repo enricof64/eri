@@ -12,6 +12,7 @@ import { t, has, lang } from '../i18n.js';
 import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
 import { createDataTab } from './data-tab.js';
+import { renderSplit, createSplit } from './split-tab.js';
 import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderState } from './screens.js';
 
 export function createState() {
@@ -59,6 +60,14 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
       clear: () => { try { history.replaceState(null, '', location.pathname); } catch { /* cosmetic */ } },
     },
   });
+
+  // the household's shared expenses (SPEC §920): under the household totals, only when the server answered them
+  const todayIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
+  const split = createSplit({ client, st, h, setData: d => { data.split = d; }, repaint: () => paintHousehold() });
+  function paintHousehold() {
+    if (st.view !== 'household' || !data.household) return;
+    paint(renderHousehold(data.household, st, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
+  }
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
   const body = el.querySelector('#fx-body');
@@ -126,7 +135,9 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         data.household = await get('household');
         if (mine !== seq) return;
         currency = data.household.meta.currency;
-        paint(renderHousehold(data.household, st, h));
+        try { data.split = await get('household/split'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.split = null; }
+        if (mine !== seq) return;
+        paintHousehold();
       } else if (st.view === 'portfolio') {
         const [accounts, allocation, overview] = [await get('accounts'), await get('allocation', { dimension: st.dim }), data.overview || await get('overview', { period: st.period })];
         if (mine !== seq) return;
@@ -189,7 +200,7 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     try {
       data.household = await client.put('household/consent', { include });
       if (mine !== seq) return;
-      paint(renderHousehold(data.household, st, h));
+      paintHousehold();
     } catch (e) { if (mine === seq) failure(e); }
   }
 
@@ -237,6 +248,13 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else if ((n = q('[data-fx-bank-pick]'))) dataTab.pickBank(n.dataset.fxBankPick);
     else if (q('[data-fx-link-finish]')) dataTab.finishLink();
     else if (q('[data-fx-data-cancel]')) dataTab.cancel();
+    else if (q('[data-fx-split-add]')) split.add();
+    else if ((n = q('[data-fx-split-del]'))) split.remove(n.dataset.fxSplitDel);
+    else if ((n = q('[data-fx-split-settle]'))) { if (!n.disabled) split.settle(n.dataset.fxSplitSettle); }
+    else if ((n = q('[data-fx-split-reopen]'))) split.reopen(n.dataset.fxSplitReopen);
+    else if ((n = q('[data-fx-split-agree]'))) split.agree(n.dataset.fxSplitAgree);
+    else if ((n = q('[data-fx-split-income]'))) split.income(n.dataset.fxSplitIncome);
+    else if (q('[data-fx-split-save]')) split.propose();
     else if ((n = q('[data-fx-share]'))) setSharing(n.dataset.fxShare === 'on');
     else if ((n = q('[data-ask]'))) ask(n.dataset.ask);
     else if (q('[data-ask-open]')) ask('');

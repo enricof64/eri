@@ -28,12 +28,15 @@ const ALLOWED = {
   budget: ['month', 'ambito'],
   household: [],
   'native/institutions': ['country'],
+  'household/split': [],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [] };
 /** The writes of SPEC §919 (statement upload, bank link, an account with no feed): each answers `202 approval_pending` and waits for the phone. */
 export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [] };
 /** The approval ids are 32 hex characters; the bank's consent address of an approved link is read once at `link/<id>`. */
+/** The household's shared-expense writes (SPEC §920): who calls them is the signed caller; ids are plain integers. */
+const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;
 const LINK_ADDRESS = /^link\/([0-9a-f]{32})$/;
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
@@ -45,6 +48,7 @@ export function viewPath(name, params = {}) {
   let keys;
   let path = String(name || '');
   if (Object.prototype.hasOwnProperty.call(WRITES, path)) return '/v1/finance/view/' + path;
+  if (SPLIT_WRITE.test(path)) return '/v1/finance/view/' + path;
   if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
   if (acc) {

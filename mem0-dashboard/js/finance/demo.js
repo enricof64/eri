@@ -349,6 +349,74 @@ export function demoPut(name, body) {
   return household();
 }
 
+/* ── the household's shared expenses (SPEC §920): `alice` is the person looking; the state lives in memory ─────────────── */
+
+const MEMBERS = ['alice', 'bob'];
+const SP = {
+  rule: { kind: 'equal', cadence: 'monthly', buckets: ['groceries', 'home', 'utilities', 'transport', 'leisure', 'other'], shares: {}, agreed: true, waiting_for: [], proposed_by: '', rev: 0, is_default: true },
+  incomes: {}, next: 3, settlements: [],
+  expenses: [{ id: 1, paid_by: 'alice', day: '2026-12-03', amount: 96.4, bucket: 'groceries', note: 'Weekly shop' }, { id: 2, paid_by: 'bob', day: '2026-12-05', amount: 120, bucket: 'utilities', note: 'Electricity' }],
+};
+
+function splitWeights(bucket) {
+  const eq = Object.fromEntries(MEMBERS.map(m => [m, 1 / MEMBERS.length]));
+  if (SP.rule.kind === 'equal') return eq;
+  if (SP.rule.kind === 'by-category') { const per = SP.rule.shares[bucket]; return per ? Object.fromEntries(MEMBERS.map(m => [m, per[m] / 100])) : eq; }
+  if (!MEMBERS.every(m => SP.incomes[m] > 0)) return null;
+  const tot = MEMBERS.reduce((a, m) => a + SP.incomes[m], 0);
+  return Object.fromEntries(MEMBERS.map(m => [m, SP.incomes[m] / tot]));
+}
+
+function householdSplit() {
+  const paid = { alice: 0, bob: 0 }, owed = { alice: 0, bob: 0 };
+  let computed = true;
+  for (const e of SP.expenses) {
+    paid[e.paid_by] += Math.round(e.amount * 100);
+    const w = splitWeights(e.bucket);
+    if (!w) { computed = false; break; }
+    for (const m of MEMBERS) owed[m] += Math.round(e.amount * 100 * w[m]);
+  }
+  const net = Object.fromEntries(MEMBERS.map(m => [m, paid[m] - owed[m]]));
+  const [debtor, creditor] = net.alice < 0 ? ['alice', 'bob'] : ['bob', 'alice'];
+  const weights = SP.rule.kind === 'income-proportional' ? (splitWeights('') ? MEMBERS.map(m => ({ person: m, percent: Math.round(splitWeights('')[m] * 1000) / 10 })) : null)
+    : SP.rule.kind === 'equal' ? MEMBERS.map(m => ({ person: m, percent: 50 })) : null;
+  return {
+    meta: meta({ provider: 'demo', capabilities: { household_split: true }, assumptions: ['Only expenses a payer chose to share are here; nobody sees another adult\'s accounts, spending or categories.', 'ERI records who owes whom; it never moves money.'], warnings: computed ? [] : ['An income is missing: the income-proportional rule cannot be applied yet.'] }),
+    household_id: 'home', rule: JSON.parse(JSON.stringify(SP.rule)), weights,
+    expenses: SP.expenses.map(e => ({ ...e, mine: e.paid_by === 'alice' })),
+    balance: { id: 'demo' + SP.expenses.length + SP.settlements.length, computed, reason: computed ? '' : 'income_missing', due: false, period_start: '2026-12-01', period_end: '2026-12-31', open: SP.expenses.length,
+      members: MEMBERS.map(m => ({ person: m, is_me: m === 'alice', income_declared: m in SP.incomes, paid: paid[m] / 100, owed: computed ? owed[m] / 100 : null, net: computed ? net[m] / 100 : null })),
+      transfers: computed && net[creditor] > 0 ? [{ from_person: debtor, to_person: creditor, amount: net[creditor] / 100 }] : [] },
+    settlements: SP.settlements.map((r, i) => ({ ...r, can_reopen: i === SP.settlements.length - 1 })).reverse(),
+  };
+}
+
+/** The household's shared-expense writes as the server would answer them (SPEC §920): the new `HouseholdSplit`. */
+export function demoAct(method, name, body = {}) {
+  const bad = (m, status = 422) => { const e = new Error(m); e.status = status; e.code = 'finance.invalid'; throw e; };
+  if (name === 'household/split/settings' && method === 'PUT') {
+    SP.rule = { kind: body.kind, cadence: body.cadence || 'monthly', buckets: body.buckets || SP.rule.buckets, shares: body.shares || {}, agreed: false, waiting_for: ['bob'], proposed_by: 'alice', rev: SP.rule.rev + 1, is_default: false };
+  } else if (name === 'household/split/settings/agree' && method === 'POST') {
+    SP.rule.agreed = true; SP.rule.waiting_for = [];
+  } else if (name === 'household/split/income' && method === 'PUT') {
+    if (body.monthly === null) delete SP.incomes.alice; else if (body.monthly > 0) SP.incomes.alice = body.monthly; else bad('the income must be a positive monthly amount');
+  } else if (name === 'household/common' && method === 'POST') {
+    if (!(body.amount > 0) || !SP.rule.buckets.includes(body.bucket)) bad('amount or bucket: invalid');
+    SP.expenses.push({ id: SP.next++, paid_by: 'alice', day: body.day, amount: body.amount, bucket: body.bucket, note: body.note || '' });
+  } else if (/^household\/common\/\d+$/.test(name) && method === 'DELETE') {
+    const id = Number(name.split('/').pop()), i = SP.expenses.findIndex(e => e.id === id && e.paid_by === 'alice');
+    if (i < 0) bad('unknown expense'); SP.expenses.splice(i, 1);
+  } else if (name === 'household/split/settle' && method === 'POST') {
+    const cur = householdSplit();
+    if (body.balance_id !== cur.balance.id || !cur.balance.computed || !SP.expenses.length) bad('the balance changed: read it again');
+    SP.settlements.push({ id: SP.next++, created_by: 'alice', created: TODAY, period: '2026-12-01/2026-12-31', count: SP.expenses.length, transfers: cur.balance.transfers });
+    SP.expenses = [];
+  } else if (/^household\/split\/settle\/\d+$/.test(name) && method === 'DELETE') {
+    bad('the demo does not reopen a settlement');
+  } else { const e = new Error('demo: no such write ' + method + ' ' + name); e.status = 404; e.code = 'finance.not_found'; throw e; }
+  return householdSplit();
+}
+
 /* ── the writes of SPEC §919: the demo «approves» at once, nothing is stored ────────────────────────── */
 
 const APPROVALS = new Map();
@@ -402,6 +470,7 @@ export function demoGet(name, params = {}) {
     case 'recurring': return recurring();
     case 'budget': return budget(params);
     case 'household': return household();
+    case 'household/split': return householdSplit();
     case 'native/institutions': return { provider: 'demo', country: String(params.country || 'FR').toUpperCase(), institutions: INSTITUTIONS };
     default: {
       const e = new Error('demo: no such path ' + name); e.status = 404; e.code = 'finance.not_found'; throw e;

@@ -7,7 +7,7 @@ import { PERIODS, NW_VIEWS, ALLOC_DIMS } from '../js/finance/contract.js';
 
 const dir = new URL('../js/finance/', import.meta.url);
 // contract.js / client.js hold the server's error CODES (`finance.view_disabled`…), which are not catalog keys: only the files that call t() are scanned.
-const SRC = ['screens.js', 'page.js', 'data-tab.js'].map(f => readFileSync(new URL(f, dir), 'utf8')).join('\n')
+const SRC = ['screens.js', 'page.js', 'data-tab.js', 'split-tab.js'].map(f => readFileSync(new URL(f, dir), 'utf8')).join('\n')
   + readFileSync(new URL('../js/tabs/finanza.js', import.meta.url), 'utf8');
 
 test('every literal finance.* key used in the code exists in English AND Italian', () => {
@@ -26,6 +26,8 @@ test('the dynamic key families are complete in both languages', () => {
     'finance.budget.view.': ['overview', 'categories', 'flows', 'recurring'],
     'finance.cadence.': ['weekly', 'monthly', 'quarterly', 'yearly'],
     'finance.nav.': ['today', 'portfolio', 'budget', 'household', 'data'],
+    'finance.split.bucket.': ['groceries', 'home', 'utilities', 'transport', 'leisure', 'other'],
+    'finance.split.kind.': ['equal', 'income-proportional', 'by-category'],
     'finance.data.kind.': ['bank', 'savings', 'cash'],
     'finance.movement.': ['buy', 'sell', 'dividend', 'deposit', 'withdrawal', 'fee', 'interest', 'tax', 'transfer'],
   };

@@ -11,7 +11,7 @@
  * a production page must not show invented money.
  */
 import { viewPath, classifyError } from './contract.js';
-import { demoGet, demoPut, demoPost, demoApproval } from './demo.js';
+import { demoGet, demoPut, demoPost, demoApproval, demoAct } from './demo.js';
 
 const DEV_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -101,5 +101,16 @@ export function createClient({ transport, demo = false } = {}) {
     if (demo) return JSON.parse(JSON.stringify(demoApproval(id)));
     return (await sender())('/v1/app/approvals/' + id, { signal, space: false });
   }
-  return { get, put, post, approval, demo };
+  /** The household's shared-expense writes (SPEC §920): `act('POST', 'household/common', body)` → the new `HouseholdSplit`. Nothing moves money. */
+  async function act(method, name, body, { signal } = {}) {
+    try {
+      if (demo) return JSON.parse(JSON.stringify(demoAct(method, name, body)));
+      return await (await sender())(viewPath(name), { method, body, signal, space: false });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      if (e && typeof e === 'object' && !e.kind) e.kind = classifyError(e);
+      throw e;
+    }
+  }
+  return { get, put, post, act, approval, demo };
 }

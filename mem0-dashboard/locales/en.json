@@ -9349,6 +9349,79 @@
         "noname": "Give the account a name.",
         "country": "Type the two-letter country code, for example FR."
       }
+    },
+    "split": {
+      "title": "Shared expenses",
+      "privacy": "Only the expenses somebody chose to share are here: the day, the amount, a bucket and a note. Nobody sees another adult's accounts, spending or categories. ERI records who owes whom; it never moves money.",
+      "bucketname": "Bucket",
+      "bucket": {
+        "groceries": "Groceries",
+        "home": "Home",
+        "utilities": "Utilities",
+        "transport": "Transport",
+        "leisure": "Leisure",
+        "other": "Other"
+      },
+      "kind": {
+        "equal": "Equal split (50/50)",
+        "income-proportional": "In proportion to income",
+        "by-category": "By category"
+      },
+      "rule": {
+        "title": "How it is split",
+        "default": "Default rule",
+        "agreed": "Agreed by everyone",
+        "waiting": "Waiting for {names} to agree",
+        "agree": "I agree with this rule",
+        "edit": "Change the rule",
+        "cadence": "Settle up",
+        "buckets": "Buckets (separated by commas)",
+        "shares": "Share of each person per bucket, in percent. Leave a bucket empty to split it equally.",
+        "note": "A new rule applies only when everyone agrees to it. Amounts already shared are not changed.",
+        "propose": "Propose this rule"
+      },
+      "income": {
+        "title": "Incomes for the proportional rule",
+        "body": "Each person types their own monthly income. It is never shown to anyone: only the resulting percentages are.",
+        "declared": "Declared",
+        "missing": "Missing",
+        "mine": "My monthly income",
+        "save": "Save my income",
+        "clear": "Withdraw it"
+      },
+      "add": {
+        "title": "Share an expense",
+        "day": "Day",
+        "amount": "Amount",
+        "note": "Note (optional)",
+        "privacy": "Only the day, the amount, the bucket and this note are shared with your household.",
+        "share": "Share this expense",
+        "remove": "Remove",
+        "none": "No shared expense to settle."
+      },
+      "bal": {
+        "title": "Who owes whom",
+        "paid": "paid {amount}",
+        "owed": "owes {amount}",
+        "na": "to be computed",
+        "transfer": "{from} pays {to} {amount}",
+        "even": "You are even.",
+        "nothing": "Nothing to settle.",
+        "due": "Settle-up is due",
+        "period": "Current period: {from} to {to}",
+        "settle": "Mark as settled",
+        "note": "Mark it as settled after the transfer has been made: ERI records it and does not move any money."
+      },
+      "hist": {
+        "title": "Settled",
+        "by": "recorded by {name} · {count} expenses",
+        "reopen": "Reopen"
+      },
+      "err": {
+        "generic": "Could not save. Try again.",
+        "amount": "Type an amount above zero.",
+        "income": "Type your monthly income."
+      }
     }
   }
 }
