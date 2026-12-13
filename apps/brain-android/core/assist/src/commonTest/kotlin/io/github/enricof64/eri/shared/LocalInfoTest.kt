@@ -204,7 +204,7 @@ class LocalInfoTest {
         assertEquals("La batteria è al 54%, in carica.", r.text)
         assertTrue(model.last!!.jsonSchema.contains("device_status"))
         val sys = LocalPrompt.system(PhoneTools.ORDER.map { it.spec() }, online = false)
-        assertTrue(sys.contains("non dire mai che non hai accesso"), sys)
+        assertTrue(sys.contains("never say you have no access"), sys)
         assertFalse(sys.contains("notizie o meteo"), sys)
         assertTrue(sys.length < 3_000)
     }

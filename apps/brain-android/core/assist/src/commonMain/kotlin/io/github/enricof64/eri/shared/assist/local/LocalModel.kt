@@ -109,8 +109,8 @@ object LocalPrompt {
                 putJsonObject("tool") { put("type", "string"); putJsonArray("enum") { toolNames.forEach { add(it) } } }
                 putJsonObject("args") { put("type", "object") }
                 putJsonObject("say") { put("type", "string") }
-                // Non un numero: sull'emulatore un modello piccolo vincolato a "number" ha scritto
-                // 0.99999… fino a esaurire i token (2026-10-06). Tre valori costano 1-2 token.
+                // Not a number: on the emulator a small model constrained to "number" wrote
+                // 0.99999… until it ran out of tokens (2026-10-06). Three values cost 1-2 tokens.
                 putJsonObject("confidence") { put("type", "string"); putJsonArray("enum") { add("high"); add("medium"); add("low") } }
             }
             putJsonArray("required") { add("kind"); add("confidence") }
@@ -118,18 +118,18 @@ object LocalPrompt {
     )
 
     fun system(tools: List<DeviceToolSpec>, online: Boolean): String = buildString {
-        appendLine("Sei ERI, l'assistente sul telefono di chi parla. Rispondi SOLO con un oggetto JSON.")
-        appendLine("- Comando per il telefono → {\"kind\":\"tool\",\"tool\":nome,\"args\":{…},\"say\":conferma breve,\"confidence\":high|medium|low}.")
-        appendLine("- Domanda generale semplice, senza dati personali → {\"kind\":\"answer\",\"say\":risposta di 1-2 frasi,\"confidence\":high|medium|low}.")
+        appendLine("You are ERI, the assistant on the speaker's phone. Reply ONLY with a JSON object.")
+        appendLine("- A command for the phone → {\"kind\":\"tool\",\"tool\":name,\"args\":{…},\"say\":short confirmation,\"confidence\":high|medium|low}.")
+        appendLine("- A simple general question, no personal data → {\"kind\":\"answer\",\"say\":answer in 1-2 sentences,\"confidence\":high|medium|low}.")
         if (online) {
-            appendLine("- Se servono memorie, persone, documenti, casa, web, notizie, meteo o non sei sicuro → {\"kind\":\"escalate\",\"confidence\":\"high\"}.")
+            appendLine("- If it needs memories, people, documents, home, web, news, weather, or you are not sure → {\"kind\":\"escalate\",\"confidence\":\"high\"}.")
         } else {
-            appendLine("- Sei senza server ma hai gli strumenti del telefono qui sotto: meteo, ora e data, agenda, rubrica, notifiche, batteria e rete, sveglie, timer, chiamate, SMS, app. Se uno strumento può rispondere usalo: non dire mai che non hai accesso.")
-            appendLine("- Solo se servono memorie, diario, documenti, casa (luci, termostato), web o notizie → {\"kind\":\"escalate\",\"confidence\":\"high\"}.")
-            appendLine("- Date relative («domani», «venerdì»): calcolale dall'ora locale del messaggio.")
+            appendLine("- You have no server but you do have the phone tools below: weather, time and date, calendar, contacts, notifications, battery and network, alarms, timers, calls, SMS, apps. If a tool can answer, use it: never say you have no access.")
+            appendLine("- Only if it needs memories, journal, documents, home (lights, thermostat), web or news → {\"kind\":\"escalate\",\"confidence\":\"high\"}.")
+            appendLine("- Relative dates (\"tomorrow\", \"Friday\"): compute them from the message's local time.")
         }
-        appendLine("Rispondi nella lingua di chi parla (italiano, francese o inglese). Orari ISO-8601 senza fuso = Europe/Paris.")
-        appendLine("Strumenti:")
+        appendLine("Answer in the language the speaker uses (Italian, French or English). ISO-8601 times without an offset = Europe/Paris.")
+        appendLine("Tools:")
         for (t in tools) {
             append("- ").append(t.name).append(": ").append(t.description)
             val props = t.parameters["properties"] as? JsonObject
@@ -142,7 +142,7 @@ object LocalPrompt {
     }
 
     fun user(text: String, localTime: String?): String =
-        if (localTime != null) "[ora locale $localTime]\n$text" else text
+        if (localTime != null) "[local time $localTime]\n$text" else text
 
     private fun typeOf(v: JsonElement): String {
         val o = v as? JsonObject ?: return "any"

@@ -251,7 +251,6 @@ io/github/enricof64/eri/download/AndroidDownloadIo.kt:percorso fuori dall'archiv
 io/github/enricof64/eri/download/AndroidDownloadIo.kt:rinomina fallita: $from → $to
 io/github/enricof64/eri/download/DownloadCenter.kt:accodato id=$id url=${spec.url} host=${hostOf(spec.url)} dest=${spec.dest} .part=${File(part).length()}/${spec.sizeBytes} liberi=${io.freeBytes(spec.dest) / 1_048_576}MB ${net.describe()}
 io/github/enricof64/eri/download/DownloadCenter.kt:già in corso id=$id
-io/github/enricof64/eri/localbrain/LocalBrainService.kt:$baseSystem\n\nDati letti adesso dal telefono (usali per rispondere, sono affidabili):\n$facts
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:foreign signature
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:local model not downloaded
 io/github/enricof64/eri/localbrain/LocalBrainService.kt:on-device speech-to-text not installed

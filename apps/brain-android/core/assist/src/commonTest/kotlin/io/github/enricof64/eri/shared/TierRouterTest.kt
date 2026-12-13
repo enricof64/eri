@@ -226,7 +226,7 @@ class TierRouterTest {
         val r = lf.handle("quanto fa 17 per 23?", TurnOrigin.TYPED, null)!!
         assertEquals(Tier.LOCAL_MODEL, r.tier)
         assertEquals("Fa 391.", r.text)
-        assertTrue(model.lastRequest!!.user.contains("ora locale 2026-10-06T21:00"))
+        assertTrue(model.lastRequest!!.user.contains("local time 2026-10-06T21:00"))
         assertTrue(model.lastRequest!!.jsonSchema.contains("\"set_timer\""))
         // bassa confidenza, online → cloud
         model.reply = """{"kind":"answer","say":"forse 400","confidence":0.3}"""

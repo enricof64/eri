@@ -138,11 +138,11 @@ class LocalBrainService : Service() {
         jobs[id] = scope.launch {
             val t0 = SystemClock.elapsedRealtime()
             try {
-                // Meteo, agenda, batteria…: letti ora dal telefono e dati al modello come fatti,
-                // invece del «sono offline, non ho accesso».
+                // Weather, calendar, battery…: read from the phone now and handed to the model as facts,
+                // instead of an "I am offline, I have no access" answer.
                 val facts = runCatching { app.phoneFacts(question) }.getOrNull()
                 val system = if (facts.isNullOrBlank()) baseSystem
-                else "$baseSystem\n\nDati letti adesso dal telefono (usali per rispondere, sono affidabili):\n$facts"
+                else "$baseSystem\n\nData read from the phone just now (use it to answer, it is reliable; reply in the user's language):\n$facts"   // i18n-ok: model prompt, not UI text
                 val text = app.localModels.model.streamChat(
                     system = system, history = history, user = question,
                     maxTokens = req.maxTokens.coerceIn(16, 2_048), temperature = req.temperature.coerceIn(0.0, 1.5),
