@@ -38,4 +38,14 @@ class FinanceDatesTest {
         assertNull(FinanceDates.monthEnd("2026-13"))
         assertNull(FinanceDates.monthEnd(""))
     }
+
+    @Test fun shiftMonthCrossesYears() {
+        assertEquals("2025-12", FinanceDates.shiftMonth("2026-01", -1))
+        assertEquals("2026-01", FinanceDates.shiftMonth("2025-12", 1))
+        assertEquals("2025-08", FinanceDates.shiftMonth("2026-01", -5))
+        assertEquals("2024-12", FinanceDates.shiftMonth("2026-12", -24))
+        assertEquals("2026-12", FinanceDates.shiftMonth("2026-12", 0))
+        assertNull(FinanceDates.shiftMonth("2026-13", 1))
+        assertNull(FinanceDates.shiftMonth("", 1))
+    }
 }

@@ -91,4 +91,41 @@ internal object FinanceView {
 
     /** The three groupings of the allocation the screen offers, in order. */
     val ALLOCATION_DIMENSIONS: List<String> = listOf("asset", "type", "class")
+
+    // ── Budget ─────────────────────────────────────────────────────────────
+
+    /** `2026-12` → («2026», 12); null when it is not a month. */
+    fun monthParts(month: String): Pair<Int, Int>? {
+        if (month.length != 7 || month[4] != '-') return null
+        val y = month.substring(0, 4).toIntOrNull() ?: return null
+        val m = month.substring(5, 7).toIntOrNull() ?: return null
+        return if (m in 1..12) y to m else null
+    }
+
+    /** The month before is always allowed; the month after only when the data reach it (`asOf` is a day, `YYYY-MM-DD`). */
+    fun canGoNext(month: String, asOf: String): Boolean {
+        val next = io.github.enricof64.eri.finance.FinanceDates.shiftMonth(month, 1) ?: return false
+        return asOf.length >= 7 && next <= asOf.substring(0, 7)
+    }
+
+    /** The category rows biggest first, only those that spent something. */
+    fun spendOrder(categories: List<io.github.enricof64.eri.finance.CategorySpend>): List<io.github.enricof64.eri.finance.CategorySpend> =
+        categories.filter { it.amount > 0.0 }.sortedByDescending { it.amount }
+
+    /** Spending going UP is the bad direction: the colour is inverted (the sign and the arrow still say what happened). */
+    fun spendTrend(changeRatio: Double?): String = when {
+        changeRatio == null || abs(changeRatio) < 1e-9 -> "flat"
+        changeRatio > 0 -> "worse"
+        else -> "better"
+    }
+
+    /** The structural nodes of the flow diagram have ids the client localises; any other node's name is the person's own data. */
+    fun structuralKey(nodeId: String): String? = when (nodeId) {
+        "hub" -> "hub"
+        "savings" -> "savings"
+        "invested" -> "invested"
+        "deficit" -> "deficit"
+        "out:other_expenses" -> "other"
+        else -> null
+    }
 }

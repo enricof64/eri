@@ -54,5 +54,17 @@ object FinanceDates {
         return month + "-" + last.toString().padStart(2, '0')
     }
 
+    /** The month [delta] months from [month] (`YYYY-MM`), or null when [month] is not a month. `shiftMonth("2026-01", -1)` is `2025-12`. */
+    fun shiftMonth(month: String, delta: Int): String? {
+        if (month.length != 7 || month[4] != '-') return null
+        val y = month.substring(0, 4).toIntOrNull() ?: return null
+        val m = month.substring(5, 7).toIntOrNull() ?: return null
+        if (m !in 1..12) return null
+        val index = y * 12 + (m - 1) + delta
+        val ny = index.floorDiv(12)
+        val nm = index.mod(12) + 1
+        return ny.toString().padStart(4, '0') + "-" + nm.toString().padStart(2, '0')
+    }
+
     const val DAY_MS: Long = 86_400_000L
 }

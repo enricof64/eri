@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.brainshell.sections.ChipRow
 import io.github.enricof64.eri.brainshell.sections.SectionHeader
+import io.github.enricof64.eri.finance.BudgetController
 import io.github.enricof64.eri.finance.FinanceApi
 import io.github.enricof64.eri.finance.FinanceDemoSource
 import io.github.enricof64.eri.finance.FinanceLoad
@@ -44,8 +45,9 @@ import org.jetbrains.compose.resources.stringResource
 internal class FinanceModule(val repo: FinanceRepository, scope: CoroutineScope, val demo: Boolean = false) {
     val today = TodayController(repo, scope)
     val portfolio = PortfolioController(repo, scope)
+    val budget = BudgetController(repo, scope)
 
-    fun stop() { today.stop(); portfolio.stop() }
+    fun stop() { today.stop(); portfolio.stop(); budget.stop() }
 }
 
 private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -134,7 +136,10 @@ internal fun FinanceHome(module: FinanceModule, onAsk: (String) -> Unit, classic
 internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
     var native by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }
-    val tabLabels = mapOf(TAB_TODAY to stringResource(Res.string.fin_tab_today), TAB_PORTFOLIO to stringResource(Res.string.fin_tab_portfolio))
+    val tabLabels = mapOf(
+        TAB_TODAY to stringResource(Res.string.fin_tab_today), TAB_PORTFOLIO to stringResource(Res.string.fin_tab_portfolio),
+        TAB_BUDGET to stringResource(Res.string.fin_tab_budget),
+    )
     val wrapperLabel = stringResource(Res.string.fin_mode_wrapper)
     val nativeLabel = stringResource(Res.string.fin_mode_native)
     Column(Modifier.fillMaxSize()) {
@@ -153,9 +158,10 @@ internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
             allLabel = null,
         )
         // the sections of Finance; a tap on the open one changes nothing
-        ChipRow(listOf(TAB_TODAY, TAB_PORTFOLIO), tab, { tabLabels.getValue(it) }, { picked -> if (picked != null) tab = picked }, allLabel = null)
+        ChipRow(listOf(TAB_TODAY, TAB_PORTFOLIO, TAB_BUDGET), tab, { tabLabels.getValue(it) }, { picked -> if (picked != null) tab = picked }, allLabel = null)
         when (tab) {
             TAB_PORTFOLIO -> FinancePortfolioScreen(module.portfolio, Modifier.weight(1f))
+            TAB_BUDGET -> FinanceBudgetScreen(module.budget, module.repo, Modifier.weight(1f))
             else -> FinanceTodayScreen(module.today, onAsk, Modifier.weight(1f))
         }
     }
@@ -163,3 +169,4 @@ internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
 
 private const val TAB_TODAY = "today"
 private const val TAB_PORTFOLIO = "portfolio"
+private const val TAB_BUDGET = "budget"

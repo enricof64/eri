@@ -220,13 +220,21 @@ class BudgetController(private val repo: FinanceRepository, scope: CoroutineScop
         return DateRange(from = "$m-01", to = end)
     }
 
+    /** The cash-flow chart shows the six months that end with the chosen one; with no month chosen the server's own default applies. */
+    private fun flowRange(): DateRange {
+        val m = _state.value.month
+        val start = FinanceDates.shiftMonth(m, -5) ?: return DateRange()
+        val end = FinanceDates.monthEnd(m) ?: return DateRange()
+        return DateRange(from = "$start-01", to = end)
+    }
+
     private fun loadTab(force: Boolean) {
         val s = _state.value
         val r = range()
         when (s.tab) {
             BudgetTab.OVERVIEW -> {
                 if (force || s.budget is FinanceLoad.Loading) slots.run("budget") { val x = repo.budget(s.month); _state.update { it.copy(budget = x) } }
-                if (force || s.cashflow is FinanceLoad.Loading) slots.run("cashflow") { val x = repo.cashflow(r); _state.update { it.copy(cashflow = x) } }
+                if (force || s.cashflow is FinanceLoad.Loading) slots.run("cashflow") { val x = repo.cashflow(flowRange()); _state.update { it.copy(cashflow = x) } }
             }
             BudgetTab.CATEGORIES ->
                 if (force || s.categories is FinanceLoad.Loading) slots.run("categories") { val x = repo.categories(r); _state.update { it.copy(categories = x) } }

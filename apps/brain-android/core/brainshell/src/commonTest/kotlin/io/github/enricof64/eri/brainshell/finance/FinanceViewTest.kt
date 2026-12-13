@@ -124,4 +124,34 @@ class FinanceViewTest {
         assertTrue(FinanceView.liabilities(accounts.accounts).isNotEmpty())
         assertEquals(FinanceView.ALLOCATION_DIMENSIONS, listOf("asset", "type", "class"))
     }
+
+    @Test fun monthPartsAndTheNextMonthIsOnlyAllowedWhenTheDataReachIt() {
+        assertEquals(2026 to 12, FinanceView.monthParts("2026-12"))
+        assertNull(FinanceView.monthParts("2026-13"))
+        assertNull(FinanceView.monthParts(""))
+        assertTrue(FinanceView.canGoNext("2026-11", "2026-12-10"))
+        assertTrue(!FinanceView.canGoNext("2026-12", "2026-12-10"))
+        assertTrue(!FinanceView.canGoNext("2026-12", ""))
+    }
+
+    @Test fun spendingGoingUpIsTheBadDirection() {
+        assertEquals("worse", FinanceView.spendTrend(0.2))
+        assertEquals("better", FinanceView.spendTrend(-0.2))
+        assertEquals("flat", FinanceView.spendTrend(0.0))
+        assertEquals("flat", FinanceView.spendTrend(null))
+    }
+
+    @Test fun structuralNodesAreLocalisedAndOthersAreTheUsersOwnNames() {
+        assertEquals("hub", FinanceView.structuralKey("hub"))
+        assertEquals("other", FinanceView.structuralKey("out:other_expenses"))
+        assertNull(FinanceView.structuralKey("out:groceries"))
+    }
+
+    @Test fun theDemoBudgetHasCategoriesInSpendOrder() = runTest {
+        val repo = FinanceDemoSource.repository { 0L }
+        val b = (repo.budget() as FinanceLoad.Ready).data
+        val order = FinanceView.spendOrder(b.categories).map { it.amount }
+        assertEquals(order.sortedDescending(), order)
+        assertTrue(order.isNotEmpty())
+    }
 }

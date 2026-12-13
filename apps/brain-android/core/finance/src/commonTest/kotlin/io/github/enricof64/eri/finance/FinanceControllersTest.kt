@@ -142,4 +142,10 @@ class FinanceControllersTest {
         c.reload(); advanceUntilIdle()
         assertEquals(2, source.count("budget"))
     }
+
+    @Test fun theCashflowChartReadsTheSixMonthsThatEndWithTheChosenOne() = runTest {
+        val c = BudgetController(repo, this)
+        c.setMonth("2026-02"); advanceUntilIdle()
+        assertTrue(source.reads.any { it == "cashflow?al=2026-02-28&dal=2025-09-01" }, source.reads.toString())
+    }
 }
