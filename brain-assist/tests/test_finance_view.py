@@ -152,3 +152,47 @@ def test_consent_is_off_with_the_switch_and_needs_a_person(client, finance, monk
     monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
     r = client.put("/v1/finance/view/household/consent", headers=A, json={"include": True})
     assert r.json()["error"]["code"] == "finance.view_disabled" and finance == []
+
+
+# ── SPEC §920: the household's shared expenses ──────────────────────────────
+
+SPLIT_WRITES = [("PUT", "household/split/settings", {"kind": "equal", "cadence": "monthly"}),
+                ("POST", "household/split/settings/agree", {"rev": 1}), ("PUT", "household/split/income", {"monthly": 2000}),
+                ("POST", "household/common", {"day": "2026-10-05", "amount": 5, "bucket": "groceries"}),
+                ("DELETE", "household/common/12", None), ("POST", "household/split/settle", {"balance_id": "abc"}),
+                ("DELETE", "household/split/settle/3", None)]
+
+
+def test_the_split_read_and_its_seven_writes_are_forwarded_with_the_callers_identity(client, finance, fake):
+    def rec(req):
+        finance.append({"path": req.url.path, "user": req.headers.get("x-brain-user"), "identity": req.headers.get("x-brain-identity"),
+                        "method": req.method})
+        return httpx.Response(200, json={"ok": "split"})
+    fake.routes["GET finance/app/view/v1/household/split"] = rec
+    assert client.get("/v1/finance/view/household/split", headers=A).json() == {"ok": "split"}
+    for method, path, body in SPLIT_WRITES:
+        fake.routes[f"{method} finance/app/view/v1/{path}"] = rec
+        r = client.request(method, f"/v1/finance/view/{path}", headers=A, json=body) if body is not None else \
+            client.request(method, f"/v1/finance/view/{path}", headers=A)
+        assert r.status_code == 200, (method, path, r.text)
+        s = finance[-1]
+        assert s["method"] == method and s["path"].endswith("/" + path) and s["user"] == "alice" and claims(s["identity"])["sub"] == "alice"
+
+
+def test_nothing_else_of_the_household_is_writable_and_bodies_are_small_objects(client, finance, fake):
+    for method, path in (("POST", "household/consent"), ("PUT", "household/split"), ("DELETE", "household/split/settings"),
+                         ("POST", "household/common/1"), ("DELETE", "household/common/x"), ("PUT", "household/other"),
+                         ("DELETE", "household/split/settle/../x")):
+        assert client.request(method, f"/v1/finance/view/{path}", headers=A, json={"a": 1}).status_code in (404, 405), (method, path)
+    for body in ([1], "x", 5):
+        r = client.post("/v1/finance/view/household/common", headers=A, json=body)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "finance.invalid"
+    assert client.post("/v1/finance/view/household/common", headers=A, content=b"{" + b" " * 9000 + b"}").status_code == 413
+    assert finance == []
+
+
+def test_the_split_writes_follow_the_screens_switch_and_need_a_person(client, finance, monkeypatch):
+    assert client.post("/v1/finance/view/household/common", json={}).status_code == 401
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
+    r = client.post("/v1/finance/view/household/common", headers=A, json={"day": "2026-10-05"})
+    assert r.json()["error"]["code"] == "finance.view_disabled" and finance == []

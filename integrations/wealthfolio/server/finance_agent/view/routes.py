@@ -395,9 +395,10 @@ async def household_consent(body: _Consent, request: Request, who: Caller = Depe
 
 
 def install(app: Any) -> None:
-    from . import writes                       # SPEC §919: imported here, it imports this module
+    from . import split_routes, writes         # SPEC §919, §920: imported here, they import this module
     app.include_router(router)
     app.include_router(writes.router)
+    app.include_router(split_routes.router)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):

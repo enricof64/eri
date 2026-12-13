@@ -84,6 +84,15 @@ class NativeStore(abc.ABC):
     async def household_publish(self, share: HouseholdShare) -> None:
         """Store the person's figures; a person who has not consented is ignored (the statement is conditional)."""
 
+    # ── the household's shared expenses (SPEC §920): ONE JSON document per household, optimistic version ─────────
+    @abc.abstractmethod
+    async def split_load(self, household_id: str) -> Tuple[Dict[str, Any], int]:
+        """`(document, version)`; `({}, 0)` when the household never shared anything."""
+
+    @abc.abstractmethod
+    async def split_save(self, household_id: str, doc: Dict[str, Any], expected_version: int) -> bool:
+        """Store `doc` if the stored version is still `expected_version`; False when somebody wrote in between."""
+
 
 def raw_row(account_id: str, source: str, t: FeedTransaction) -> Dict[str, Any]:
     return {"provider": source, "src_uid": t.account_uid, "wealthfolio_account_id": account_id,
@@ -101,6 +110,7 @@ class MemoryStore(NativeStore):
         self._goals: Dict[str, StoredGoal] = {}
         self._health: Dict[str, Health] = {}
         self._shares: Dict[str, HouseholdShare] = {}
+        self._split: Dict[str, Tuple[Dict[str, Any], int]] = {}
         self.schema_ensured = 0
 
     async def ensure_schema(self) -> None:
@@ -185,6 +195,16 @@ class MemoryStore(NativeStore):
         share.include = True
         self._shares[share.person] = copy.deepcopy(share)
 
+    async def split_load(self, household_id: str) -> Tuple[Dict[str, Any], int]:
+        doc, v = self._split.get(household_id, ({}, 0))
+        return copy.deepcopy(doc), v
+
+    async def split_save(self, household_id: str, doc: Dict[str, Any], expected_version: int) -> bool:
+        if self._split.get(household_id, ({}, 0))[1] != expected_version:
+            return False
+        self._split[household_id] = (copy.deepcopy(doc), expected_version + 1)
+        return True
+
 
 # ── Postgres ────────────────────────────────────────────────────────────────
 
@@ -254,12 +274,18 @@ SQL_SHARE_PUBLISH = (
     "UPDATE finance.household_share SET as_of = %(as_of)s, currency = %(currency)s, assets = %(assets)s, "
     "liabilities = %(liabilities)s, financial = %(financial)s, joint = %(joint)s::jsonb, updated_at = now() "
     "WHERE person = %(person)s AND include_assets")
+SQL_SPLIT_GET = "SELECT doc, version FROM finance.household_split WHERE household_id = %(hid)s"
+SQL_SPLIT_FIRST = ("INSERT INTO finance.household_split (household_id, doc, version) VALUES (%(hid)s, %(doc)s::jsonb, 1) "
+                   "ON CONFLICT (household_id) DO NOTHING RETURNING version")
+SQL_SPLIT_PUT = ("UPDATE finance.household_split SET doc = %(doc)s::jsonb, version = version + 1, updated_at = now() "
+                 "WHERE household_id = %(hid)s AND version = %(expected)s RETURNING version")
 SQL_ROLE_CHECK = ("SELECT r.rolsuper, has_schema_privilege(current_user, 'finance', 'CREATE') AS can_create FROM pg_roles r "
                   "WHERE r.rolname = current_user")
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 STATEMENTS = (SQL_CONNECTIONS, SQL_SAVE_CONNECTION, SQL_DELETE_CONNECTION, SQL_ACCOUNTS, SQL_SAVE_ACCOUNT, SQL_SET_BALANCE, SQL_ADD_TX,
               SQL_TRANSACTIONS, SQL_FRESHNESS, SQL_GOALS, SQL_SAVE_GOAL, SQL_CLEAR_GOAL_ACCOUNTS, SQL_ADD_GOAL_ACCOUNT,
-              SQL_HEALTH, SQL_SAVE_HEALTH, SQL_SHARES, SQL_SHARE_CONSENT, SQL_SHARE_PUBLISH)
+              SQL_HEALTH, SQL_SAVE_HEALTH, SQL_SHARES, SQL_SHARE_CONSENT, SQL_SHARE_PUBLISH,
+              SQL_SPLIT_GET, SQL_SPLIT_FIRST, SQL_SPLIT_PUT)
 CONN_OPTIONS = "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=30000"
 
 
@@ -465,6 +491,21 @@ class PgStore(NativeStore):
             "person": share.person, "as_of": share.as_of, "currency": share.currency[:3], "assets": round(share.assets, 2),
             "liabilities": round(share.liabilities, 2), "financial": round(share.financial, 2),
             "joint": json.dumps(share.joint)})])
+
+    async def split_load(self, household_id: str) -> Tuple[Dict[str, Any], int]:
+        rows = await self._run([(SQL_SPLIT_GET, {"hid": household_id})], fetch=True)
+        if not rows:
+            return {}, 0
+        d = rows[0]["doc"]
+        return (json.loads(d) if isinstance(d, str) else dict(d or {})), int(rows[0]["version"])
+
+    async def split_save(self, household_id: str, doc: Dict[str, Any], expected_version: int) -> bool:
+        body = json.dumps(doc, ensure_ascii=False, sort_keys=True)
+        if expected_version == 0:
+            rows = await self._run([(SQL_SPLIT_FIRST, {"hid": household_id, "doc": body})], fetch=True)
+        else:
+            rows = await self._run([(SQL_SPLIT_PUT, {"hid": household_id, "doc": body, "expected": expected_version})], fetch=True)
+        return bool(rows)
 
 
 def utcnow() -> datetime:

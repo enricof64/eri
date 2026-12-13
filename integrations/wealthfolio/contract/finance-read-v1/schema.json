@@ -1315,6 +1315,52 @@
    "title": "SankeyNode",
    "type": "object"
   },
+  "SharedExpense": {
+   "additionalProperties": false,
+   "description": "What a payer chose to share: day, amount, a bucket of the household's own list and a note they typed. Never the\npayer's category or merchant: the model has no field for them.",
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "bucket": {
+     "title": "Bucket",
+     "type": "string"
+    },
+    "day": {
+     "format": "date",
+     "title": "Day",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "integer"
+    },
+    "mine": {
+     "default": false,
+     "title": "Mine",
+     "type": "boolean"
+    },
+    "note": {
+     "default": "",
+     "title": "Note",
+     "type": "string"
+    },
+    "paid_by": {
+     "title": "Paid By",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "paid_by",
+    "day",
+    "amount",
+    "bucket"
+   ],
+   "title": "SharedExpense",
+   "type": "object"
+  },
   "Slice": {
    "additionalProperties": false,
    "properties": {
@@ -1385,6 +1431,287 @@
     "kind"
    ],
    "title": "Source",
+   "type": "object"
+  },
+  "SplitBalance": {
+   "additionalProperties": false,
+   "properties": {
+    "computed": {
+     "title": "Computed",
+     "type": "boolean"
+    },
+    "due": {
+     "default": false,
+     "title": "Due",
+     "type": "boolean"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "members": {
+     "items": {
+      "$ref": "#/$defs/SplitMember"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "open": {
+     "title": "Open",
+     "type": "integer"
+    },
+    "period_end": {
+     "format": "date",
+     "title": "Period End",
+     "type": "string"
+    },
+    "period_start": {
+     "format": "date",
+     "title": "Period Start",
+     "type": "string"
+    },
+    "reason": {
+     "default": "",
+     "title": "Reason",
+     "type": "string"
+    },
+    "transfers": {
+     "items": {
+      "$ref": "#/$defs/SplitTransfer"
+     },
+     "title": "Transfers",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "computed",
+    "period_start",
+    "period_end",
+    "open",
+    "members",
+    "transfers"
+   ],
+   "title": "SplitBalance",
+   "type": "object"
+  },
+  "SplitMember": {
+   "additionalProperties": false,
+   "properties": {
+    "income_declared": {
+     "default": false,
+     "title": "Income Declared",
+     "type": "boolean"
+    },
+    "is_me": {
+     "default": false,
+     "title": "Is Me",
+     "type": "boolean"
+    },
+    "net": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net"
+    },
+    "owed": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Owed"
+    },
+    "paid": {
+     "title": "Paid",
+     "type": "number"
+    },
+    "person": {
+     "title": "Person",
+     "type": "string"
+    }
+   },
+   "required": [
+    "person",
+    "paid"
+   ],
+   "title": "SplitMember",
+   "type": "object"
+  },
+  "SplitRule": {
+   "additionalProperties": false,
+   "description": "How the shared expenses are split, and who agreed. A rule proposed by one adult is in force for the others only\nonce every adult agreed to it (`agreed`).",
+   "properties": {
+    "agreed": {
+     "title": "Agreed",
+     "type": "boolean"
+    },
+    "buckets": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Buckets",
+     "type": "array"
+    },
+    "cadence": {
+     "enum": [
+      "weekly",
+      "monthly",
+      "quarterly"
+     ],
+     "title": "Cadence",
+     "type": "string"
+    },
+    "is_default": {
+     "default": true,
+     "title": "Is Default",
+     "type": "boolean"
+    },
+    "kind": {
+     "enum": [
+      "equal",
+      "income-proportional",
+      "by-category"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "proposed_by": {
+     "default": "",
+     "title": "Proposed By",
+     "type": "string"
+    },
+    "rev": {
+     "default": 0,
+     "title": "Rev",
+     "type": "integer"
+    },
+    "shares": {
+     "additionalProperties": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     },
+     "title": "Shares",
+     "type": "object"
+    },
+    "waiting_for": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Waiting For",
+     "type": "array"
+    }
+   },
+   "required": [
+    "kind",
+    "cadence",
+    "buckets",
+    "agreed"
+   ],
+   "title": "SplitRule",
+   "type": "object"
+  },
+  "SplitSettlement": {
+   "additionalProperties": false,
+   "properties": {
+    "can_reopen": {
+     "default": false,
+     "title": "Can Reopen",
+     "type": "boolean"
+    },
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "created": {
+     "format": "date",
+     "title": "Created",
+     "type": "string"
+    },
+    "created_by": {
+     "title": "Created By",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "integer"
+    },
+    "period": {
+     "title": "Period",
+     "type": "string"
+    },
+    "transfers": {
+     "items": {
+      "$ref": "#/$defs/SplitTransfer"
+     },
+     "title": "Transfers",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "created_by",
+    "created",
+    "period",
+    "count",
+    "transfers"
+   ],
+   "title": "SplitSettlement",
+   "type": "object"
+  },
+  "SplitTransfer": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "from_person": {
+     "title": "From Person",
+     "type": "string"
+    },
+    "to_person": {
+     "title": "To Person",
+     "type": "string"
+    }
+   },
+   "required": [
+    "from_person",
+    "to_person",
+    "amount"
+   ],
+   "title": "SplitTransfer",
+   "type": "object"
+  },
+  "SplitWeight": {
+   "additionalProperties": false,
+   "properties": {
+    "percent": {
+     "title": "Percent",
+     "type": "number"
+    },
+    "person": {
+     "title": "Person",
+     "type": "string"
+    }
+   },
+   "required": [
+    "person",
+    "percent"
+   ],
+   "title": "SplitWeight",
    "type": "object"
   },
   "StaleItem": {
@@ -1987,6 +2314,63 @@
     "joint"
    ],
    "title": "Household",
+   "type": "object"
+  },
+  "HouseholdSplit": {
+   "additionalProperties": false,
+   "properties": {
+    "balance": {
+     "$ref": "#/$defs/SplitBalance"
+    },
+    "expenses": {
+     "items": {
+      "$ref": "#/$defs/SharedExpense"
+     },
+     "title": "Expenses",
+     "type": "array"
+    },
+    "household_id": {
+     "title": "Household Id",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "rule": {
+     "$ref": "#/$defs/SplitRule"
+    },
+    "settlements": {
+     "items": {
+      "$ref": "#/$defs/SplitSettlement"
+     },
+     "title": "Settlements",
+     "type": "array"
+    },
+    "weights": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/SplitWeight"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Weights"
+    }
+   },
+   "required": [
+    "meta",
+    "household_id",
+    "rule",
+    "expenses",
+    "balance",
+    "settlements"
+   ],
+   "title": "HouseholdSplit",
    "type": "object"
   },
   "InvestmentAccount": {

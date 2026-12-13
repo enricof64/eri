@@ -439,8 +439,88 @@ class Household(_M):
     joint: List[HouseholdJoint]
 
 
+# ── shared expenses, split rule and settle-up (SPEC §920) ───────────────────
+
+class SplitRule(_M):
+    """How the shared expenses are split, and who agreed. A rule proposed by one adult is in force for the others only
+    once every adult agreed to it (`agreed`)."""
+    kind: Literal["equal", "income-proportional", "by-category"]
+    cadence: Literal["weekly", "monthly", "quarterly"]
+    buckets: List[str]
+    shares: Dict[str, Dict[str, float]] = Field(default_factory=dict)       # by-category: bucket -> person -> percent
+    agreed: bool
+    waiting_for: List[str] = Field(default_factory=list)
+    proposed_by: str = ""
+    rev: int = 0
+    is_default: bool = True
+
+
+class SplitWeight(_M):
+    person: str
+    percent: float                        # the proportional rule shows the weights, never the incomes they come from
+
+
+class SharedExpense(_M):
+    """What a payer chose to share: day, amount, a bucket of the household's own list and a note they typed. Never the
+    payer's category or merchant: the model has no field for them."""
+    id: int
+    paid_by: str
+    day: date
+    amount: float
+    bucket: str
+    note: str = ""
+    mine: bool = False
+
+
+class SplitMember(_M):
+    person: str
+    is_me: bool = False
+    income_declared: bool = False         # whether, not how much
+    paid: float
+    owed: Optional[float] = None          # None while the rule cannot be applied (an income is missing)
+    net: Optional[float] = None           # positive = is owed money, negative = owes
+
+
+class SplitTransfer(_M):
+    from_person: str
+    to_person: str
+    amount: float
+
+
+class SplitBalance(_M):
+    id: str                               # what a settle-up must quote: it names the open expenses and the rule
+    computed: bool
+    reason: str = ""
+    due: bool = False                     # an open expense belongs to a period that has ended
+    period_start: date
+    period_end: date
+    open: int
+    members: List[SplitMember]
+    transfers: List[SplitTransfer]        # one net transfer between two adults
+
+
+class SplitSettlement(_M):
+    id: int
+    created_by: str
+    created: date
+    period: str
+    count: int
+    transfers: List[SplitTransfer]
+    can_reopen: bool = False
+
+
+class HouseholdSplit(_M):
+    meta: Meta
+    household_id: str
+    rule: SplitRule
+    weights: Optional[List[SplitWeight]] = None
+    expenses: List[SharedExpense]         # the open ones
+    balance: SplitBalance
+    settlements: List[SplitSettlement]    # the last ones, newest first
+
+
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
-          Categories, Sankey, Recurring, Budget, Attention, Overview, Household)
+          Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit)
 
 
 def json_schema() -> dict:

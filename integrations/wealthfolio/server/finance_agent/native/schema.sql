@@ -177,3 +177,13 @@ CREATE TABLE IF NOT EXISTS finance.household_share (
   joint           jsonb NOT NULL DEFAULT '[]',
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
+
+-- the household's shared expenses, rule, incomes and settlements (SPEC §920): one JSON document per household with an
+-- optimistic version. Only what a payer chose to share is in it (day, amount, bucket, note): no movement, category or merchant
+-- of anybody. The old model-only `split_rule` / `settlement` tables above are not used.
+CREATE TABLE IF NOT EXISTS finance.household_split (
+  household_id text PRIMARY KEY,
+  doc          jsonb NOT NULL DEFAULT '{}',
+  version      integer NOT NULL DEFAULT 1,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);

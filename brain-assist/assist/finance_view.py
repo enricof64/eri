@@ -18,6 +18,7 @@ person's own sharing switch for the household view (`{"include": bool}`), which 
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -40,7 +41,7 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|native/institutions|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|household/split|native/institutions|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "top", "country")
 
@@ -166,6 +167,37 @@ async def household_consent(request: Request, p: Principal = Depends(require_pri
     if not isinstance(body, dict) or set(body) != {"include"} or not isinstance(body["include"], bool):
         raise ApiError(422, "finance.invalid", "a JSON body {\"include\": true|false} is expected")
     return await _call(p, "household/consent", {}, method="PUT", body=body)
+
+
+# SPEC §920: the household's shared expenses, rule and settle-up. Each write acts only on the signed caller inside the household the operator
+# configured; none moves money, so none asks for a card. Only these paths are forwarded, with a small JSON object (the finance service
+# validates every field and refuses extra ones).
+HOUSEHOLD_WRITES = (
+    ("PUT", re.compile(r"^household/split/settings$")), ("POST", re.compile(r"^household/split/settings/agree$")),
+    ("PUT", re.compile(r"^household/split/income$")), ("POST", re.compile(r"^household/common$")),
+    ("DELETE", re.compile(r"^household/common/[0-9]{1,9}$")), ("POST", re.compile(r"^household/split/settle$")),
+    ("DELETE", re.compile(r"^household/split/settle/[0-9]{1,9}$")))
+
+
+@router.api_route("/household/{path:path}", methods=["PUT", "POST", "DELETE"])
+async def household_write(path: str, request: Request, p: Principal = Depends(require_principal)):
+    if not enabled():
+        raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")
+    full = "household/" + path.strip("/")
+    if not any(request.method == m and rx.match(full) for m, rx in HOUSEHOLD_WRITES):
+        raise ApiError(404, "finance.not_found", "unknown finance view")
+    body: Optional[Dict[str, Any]] = None
+    if request.method != "DELETE":
+        raw = await request.body()
+        if len(raw) > 8192:
+            raise ApiError(413, "finance.invalid", "the request is too large")
+        try:
+            body = json.loads(raw or b"null")
+        except ValueError:
+            raise ApiError(422, "finance.invalid", "a JSON object body is expected")
+        if not isinstance(body, dict):
+            raise ApiError(422, "finance.invalid", "a JSON object body is expected")
+    return await _call(p, full, {}, method=request.method, body=body)
 
 
 @router.get("/{path:path}")

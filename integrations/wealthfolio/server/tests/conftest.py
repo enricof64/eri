@@ -492,3 +492,6 @@ def market():
     core.set_http(h)
     fm.http = h
     return fm
+
+
+from test_household import hh  # noqa: E402,F401  (SPEC §920 reuses the household fixture of §917)
