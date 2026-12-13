@@ -27,7 +27,7 @@ store, providers and sync: SPEC §904. **Off by default; nothing here is needed 
 - Only the **last four characters** of an account number are stored; the provider's credentials stay in files on the host.
 - A consent has an end date (about 90 to 180 days, set by the bank): the Today screen shows a card when it is near or over, and the sync stops calling
   that bank until you link it again.
-- Statement files (CSV with a column mapping, OFX, QIF) are read, never kept: only the movements are stored, each with a fingerprint so a file imported
+- Statement files (CSV, whose columns are recognised from its header or given as a mapping, OFX, QIF) are read, never kept: only the movements are stored, each with a fingerprint so a file imported
   twice, or two overlapping statements, never counts a movement twice.
 - Bank logos come from the provider at run time and are cached on the device; the repository ships none.
 

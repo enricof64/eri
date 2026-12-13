@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Dict, List, Optional, Sequence, Union
@@ -245,6 +246,86 @@ def parse_qif(text: str, account_uid: str, dayfirst: bool = True, decimal: str =
     return res
 
 
+# ── guessing the columns of a CSV (SPEC §916) ───────────────────────────────
+
+# Header words of the statements banks export, folded (lowercase, no accents). Matching is exact first, then «contains».
+_HEADS = {
+    "date": ("date", "data", "datum", "fecha", "booking date", "booked", "transaction date", "posting date", "date operation",
+             "date de comptabilisation", "date comptable", "data operazione", "data contabile", "buchungstag", "buchungsdatum",
+             "completed date", "started date", "fecha operacion", "fecha contable", "data transazione"),
+    "amount": ("amount", "importo", "montant", "betrag", "importe", "valeur", "somme", "amount eur", "amount (eur)", "value"),
+    "debit": ("debit", "debito", "dare", "uscite", "soll", "withdrawal", "withdrawals", "paid out", "money out", "addebito",
+              "addebiti", "debe", "retrait"),
+    "credit": ("credit", "credito", "avere", "entrate", "haben", "deposit", "deposits", "paid in", "money in", "accredito",
+               "accrediti", "haber", "depot"),
+    "description": ("description", "descrizione", "libelle", "wording", "details", "detail", "causale", "memo", "reference",
+                    "verwendungszweck", "buchungstext", "narrative", "concepto", "motif", "text", "operazione", "note", "notes"),
+    "counterparty": ("counterparty", "payee", "beneficiario", "beneficiary", "merchant", "empfanger", "tiers", "nome", "name"),
+    "currency": ("currency", "devise", "divisa", "wahrung", "moneda"),
+}
+
+
+def _fold(h: str) -> str:
+    t = unicodedata.normalize("NFKD", h or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9()]+", " ", t)).strip()
+
+
+def _find(header: List[str], role: str) -> List[str]:
+    """The header cells that play `role`, in file order (an exact word first, then a cell that contains one)."""
+    words = _HEADS[role]
+    folded = [_fold(h) for h in header]
+    exact = [header[i] for i, f in enumerate(folded) if f in words]
+    loose = [header[i] for i, f in enumerate(folded) if f and header[i] not in exact and any(re.search(rf"\b{re.escape(w)}\b", f) for w in words)]
+    return exact + loose
+
+
+def guess_mapping(text: str) -> Optional[CsvMapping]:
+    """Work out the column mapping of a bank's CSV from its header (English, Italian, French, German, Spanish words).
+    Looks for the header in the first 20 lines (statements often start with a preamble). None when it cannot tell: the
+    caller then asks for an explicit mapping. Day first is assumed for ambiguous dates, as everywhere in this module."""
+    lines = text.splitlines()
+    for skip in range(min(20, len(lines))):
+        chunk = lines[skip:skip + 40]
+        sample = "\n".join(chunk[:5])
+        delim = ";" if sample.count(";") > sample.count(",") and sample.count(";") >= sample.count("\t") else ("\t" if sample.count("\t") > sample.count(",") else ",")
+        rows = list(csv.reader(io.StringIO("\n".join(chunk)), delimiter=delim))
+        if not rows or len(rows[0]) < 3:
+            continue
+        header = [c.strip() for c in rows[0]]
+        dates, amount = _find(header, "date"), _find(header, "amount")
+        debit, credit = _find(header, "debit"), _find(header, "credit")
+        if not dates or not (amount or (debit and credit)):
+            continue
+        used = {dates[0]}
+        m = CsvMapping(date=dates[0], delimiter=delim, skip_lines=skip)
+        if amount:
+            m.amount = amount[0]
+            used.add(amount[0])
+        else:
+            m.debit, m.credit = debit[0], credit[0]
+            used.update((debit[0], credit[0]))
+        desc = [c for c in _find(header, "description") if c not in used][:3]
+        cp = [c for c in _find(header, "counterparty") if c not in used and c not in desc]
+        if not desc and not cp:
+            continue
+        m.description = tuple(desc or cp[:1])
+        if cp and desc:
+            m.counterparty = cp[0]
+        cur = _find(header, "currency")
+        if cur:
+            m.currency = cur[0]
+        numeric = [c for c in (m.amount, m.debit, m.credit) if c]
+        comma = dot = 0
+        for r in rows[1:]:
+            for c in numeric:
+                v = _col(r, header, c)
+                comma += bool(re.search(r",\d{1,2}\s*(?:[A-Za-z]{0,3})?$", v))
+                dot += bool(re.search(r"\.\d{1,2}\s*(?:[A-Za-z]{0,3})?$", v))
+        m.decimal = "," if comma > dot else "."
+        return m
+    return None
+
+
 # ── entry point ─────────────────────────────────────────────────────────────
 
 def parse(data: Union[bytes, str], account_uid: str, fmt: str = "", mapping: Optional[CsvMapping] = None,
@@ -256,8 +337,10 @@ def parse(data: Union[bytes, str], account_uid: str, fmt: str = "", mapping: Opt
     elif kind == "qif":
         res = parse_qif(text, account_uid, dayfirst)
     elif kind == "csv":
+        mapping = mapping or guess_mapping(text)
         if mapping is None:
-            raise ImportError_("a CSV file needs a column mapping (date, amount or debit/credit, description)")
+            raise ImportError_("the columns of this CSV could not be recognised: give a column mapping "
+                               "(date, amount or debit/credit, description)")
         res = parse_csv(text, mapping, account_uid)
     else:
         raise ImportError_("format must be csv, ofx or qif")

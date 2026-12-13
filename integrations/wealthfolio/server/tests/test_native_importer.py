@@ -137,3 +137,54 @@ def test_an_import_updates_the_balance_from_an_ofx_and_refuses_somebody_elses_ac
         return res, a
     res, a = run(go())
     assert res["format"] == "ofx" and res["balance_updated"] and a.balance == 1234.56 and a.manual
+
+
+# ── guessing the columns (SPEC §916) ────────────────────────────────────────
+
+def test_a_french_export_with_debit_and_credit_columns_and_decimal_commas_needs_no_mapping():
+    text = "﻿Date;Libellé;Débit;Crédit\n03/10/2026;CARTE CAFE;12,50;\n04/10/2026;VIR SALAIRE;;3 000,00\n05/10/2026;PRLV ABO;9,99;\n"
+    r = importer.parse(text, "acc", "csv")
+    assert [(x.booked_at.isoformat(), x.amount, x.description) for x in r.rows] == [
+        ("2026-10-03", -12.5, "CARTE CAFE"), ("2026-10-04", 3000.0, "VIR SALAIRE"), ("2026-10-05", -9.99, "PRLV ABO")]
+    assert r.errors == []
+
+
+def test_an_english_export_with_a_preamble_and_a_thousands_comma():
+    text = ("Account: 0000\nExported 2026-10-05\n\nDate,Description,Amount,Currency\n"
+            "2026-10-03,\"Coffee, Main St\",-4.20,EUR\n2026-10-04,Refund,\"1,000.00\",EUR\n")
+    m = importer.guess_mapping(text)
+    assert (m.skip_lines, m.delimiter, m.decimal, m.amount, m.currency) == (3, ",", ".", "Amount", "Currency")
+    r = importer.parse(text, "acc", "csv")
+    assert [(x.amount, x.description) for x in r.rows] == [(-4.2, "Coffee, Main St"), (1000.0, "Refund")]
+
+
+def test_an_italian_export_prefers_the_operation_date_over_the_value_date():
+    text = "Data operazione;Data valuta;Descrizione;Importo\n03/10/2026;04/10/2026;SUPERMERCATO;-42,10\n"
+    r = importer.parse(text, "acc", "csv")
+    assert (r.rows[0].booked_at, r.rows[0].amount, r.rows[0].description) == (date(2026, 10, 3), -42.1, "SUPERMERCATO")
+
+
+def test_a_file_whose_columns_cannot_be_told_is_refused_with_a_hint_and_an_explicit_mapping_still_wins():
+    text = "foo;bar;baz\n1;2;3\n"
+    assert importer.guess_mapping(text) is None
+    with pytest.raises(importer.ImportError_) as e:
+        importer.parse(text, "acc", "csv")
+    assert "mapping" in str(e.value)
+    m = importer.CsvMapping(date="foo", amount="baz", description=("bar",), date_format="%d")
+    assert importer.parse("foo;bar;baz\n01;x;3\n", "acc", "csv", m).rows[0].amount == 3.0
+
+
+def test_importing_the_same_guessed_file_twice_counts_nothing_twice():
+    from finance_agent.native.model import StoredAccount
+    from finance_agent.native.service import import_statement
+    from finance_agent.native.store import MemoryStore
+    text = "Date;Libellé;Débit;Crédit\n03/10/2026;CAFE;4,50;\n03/10/2026;CAFE;4,50;\n"
+    store = MemoryStore()
+
+    async def go():
+        await store.save_account(StoredAccount(id="a1", person="carol", name="Main", titolari=("carol",), manual=True))
+        one = await import_statement(store, "carol", "a1", text)
+        two = await import_statement(store, "carol", "a1", text)
+        return one, two
+    one, two = asyncio.run(go())
+    assert (one["inserted"], one["already_there"]) == (2, 0) and (two["inserted"], two["already_there"]) == (0, 2)
