@@ -1826,8 +1826,8 @@ async def simula_fire(patrimonio: float = Query(..., ge=0, description="capital 
                  f"risparmio e {fmt.pct(_frac(rendimento_reale))} reale: {res}.\n\n"
                  + fmt.table(["Anno", "Capitale (€ di oggi)"], [[i, fmt.eur(v)] for i, v in marks])
                  + "\n\nIpotesi semplici: rendimento costante, nessuna tassa, nessuna pensione pubblica, spesa fissa. "
-                 + _env_note("FINANCE_FIRE_NOTE", "Considera anche la pensione pubblica futura e la tassazione dei "
-                                                  "prelievi nel tuo paese di residenza."))
+                 + _env_note("FINANCE_FIRE_NOTE", "Also consider your future public pension and how withdrawals "
+                                                  "are taxed in your country of residence."))
 
 
 def _kv(s: str, what: str) -> Dict[str, float]:
@@ -1882,9 +1882,9 @@ async def simula_ribilanciamento(target: str = Query(..., description="e.g. Equi
                                ("compra " if r["operazione"] >= 0 else "vendi ") + fmt.eur(abs(r["operazione"])),
                                fmt.eur(r["dopo"]), fmt.pct(r["peso_dopo"])] for r in rows])
                  + cost_note + "\n\n" + _env_note("FINANCE_REBALANCE_NOTE",
-                                      "Prima di vendere: tasse sulle plusvalenze e contenitore (in alcuni contenitori "
-                                      "agevolati vendere al loro interno non è tassato; in un conto titoli ordinario sì). "
-                                      "Ribilanciare con i nuovi versamenti evita costi e tasse."))
+                                      "Before selling, check capital-gains tax and the account wrapper (in some "
+                                      "tax-advantaged wrappers selling inside them is not taxed; in an ordinary "
+                                      "brokerage account it is). Rebalancing with new contributions avoids costs and tax."))
 
 
 @app.get("/scenari/fondo-emergenza", operation_id="fondo_emergenza", **P,

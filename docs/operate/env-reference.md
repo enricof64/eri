@@ -101,7 +101,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BRAIN_MCP_OWNERS` | mem0-mcp |  | - |  |
 | `BRAIN_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
 | `BRAIN_PRIMARY_USER` | install/scripts, mem0-api | `owner` | configuration |  |
-| `BRAIN_PROXY_SECRET` | brain_core | `${ASSIST_PROXY_SECRET:-` | example (commented) |  |
+| `BRAIN_PROXY_SECRET` | brain_core | `${ASSIST_PROXY_SECRET:-}` | example (commented) |  |
 | `BRAIN_REST_TOKEN` | brain-assist, brain_core, eri-coding-mcp, eri-rag-api, install/scripts, mem0-api, mem0-ingest, mem0-mcp, noop-bridge, shared, vdirsyncer |  | .env.example, configuration |  |
 | `BRAIN_SERVICE_TOKEN_NAMES` | brain_core, eri-rag-api, mem0-api | `internal-services` | configuration |  |
 | `BRAIN_SRC_DIR` | (compose only) | `.` | - |  |
@@ -902,7 +902,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `TOOL_PACKS_MODE` | brain-assist |  | - | Studio |
 | `TRASH_RETENTION_DAYS` | brain-assist, mem0-api | `30` | example (commented), configuration | System > Instance > Retention |
 | `TTS_MODEL` | brain_core, install/scripts | `tts-1` | example (commented), configuration | Settings > Models (model registry) / Instance settings |
-| `TTS_VOICE` | brain-assist, brain_core, install/scripts | `giovanni` | example (commented), configuration | Settings > Voice |
+| `TTS_VOICE` | brain-assist, brain_core, install/scripts | `alloy` | example (commented), configuration | Settings > Voice |
 | `UNDO_LOG_RETENTION_D` | brain-assist | `30` | - | System > Instance > Retention |
 | `VDIR_PROFILE` | vdirsyncer | `owner` | - | Settings > Features / Instance settings |
 | `VERIFY_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
@@ -1038,7 +1038,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BROWSER_DOWNLOAD_MAX_MB` | browser-agent | `25` | - |  |
 | `BROWSER_HEADLESS` | browser-agent | `1` | - |  |
 | `BROWSER_IDLE_S` | browser-agent | `900` | - |  |
-| `BROWSER_LOCALE` | browser-agent | `it-IT` | - |  |
+| `BROWSER_LOCALE` | browser-agent | `en-US` | - |  |
 | `BROWSER_MAX_ACTIONS` | browser-agent | `300` | - |  |
 | `BROWSER_MAX_AGE_S` | browser-agent | `3600` | - |  |
 | `BROWSER_MAX_SESSIONS` | browser-agent | `6` | - |  |
@@ -1051,7 +1051,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BROWSER_USER_AGENT` | browser-agent |  | - |  |
 | `BUSY_FALLBACK_USERS` | brain-assist |  | - |  |
 | `CALDAV_FAMILY_CALENDARS` | mem0-api, mem0-ingest |  | example (commented), configuration |  |
-| `CALDAV_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `CALDAV_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `CALLS_MAX_ATTEMPTS` | brain-assist |  | - |  |
 | `CALLS_WORKER` | brain-assist | `1` | - |  |
 | `CAMERA_BURST_FRAMES` | brain-assist | `4` | - |  |
@@ -1072,7 +1072,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CHEF_ALLOW_UNSIGNED_IDENTITY` | integrations/mealie |  | - |  |
 | `CHEF_BROKER_AUDIENCE` | integrations/mealie | `http://chef-agent:8000` | - |  |
 | `CHEF_FFMPEG` | integrations/mealie |  | - |  |
-| `CHEF_SHOPPING_LIST` | integrations/mealie | `Spesa` | - |  |
+| `CHEF_SHOPPING_LIST` | integrations/mealie | `Shopping` | - |  |
 | `CHEF_VIDEO_FRAMES` | integrations/mealie |  | - |  |
 | `CHEF_VIDEO_HOSTS` | integrations/mealie |  | - |  |
 | `CHEF_VIDEO_MANIFESTS` | integrations/mealie |  | - |  |
@@ -1191,7 +1191,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `DATA_PERMS` | brain-assist |  | - |  |
 | `DATA_UMASK` | brain-assist | `077` | - |  |
 | `DAV_DISCOVERY` | brain_core | `on` | configuration |  |
-| `DAWARICH_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `DAWARICH_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `DESKTOP_COOKIE_PREFIXES` | brain-assist |  | - |  |
 | `DISTILL_CLASSIFY` | mem0-ingest | `on` | - |  |
 | `DISTILL_EXCLUDE_PATHS` | mem0-ingest |  | - |  |
@@ -1224,7 +1224,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_HOST_PLATFORM` | code-docker-proxy, code-runner, eri-pi | `generic` | - |  |
 | `ERI_KNOWN_NETWORKS` | install/scripts |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
-| `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented) |  |
+| `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented) |  |
 | `ERI_OWNER` | integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_PROJECT_PERMISSIONS` | eri-pi |  | - |  |
 | `ERI_PUBLISHED` | brain-assist |  | - |  |
@@ -1247,12 +1247,12 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
 | `FINANCE_DEFAULT_BENCHMARK` | integrations/wealthfolio |  | configuration |  |
-| `FINANCE_FIRE_NOTE` | integrations/wealthfolio | `Considera anche la pensione pubblica futura e la tassazione ` | configuration |  |
+| `FINANCE_FIRE_NOTE` | integrations/wealthfolio | `Also consider your future public pension and how withdrawals` | configuration |  |
 | `FINANCE_JUSTETF` | integrations/wealthfolio | `1` | configuration |  |
 | `FINANCE_MARKET_BACKOFF` | integrations/wealthfolio | `0.6` | configuration |  |
 | `FINANCE_MARKET_CACHE` | integrations/wealthfolio | `/tmp/finance-market-cache.sqlite` | configuration |  |
 | `FINANCE_NATIVE_USERS` | integrations/wealthfolio |  | - |  |
-| `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio | `Prima di vendere: tasse sulle plusvalenze e contenitore (in ` | configuration |  |
+| `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SEC_USER_AGENT` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SLUG` | brain-assist | `finance` | - |  |
 | `FINANCE_TODAY` | integrations/wealthfolio |  | - |  |
@@ -1305,7 +1305,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `HIERARCHY_CLEANUP` | install/scripts |  | - |  |
 | `HIMALAYA_BIN` | brain-assist |  | - |  |
 | `HINOTES_EMAIL` | brain_core, mem0-ingest |  | example (commented), configuration |  |
-| `HINOTES_OWNER` | install/scripts, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `HINOTES_OWNER` | install/scripts, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `HISTORY_SEARCH_TOOL_CHARS` | brain-assist | `800` | - |  |
 | `HISTORY_SEARCH_TURN_CHARS` | brain-assist | `2400` | - |  |
 | `HOME_PARTNER_AREAS` | brain-assist |  | configuration |  |
@@ -1328,7 +1328,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `IMAGE_GEN_RESPONSE_FORMAT` | brain-assist | `b64_json` | configuration |  |
 | `IMAGE_GEN_URL_HOSTS` | brain-assist |  | configuration |  |
 | `IMAGE_GEN_USERS` | brain-assist |  | configuration |  |
-| `IMMICH_OWNER` | install/scripts, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `IMMICH_OWNER` | install/scripts, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `IMMICH_SELF_NAMES` | mem0-ingest |  | - |  |
 | `INFRA_CHAT_HANDOFF` | brain-assist |  | - |  |
 | `INGEST_CATCHUP_DELAY_SECONDS` | mem0-ingest | `300` | - |  |
@@ -1424,7 +1424,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MESSAGING_CHAT_ASSIST_MAX_MESSAGES` | brain-assist |  | - |  |
 | `MESSAGING_PENDING_CAP` | brain-assist |  | - |  |
 | `MONICA_DAV_EMAIL` | vdirsyncer |  | configuration |  |
-| `MONICA_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `MONICA_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `MSG_ENGINE` | mem0-ingest |  | configuration |  |
 | `NC_SHARED_ACCOUNTS` | brain-assist, mem0-api, mem0-ingest |  | example (commented), configuration |  |
 | `NC_USER_RULES` | brain-assist, brain_core, mem0-ingest |  | example (commented), configuration |  |
@@ -1570,7 +1570,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SHARE_MAX_TOTAL_MB` | brain-assist | `300` | example (commented) |  |
 | `SHUTDOWN_GRACEFUL_S` | brain-assist | `15.0` | - |  |
 | `SIYUAN_DEFAULT_NOTEBOOK` | mem0-api |  | configuration |  |
-| `SIYUAN_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `SIYUAN_OWNER` | install/scripts, mem0-api, mem0-ingest | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented), configuration |  |
 | `SIYUAN_PROJECTS_NOTEBOOK_ID` | install/scripts, mem0-api |  | configuration |  |
 | `SKILLS_ALWAYS_MAX_CHARS` | brain-assist | `6000` | configuration |  |
 | `SKILLS_COLLECTION_MAX` | brain-assist |  | - |  |
@@ -1657,7 +1657,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WA_ALERT_REPEAT_S` | brain-assist |  | - |  |
 | `WEALTHFOLIO_CONTAINER` | install/scripts |  | - |  |
 | `WEALTHFOLIO_OWNER` | mem0-api |  | configuration |  |
-| `WEARABLES_OWNER` | install/scripts, mem0-api, mem0-ingest, noop-bridge | `${BRAIN_DEFAULT_USER:-owner` | example (commented), configuration |  |
+| `WEARABLES_OWNER` | install/scripts, mem0-api, mem0-ingest, noop-bridge | `${BRAIN_DEFAULT_USER:-owner}` | example (commented), configuration |  |
 | `WEARABLES_USER_ID` | brain_core, install/scripts, mem0-api, mem0-ingest, noop-bridge |  | configuration |  |
 | `WEATHER_DEFAULT_LOCATION` | brain-assist |  | configuration |  |
 | `WEATHER_HOME_LAT` | brain-assist |  | configuration |  |

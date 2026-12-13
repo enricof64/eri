@@ -255,6 +255,7 @@ def client(fake, made, monkeypatch):
     # (test_signed_identity.py, fixture `signed`)
     monkeypatch.setenv("CHEF_ALLOW_UNSIGNED_IDENTITY", "1")
     monkeypatch.setenv("MEALIE_URL", "http://mealie.test")
+    monkeypatch.setenv("CHEF_SHOPPING_LIST", "Spesa")   # the fixtures are Italian; the code default is "Shopping"
     monkeypatch.setenv("MEALIE_PUBLIC_URL", "https://mealie.example")
 
     # recipe URLs are checked against DNS (public hosts only): offline here, every

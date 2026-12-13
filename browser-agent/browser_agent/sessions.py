@@ -221,7 +221,7 @@ class Manager:
             raise Error(429, "busy", "too many browser sessions on this server")
         opts: Dict[str, Any] = dict(
             viewport={"width": 1280, "height": 800}, user_agent=self.user_agent,
-            locale=os.getenv("BROWSER_LOCALE", "it-IT"),
+            locale=os.getenv("BROWSER_LOCALE", "en-US"),
             timezone_id=os.getenv("BROWSER_TIMEZONE") or os.getenv("TZ") or "Europe/Rome",
             accept_downloads=True, service_workers="block", java_script_enabled=True,
             permissions=[], ignore_https_errors=False)

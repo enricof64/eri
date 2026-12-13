@@ -17,7 +17,7 @@ through brain-assist's own OpenAPI discovery and schema sanitiser).
 | Kitchen equipment | Mealie **tools** with the user's household in `householdsWithTool` | Mealie's own "I have it" flag: visible in the Mealie UI, linked to recipes (`tools`), used by `/recipes/suggestions` (`includeToolsOnHand`) and by recipe search. ERI Brain's memory is fuzzy text and would not filter recipes. Removing a tool only unmarks it (recipes keep referring to it) |
 | Tastes, allergies, diet | ERI Brain (`ask_brain`, `remember`) | personal facts, useful to plain ERI too |
 | Menu | Mealie meal plan (`/households/mealplans`) | |
-| Shopping list | Mealie shopping list (default name `CHEF_SHOPPING_LIST`, `Spesa`; created on the first addition; with a single list, that one) | user decision; Vikunja stays for notes/tasks |
+| Shopping list | Mealie shopping list (default name `CHEF_SHOPPING_LIST`, `Shopping`; created on the first addition; with a single list, that one) | user decision; Vikunja stays for notes/tasks |
 | Recipe sites | ERI's `web_search` (`site:` on a curated list in the prompt) + Mealie's scraper | no new search backend; Mealie's `test-scrape-url` previews without saving |
 
 ### 30.2 Operations (`oapi__chef__<operationId>`; GET = read, POST = write)
@@ -76,7 +76,7 @@ levels (ritocco / gourmet / da chef), saved with `crea_variante`, never over the
 | `CHEF_BROKER_JWKS` | — | **required**: `http://brain-assist:8000/v1/broker/jwks` (or the JWKS JSON). Without it every operation answers 503 (§32.3 verification, one-time `jti`) |
 | `CHEF_BROKER_AUDIENCE` | `http://chef-agent:8000` | must equal the registered server URL (`CHEF_URL` of `register.py`) |
 | `CHEF_ALLOW_UNSIGNED_IDENTITY` | — | `1` = trust `X-Brain-User` as sent: a loud, temporary migration switch / local development only |
-| `CHEF_SHOPPING_LIST` | `Spesa` | default list |
+| `CHEF_SHOPPING_LIST` | `Shopping` | default list |
 | `TZ` | `Europe/Paris` | "today" of the menu |
 
 Verified 2026-10-11 against a throwaway `mealie:nightly` (same image as production): every

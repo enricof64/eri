@@ -49,7 +49,21 @@ PY_SUBSCRIPT = re.compile(r"environ\s*\[\s*[\"'](" + NAME + r")[\"']\s*\]")
 PY_IN = re.compile(r"[\"'](" + NAME + r")[\"']\s+(?:not\s+)?in\s+(?:os\.)?environ")
 JS_ENV = re.compile(r"process\.env\.(" + NAME + r")|process\.env\[\s*[\"'](" + NAME + r")[\"']\s*\]")
 FIELD_DECL = re.compile(r"Field\(\s*\"[a-z_0-9]+\"\s*,\s*\(([^)]*)\)\s*,\s*([^,)]+)")
-COMPOSE_VAR = re.compile(r"\$\{(" + NAME + r")(?::?([-?+])([^}]*))?\}")
+COMPOSE_VAR = re.compile(r"\$\{(" + NAME + r")(?::?([-?+]))?")
+
+
+def compose_vars(line: str) -> list[tuple[str, str | None, str]]:
+    """`${NAME[:-default]}` occurrences, with the default taken up to the
+    MATCHING closing brace (defaults may nest: `${A:-${B:-x}}`)."""
+    out: list[tuple[str, str | None, str]] = []
+    for m in COMPOSE_VAR.finditer(line):
+        depth, i = 1, m.end()
+        while i < len(line) and depth:
+            depth += {"{": 1, "}": -1}.get(line[i], 0)
+            i += 1
+        body_end = i - 1 if depth == 0 else len(line)
+        out.append((m.group(1), m.group(2), line[m.end():body_end]))
+    return out
 ENV_EXAMPLE_LINE = re.compile(r"^(#\s?)?(" + NAME + r")=(.*)$")
 LITERAL = re.compile(r"[\"'](" + NAME + r")[\"']")
 TOKEN = re.compile(r"\b(" + NAME + r")\b")
@@ -184,13 +198,13 @@ def scan() -> dict[str, Var]:
                 if m and m.group(1) not in NOT_ENV:
                     v(m.group(1)).compose.add(f"{Path(path).name}:{svc_name}")
                 key = m.group(1) if m else ""
-                for cm in COMPOSE_VAR.finditer(line):
-                    x = v(cm.group(1))
-                    if key != cm.group(1):
+                for c_name, c_op, c_default in compose_vars(line):
+                    x = v(c_name)
+                    if key != c_name:
                         x.interp = True
                     x.compose.add(f"{Path(path).name}:{svc_name}")
-                    if cm.group(2) == "-" and not x.compose_default:
-                        x.compose_default = cm.group(3)
+                    if c_op == "-" and not x.compose_default:
+                        x.compose_default = c_default
             continue
         kind = CODE_SUFFIX.get(suffix)
         if kind and not test:

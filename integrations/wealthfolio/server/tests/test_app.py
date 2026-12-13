@@ -288,8 +288,8 @@ def test_scenarios(client):
 
 def test_scenario_notes_are_generic_unless_the_install_sets_its_own(client, monkeypatch):
     fire = "/scenari/fire?patrimonio=100000&risparmio_annuo=20000&spesa_annua=30000"
-    assert "paese di residenza" in client.get(fire).text
-    assert "contenitori agevolati" in client.get("/scenari/ribilanciamento?target=Equity=60,Cash=40").text
+    assert "country of residence" in client.get(fire).text
+    assert "tax-advantaged wrappers" in client.get("/scenari/ribilanciamento?target=Equity=60,Cash=40").text
     monkeypatch.setenv("FINANCE_FIRE_NOTE", "Nota locale FIRE.")
     monkeypatch.setenv("FINANCE_REBALANCE_NOTE", "Nota locale ribilanciamento.")
     assert client.get(fire).text.endswith("Nota locale FIRE.")

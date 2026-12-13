@@ -71,7 +71,7 @@ def _today() -> date:
 
 
 def default_list_name() -> str:
-    return os.environ.get("CHEF_SHOPPING_LIST", "Spesa").strip() or "Spesa"
+    return os.environ.get("CHEF_SHOPPING_LIST", "Shopping").strip() or "Shopping"
 
 
 # ── app, auth, errors ────────────────────────────────────────────────────────

@@ -50,7 +50,7 @@ def resample_16k(pcm: bytes, rate: int) -> bytes:
 async def synth(text: str, tts_url: str) -> bytes:
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post(f"{tts_url}/audio/speech", json={
-            "model": "tts-1", "voice": os.environ.get("TTS_VOICE", "giovanni"), "input": text,
+            "model": "tts-1", "voice": os.environ.get("TTS_VOICE", "alloy"), "input": text,
             "response_format": "wav"})
         r.raise_for_status()
     w = wave.open(io.BytesIO(r.content))

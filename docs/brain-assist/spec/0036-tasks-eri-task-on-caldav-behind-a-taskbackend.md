@@ -246,7 +246,7 @@ the caller's own `mealie` connector). Routes (Bearer `sbmcp_*`, always the token
 | Method and path | |
 |---|---|
 | `GET /v1/tasks/shopping/status` | `{available, reason: null\|shopping.not_linked\|shopping.unavailable}` — never calls Mealie |
-| `GET /v1/tasks/shopping/lists` | `{lists: [{id, name, unchecked}], default_id, default_name}` — default = `CHEF_SHOPPING_LIST` («Spesa»), else the only/first list |
+| `GET /v1/tasks/shopping/lists` | `{lists: [{id, name, unchecked}], default_id, default_name}` — default = `CHEF_SHOPPING_LIST` (`Shopping` unless set), else the only/first list |
 | `GET /v1/tasks/shopping?list_id=` | `{list: {id, name}\|null, items: [{id, text, quantity, unit, food, note, checked, position, label: {id, name, color, position}\|null, recipes: [{id, name, slug, url}]}], unchecked}` |
 | `POST /v1/tasks/shopping/items` | `{list_id?, text}` or `{texts: [...]}`: parsed like Mealie does (its own ingredient parser: a known food of the household is linked, with unit and label; otherwise quantity + free text, and an open free-text item gets its quantity summed). No list yet: the default one is created |
 | `POST /v1/tasks/shopping/check` · `/delete` · `/clear-checked` | `{list_id, ids, checked?}` / `{list_id, ids}` / `{list_id}` («svuota spuntati») |

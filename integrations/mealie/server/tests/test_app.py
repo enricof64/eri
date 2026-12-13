@@ -191,6 +191,14 @@ def test_menu_flow(client, fake):
     assert client.post("/menu/rimuovi", json={"id": 99}).status_code == 404
 
 
+def test_shopping_list_default_name_is_neutral(monkeypatch):
+    from chef_agent import app as chef_app
+    monkeypatch.delenv("CHEF_SHOPPING_LIST", raising=False)
+    assert chef_app.default_list_name() == "Shopping"
+    monkeypatch.setenv("CHEF_SHOPPING_LIST", "Spesa")
+    assert chef_app.default_list_name() == "Spesa"
+
+
 # ── shopping list ───────────────────────────────────────────────────────────
 
 def test_spesa_flow(client, fake):
