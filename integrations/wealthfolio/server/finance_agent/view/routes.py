@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""ERI Finance: `/app/view/v1/*`, the read contract over HTTP (SPEC §900).
+
+JSON for the screens (brain-assist forwards each call with the caller's signed
+identity, exactly as `/app/spesa` does for ERI Chef). Hidden from the OpenAPI
+document on purpose: these are not agent tools. OFF unless
+`FINANCE_VIEW_ENABLED` is truthy: with the flag off every route answers 404.
+
+Who sees what is unchanged: the person's own Wealthfolio (their connector), the
+bank accounts their scope file lists. Nothing here writes.
+"""
+from __future__ import annotations
+
+import os
+from datetime import date, timedelta
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from .. import cashflow
+from ..identity import Caller
+from ..wealthfolio import Wealthfolio
+from . import bank, engine
+from .adapters import AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
+from .contract import (CONTRACT_VERSION, PERIODS, Accounts, Allocation, Attention, BankAccount, Budget, Cashflow,
+                       Categories, Goals, InvestmentAccount, Meta, Movers, NetWorth, Overview, Recurring, Sankey,
+                       Source, json_schema)
+
+router = APIRouter(prefix="/app/view/v1", include_in_schema=False)
+
+
+def enabled() -> bool:
+    return (os.environ.get("FINANCE_VIEW_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+async def _on() -> None:
+    if not enabled():
+        raise HTTPException(404, "the finance view is not enabled on this server (FINANCE_VIEW_ENABLED)")
+
+
+def _A():
+    """The legacy module with the shared helpers (identity, scopes, bank feed). Imported on use: it imports us."""
+    from .. import app as appmod
+    return appmod
+
+
+async def _caller(request: Request) -> Caller:
+    return _A().identity.identify(request)
+
+
+async def _wf(request: Request, who: Caller = Depends(_caller)) -> AsyncIterator[Optional[Wealthfolio]]:
+    A = _A()
+    w = A._open_wf(request, who)
+    try:
+        yield w
+    finally:
+        if w is not None:
+            await w.aclose()
+
+
+def _adapter(w: Optional[Wealthfolio]) -> ViewAdapter:
+    if w is None:
+        raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
+    return WealthfolioAdapter(ReadOnlyWealthfolio(w))
+
+
+def _period(code: str) -> str:
+    c = (code or "1M").upper()
+    if c not in PERIODS:
+        raise HTTPException(400, "period: " + " | ".join(PERIODS))
+    return c
+
+
+def _range(dal: str, al: str, months: int) -> Tuple[date, date]:
+    return _A()._period(dal, al, months)
+
+
+def _bank_meta(today: date) -> Meta:
+    return Meta(provider="eri-bank-feed", as_of=today, currency=os.environ.get("FINANCE_BASE_CURRENCY") or "EUR",
+                sources=[Source(id="bank-feed", label="Bank feed", kind="bank_feed", as_of=today)],
+                capabilities={"bank_feed": True})
+
+
+async def _txs(request: Request, who: Caller, start: date, end: date, ambito: str = "tutti", conto: str = ""):
+    A = _A()
+    txs, stats, conti = await A._load_txs(request, who, start, end)
+    return cashflow.filtra(txs, A._ambito(ambito), A._conto_id(conti, conto)), stats, conti
+
+
+def _note(stats: Dict[str, int]) -> List[str]:
+    out = []
+    if stats.get("duplicati"):
+        out.append(f"{stats['duplicati']} duplicates between sources dropped")
+    if stats.get("trasferimenti_abbinati"):
+        out.append(f"{stats['trasferimenti_abbinati']} transfers between the person's own accounts left out")
+    return out
+
+
+def _has_bank(who: Caller) -> bool:
+    try:
+        _A()._conti(who)
+        return True
+    except HTTPException:
+        return False
+
+
+# ── status and schema ───────────────────────────────────────────────────────
+
+@router.get("/status", dependencies=[Depends(_on)])
+async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    A = _A()
+    linked = who.wealthfolio() is not None
+    caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
+    bank_on = _has_bank(who)
+    caps = {**caps, "bank_feed": bank_on}
+    return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
+            "capabilities": caps, "periods": list(PERIODS), "reason": None if (linked or bank_on) else "nothing_linked"}
+
+
+@router.get("/schema", dependencies=[Depends(_on)])
+async def schema() -> Dict[str, Any]:
+    return json_schema()
+
+
+# ── portfolio (provider) ────────────────────────────────────────────────────
+
+@router.get("/net-worth", dependencies=[Depends(_on)], response_model=NetWorth)
+async def net_worth(period: str = Query("1M"), w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _adapter(w).net_worth(_period(period), _A().oggi())
+
+
+@router.get("/allocation", dependencies=[Depends(_on)], response_model=Allocation)
+async def allocation(dimension: str = Query("class"), w: Optional[Wealthfolio] = Depends(_wf)):
+    try:
+        return await _adapter(w).allocation(dimension, _A().oggi())
+    except AdapterError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@router.get("/accounts", dependencies=[Depends(_on)], response_model=Accounts)
+async def accounts(w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _adapter(w).accounts(_A().oggi())
+
+
+@router.get("/accounts/{account_id}/investment", dependencies=[Depends(_on)], response_model=InvestmentAccount)
+async def investment_account(account_id: str, period: str = Query("ALL"), w: Optional[Wealthfolio] = Depends(_wf)):
+    try:
+        return await _adapter(w).investment_account(account_id, _period(period), _A().oggi())
+    except AdapterError as e:
+        raise HTTPException(404, str(e)) from None
+
+
+@router.get("/movers", dependencies=[Depends(_on)], response_model=Movers)
+async def movers(period: str = Query("ALL"), w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _adapter(w).movers(_period(period), _A().oggi())
+
+
+@router.get("/goals", dependencies=[Depends(_on)], response_model=Goals)
+async def goals(w: Optional[Wealthfolio] = Depends(_wf)):
+    return await _adapter(w).goals(_A().oggi())
+
+
+# ── bank feed ───────────────────────────────────────────────────────────────
+
+@router.get("/accounts/{account_id}/bank", dependencies=[Depends(_on)], response_model=BankAccount)
+async def bank_account(request: Request, account_id: str, q: str = Query("", max_length=100),
+                       category: str = Query("", max_length=80), direction: str = Query("all", pattern="^(all|in|out)$"),
+                       dal: str = Query(""), al: str = Query(""), limit: int = Query(200, ge=1, le=500),
+                       offset: int = Query(0, ge=0), who: Caller = Depends(_caller),
+                       w: Optional[Wealthfolio] = Depends(_wf)):
+    A = _A()
+    if account_id not in {c.id for c in A._conti(who)[1]}:
+        raise HTTPException(404, "unknown account")
+    d, a = _range(dal, al, 3)
+    txs, stats, conti = await _txs(request, who, d, a, conto=account_id)
+    fresh = await A._source(request).freshness([account_id])
+    last = max((f["last"] for f in fresh if f.get("last")), default=None)
+    balance = None
+    if w is not None:
+        cur = await ReadOnlyWealthfolio(w).current(account_id)
+        row = next((x for x in cur.get("accounts") or [] if x.get("accountId") == account_id), None)
+        balance = None if row is None else round(float(row.get("totalValueBase") or 0), 2)
+    meta = _bank_meta(A.oggi())
+    meta.warnings.extend(_note(stats))
+    return bank.bank_account(meta, txs, account_id, conti[account_id].nome, balance, last, q, category, direction,
+                             limit, offset)
+
+
+@router.get("/cashflow", dependencies=[Depends(_on)], response_model=Cashflow)
+async def cashflow_route(request: Request, dal: str = Query(""), al: str = Query(""), ambito: str = Query("tutti"),
+                         conto: str = Query(""), who: Caller = Depends(_caller)):
+    A = _A()
+    d, a = _range(dal, al, 12)
+    txs, stats, _ = await _txs(request, who, d, a, ambito, conto)
+    meta = _bank_meta(A.oggi())
+    meta.warnings.extend(_note(stats))
+    return bank.cashflow_view(meta, txs, d, a, A.oggi())
+
+
+@router.get("/categories", dependencies=[Depends(_on)], response_model=Categories)
+async def categories(request: Request, dal: str = Query(""), al: str = Query(""), ambito: str = Query("tutti"),
+                     conto: str = Query(""), who: Caller = Depends(_caller)):
+    A = _A()
+    d, a = _range(dal, al, 1)
+    span = (a - d).days + 1
+    load_from = min(d - timedelta(days=span), engine.month_back(a.replace(day=1), 5))
+    txs, stats, _ = await _txs(request, who, load_from, a, ambito, conto)
+    meta = _bank_meta(A.oggi())
+    meta.warnings.extend(_note(stats))
+    return bank.categories_view(meta, txs, d, a, A.oggi())
+
+
+@router.get("/sankey", dependencies=[Depends(_on)], response_model=Sankey)
+async def sankey(request: Request, dal: str = Query(""), al: str = Query(""), ambito: str = Query("tutti"),
+                 conto: str = Query(""), top: int = Query(8, ge=3, le=15), who: Caller = Depends(_caller)):
+    A = _A()
+    d, a = _range(dal, al, 1)
+    txs, stats, _ = await _txs(request, who, d, a, ambito, conto)
+    meta = _bank_meta(A.oggi())
+    meta.warnings.extend(_note(stats))
+    return bank.sankey_view(meta, txs, d, a, A.oggi(), top)
+
+
+@router.get("/recurring", dependencies=[Depends(_on)], response_model=Recurring)
+async def recurring(request: Request, ambito: str = Query("tutti"), who: Caller = Depends(_caller)):
+    A = _A()
+    t = A.oggi()
+    txs, stats, _ = await _txs(request, who, A._month_start(t, 12), t, ambito)
+    meta = _bank_meta(t)
+    meta.warnings.extend(_note(stats))
+    return bank.recurring_view(meta, txs, t)
+
+
+@router.get("/budget", dependencies=[Depends(_on)], response_model=Budget)
+async def budget(request: Request, month: str = Query("", pattern="^(\\d{4}-\\d{2})?$"), ambito: str = Query("tutti"),
+                 who: Caller = Depends(_caller)):
+    A = _A()
+    t = A.oggi()
+    m = month or t.strftime("%Y-%m")
+    start = date(int(m[:4]), int(m[5:7]), 1)
+    txs, stats, _ = await _txs(request, who, engine.month_back(start, 13), t, ambito)
+    meta = _bank_meta(t)
+    meta.warnings.extend(_note(stats))
+    return bank.budget_view(meta, txs, m, t)
+
+
+# ── the Today screen ────────────────────────────────────────────────────────
+
+@router.get("/attention", dependencies=[Depends(_on)], response_model=Attention)
+async def attention(request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(_wf)):
+    A = _A()
+    return await _attention(request, who, w, A.oggi())
+
+
+async def _attention(request: Request, who: Caller, w: Optional[Wealthfolio], t: date) -> Attention:
+    A = _A()
+    stale: List[tuple] = []
+    neg: List[tuple] = []
+    if w is not None:
+        ro = ReadOnlyWealthfolio(w)
+        nw = await ro.net_worth()
+        stale = [(str(s.get("name") or "?"), int(float(s.get("daysStale") or 0))) for s in nw.get("staleAssets") or []]
+        cur = await ro.current()
+        accs = {str(a.get("id")): str(a.get("name")) for a in await ro.accounts()}
+        neg = [(x.get("accountId"), accs.get(x.get("accountId"), str(x.get("accountId"))),
+                float(x.get("cashBalanceBase", x.get("cashBalance")) or 0)) for x in cur.get("accounts") or []
+               if float(x.get("cashBalanceBase", x.get("cashBalance")) or 0) < -0.005]
+    txs: List = []
+    fresh: List = []
+    names: Dict[str, str] = {}
+    if _has_bank(who):
+        _, mine = A._conti(who)
+        names = {c.id: c.nome for c in mine}
+        txs, _, _ = await _txs(request, who, A._month_start(t, 12), t)
+        fresh = await A._source(request).freshness(list(names))
+    return bank.attention(_bank_meta(t), txs, fresh, names, t, stale, neg)
+
+
+@router.get("/overview", dependencies=[Depends(_on)], response_model=Overview)
+async def overview(request: Request, period: str = Query("1M"), who: Caller = Depends(_caller),
+                   w: Optional[Wealthfolio] = Depends(_wf)):
+    A = _A()
+    t = A.oggi()
+    ad = _adapter(w)
+    nw = await ad.net_worth(_period(period), t)
+    gl = await ad.goals(t)
+    mv = await ad.movers("ALL", t)
+    att = await _attention(request, who, w, t)
+    return Overview(meta=ad.meta(t, nw.meta.sources, nw.meta.warnings), net_worth=nw, goals=gl.goals,
+                    attention=att.cards, movers=mv)
+
+
+def install(app: Any) -> None:
+    app.include_router(router)

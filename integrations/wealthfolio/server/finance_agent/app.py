@@ -1970,4 +1970,9 @@ def lean_openapi() -> Dict[str, Any]:
 
 app.openapi = lean_openapi  # type: ignore[method-assign]
 
+# SPEC §900: the neutral read contract for the screens (`/app/view/v1`, hidden from OpenAPI, off by default)
+from .view import routes as _view_routes  # noqa: E402
+
+_view_routes.install(app)
+
 __all__ = ["app", "MemorySource"]

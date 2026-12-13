@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""`/v1/finance/view/*` (SPEC §900): the finance read contract for the screens.
+
+The screens (web, Android, iOS) never talk to the finance service. brain-assist
+forwards each GET to finance-agent's `/app/view/v1/*` (hidden from its OpenAPI
+document, so not agent tools) with the CALLER's identity: the signed
+`X-Brain-Identity` and, when they linked it, THEIR OWN Wealthfolio connector,
+exactly the headers an ERI Finance tool call carries (`broker.headers_for`).
+Never anybody else's: the bank accounts a person sees are decided by the
+operator's scope file on the finance side, their portfolio by their own connector.
+
+Which finance-agent: the registered tool server whose URL is `FINANCE_VIEW_BASE`
+(for example `http://finance-agent:8000`); its API key is the one stored,
+encrypted, on that record. OFF unless `FINANCE_VIEW_ENABLED` is truthy: with the
+flag off every route answers 404 `finance.view_disabled`. Read-only by design:
+only GET is forwarded and only the paths below.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+from typing import Any, Dict, Optional, Tuple
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, Request
+
+from . import http
+from .auth import Principal, require_principal
+from .errors import ApiError
+from .mcp_client import broker, registry, store, userconn
+
+log = logging.getLogger("brain-assist.finance")
+
+router = APIRouter(prefix="/v1/finance/view")
+TIMEOUT_S = 25.0
+UPSTREAM = "/app/view/v1"
+# the whole surface: the contract's GETs and nothing else
+PATH_RX = re.compile(
+    r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
+    r"budget|attention|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
+              "offset", "month", "top")
+
+
+def enabled() -> bool:
+    return (os.environ.get("FINANCE_VIEW_ENABLED") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _server() -> Optional[Dict[str, Any]]:
+    base = (os.environ.get("FINANCE_VIEW_BASE") or "").strip()
+    if not base:
+        return None
+    try:
+        for s in store.all_enabled():
+            if broker._matches(str(s.get("url") or ""), base):
+                return s
+    except Exception:  # noqa: BLE001 - an unreadable registry is "not available", not a crash
+        log.warning("finance view: tool-server store unreadable")
+    return None
+
+
+async def _target(p: Principal) -> Tuple[str, Dict[str, str]]:
+    s = _server()
+    if s is None:
+        raise ApiError(501, "finance.unavailable", "no ERI Finance service is registered for the screens on this server")
+    base = (os.environ.get("FINANCE_VIEW_BASE") or "").strip().rstrip("/")
+    try:
+        auth = dict(registry.endpoint(s).headers)
+        # connector optional: a person without Wealthfolio still gets the bank side (the service answers per route)
+        mine = await broker.headers_for(s, p.user_id, connector_optional=True)
+    except userconn.Unavailable:
+        raise ApiError(503, "finance.unavailable", "the connector registry is not reachable")
+    except Exception as e:  # noqa: BLE001
+        log.warning("finance view: cannot build the call (%s)", type(e).__name__)
+        raise ApiError(502, "finance.provider_error", "ERI Finance is not reachable")
+    return base, {**auth, **mine}
+
+
+def _detail(r: httpx.Response) -> str:
+    try:
+        d = r.json().get("detail")
+    except ValueError:
+        d = None
+    return str(d)[:300] if isinstance(d, str) and d else f"HTTP {r.status_code}"
+
+
+def _raise(r: httpx.Response) -> None:
+    d = _detail(r)
+    if r.status_code == 404:
+        if "not enabled" in d:
+            raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on the finance service")
+        raise ApiError(404, "finance.not_found", d)
+    if r.status_code in (400, 422):
+        raise ApiError(422, "finance.invalid", d)
+    if r.status_code == 401 and "not linked" in d:
+        raise ApiError(409, "finance.not_linked", "Wealthfolio is not linked for you: Settings → Connected modules")
+    if r.status_code == 403:
+        raise ApiError(409, "finance.no_bank_accounts", "no bank account is enabled for you on this server")
+    raise ApiError(502, "finance.provider_error", "ERI Finance refused the request" if r.status_code in (401, 403) else d)
+
+
+async def _call(p: Principal, path: str, params: Dict[str, str]) -> Dict[str, Any]:
+    base, headers = await _target(p)
+    url = base + UPSTREAM + "/" + path
+    if params:
+        url += "?" + urlencode(params)
+    try:
+        r = await http.client().get(url, headers={"Accept": "application/json", **headers}, timeout=TIMEOUT_S)
+    except httpx.TimeoutException:
+        raise ApiError(504, "finance.timeout", "ERI Finance did not answer in time")
+    except httpx.HTTPError as e:
+        raise ApiError(502, "finance.provider_error", f"ERI Finance unreachable ({type(e).__name__})")
+    if r.status_code >= 400:
+        _raise(r)
+    try:
+        d = r.json()
+    except ValueError:
+        raise ApiError(502, "finance.provider_error", "unreadable answer from ERI Finance")
+    if not isinstance(d, dict):
+        raise ApiError(502, "finance.provider_error", "unreadable answer from ERI Finance")
+    return d
+
+
+def _params(request: Request) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for k in QUERY_KEYS:
+        v = request.query_params.get(k)
+        if v is not None:
+            out[k] = v[:120]
+    return out
+
+
+@router.get("/status")
+async def status(p: Principal = Depends(require_principal)):
+    """Whether the screens apply to this person. `{available, reason, contract_version?, provider?, capabilities?}`."""
+    if not enabled():
+        return {"available": False, "reason": "finance.view_disabled"}
+    try:
+        d = await _call(p, "status", {})
+    except ApiError as e:
+        return {"available": False, "reason": e.code}
+    return {"available": True, "reason": d.get("reason"), "contract_version": d.get("contract_version"),
+            "provider": d.get("provider"), "capabilities": d.get("capabilities") or {}}
+
+
+@router.get("/{path:path}")
+async def view(path: str, request: Request, p: Principal = Depends(require_principal)):
+    """One read of the contract (`/net-worth?period=1M`, `/accounts/<id>/bank?q=...`, `/sankey?...`)."""
+    if not enabled():
+        raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on this server")
+    path = path.strip("/")
+    if not PATH_RX.match(path):
+        raise ApiError(404, "finance.not_found", "unknown finance view")
+    return await _call(p, path, _params(request))

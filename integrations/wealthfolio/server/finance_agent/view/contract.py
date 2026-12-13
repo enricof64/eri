@@ -1,0 +1,425 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""ERI Finance: the neutral READ contract (SPEC §900), version 1.
+
+One UI (web, Android, iOS, the advisor sheet) calls ONLY this contract; behind
+it an adapter (Wealthfolio today, Ghostfolio or the native ERI store later)
+supplies the numbers. The models are plain data: nothing here knows a vendor.
+
+Rules the models encode:
+- every response carries `meta`: contract version, `as_of`, base currency, the
+  `sources` of the numbers, `warnings`, `assumptions` and the adapter's
+  `capabilities` (a screen hides what the adapter cannot supply);
+- every TOTAL carries a `basis` (what it includes, what it leaves out, where it
+  comes from, the date): two apps disagreeing on net worth is normal, the
+  screen must be able to say why;
+- amounts are in the base currency of `meta.currency`; fractions are ratios
+  (0.052 = 5.2 %), never percentages; dates are ISO days;
+- structural labels are ids (`savings`, `deficit`, ...): the client localises
+  them. Names that come from the person's own data (account, category, holding)
+  are strings as stored.
+"""
+from __future__ import annotations
+
+from datetime import date
+from typing import Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+CONTRACT_VERSION = "1"
+
+PERIODS = ("1D", "7D", "1M", "3M", "6M", "YTD", "1Y", "ALL")
+Period = Literal["1D", "7D", "1M", "3M", "6M", "YTD", "1Y", "ALL"]
+NetWorthView = Literal["total", "net", "financial"]
+AllocationDimension = Literal["asset", "type", "class", "currency", "region", "sector"]
+AccountKind = Literal["investment", "bank", "savings", "loan", "other"]
+
+
+class _M(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Source(_M):
+    id: str
+    label: str
+    kind: Literal["provider", "bank_feed", "manual", "computed"]
+    as_of: Optional[date] = None
+
+
+class Meta(_M):
+    contract_version: str = CONTRACT_VERSION
+    provider: str
+    as_of: date
+    currency: str = "EUR"
+    sources: List[Source] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+    assumptions: List[str] = Field(default_factory=list)
+    capabilities: Dict[str, bool] = Field(default_factory=dict)
+
+
+class TotalBasis(_M):
+    """What a total is made of: shown under every total on every screen."""
+    includes: List[str]
+    excludes: List[str]
+    source: str
+    as_of: Optional[date] = None
+    note: str = ""
+
+
+# ── net worth ───────────────────────────────────────────────────────────────
+
+class TotalLine(_M):
+    view: NetWorthView
+    value: float
+    basis: TotalBasis
+
+
+class Component(_M):
+    key: str
+    label: str
+    kind: Literal["asset", "liability"]
+    value: float
+    manual: bool = False
+
+
+class StaleItem(_M):
+    label: str
+    days: int
+
+
+class HistoryPoint(_M):
+    date: date
+    net: float
+    assets: float
+    liabilities: float
+    portfolio: Optional[float] = None
+    net_contribution: Optional[float] = None
+
+
+class NetWorth(_M):
+    meta: Meta
+    period: Period
+    totals: List[TotalLine]
+    components: List[Component]
+    stale: List[StaleItem] = Field(default_factory=list)
+    history: List[HistoryPoint] = Field(default_factory=list)
+    change_abs: Optional[float] = None
+    change_ratio: Optional[float] = None
+    contributions_in_period: Optional[float] = None
+
+
+# ── allocation, accounts ────────────────────────────────────────────────────
+
+class Slice(_M):
+    key: str
+    label: str
+    value: float
+    ratio: float
+
+
+class Allocation(_M):
+    meta: Meta
+    dimension: AllocationDimension
+    total: float
+    slices: List[Slice]
+    coverage_ratio: Optional[float] = None
+    basis: TotalBasis
+
+
+class AccountSummary(_M):
+    id: str
+    name: str
+    kind: AccountKind
+    group: str = ""
+    currency: str = "EUR"
+    value: float
+    cash: Optional[float] = None
+    invested: Optional[float] = None
+    wrapper: str = ""
+    as_of: Optional[date] = None
+    active: bool = True
+    institution: Optional[str] = None
+
+
+class Accounts(_M):
+    meta: Meta
+    accounts: List[AccountSummary]
+    basis: TotalBasis
+
+
+# ── investment account detail ───────────────────────────────────────────────
+
+class Position(_M):
+    symbol: str
+    name: str = ""
+    quantity: float
+    value: float
+    cost: Optional[float] = None
+    gain: Optional[float] = None
+    gain_ratio: Optional[float] = None
+    weight: float = 0.0
+    currency: str = ""
+    as_of: Optional[date] = None
+
+
+class Lot(_M):
+    symbol: str
+    opened: date
+    quantity: float
+    unit_cost: float
+
+
+class Movement(_M):
+    id: str
+    date: date
+    type: str
+    symbol: str = ""
+    quantity: Optional[float] = None
+    price: Optional[float] = None
+    amount: float
+    fee: float = 0.0
+    currency: str = "EUR"
+    note: str = ""
+
+
+class Dividend(_M):
+    date: date
+    symbol: str
+    amount: float
+
+
+class Returns(_M):
+    """Two different questions, never merged: TWR is the strategy (flows
+    removed), MWR is the investor (timing of the money counts)."""
+    period: Period
+    twr: Optional[float] = None
+    twr_annualised: Optional[float] = None
+    mwr_annualised: Optional[float] = None
+    twr_label: str = "time-weighted"
+    mwr_label: str = "money-weighted"
+    source: Literal["provider", "computed", "none"] = "none"
+    unrealised_gain: Optional[float] = None
+    realised_gain: Optional[float] = None
+    dividends: Optional[float] = None
+    fees: Optional[float] = None
+    notes: List[str] = Field(default_factory=list)
+
+
+class InvestmentAccount(_M):
+    meta: Meta
+    account: AccountSummary
+    basis: TotalBasis
+    positions: List[Position]
+    returns: Returns
+    lots: List[Lot] = Field(default_factory=list)
+    movements: List[Movement] = Field(default_factory=list)
+    dividends: List[Dividend] = Field(default_factory=list)
+
+
+class Mover(_M):
+    symbol: str
+    name: str = ""
+    value: float
+    change_abs: float
+    change_ratio: Optional[float] = None
+
+
+class Movers(_M):
+    meta: Meta
+    period: Period
+    best: List[Mover]
+    worst: List[Mover]
+
+
+class Goal(_M):
+    name: str
+    target: float
+    current: float
+    progress: float
+    target_date: Optional[date] = None
+    achieved: bool = False
+    on_track: Optional[bool] = None
+
+
+class Goals(_M):
+    meta: Meta
+    goals: List[Goal]
+
+
+# ── bank feed: transactions, flows, budget ──────────────────────────────────
+
+class Transaction(_M):
+    id: str
+    date: date
+    amount: float
+    description: str
+    merchant: str = ""
+    category: str = ""
+    type: Literal["income", "expense", "transfer", "investment"]
+    account_id: str
+    account_name: str = ""
+    joint: bool = False
+
+
+class DayGroup(_M):
+    date: date
+    total: float
+    items: List[Transaction]
+
+
+class BankAccount(_M):
+    meta: Meta
+    account_id: str
+    account_name: str
+    balance: Optional[float] = None
+    basis: TotalBasis
+    days: List[DayGroup]
+    count: int
+    matched: int
+    total_in: float
+    total_out: float
+    categories: List[str] = Field(default_factory=list)
+
+
+class MonthFlow(_M):
+    month: str
+    income: float
+    expenses: float
+    net: float
+    invested: float
+    savings_ratio: Optional[float] = None
+    count: int = 0
+
+
+class Cashflow(_M):
+    meta: Meta
+    start: date
+    end: date
+    months: List[MonthFlow]
+    income: float
+    expenses: float
+    invested: float
+    average_income: Optional[float] = None
+    average_expenses: Optional[float] = None
+    basis: TotalBasis
+
+
+class CategorySpend(_M):
+    category: str
+    amount: float
+    ratio: float
+    previous: float = 0.0
+    change_ratio: Optional[float] = None
+    trend: List[float] = Field(default_factory=list)
+
+
+class Categories(_M):
+    meta: Meta
+    start: date
+    end: date
+    total: float
+    previous_total: float
+    categories: List[CategorySpend]
+    basis: TotalBasis
+
+
+class SankeyNode(_M):
+    id: str
+    label: str
+    kind: Literal["income", "hub", "expense", "invested", "savings", "deficit"]
+
+
+class SankeyLink(_M):
+    source: str
+    target: str
+    value: float
+
+
+class Sankey(_M):
+    meta: Meta
+    start: date
+    end: date
+    nodes: List[SankeyNode]
+    links: List[SankeyLink]
+    income: float
+    outflow: float
+    basis: TotalBasis
+
+
+class RecurringItem(_M):
+    merchant: str
+    category: str
+    cadence: str
+    amount: float
+    fixed: bool
+    yearly: float
+    count: int
+    last: date
+    next: Optional[date] = None
+    active: bool = True
+    joint: bool = False
+
+
+class Recurring(_M):
+    meta: Meta
+    items: List[RecurringItem]
+    yearly_active: float
+
+
+class Budget(_M):
+    """Month overview. `envelopes` is empty until a provider or the native
+    store supplies them (capability `envelopes`)."""
+    meta: Meta
+    month: str
+    money_in: float
+    money_out: float
+    recurring: float
+    savings: float
+    savings_ratio: Optional[float] = None
+    envelopes: List[dict] = Field(default_factory=list)
+    categories: List[CategorySpend] = Field(default_factory=list)
+    basis: TotalBasis
+
+
+class AttentionCard(_M):
+    kind: Literal["stale_prices", "frozen_account", "consent_expiring", "anomaly", "missing_price", "negative_cash"]
+    severity: Literal["info", "warn", "alert"]
+    title: str
+    detail: str = ""
+    account_id: Optional[str] = None
+    since: Optional[date] = None
+
+
+class Attention(_M):
+    meta: Meta
+    cards: List[AttentionCard]
+
+
+class Overview(_M):
+    """What the Today screen needs in one call (no screen makes ten)."""
+    meta: Meta
+    net_worth: NetWorth
+    goals: List[Goal]
+    attention: List[AttentionCard]
+    movers: Optional[Movers] = None
+
+
+MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
+          Categories, Sankey, Recurring, Budget, Attention, Overview)
+
+
+def json_schema() -> dict:
+    """The versioned JSON Schema of every response, with shared definitions."""
+    defs: Dict[str, dict] = {}
+    out: Dict[str, dict] = {}
+    for m in MODELS:
+        sch = m.model_json_schema(ref_template="#/$defs/{model}")
+        for k, v in (sch.pop("$defs", {}) or {}).items():
+            defs[k] = v
+        out[m.__name__] = sch
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "ERI Finance read contract",
+            "contract_version": CONTRACT_VERSION, "responses": out, "$defs": dict(sorted(defs.items()))}
+
+
+if __name__ == "__main__":      # python3 -m finance_agent.view.contract > ../contract/finance-read-v1/schema.json
+    import json
+    print(json.dumps(json_schema(), indent=1, sort_keys=True))

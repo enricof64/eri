@@ -1,0 +1,623 @@
+{
+ "contract_version": "1",
+ "note": "Invented numbers. One file for Python (finance_agent/view/engine.py), Kotlin commonTest and the web: a client implementation must give these results (tolerance 1e-6). Flows land at the END of their day; returns are fractions.",
+ "vectors": {
+  "twr": [
+   {
+    "name": "no flows",
+    "points": [
+     [
+      "2025-01-01",
+      1000,
+      0
+     ],
+     [
+      "2025-07-01",
+      1100,
+      0
+     ],
+     [
+      "2026-01-01",
+      1210,
+      0
+     ]
+    ],
+    "expected": 0.21
+   },
+   {
+    "name": "deposit lands, then a drop",
+    "points": [
+     [
+      "2025-01-01",
+      1000,
+      0
+     ],
+     [
+      "2026-01-01",
+      2100,
+      1000
+     ],
+     [
+      "2027-01-01",
+      1890,
+      0
+     ]
+    ],
+    "expected": -0.01
+   },
+   {
+    "name": "empty start is skipped",
+    "points": [
+     [
+      "2025-01-01",
+      0,
+      0
+     ],
+     [
+      "2025-02-01",
+      100,
+      100
+     ],
+     [
+      "2025-03-01",
+      110,
+      0
+     ]
+    ],
+    "expected": 0.1
+   },
+   {
+    "name": "one point",
+    "points": [
+     [
+      "2025-01-01",
+      1000,
+      0
+     ]
+    ],
+    "expected": null
+   }
+  ],
+  "mwr": [
+   {
+    "name": "one year +10 %",
+    "flows": [
+     [
+      "2025-01-01",
+      1000
+     ]
+    ],
+    "end_value": 1100,
+    "end": "2026-01-01",
+    "expected": 0.1
+   },
+   {
+    "name": "deposit then a drop (same flows as the twr vector)",
+    "flows": [
+     [
+      "2025-01-01",
+      1000
+     ],
+     [
+      "2026-01-01",
+      1000
+     ]
+    ],
+    "end_value": 1890,
+    "end": "2027-01-01",
+    "expected": -0.037126
+   },
+   {
+    "name": "no solution",
+    "flows": [
+     [
+      "2025-01-01",
+      1000
+     ]
+    ],
+    "end_value": 0,
+    "end": "2026-01-01",
+    "expected": null
+   }
+  ],
+  "annualise": [
+   {
+    "name": "two years",
+    "ratio": -0.01,
+    "days": 730,
+    "expected": -0.005013
+   },
+   {
+    "name": "under 30 days is not meaningful",
+    "ratio": 0.01,
+    "days": 20,
+    "expected": null
+   }
+  ],
+  "modified_dietz": [
+   {
+    "name": "one mid-period deposit",
+    "start_value": 1000,
+    "end_value": 1300,
+    "flows": [
+     [
+      "2025-02-20",
+      200
+     ]
+    ],
+    "start": "2025-01-01",
+    "end": "2025-04-11",
+    "expected": 0.090909
+   }
+  ],
+  "allocation": [
+   {
+    "name": "ignores zero and negative",
+    "items": [
+     [
+      "A",
+      "Alpha",
+      600
+     ],
+     [
+      "B",
+      "Beta",
+      300
+     ],
+     [
+      "C",
+      "Gamma",
+      100
+     ],
+     [
+      "D",
+      "Delta",
+      0
+     ],
+     [
+      "E",
+      "Eps",
+      -5
+     ]
+    ],
+    "top": null,
+    "expected": [
+     {
+      "key": "A",
+      "label": "Alpha",
+      "value": 600.0,
+      "ratio": 0.6
+     },
+     {
+      "key": "B",
+      "label": "Beta",
+      "value": 300.0,
+      "ratio": 0.3
+     },
+     {
+      "key": "C",
+      "label": "Gamma",
+      "value": 100.0,
+      "ratio": 0.1
+     }
+    ]
+   },
+   {
+    "name": "tail folds into other",
+    "items": [
+     [
+      "A",
+      "Alpha",
+      600
+     ],
+     [
+      "B",
+      "Beta",
+      300
+     ],
+     [
+      "C",
+      "Gamma",
+      60
+     ],
+     [
+      "D",
+      "Delta",
+      40
+     ]
+    ],
+    "top": 2,
+    "expected": [
+     {
+      "key": "A",
+      "label": "Alpha",
+      "value": 600.0,
+      "ratio": 0.6
+     },
+     {
+      "key": "B",
+      "label": "Beta",
+      "value": 300.0,
+      "ratio": 0.3
+     },
+     {
+      "key": "other",
+      "label": "Other",
+      "value": 100.0,
+      "ratio": 0.1
+     }
+    ]
+   },
+   {
+    "name": "merges equal keys",
+    "items": [
+     [
+      "A",
+      "Alpha",
+      100
+     ],
+     [
+      "A",
+      "Alpha",
+      100
+     ],
+     [
+      "B",
+      "Beta",
+      200
+     ]
+    ],
+    "top": null,
+    "expected": [
+     {
+      "key": "A",
+      "label": "Alpha",
+      "value": 200.0,
+      "ratio": 0.5
+     },
+     {
+      "key": "B",
+      "label": "Beta",
+      "value": 200.0,
+      "ratio": 0.5
+     }
+    ]
+   }
+  ],
+  "period_start": [
+   {
+    "today": "2026-03-31",
+    "period": "1D",
+    "expected": "2026-03-30"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "7D",
+    "expected": "2026-03-24"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "1M",
+    "expected": "2026-02-28"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "3M",
+    "expected": "2025-12-31"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "6M",
+    "expected": "2025-09-30"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "YTD",
+    "expected": "2026-01-01"
+   },
+   {
+    "today": "2026-03-31",
+    "period": "1Y",
+    "expected": "2025-03-31"
+   },
+   {
+    "today": "2024-03-31",
+    "period": "1M",
+    "expected": "2024-02-29"
+   },
+   {
+    "today": "2026-05-31",
+    "period": "3M",
+    "expected": "2026-02-28"
+   }
+  ],
+  "on_track": [
+   {
+    "name": "half the time, half the way",
+    "start": "2025-01-01",
+    "target_date": "2026-01-01",
+    "today": "2025-07-02",
+    "progress": 0.5,
+    "expected": true
+   },
+   {
+    "name": "behind",
+    "start": "2025-01-01",
+    "target_date": "2026-01-01",
+    "today": "2025-07-02",
+    "progress": 0.2,
+    "expected": false
+   },
+   {
+    "name": "no start",
+    "start": null,
+    "target_date": "2026-01-01",
+    "today": "2025-07-02",
+    "progress": 0.9,
+    "expected": null
+   },
+   {
+    "name": "past the date, reached",
+    "start": "2025-01-01",
+    "target_date": "2025-12-31",
+    "today": "2026-02-01",
+    "progress": 1.0,
+    "expected": true
+   }
+  ],
+  "month_flows": [
+   {
+    "name": "one month, transfers ignored",
+    "start": "2026-01-01",
+    "end": "2026-01-31",
+    "movements": [
+     [
+      "2026-01-02",
+      3000,
+      "Salary",
+      "income"
+     ],
+     [
+      "2026-01-03",
+      -1200,
+      "Rent",
+      "expense"
+     ],
+     [
+      "2026-01-10",
+      -400,
+      "Food",
+      "expense"
+     ],
+     [
+      "2026-01-15",
+      -100,
+      "Leisure",
+      "expense"
+     ],
+     [
+      "2026-01-20",
+      -500,
+      "Broker",
+      "investment"
+     ],
+     [
+      "2026-01-21",
+      -700,
+      "Own account",
+      "transfer"
+     ],
+     [
+      "2026-01-21",
+      700,
+      "Own account",
+      "transfer"
+     ]
+    ],
+    "expected": [
+     {
+      "month": "2026-01",
+      "income": 3000.0,
+      "expenses": 1700.0,
+      "net": 1300.0,
+      "invested": 500.0,
+      "savings_ratio": 0.433333,
+      "count": 7
+     }
+    ]
+   }
+  ],
+  "sankey": [
+   {
+    "name": "income covers the outflow",
+    "movements": [
+     [
+      "2026-01-02",
+      3000,
+      "Salary",
+      "income"
+     ],
+     [
+      "2026-01-03",
+      -1200,
+      "Rent",
+      "expense"
+     ],
+     [
+      "2026-01-10",
+      -400,
+      "Food",
+      "expense"
+     ],
+     [
+      "2026-01-15",
+      -100,
+      "Leisure",
+      "expense"
+     ],
+     [
+      "2026-01-20",
+      -500,
+      "Broker",
+      "investment"
+     ],
+     [
+      "2026-01-21",
+      -700,
+      "Own account",
+      "transfer"
+     ],
+     [
+      "2026-01-21",
+      700,
+      "Own account",
+      "transfer"
+     ]
+    ],
+    "top": 8,
+    "expected": {
+     "income": 3000.0,
+     "outflow": 2200.0,
+     "links": [
+      [
+       "in:Salary",
+       "hub",
+       3000.0
+      ],
+      [
+       "hub",
+       "out:Rent",
+       1200.0
+      ],
+      [
+       "hub",
+       "out:Food",
+       400.0
+      ],
+      [
+       "hub",
+       "out:Leisure",
+       100.0
+      ],
+      [
+       "hub",
+       "invested",
+       500.0
+      ],
+      [
+       "hub",
+       "savings",
+       800.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "spent more than earned: the gap enters from a deficit node",
+    "movements": [
+     [
+      "2026-02-01",
+      1000,
+      "Salary",
+      "income"
+     ],
+     [
+      "2026-02-05",
+      -1500,
+      "Rent",
+      "expense"
+     ]
+    ],
+    "top": 8,
+    "expected": {
+     "income": 1000.0,
+     "outflow": 1500.0,
+     "links": [
+      [
+       "in:Salary",
+       "hub",
+       1000.0
+      ],
+      [
+       "deficit",
+       "hub",
+       500.0
+      ],
+      [
+       "hub",
+       "out:Rent",
+       1500.0
+      ]
+     ]
+    }
+   },
+   {
+    "name": "small categories fold into other_expenses",
+    "movements": [
+     [
+      "2026-02-01",
+      1000,
+      "Salary",
+      "income"
+     ],
+     [
+      "2026-02-02",
+      -300,
+      "A",
+      "expense"
+     ],
+     [
+      "2026-02-03",
+      -200,
+      "B",
+      "expense"
+     ],
+     [
+      "2026-02-04",
+      -50,
+      "C",
+      "expense"
+     ],
+     [
+      "2026-02-05",
+      -50,
+      "D",
+      "expense"
+     ]
+    ],
+    "top": 2,
+    "expected": {
+     "income": 1000.0,
+     "outflow": 600.0,
+     "links": [
+      [
+       "in:Salary",
+       "hub",
+       1000.0
+      ],
+      [
+       "hub",
+       "out:A",
+       300.0
+      ],
+      [
+       "hub",
+       "out:B",
+       200.0
+      ],
+      [
+       "hub",
+       "out:other_expenses",
+       100.0
+      ],
+      [
+       "hub",
+       "savings",
+       400.0
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

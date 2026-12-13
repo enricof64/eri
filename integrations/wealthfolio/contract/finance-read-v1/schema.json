@@ -1,0 +1,2177 @@
+{
+ "$defs": {
+  "AccountSummary": {
+   "additionalProperties": false,
+   "properties": {
+    "active": {
+     "default": true,
+     "title": "Active",
+     "type": "boolean"
+    },
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "cash": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash"
+    },
+    "currency": {
+     "default": "EUR",
+     "title": "Currency",
+     "type": "string"
+    },
+    "group": {
+     "default": "",
+     "title": "Group",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "institution": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Institution"
+    },
+    "invested": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Invested"
+    },
+    "kind": {
+     "enum": [
+      "investment",
+      "bank",
+      "savings",
+      "loan",
+      "other"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    },
+    "wrapper": {
+     "default": "",
+     "title": "Wrapper",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "kind",
+    "value"
+   ],
+   "title": "AccountSummary",
+   "type": "object"
+  },
+  "AttentionCard": {
+   "additionalProperties": false,
+   "properties": {
+    "account_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Account Id"
+    },
+    "detail": {
+     "default": "",
+     "title": "Detail",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "stale_prices",
+      "frozen_account",
+      "consent_expiring",
+      "anomaly",
+      "missing_price",
+      "negative_cash"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "severity": {
+     "enum": [
+      "info",
+      "warn",
+      "alert"
+     ],
+     "title": "Severity",
+     "type": "string"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Since"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "severity",
+    "title"
+   ],
+   "title": "AttentionCard",
+   "type": "object"
+  },
+  "CategorySpend": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "category": {
+     "title": "Category",
+     "type": "string"
+    },
+    "change_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Ratio"
+    },
+    "previous": {
+     "default": 0.0,
+     "title": "Previous",
+     "type": "number"
+    },
+    "ratio": {
+     "title": "Ratio",
+     "type": "number"
+    },
+    "trend": {
+     "items": {
+      "type": "number"
+     },
+     "title": "Trend",
+     "type": "array"
+    }
+   },
+   "required": [
+    "category",
+    "amount",
+    "ratio"
+   ],
+   "title": "CategorySpend",
+   "type": "object"
+  },
+  "Component": {
+   "additionalProperties": false,
+   "properties": {
+    "key": {
+     "title": "Key",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "asset",
+      "liability"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "manual": {
+     "default": false,
+     "title": "Manual",
+     "type": "boolean"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "key",
+    "label",
+    "kind",
+    "value"
+   ],
+   "title": "Component",
+   "type": "object"
+  },
+  "DayGroup": {
+   "additionalProperties": false,
+   "properties": {
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/$defs/Transaction"
+     },
+     "title": "Items",
+     "type": "array"
+    },
+    "total": {
+     "title": "Total",
+     "type": "number"
+    }
+   },
+   "required": [
+    "date",
+    "total",
+    "items"
+   ],
+   "title": "DayGroup",
+   "type": "object"
+  },
+  "Dividend": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "symbol": {
+     "title": "Symbol",
+     "type": "string"
+    }
+   },
+   "required": [
+    "date",
+    "symbol",
+    "amount"
+   ],
+   "title": "Dividend",
+   "type": "object"
+  },
+  "Goal": {
+   "additionalProperties": false,
+   "properties": {
+    "achieved": {
+     "default": false,
+     "title": "Achieved",
+     "type": "boolean"
+    },
+    "current": {
+     "title": "Current",
+     "type": "number"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "on_track": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "On Track"
+    },
+    "progress": {
+     "title": "Progress",
+     "type": "number"
+    },
+    "target": {
+     "title": "Target",
+     "type": "number"
+    },
+    "target_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Target Date"
+    }
+   },
+   "required": [
+    "name",
+    "target",
+    "current",
+    "progress"
+   ],
+   "title": "Goal",
+   "type": "object"
+  },
+  "HistoryPoint": {
+   "additionalProperties": false,
+   "properties": {
+    "assets": {
+     "title": "Assets",
+     "type": "number"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "liabilities": {
+     "title": "Liabilities",
+     "type": "number"
+    },
+    "net": {
+     "title": "Net",
+     "type": "number"
+    },
+    "net_contribution": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net Contribution"
+    },
+    "portfolio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Portfolio"
+    }
+   },
+   "required": [
+    "date",
+    "net",
+    "assets",
+    "liabilities"
+   ],
+   "title": "HistoryPoint",
+   "type": "object"
+  },
+  "Lot": {
+   "additionalProperties": false,
+   "properties": {
+    "opened": {
+     "format": "date",
+     "title": "Opened",
+     "type": "string"
+    },
+    "quantity": {
+     "title": "Quantity",
+     "type": "number"
+    },
+    "symbol": {
+     "title": "Symbol",
+     "type": "string"
+    },
+    "unit_cost": {
+     "title": "Unit Cost",
+     "type": "number"
+    }
+   },
+   "required": [
+    "symbol",
+    "opened",
+    "quantity",
+    "unit_cost"
+   ],
+   "title": "Lot",
+   "type": "object"
+  },
+  "Meta": {
+   "additionalProperties": false,
+   "properties": {
+    "as_of": {
+     "format": "date",
+     "title": "As Of",
+     "type": "string"
+    },
+    "assumptions": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Assumptions",
+     "type": "array"
+    },
+    "capabilities": {
+     "additionalProperties": {
+      "type": "boolean"
+     },
+     "title": "Capabilities",
+     "type": "object"
+    },
+    "contract_version": {
+     "default": "1",
+     "title": "Contract Version",
+     "type": "string"
+    },
+    "currency": {
+     "default": "EUR",
+     "title": "Currency",
+     "type": "string"
+    },
+    "provider": {
+     "title": "Provider",
+     "type": "string"
+    },
+    "sources": {
+     "items": {
+      "$ref": "#/$defs/Source"
+     },
+     "title": "Sources",
+     "type": "array"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Warnings",
+     "type": "array"
+    }
+   },
+   "required": [
+    "provider",
+    "as_of"
+   ],
+   "title": "Meta",
+   "type": "object"
+  },
+  "MonthFlow": {
+   "additionalProperties": false,
+   "properties": {
+    "count": {
+     "default": 0,
+     "title": "Count",
+     "type": "integer"
+    },
+    "expenses": {
+     "title": "Expenses",
+     "type": "number"
+    },
+    "income": {
+     "title": "Income",
+     "type": "number"
+    },
+    "invested": {
+     "title": "Invested",
+     "type": "number"
+    },
+    "month": {
+     "title": "Month",
+     "type": "string"
+    },
+    "net": {
+     "title": "Net",
+     "type": "number"
+    },
+    "savings_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Savings Ratio"
+    }
+   },
+   "required": [
+    "month",
+    "income",
+    "expenses",
+    "net",
+    "invested"
+   ],
+   "title": "MonthFlow",
+   "type": "object"
+  },
+  "Movement": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "currency": {
+     "default": "EUR",
+     "title": "Currency",
+     "type": "string"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "fee": {
+     "default": 0.0,
+     "title": "Fee",
+     "type": "number"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "note": {
+     "default": "",
+     "title": "Note",
+     "type": "string"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Price"
+    },
+    "quantity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Quantity"
+    },
+    "symbol": {
+     "default": "",
+     "title": "Symbol",
+     "type": "string"
+    },
+    "type": {
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "date",
+    "type",
+    "amount"
+   ],
+   "title": "Movement",
+   "type": "object"
+  },
+  "Mover": {
+   "additionalProperties": false,
+   "properties": {
+    "change_abs": {
+     "title": "Change Abs",
+     "type": "number"
+    },
+    "change_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Ratio"
+    },
+    "name": {
+     "default": "",
+     "title": "Name",
+     "type": "string"
+    },
+    "symbol": {
+     "title": "Symbol",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "symbol",
+    "value",
+    "change_abs"
+   ],
+   "title": "Mover",
+   "type": "object"
+  },
+  "Movers": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "items": {
+      "$ref": "#/$defs/Mover"
+     },
+     "title": "Best",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "period": {
+     "enum": [
+      "1D",
+      "7D",
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "ALL"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "worst": {
+     "items": {
+      "$ref": "#/$defs/Mover"
+     },
+     "title": "Worst",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "period",
+    "best",
+    "worst"
+   ],
+   "title": "Movers",
+   "type": "object"
+  },
+  "NetWorth": {
+   "additionalProperties": false,
+   "properties": {
+    "change_abs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Abs"
+    },
+    "change_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Ratio"
+    },
+    "components": {
+     "items": {
+      "$ref": "#/$defs/Component"
+     },
+     "title": "Components",
+     "type": "array"
+    },
+    "contributions_in_period": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Contributions In Period"
+    },
+    "history": {
+     "items": {
+      "$ref": "#/$defs/HistoryPoint"
+     },
+     "title": "History",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "period": {
+     "enum": [
+      "1D",
+      "7D",
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "ALL"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "stale": {
+     "items": {
+      "$ref": "#/$defs/StaleItem"
+     },
+     "title": "Stale",
+     "type": "array"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/TotalLine"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "period",
+    "totals",
+    "components"
+   ],
+   "title": "NetWorth",
+   "type": "object"
+  },
+  "Position": {
+   "additionalProperties": false,
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cost"
+    },
+    "currency": {
+     "default": "",
+     "title": "Currency",
+     "type": "string"
+    },
+    "gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain"
+    },
+    "gain_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gain Ratio"
+    },
+    "name": {
+     "default": "",
+     "title": "Name",
+     "type": "string"
+    },
+    "quantity": {
+     "title": "Quantity",
+     "type": "number"
+    },
+    "symbol": {
+     "title": "Symbol",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    },
+    "weight": {
+     "default": 0.0,
+     "title": "Weight",
+     "type": "number"
+    }
+   },
+   "required": [
+    "symbol",
+    "quantity",
+    "value"
+   ],
+   "title": "Position",
+   "type": "object"
+  },
+  "RecurringItem": {
+   "additionalProperties": false,
+   "properties": {
+    "active": {
+     "default": true,
+     "title": "Active",
+     "type": "boolean"
+    },
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "cadence": {
+     "title": "Cadence",
+     "type": "string"
+    },
+    "category": {
+     "title": "Category",
+     "type": "string"
+    },
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "fixed": {
+     "title": "Fixed",
+     "type": "boolean"
+    },
+    "joint": {
+     "default": false,
+     "title": "Joint",
+     "type": "boolean"
+    },
+    "last": {
+     "format": "date",
+     "title": "Last",
+     "type": "string"
+    },
+    "merchant": {
+     "title": "Merchant",
+     "type": "string"
+    },
+    "next": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Next"
+    },
+    "yearly": {
+     "title": "Yearly",
+     "type": "number"
+    }
+   },
+   "required": [
+    "merchant",
+    "category",
+    "cadence",
+    "amount",
+    "fixed",
+    "yearly",
+    "count",
+    "last"
+   ],
+   "title": "RecurringItem",
+   "type": "object"
+  },
+  "Returns": {
+   "additionalProperties": false,
+   "description": "Two different questions, never merged: TWR is the strategy (flows\nremoved), MWR is the investor (timing of the money counts).",
+   "properties": {
+    "dividends": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Dividends"
+    },
+    "fees": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Fees"
+    },
+    "mwr_annualised": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Mwr Annualised"
+    },
+    "mwr_label": {
+     "default": "money-weighted",
+     "title": "Mwr Label",
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "period": {
+     "enum": [
+      "1D",
+      "7D",
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "ALL"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "realised_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Realised Gain"
+    },
+    "source": {
+     "default": "none",
+     "enum": [
+      "provider",
+      "computed",
+      "none"
+     ],
+     "title": "Source",
+     "type": "string"
+    },
+    "twr": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Twr"
+    },
+    "twr_annualised": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Twr Annualised"
+    },
+    "twr_label": {
+     "default": "time-weighted",
+     "title": "Twr Label",
+     "type": "string"
+    },
+    "unrealised_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Unrealised Gain"
+    }
+   },
+   "required": [
+    "period"
+   ],
+   "title": "Returns",
+   "type": "object"
+  },
+  "SankeyLink": {
+   "additionalProperties": false,
+   "properties": {
+    "source": {
+     "title": "Source",
+     "type": "string"
+    },
+    "target": {
+     "title": "Target",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "source",
+    "target",
+    "value"
+   ],
+   "title": "SankeyLink",
+   "type": "object"
+  },
+  "SankeyNode": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "income",
+      "hub",
+      "expense",
+      "invested",
+      "savings",
+      "deficit"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "label",
+    "kind"
+   ],
+   "title": "SankeyNode",
+   "type": "object"
+  },
+  "Slice": {
+   "additionalProperties": false,
+   "properties": {
+    "key": {
+     "title": "Key",
+     "type": "string"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    },
+    "ratio": {
+     "title": "Ratio",
+     "type": "number"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "key",
+    "label",
+    "value",
+    "ratio"
+   ],
+   "title": "Slice",
+   "type": "object"
+  },
+  "Source": {
+   "additionalProperties": false,
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "provider",
+      "bank_feed",
+      "manual",
+      "computed"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "label",
+    "kind"
+   ],
+   "title": "Source",
+   "type": "object"
+  },
+  "StaleItem": {
+   "additionalProperties": false,
+   "properties": {
+    "days": {
+     "title": "Days",
+     "type": "integer"
+    },
+    "label": {
+     "title": "Label",
+     "type": "string"
+    }
+   },
+   "required": [
+    "label",
+    "days"
+   ],
+   "title": "StaleItem",
+   "type": "object"
+  },
+  "TotalBasis": {
+   "additionalProperties": false,
+   "description": "What a total is made of: shown under every total on every screen.",
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "excludes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Excludes",
+     "type": "array"
+    },
+    "includes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Includes",
+     "type": "array"
+    },
+    "note": {
+     "default": "",
+     "title": "Note",
+     "type": "string"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "includes",
+    "excludes",
+    "source"
+   ],
+   "title": "TotalBasis",
+   "type": "object"
+  },
+  "TotalLine": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    },
+    "view": {
+     "enum": [
+      "total",
+      "net",
+      "financial"
+     ],
+     "title": "View",
+     "type": "string"
+    }
+   },
+   "required": [
+    "view",
+    "value",
+    "basis"
+   ],
+   "title": "TotalLine",
+   "type": "object"
+  },
+  "Transaction": {
+   "additionalProperties": false,
+   "properties": {
+    "account_id": {
+     "title": "Account Id",
+     "type": "string"
+    },
+    "account_name": {
+     "default": "",
+     "title": "Account Name",
+     "type": "string"
+    },
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "category": {
+     "default": "",
+     "title": "Category",
+     "type": "string"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "description": {
+     "title": "Description",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "joint": {
+     "default": false,
+     "title": "Joint",
+     "type": "boolean"
+    },
+    "merchant": {
+     "default": "",
+     "title": "Merchant",
+     "type": "string"
+    },
+    "type": {
+     "enum": [
+      "income",
+      "expense",
+      "transfer",
+      "investment"
+     ],
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "date",
+    "amount",
+    "description",
+    "type",
+    "account_id"
+   ],
+   "title": "Transaction",
+   "type": "object"
+  }
+ },
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "contract_version": "1",
+ "responses": {
+  "Accounts": {
+   "additionalProperties": false,
+   "properties": {
+    "accounts": {
+     "items": {
+      "$ref": "#/$defs/AccountSummary"
+     },
+     "title": "Accounts",
+     "type": "array"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "accounts",
+    "basis"
+   ],
+   "title": "Accounts",
+   "type": "object"
+  },
+  "Allocation": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "coverage_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Coverage Ratio"
+    },
+    "dimension": {
+     "enum": [
+      "asset",
+      "type",
+      "class",
+      "currency",
+      "region",
+      "sector"
+     ],
+     "title": "Dimension",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "slices": {
+     "items": {
+      "$ref": "#/$defs/Slice"
+     },
+     "title": "Slices",
+     "type": "array"
+    },
+    "total": {
+     "title": "Total",
+     "type": "number"
+    }
+   },
+   "required": [
+    "meta",
+    "dimension",
+    "total",
+    "slices",
+    "basis"
+   ],
+   "title": "Allocation",
+   "type": "object"
+  },
+  "Attention": {
+   "additionalProperties": false,
+   "properties": {
+    "cards": {
+     "items": {
+      "$ref": "#/$defs/AttentionCard"
+     },
+     "title": "Cards",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "cards"
+   ],
+   "title": "Attention",
+   "type": "object"
+  },
+  "BankAccount": {
+   "additionalProperties": false,
+   "properties": {
+    "account_id": {
+     "title": "Account Id",
+     "type": "string"
+    },
+    "account_name": {
+     "title": "Account Name",
+     "type": "string"
+    },
+    "balance": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Balance"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "categories": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Categories",
+     "type": "array"
+    },
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "days": {
+     "items": {
+      "$ref": "#/$defs/DayGroup"
+     },
+     "title": "Days",
+     "type": "array"
+    },
+    "matched": {
+     "title": "Matched",
+     "type": "integer"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "total_in": {
+     "title": "Total In",
+     "type": "number"
+    },
+    "total_out": {
+     "title": "Total Out",
+     "type": "number"
+    }
+   },
+   "required": [
+    "meta",
+    "account_id",
+    "account_name",
+    "basis",
+    "days",
+    "count",
+    "matched",
+    "total_in",
+    "total_out"
+   ],
+   "title": "BankAccount",
+   "type": "object"
+  },
+  "Budget": {
+   "additionalProperties": false,
+   "description": "Month overview. `envelopes` is empty until a provider or the native\nstore supplies them (capability `envelopes`).",
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "categories": {
+     "items": {
+      "$ref": "#/$defs/CategorySpend"
+     },
+     "title": "Categories",
+     "type": "array"
+    },
+    "envelopes": {
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "title": "Envelopes",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "money_in": {
+     "title": "Money In",
+     "type": "number"
+    },
+    "money_out": {
+     "title": "Money Out",
+     "type": "number"
+    },
+    "month": {
+     "title": "Month",
+     "type": "string"
+    },
+    "recurring": {
+     "title": "Recurring",
+     "type": "number"
+    },
+    "savings": {
+     "title": "Savings",
+     "type": "number"
+    },
+    "savings_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Savings Ratio"
+    }
+   },
+   "required": [
+    "meta",
+    "month",
+    "money_in",
+    "money_out",
+    "recurring",
+    "savings",
+    "basis"
+   ],
+   "title": "Budget",
+   "type": "object"
+  },
+  "Cashflow": {
+   "additionalProperties": false,
+   "properties": {
+    "average_expenses": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Average Expenses"
+    },
+    "average_income": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Average Income"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "end": {
+     "format": "date",
+     "title": "End",
+     "type": "string"
+    },
+    "expenses": {
+     "title": "Expenses",
+     "type": "number"
+    },
+    "income": {
+     "title": "Income",
+     "type": "number"
+    },
+    "invested": {
+     "title": "Invested",
+     "type": "number"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "months": {
+     "items": {
+      "$ref": "#/$defs/MonthFlow"
+     },
+     "title": "Months",
+     "type": "array"
+    },
+    "start": {
+     "format": "date",
+     "title": "Start",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meta",
+    "start",
+    "end",
+    "months",
+    "income",
+    "expenses",
+    "invested",
+    "basis"
+   ],
+   "title": "Cashflow",
+   "type": "object"
+  },
+  "Categories": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "categories": {
+     "items": {
+      "$ref": "#/$defs/CategorySpend"
+     },
+     "title": "Categories",
+     "type": "array"
+    },
+    "end": {
+     "format": "date",
+     "title": "End",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "previous_total": {
+     "title": "Previous Total",
+     "type": "number"
+    },
+    "start": {
+     "format": "date",
+     "title": "Start",
+     "type": "string"
+    },
+    "total": {
+     "title": "Total",
+     "type": "number"
+    }
+   },
+   "required": [
+    "meta",
+    "start",
+    "end",
+    "total",
+    "previous_total",
+    "categories",
+    "basis"
+   ],
+   "title": "Categories",
+   "type": "object"
+  },
+  "Goals": {
+   "additionalProperties": false,
+   "properties": {
+    "goals": {
+     "items": {
+      "$ref": "#/$defs/Goal"
+     },
+     "title": "Goals",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "goals"
+   ],
+   "title": "Goals",
+   "type": "object"
+  },
+  "InvestmentAccount": {
+   "additionalProperties": false,
+   "properties": {
+    "account": {
+     "$ref": "#/$defs/AccountSummary"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "dividends": {
+     "items": {
+      "$ref": "#/$defs/Dividend"
+     },
+     "title": "Dividends",
+     "type": "array"
+    },
+    "lots": {
+     "items": {
+      "$ref": "#/$defs/Lot"
+     },
+     "title": "Lots",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "movements": {
+     "items": {
+      "$ref": "#/$defs/Movement"
+     },
+     "title": "Movements",
+     "type": "array"
+    },
+    "positions": {
+     "items": {
+      "$ref": "#/$defs/Position"
+     },
+     "title": "Positions",
+     "type": "array"
+    },
+    "returns": {
+     "$ref": "#/$defs/Returns"
+    }
+   },
+   "required": [
+    "meta",
+    "account",
+    "basis",
+    "positions",
+    "returns"
+   ],
+   "title": "InvestmentAccount",
+   "type": "object"
+  },
+  "Meta": {
+   "additionalProperties": false,
+   "properties": {
+    "as_of": {
+     "format": "date",
+     "title": "As Of",
+     "type": "string"
+    },
+    "assumptions": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Assumptions",
+     "type": "array"
+    },
+    "capabilities": {
+     "additionalProperties": {
+      "type": "boolean"
+     },
+     "title": "Capabilities",
+     "type": "object"
+    },
+    "contract_version": {
+     "default": "1",
+     "title": "Contract Version",
+     "type": "string"
+    },
+    "currency": {
+     "default": "EUR",
+     "title": "Currency",
+     "type": "string"
+    },
+    "provider": {
+     "title": "Provider",
+     "type": "string"
+    },
+    "sources": {
+     "items": {
+      "$ref": "#/$defs/Source"
+     },
+     "title": "Sources",
+     "type": "array"
+    },
+    "warnings": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Warnings",
+     "type": "array"
+    }
+   },
+   "required": [
+    "provider",
+    "as_of"
+   ],
+   "title": "Meta",
+   "type": "object"
+  },
+  "Movers": {
+   "additionalProperties": false,
+   "properties": {
+    "best": {
+     "items": {
+      "$ref": "#/$defs/Mover"
+     },
+     "title": "Best",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "period": {
+     "enum": [
+      "1D",
+      "7D",
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "ALL"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "worst": {
+     "items": {
+      "$ref": "#/$defs/Mover"
+     },
+     "title": "Worst",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "period",
+    "best",
+    "worst"
+   ],
+   "title": "Movers",
+   "type": "object"
+  },
+  "NetWorth": {
+   "additionalProperties": false,
+   "properties": {
+    "change_abs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Abs"
+    },
+    "change_ratio": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Change Ratio"
+    },
+    "components": {
+     "items": {
+      "$ref": "#/$defs/Component"
+     },
+     "title": "Components",
+     "type": "array"
+    },
+    "contributions_in_period": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Contributions In Period"
+    },
+    "history": {
+     "items": {
+      "$ref": "#/$defs/HistoryPoint"
+     },
+     "title": "History",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "period": {
+     "enum": [
+      "1D",
+      "7D",
+      "1M",
+      "3M",
+      "6M",
+      "YTD",
+      "1Y",
+      "ALL"
+     ],
+     "title": "Period",
+     "type": "string"
+    },
+    "stale": {
+     "items": {
+      "$ref": "#/$defs/StaleItem"
+     },
+     "title": "Stale",
+     "type": "array"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/TotalLine"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "period",
+    "totals",
+    "components"
+   ],
+   "title": "NetWorth",
+   "type": "object"
+  },
+  "Overview": {
+   "additionalProperties": false,
+   "description": "What the Today screen needs in one call (no screen makes ten).",
+   "properties": {
+    "attention": {
+     "items": {
+      "$ref": "#/$defs/AttentionCard"
+     },
+     "title": "Attention",
+     "type": "array"
+    },
+    "goals": {
+     "items": {
+      "$ref": "#/$defs/Goal"
+     },
+     "title": "Goals",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "movers": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Movers"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "net_worth": {
+     "$ref": "#/$defs/NetWorth"
+    }
+   },
+   "required": [
+    "meta",
+    "net_worth",
+    "goals",
+    "attention"
+   ],
+   "title": "Overview",
+   "type": "object"
+  },
+  "Recurring": {
+   "additionalProperties": false,
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/$defs/RecurringItem"
+     },
+     "title": "Items",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "yearly_active": {
+     "title": "Yearly Active",
+     "type": "number"
+    }
+   },
+   "required": [
+    "meta",
+    "items",
+    "yearly_active"
+   ],
+   "title": "Recurring",
+   "type": "object"
+  },
+  "Sankey": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "end": {
+     "format": "date",
+     "title": "End",
+     "type": "string"
+    },
+    "income": {
+     "title": "Income",
+     "type": "number"
+    },
+    "links": {
+     "items": {
+      "$ref": "#/$defs/SankeyLink"
+     },
+     "title": "Links",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "nodes": {
+     "items": {
+      "$ref": "#/$defs/SankeyNode"
+     },
+     "title": "Nodes",
+     "type": "array"
+    },
+    "outflow": {
+     "title": "Outflow",
+     "type": "number"
+    },
+    "start": {
+     "format": "date",
+     "title": "Start",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meta",
+    "start",
+    "end",
+    "nodes",
+    "links",
+    "income",
+    "outflow",
+    "basis"
+   ],
+   "title": "Sankey",
+   "type": "object"
+  }
+ },
+ "title": "ERI Finance read contract"
+}

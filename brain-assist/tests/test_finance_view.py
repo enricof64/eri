@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""SPEC §900: `/v1/finance/view/*` forwards the finance read contract with the caller's own identity.
+
+finance-agent is mocked (`/app/view/v1/*`); alice has a Wealthfolio connector, bob does not. No network."""
+import base64
+import json
+
+import httpx
+import pytest
+
+from conftest import bearer
+
+A, B = (bearer(f"sbmcp_{u}") for u in ("alice", "bob"))
+BASE = "http://finance:8000"
+
+
+@pytest.fixture
+def finance(fake, monkeypatch, tmp_path):
+    from assist.mcp_client import crypto, userconn
+    from assist.mcp_client import store as mcp_store
+    fake.users = [{"user_id": "alice", "display_name": "Alice", "kind": "human"},
+                  {"user_id": "bob", "display_name": "Bob", "kind": "human"}]
+    for u in ("alice", "bob"):
+        fake.add_token(f"sbmcp_{u}", u, [u], name=f"app-{u}")
+    fake.routes["GET mem0/v1/internal/connections/wealthfolio"] = lambda r: httpx.Response(200, json={
+        "service": "wealthfolio", "scope": "per_user",
+        "users": {"alice": {"url": "http://wf-alice:8088", "password": "pw-alice"}}})
+    monkeypatch.setenv("MCP_USER_CONNECTORS", "")
+    monkeypatch.setenv("MCP_BROKER_TRUSTED", BASE)
+    monkeypatch.setenv("MCP_STORE", str(tmp_path / "mcp.sqlite"))
+    monkeypatch.setenv("MCP_SECRET_KEY", "k" * 40)
+    monkeypatch.setenv("FINANCE_VIEW_BASE", BASE)
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    userconn.reset()
+    mcp_store.insert({"id": "fin0000000000001", "owner": "alice", "slug": "finance", "name": "ERI Finance", "kind": "openapi", "spec_url": None,
+                      "url": BASE, "transport": "auto", "auth_header": "Authorization",
+                      "auth_enc": crypto.encrypt("Bearer svc-key", "mcp-server|fin0000000000001|auth"), "enabled": True, "offer_to_eri": False,
+                      "tool_allow": [], "tool_deny": [], "tool_settings": {}, "timeout_s": 15.0, "created_by": "alice",
+                      "server_info": {"broker": {"connectors": ["wealthfolio"]}}})
+    seen = []
+
+    def route(path):
+        def h(req):
+            seen.append({"path": req.url.path, "user": req.headers.get("x-brain-user"),
+                         "auth": req.headers.get("authorization"), "identity": req.headers.get("x-brain-identity"),
+                         "bundle": req.headers.get("x-brain-connectors"), "query": dict(req.url.params),
+                         "method": req.method})
+            if "missing" in req.url.path:
+                return httpx.Response(404, json={"detail": "unknown account"})
+            if req.url.path.endswith("/net-worth") and req.headers.get("x-brain-user") == "bob":
+                return httpx.Response(401, json={"detail": "Wealthfolio is not linked for this person: link it"})
+            if req.url.path.endswith("/status"):
+                return httpx.Response(200, json={"enabled": True, "contract_version": "1", "provider": "wealthfolio",
+                                                 "capabilities": {"net_worth": True}, "reason": None})
+            return httpx.Response(200, json={"meta": {"contract_version": "1"}, "ok": path})
+        return h
+    for p in ("status", "net-worth", "cashflow", "accounts/a1/bank", "accounts/missing/bank", "schema"):
+        fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
+    yield seen
+    userconn.reset()
+
+
+def claims(tok):
+    return json.loads(base64.urlsafe_b64decode(tok.split(".")[1] + "=="))
+
+
+def test_off_by_default(client, finance, monkeypatch):
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
+    assert client.get("/v1/finance/view/net-worth", headers=A).json()["error"]["code"] == "finance.view_disabled"
+    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "reason": "finance.view_disabled"}
+    assert finance == []                                         # nothing was forwarded
+
+
+def test_needs_a_signed_in_person(client, finance):
+    assert client.get("/v1/finance/view/net-worth").status_code == 401
+    assert finance == []
+
+
+def test_status_reports_the_capabilities(client, finance):
+    d = client.get("/v1/finance/view/status", headers=A).json()
+    assert d["available"] and d["provider"] == "wealthfolio" and d["capabilities"] == {"net_worth": True}
+
+
+def test_each_call_carries_the_callers_identity_and_service_key(client, finance):
+    r = client.get("/v1/finance/view/net-worth?period=3M&junk=1", headers=A)
+    assert r.status_code == 200 and r.json()["ok"] == "net-worth"
+    s = finance[0]
+    assert s["method"] == "GET" and s["user"] == "alice" and s["auth"] == "Bearer svc-key"
+    assert s["query"] == {"period": "3M"}                        # only the contract's parameters pass
+    c = claims(s["identity"])
+    assert c["sub"] == "alice" and c["aud"] == BASE
+    bundle = json.loads(base64.urlsafe_b64decode(s["bundle"] + "=" * (-len(s["bundle"]) % 4)))
+    assert bundle == {"wealthfolio": {"url": "http://wf-alice:8088", "password": "pw-alice"}}   # HER connector
+
+
+def test_a_person_without_wealthfolio_gets_the_identity_only(client, finance):
+    client.get("/v1/finance/view/cashflow?dal=2026-01&al=2026-06", headers=B)
+    s = finance[0]
+    assert s["user"] == "bob" and claims(s["identity"])["sub"] == "bob" and s["bundle"] is None
+    assert "alice" not in json.dumps(s) and "pw-alice" not in json.dumps(s)
+
+
+def test_errors_are_mapped(client, finance):
+    r = client.get("/v1/finance/view/net-worth", headers=B)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "finance.not_linked"
+    r = client.get("/v1/finance/view/accounts/missing/bank", headers=A)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "finance.not_found"
+
+
+def test_only_the_contract_paths_are_forwarded(client, finance):
+    for bad in ("../../openapi.json", "operazioni/registra", "accounts/a1/delete", "net-worth/../x", "accounts/a b/bank"):
+        assert client.get(f"/v1/finance/view/{bad}", headers=A).status_code == 404, bad
+    assert client.post("/v1/finance/view/net-worth", headers=A).status_code in (404, 405)
+    assert finance == []
+    assert client.get("/v1/finance/view/accounts/a1/bank?q=x&limit=5", headers=A).status_code == 200
+    assert finance[-1]["path"].endswith("/accounts/a1/bank") and finance[-1]["query"] == {"q": "x", "limit": "5"}
+
+
+def test_no_finance_service_registered(client, finance, monkeypatch):
+    monkeypatch.setenv("FINANCE_VIEW_BASE", "http://other:8000")
+    assert client.get("/v1/finance/view/net-worth", headers=A).json()["error"]["code"] == "finance.unavailable"
+    assert client.get("/v1/finance/view/status", headers=A).json() == {"available": False, "reason": "finance.unavailable"}

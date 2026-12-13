@@ -39,6 +39,7 @@ from .webpush import router as webpush_router
 from .apns import router as apns_router
 from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
+from .finance_view import router as finance_view_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
 from .locked_ask import router as locked_ask_router
@@ -294,6 +295,7 @@ app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan, **s
 app.add_middleware(secure_defaults.SecurityHeaders)
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
+app.include_router(finance_view_router)  # the finance read contract for the screens, off by default (SPEC §900)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)
 app.include_router(code_maps_router)  # code maps of a work project, the «Mappe» tab (SPEC §181)

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1692 names: A=642, B=239, C=757, D=11, E=43 (class E is not listed below).
+1694 names: A=643, B=240, C=757, D=11, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -296,6 +296,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SECRETS_DIR` | (compose only) | `./secrets/finance` | - |  |
 | `FINANCE_URL` | integrations/wealthfolio |  | - |  |
+| `FINANCE_VIEW_BASE` | brain-assist |  | - |  |
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | (compose only) |  | - |  |
 | `FINANCE_WEALTHFOLIO_URL` | (compose only) | `http://wealthfolio:8088` | - |  |
 | `FINANCE_WF_MCP_TOKEN_FILE` | integrations/wealthfolio |  | - |  |
@@ -774,6 +775,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
+| `FINANCE_VIEW_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FOLLOWUPS_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FULL_RESCAN_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `GIF_MAX_CALLS_PER_HOUR` | brain-assist | `80` | - | Settings > Models > Budgets |
