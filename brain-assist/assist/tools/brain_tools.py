@@ -312,7 +312,7 @@ async def _remember(ctx: ToolContext, args: Dict[str, Any]) -> str:
     # («tonight I'm having tea» -> «prefers tea»), and the Brain later asserted it as theirs.
     uid = ctx.principal.ensure_write(args.get("user_id"))          # who may be written to comes first
     if not verbatim_evidence(str(args.get("evidence") or ""), _user_texts(ctx)):
-        return ("Not saved: `evidence` must be the person's own words, copied exactly from one of their messages, "
+        return ("Not saved: `evidence` must be the person's own words, copied exactly from one of their messages (a few consecutive statements of one message are fine, a question is not), "
                 "and the fact must come from them. If they did not say it, do not save it; ask them instead.")
     cat = args.get("category") or None
 

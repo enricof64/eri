@@ -638,9 +638,21 @@ def user_evidence(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> str:
     if len(ev.split()) < 2:
         return ""
     for t in turns:
-        for sent in re.split(r"(?<=[.!?\n])\s*", t.get("user") or ""):
-            if ev in _norm(sent):
-                return "" if _QUESTION.search(sent) else ev
+        # the quote may span several consecutive sentences of one message (models copy a whole passage); it still
+        # must not touch a question or a doubt, so match inside runs of consecutive statement sentences
+        run: List[str] = []
+        for sent in re.split(r"(?<=[.!?\n])\s*", t.get("user") or "") + [None]:
+            if sent is not None and sent.strip() and not _QUESTION.search(sent):
+                run.append(sent)
+                continue
+            if run and ev in _norm(" ".join(run)):
+                return ev
+            if sent is not None and sent.strip():
+                run = []
+                if ev in _norm(sent):
+                    return ""                       # inside a question or doubt
+            elif sent is None:
+                run = []
     return ""
 
 
