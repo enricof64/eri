@@ -439,7 +439,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                 )
                             }
                         },
-                        finance = { FinanceScreen(sections.finance) },
+                        finance = {
+                            // SPEC §906: the new Finance screens when the server offers them, the classic overview otherwise
+                            io.github.enricof64.eri.brainshell.finance.FinanceEntry(
+                                repository = env.repository, profileKey = profileId,
+                                onAsk = { router.onLink("brain://eri") },
+                                classic = { FinanceScreen(sections.finance) },
+                            )
+                        },
                         contacts = { ContactsScreen(sections.contacts) },
                         wiki = { WikiScreen(sections.wiki) },
                         graph = { GraphScreen(sections.graph) },

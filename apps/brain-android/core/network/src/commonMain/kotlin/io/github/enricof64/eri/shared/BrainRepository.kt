@@ -64,6 +64,18 @@ class BrainRepository(
         return BrainApi(p.serverUrl, token, http)
     }
 
+    /**
+     * What a client that lives in another module (ERI Finance, `:core:finance`) needs to call the active profile's server: its URL, its
+     * token and the shared HTTP client. The caller builds its own typed client from it; nothing here is logged ([ActiveCall.toString]).
+     */
+    suspend fun activeCall(): ActiveCall {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return ActiveCall(p.id, p.serverUrl, token, http)
+    }
+
     /** ERI Agenda (SPEC §35, §177) of the active profile: the day for «Oggi»/the widget. */
     suspend fun agenda(): AgendaApi {
         val p = profiles.state.value.active
@@ -333,4 +345,9 @@ class BrainRepository(
         return p
     }
 
+}
+
+/** The active profile's server, token and HTTP client (see [BrainRepository.activeCall]); the token never shows in a log or a crash report. */
+class ActiveCall(val profileId: String, val serverUrl: String, val token: String, val http: HttpClient) {
+    override fun toString(): String = "ActiveCall($profileId)"
 }

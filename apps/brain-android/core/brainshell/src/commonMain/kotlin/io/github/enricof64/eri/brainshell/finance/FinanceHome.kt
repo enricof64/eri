@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package io.github.enricof64.eri.brainshell.finance
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.brainshell.resources.*
+import io.github.enricof64.eri.brainshell.sections.ChipRow
+import io.github.enricof64.eri.brainshell.sections.SectionHeader
+import io.github.enricof64.eri.finance.FinanceApi
+import io.github.enricof64.eri.finance.FinanceDemoSource
+import io.github.enricof64.eri.finance.FinanceLoad
+import io.github.enricof64.eri.finance.FinanceReason
+import io.github.enricof64.eri.finance.FinanceRepository
+import io.github.enricof64.eri.finance.FinanceStatus
+import io.github.enricof64.eri.finance.MemoryFinanceCache
+import io.github.enricof64.eri.finance.TodayController
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Space
+import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.compose.resources.stringResource
+
+/** The state holders of the finance screens for one profile, built once and shared by the tabs (SPEC §906). */
+internal class FinanceModule(val repo: FinanceRepository, scope: CoroutineScope, val demo: Boolean = false) {
+    val today = TodayController(repo, scope)
+
+    fun stop() { today.stop() }
+}
+
+private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+/**
+ * The module of the active profile, or null while it is being made (or when there is no profile). One repository per profile with its
+ * own memory cache, so a payload never crosses to another profile; a profile switch makes a new one.
+ */
+@Composable
+internal fun rememberFinanceModule(repository: BrainRepository, profileKey: String?, demo: Boolean = false): FinanceModule? {
+    val scope = rememberCoroutineScope()
+    val module by produceState<FinanceModule?>(null, repository, profileKey, demo) {
+        value = if (demo) {
+            FinanceModule(FinanceDemoSource.repository(::nowMs), scope, demo = true)
+        } else runCatching {
+            val call = repository.activeCall()
+            FinanceModule(
+                FinanceRepository(FinanceApi(call.serverUrl, call.token, call.http), owner = call.profileId, cache = MemoryFinanceCache(), nowMs = ::nowMs),
+                scope,
+            )
+        }.getOrNull()
+    }
+    DisposableEffect(module) { onDispose { module?.stop() } }
+    return module
+}
+
+/**
+ * The Finance section of ERI Brain (SPEC §906). With the server's Finance view off it draws the [classic] overview under a one-line
+ * note, so nobody loses the page they had; with it on, the new Today screen, and (in the next steps) Portfolio and Budget.
+ * [onAsk] starts a conversation with the advisor with the question the person picked.
+ */
+@Composable
+fun FinanceEntry(
+    repository: BrainRepository,
+    profileKey: String?,
+    onAsk: (String) -> Unit,
+    classic: @Composable () -> Unit,
+    demo: Boolean = false,
+) {
+    val module = rememberFinanceModule(repository, profileKey, demo)
+    if (module == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp, modifier = Modifier.padding(Space.xl))
+        }
+        return
+    }
+    FinanceHome(module, onAsk, classic)
+}
+
+@Composable
+internal fun FinanceHome(module: FinanceModule, onAsk: (String) -> Unit, classic: @Composable () -> Unit) {
+    var reload by remember { mutableStateOf(0) }
+    val status by produceState<FinanceLoad<FinanceStatus>>(FinanceLoad.Loading, module, reload) {
+        value = FinanceLoad.Loading
+        value = module.repo.status()
+    }
+    val loaded = status
+    when {
+        loaded is FinanceLoad.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = BrainTheme.colors.t2, strokeWidth = 2.dp)
+        }
+        // the switch is off on this server: the classic page, with a note
+        loaded is FinanceLoad.Unavailable && loaded.reason == FinanceReason.DISABLED -> Column(Modifier.fillMaxSize()) {
+            androidx.compose.material3.Text(
+                stringResource(Res.string.fin_legacy_note), style = BrainType.meta, color = BrainTheme.colors.t3,
+                modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.sm),
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) { classic() }
+        }
+        loaded is FinanceLoad.Unavailable -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            FinanceStateCard(loaded.reason, onRetry = { reload++ })
+        }
+        loaded is FinanceLoad.Ready && !loaded.data.enabled -> Column(Modifier.fillMaxSize()) {
+            androidx.compose.material3.Text(
+                stringResource(Res.string.fin_legacy_note), style = BrainType.meta, color = BrainTheme.colors.t3,
+                modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.sm),
+            )
+            Box(Modifier.fillMaxWidth().weight(1f)) { classic() }
+        }
+        else -> FinanceTabs(module, onAsk)
+    }
+}
+
+/** The three modes of the numbers: Wrapper is live; Native is announced and cannot be chosen yet. */
+@Composable
+internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
+    var native by rememberSaveable { mutableStateOf(false) }
+    val wrapperLabel = stringResource(Res.string.fin_mode_wrapper)
+    val nativeLabel = stringResource(Res.string.fin_mode_native)
+    Column(Modifier.fillMaxSize()) {
+        SectionHeader(stringResource(Res.string.fin_title))
+        if (module.demo) {
+            androidx.compose.material3.Text(
+                stringResource(Res.string.fin_demo_notice), style = BrainType.meta, color = BrainTheme.colors.amber,
+                modifier = Modifier.padding(horizontal = Space.margin, vertical = Space.xs),
+            )
+        }
+        ChipRow(
+            listOf(false, true), native,
+            { if (it) nativeLabel else wrapperLabel },
+            // Native is "coming soon": a tap on it changes nothing
+            { picked -> if (picked == false) native = false },
+            allLabel = null,
+        )
+        FinanceTodayScreen(module.today, onAsk, Modifier.weight(1f))
+    }
+}

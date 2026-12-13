@@ -4,6 +4,8 @@ package io.github.enricof64.eri.ui.sections
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
@@ -11,6 +13,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.AppContainer
 import io.github.enricof64.eri.BuildConfig
 import io.github.enricof64.eri.brainshell.sections.ApiLifeBackend
+import io.github.enricof64.eri.brainshell.finance.FinanceEntry
 import io.github.enricof64.eri.brainshell.sections.FinanceController
 import io.github.enricof64.eri.brainshell.sections.HealthController
 import io.github.enricof64.eri.brainshell.sections.SystemController
@@ -61,9 +64,18 @@ class SystemViewModel(app: AppContainer) : SectionViewModel(app) {
 
 @Composable
 fun FinanceScreen() {
-    val app = LocalContext.current.container
+    val context = LocalContext.current
+    val app = context.container
     val vm = viewModel { FinanceViewModel(app) }
-    SharedFinanceScreen(vm.controller)
+    val profiles by app.profiles.state.collectAsState()
+    // SPEC §906: with the server's Finance view on, the new screens; off, the classic overview this page always had.
+    FinanceEntry(
+        repository = app.repository,
+        profileKey = profiles.active?.id,
+        // the advisor lives in ERI Chat: its question starts there (the app opens; picking the agent from the link is a next step)
+        onAsk = { _ -> context.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.chat.ChatHandoff.chatPackage)?.let { runCatching { context.startActivity(it) } } },
+        classic = { SharedFinanceScreen(vm.controller) },
+    )
 }
 
 @Composable
