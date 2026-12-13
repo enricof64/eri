@@ -168,8 +168,8 @@ def test_the_registry_builds_a_provider_from_files_and_knows_the_others_are_miss
     with pytest.raises(NotConfigured):
         providers.build("enable_banking", {})                       # no credentials
     with pytest.raises(NotConfigured) as e:
-        providers.build("powens", {})                               # not implemented: the place is kept
-    assert "enable_banking" in str(e.value)
+        providers.build("nonexistent", {})
+    assert "enable_banking" in str(e.value) and "powens" in str(e.value)
 
 
 def test_the_provider_interface_is_what_a_second_provider_must_implement():

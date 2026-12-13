@@ -81,6 +81,8 @@ def build(provider_id: str, env: Optional[Dict[str, str]] = None) -> BankFeedPro
 def _load_builtin() -> None:
     if "enable_banking" not in _REGISTRY:
         from . import enable_banking  # noqa: F401  (registers itself)
+    if "powens" not in _REGISTRY:
+        from . import powens  # noqa: F401  (registers itself)
 
 
 def secret(env: Dict[str, str], name: str) -> str:
