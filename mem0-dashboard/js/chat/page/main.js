@@ -17,6 +17,7 @@ import { sessionOfConversation } from '../code.js';
 import * as browserUi from '../browser-ui.js';
 import * as attUi from '../attachment-viewer.js';
 import { localAtt } from '../attachment-model.js';
+import { loads } from './files.js';
 import * as cctx from '../chat-context.js';
 import { usageTotal, fmtMoney } from '../models.js';
 import { staleChoice } from '../reasoning.js';
@@ -231,10 +232,11 @@ export function renderComposer() {
   const ph = imgOn ? t('tab.chat.image.placeholder') : armed ? t('tab.chat.second.placeholder') : S.deepResearch ? t('tab.chat.deep_research.placeholder')
     : where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
     : t('tab.chat.placeholder', { name: speakerName() });
-  const ready = hasDraft(draft, !!S.files.length) || armed;
+  const filesBlocked = !loads.allReady(S.files);          // SPEC §894.3: a file still being read (or unreadable) holds the send
+  const ready = (hasDraft(draft, !!S.files.length) && !filesBlocked) || armed;
   const dictating = S.dictation === 'recording';
   form.innerHTML = `
-    ${S.files.length ? attUi.attachmentsHtml(S.files.map(f => localAtt(f)), { pending: true }) : ''}
+    ${S.files.length ? attUi.attachmentsHtml(S.files.map(f => ({ ...localAtt(f), load: loads.state(f) })), { pending: true }) : ''}
     ${ro ? `<div class="chat-muted chat-muted--s">${escHtml(t('tab.chat.read_only'))}</div>` : ''}
     <div class="chat-compose-row">
       <textarea class="chat-input" rows="1" placeholder="${escHtml(ph)}"
@@ -252,7 +254,7 @@ export function renderComposer() {
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
             title="${escHtml(t('tab.chat.stop'))}"${S.turnKind === 'regenerate' ? ' disabled' : ''}>${icon('stop', { size: 19, fill: true })}</button>`
         : `<button class="chat-send${ready ? ' chat-send--ready' : ''}${S.voiceOpen ? ' chat-send--voice' : ''}"
-            aria-label="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}" title="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}"${ro ? ' disabled' : ''}>
+            aria-label="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}" title="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}"${ro || (filesBlocked && !armed) ? ' disabled' : ''}>
             <span class="chat-send-icon chat-send-icon--orb">${orb(34, { nohalo: true, live: true })}</span>
             <span class="chat-send-icon chat-send-icon--arrow">${icon('arrow_upward', { size: 19 })}</span>
           </button>`}
@@ -414,8 +416,10 @@ export function autosize(ta) {
 export function updateSendLook(text) {
   const btn = root?.querySelector('.chat-send:not(.chat-stop)');
   if (!btn) return;
-  const ready = hasDraft(text, !!S.files.length);
+  const blocked = !loads.allReady(S.files);
+  const ready = hasDraft(text, !!S.files.length) && !blocked;
   btn.classList.toggle('chat-send--ready', ready);
+  if (!S.secondArmed) btn.disabled = blocked || !!S.current?.conv?.read_only;
   const label = t(ready ? 'tab.chat.send' : 'tab.chat.voice.start');
   btn.setAttribute('aria-label', label);
   btn.title = label;
@@ -443,12 +447,19 @@ export function toggleDictation() {
   if (S.dictation === 'idle') dictationRec.start(); else dictationRec.stop();
 }
 
+// A read finished (or failed): the chips and the send control follow (SPEC §894.3).
+loads.configure({
+  onChange: () => { if (alive() && S.view === 'chat') renderComposer(); },
+  onFailed: f => toast(t('tab.chat.files.read_failed', { name: f.name })),
+});
+
 // ── events ───────────────────────────────────────────────────────────────────
 export function addFiles(list) {
   const next = S.files.concat(Array.from(list || []));
   const why = checkFiles(next);
   if (why) { toast(t(`tab.chat.files.${why}`, { max: why === 'count' ? fileLimits().files : fileLimits().mb })); return; }
   S.files = next;
+  loads.sync(S.files);                      // SPEC §894.3: each new file is read now, its chip spins until then
   S.imageMode = false;                      // a picture request has no attachments
   renderComposer();
 }

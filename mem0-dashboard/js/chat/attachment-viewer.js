@@ -39,11 +39,16 @@ function itemHtml(a, i, pending) {
       <img src="${escHtml(M.urlOf(a, { variant: 'thumb' }))}" alt="${escHtml(name)}" loading="lazy" decoding="async"
         width="${escHtml(String(b.w))}" height="${escHtml(String(b.h))}"></button>`;
   }
-  const bodyHtml = `${icon(KIND_ICON[M.kindOf(a)] || 'draft', { size: 15 })} <span class="chat-att-name">${escHtml(name)}</span>${sizeHtml}`;
+  // SPEC §894.3: a picked file spins while it is read from its provider, shows an error if it cannot be
+  const load = pending ? a.load : '';
+  const loadHtml = load === 'reading'
+    ? `<span class="chat-att-spin" role="progressbar" aria-label="${escHtml(t('tab.chat.files.reading', { name }))}"></span>`
+    : load === 'failed' ? `<span class="chat-att-err" role="img" aria-label="${escHtml(t('tab.chat.files.failed', { name }))}">${icon('error', { size: 15 })}</span>` : '';
+  const bodyHtml = `${icon(KIND_ICON[M.kindOf(a)] || 'draft', { size: 15 })} <span class="chat-att-name">${escHtml(name)}</span>${sizeHtml}${loadHtml}`;
   if (pending) {
     const xHtml = `<button type="button" class="chat-att-x" data-file-x="${escHtml(String(i))}"
       aria-label="${escHtml(t('tab.chat.files.remove', { name }))}">${icon('close', { size: 14 })}</button>`;
-    return `<span class="chat-att"><button type="button" class="chat-att-open"${openAttrsHtml}>${bodyHtml}</button>${xHtml}</span>`;
+    return `<span class="chat-att${load === 'failed' ? ' chat-att--failed' : ''}"${load === 'reading' ? ' aria-busy="true"' : ''}><button type="button" class="chat-att-open"${openAttrsHtml}>${bodyHtml}</button>${xHtml}</span>`;
   }
   if (act === 'none') return `<span class="chat-att" title="${escHtml(a.mime || '')}">${bodyHtml}</span>`;
   return `<button type="button" class="chat-att chat-att--open"${openAttrsHtml}>${bodyHtml}</button>`;

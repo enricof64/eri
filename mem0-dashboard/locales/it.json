@@ -4149,7 +4149,10 @@
         "count": "Al massimo {max} file per messaggio",
         "size": "Un file supera i {max} MB",
         "empty": "Un file è vuoto",
-        "remove": "Rimuovi {name}"
+        "remove": "Rimuovi {name}",
+        "reading": "Lettura di {name}",
+        "failed": "Impossibile leggere {name}",
+        "read_failed": "Non sono riuscito a leggere {name}"
       },
       "project": {
         "new": "Nuovo progetto",

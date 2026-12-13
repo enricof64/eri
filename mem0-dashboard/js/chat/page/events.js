@@ -46,6 +46,7 @@ import {
 } from './main.js';
 import { sliderOption } from '../pick-sliders.js';
 import { askSecondOpinion, openSource, secondModels } from './messages.js';
+import { loads } from './files.js';
 import {
   loadAllArtifacts, openArtifact, openProject, renderAgentFilter, renderCats, renderHead, renderList,
   renderPage, renderScope, renderSideChrome, showView,
@@ -218,7 +219,7 @@ export function bind() {
       return;
     }
     const fx = x.closest('[data-file-x]');
-    if (fx) { S.files.splice(Number(fx.dataset.fileX), 1); renderComposer(); return; }
+    if (fx) { S.files.splice(Number(fx.dataset.fileX), 1); loads.sync(S.files); renderComposer(); return; }
     const code = x.closest('[data-action="copy-code"]');
     if (code) { copyText(code.closest('.md-code')?.querySelector('code')?.textContent || ''); return; }
     if (pf.handleClick(x)) return;
@@ -485,6 +486,7 @@ export function bind() {
       if (S.turn && !S.turn.done) return;
       // SPEC §722: an armed second opinion runs on send (the field is not part of it)
       if (S.secondArmed && secondModels().length) { askSecondOpinion(S.secondArmed); return; }
+      if (S.files.length && !loads.allReady(S.files)) return;      // SPEC §894.3: still reading, or unreadable
       if (!text.trim() && !S.files.length) {
         // the idle orb (empty field) is the voice entry point: only a click on the button, never Enter on an empty field
         if (e.submitter && e.submitter.classList.contains('chat-send') && !S.current?.conv?.read_only) openVoice();

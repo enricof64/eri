@@ -28,6 +28,7 @@ import {
 } from './data.js';
 import { codeView, renderComposer, renderMain, renderStream, scheduleStreamRender } from './main.js';
 import { outcomeCheckHtml } from './messages.js';
+import { loads } from './files.js';
 import { renderAll, renderHead, renderList } from './render.js';
 
 // ── turns ────────────────────────────────────────────────────────────────────
@@ -392,14 +393,16 @@ export async function send(text, { edit = null, kind = 'send', askAnswer = null,
     if (i >= 0) S.current.messages = S.current.messages.slice(0, i);
   }
   S.current.messages.push(optimistic);
+  const pre = files.map(f => loads.take(f));     // SPEC §894.3: the bytes read at the pick go with the turn
   S.files = [];
+  loads.sync(S.files);
   renderMain(true);
   renderList();
 
   try {
     const msgs = [];
-    for (const f of files) {
-      const bytes = new Uint8Array(await f.arrayBuffer());
+    for (const [i, f] of files.entries()) {
+      const bytes = pre[i] || new Uint8Array(await f.arrayBuffer());
       msgs.push(...fileMessages(turnId, f.name, f.type || 'application/octet-stream', bytes));
     }
     const turn = { type: 'text', turn_id: turnId, text, conversation_id: conv.id };

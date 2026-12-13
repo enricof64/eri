@@ -4085,7 +4085,10 @@
         "count": "Up to {max} files per message",
         "size": "A file is larger than {max} MB",
         "empty": "A file is empty",
-        "remove": "Remove {name}"
+        "remove": "Remove {name}",
+        "reading": "Reading {name}",
+        "failed": "Could not read {name}",
+        "read_failed": "I could not read {name}"
       },
       "project": {
         "new": "New project",
