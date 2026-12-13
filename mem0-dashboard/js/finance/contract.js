@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * ERI Finance (web), the client's side of the neutral read contract (SPEC §900, `finance-read-v1`).
+ * A pure module with no imports: the paths, the error classes and the small selectors every screen shares.
+ *
+ * The screens call ONLY `/v1/finance/view/*` (brain-assist, same-origin through nginx as `/assist/v1/...`); behind
+ * it an adapter (Wealthfolio today) supplies the numbers. Nothing here knows a vendor.
+ */
+
+export const PERIODS = ['1D', '7D', '1M', '3M', '6M', 'YTD', '1Y', 'ALL'];
+export const NW_VIEWS = ['total', 'net', 'financial'];
+export const ALLOC_DIMS = ['asset', 'type', 'class'];
+
+/** The contract's read paths, and the query keys each one lets through (brain-assist drops the others). */
+const ALLOWED = {
+  status: [],
+  overview: ['period'],
+  'net-worth': ['period'],
+  allocation: ['dimension'],
+  accounts: [],
+  movers: ['period'],
+  goals: [],
+  attention: [],
+  cashflow: ['dal', 'al', 'ambito'],
+  categories: ['dal', 'al', 'ambito'],
+  sankey: ['dal', 'al', 'ambito'],
+  recurring: ['ambito'],
+  budget: ['month', 'ambito'],
+};
+const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
+
+/**
+ * `/v1/finance/view/<name>?k=v`. `name` is `overview`, `net-worth`, … or `accounts/<id>/investment|bank`.
+ * Unknown names throw (a typo must not become a silent 404); unknown query keys are dropped, empty values too.
+ */
+export function viewPath(name, params = {}) {
+  let keys;
+  let path = String(name || '');
+  const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
+  if (acc) {
+    keys = ACCOUNT_PARTS[acc[2]];
+    path = `accounts/${encodeURIComponent(decodeURIComponent(acc[1]))}/${acc[2]}`;
+  } else if (Object.prototype.hasOwnProperty.call(ALLOWED, path)) {
+    keys = ALLOWED[path];
+  } else {
+    throw new Error('finance view: unknown path ' + path);
+  }
+  const q = [];
+  for (const k of keys) {
+    const v = params[k];
+    if (v === undefined || v === null || v === '') continue;
+    q.push(`${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  }
+  return '/v1/finance/view/' + path + (q.length ? '?' + q.join('&') : '');
+}
+
+/**
+ * What an error means for the screen. The server's stable codes (SPEC §900.1) first, the HTTP status as a fallback:
+ * the wording of a message is never read.
+ *   disabled    · the switch is off (404 finance.view_disabled): the page shows the quiet empty state / the legacy view
+ *   not_linked  · no provider linked for this person (409 finance.not_linked)
+ *   no_bank     · no bank accounts in the operator's scope file (409 finance.no_bank_accounts)
+ *   unavailable · the contract exists but this provider cannot supply it (501 finance.unavailable)
+ *   provider    · the provider answered badly (502), timeout (504): retry
+ *   error       · anything else
+ */
+export function classifyError(e) {
+  const code = String((e && e.code) || '');
+  const status = Number(e && e.status) || 0;
+  if (code === 'finance.view_disabled') return 'disabled';
+  if (code === 'finance.not_linked') return 'not_linked';
+  if (code === 'finance.no_bank_accounts') return 'no_bank';
+  if (code === 'finance.unavailable' || status === 501) return 'unavailable';
+  if (code === 'finance.timeout' || status === 504) return 'timeout';
+  if (code === 'finance.provider_error' || status === 502) return 'provider';
+  if (code === 'finance.not_found') return 'not_found';
+  if (status === 404) return 'disabled';
+  return 'error';
+}
+
+/** A capability the adapter declared (`meta.capabilities`); absent means false. */
+export function can(meta, key) {
+  return !!(meta && meta.capabilities && meta.capabilities[key] === true);
+}
+
+/** The `TotalLine` of a net-worth view (`total` | `net` | `financial`), or null. */
+export function totalFor(netWorth, view) {
+  const lines = (netWorth && netWorth.totals) || [];
+  return lines.find(l => l.view === view) || null;
+}
+
+/**
+ * The history as `{date, value}` for a view. `total` is the assets, `net` the assets minus the liabilities,
+ * `financial` the portfolio; a point without a value for that view is dropped (never zero-filled).
+ */
+export function seriesFor(netWorth, view) {
+  const key = view === 'net' ? 'net' : view === 'financial' ? 'portfolio' : 'assets';
+  return ((netWorth && netWorth.history) || [])
+    .filter(p => typeof p[key] === 'number' && Number.isFinite(p[key]))
+    .map(p => ({ date: p.date, value: p[key] }));
+}
+
+/** Change of a series over its own span: `{abs, ratio}` or null with fewer than two points (or a zero start). */
+export function seriesChange(points) {
+  if (!points || points.length < 2) return null;
+  const a = points[0].value, b = points[points.length - 1].value;
+  return { abs: b - a, ratio: a !== 0 ? (b - a) / Math.abs(a) : null };
+}
+
+/** The accounts grouped by their `group` (the provider's label), keeping the provider's order. Liabilities are not accounts here. */
+export function groupAccounts(accounts) {
+  const order = [];
+  const by = new Map();
+  for (const a of accounts || []) {
+    if (a.active === false) continue;
+    const g = a.group || '';
+    if (!by.has(g)) { by.set(g, []); order.push(g); }
+    by.get(g).push(a);
+  }
+  return order.map(g => ({ group: g, accounts: by.get(g), total: by.get(g).reduce((s, a) => s + (Number(a.value) || 0), 0) }));
+}
+
+/** The liabilities of a net-worth response (components of kind `liability`), as positive amounts owed. */
+export function liabilitiesOf(netWorth) {
+  return ((netWorth && netWorth.components) || []).filter(c => c.kind === 'liability');
+}

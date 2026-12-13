@@ -63,7 +63,8 @@
     "tab.sistema.today.widget.projects_overview",
     "tab.oggi.projects_count_one",
     "tab.oggi.projects_count_other",
-    "crews"
+    "crews",
+    "finance"
   ],
   "it": [
     "chatpage",
@@ -130,6 +131,7 @@
     "tab.oggi.projects_count_one",
     "tab.oggi.projects_count_other",
     "tab.oggi.projects_count_many",
-    "crews"
+    "crews",
+    "finance"
   ]
 }

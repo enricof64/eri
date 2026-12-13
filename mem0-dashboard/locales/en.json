@@ -8932,5 +8932,267 @@
   "tab.oggi.projects_count_other": "{count} projects",
   "crews": {
     "name": "Crew"
+  },
+  "finance": {
+    "region": "Finance",
+    "legacy": {
+      "note": "The new Finance view is not turned on on this server: this is the classic overview."
+    },
+    "demo": {
+      "notice": "Demo data: invented numbers, no real account."
+    },
+    "source": {
+      "line": "Source: {provider} · data as of {date}",
+      "demo": "demo"
+    },
+    "nav": {
+      "region": "Finance sections",
+      "today": "Today",
+      "portfolio": "Portfolio"
+    },
+    "mode": {
+      "region": "Where the numbers come from",
+      "wrapper": "Wrapper",
+      "native": "Native",
+      "soon": "coming soon"
+    },
+    "back": "Portfolio",
+    "basis": {
+      "includes": "Includes:",
+      "excludes": "Leaves out:",
+      "source": "Source:",
+      "as_of": "as of"
+    },
+    "unavailable": {
+      "provider": "Not available with this provider."
+    },
+    "nw": {
+      "region": "Which total",
+      "total": "Total assets",
+      "net": "Net worth",
+      "financial": "Financial assets"
+    },
+    "nwshort": {
+      "total": "Total",
+      "net": "Net",
+      "financial": "Financial"
+    },
+    "period": {
+      "region": "Period",
+      "1D": "last day",
+      "7D": "last 7 days",
+      "1M": "last month",
+      "3M": "last 3 months",
+      "6M": "last 6 months",
+      "YTD": "since the start of the year",
+      "1Y": "last year",
+      "ALL": "all time",
+      "short": {
+        "1D": "1D",
+        "7D": "7D",
+        "1M": "1M",
+        "3M": "3M",
+        "6M": "6M",
+        "YTD": "YTD",
+        "1Y": "1Y",
+        "ALL": "All"
+      }
+    },
+    "delta": {
+      "none": "Not enough history to show a change."
+    },
+    "chart": {
+      "history": "{view} over time",
+      "nodata": "No history available for this view and period."
+    },
+    "col": {
+      "date": "Date",
+      "value": "Value",
+      "name": "Name",
+      "share": "Share",
+      "position": "Position",
+      "return": "Return",
+      "weight": "weight",
+      "qty": "Quantity",
+      "cost": "Unit cost"
+    },
+    "stale": {
+      "line": "Out of date: {label}, last update {days} d ago.",
+      "more": "+{n} more"
+    },
+    "attention": {
+      "title": "Needs your attention",
+      "none": "Nothing needs your attention.",
+      "kind": {
+        "stale_prices": "Prices are out of date",
+        "frozen_account": "An account has stopped updating",
+        "consent_expiring": "Bank consent expires soon",
+        "anomaly": "Unusual spending",
+        "missing_price": "A price is missing",
+        "negative_cash": "An account is overdrawn"
+      }
+    },
+    "severity": {
+      "alert": "Urgent",
+      "warn": "Warning",
+      "info": "Note"
+    },
+    "goals": {
+      "title": "Goals",
+      "on_track": "On track",
+      "behind": "Behind",
+      "achieved": "Achieved",
+      "of": "{current} of {target}",
+      "by": "by {date}"
+    },
+    "movers": {
+      "title": "Main movers",
+      "alltime": "since you bought",
+      "spark": "Trend lines per holding:"
+    },
+    "advisor": {
+      "region": "ERI Finance advisor",
+      "open": "Open the ERI Finance advisor"
+    },
+    "ask": {
+      "why": {
+        "label": "Why did it change?",
+        "text": "Why did my wealth change over the {period}? Explain it with the numbers."
+      },
+      "attention": {
+        "label": "What needs me?",
+        "text": "Go through what needs my attention in my finances and tell me what to do first."
+      },
+      "afford": {
+        "label": "Can I afford…?",
+        "text": "Can I afford a new expense this month? Ask me for the amount."
+      }
+    },
+    "pf": {
+      "title": "Assets and liabilities",
+      "nogroup": "Other",
+      "liabilities": "Liabilities",
+      "manual": "entered by hand",
+      "noasof": "no valuation date",
+      "open": {
+        "investment": "details: positions, returns, movements",
+        "bank": "all transactions"
+      }
+    },
+    "kind": {
+      "investment": "investment account",
+      "bank": "bank account"
+    },
+    "alloc": {
+      "title": "Allocation",
+      "region": "Group by",
+      "dim": {
+        "asset": "Asset",
+        "type": "Type",
+        "class": "Class"
+      },
+      "total": "Total",
+      "chart": "Allocation by {dim}",
+      "coverage": "The provider could classify {pct} of the value: the rest is not in the chart."
+    },
+    "inv": {
+      "region": "Account details",
+      "tab": {
+        "positions": "Positions",
+        "performance": "Performance",
+        "lots": "Lots",
+        "movements": "Movements",
+        "dividends": "Dividends"
+      },
+      "unrealised": "unrealised gain",
+      "cash": "Cash",
+      "nopositions": "No positions in this account.",
+      "nolots": "No lots to show.",
+      "nomovements": "No movements in this period.",
+      "nodividends": "No dividends received."
+    },
+    "perf": {
+      "title": "Returns",
+      "twr": "Time-weighted",
+      "mwr": "Money-weighted",
+      "annualised": "{pct} a year",
+      "annualised_always": "a year",
+      "unrealised": "Unrealised gain",
+      "realised": "Realised gain",
+      "dividends": "Dividends received",
+      "fees": "Fees",
+      "explain": "Time-weighted removes the effect of when you pay in or take out; money-weighted includes it. They answer different questions, so both are shown.",
+      "provider": "Calculated by the provider; ERI does not recompute them.",
+      "computed": "Computed by ERI from the dated flows."
+    },
+    "movement": {
+      "buy": "Purchase",
+      "sell": "Sale",
+      "dividend": "Dividend",
+      "deposit": "Deposit",
+      "withdrawal": "Withdrawal",
+      "fee": "Fee",
+      "interest": "Interest",
+      "tax": "Tax",
+      "transfer": "Transfer",
+      "fee_note": "fee {fee}"
+    },
+    "div": {
+      "chart": "Dividends received, by payment",
+      "note": "Gross of tax. Only this account."
+    },
+    "bank": {
+      "search": "Search by description or category",
+      "direction": "Direction",
+      "all": "All",
+      "in": "Income",
+      "out": "Expenses",
+      "category": "Filter by category",
+      "allcats": "All categories",
+      "nomatch": "No transaction matches the filters.",
+      "uncategorised": "uncategorised",
+      "joint": "joint",
+      "summary": "{shown} of {count} transactions · in {in} · out {out}"
+    },
+    "state": {
+      "retry": "Try again",
+      "settings": "Open Settings",
+      "disabled": {
+        "title": "Finance view is off",
+        "body": "The server has not turned the Finance view on."
+      },
+      "not_linked": {
+        "title": "No finance provider linked",
+        "body": "Link your investments provider in Settings to see your numbers here."
+      },
+      "no_bank": {
+        "title": "No bank accounts to show",
+        "body": "The bank feed has no accounts for you yet."
+      },
+      "unavailable": {
+        "title": "Not available with this provider",
+        "body": "Your provider cannot supply this view. Nothing is wrong and nothing is hidden: it simply does not exist there."
+      },
+      "provider": {
+        "title": "The provider did not answer well",
+        "body": "This view only reads: nothing was lost. Check that the provider is running, then try again."
+      },
+      "timeout": {
+        "title": "The provider took too long",
+        "body": "Nothing was lost. Try again in a moment."
+      },
+      "not_found": {
+        "title": "Not found",
+        "body": "This account or view no longer exists."
+      },
+      "empty": {
+        "title": "Nothing to show yet",
+        "body": "The provider answered but has no data."
+      },
+      "error": {
+        "title": "Could not read your finances",
+        "body": "Something went wrong. Nothing was changed: this view only reads."
+      }
+    }
   }
 }

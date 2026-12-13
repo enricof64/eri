@@ -9046,5 +9046,267 @@
   "tab.oggi.projects_count_many": "{count} progetti",
   "crews": {
     "name": "Crew"
+  },
+  "finance": {
+    "region": "Finanza",
+    "legacy": {
+      "note": "La nuova vista Finanza non è attiva su questo server: questa è la panoramica classica."
+    },
+    "demo": {
+      "notice": "Dati dimostrativi: cifre inventate, nessun conto reale."
+    },
+    "source": {
+      "line": "Fonte: {provider} · dati al {date}",
+      "demo": "dimostrazione"
+    },
+    "nav": {
+      "region": "Sezioni di Finanza",
+      "today": "Oggi",
+      "portfolio": "Portafoglio"
+    },
+    "mode": {
+      "region": "Da dove arrivano i numeri",
+      "wrapper": "Wrapper",
+      "native": "Nativo",
+      "soon": "in arrivo"
+    },
+    "back": "Portafoglio",
+    "basis": {
+      "includes": "Include:",
+      "excludes": "Esclude:",
+      "source": "Fonte:",
+      "as_of": "al"
+    },
+    "unavailable": {
+      "provider": "Non disponibile con questo fornitore."
+    },
+    "nw": {
+      "region": "Quale totale",
+      "total": "Patrimonio totale",
+      "net": "Patrimonio netto",
+      "financial": "Attività finanziarie"
+    },
+    "nwshort": {
+      "total": "Totale",
+      "net": "Netto",
+      "financial": "Finanziario"
+    },
+    "period": {
+      "region": "Periodo",
+      "1D": "ultimo giorno",
+      "7D": "ultimi 7 giorni",
+      "1M": "ultimo mese",
+      "3M": "ultimi 3 mesi",
+      "6M": "ultimi 6 mesi",
+      "YTD": "da inizio anno",
+      "1Y": "ultimo anno",
+      "ALL": "da sempre",
+      "short": {
+        "1D": "1G",
+        "7D": "7G",
+        "1M": "1M",
+        "3M": "3M",
+        "6M": "6M",
+        "YTD": "Anno",
+        "1Y": "1A",
+        "ALL": "Tutto"
+      }
+    },
+    "delta": {
+      "none": "Storico insufficiente per mostrare una variazione."
+    },
+    "chart": {
+      "history": "{view} nel tempo",
+      "nodata": "Nessuno storico disponibile per questa vista e questo periodo."
+    },
+    "col": {
+      "date": "Data",
+      "value": "Valore",
+      "name": "Nome",
+      "share": "Quota",
+      "position": "Posizione",
+      "return": "Rendimento",
+      "weight": "peso",
+      "qty": "Quantità",
+      "cost": "Costo unitario"
+    },
+    "stale": {
+      "line": "Non aggiornato: {label}, ultimo aggiornamento {days} g fa.",
+      "more": "+{n} altri"
+    },
+    "attention": {
+      "title": "Azione necessaria",
+      "none": "Niente richiede la tua attenzione.",
+      "kind": {
+        "stale_prices": "Prezzi non aggiornati",
+        "frozen_account": "Un conto non si aggiorna più",
+        "consent_expiring": "Consenso bancario in scadenza",
+        "anomaly": "Spesa insolita",
+        "missing_price": "Manca un prezzo",
+        "negative_cash": "Un conto è scoperto"
+      }
+    },
+    "severity": {
+      "alert": "Urgente",
+      "warn": "Attenzione",
+      "info": "Nota"
+    },
+    "goals": {
+      "title": "Obiettivi",
+      "on_track": "In linea",
+      "behind": "In ritardo",
+      "achieved": "Raggiunto",
+      "of": "{current} di {target}",
+      "by": "entro il {date}"
+    },
+    "movers": {
+      "title": "Movimenti principali",
+      "alltime": "da quando li possiedi",
+      "spark": "Andamento per singolo titolo:"
+    },
+    "advisor": {
+      "region": "Consulente ERI Finance",
+      "open": "Apri il consulente ERI Finance"
+    },
+    "ask": {
+      "why": {
+        "label": "Perché è cambiato?",
+        "text": "Perché è cambiato il mio patrimonio nel periodo «{period}»? Spiegamelo con i numeri."
+      },
+      "attention": {
+        "label": "Cosa richiede me?",
+        "text": "Passa in rassegna ciò che richiede la mia attenzione nelle finanze e dimmi cosa fare per primo."
+      },
+      "afford": {
+        "label": "Posso permettermi…?",
+        "text": "Posso permettermi una spesa nuova questo mese? Chiedimi l’importo."
+      }
+    },
+    "pf": {
+      "title": "Attività e passività",
+      "nogroup": "Altro",
+      "liabilities": "Passività",
+      "manual": "inserito a mano",
+      "noasof": "data di valutazione assente",
+      "open": {
+        "investment": "dettaglio: posizioni, rendimenti, movimenti",
+        "bank": "tutte le transazioni"
+      }
+    },
+    "kind": {
+      "investment": "conto d’investimento",
+      "bank": "conto corrente"
+    },
+    "alloc": {
+      "title": "Allocazione",
+      "region": "Raggruppa per",
+      "dim": {
+        "asset": "Asset",
+        "type": "Tipo",
+        "class": "Classe"
+      },
+      "total": "Totale",
+      "chart": "Allocazione per {dim}",
+      "coverage": "Il fornitore ha classificato il {pct} del valore: il resto non è nel grafico."
+    },
+    "inv": {
+      "region": "Dettagli del conto",
+      "tab": {
+        "positions": "Posizioni",
+        "performance": "Performance",
+        "lots": "Lotti",
+        "movements": "Movimenti",
+        "dividends": "Dividendi"
+      },
+      "unrealised": "plusvalenza non realizzata",
+      "cash": "Liquidità",
+      "nopositions": "Nessuna posizione in questo conto.",
+      "nolots": "Nessun lotto da mostrare.",
+      "nomovements": "Nessun movimento in questo periodo.",
+      "nodividends": "Nessun dividendo incassato."
+    },
+    "perf": {
+      "title": "Rendimento",
+      "twr": "Ponderato nel tempo",
+      "mwr": "Ponderato sui flussi",
+      "annualised": "{pct} all’anno",
+      "annualised_always": "all’anno",
+      "unrealised": "Plusvalenza non realizzata",
+      "realised": "Plusvalenza realizzata",
+      "dividends": "Dividendi incassati",
+      "fees": "Commissioni",
+      "explain": "Il rendimento ponderato nel tempo toglie l’effetto di quando versi o prelevi; quello sui flussi lo include. Rispondono a domande diverse, quindi li mostriamo entrambi.",
+      "provider": "Calcolati dal fornitore: ERI non li ricalcola.",
+      "computed": "Calcolati da ERI dai flussi datati."
+    },
+    "movement": {
+      "buy": "Acquisto",
+      "sell": "Vendita",
+      "dividend": "Dividendo",
+      "deposit": "Versamento",
+      "withdrawal": "Prelievo",
+      "fee": "Commissione",
+      "interest": "Interessi",
+      "tax": "Imposta",
+      "transfer": "Trasferimento",
+      "fee_note": "commissione {fee}"
+    },
+    "div": {
+      "chart": "Dividendi incassati, per pagamento",
+      "note": "Al lordo delle imposte. Solo questo conto."
+    },
+    "bank": {
+      "search": "Cerca per descrizione o categoria",
+      "direction": "Direzione",
+      "all": "Tutti",
+      "in": "Entrate",
+      "out": "Uscite",
+      "category": "Filtra per categoria",
+      "allcats": "Tutte le categorie",
+      "nomatch": "Nessuna transazione corrisponde ai filtri.",
+      "uncategorised": "senza categoria",
+      "joint": "cointestato",
+      "summary": "{shown} di {count} transazioni · entrate {in} · uscite {out}"
+    },
+    "state": {
+      "retry": "Riprova",
+      "settings": "Apri Impostazioni",
+      "disabled": {
+        "title": "La vista Finanza è spenta",
+        "body": "Il server non ha attivato la vista Finanza."
+      },
+      "not_linked": {
+        "title": "Nessun fornitore finanziario collegato",
+        "body": "Collega il tuo fornitore degli investimenti in Impostazioni per vedere qui i tuoi numeri."
+      },
+      "no_bank": {
+        "title": "Nessun conto bancario da mostrare",
+        "body": "Il flusso bancario non ha ancora conti per te."
+      },
+      "unavailable": {
+        "title": "Non disponibile con questo fornitore",
+        "body": "Il tuo fornitore non può dare questa vista. Non c’è nessun errore e niente è nascosto: lì semplicemente non esiste."
+      },
+      "provider": {
+        "title": "Il fornitore non ha risposto bene",
+        "body": "Questa vista legge soltanto: non si è perso niente. Controlla che il fornitore sia acceso e riprova."
+      },
+      "timeout": {
+        "title": "Il fornitore ci ha messo troppo",
+        "body": "Non si è perso niente. Riprova tra un momento."
+      },
+      "not_found": {
+        "title": "Non trovato",
+        "body": "Questo conto o questa vista non esiste più."
+      },
+      "empty": {
+        "title": "Ancora niente da mostrare",
+        "body": "Il fornitore ha risposto ma non ha dati."
+      },
+      "error": {
+        "title": "Non riesco a leggere le tue finanze",
+        "body": "Qualcosa è andato storto. Non è stato cambiato niente: questa vista legge soltanto."
+      }
+    }
   }
 }

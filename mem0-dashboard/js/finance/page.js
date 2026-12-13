@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * ERI Finance (web), the page controller: state, fetching, events. The screens themselves are in `screens.js` (pure).
+ *
+ * Mounted by `tabs/finanza.js` once the contract answers (`status`). Every request carries a sequence number and an
+ * AbortController: a slow answer of an old click can never land on a newer screen (the same reason `finanza.js` and
+ * `mappa.js` keep a counter). Nothing here writes: the contract is read only (SPEC §900).
+ */
+import { escHtml, spinner, orb } from '../ui.js';
+import { t, has, lang } from '../i18n.js';
+import { fmtMoney, fmtPct, fmtDay } from './format.js';
+import { classifyError } from './contract.js';
+import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderState } from './screens.js';
+
+export function createState() {
+  return {
+    view: 'today', nw: 'total', period: '1M', dim: 'asset', detail: null, invTab: 'positions', invPeriod: 'ALL',
+    bank: { q: '', dir: 'all', cat: '' },
+  };
+}
+
+/** The helper object the screens receive: translation, formatting in the active language, the escape. */
+export function makeHelpers(getCurrency) {
+  const cur = () => getCurrency() || 'EUR';
+  return {
+    t, has, loc: lang, esc: escHtml, orb,
+    cur: meta => (meta && meta.currency) || 'EUR',
+    money: (v, o = {}) => fmtMoney(v, o.currency || cur(), o, lang),
+    pct: (r, o = {}) => fmtPct(r, o, lang),
+    day: (iso, style) => fmtDay(iso, style, lang),
+  };
+}
+
+/**
+ * `mount(el, { client, gotoSettings })`: draws the page in `el` and returns `{ refresh, destroy }`.
+ * `client` = `createClient()` of `client.js`; `gotoSettings()` opens Impostazioni (the «link it» state).
+ */
+export function mount(el, { client, gotoSettings = () => {} }) {
+  const st = createState();
+  let currency = 'EUR';
+  let seq = 0;
+  let abort = null;
+  let data = {};
+  let timer = 0;
+  const h = makeHelpers(() => currency);
+
+  el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
+  const body = el.querySelector('#fx-body');
+
+  const get = (name, params) => {
+    if (abort) abort.abort();
+    abort = new AbortController();
+    return client.get(name, params, { signal: abort.signal });
+  };
+
+  function shellData() { return data.overview || data.accounts || data.status || null; }
+
+  function paint(inner, { keep = '' } = {}) {
+    const hadFocus = keep || focusKey();
+    const d = shellData();
+    body.innerHTML = renderShell(st, d, h) + inner;
+    restoreFocus(hadFocus);
+  }
+
+  function focusKey() {
+    const a = document.activeElement;
+    if (!a || !body.contains(a) || !a.dataset) return '';
+    const k = Object.keys(a.dataset).find(x => x.startsWith('fx'));
+    return k ? `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(a.dataset[k])}"]` : (a.id ? '#' + a.id : '');
+  }
+  function restoreFocus(sel) {
+    if (!sel) return;
+    const n = body.querySelector(sel);
+    if (n && typeof n.focus === 'function') n.focus({ preventScroll: true });
+  }
+
+  function failure(e) {
+    if (e && e.name === 'AbortError') return;
+    paint(renderState(classifyError(e), h, e && e.message && classifyError(e) === 'error' ? e.message : ''));
+  }
+
+  async function load() {
+    const mine = ++seq;
+    body.innerHTML = renderShell(st, shellData(), h) + spinner();
+    try {
+      if (st.detail && st.detail.kind === 'investment') {
+        data.investment = await get(`accounts/${st.detail.id}/investment`, { period: st.invPeriod });
+        if (mine !== seq) return;
+        currency = data.investment.meta.currency;
+        paint(renderInvestment(data.investment, st, h));
+      } else if (st.detail && st.detail.kind === 'bank') {
+        data.bank = await get(`accounts/${st.detail.id}/bank`, { q: st.bank.q, category: st.bank.cat, direction: st.bank.dir });
+        if (mine !== seq) return;
+        currency = data.bank.meta.currency;
+        paint(renderBank(data.bank, st, h));
+      } else if (st.view === 'portfolio') {
+        const [accounts, allocation, overview] = [await get('accounts'), await get('allocation', { dimension: st.dim }), data.overview || await get('overview', { period: st.period })];
+        if (mine !== seq) return;
+        data.accounts = accounts; data.allocation = allocation; data.overview = overview;
+        currency = accounts.meta.currency;
+        paint(renderPortfolio({ accounts, allocation, net_worth: overview.net_worth }, st, h));
+      } else {
+        data.overview = await get('overview', { period: st.period });
+        if (mine !== seq) return;
+        currency = data.overview.meta.currency;
+        paint(renderToday(data.overview, st, h));
+      }
+    } catch (e) { if (mine === seq) failure(e); }
+  }
+
+  /** Redraw from what is already loaded (a switch that needs no new request). */
+  function redraw() {
+    if (st.detail && st.detail.kind === 'investment' && data.investment) paint(renderInvestment(data.investment, st, h));
+    else if (st.view === 'today' && data.overview) paint(renderToday(data.overview, st, h));
+    else load();
+  }
+
+  async function reloadBankList() {
+    const mine = ++seq;
+    try {
+      data.bank = await get(`accounts/${st.detail.id}/bank`, { q: st.bank.q, category: st.bank.cat, direction: st.bank.dir });
+      if (mine !== seq) return;
+      const list = body.querySelector('#fx-txlist');
+      if (list) list.innerHTML = renderBankList(data.bank, h);
+      else paint(renderBank(data.bank, st, h));
+    } catch (e) { if (mine === seq) failure(e); }
+  }
+
+  function ask(text) { import('../dock.js').then(m => (text ? m.askDock(text) : m.toggleDock(true))); }
+
+  el.addEventListener('click', e => {
+    const q = sel => e.target.closest(sel);
+    let n;
+    if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
+    else if ((n = q('[data-fx-period]'))) { st.period = n.dataset.fxPeriod; load(); }
+    else if ((n = q('[data-fx-nw]'))) { st.nw = n.dataset.fxNw; redraw(); }
+    else if ((n = q('[data-fx-dim]'))) { st.dim = n.dataset.fxDim; load(); }
+    else if ((n = q('[data-fx-open]'))) { st.detail = { kind: n.dataset.fxOpen, id: n.dataset.fxId }; st.invTab = 'positions'; st.bank = { q: '', dir: 'all', cat: '' }; load(); }
+    else if (q('[data-fx-back]')) { st.detail = null; load(); }
+    else if ((n = q('[data-fx-inv]'))) { st.invTab = n.dataset.fxInv; redraw(); }
+    else if ((n = q('[data-fx-invperiod]'))) { st.invPeriod = n.dataset.fxInvperiod; load(); }
+    else if ((n = q('[data-fx-dir]'))) { st.bank.dir = n.dataset.fxDir; load(); }
+    else if ((n = q('[data-ask]'))) ask(n.dataset.ask);
+    else if (q('[data-ask-open]')) ask('');
+    else if (q('[data-fx-retry]')) load();
+    else if (q('[data-fx-settings]')) gotoSettings();
+  });
+  el.addEventListener('change', e => {
+    if (e.target.id === 'fx-cat') { st.bank.cat = e.target.value; load(); }
+  });
+  el.addEventListener('input', e => {
+    if (e.target.id !== 'fx-q') return;
+    st.bank.q = e.target.value;
+    clearTimeout(timer);
+    timer = setTimeout(reloadBankList, 250);
+  });
+
+  load();
+  return {
+    refresh: () => load(),
+    destroy: () => { seq++; clearTimeout(timer); if (abort) abort.abort(); el.innerHTML = ''; },
+  };
+}

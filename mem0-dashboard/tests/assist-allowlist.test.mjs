@@ -176,6 +176,7 @@ const INDIRECT = {
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: mem0-api, the person's own Google accounts
   'js/tabs/google-drive.js': [['/v1/users/', 'mem0']],   // SPEC §862: mem0-api, the person's own Drive folders
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
+  'js/finance/contract.js': [['/v1/finance/view/', 'samples']],   // SPEC §902: viewPath(name, params), the contract's closed list of reads
   'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0'], ['/v1/project-faces', 'mem0']],
   'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],
   'js/tabs/journal.js': [['/v1/journal/', 'mem0']],
@@ -191,6 +192,9 @@ const SAMPLES = {
   'js/chat/code-files.js': ['/v1/code/projects/pr_' + U + '/files', '/v1/code/projects/pr_' + U + '/file',
     '/v1/code/sessions/0123456789abcdef/files', '/v1/code/sessions/0123456789abcdef/file'],
   'js/chat/project-folders.js': ['/v1/history/folders/0123456789abcdef', '/v1/history/projects/0123456789abcdef'],
+  // SPEC §902: every path the Finance page can ask (contract.js ALLOWED + the two per-account reads)
+  'js/finance/contract.js': ['status', 'overview', 'net-worth', 'allocation', 'accounts', 'accounts/0b1f3c9a-1234-4abc-8def-0123456789ab/investment',
+    'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget'].map(p => `/v1/finance/view/${p}`),
   // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
   'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
     '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/projects/0123456789abcdef/share-candidates',

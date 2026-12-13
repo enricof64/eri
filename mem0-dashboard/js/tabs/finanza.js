@@ -51,8 +51,12 @@ import { api } from '../api.js';
 import { escHtml, spinner, agoText, icon } from '../ui.js';
 import { showTab, state } from '../app.js';
 import { t, n, d } from '../i18n.js';
+import { createClient, demoAllowed } from '../finance/client.js';
 
 let root;
+// The new ERI Finance page (SPEC §902), when the read contract answers (SPEC §900, `FINANCE_VIEW_ENABLED`); null while
+// the section shows the overview below.
+let page = null;
 // Request counter: switching user while a fetch is in flight would make the
 // previous profile's response land inside the new one's tab. It is the
 // same reason mappa.js keeps `mapLoadSeq`.
@@ -60,7 +64,23 @@ let seq = 0;
 
 export async function init(el) {
   root = el;
+  if (page) { page.destroy(); page = null; }
+  el.innerHTML = spinner();
+  // The new page needs the contract's switch on and a provider that answers `status`. Anything else (switch off,
+  // an older server, an error) leaves the overview below exactly as it was, with a quiet note when the switch is off:
+  // the section never disappears and never shows a blank page.
+  const client = createClient({ demo: demoAllowed() });
+  let viewOff = false;
+  try {
+    await client.get('status');
+    const m = await import('../finance/page.js');
+    page = m.mount(el, { client, gotoSettings: () => showTab('sistema') });
+    return;
+  } catch (e) {
+    viewOff = !e || e.kind === 'disabled' || e.kind === 'not_found';
+  }
   el.innerHTML = `<section class="fin" aria-label="${escHtml(t('tab.finanza.region'))}">
+      ${viewOff ? `<p class="fin-note" role="note">${escHtml(t('finance.legacy.note'))}</p>` : ''}
       <div class="fin-body" id="fin-body">${spinner()}</div>
     </section>`;
   // Delegated on the tab's container: the buttons (retry, go to
@@ -75,7 +95,7 @@ export async function init(el) {
   await load();
 }
 
-export async function refresh() { if (root) await load(); }
+export async function refresh() { if (page) page.refresh(); else if (root) await load(); }
 
 // ── caricamento e i quattro stati ────────────────────────────────────────────
 /* The states are four and not two, and the difference between the third and the fourth is
