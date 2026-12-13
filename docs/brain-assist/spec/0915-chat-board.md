@@ -301,5 +301,4 @@ Design only: nothing is implemented and nothing was run. What was read to write 
 `4c9055355`): §109, §117, §264 (and §264.8 on `origin/fix/consult-limits`, **not merged**: the names
 `CONSULT_MAX_PARALLEL`, `CONSULT_MAX_PER_TURN`, `CONSULT_MAX_PER_TURN_CAP` are taken from its text and must be
 re-checked at implementation time), §779, §787, §854, `docs/design/2026-11-15-local-dag-planning.md` §7, and the
-web (`consult-card.js`) and Kotlin (`TurnTimelineTest`) step renderers. Open points for the owner: the countdown
-default, whether `LLM_MAX_PARALLEL` is worth introducing, and the default `CHAT_BOARD_MAX_CARDS` of 6.
+web (`consult-card.js`) and Kotlin (`TurnTimelineTest`) step renderers. Decided by the owner (2026-12-13): the countdown default of 5 s with «Start now» / «Edit» / «Cancel» stays; the defaults `CHAT_BOARD_MAX_CARDS` 6 and `CHAT_BOARD_PARALLEL` 3 stay; `LLM_MAX_PARALLEL` **is introduced** as the backend's real capacity (llama-swap slots; 1 for a single model that takes one call at a time), and the consult and board ceilings (`CONSULT_MAX_PARALLEL`, `CHAT_BOARD_PARALLEL`) are clamped under it, so a person configures the backend once. No open points remain.
