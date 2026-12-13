@@ -169,6 +169,15 @@ services:
       # longer holds. What follows in `environment:` WINS over this block.
       - .env
     environment:
+      # The model endpoint of the by-hand install (`cp .env.example .env`; install.sh also writes these into
+      # brain-assist.env). They use ERI_STACK_* names ON PURPOSE: `environment:` beats the env_file, so
+      # LITELLM_BASE / ASSIST_MODEL here would silently override what you set in brain-assist.env. The code reads
+      # them only when nothing else names the endpoint / the model (assist/config.py, brain_core/instance.py).
+      ERI_STACK_LLM_BASE_URL: ${LLM_BASE_URL:-}
+      ERI_STACK_LLM_KEY: ${LLM_API_KEY:-}
+      ERI_STACK_MODEL: ${ASSIST_MODEL:-${LLM_MODEL:-}}
+      ERI_STACK_MODEL_DEEP: ${ASSIST_MODEL_DEEP:-${LLM_MODEL_DEEP:-}}
+      ERI_STACK_MODEL_FAST: ${LLM_MODEL_FAST:-}
       # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
       # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
       OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav

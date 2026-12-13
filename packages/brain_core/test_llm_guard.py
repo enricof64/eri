@@ -41,3 +41,8 @@ class Tags(unittest.TestCase):
     def test_service_tag_and_raw_model_name(self):
         self.assertEqual(g.service_tag("distill"), {"tags": ["service:distill"]})
         self.assertTrue(g.RAW_MODEL.startswith("local-"))        # eri-* is reserved for the ERI Brain endpoint
+
+    def test_raw_model_follows_the_install_names(self):
+        self.assertEqual(g.raw_model({}), g.RAW_MODEL)
+        self.assertEqual(g.raw_model({"LLM_MODEL": "m"}), "m")
+        self.assertEqual(g.raw_model({"LLM_MODEL": "m", "LLM_MODEL_FAST": "f"}), "f")

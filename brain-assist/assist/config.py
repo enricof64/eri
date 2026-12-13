@@ -190,8 +190,8 @@ class Settings:
             brain_rest_token=e.get("BRAIN_REST_TOKEN", "").strip(),
             # THE LLM endpoint: any OpenAI-compatible server (LiteLLM, llama-swap, vLLM, Ollama...). `LLM_BASE_URL` /
             # `LLM_API_KEY` are the neutral names; LITELLM_BASE / LITELLM_KEY keep working
-            litellm_base=(e.get("LLM_BASE_URL") or e.get("LITELLM_BASE") or "http://litellm:4000/v1").strip().rstrip("/"),
-            litellm_key=(e.get("LLM_API_KEY") or e.get("LITELLM_KEY") or "").strip(),
+            litellm_base=(e.get("LLM_BASE_URL") or e.get("LITELLM_BASE") or e.get("ERI_STACK_LLM_BASE_URL") or "http://litellm:4000/v1").strip().rstrip("/"),
+            litellm_key=(e.get("LLM_API_KEY") or e.get("LITELLM_KEY") or e.get("ERI_STACK_LLM_KEY") or "").strip(),
             model_default=inst["model_default"],
             model_deep=inst["model_deep"],
             batch_model=_batch.name,

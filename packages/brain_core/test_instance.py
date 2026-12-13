@@ -111,3 +111,17 @@ def test_image_model_aliases_are_validated_and_normalised():
     r = spec.resolve({"image_models": "a"}, {"IMAGE_MODELS": "b"})["image_models"]
     assert (r["value"], r["source"]) == ("b", "env")
     assert "image_model" not in spec.PUBLIC_KEYS
+
+
+def test_by_hand_stack_names_fill_the_models_but_never_beat_your_own():
+    stack = {"ERI_STACK_MODEL": "m1", "ERI_STACK_MODEL_FAST": "f1"}
+    r = spec.resolve({}, stack)
+    # the deep model of an empty LLM_MODEL_DEEP is the chat model (.env.example), not the built-in `eri-high`
+    assert (r["model_default"]["value"], r["model_deep"]["value"], r["model_fast"]["value"]) == ("m1", "m1", "f1")
+    r = spec.resolve({}, {**stack, "ERI_STACK_MODEL_DEEP": "d1"})
+    assert r["model_deep"]["value"] == "d1"
+    r = spec.resolve({}, {**stack, "ASSIST_MODEL": "mine", "ASSIST_MODEL_DEEP": "mine-deep", "FAST_MODEL": "mine-fast"})
+    assert (r["model_default"]["value"], r["model_deep"]["value"], r["model_fast"]["value"]) == ("mine", "mine-deep", "mine-fast")
+    # nothing set at all (a deployment that does not pass the stack names): the built-in defaults, as before
+    r = spec.resolve({}, {})
+    assert (r["model_default"]["value"], r["model_deep"]["value"]) == ("eri-tastiera", "eri-high")

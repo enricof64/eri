@@ -49,6 +49,7 @@ Fill in the handful of variables that are genuinely required:
 | `BRAIN_ADMIN_TOKEN` | Administrative access to the APIs. Generate with `openssl rand -hex 32`. |
 | `BRAIN_REST_TOKEN` | The service token containers use to talk to each other. Same generator. |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` | Your OpenAI-compatible endpoint, reachable **from the containers** (behind a VPN such as Tailscale or WireGuard: keep it on, Docker Desktop uses it). Leave the key empty for local servers that do not ask for one. |
+| `LLM_MODEL_FAST` / `LLM_MODEL_DEEP` | Optional (empty = `LLM_MODEL`): a small model for background jobs and a reasoning model for long jobs. brain-assist, mem0-ingest and the code maps take their endpoint and models from these `.env` values; a name set in `brain-assist.env` (`ASSIST_MODEL`, `LITELLM_BASE`...) wins. |
 | `EMBED_MODEL` | The embedding model. Choose carefully — see the warning above. |
 
 Then:

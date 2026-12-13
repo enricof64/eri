@@ -4,7 +4,6 @@ brain-assist/assist/channels/whatsapp.py::Rispondi
 brain-assist/assist/code_maps.py::model:claude-haiku-4-5
 brain-assist/assist/config.py::model:eri-high
 brain-assist/assist/config.py::model:eri-tastiera
-brain-assist/assist/mail_triage.py::model:local-nothink
 brain-assist/assist/openai_compat.py::model:eri-high
 brain-assist/assist/proactive/engine.py::An alert arrived from the home server. Investiga
 brain-assist/assist/research_plan.py::NEW queries (Italian or English, simple words, n

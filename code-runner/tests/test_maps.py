@@ -511,3 +511,20 @@ def test_a_clean_map_needs_no_translation(world):
 
 async def _internal():
     return True
+
+
+def test_maps_model_follows_the_install_names(monkeypatch):
+    for k in ("CODE_MAPS_MODEL", "LLM_MODEL_FAST", "LLM_MODEL"):
+        monkeypatch.delenv(k, raising=False)
+    config.reset()
+    assert config.settings().maps_model == "eri-nothink"
+    monkeypatch.setenv("LLM_MODEL", "m")
+    config.reset()
+    assert config.settings().maps_model == "m"
+    monkeypatch.setenv("LLM_MODEL_FAST", "f")
+    config.reset()
+    assert config.settings().maps_model == "f"
+    monkeypatch.setenv("CODE_MAPS_MODEL", "mine")
+    config.reset()
+    assert config.settings().maps_model == "mine"
+    config.reset()

@@ -77,12 +77,12 @@ FIELDS: Tuple[Field, ...] = (
     Field("timezone", ("ASSIST_TZ", "TZ"), "UTC", kind="tz", max_len=64, public=True),
     # LiteLLM aliases of the chat models. Not personal, but install-specific:
     # editable so a new install can point them at whatever its gateway serves.
-    Field("model_default", ("ASSIST_MODEL",), "eri-tastiera", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
-    Field("model_deep", ("ASSIST_MODEL_DEEP",), "eri-high", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
+    Field("model_default", ("ASSIST_MODEL", "ERI_STACK_MODEL"), "eri-tastiera", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
+    Field("model_deep", ("ASSIST_MODEL_DEEP", "ERI_STACK_MODEL_DEEP"), "eri-high", max_len=120, section="models", ui="registry-model"),  # model-name:allow (built-in default VALUE of a setting)
     # Model ROLES (SPEC 826.6). A role is what a job needs («background work»), never a model name: the name, its
     # thinking level and whether it runs locally are settings, resolved by brain_core.model_roles. Empty = fall back
     # (batch -> fast -> chat), so an install that sets nothing keeps working with its chat model.
-    Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
+    Field("model_fast", ("FAST_MODEL", "LLM_MODEL_FAST", "ERI_STACK_MODEL_FAST"), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("model_batch", ("BATCH_MODEL",), "", kind="alias", max_len=120, section="models", ui="registry-model"),
     Field("batch_thinking", ("BATCH_THINKING",), "off", kind="choice", choices=("off", "low", "medium", "high", "xhigh"),
           section="models", ui="thinking"),
@@ -239,6 +239,11 @@ def resolve(stored: Optional[Mapping[str, Any]] = None,
             value, source = f.default, SOURCE_DEFAULT
         out[f.key] = {"value": value, "source": source, "env_var": var,
                       "stored": sv, "default": f.default}
+    # By-hand install (compose passes only ERI_STACK_MODEL): an empty LLM_MODEL_DEEP means «the same as LLM_MODEL»
+    # (.env.example), never the built-in `eri-high`, which a stranger's gateway does not serve.
+    md, mm = out["model_deep"], out["model_default"]
+    if md["source"] == SOURCE_DEFAULT and mm["env_var"] == "ERI_STACK_MODEL":
+        md.update(value=mm["value"], source=SOURCE_ENV, env_var="ERI_STACK_MODEL")
     # STT_PROMPT="" has always meant "no prompt at all": keep that meaning
     # instead of falling through to the automatic sentence.
     p, h = out["stt_prompt"], out["stt_hints"]

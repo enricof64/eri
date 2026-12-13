@@ -372,9 +372,17 @@ async def judge(addr: str, name: str, subject: str, snippet: str,
     from . import llm
     from .config import settings
     from .untrusted import wrap_untrusted
-    model = model or os.getenv("MAIL_TRIAGE_MODEL", "local-nothink")
-    if not LOCAL_MODEL.match(model):
-        raise PermissionError("mail-triage: layer 3 only runs on a local-* model alias")
+    model = model or os.getenv("MAIL_TRIAGE_MODEL", "").strip()
+    if model:
+        if not LOCAL_MODEL.match(model):
+            raise PermissionError("mail-triage: layer 3 only runs on a local-* model alias")
+    else:
+        # Nothing named: the install's own background model (BATCH_MODEL, else the fast one, else LLM_MODEL), never a
+        # name its gateway may not serve. The same privacy policy as every job that reads mail: it must be local.
+        from brain_core import llm_guard
+        model = (settings().batch_model or "").strip() or llm_guard.raw_model()
+        if not llm.is_local_model(model):
+            raise PermissionError("mail-triage: layer 3 only runs on a local model (the background model is not)")
     payload = json.dumps({"from_domain": domain_of(addr), "from_name": name[:60],
                           "subject": subject[:160], "text": snippet[:600]}, ensure_ascii=False)
     r = await llm.chat([{"role": "system", "content": SYSTEM},

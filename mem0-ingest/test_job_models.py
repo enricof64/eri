@@ -60,3 +60,14 @@ def test_a_choice_changes_model_thinking_and_room(monkeypatch):
     assert out == '{"category": "other", "tags": []}'                     # content, never the thought
     asyncio.run(autotag.auto_tag("a long enough excerpt of a document about electricity", "bill"))
     assert asked[-1] == "autotag" and _Client.sent[1]["body"]["model"] == "chosen" and _Client.sent[1]["timeout"] == 300
+
+
+def test_ingest_has_no_built_in_endpoint_or_model(monkeypatch):
+    from ingest_core import config
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "LLM_MODEL", "")
+    with pytest.raises(RuntimeError, match="LLM_BASE_URL and LLM_MODEL"):
+        config.require_llm_config()
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://x/v1")
+    monkeypatch.setattr(config, "LLM_MODEL", "m")
+    config.require_llm_config()

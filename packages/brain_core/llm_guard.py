@@ -11,6 +11,7 @@ inline thought.
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Dict, Mapping, Optional
 
@@ -39,6 +40,13 @@ def _strip_inline_thought(text: str) -> str:
 #: `eri-*` names are reserved for the ERI Brain endpoint (the agent with all the tools and memories). A fresh default
 #: for a direct caller comes from here, never a literal.
 RAW_MODEL = "local-nothink"  # model-name:allow (the central default name of a raw-model call)
+
+
+def raw_model(env: Optional[Mapping[str, str]] = None) -> str:
+    """The raw model of a direct caller that was not told one: `LLM_MODEL_FAST`, else `LLM_MODEL` (the install's own
+    names, .env.example), and only then the reference alias `RAW_MODEL`."""
+    e = os.environ if env is None else env
+    return (str(e.get("LLM_MODEL_FAST") or "").strip() or str(e.get("LLM_MODEL") or "").strip() or RAW_MODEL)
 
 
 def service_tag(service: str) -> Dict[str, Any]:

@@ -134,4 +134,5 @@ def __getattr__(name):
 
 
 if __name__ == "__main__":
+    config.require_llm_config()
     asyncio.run(main())

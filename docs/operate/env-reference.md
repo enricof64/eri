@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1697 names: A=643, B=241, C=759, D=11, E=43 (class E is not listed below).
+1703 names: A=645, B=242, C=759, D=14, E=43 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -268,6 +268,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_PUSH_URL` | brain_core, install/scripts, mem0-api | `HERMES_PUSH_URL` | example (commented), configuration |  |
 | `ERI_RAW_DIR` | brain-assist, brain_core |  | - |  |
 | `ERI_SOURCE_URL` | eri-pi, eri-rag-api, mem0-api |  | configuration |  |
+| `ERI_STACK_LLM_BASE_URL` | brain-assist |  | - |  |
+| `ERI_STACK_LLM_KEY` | brain-assist |  | - |  |
 | `ERI_TOKEN` | brain-assist, integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_TOKEN_FILE` | (tests only) |  | - |  |
 | `ERI_UPDATE_SIGNING_KEY` | eri-pi |  | - |  |
@@ -626,7 +628,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `VIKUNJA_TOKEN` | brain-assist |  | - |  |
 | `VIKUNJA_URL` | brain-assist |  | - |  |
 | `VISION_TILE_MAX_PER_IMAGE` | brain-assist | `6` | - |  |
-| `VISION_URL` | mem0-ingest | `http://llama-cpp:8082/v1` | - |  |
+| `VISION_URL` | mem0-ingest |  | - |  |
 | `VOICE_CHAT_MODEL` | (compose only) |  | - |  |
 | `VOICE_CHAT_VOICE` | (compose only) |  | - |  |
 | `VOICE_PROFILE_STORE` | brain-assist |  | - |  |
@@ -739,6 +741,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_CLI_RETENTION_DAYS` | brain-assist | `90` | - | System > Instance > Retention |
 | `CODE_FORGE_HOST_ALIASES` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `CODE_MAPS_INITIAL_MODEL` | brain-assist | `claude-haiku-4-5` | - | Settings > Models (model registry) / Instance settings |
+| `CODE_MAPS_MODEL` | code-runner |  | - | Settings > Models (model registry) / Instance settings |
 | `CODE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `CODE_REPLY_LANGUAGE` | code-runner |  | - | Settings > Features / Instance settings |
 | `CODE_SCHEDULES` | brain-assist |  | - | System > Jobs (schedules) |
@@ -810,7 +813,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `IMMICH_DAYS` | brain_core, mem0-ingest | `45` | - | System > Instance > Retention |
 | `INCREMENTAL_SYNC_DAYS` | mem0-ingest | `7` | - | System > Instance > Retention |
 | `INGEST_HOUR` | mem0-ingest |  | - | System > Jobs (schedules) |
-| `LLM_MODEL` | brain_core, docs, install/scripts, integrations/mealie, mem0-api, mem0-ingest | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
+| `LLM_MODEL` | brain_core, code-runner, docs, install/scripts, integrations/mealie, mem0-api, mem0-ingest | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
 | `LOCAL_MODELS` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_` | brain-assist |  | configuration | Settings > My connections > E-mail |
@@ -821,7 +824,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_TRIAGE_DAYS` | brain-assist | `60` | - | System > Instance > Retention |
 | `MAIL_TRIAGE_MODE` | brain-assist | `off` | - | Settings > My connections > E-mail |
-| `MAIL_TRIAGE_MODEL` | brain-assist | `local-nothink` | - | Settings > Models (model registry) / Instance settings |
+| `MAIL_TRIAGE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MATRIX_MONICA_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `MCP_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `MCP_SERVER_NAME` | eri-coding-mcp, mem0-mcp | `second-brain` | example (commented), configuration | System > Instance |
@@ -1684,7 +1687,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CLAMAV_NO_CLAMD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
 | `CLAMAV_NO_FRESHCLAMD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
 | `CLAMAV_NO_MILTERD` | (compose only) |  | - | passed by compose to a service whose code never reads it |
-| `LLM_MODEL_FAST` | brain_core |  | .env.example | legacy alias of FAST_MODEL (instance settings) |
+| `ERI_STACK_MODEL` | brain_core | `eri-tastiera` | - | legacy alias of ASSIST_MODEL (instance settings) |
+| `ERI_STACK_MODEL_DEEP` | brain_core | `eri-high` | - | legacy alias of ASSIST_MODEL_DEEP (instance settings) |
+| `ERI_STACK_MODEL_FAST` | brain_core |  | - | legacy alias of FAST_MODEL (instance settings) |
+| `LLM_MODEL_FAST` | brain_core, code-runner |  | .env.example | legacy alias of FAST_MODEL (instance settings) |
 | `MAIL_INTAKE_FINANCE_SLUG` | (none) | `finance` | example (commented) | in .env.example only: read nowhere in the tree |
 | `MAIL_INTAKE_MAX_PER_DAY` | (none) | `20` | example (commented) | in .env.example only: read nowhere in the tree |
 | `MAIL_INTAKE_MAX_PER_HOUR` | (none) | `8` | example (commented) | in .env.example only: read nowhere in the tree |

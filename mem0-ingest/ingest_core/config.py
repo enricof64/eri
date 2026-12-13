@@ -38,7 +38,9 @@ PAPERLESS_PDF_MAX_BYTES = int(os.getenv("PAPERLESS_PDF_MAX_MB", "60")) * 1024 * 
 _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
            if os.getenv("BRAIN_REST_TOKEN") else {})
 
-LLM_BASE_URL    = os.getenv("LLM_BASE_URL",          "http://llama-cpp:8080/v1")
+# No built-in endpoint or model: a name that one deployment happens to serve is wrong for every other.
+# `require_llm_config()` (called when the service starts) fails with a clear message when they are missing.
+LLM_BASE_URL    = os.getenv("LLM_BASE_URL", "").strip()
 
 # The model of every batch/background job is the BATCH ROLE (brain_core.model_roles: BATCH_MODEL, else
 # FAST_MODEL, else LLM_MODEL): one setting moves distill, classify and autotag, and no alias is written here.
@@ -60,9 +62,17 @@ def assert_private_model(model: str) -> None:
     _mr.assert_model_allowed("batch", "private", _inst.resolve({}, env), env, model=model)
 
 
-LLM_MODEL       = _batch_model() or "gemma-4-26b"
+LLM_MODEL       = _batch_model()
 
-VISION_URL      = os.getenv("VISION_URL",            "http://llama-cpp:8082/v1")
+
+def require_llm_config() -> None:
+    """Raise a RuntimeError that names the missing setting (LLM_BASE_URL / LLM_MODEL) instead of calling a guessed endpoint."""
+    missing = [n for n, v in (("LLM_BASE_URL", LLM_BASE_URL), ("LLM_MODEL", LLM_MODEL)) if not v]
+    if missing:
+        raise RuntimeError("mem0-ingest: " + " and ".join(missing) + " not set: put an OpenAI-compatible endpoint and "
+                           "a model name it serves in .env (docs/install/manual-install.md)")
+
+VISION_URL      = os.getenv("VISION_URL", LLM_BASE_URL)
 
 OCR_URL         = os.getenv("OCR_URL",               VISION_URL)
 

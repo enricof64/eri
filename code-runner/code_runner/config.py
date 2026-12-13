@@ -409,7 +409,8 @@ class Settings:
             maps_dir=(e.get("CODE_MAPS_DIR", "").strip().rstrip("/") or os.path.join(state, "maps")),
             maps_network=(e.get("CODE_MAPS_NETWORK", "").strip()
                           or e.get("CODE_SANDBOX_NETWORK", "code-sandbox")),
-            maps_model=e.get("CODE_MAPS_MODEL", "").strip() or "eri-nothink",
+            maps_model=(e.get("CODE_MAPS_MODEL", "").strip() or e.get("LLM_MODEL_FAST", "").strip()
+                        or e.get("LLM_MODEL", "").strip() or "eri-nothink"),
             maps_context=max(8192, _int("CODE_MAPS_CONTEXT", 122880)),
             maps_timeout_s=max(60.0, _num("CODE_MAPS_TIMEOUT_S", 7200)),
             maps_max_tokens=max(10_000, _int("CODE_MAPS_MAX_TOKENS", 3_000_000)),

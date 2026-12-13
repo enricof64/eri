@@ -204,3 +204,39 @@ def test_job_off_by_default(monkeypatch):
     assert out["status"] == "ok" and "off" in out["detail"]
     monkeypatch.setenv("MAIL_TRIAGE_MODE", "live")      # there is no live mode
     assert mt.mode() == "off"
+
+
+def test_judge_default_is_the_installs_own_background_model(monkeypatch):
+    import asyncio
+    from assist import llm
+    monkeypatch.delenv("MAIL_TRIAGE_MODEL", raising=False)
+    monkeypatch.setenv("LLM_MODEL", "my-model")
+    monkeypatch.delenv("BATCH_MODEL", raising=False)
+    monkeypatch.delenv("FAST_MODEL", raising=False)
+    monkeypatch.delenv("LLM_MODEL_FAST", raising=False)
+    from assist import config as cfg
+    cfg.reset()
+    seen = {}
+
+    async def fake_chat(messages, tools, model, *a, **kw):
+        seen["model"] = model
+        raise RuntimeError("stop")
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    with pytest.raises(RuntimeError):
+        asyncio.run(mt.judge("a@example.com", "", "s", "t"))
+    assert seen["model"] == "my-model"
+    cfg.reset()
+
+
+def test_stack_endpoint_names_are_the_last_fallback(monkeypatch):
+    from assist import config as cfg
+    for k in ("LLM_BASE_URL", "LITELLM_BASE", "LLM_API_KEY", "LITELLM_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("ERI_STACK_LLM_BASE_URL", "http://gw:1/v1/")
+    monkeypatch.setenv("ERI_STACK_LLM_KEY", "k1")
+    cfg.reset()
+    assert (cfg.settings().litellm_base, cfg.settings().litellm_key) == ("http://gw:1/v1", "k1")
+    monkeypatch.setenv("LITELLM_BASE", "http://mine/v1")
+    cfg.reset()
+    assert cfg.settings().litellm_base == "http://mine/v1"
+    cfg.reset()

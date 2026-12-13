@@ -118,6 +118,9 @@ services:
       # Code maps (SPEC §181): their own internal network, LLM egress only, in
       # every regime (also when code-sandbox is not internal, full access §83)
       CODE_MAPS_NETWORK: code-maps
+      # Model of the code maps when CODE_MAPS_MODEL is empty: LLM_MODEL_FAST, else LLM_MODEL (both from .env)
+      LLM_MODEL_FAST: ${LLM_MODEL_FAST:-}
+      LLM_MODEL: ${LLM_MODEL:-}
       CODE_SANDBOX_MEM: ${CODE_SANDBOX_MEM:-6g}
       CODE_SANDBOX_CPUS: "${CODE_SANDBOX_CPUS:-6}"
       CODE_EGRESS_URL: http://code-egress:8080/v1
