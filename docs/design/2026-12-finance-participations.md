@@ -1,6 +1,6 @@
 # Finance participations and companies («Partecipazioni e società»): stakes as assets, companies as entities (2026-12-13)
 
-Status: design only, nothing built. Extends `2026-12-finance-assets.md` (SPEC §922, read it first: categories, ownership, valuations, links, privacy, household rule) and is specified by SPEC §923.
+Status: design only, nothing built. Extends `2026-12-finance-assets.md` (SPEC §922, read it first: categories, ownership, valuations, links, privacy, household rule) and is specified by SPEC §926.
 All names, percentages and amounts are invented (`alice`, `bob`, «Example Holding Ltd»); no real company, partner or figure appears here.
 
 ## 1. Why, and the principle
