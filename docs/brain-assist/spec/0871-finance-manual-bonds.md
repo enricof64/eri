@@ -55,3 +55,17 @@ Against a throwaway Wealthfolio 3.13.1 (empty data, no network access to the rea
 `instrumentType BOND` is valid; import creates a manual-priced BOND asset; `PUT` of a manual quote returns 204 and, after a recalculation,
 an invented 50.000 nominal bought at 99,30 and quoted 99,44 values 49.720 with cost 49.660 (fee 10 included). `TRANSFER_IN` with a symbol, quantity and unit price checks and imports valid; `PUT /activities` (200) and `DELETE /activities/{id}` (200) work
 with the payloads above; the backup endpoint answers `{filename}`. Unit tests use a mocked Wealthfolio (the backup is never run live from tests).
+
+### 871.3 A bond that reaches maturity (2026-12-12)
+
+Wealthfolio never closes a bond at maturity: the position stays open at its last price until a row says otherwise. No new tool is needed;
+`registra_operazione` already carries every piece, and the preset (`eri-finance.json` 2.4.0, both language variants, under 8000 characters) says how:
+
+1. `SELL`, `strumento` BOND, `quantita` = the NOMINAL, `prezzo` = the redemption price in % of nominal (100 at par, below par for a call or a
+   restructuring), on the redemption date. The same percentage arithmetic as a purchase (§871.1): 40.000 at 100 gives amount 40.000,00.
+2. `INTEREST` with `importo` = the last coupon, if it is paid that day.
+3. `TAX` with `importo` = the withholding actually taken.
+
+The amounts come from the broker's movement list and are never computed; when the cash that arrived differs from SELL + INTEREST − TAX the agent
+asks. A redemption dated in the future is refused (400): it is recorded once it has happened. `conferma=false` gives the dry run, the phone
+approval is the confirmation. Tests: `integrations/wealthfolio/server/tests/test_bond_redemption.py` (invented bond, nominal and coupon).

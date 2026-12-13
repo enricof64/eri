@@ -182,7 +182,7 @@ def test_preset_instructions_fit_say_which_to_use_and_route_the_native_edits():
         stems = re.findall(r"\*_([a-z_]+)", ins)
         for n in preset_native():
             assert n in ins or any(st in n for st in stems), n
-    assert PRESET["version"] == "2.3.0"
+    assert PRESET["version"] == "2.4.0"
 
 
 def test_preset_prunes_exactly_the_replaced_reads_and_keeps_the_rest_of_ours():
