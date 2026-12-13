@@ -166,6 +166,32 @@ os.environ.update({
 
 from assist import auth, brain, config, http, orchestrator  # noqa: E402
 
+# The tool REGISTRY is process-global and several tests register more tools into it (mail.register_all(),
+# ops.register_all()... the himalaya binary is absent in CI, so they do not register at import). Without a
+# reset they leak into whatever test the xdist worker runs next, so e.g. test_openai_compat's expected tool
+# list depended on which files came before it. Import every assist module NOW (so import-time registration
+# lands in the baseline, not in some test's rolled-back window) and put the registry back after each test FILE (module scope: some files
+# register tools in their own module-scoped fixture and need them to last for the whole file).
+import importlib as _importlib  # noqa: E402
+import pkgutil as _pkgutil  # noqa: E402
+
+import assist as _assist_pkg  # noqa: E402
+from assist import tools as _tools_pkg  # noqa: E402
+
+# Tools register at import time and not only from assist/tools/ (assist/hub/tools.py, assist/tickets/inbox.py...).
+for _m in _pkgutil.walk_packages(_assist_pkg.__path__, "assist."):
+    if not _m.name.endswith("__main__"):
+        _importlib.import_module(_m.name)
+_TOOLS_BASELINE = dict(_tools_pkg.REGISTRY)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _restore_tool_registry():
+    yield
+    if _tools_pkg.REGISTRY != _TOOLS_BASELINE:
+        _tools_pkg.REGISTRY.clear()
+        _tools_pkg.REGISTRY.update(_TOOLS_BASELINE)
+
 TOKENS = {
     # sha256 non serve: il finto mem0 accetta qualunque hash e decide dal
     # token registrato in `fake.token_scopes` tramite la mappa hash->scope.
