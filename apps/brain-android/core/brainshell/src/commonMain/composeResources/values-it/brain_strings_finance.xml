@@ -211,4 +211,28 @@
         <item quantity="one">Offline · aggiornato %1$d giorno fa</item>
         <item quantity="other">Offline · aggiornato %1$d giorni fa</item>
     </plurals>
+    <string name="fin_tab_household">Famiglia</string>
+    <string name="fin_hh_share_title">Condividi con la mia famiglia</string>
+    <string name="fin_hh_share_body">Condivido solo i totali del mio patrimonio e dei miei debiti con le persone della mia famiglia. Non vedono mai i miei conti, le spese o le categorie. Puoi smettere quando vuoi e i tuoi dati vengono cancellati.</string>
+    <string name="fin_hh_share_failed">Non sono riuscito a cambiare la condivisione. Non è cambiato nulla.</string>
+    <string name="fin_hh_share_offline">La condivisione si cambia solo quando il server risponde.</string>
+    <string name="fin_hh_total">Totale della famiglia</string>
+    <string name="fin_hh_none">Nessuno condivide ancora.</string>
+    <string name="fin_hh_members">Persone</string>
+    <string name="fin_hh_you">tu</string>
+    <string name="fin_hh_notshared">Non condiviso</string>
+    <string name="fin_hh_waiting">La condivisione è attiva; i tuoi dati compariranno appena letti.</string>
+    <string name="fin_hh_pending">In attesa dei dati</string>
+    <plurals name="fin_hh_stale">
+        <item quantity="one">%1$d giorno fa</item>
+        <item quantity="other">%1$d giorni fa</item>
+    </plurals>
+    <string name="fin_hh_joint">Conti cointestati</string>
+    <string name="fin_hh_counted">Contato una volta</string>
+    <string name="fin_hh_notcounted">Non contato: non tutti condividono</string>
+    <string name="fin_hh_privacy">Si condividono solo i totali. Nessuno vede conti, movimenti, spese o categorie di un altro adulto.</string>
+    <string name="fin_ask_hh_label">Spiegami questa schermata</string>
+    <string name="fin_ask_hh_text">Spiegami la schermata Famiglia delle mie finanze: cosa si condivide, cosa include il totale della famiglia e cosa lascia fuori.</string>
+    <string name="fin_ask_hh_joint_label">Conti cointestati</string>
+    <string name="fin_ask_hh_joint_text">Nella schermata Famiglia delle mie finanze, quali conti cointestati sono contati nel totale della famiglia e quali no, e perché?</string>
 </resources>

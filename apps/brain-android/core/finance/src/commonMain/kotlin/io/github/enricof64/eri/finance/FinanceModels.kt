@@ -392,6 +392,49 @@ data class AttentionCard(
 @Serializable
 data class Attention(val meta: FinanceMeta, val cards: List<AttentionCard> = emptyList())
 
+// ── household (SPEC §917, §923) ────────────────────────────────────────────
+// What a household shows is TOTALS, nothing else: there is deliberately no field for another adult's accounts, movements, categories
+// or merchants, so no screen can draw them (a test compares these classes with the contract's schema and bans those names).
+
+/** One adult of the household. A figure is `null` (never 0) until THAT person turns sharing on and their figures are read. */
+@Serializable
+data class HouseholdMember(
+    val person: String,
+    @SerialName("is_me") val isMe: Boolean = false,
+    val shared: Boolean = false,
+    val waiting: Boolean = false,
+    val total: Double? = null,
+    val net: Double? = null,
+    val financial: Double? = null,
+    @SerialName("as_of") val asOf: String? = null,
+    @SerialName("stale_days") val staleDays: Int? = null,
+)
+
+/** A joint account, listed once whoever of the holders published it; [counted] only when every holder in the household shares. */
+@Serializable
+data class HouseholdJoint(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val value: Double,
+    val holders: List<String> = emptyList(),
+    val counted: Boolean,
+    val reason: String = "",
+)
+
+/** `GET /v1/finance/view/household`: the opt-in sharing switch of the caller, the people, the shared totals and the joint accounts. */
+@Serializable
+data class Household(
+    val meta: FinanceMeta,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("my_sharing") val mySharing: Boolean,
+    val members: List<HouseholdMember> = emptyList(),
+    val totals: List<TotalLine> = emptyList(),
+    val joint: List<HouseholdJoint> = emptyList(),
+) {
+    fun total(view: String): TotalLine? = totals.firstOrNull { it.view == view }
+}
+
 /** What the Today screen needs in one call (no screen makes ten). */
 @Serializable
 data class Overview(

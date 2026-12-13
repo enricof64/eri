@@ -26,6 +26,9 @@ object FinanceCapability {
     const val MOVERS_PERIOD = "movers_period"
     const val SPARKLINES = "sparklines"
     const val CONSENT = "consent"
+
+    /** In `status.capabilities` only: a household is set up for this person (SPEC §917). */
+    const val HOUSEHOLD = "household"
 }
 
 /** True only when the provider said so; a missing key means no. */
@@ -51,3 +54,6 @@ fun CategorySpend.trendOrNull(): List<Double>? = trend.takeIf { it.isNotEmpty() 
 /** A return that the provider did not give is `null` (no data), not 0 %: the screen writes "not available". */
 fun Returns.hasTwr(): Boolean = twr != null
 fun Returns.hasMwr(): Boolean = mwrAnnualised != null
+
+/** The Household section exists only when the server says so (a household is set up and the native store is on); never guessed. */
+fun FinanceStatus.householdVisible(): Boolean = supports(FinanceCapability.HOUSEHOLD)

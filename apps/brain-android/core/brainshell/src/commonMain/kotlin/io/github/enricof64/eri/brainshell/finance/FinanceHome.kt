@@ -31,6 +31,8 @@ import io.github.enricof64.eri.finance.FinanceLoad
 import io.github.enricof64.eri.finance.FinanceReason
 import io.github.enricof64.eri.finance.FinanceRepository
 import io.github.enricof64.eri.finance.FinanceStatus
+import io.github.enricof64.eri.finance.HouseholdController
+import io.github.enricof64.eri.finance.householdVisible
 import io.github.enricof64.eri.finance.MemoryFinanceCache
 import io.github.enricof64.eri.finance.PortfolioController
 import io.github.enricof64.eri.finance.TodayController
@@ -46,8 +48,9 @@ internal class FinanceModule(val repo: FinanceRepository, scope: CoroutineScope,
     val today = TodayController(repo, scope)
     val portfolio = PortfolioController(repo, scope)
     val budget = BudgetController(repo, scope)
+    val household = HouseholdController(repo, scope)
 
-    fun stop() { today.stop(); portfolio.stop(); budget.stop() }
+    fun stop() { today.stop(); portfolio.stop(); budget.stop(); household.stop() }
 }
 
 private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -127,19 +130,22 @@ internal fun FinanceHome(module: FinanceModule, onAsk: (String) -> Unit, classic
             )
             Box(Modifier.fillMaxWidth().weight(1f)) { classic() }
         }
-        else -> FinanceTabs(module, onAsk)
+        else -> FinanceTabs(module, onAsk, householdVisible = module.demo || (loaded as? FinanceLoad.Ready)?.data?.householdVisible() == true)
     }
 }
 
 /** The three modes of the numbers: Wrapper is live; Native is announced and cannot be chosen yet. */
 @Composable
-internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
+internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit, householdVisible: Boolean = false) {
     var native by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }
     val tabLabels = mapOf(
         TAB_TODAY to stringResource(Res.string.fin_tab_today), TAB_PORTFOLIO to stringResource(Res.string.fin_tab_portfolio),
-        TAB_BUDGET to stringResource(Res.string.fin_tab_budget),
+        TAB_BUDGET to stringResource(Res.string.fin_tab_budget), TAB_HOUSEHOLD to stringResource(Res.string.fin_tab_household),
     )
+    // the Household section exists only when the server declares it (SPEC §917); a remembered tab the server no longer offers falls back to Today
+    val tabs = if (householdVisible) listOf(TAB_TODAY, TAB_PORTFOLIO, TAB_BUDGET, TAB_HOUSEHOLD) else listOf(TAB_TODAY, TAB_PORTFOLIO, TAB_BUDGET)
+    val shown = if (tab in tabs) tab else TAB_TODAY
     val wrapperLabel = stringResource(Res.string.fin_mode_wrapper)
     val nativeLabel = stringResource(Res.string.fin_mode_native)
     Column(Modifier.fillMaxSize()) {
@@ -158,8 +164,9 @@ internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
             allLabel = null,
         )
         // the sections of Finance; a tap on the open one changes nothing
-        ChipRow(listOf(TAB_TODAY, TAB_PORTFOLIO, TAB_BUDGET), tab, { tabLabels.getValue(it) }, { picked -> if (picked != null) tab = picked }, allLabel = null)
-        when (tab) {
+        ChipRow(tabs, shown, { tabLabels.getValue(it) }, { picked -> if (picked != null) tab = picked }, allLabel = null)
+        when (shown) {
+            TAB_HOUSEHOLD -> FinanceHouseholdScreen(module.household, onAsk, Modifier.weight(1f))
             TAB_PORTFOLIO -> FinancePortfolioScreen(module.portfolio, Modifier.weight(1f))
             TAB_BUDGET -> FinanceBudgetScreen(module.budget, module.repo, Modifier.weight(1f))
             else -> FinanceTodayScreen(module.today, onAsk, Modifier.weight(1f))
@@ -170,3 +177,4 @@ internal fun FinanceTabs(module: FinanceModule, onAsk: (String) -> Unit) {
 private const val TAB_TODAY = "today"
 private const val TAB_PORTFOLIO = "portfolio"
 private const val TAB_BUDGET = "budget"
+private const val TAB_HOUSEHOLD = "household"

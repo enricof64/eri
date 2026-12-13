@@ -96,17 +96,7 @@ class FinanceRepository(
     }
 
     private fun <T> failed(key: String, e: FinanceException, serializer: KSerializer<T>): FinanceLoad<T> {
-        val reason = when (e.failure) {
-            FinanceFailure.DISABLED -> FinanceReason.DISABLED
-            FinanceFailure.NOT_LINKED -> FinanceReason.NOT_LINKED
-            FinanceFailure.NO_BANK_ACCOUNTS -> FinanceReason.NO_BANK_ACCOUNTS
-            FinanceFailure.NOT_FOUND -> FinanceReason.NOT_FOUND
-            FinanceFailure.INVALID -> FinanceReason.INVALID
-            FinanceFailure.AUTH -> FinanceReason.AUTH
-            FinanceFailure.UNREACHABLE -> FinanceReason.UNREACHABLE
-            FinanceFailure.TIMEOUT -> FinanceReason.TIMEOUT
-            FinanceFailure.SERVER -> FinanceReason.SERVER
-        }
+        val reason = reasonOf(e.failure)
         val keepCache = e.failure == FinanceFailure.UNREACHABLE || e.failure == FinanceFailure.TIMEOUT || e.failure == FinanceFailure.SERVER
         if (keepCache) {
             val c = cache.get(key)
@@ -119,6 +109,18 @@ class FinanceRepository(
             cache.remove(key)
         }
         return FinanceLoad.Unavailable(reason, e.code)
+    }
+
+    private fun reasonOf(failure: FinanceFailure): FinanceReason = when (failure) {
+        FinanceFailure.DISABLED -> FinanceReason.DISABLED
+        FinanceFailure.NOT_LINKED -> FinanceReason.NOT_LINKED
+        FinanceFailure.NO_BANK_ACCOUNTS -> FinanceReason.NO_BANK_ACCOUNTS
+        FinanceFailure.NOT_FOUND -> FinanceReason.NOT_FOUND
+        FinanceFailure.INVALID -> FinanceReason.INVALID
+        FinanceFailure.AUTH -> FinanceReason.AUTH
+        FinanceFailure.UNREACHABLE -> FinanceReason.UNREACHABLE
+        FinanceFailure.TIMEOUT -> FinanceReason.TIMEOUT
+        FinanceFailure.SERVER -> FinanceReason.SERVER
     }
 
     /** Forget every payload of this owner (sign-out, profile switch). */
@@ -150,6 +152,32 @@ class FinanceRepository(
     suspend fun recurring() = load("recurring", emptyMap(), Recurring.serializer())
     suspend fun budget(month: String = "") = load("budget", mapOf("month" to month), Budget.serializer())
     suspend fun attention() = load("attention", emptyMap(), Attention.serializer())
+    suspend fun household() = load("household", emptyMap(), Household.serializer())
+
+    /**
+     * The person's own sharing switch (SPEC §923). It is never optimistic and never queued: the answer of the server (the new
+     * `Household`) is what is shown, and it replaces the cached copy so an offline start never shows the old state of the switch.
+     * A failed write changes nothing and is reported as [FinanceLoad.Unavailable].
+     */
+    suspend fun setHouseholdSharing(include: Boolean): FinanceLoad<Household> {
+        val key = cacheKey("household", emptyMap())
+        val text = try {
+            source.setHouseholdSharing(include)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FinanceException) {
+            return FinanceLoad.Unavailable(reasonOf(e.failure), e.code)
+        } catch (e: Exception) {
+            return FinanceLoad.Unavailable(FinanceReason.UNREACHABLE, "network")
+        }
+        val data = try {
+            BrainJson.decodeFromString(Household.serializer(), text)
+        } catch (e: Exception) {
+            return FinanceLoad.Unavailable(FinanceReason.DECODE, "decode")
+        }
+        cache.put(key, CachedPayload(text, nowMs()))
+        return FinanceLoad.Ready(data)
+    }
 }
 
 /** The search of a bank account (SPEC §900.1: `q`, `category`, `direction`, `dal`, `al`). `direction` is `all`, `in` or `out`. */

@@ -8,6 +8,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -78,5 +79,35 @@ class FinanceApiTest {
     @Test fun errorMessagesNeverCarryTheBody() = runTest {
         val e = assertFailsWith<FinanceException> { api(HttpStatusCode.BadGateway, """{"detail":"balance 12345.67 EUR"}""").fetch("goals") }
         assertTrue(!e.message.orEmpty().contains("12345"))
+    }
+
+    // ── household (SPEC §923) ────────────────────────────────────────────────
+
+    @Test fun theHouseholdReadIsAContractPathButItsConsentIsNeverReadable() = runTest {
+        api().fetch("household")
+        assertEquals("/v1/finance/view/household", seen.single().url.encodedPath)
+        for (bad in listOf("household/consent", "household/x", "household/")) assertFailsWith<FinanceException> { api().fetch(bad) }
+        assertEquals(1, seen.size)
+    }
+
+    @Test fun theSharingSwitchIsOneFixedPutWithExactlyOneBoolean() = runTest {
+        api().setHouseholdSharing(true)
+        api().setHouseholdSharing(false)
+        assertEquals(2, seen.size)
+        for (r in seen) {
+            assertEquals(HttpMethod.Put, r.method)
+            assertEquals("/v1/finance/view/household/consent", r.url.encodedPath)
+            assertEquals("Bearer sbmcp_t", r.headers[HttpHeaders.Authorization])
+            assertEquals(0, r.url.parameters.names().size)
+        }
+        assertEquals("""{"include":true}""", (seen[0].body as TextContent).text)
+        assertEquals("""{"include":false}""", (seen[1].body as TextContent).text)
+    }
+
+    @Test fun aFailedSwitchIsAFailureNotASilentSuccess() = runTest {
+        assertEquals(FinanceFailure.NOT_FOUND, assertFailsWith<FinanceException> { error(HttpStatusCode.NotFound, "finance.not_found").setHouseholdSharing(true) }.failure)
+        assertEquals(FinanceFailure.AUTH, assertFailsWith<FinanceException> { api(HttpStatusCode.Forbidden, "").setHouseholdSharing(true) }.failure)
+        val down = FinanceApi("https://assist.example", "t", brainHttpClient(MockEngine { error("boom") }))
+        assertEquals(FinanceFailure.UNREACHABLE, assertFailsWith<FinanceException> { down.setHouseholdSharing(false) }.failure)
     }
 }

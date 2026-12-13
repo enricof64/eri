@@ -8,7 +8,18 @@ package io.github.enricof64.eri.finance
  * exercised against it behaves like against a server that has one example of everything. Never offered to a person as their data.
  */
 class FinanceDemoSource : FinanceSource {
+    /** The demo household: the switch of the person flips it in memory, nothing leaves the process. */
+    private var sharing = true
+
+    override suspend fun setHouseholdSharing(include: Boolean): String {
+        sharing = include
+        return household()
+    }
+
+    private fun household(): String = if (sharing) FinanceDemoHousehold.SHARING else FinanceDemoHousehold.NOT_SHARING
+
     override suspend fun fetch(path: String, query: Map<String, String>): String {
+        if (path == "household") return household()
         val stem = when {
             path.startsWith("accounts/") && path.endsWith("/investment") -> "investment"
             path.startsWith("accounts/") && path.endsWith("/bank") -> "bank"

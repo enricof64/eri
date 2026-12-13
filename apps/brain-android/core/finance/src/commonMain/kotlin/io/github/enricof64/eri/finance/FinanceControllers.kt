@@ -245,3 +245,49 @@ class BudgetController(private val repo: FinanceRepository, scope: CoroutineScop
         }
     }
 }
+
+// ── Household (SPEC §923) ──────────────────────────────────────────────────
+
+data class HouseholdUi(
+    val household: FinanceLoad<Household> = FinanceLoad.Loading,
+    /** The sharing switch is being written: it cannot be pressed again until the server has answered. */
+    val saving: Boolean = false,
+    /** The last write failed: nothing changed, the screen says so next to the switch. */
+    val saveFailed: Boolean = false,
+)
+
+/**
+ * The state of the Household screen. The switch is never optimistic and never queued: [setSharing] writes only when the household on
+ * screen is a fresh answer of the server (not the offline copy), and what is drawn afterwards is the household the server answered with.
+ */
+class HouseholdController(private val repo: FinanceRepository, scope: CoroutineScope) {
+    private val slots = Slots(scope)
+    private val _state = MutableStateFlow(HouseholdUi())
+    val state: StateFlow<HouseholdUi> = _state.asStateFlow()
+
+    fun start() { if (_state.value.household is FinanceLoad.Loading) load() }
+    fun reload() { _state.update { it.copy(household = FinanceLoad.Loading, saveFailed = false) }; load() }
+
+    fun setSharing(include: Boolean) {
+        val s = _state.value
+        val now = s.household as? FinanceLoad.Ready ?: return
+        if (s.saving || now.offline != null || now.data.mySharing == include) return
+        _state.update { it.copy(saving = true, saveFailed = false) }
+        slots.run("consent") {
+            try {
+                val r = repo.setHouseholdSharing(include)
+                _state.update { if (r is FinanceLoad.Ready) it.copy(household = r, saving = false) else it.copy(saving = false, saveFailed = true) }
+            } finally {
+                // a cancelled write must not leave the switch locked
+                _state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    fun stop() = slots.cancelAll()
+
+    private fun load() = slots.run("household") {
+        val r = repo.household()
+        _state.update { it.copy(household = r) }
+    }
+}

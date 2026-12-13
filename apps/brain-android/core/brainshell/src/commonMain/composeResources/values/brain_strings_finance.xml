@@ -211,4 +211,28 @@
         <item quantity="one">Offline · last updated %1$d day ago</item>
         <item quantity="other">Offline · last updated %1$d days ago</item>
     </plurals>
+    <string name="fin_tab_household">Household</string>
+    <string name="fin_hh_share_title">Share with my household</string>
+    <string name="fin_hh_share_body">Share only the totals of my assets and debts with the people of my household. They never see my accounts, spending or categories. You can stop at any time and your figures are deleted.</string>
+    <string name="fin_hh_share_failed">Could not change sharing. Nothing was changed.</string>
+    <string name="fin_hh_share_offline">Sharing can be changed only when the server answers.</string>
+    <string name="fin_hh_total">Household total</string>
+    <string name="fin_hh_none">Nobody is sharing yet.</string>
+    <string name="fin_hh_members">People</string>
+    <string name="fin_hh_you">you</string>
+    <string name="fin_hh_notshared">Not shared</string>
+    <string name="fin_hh_waiting">Sharing is on; your figures will appear as soon as they are read.</string>
+    <string name="fin_hh_pending">Waiting for figures</string>
+    <plurals name="fin_hh_stale">
+        <item quantity="one">%1$d day old</item>
+        <item quantity="other">%1$d days old</item>
+    </plurals>
+    <string name="fin_hh_joint">Joint accounts</string>
+    <string name="fin_hh_counted">Counted once</string>
+    <string name="fin_hh_notcounted">Not counted: not everyone shares</string>
+    <string name="fin_hh_privacy">Only totals are shared. Nobody sees the accounts, movements, spending or categories of another adult.</string>
+    <string name="fin_ask_hh_label">Explain this screen</string>
+    <string name="fin_ask_hh_text">Explain the Household screen of my finances: what is shared, what the household total includes and what it leaves out.</string>
+    <string name="fin_ask_hh_joint_label">Joint accounts</string>
+    <string name="fin_ask_hh_joint_text">On the Household screen of my finances, which joint accounts are counted in the household total and which are not, and why?</string>
 </resources>

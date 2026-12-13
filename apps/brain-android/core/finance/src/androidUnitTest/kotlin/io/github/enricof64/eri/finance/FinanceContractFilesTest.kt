@@ -59,10 +59,51 @@ class FinanceContractFilesTest {
         val roots = schema["responses"]!!.jsonObject.keys - "Meta"
         assertEquals(
             setOf("NetWorth", "Allocation", "Accounts", "InvestmentAccount", "Movers", "Goals", "BankAccount", "Cashflow", "Categories",
-                "Sankey", "Recurring", "Budget", "Attention", "Overview"),
-            roots,
+                "Sankey", "Recurring", "Budget", "Attention", "Overview", "Household"),
+            roots - NOT_IN_THE_APPS_YET,
             "a response was added to the contract: model it in FinanceModels.kt and add an example",
         )
+    }
+
+    /** Shared expenses and settle-up (SPEC §920): server and web only for now, the apps do not draw them (owner decision D5). */
+    private val NOT_IN_THE_APPS_YET = setOf("HouseholdSplit")
+
+    // ── household (SPEC §917, §923): the Kotlin classes are the schema, field for field ──────────────
+
+    private fun defs(name: String): JsonObject =
+        Json.parseToJsonElement(text("schema.json")).jsonObject["\$defs"]!!.jsonObject[name]!!.jsonObject
+
+    private fun responses(name: String): JsonObject =
+        Json.parseToJsonElement(text("schema.json")).jsonObject["responses"]!!.jsonObject[name]!!.jsonObject
+
+    private fun elementNames(ser: KSerializer<*>): Set<String> = ser.descriptor.let { d -> (0 until d.elementsCount).map { d.getElementName(it) }.toSet() }
+
+    @Test fun theHouseholdClassesHaveExactlyTheFieldsOfTheSchema() {
+        assertEquals(responses("Household")["properties"]!!.jsonObject.keys, elementNames(Household.serializer()))
+        assertEquals(defs("HouseholdMember")["properties"]!!.jsonObject.keys, elementNames(HouseholdMember.serializer()))
+        assertEquals(defs("HouseholdJoint")["properties"]!!.jsonObject.keys, elementNames(HouseholdJoint.serializer()))
+    }
+
+    @Test fun noHouseholdFieldCanCarryAnotherAdultsAccountMovementCategoryOrMerchant() {
+        val all = listOf(responses("Household"), defs("HouseholdMember"), defs("HouseholdJoint")).flatMap { it["properties"]!!.jsonObject.keys }.toSet()
+        val banned = setOf("accounts", "movements", "transactions", "days", "category", "categories", "merchant", "payee", "counterparty")
+        assertTrue(all.none { it in banned }, "the contract itself grew a field that must never cross: ${all.filter { it in banned }}")
+    }
+
+    @Test fun theDemoHouseholdIsStrictlyTheContractAndHasEveryRequiredKey() {
+        for (body in listOf(FinanceDemoHousehold.SHARING, FinanceDemoHousehold.NOT_SHARING)) {
+            strict.decodeFromString(Household.serializer(), body)
+            val root = Json.parseToJsonElement(body).jsonObject
+            assertTrue(root.keys.containsAll(responses("Household")["required"]!!.jsonArray.map { it.jsonPrimitive.content }))
+            for (m in root["members"]!!.jsonArray) assertTrue(m.jsonObject.keys.containsAll(defs("HouseholdMember")["required"]!!.jsonArray.map { it.jsonPrimitive.content }))
+            for (j in root["joint"]!!.jsonArray) assertTrue(j.jsonObject.keys.containsAll(defs("HouseholdJoint")["required"]!!.jsonArray.map { it.jsonPrimitive.content }))
+        }
+    }
+
+    @Test fun theAppAllowsTheHouseholdReadAndNothingElseOfIt() {
+        assertTrue(FinanceApi.allowed("household"))
+        assertTrue(!FinanceApi.allowed("household/consent"))
+        assertTrue(!FinanceApi.allowed("household/split"))   // the shared-expenses reads are not in the apps (SPEC §920, D5)
     }
 
     // ── golden_vectors.json: the calculations a client does itself ───────────
