@@ -147,6 +147,16 @@ class CarPhoneToolsTest {
         assertEquals(notFound, CarPhoneTools.carResult(notFound))
     }
 
+    @Test fun anotherAppNamesItselfAndItsOwnPageInTheMessages() {
+        val m = CarPhoneTools.permissionMessage(DevicePermission.CONTACTS, app = "ERI Auto", page = "ERI Auto")
+        assertTrue("ERI Auto non ha il permesso" in m, m)
+        assertTrue(CarPhoneTools.SETUP_PAGE !in m, m)
+        assertEquals(
+            "Da abilitare sul telefono: Contatti (ERI Auto)",
+            CarPhoneTools.missingHint(listOf(DevicePermission.CONTACTS), page = "ERI Auto"),
+        )
+    }
+
     @Test fun everyPermissionHasACarMessage() {
         for (p in DevicePermission.entries) {
             val m = CarPhoneTools.permissionMessage(p)

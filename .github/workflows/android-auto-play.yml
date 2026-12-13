@@ -1,0 +1,159 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI Auto (apps/brain-android/app-auto) → signed Android App Bundle for Google Play.
+#
+# MANUAL and OFF by default: it runs only when the repository variable
+# ERI_AUTO_PLAY_ENABLED is "true" (the owner sets it once the Google Play Console
+# account exists, SPEC §901.2). Nothing is uploaded to Play from here: the bundle is a
+# workflow artifact that the owner uploads in the Play Console (internal test).
+#
+# Signing: the bundle is signed with an UPLOAD key kept in repository secrets, never
+# the key of the GitHub release APKs (Play re-signs the app with its own key):
+#   ERI_AUTO_UPLOAD_KEYSTORE_B64      base64 of the upload keystore
+#   ERI_AUTO_UPLOAD_KEYSTORE_PASSWORD
+#   ERI_AUTO_UPLOAD_KEY_ALIAS
+#   ERI_AUTO_UPLOAD_KEY_PASSWORD      (optional: defaults to the keystore password)
+# Steps for the owner: docs/store/eri-auto/CHECKLIST.md.
+#
+# Version: versionCode is the commit count (+ BRAIN_VERSION_OFFSET), as for the APKs;
+# versionName is the input (e.g. 1.0.0) or 1.0.<versionCode>. Play wants a versionCode
+# higher than the last upload: the commit count only grows.
+# ─────────────────────────────────────────────────────────────────────────────
+name: 📦 ERI Auto bundle (Google Play)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "versionName (e.g. 1.0.0); empty = 1.0.<versionCode>"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eri-auto-play
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    name: ERI Auto → signed AAB
+    # Off until the owner enables it (repository variable, not a secret).
+    if: ${{ vars.ERI_AUTO_PLAY_ENABLED == 'true' }}
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      GRADLE_CMD: ./gradlew
+      BUILD_TOOLS: "36.0.0"
+    steps:
+      - name: Upload key present?
+        env:
+          KS_B64: ${{ secrets.ERI_AUTO_UPLOAD_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ERI_AUTO_UPLOAD_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ERI_AUTO_UPLOAD_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "${KS_B64:-}" ] || missing+=(ERI_AUTO_UPLOAD_KEYSTORE_B64)
+          [ -n "${KS_PASS:-}" ] || missing+=(ERI_AUTO_UPLOAD_KEYSTORE_PASSWORD)
+          [ -n "${KS_ALIAS:-}" ] || missing+=(ERI_AUTO_UPLOAD_KEY_ALIAS)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing upload signing secret(s): ${missing[*]} (docs/store/eri-auto/CHECKLIST.md)."
+            exit 1
+          fi
+
+      # FULL history: versionCode is the commit count.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        id: versione
+        env:
+          OFFSET: ${{ vars.BRAIN_VERSION_OFFSET || '0' }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          case "$OFFSET" in ''|*[!0-9]*) echo "::error::BRAIN_VERSION_OFFSET must be a number"; exit 1 ;; esac
+          codice=$((OFFSET + $(git rev-list --count HEAD)))
+          if [ -n "$VERSION_NAME" ]; then
+            [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version_name must look like 1.0.0"; exit 1; }
+            nome="$VERSION_NAME"
+          else
+            nome="1.0.$codice"
+          fi
+          { echo "codice=$codice"; echo "nome=$nome"; } >> "$GITHUB_OUTPUT"
+          echo "versionCode=$codice versionName=$nome commit=$(git rev-parse --short HEAD)"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK (host)
+        run: |
+          set -euo pipefail
+          SDK=/opt/android-sdk
+          if [ -d "$SDK/platforms/android-36" ] && [ -d "$SDK/build-tools/$BUILD_TOOLS" ]; then
+            { echo "ANDROID_HOME=$SDK"; echo "ANDROID_SDK_ROOT=$SDK"; } >> "$GITHUB_ENV"
+            exit 0
+          fi
+          : "${ANDROID_HOME:?no Android SDK on this runner}"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM=sdkmanager
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with:
+          cache-read-only: true
+
+      - name: Upload key
+        env:
+          KS_B64: ${{ secrets.ERI_AUTO_UPLOAD_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          test -s "$RUNNER_TEMP/upload.keystore" || { echo "::error::ERI_AUTO_UPLOAD_KEYSTORE_B64 does not decode to a file"; exit 1; }
+          echo "BRAIN_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
+
+      - name: bundleRelease
+        working-directory: apps/brain-android
+        env:
+          CODICE: ${{ steps.versione.outputs.codice }}
+          NOME: ${{ steps.versione.outputs.nome }}
+          BRAIN_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ERI_AUTO_UPLOAD_KEYSTORE_PASSWORD }}
+          BRAIN_RELEASE_KEY_ALIAS: ${{ secrets.ERI_AUTO_UPLOAD_KEY_ALIAS }}
+          BRAIN_RELEASE_KEY_PASSWORD: ${{ secrets.ERI_AUTO_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Never the debug key, and no deployment's address in a public bundle.
+          unset BRAIN_RELEASE_SIGN_WITH_DEBUG_KEY BRAIN_DEFAULT_SERVER_URL BRAIN_ASSISTANT_NAME
+          [ -n "${BRAIN_RELEASE_KEY_PASSWORD:-}" ] || unset BRAIN_RELEASE_KEY_PASSWORD
+          $GRADLE_CMD :app-auto:bundleRelease --no-daemon --stacktrace \
+            -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
+
+      - name: Collect the bundle
+        env:
+          NOME: ${{ steps.versione.outputs.nome }}
+        run: |
+          set -euo pipefail
+          src=$(ls apps/brain-android/app-auto/build/outputs/bundle/release/*.aab | head -1)
+          mkdir -p out
+          cp "$src" "out/eri-auto-$NOME.aab"
+          ( cd out && sha256sum "eri-auto-$NOME.aab" | tee SHA256SUMS )
+
+      - name: Upload the bundle (workflow artifact, 14 days)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-auto-aab
+          path: out/
+          retention-days: 14
+          if-no-files-found: error

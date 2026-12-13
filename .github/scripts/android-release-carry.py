@@ -25,9 +25,10 @@ def public_name(app: str) -> str:
 
 
 def plan(apps_input: str, apps_json: list) -> dict:
+    # `"github_release": false` keeps an app out of the GitHub Releases (ERI Auto is for Google Play: SPEC 901)
     entries = [{"public": public_name(a["app"]), "module": a["module"], "name": a["name"],
                 "tag_prefix": public_name(a["app"]).removeprefix("eri-"), "title": a["name"]}
-               for a in apps_json]
+               for a in apps_json if a.get("github_release", True)]
     known = {e["public"] for e in entries}
     raw = (apps_input or ALL).strip().lower()
     if raw in ("", ALL):

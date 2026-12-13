@@ -61,18 +61,21 @@ object CarPhoneTools {
     )
 
     /** The car's short hint when something is off: one line, at the call's start. */
-    fun missingHint(missing: List<DevicePermission>): String? =
-        if (missing.isEmpty()) null else "Da abilitare sul telefono: ${missing.joinToString(", ") { it.label }} ($SETUP_PAGE)"
+    fun missingHint(missing: List<DevicePermission>, page: String = SETUP_PAGE): String? =
+        if (missing.isEmpty()) null else "Da abilitare sul telefono: ${missing.joinToString(", ") { it.label }} ($page)"
 
     /** The settings page in ERI Chat where everything below is enabled. */
     const val SETUP_PAGE = "ERI Chat → Impostazioni → ERI in auto"
+
+    /** The app named in [permissionMessage] by default; ERI Auto passes its own name and page. */
+    const val DEFAULT_APP = "ERI Chat"
 
     /**
      * What the model reads when [p] is missing. It keeps the stable head
      * (`permission_required[<key>]: …`) and tells ERI to say what to enable,
      * on the phone, once parked — never «tap Consenti» (nothing to tap in the car).
      */
-    fun permissionMessage(p: DevicePermission): String {
+    fun permissionMessage(p: DevicePermission, app: String = DEFAULT_APP, page: String = SETUP_PAGE): String {
         val what = when (p) {
             DevicePermission.CONTACTS -> "la rubrica (Contatti)"
             DevicePermission.SMS -> "gli SMS"
@@ -82,15 +85,15 @@ object CarPhoneTools {
             DevicePermission.NOTIFICATIONS -> "l'accesso alle notifiche (per leggere i messaggi)"
             DevicePermission.DND -> "l'accesso a Non disturbare"
         }
-        return "ERI Chat non ha il permesso per $what. Al volante non si può concedere: di' all'utente, " +
-            "in una frase, che a auto ferma sul telefono apra $SETUP_PAGE e lo attivi. Non provare altri modi."
+        return "$app non ha il permesso per $what. Al volante non si può concedere: di' all'utente, " +
+            "in una frase, che a auto ferma sul telefono apra $page e lo attivi. Non provare altri modi."
     }
 
     /** [r] with the car's permission message instead of the phone's «tap Consenti». */
-    fun carResult(r: DeviceToolResult): DeviceToolResult {
+    fun carResult(r: DeviceToolResult, app: String = DEFAULT_APP, page: String = SETUP_PAGE): DeviceToolResult {
         if (r.ok) return r
         val p = DeviceErrors.missingPermission(r.error) ?: return r
-        return DeviceErrors.result(DeviceErrors.PERMISSION_REQUIRED, permissionMessage(p), p.key)
+        return DeviceErrors.result(DeviceErrors.PERMISSION_REQUIRED, permissionMessage(p, app, page), p.key)
     }
 
     /**
@@ -98,22 +101,27 @@ object CarPhoneTools {
      * have is skipped), each wrapped by [CarTool]. Threshold MEDIUM, like the
      * phone: SMS and calls always confirm, calendar writes confirm, the rest runs.
      */
-    fun agent(tools: List<DeviceTool>): DeviceAgent {
+    fun agent(tools: List<DeviceTool>, app: String = DEFAULT_APP, page: String = SETUP_PAGE): DeviceAgent {
         val byName = tools.associateBy { it.name }
-        return DeviceAgent(ORDER.mapNotNull { n -> byName[n]?.let { CarTool(it, CAR_RISK[n]) } }, confirmThreshold = Risk.MEDIUM)
+        return DeviceAgent(ORDER.mapNotNull { n -> byName[n]?.let { CarTool(it, CAR_RISK[n], app, page) } }, confirmThreshold = Risk.MEDIUM)
     }
 }
 
 /** A phone tool as the car call runs it: [CarPhoneTools.carResult] on every answer, optional risk override. */
-class CarTool(private val base: DeviceTool, private val riskOverride: Risk? = null) : DeviceTool by base {
+class CarTool(
+    private val base: DeviceTool,
+    private val riskOverride: Risk? = null,
+    private val app: String = CarPhoneTools.DEFAULT_APP,
+    private val page: String = CarPhoneTools.SETUP_PAGE,
+) : DeviceTool by base {
     override val risk: Risk get() = riskOverride ?: base.risk
 
     override suspend fun prepare(args: JsonObject): Prepared = when (val p = base.prepare(args)) {
-        is Prepared.Done -> Prepared.Done(CarPhoneTools.carResult(p.result))
+        is Prepared.Done -> Prepared.Done(CarPhoneTools.carResult(p.result, app, page))
         is Prepared.Ready -> p
     }
 
-    override suspend fun execute(args: JsonObject): DeviceToolResult = CarPhoneTools.carResult(base.execute(args))
+    override suspend fun execute(args: JsonObject): DeviceToolResult = CarPhoneTools.carResult(base.execute(args), app, page)
 
     override fun spec() = io.github.enricof64.eri.shared.model.DeviceToolSpec(name, description, parameters, risk)
 }

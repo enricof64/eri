@@ -24,6 +24,14 @@ def test_all_builds_everything_as_today():
     assert carry.plan("", APPS) == r
 
 
+def test_an_app_for_google_play_only_is_never_planned():
+    # ERI Auto ships through Google Play (SPEC 901): the catalog says "github_release": false
+    assert any(a["app"] == "eri-auto" and a.get("github_release") is False for a in APPS)
+    assert "eri-auto" not in names(carry.plan("all", APPS), "build")
+    with pytest.raises(ValueError):
+        carry.plan("auto", APPS)
+
+
 def test_chat_only():
     r = carry.plan("chat", APPS)
     assert names(r, "build") == ["eri-chat"]

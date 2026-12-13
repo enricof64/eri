@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Talking to ERI: the car's microphone (or the phone's as a fallback). MODIFY_AUDIO_SETTINGS:
+         communication mode and audio focus for the voice. Asked once, on the phone, in the app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- «Chiama Anna»: the call goes out on the car's hands-free, always after a spoken
+         «Confermi?». Contacts: to find the number by name. Nothing else is requested:
+         no SMS, no call log, no notification access, no calendar, no location. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- tablets without a SIM can still install the app -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <queries>
+        <!-- «Portami a casa con Waze» in the car -->
+        <package android:name="com.waze" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not
+         migrate with a backup (same choice as the other apps). -->
+    <application
+        android:localeConfig="@xml/locales_config"
+        android:name=".AutoApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Auto">
+
+        <!-- The phone side: sign in (token or QR code), grant the permissions, see whether Android Auto lists the app. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Car App Library app for Android Auto: tap «Parla con ERI» and talk, with the car's
+             microphone and speakers; the conversation is saved in ERI's history.
+             Category IOT (no «voice assistant» category exists): only generic templates, never the
+             navigation surface, so Google Maps keeps guiding. Android Auto lists these apps only when
+             Google Play installed them: this app is meant for Google Play. -->
+        <service
+            android:name=".car.AutoCarAppService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- Minimum car API 1: Android Auto silently hides an app whose minimum is above the host's
+             level. The car's microphone (API 5) and the orb image (API 4) are checked at runtime. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+    </application>
+</manifest>

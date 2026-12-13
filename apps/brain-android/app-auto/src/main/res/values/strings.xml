@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from build.gradle.kts (resValue) -->
+    <string name="onboarding_subtitle">ERI in the car. Sign in with your ERI server: the token or the QR code.</string>
+    <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
+    <string name="qr_invalid">Not a profile QR: %1$s</string>
+
+    <!-- the phone page -->
+    <string name="setup_intro">In Android Auto, in the call with ERI, you can ask her to place a call, take you somewhere, start the music, change the volume and set a timer. Permissions cannot be granted while driving: enable them here, once. Before calling anyone ERI always asks «Confirm?».</string>
+    <string name="setup_signed_in">Signed in to %1$s</string>
+    <string name="setup_enable_all">Enable everything</string>
+    <string name="setup_all_ok">All set: ERI Auto can do everything.</string>
+    <string name="setup_limits">ERI Auto asks for nothing else: no SMS, no notification access, no call log, no calendar, no location. For those, use ERI Chat on the phone.</string>
+    <string name="setup_sign_out">Sign out</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_mic_why">To talk to ERI with the car\'s microphone.</string>
+    <string name="perm_phone">Phone</string>
+    <string name="perm_phone_why">To place the calls you ask for, hands-free in the car. You confirm each call by voice first; ERI pauses while you are on the phone.</string>
+    <string name="perm_contacts">Contacts</string>
+    <string name="perm_contacts_why">To find the number of whoever you name («call Anna»). The address book stays on the phone: only the contact needed goes to the server.</string>
+    <string name="perm_on">On</string>
+    <string name="perm_enable">Enable</string>
+    <string name="install_title">Android Auto</string>
+    <string name="install_play">Installed by Google Play: Android Auto can list ERI Auto.</string>
+    <string name="install_not_play">Android Auto hides ERI Auto: it was installed by «%1$s», not by Google Play. Install it from Google Play.</string>
+    <string name="install_unknown">unknown</string>
+    <string name="places_title">Take me home</string>
+    <string name="places_why">The addresses of «home» and «work», kept on this phone only.</string>
+    <string name="places_home">Home</string>
+    <string name="places_work">Work</string>
+    <string name="places_save">Save</string>
+    <string name="places_saved">Saved</string>
+
+    <!-- the car screen -->
+    <string name="car_talk">Talk to ERI</string>
+    <string name="car_end">End</string>
+    <string name="car_last_exchange">Last exchange</string>
+    <string name="car_mic_needed">The microphone is needed: grant it on the phone</string>
+    <string name="car_sign_in_first">sign in to ERI Auto on the phone first</string>
+    <string name="car_confirm_title">Confirm</string>
+    <string name="car_confirm">Confirm</string>
+    <string name="car_cancel">Cancel</string>
+    <string name="car_approve">Approve</string>
+    <string name="car_deny">Deny</string>
+    <string name="car_approve_ask">Do you approve?</string>
+    <string name="car_cancelled">Cancelled.</string>
+    <string name="car_approval_fallback">ERI asks to proceed</string>
+    <string name="car_approval_on_phone">Approval to be given on the phone</string>
+    <string name="car_timer_end">The timer is over.</string>
+    <string name="car_timer_end_named">The timer «%1$s» is over.</string>
+    <string name="car_quick_title">Shortcuts</string>
+    <string name="car_quick_home">Take me home</string>
+    <string name="car_quick_home_failed">Navigation not started</string>
+    <string name="car_quick_music">Music</string>
+    <string name="car_quick_music_text">Play / pause</string>
+    <string name="car_quick_music_failed">Music not available</string>
+</resources>

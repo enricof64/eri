@@ -6,7 +6,9 @@
     "artifact": "brain-android-debug",
     "workflow": "android-apk.yml",
     "inputs": {
-      ":core:kanban": ["shared/board-golden"]
+      ":core:kanban": [
+        "shared/board-golden"
+      ]
     },
     "paths": [
       "apps/brain-android",
@@ -18,7 +20,8 @@
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
-      ":(exclude)apps/brain-android/core/messaggi"
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -62,7 +65,8 @@
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
-      ":(exclude)apps/brain-android/core/messaggi"
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -98,7 +102,8 @@
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/tasks",
-      ":(exclude)apps/brain-android/core/messaggi"
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -133,7 +138,9 @@
     "artifact": "eri-task-debug",
     "workflow": "android-tasks-apk.yml",
     "inputs": {
-      ":core:kanban": ["shared/board-golden"]
+      ":core:kanban": [
+        "shared/board-golden"
+      ]
     },
     "paths": [
       "apps/brain-android",
@@ -144,7 +151,8 @@
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
-      ":(exclude)apps/brain-android/core/messaggi"
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -186,7 +194,8 @@
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks",
-      ":(exclude)apps/brain-android/core/messaggi"
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -217,7 +226,8 @@
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/core/notes",
-      ":(exclude)apps/brain-android/core/tasks"
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/app-auto"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -237,5 +247,45 @@
       ":core:messaggi:lintDebug"
     ],
     "release": false
+  },
+  {
+    "app": "eri-auto",
+    "name": "ERI Auto",
+    "module": "app-auto",
+    "artifact": "eri-auto-debug",
+    "workflow": "android-apk.yml",
+    "release": false,
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks",
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi",
+      ":(exclude)apps/brain-android/core/wiki",
+      ":(exclude)apps/brain-android/core/today",
+      ":(exclude)apps/brain-android/core/kanban"
+    ],
+    "lint": [
+      ":app-auto:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug",
+      ":core:assist:lintDebug"
+    ],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:assist:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:chatui:testDebugUnitTest",
+      ":app-auto:testDebugUnitTest"
+    ],
+    "github_release": false
   }
 ]
