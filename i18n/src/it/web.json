@@ -5210,6 +5210,8 @@
   "tab.chat.studio.auto.callable": "Altri agenti possono interpellare questo agente",
   "tab.chat.studio.auto.can_consult": "Questo agente può interpellare altri agenti",
   "tab.chat.studio.auto.consult_hint": "Servono entrambi i consensi. Un agente interpellato così non può interpellarne un altro.",
+  "tab.chat.studio.auto.consult_per_turn": "Domande ad altri agenti per messaggio",
+  "tab.chat.studio.auto.consult_per_turn_hint": "Facoltativo, da 1 a 10 (vuoto = 1). Quanti altri agenti questo agente può interpellare in una risposta.",
   "tab.chat.studio.auto.proposals": "In attesa di te",
   "tab.chat.studio.auto.approve": "Approva",
   "tab.chat.studio.auto.reject": "Rifiuta",

@@ -207,7 +207,7 @@ def test_at_most_n_consults_per_turn(client, fam, monkeypatch):
     turn(client, fam)
     outs = tool_results(fam.llm_requests[-1])
     assert sum("Answer of the agent" in o for o in outs) == 1
-    assert sum("at most 1 consultations" in o for o in outs) == 1
+    assert sum("consultation limit for this turn reached (1)" in o for o in outs) == 1
 
 
 def test_max_steps_of_the_consult(client, fam, monkeypatch):
@@ -382,3 +382,109 @@ def test_consult_step_carries_the_specialists_reasoning_and_start_time(client, f
     msgs = client.get(f"/v1/history/conversations/{r['conversation_id']}/messages", headers=A).json()["messages"]
     stored = next(s for s in msgs[1]["steps"] if s.get("name") == consult.NAME)
     assert "main account" in stored["think"] and stored["at"] == step["at"]
+
+
+# ── per-agent limit (SPEC §264.8) ───────────────────────────────────────────
+
+def _limit_ctx(agent_id, p):
+    from assist.tools import ToolContext
+    ctx = ToolContext(principal=p)
+    ctx.agent_id = agent_id
+    ctx.consults = 0
+    return ctx
+
+
+def test_per_agent_limit_defaults_clips_and_main_is_four(client, fam, monkeypatch):
+    monkeypatch.delenv("CONSULT_MAX_PER_TURN", raising=False)
+    monkeypatch.delenv("CONSULT_AGENT_MAX_PER_TURN", raising=False)
+    monkeypatch.delenv("CONSULT_MAX_PER_TURN_CAP", raising=False)
+    c = consult.cfg()
+    assert c["per_turn"] == 4 and c["agent_per_turn"] == 1 and c["cap_per_turn"] == 10 and c["parallel"] == 3
+    assert consult.agent_limit(None) == 4
+    assert consult.agent_limit({"meta": {}}) == 1                       # default unchanged
+    assert consult.agent_limit({"meta": {"consult_per_turn": 3}}) == 3
+    assert consult.agent_limit({"meta": {"consult_per_turn": 99}}) == 10  # clipped, not an error
+    monkeypatch.setenv("CONSULT_MAX_PER_TURN_CAP", "4")
+    assert consult.agent_limit({"meta": {"consult_per_turn": 9}}) == 4
+    monkeypatch.delenv("CONSULT_MAX_PER_TURN_CAP")
+    a = mk(client, name="Caller")
+    r = client.patch(f"/v1/agents/{a['id']}", headers=A, json={"can_consult": True, "consult_per_turn": 99})
+    assert r.status_code == 200 and r.json()["consult_per_turn"] == 10
+    r = client.patch(f"/v1/agents/{a['id']}", headers=A, json={"consult_per_turn": 0})
+    assert "consult_per_turn" not in r.json()
+
+
+def test_per_agent_limit_three_allows_three_and_refuses_the_fourth(client, fam):
+    for n in ("Callee1", "Callee2", "Callee3", "Callee4"):
+        r = client.post("/v1/agents", headers=A, json={"name": n, "description": "x. y", "instructions": "i",
+                                                       "tools": ["web_search"], "callable": True})
+        assert r.status_code == 201, r.text
+    a = mk(client, name="Caller")
+    client.patch(f"/v1/agents/{a['id']}", headers=A, json={"can_consult": True, "consult_per_turn": 3})
+    p = Principal("alice", ("alice", "family"), "app-alice", "alice")
+    ctx = _limit_ctx(a["id"], p)
+    ctx.consults = 3
+    out = asyncio.run(consult.run(ctx, {"agent": "Callee4", "question": "q"}))
+    assert "consultation limit for this turn reached (3)" in out and "Callee4" in out
+    assert "could not consult" in out and "new message" in out
+    ctx.consults = 2                                                    # the third is not refused for the limit
+    out = asyncio.run(consult.run(ctx, {"agent": "Callee3", "question": "q"}))
+    assert "limit for this turn" not in out
+    # default agent: the 2nd is refused with its real limit (1), not ERI's
+    b = mk(client, name="Plain")
+    client.patch(f"/v1/agents/{b['id']}", headers=A, json={"can_consult": True})
+    ctx = _limit_ctx(b["id"], p)
+    ctx.consults = 1
+    assert "reached (1)" in asyncio.run(consult.run(ctx, {"agent": "Callee1", "question": "q"}))
+
+
+# ── parallelism (SPEC §264.8) ───────────────────────────────────────────────
+
+def _run_gated(monkeypatch, n_calls, parallel, fail=(), turns=1):
+    monkeypatch.setenv("CONSULT_MAX_PARALLEL", str(parallel))
+    live, peak, done, order = [0], [0], [], []
+
+    async def fake(ctx, args, *a, **kw):
+        i = args["i"]
+        live[0] += 1
+        peak[0] = max(peak[0], live[0])
+        order.append(i)
+        try:
+            await asyncio.sleep(0.02)
+            if i in fail:
+                raise RuntimeError("boom")
+            done.append(i)
+            return "ok"
+        finally:
+            live[0] -= 1
+    monkeypatch.setattr(consult, "_consult_run", fake)
+
+    async def go():
+        class Ctx:
+            pass
+        ctxs = [Ctx() for _ in range(turns)]
+        calls = [consult._consult(c, {"i": (t, i)}, None, "n", None, "", "", {}, None, i, False, None, None, "q", "",
+                                  False) for t, c in enumerate(ctxs) for i in range(n_calls)]
+        return await asyncio.gather(*calls, return_exceptions=True)
+    res = asyncio.run(go())
+    return res, peak[0], done, order
+
+
+def test_parallel_two_runs_five_consults_never_more_than_two_at_once(monkeypatch):
+    res, peak, done, _ = _run_gated(monkeypatch, 5, 2)
+    assert peak == 2 and len(done) == 5 and res == ["ok"] * 5          # all five completed, none refused
+
+
+def test_parallel_one_is_a_sequence_and_zero_means_one(monkeypatch):
+    _, peak, done, order = _run_gated(monkeypatch, 4, 1)
+    assert peak == 1 and len(done) == 4 and order == sorted(order, key=lambda x: x[1])
+    _, peak, done, _ = _run_gated(monkeypatch, 3, 0)
+    assert peak == 1 and len(done) == 3
+
+
+def test_parallel_cap_is_global_across_turns_and_released_on_error(monkeypatch):
+    res, peak, done, _ = _run_gated(monkeypatch, 3, 2, fail=((0, 1), (1, 0)), turns=3)
+    assert peak == 2                                                   # 3 turns together stay under the cap
+    assert sum(isinstance(r, RuntimeError) for r in res) == 2 and len(done) == 7   # the others still ran
+
+

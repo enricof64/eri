@@ -5134,6 +5134,8 @@
   "tab.chat.studio.auto.callable": "Other agents may ask this agent",
   "tab.chat.studio.auto.can_consult": "This agent may ask other agents",
   "tab.chat.studio.auto.consult_hint": "Both sides must opt in. An agent asked this way cannot ask another one.",
+  "tab.chat.studio.auto.consult_per_turn": "Questions to other agents per message",
+  "tab.chat.studio.auto.consult_per_turn_hint": "Optional, 1 to 10 (empty = 1). How many other agents this agent may ask in one reply.",
   "tab.chat.studio.auto.proposals": "Waiting for you",
   "tab.chat.studio.auto.approve": "Approve",
   "tab.chat.studio.auto.reject": "Reject",

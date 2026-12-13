@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1712 names: A=647, B=244, C=761, D=14, E=46 (class E is not listed below).
+1715 names: A=647, B=244, C=764, D=14, E=46 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1152,8 +1152,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_WARN_LLM_CALLS` | code-runner |  | - |  |
 | `CONN_CACHE_TTL` | mem0-ingest | `300` | - |  |
 | `CONSULT_AGENTS` | brain-assist | `1` | - |  |
+| `CONSULT_AGENT_MAX_PER_TURN` | brain-assist |  | - |  |
 | `CONSULT_HINT` | brain-assist | `1` | - |  |
+| `CONSULT_MAX_PARALLEL` | brain-assist |  | - |  |
 | `CONSULT_MAX_PER_TURN` | brain-assist |  | - |  |
+| `CONSULT_MAX_PER_TURN_CAP` | brain-assist | `10` | - |  |
 | `CONSULT_MAX_STEPS` | brain-assist |  | - |  |
 | `CONSULT_NUDGE` | brain-assist | `nudge` | - |  |
 | `CONSULT_RETRY_DELAYS_S` | brain-assist |  | - |  |

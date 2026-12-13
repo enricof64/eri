@@ -146,6 +146,19 @@ def alias_taken(store: Any, owner: str, alias: str, space_id: Optional[str], ski
     return False
 
 
+def clean_consult_limit(raw: Any) -> int:
+    """A per-agent consult limit: an int >= 1 clipped to the ceiling; None, 0, junk -> 0 (= the global default)."""
+    import os
+    if raw is None or isinstance(raw, bool):
+        return 0
+    try:
+        n = int(raw)
+        cap = max(1, int(os.environ.get("CONSULT_MAX_PER_TURN_CAP", "10")))
+    except (TypeError, ValueError):
+        return 0
+    return min(n, cap) if n >= 1 else 0
+
+
 def with_agency(meta: Optional[Dict[str, Any]], data: Dict[str, Any], *, acc: Any, store: Any, owner: str,
                 space_id: Optional[str], aid: str = "") -> Dict[str, Any]:
     """`meta` with the autonomy, alias, callable, can_consult and budget fields present in `data` applied."""
@@ -170,6 +183,12 @@ def with_agency(meta: Optional[Dict[str, Any]], data: Dict[str, Any], *, acc: An
                 out[k] = True
             else:
                 out.pop(k, None)
+    if "consult_per_turn" in data:          # SPEC §264.8: clipped to CONSULT_MAX_PER_TURN_CAP, null/0 = default
+        n = clean_consult_limit(data["consult_per_turn"])
+        if n:
+            out["consult_per_turn"] = n
+        else:
+            out.pop("consult_per_turn", None)
     if "baseline_tools" in data and data["baseline_tools"] is not None:
         if data["baseline_tools"]:
             out.pop("baseline_tools", None)          # on is the default: nothing stored
@@ -193,6 +212,8 @@ def public_fields(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     out = {"autonomy": level_of(m), "autonomy_effective": effective(m), "alias": m.get("alias") or None,
            "callable": bool(m.get("callable")), "can_consult": bool(m.get("can_consult")),
            "budget": {"monthly": b.get("monthly")} if b else None}
+    if clean_consult_limit(m.get("consult_per_turn")):
+        out["consult_per_turn"] = clean_consult_limit(m.get("consult_per_turn"))     # only when set (§264.8)
     from . import caps
     c = caps.public(m)                      # SPEC §425: only while a W5 flag is on and something is set
     if c:

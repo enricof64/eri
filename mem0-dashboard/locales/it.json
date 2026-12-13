@@ -6093,6 +6093,8 @@
           "callable": "Altri agenti possono interpellare questo agente",
           "can_consult": "Questo agente può interpellare altri agenti",
           "consult_hint": "Servono entrambi i consensi. Un agente interpellato così non può interpellarne un altro.",
+          "consult_per_turn": "Domande ad altri agenti per messaggio",
+          "consult_per_turn_hint": "Facoltativo, da 1 a 10 (vuoto = 1). Quanti altri agenti questo agente può interpellare in una risposta.",
           "proposals": "In attesa di te",
           "approve": "Approva",
           "reject": "Rifiuta",

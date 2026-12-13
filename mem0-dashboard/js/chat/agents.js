@@ -64,6 +64,7 @@ export function agentForm(a) {
     sharedWith: Array.isArray(a?.shared_with) ? a.shared_with.slice() : [], shareHousehold: [],
     // SPEC §264: autonomy level, @alias, consult opt-ins, monthly budget (text in the form)
     autonomy: a?.autonomy || 'off', alias: a?.alias || '', callable: !!a?.callable, canConsult: !!a?.can_consult,
+    consultPerTurn: a?.consult_per_turn ? String(a.consult_per_turn) : '',
     budget: a?.budget?.monthly ? String(a.budget.monthly) : '',
   };
 }
@@ -135,6 +136,7 @@ export function autonomyBody(f) {
   const m = Number(String(f.budget ?? '').replace(',', '.'));
   const alias = String(f.alias || '').trim().replace(/^@/, '').toLowerCase();
   return { autonomy: lv, alias: alias || null, callable: !!f.callable, can_consult: !!f.canConsult,
+           consult_per_turn: Math.max(0, Math.min(10, parseInt(String(f.consultPerTurn ?? ''), 10) || 0)) || null,
            budget: Number.isFinite(m) && m > 0 ? { monthly: m } : null };
 }
 

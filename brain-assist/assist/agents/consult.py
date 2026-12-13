@@ -86,11 +86,15 @@ def cfg() -> Dict[str, Any]:
         "enabled": os.environ.get("CONSULT_AGENTS", "1").strip().lower() not in ("0", "false", "off", "no"),
         "max_steps": max(1, int(_num("CONSULT_MAX_STEPS", 6))),
         "timeout_s": max(1.0, _num("CONSULT_TIMEOUT_S", 240)),
-        "per_turn": max(0, int(_num("CONSULT_MAX_PER_TURN", 3))),
+        "per_turn": max(0, int(_num("CONSULT_MAX_PER_TURN", 4))),
         "result_chars": max(500, int(_num("CONSULT_RESULT_CHARS", 4000))),
         "context_chars": max(0, int(_num("CONSULT_CONTEXT_CHARS", 2000))),
         "roster_max": max(1, int(_num("CONSULT_ROSTER_MAX", 20))),
         "agent_per_turn": max(0, int(_num("CONSULT_AGENT_MAX_PER_TURN", 1))),
+        # the absolute ceiling of a per-agent `consult_per_turn` (larger values are clipped, not refused)
+        # how many consults run AT THE SAME TIME (per turn and per process); the rest wait their turn. 0/1 = one by one
+        "parallel": max(1, int(_num("CONSULT_MAX_PARALLEL", 3))),
+        "cap_per_turn": max(1, int(_num("CONSULT_MAX_PER_TURN_CAP", 10))),
         # SPEC §154
         "relay_chars": max(500, int(_num("CONSULT_RELAY_CHARS", 12000))),
         "recent_turns": max(0, int(_num("CONSULT_RECENT_TURNS", 3))),
@@ -106,6 +110,20 @@ def cfg() -> Dict[str, Any]:
         "bg_max_steps": max(1, int(_num("CONSULT_BG_MAX_STEPS", 12))),
         "bg_timeout_s": max(30.0, _num("CONSULT_BG_TIMEOUT_S", 540)),
     }
+
+
+def agent_limit(caller: Optional[Dict[str, Any]], c: Optional[Dict[str, Any]] = None) -> int:
+    """Consults per turn for this caller: ERI (None) `per_turn`; an agent its own `meta.consult_per_turn`, else
+    `agent_per_turn`, never above `cap_per_turn` (nor `per_turn` for ERI)."""
+    c = c or cfg()
+    if caller is None:
+        return c["per_turn"]
+    raw = (caller.get("meta") or {}).get("consult_per_turn")
+    try:
+        n = int(raw) if raw is not None and not isinstance(raw, bool) else c["agent_per_turn"]
+    except (TypeError, ValueError):
+        n = c["agent_per_turn"]
+    return max(0, min(n, c["cap_per_turn"]))
 
 
 def _clip(s: Any, n: int) -> str:
@@ -706,8 +724,11 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
             return _err("this agent is not allowed to consult other agents. Answer with your own tools.",
                         "consult.depth")
     used = int(getattr(ctx, "consults", 0) or 0)
-    if used >= (c["per_turn"] if caller is None else min(c["per_turn"], c["agent_per_turn"])):
-        return _err(f"at most {c['per_turn']} consultations per turn: answer with what you have.",
+    limit = agent_limit(caller, c)
+    if used >= limit:
+        who = str(args.get("agent") or "").strip()[:60] or "that agent"
+        return _err(f"consultation limit for this turn reached ({limit}): say in your answer that you could not "
+                    f"consult {who} and what is missing, or ask the person to continue in a new message.",
                     "consult.too_many")
     ctx.consults = used + 1
     question = str(args.get("question") or "").strip()
@@ -833,9 +854,39 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
             cs.busy = False
 
 
+_GLOBAL_GATE: List[Any] = []          # [(loop, limit, semaphore)]: one per process (and per event loop)
+
+
+def _global_gate(n: int) -> "asyncio.Semaphore":
+    loop = asyncio.get_running_loop()
+    if not _GLOBAL_GATE or _GLOBAL_GATE[0][0] is not loop or _GLOBAL_GATE[0][1] != n:
+        _GLOBAL_GATE[:] = [(loop, n, asyncio.Semaphore(n))]
+    return _GLOBAL_GATE[0][2]
+
+
 async def _consult(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any], name: str, main: Any, client: str,
                    text: str, channel: Dict[str, Any], conv: Any, used: int, ask_ok: bool, cs: Any,
                    sub_session: Any, question: str, cont: str, bg: bool, mode: str = "new") -> str:
+    """SPEC §264.8: at most `CONSULT_MAX_PARALLEL` consults in flight, per turn and across the process. The
+    others WAIT (never refused) and their time budget starts when they really start; the permits are always
+    released (a failed or timed-out consult frees its place)."""
+    if bg:
+        return await _consult_run(ctx, args, a, name, main, client, text, channel, conv, used, ask_ok, cs,
+                                  sub_session, question, cont, bg, mode)
+    n = cfg()["parallel"]
+    turn_gate = getattr(ctx, "_consult_gate", None)
+    if turn_gate is None or getattr(ctx, "_consult_gate_n", 0) != n:
+        turn_gate = asyncio.Semaphore(n)
+        ctx._consult_gate, ctx._consult_gate_n = turn_gate, n  # type: ignore[attr-defined]
+    async with turn_gate:
+        async with _global_gate(n):
+            return await _consult_run(ctx, args, a, name, main, client, text, channel, conv, used, ask_ok, cs,
+                                      sub_session, question, cont, bg, mode)
+
+
+async def _consult_run(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any], name: str, main: Any, client: str,
+                       text: str, channel: Dict[str, Any], conv: Any, used: int, ask_ok: bool, cs: Any,
+                       sub_session: Any, question: str, cont: str, bg: bool, mode: str = "new") -> str:
     from .. import untrusted
     c = cfg()
     p = ctx.principal

@@ -77,6 +77,8 @@ def to_preset(a: Dict[str, Any]) -> Dict[str, Any]:
     for k in ("callable", "can_consult"):
         if meta.get(k):
             out[k] = True
+    if _auto.clean_consult_limit(meta.get("consult_per_turn")):
+        out["consult_per_turn"] = _auto.clean_consult_limit(meta.get("consult_per_turn"))
     lang = norm_lang(meta.get("lang"))
     if lang:
         out["lang"] = lang

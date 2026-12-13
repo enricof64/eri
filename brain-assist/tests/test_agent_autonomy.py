@@ -373,7 +373,7 @@ def test_consult_cap_per_turn_for_agents(client, env):
     client.patch(f"/v1/agents/{a['id']}", headers=HA, json={"can_consult": True})
     ctx = _ctx(a["id"], p)
     ctx.consults = consult.cfg()["agent_per_turn"]
-    assert "at most" in asyncio.run(consult.run(ctx, {"agent": "Callee", "question": "q"}))
+    assert "consultation limit" in asyncio.run(consult.run(ctx, {"agent": "Callee", "question": "q"}))
 
 
 # ── memory opt-in ───────────────────────────────────────────────────────────

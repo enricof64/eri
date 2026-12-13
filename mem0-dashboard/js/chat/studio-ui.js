@@ -1063,6 +1063,9 @@ function autonomyBlock(f, editable, a) {
       <label class="chat-check"><input type="checkbox" name="callable"${f.callable ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.auto.callable'))}</label>
       <label class="chat-check"><input type="checkbox" name="canConsult"${f.canConsult ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.auto.can_consult'))}</label>
       <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.consult_hint'))}</small>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.studio.auto.consult_per_turn'))}</span>
+        <input name="consultPerTurn" type="number" min="1" max="10" inputmode="numeric" placeholder="1" value="${escHtml(f.consultPerTurn || '')}">
+        <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.consult_per_turn_hint'))}</small></label>
       ` + (a ? `<div class="st-proposals" data-st-proposals data-id="${escHtml(a.id)}"></div>` : '') + `
     </fieldset>`;
 }
@@ -1188,6 +1191,7 @@ function currentBody() {
     autonomy: fd.get('autonomy') ?? b.base.autonomy, alias: fd.get('alias') ?? b.base.alias,
     budget: fd.get('budget') ?? b.base.budget, callable: fd.get('callable') !== null ? true : false,
     canConsult: fd.get('canConsult') !== null,
+    consultPerTurn: fd.get('consultPerTurn') ?? b.base.consultPerTurn,
   });
 }
 

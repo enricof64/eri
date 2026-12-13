@@ -63,7 +63,7 @@ unambiguous partial match). It calls `orchestrator.start_turn(..., agent_id=<age
 
 - **Depth 1**: `AgentTurn.allows("consult_agent")` is always False (an agent chat cannot consult), and the
   handler refuses inside a consult (`consult.DEPTH`) and in any agent turn.
-- At most `CONSULT_MAX_PER_TURN` consults per turn (`ToolContext.consults`); each sub-turn at most
+- At most `CONSULT_MAX_PER_TURN` consults per turn (`ToolContext.consults`; an agent has its own limit, §264.8); each sub-turn at most
   `CONSULT_MAX_STEPS` tool steps (`channel.max_steps`, then the last step without tools) and
   `CONSULT_TIMEOUT_S` (the tool's own timeout is 15 s more).
 - Errors are tool results the model can act on: unknown agent (with the list), timeout, the agent's error code,
@@ -96,7 +96,7 @@ gains `agent` and `sub`). Older clients show a plain «Ha usato agente» row.
 | `CONSULT_AGENTS` | `1` | `0` = no roster and no `consult_agent` |
 | `CONSULT_MAX_STEPS` | `6` | tool steps of one consult's sub-turn |
 | `CONSULT_TIMEOUT_S` | `240` | time for one consult |
-| `CONSULT_MAX_PER_TURN` | `3` | consults per ERI turn |
+| `CONSULT_MAX_PER_TURN` | `4` | consults per ERI turn |
 | `CONSULT_RESULT_CHARS` | `4000` | the agent's answer returned to ERI |
 | `CONSULT_CONTEXT_CHARS` | `2000` (§154; was 1500) | the brief's context part passed to the agent |
 | `CONSULT_ROSTER_MAX` | `20` | agents listed in the roster |
