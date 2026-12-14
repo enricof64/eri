@@ -43,6 +43,7 @@ from pydantic import BaseModel, Field
 from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wfmcp
 from .cashflow import Tx
 from .identity import Caller
+from .native.rawcrypto import RawLedgerUnavailable
 from .purchases import PurchaseError
 from .txsource import MemorySource, PgSource, SourceError, dsn_from_env
 from .wealthfolio import NoQuoteError, Wealthfolio, WealthfolioError
@@ -93,6 +94,13 @@ async def _wf_error(_: Request, e: WealthfolioError):
 @app.exception_handler(SourceError)
 async def _src_error(_: Request, e: SourceError):
     return JSONResponse({"detail": str(e)}, status_code=503)
+
+
+@app.exception_handler(RawLedgerUnavailable)
+async def _raw_unavailable(_: Request, e: RawLedgerUnavailable):
+    """SPEC §925: a missing or wrong key file stops the raw ledger and what needs it, with a stable code; every other route
+    (wrapper, native reads, health) is untouched. The message never carries a key, a row or a payload."""
+    return JSONResponse({"detail": e.message, "code": e.code}, status_code=503)
 
 
 @app.get("/health", include_in_schema=False)

@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1714 names: A=647, B=244, C=763, D=14, E=46 (class E is not listed below).
+1716 names: A=647, B=245, C=763, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -781,6 +781,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_RAW_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_VIEW_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_WRITES_ENABLED` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_WRITES_PER_HOUR` | brain-assist | `20` | - | Settings > Models > Budgets |

@@ -42,3 +42,29 @@ declared unavailable and the screens hide them. Rollback: unset `FINANCE_NATIVE_
 Two or more people can see each other's **totals** (never spending, categories or merchants), each only if they turned sharing on. The operator lists the household in
 the scope file (`"households": {"home": ["alice", "bob"]}`); the figures are kept in the `finance` schema, so `FINANCE_NATIVE_ENABLED` must be on even if everybody stays on
 the wrapper (put nobody in `FINANCE_NATIVE_USERS`). Joint accounts are counted once, when all their holders share. Turning sharing off deletes the person's figures.
+
+## The raw ledger and its key file (SPEC §925, off by default)
+
+`FINANCE_RAW_ENABLED=1` (with `FINANCE_NATIVE_ENABLED=1`) turns on the raw ledger: an append-only, provider-neutral copy of every downloaded or imported
+transaction, kept in the `finance.raw_*` tables. **Nothing feeds it yet** in this release (the bank adapters and the statement importer come in later phases),
+so turning it on only creates the empty tables. With the flag off nothing is created and the key file is never read.
+
+| Variable (finance-agent) | What |
+|---|---|
+| `FINANCE_RAW_ENABLED` | `1` enables the raw ledger |
+| `FINANCE_RAW_KEY_FILE` | a **host file** with the key that protects the stored provider payloads (counterparty names, account numbers, free text) |
+
+**The key file is mandatory and is part of your backup set.** Create it once, mode 0600, outside the repository and outside the database:
+`python -m finance_agent.native.rawcrypto genkey --out /path/to/finance-raw.key` (it refuses to overwrite an existing file, because a new key would
+orphan every stored payload). Mount it read-only and point `FINANCE_RAW_KEY_FILE` at it. Back it up **together with** the database dumps, and keep a copy
+apart from them: **without this exact file the stored payloads cannot be read** (the neutral columns, the dedup and `account_ref` do not depend on it and keep working).
+
+- **If the file is missing, unreadable, world-readable or not the one that protected the ledger**, only the raw ledger (and what needs it) stops, with a
+  clear `503` and a code (`raw_key_missing`, `raw_key_invalid`) that names `FINANCE_RAW_KEY_FILE`. The rest of ERI, the wrapper mode and the other native
+  screens keep working, and there is never a plaintext fallback.
+- Payloads are AES-256-GCM, one data key per person, wrapped by this file; the person's own full account number inside a payload is cut to its last
+  four characters before storage. Only the owner can ever read a payload back (the export is a later phase); no agent tool, log or push contains one.
+- Retention is forever. Nothing deletes a row; a payload purge on request comes with a later phase.
+- **Schema and rollback.** finance-agent creates the tables itself when both flags are on (`finance_agent/native/schema_raw.sql`, idempotent, owner role
+  of the `finance` schema, nothing of the existing tables is touched). The normal rollback is to turn the flag off. To remove the empty ledger
+  completely, take a dump and run `schema_raw_rollback.sql` as the owner role: it drops every `raw_*` table, the guard function and the version row.
