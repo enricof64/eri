@@ -47,10 +47,13 @@ test('while a request waits, the controls are off and the screen says to approve
   assert.match(html, /data-fx-stmt-send disabled/);
 });
 
-test('the bank returns with a code and a state: in the query or in the hash, never half of it', () => {
+test('the bank returns with a code and a state: in the query or in the hash, and either half may be missing only where the provider does not send it', () => {
   assert.deepEqual(returnParams('?code=c1&state=s1'), { code: 'c1', state: 's1' });
   assert.deepEqual(returnParams('', '#/finance?code=c2&state=s2'), { code: 'c2', state: 's2' });
-  assert.equal(returnParams('?code=c1'), null); assert.equal(returnParams('', '#/finance'), null);
+  assert.deepEqual(returnParams('?code=c1'), { code: 'c1' });                                       // state may not come back
+  assert.deepEqual(returnParams('?connection_id=5'), { connection_id: '5' });                      // Powens
+  assert.deepEqual(returnParams('', '#/finance?connection_id=5&state=s3&junk=1'), { state: 's3', connection_id: '5' });
+  assert.equal(returnParams('?state=s1'), null); assert.equal(returnParams('', '#/finance'), null);
 });
 
 // ── the flow, with a fake client and a clock that never waits ───────────────────────────────────
@@ -133,6 +136,13 @@ test('coming back from the bank: the code and the state are posted once, then fo
   assert.deepEqual(w.calls.find(c => c[0] === 'post' && c[1] === 'link/complete').slice(1, 3), ['link/complete', { state: 'the-state', code: 'the-code' }]);
   assert.equal(cleared, 1); assert.doesNotMatch(w.last(), /data-fx-link-finish/);
   assert.ok(!w.painted.some(p => p.includes('the-code')), 'the code is never drawn');
+});
+
+test('a Powens return (a connection id, no state) is posted as it came', async () => {
+  const w = world({ where: { search: '?connection_id=5', hash: '', clear: () => {} } });
+  await w.tab.load();
+  await w.tab.finishLink();
+  assert.deepEqual(w.calls.find(c => c[0] === 'post' && c[1] === 'link/complete').slice(1, 3), ['link/complete', { connection_id: '5' }]);
 });
 
 test('stopping the wait or leaving the page ends the polling', async () => {

@@ -7,8 +7,10 @@ Webview for the consent, `/auth/token/access`, `/users/me/connections|accounts|t
 the tests against a fake transport and have NOT been run against the live service (no sandbox credentials yet).
 Everything is off until the operator selects the provider.
 
-How a link works here. Each link creates a fresh Powens *user* (the webview opens without a token and Powens
-returns a temporary `code`); the code is exchanged for that user's permanent token, kept in a small token vault
+How a link works here. Each link creates a fresh Powens *user* at start (`/auth/init`) and opens the webview with that user's
+temporary code; the callback names the new `connection_id` (Powens documents nothing else, `state` may not come back, so the
+request is tied to the user on our side). A callback that carries a `code` instead (an anonymous user) is still exchanged for
+the user's permanent token. Tokens are kept in a small token vault
 on the host (`FINANCE_POWENS_TOKEN_FILE`, mode 0600), never in the `finance` schema, never in a log or a response.
 The connection id is `<powens user>:<powens connection>`.
 
@@ -30,6 +32,7 @@ from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTrans
 from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, register, secret
 
 WEBVIEW_URL = "https://webview.powens.com/en/connect"
+LINK_PREFIX = "link:"           # vault key of the user a link request is bound to (the value is a Powens user id, not a secret)
 MAX_PAGES = 60
 PAGE = 1000
 # connection states in which the person must act at their bank (strong authentication again, new credentials)
@@ -192,16 +195,32 @@ class PowensProvider(BankFeedProvider):
 
     async def start_consent(self, institution_id: str, country: str, redirect_url: str, state: str,
                             valid_days: int) -> ConsentStart:
+        """Creates the Powens user for this link NOW and hands the webview a temporary code of that user. The callback then
+        only has to say which connection was made (`connection_id`): the user, and so the token, are already ours and are tied
+        to `state` on our side, so nothing depends on Powens echoing `state` back (it documents `connection_id` only)."""
+        d = await self._call("POST", "/auth/init", body={"client_id": self.client_id, "client_secret": self._secret},
+                             auth_call=True)
+        token = str(d.get("auth_token") or d.get("access_token") or "")
+        user = str(d.get("id_user") or d.get("user_id") or "")
+        if not token or not user:
+            raise ProviderError("Powens did not create the user for this link")
+        c = await self._call("GET", "/auth/token/code", token=token, auth_call=True)
+        code = str(c.get("code") or "")
+        if not code:
+            raise ProviderError("Powens did not return a webview code")
+        self.vault.put(user, token)
+        self.vault.put(LINK_PREFIX + state, user)               # server-side binding: this link request = this Powens user
         _, _, uid = institution_id.partition(":")
         q = {"domain": f"{self.domain}.biapi.pro" if self.domain else "", "client_id": self.client_id,
-             "redirect_uri": redirect_url, "state": state}
+             "redirect_uri": redirect_url, "code": code, "state": state}
         if uid:
             q["connector_uuids"] = uid
         q = {k: v for k, v in q.items() if v}
-        # The webview needs no call to Powens; the bank sets how long the consent lasts, so the end date is learned later.
+        # The bank sets how long the consent lasts, so the end date is learned when the link is completed.
         return ConsentStart(url=f"{WEBVIEW_URL}?{urlencode(q)}", state=state, valid_until=None)
 
     async def complete_consent(self, code: str, person: str) -> Tuple[Connection, List[FeedAccount]]:
+        """The anonymous-user path: the callback carried a `code` for a user we did not create; it is exchanged for that user's token."""
         d = await self._call("POST", "/auth/token/access", body={"client_id": self.client_id, "client_secret": self._secret,
                                                                   "code": code}, auth_call=True)
         token = str(d.get("access_token") or "")
@@ -214,8 +233,27 @@ class PowensProvider(BankFeedProvider):
         if not user:
             raise ProviderError("Powens did not say which user this is")
         self.vault.put(user, token)
+        return await self._finish(token, user, person, "")
+
+    async def complete_callback(self, code: str, connection_id: str, state: str,
+                                person: str) -> Tuple[Connection, List[FeedAccount]]:
+        """Finishes a link from whatever the callback carried: `connection_id` (documented) with the user bound to `state` at
+        start, or a `code` to exchange (anonymous user). `state` here is OURS (the pending request), not what the bank echoed."""
+        user = self.vault.get(LINK_PREFIX + state) if state else ""
+        token = self.vault.get(user) if user else ""
+        if token:
+            out = await self._finish(token, user, person, connection_id)
+            self.vault.put(LINK_PREFIX + state, "")             # single use, spent only once the link worked
+            return out
+        if code:
+            return await self.complete_consent(code, person)
+        raise ProviderError("Powens did not send back a connection: link the bank again")
+
+    async def _finish(self, token: str, user: str, person: str, want: str) -> Tuple[Connection, List[FeedAccount]]:
         cons = await self._call("GET", "/users/me/connections", token=token)
         rows = [c for c in cons.get("connections") or [] if str(c.get("id") or "")]
+        if want:
+            rows = [c for c in rows if str(c["id"]) == str(want)]      # only the connection the callback named
         if not rows:
             raise ProviderError("Powens returned no connection for this link")
         c = rows[0]

@@ -208,3 +208,49 @@ def test_the_kind_is_never_batched_and_never_auto():
     from assist import approval_policy
     assert "finance_write" in approval_batch.NO_BATCH_KINDS
     assert approval_policy.never(approval_policy.class_of("finance_write", "acc-1"))      # a rule can never make it `auto`
+
+
+# ── SPEC §933: a provider per link, the Powens callback shapes, adoption ────────────────────────────────────────
+
+def test_link_start_carries_the_chosen_provider_only_when_given(client, world):
+    seen, _ = world
+    client.post("/v1/finance/view/link/start", json={"institution_id": "XX:Example Bank", "country": "FR", "provider": "powens"}, headers=A)
+    assert json.loads(cards[0]["payload"])["provider"] == "powens"
+    ok, _t, _x = run(finance_writes.execute_approved({**cards[0], "owner": "alice", "id": "ap0"}))
+    assert ok and json.loads(seen[-1]["body"])["provider"] == "powens"
+    assert client.post("/v1/finance/view/link/start", json={"institution_id": "x", "country": "FR", "provider": "Po wens"},
+                       headers=A).status_code == 422
+
+
+def test_link_complete_accepts_a_powens_callback_with_or_without_state(client, world):
+    seen, _ = world
+    for body in ({"connection_id": "5"}, {"state": "st-abcdefgh", "connection_id": "5"}):
+        assert client.post("/v1/finance/view/link/complete", json=body, headers=A).status_code == 202
+    ok, _t, _x = run(finance_writes.execute_approved({**cards[-2], "owner": "alice"}))
+    assert ok and json.loads(seen[-1]["body"]) == {"connection_id": "5"}                  # no state invented
+    for bad in ({}, {"state": "st-abcdefgh"}, {"connection_id": "5;rm"}):
+        assert client.post("/v1/finance/view/link/complete", json=bad, headers=A).status_code == 422
+
+
+def test_the_connection_id_leaves_the_row_once_the_link_is_settled(client, world, monkeypatch):
+    client.post("/v1/finance/view/link/complete", json={"connection_id": "conn-777"}, headers=A)
+    written = []
+    monkeypatch.setattr(approvals, "_write", lambda sql, args=(): written.append(args) or 1)
+    run(finance_writes._cleanup({**cards[0], "status": "executed"}))
+    assert written and "conn-777" not in written[0][0]
+
+
+def test_adopt_is_a_card_first_and_runs_as_its_owner(client, fake, world):
+    seen, _ = world
+    fake.routes["POST finance/app/view/v1/native/connections/sess-1/adopt"] = lambda req: (
+        seen.append({"path": req.url.path, "user": req.headers.get("x-brain-user"), "body": req.content})
+        or httpx.Response(200, json={"institution": "Example Bank", "accounts": [{"id": "a1"}, {"id": "a2"}]}))
+    r = client.post("/v1/finance/view/connections/sess-1/adopt", json={"institution_id": "XX:Example Bank"}, headers=A)
+    assert r.status_code == 202 and not seen                                      # a card, nothing reached the finance service
+    assert json.loads(cards[0]["payload"]) == {"op": "adopt_session", "owner": "alice", "session_id": "sess-1",
+                                               "institution_id": "XX:Example Bank", "provider": "enable_banking"}
+    ok, title, text = run(finance_writes.execute_approved({**cards[0], "owner": "alice"}))
+    assert ok and "Example Bank" in title and "2 account" in text
+    assert seen[-1]["path"].endswith("/connections/sess-1/adopt") and seen[-1]["user"] == "alice"
+    assert client.post("/v1/finance/view/connections/x;y/adopt", json={}, headers=A).status_code in (404, 422)
+    assert client.post("/v1/finance/view/connections/sess-1/adopt", json={"who": "bob"}, headers=A).status_code == 422

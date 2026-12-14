@@ -34,12 +34,38 @@ async def start_link(store: NativeStore, provider: BankFeedProvider, person: str
     return start
 
 
-async def complete_link(store: NativeStore, provider: BankFeedProvider, person: str, state: str,
-                        code: str) -> Tuple[Connection, List[StoredAccount]]:
-    pend = next((c for c in await store.connections(person) if c.id == PENDING + state), None)
-    if pend is None:
+async def find_pending(store: NativeStore, person: str, state: str = "") -> Connection:
+    """The link request this person started. The bank's callback may not echo `state` (Powens does not promise it), so with no
+    state the person's ONLY waiting request is taken; with two or more waiting the callback is ambiguous and is refused."""
+    waiting = [c for c in await store.connections(person) if c.id.startswith(PENDING) and c.state == "pending"]
+    if state:
+        hit = next((c for c in waiting if c.id == PENDING + state), None)
+        if hit is None:
+            raise ProviderError("this link request is unknown, expired or not yours")
+        return hit
+    if not waiting:
         raise ProviderError("this link request is unknown, expired or not yours")
-    conn, feed = await provider.complete_consent(code, person)
+    if len(waiting) > 1:
+        raise ProviderError("several bank links are waiting and the bank did not send back which one: start again")
+    return waiting[0]
+
+
+async def complete_link(store: NativeStore, provider: BankFeedProvider, person: str, state: str = "",
+                        code: str = "", connection_id: str = "") -> Tuple[Connection, List[StoredAccount]]:
+    """Finishes the link with what the bank sent back. `provider` must be the one the request was started with.
+
+    A provider that has its own `complete_callback(code, connection_id, state, person)` (Powens) gets everything the callback
+    carried; the others only ever need `code`."""
+    pend = await find_pending(store, person, state)
+    if pend.provider != provider.id:
+        raise ProviderError("this link request was started with another bank provider")
+    cb = getattr(provider, "complete_callback", None)
+    if cb is not None:
+        conn, feed = await cb(code, connection_id, pend.id[len(PENDING):], person)
+    elif code:
+        conn, feed = await provider.complete_consent(code, person)
+    else:
+        raise ProviderError("the bank did not send back a code")
     conn.person = person
     await store.save_connection(conn)
     out = []
@@ -52,6 +78,27 @@ async def complete_link(store: NativeStore, provider: BankFeedProvider, person: 
         out.append(a)
     await store.delete_connection(pend.id)
     return conn, out
+
+
+class AdoptionUnavailable(ProviderError):
+    """Session adoption (SPEC §932) is not part of this build."""
+
+
+async def adopt_session(store: NativeStore, provider: BankFeedProvider, person: str, session_id: str,
+                        institution_id: str = "", adopter=None) -> Tuple[Connection, List[StoredAccount]]:
+    """Takes over a bank session that already exists (an authorisation given to the same application earlier) without asking
+    the person for a new consent. The operation itself is `native.adopt.adopt_session(store, provider, person, session_id,
+    institution_id) -> (Connection, [StoredAccount])` (SPEC §932); this is the single place that reaches it, so the HTTP route
+    and the cards never import it. `adopter` lets a caller (a test, a deployment) bring its own."""
+    if adopter is None:
+        try:
+            from . import adopt as _adopt
+        except ImportError:
+            raise AdoptionUnavailable("session adoption is not available in this build") from None
+        adopter = getattr(_adopt, "adopt_session", None)
+        if adopter is None:
+            raise AdoptionUnavailable("session adoption is not available in this build")
+    return await adopter(store, provider, person, session_id, institution_id)
 
 
 async def add_manual_account(store: NativeStore, person: str, name: str, kind: str = "bank", currency: str = "EUR",

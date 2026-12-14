@@ -43,8 +43,15 @@ class Fake:
             if body.get("code") != "good-code":
                 return httpx.Response(400, json={"code": "invalid_grant", "description": "bad code"})
             return httpx.Response(200, json={"access_token": "tok-secret-1", "id_user": 77})
+        if path == "/2.0/auth/init":
+            body = json.loads(request.content)
+            if body.get("client_secret") != "csecret-1":
+                return httpx.Response(401, json={"code": "unauthorized"})
+            return httpx.Response(200, json={"auth_token": "tok-secret-1", "type": "permanent", "id_user": 77})
         if not auth.startswith("Bearer tok-secret-"):
             return httpx.Response(401, json={"code": "unauthorized"})
+        if path == "/2.0/auth/token/code":
+            return httpx.Response(200, json={"code": "webview-code-1", "type": "singleAccess"})
         if path == "/2.0/users/me/connections":
             return httpx.Response(200, json={"connections": [
                 {"id": 5, "connector": {"uuid": "c-1", "name": "Example Bank", "country": "FR"},
@@ -88,14 +95,56 @@ def test_institutions_use_the_connector_uuid_and_keep_the_logo_url_of_the_provid
     assert [(i.id, i.name, i.country, i.logo_url) for i in out] == [("FR:c-1", "Example Bank", "FR", "https://logos.example/p.png")]
 
 
-def test_start_consent_builds_the_webview_address_without_calling_powens():
-    f = Fake()
-    st = run(make(f).start_consent("FR:c-1", "FR", "https://eri.example/cb", "st-1", 90))
+def test_start_consent_creates_the_user_binds_it_to_the_state_and_hands_the_webview_a_code():
+    f, v = Fake(), MemoryVault()
+    st = run(make(f, v).start_consent("FR:c-1", "FR", "https://eri.example/cb", "st-1", 90))
     u = urlparse(st.url)
     q = parse_qs(u.query)
     assert u.netloc == "webview.powens.com" and q["client_id"] == ["cid-1"] and q["state"] == ["st-1"]
     assert q["redirect_uri"] == ["https://eri.example/cb"] and q["connector_uuids"] == ["c-1"] and q["domain"] == ["demo.biapi.pro"]
-    assert "csecret-1" not in st.url and f.calls == [] and st.valid_until is None
+    assert q["code"] == ["webview-code-1"] and st.valid_until is None
+    assert "csecret-1" not in st.url and "tok-secret-1" not in st.url           # the user token never travels in the address
+    assert [c.url.path for c in f.calls] == ["/2.0/auth/init", "/2.0/auth/token/code"]
+    assert v.get("77") == "tok-secret-1" and v.get("link:st-1") == "77"
+
+
+def test_a_refused_user_creation_is_a_clean_provider_error():
+    class Bad(Fake):
+        def handler(self, request):
+            return httpx.Response(500, json={"code": "boom"})
+    with pytest.raises(ProviderError):
+        run(make(Bad()).start_consent("FR:c-1", "FR", "https://eri.example/cb", "st-1", 90))
+
+
+# The callback shapes (never observed live): `connection_id` alone, `connection_id` + `state`, a `code` (anonymous user).
+def test_callback_with_only_a_connection_id_finishes_from_the_user_bound_at_start():
+    f, v = Fake(), MemoryVault()
+    p = make(f, v)
+    run(p.start_consent("FR:c-1", "FR", "https://eri.example/cb", "st-1", 90))
+    c, accs = run(p.complete_callback("", "5", "st-1", "carol"))
+    assert c.id == "77:5" and c.provider == "powens" and c.person == "carol" and len(accs) == 3
+    assert v.get("link:st-1") == ""                                             # single use
+    with pytest.raises(ProviderError):
+        run(p.complete_callback("", "5", "st-1", "carol"))                      # replay: nothing bound any more
+
+
+def test_callback_naming_another_connection_than_the_user_has_is_refused():
+    f, v = Fake(), MemoryVault()
+    p = make(f, v)
+    run(p.start_consent("FR:c-1", "FR", "https://eri.example/cb", "st-1", 90))
+    with pytest.raises(ProviderError):
+        run(p.complete_callback("", "999", "st-1", "carol"))
+
+
+def test_callback_with_a_code_and_no_bound_user_still_exchanges_it():
+    f, v = Fake(), MemoryVault()
+    c, _ = run(make(f, v).complete_callback("good-code", "5", "st-unbound", "carol"))
+    assert c.id == "77:5" and v.get("77") == "tok-secret-1"
+
+
+def test_callback_with_nothing_usable_is_an_error():
+    with pytest.raises(ProviderError):
+        run(make(Fake()).complete_callback("", "", "st-x", "carol"))
 
 
 def test_complete_consent_exchanges_the_code_vaults_the_token_and_keeps_four_characters():

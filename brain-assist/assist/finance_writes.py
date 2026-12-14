@@ -206,16 +206,29 @@ async def upload_statement(request: Request, account: str, format: str = "", fil
     return out
 
 
+PROVIDER_RX = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+SESSION_RX = re.compile(r"^[A-Za-z0-9_\-]{1,100}$")
+
+
 class StartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     institution_id: str = Field(min_length=1, max_length=120)
     country: str = Field(min_length=2, max_length=2)
+    provider: Optional[str] = Field(default=None, max_length=40)       # this link only; default = the operator's
+
+
+class AdoptIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    institution_id: str = Field(default="", max_length=120)
+    provider: str = Field(default="enable_banking", max_length=40)
 
 
 class CompleteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    state: str = Field(min_length=8, max_length=200)
-    code: str = Field(min_length=1, max_length=2000)
+    # Enable Banking sends `state` + `code`; Powens sends `connection_id` and may not echo `state`: any one of code / connection_id
+    state: Optional[str] = Field(default=None, min_length=8, max_length=200)
+    code: Optional[str] = Field(default=None, min_length=1, max_length=2000)
+    connection_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
 
 class AccountIn(BaseModel):
@@ -229,9 +242,13 @@ class AccountIn(BaseModel):
 @router.post("/link/start", status_code=202)
 async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
     who = _gate(p)
+    if body.provider is not None and not PROVIDER_RX.match(body.provider):
+        raise ApiError(422, "finance.invalid", "provider: invalid")
     bank = _clean(body.institution_id.partition(":")[2] or body.institution_id, 60)
-    return await _card(p, who, "start_link", f"Link a bank: {bank}", body.institution_id[:120],
-                       {"institution_id": body.institution_id, "country": body.country.upper()},
+    pl: Dict[str, Any] = {"institution_id": body.institution_id, "country": body.country.upper()}
+    if body.provider:
+        pl["provider"] = body.provider
+    return await _card(p, who, "start_link", f"Link a bank: {bank}", body.institution_id[:120], pl,
                        f"Link «{bank}» to ERI Finance?",
                        "You will be sent to your bank's own page to give consent: ERI never sees your bank credentials. "
                        "The link ends when the bank's consent ends, and you can renew it from here.")
@@ -240,11 +257,26 @@ async def link_start(body: StartIn, p: Principal = Depends(require_principal)):
 @router.post("/link/complete", status_code=202)
 async def link_complete(body: CompleteIn, p: Principal = Depends(require_principal)):
     who = _gate(p)
-    return await _card(p, who, "complete_link", "Finish linking a bank", body.state[:100],
-                       {"state": body.state, "code": body.code},
+    if not (body.code or body.connection_id) or (body.connection_id and not SESSION_RX.match(body.connection_id)):
+        raise ApiError(422, "finance.invalid", "the bank's answer needs a code or a connection id")
+    pl = {k: v for k, v in (("state", body.state), ("code", body.code), ("connection_id", body.connection_id)) if v}
+    return await _card(p, who, "complete_link", "Finish linking a bank", (body.state or body.connection_id or "")[:100], pl,
                        "Finish linking your bank?",
                        "You gave consent at your bank. The accounts it shares become yours in ERI Finance and their "
                        "movements are read from now on. Only your own accounts are added.")
+
+
+@router.post("/connections/{session_id}/adopt", status_code=202)
+async def adopt_session(session_id: str, body: AdoptIn, p: Principal = Depends(require_principal)):
+    """Takes over a bank session that already exists (no new consent). A card first: it changes which accounts ERI reads."""
+    who = _gate(p)
+    if not SESSION_RX.match(session_id) or not PROVIDER_RX.match(body.provider):
+        raise ApiError(422, "finance.invalid", "session id or provider: invalid")
+    return await _card(p, who, "adopt_session", "Adopt an existing bank session", session_id[:100],
+                       {"session_id": session_id, "institution_id": body.institution_id, "provider": body.provider},
+                       "Use your existing bank connection?",
+                       "ERI Finance takes over the bank authorisation you already gave, so you are not sent to your bank again. "
+                       "The accounts it shares become yours in ERI Finance. Only your own accounts are added.")
 
 
 @router.post("/accounts", status_code=202)
@@ -276,7 +308,7 @@ async def link_address(approval_id: str, p: Principal = Depends(require_principa
 
 # ── what the approval runs ─────────────────────────────────────────────────
 
-_OPS = ("import_statement", "start_link", "complete_link", "add_account")
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session")
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -305,14 +337,20 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
             return True, f"Imported: {label}", (f"{r.get('inserted', 0)} new movement(s), {r.get('already_there', 0)} already there"
                                                  + (f", {len(r.get('errors') or [])} line(s) skipped" if r.get("errors") else "") + ".")
         if op == "start_link":
-            r = await _send(owner, "/link/start", json_body={"institution_id": pl["institution_id"], "country": pl["country"]})
+            r = await _send(owner, "/link/start", json_body={k: pl[k] for k in ("institution_id", "country", "provider") if pl.get(k)})
             _LINKS[str(row["id"])] = (owner, time.time() + LINK_TTL_S,
-                                      {"url": r.get("url"), "state": r.get("state"), "valid_until": r.get("valid_until")})
+                                      {"url": r.get("url"), "state": r.get("state"), "provider": r.get("provider"),
+                                       "valid_until": r.get("valid_until")})
             return True, f"Ready: {label}", "Open the bank's page from ERI Finance to give your consent."
         if op == "complete_link":
-            r = await _send(owner, "/link/complete", json_body={"state": pl["state"], "code": pl["code"]})
+            r = await _send(owner, "/link/complete", json_body={k: pl[k] for k in ("state", "code", "connection_id") if pl.get(k)})
             n = len(r.get("accounts") or [])
             return True, f"Linked: {r.get('institution') or 'bank'}", f"{n} account(s) added to ERI Finance."
+        if op == "adopt_session":
+            r = await _send(owner, f"/connections/{pl['session_id']}/adopt",
+                            json_body={"institution_id": pl.get("institution_id") or "", "provider": pl.get("provider") or "enable_banking"})
+            n = len(r.get("accounts") or [])
+            return True, f"Adopted: {r.get('institution') or 'bank'}", f"{n} account(s) added to ERI Finance."
         r = await _send(owner, "/accounts", json_body={k: pl[k] for k in ("name", "kind", "currency", "balance")})
         return True, f"Added: {label}", "The account is ready for statement files."
     except ApiError as e:
@@ -327,8 +365,10 @@ async def _cleanup(row: Dict[str, Any]) -> None:
         return
     if pl.get("staged"):
         _unstage(str(pl["staged"]))
-    if row.get("status") != "pending" and pl.get("op") == "complete_link" and ("code" in pl or "state" in pl):
-        pl["code"] = pl["state"] = "(used)"
+    if row.get("status") != "pending" and pl.get("op") == "complete_link" and any(k in pl for k in ("code", "state", "connection_id")):
+        for k in ("code", "state", "connection_id"):
+            if k in pl:
+                pl[k] = "(used)"
         approvals._write("UPDATE approvals SET payload=? WHERE id=?", (json.dumps(pl, ensure_ascii=False, sort_keys=True), row["id"]))
 
 

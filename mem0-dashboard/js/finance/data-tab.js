@@ -16,9 +16,18 @@ const STATEMENT_ACCOUNTS = new Set(['bank', 'savings', 'cash', 'other']);
 export const POLL_MS = 2000;
 export const MAX_FILE = 5 * 1024 * 1024;
 
-/** `code` and `state` the bank sends the person back with (in the query, or in the query part of the hash of this single-page app). */
+/**
+ * What the bank sends the person back with (in the query, or in the query part of the hash of this single-page app): Enable Banking
+ * `code` + `state`; Powens `connection_id`, and `state` only when it echoes it. Only the fields present are returned; the server
+ * ties a callback without `state` to the person's single waiting link request.
+ */
 export function returnParams(search = '', hash = '') {
-  const pick = q => { const p = new URLSearchParams(q); const code = p.get('code'), state = p.get('state'); return code && state ? { code, state } : null; };
+  const pick = q => {
+    const p = new URLSearchParams(q);
+    const out = {};
+    for (const k of ['code', 'state', 'connection_id']) { const v = p.get(k); if (v) out[k] = v; }
+    return out.code || out.connection_id ? out : null;
+  };
   const inHash = String(hash).includes('?') ? String(hash).slice(String(hash).indexOf('?') + 1) : '';
   return pick(String(search).replace(/^\?/, '')) || pick(inHash);
 }
@@ -170,7 +179,7 @@ export function createDataTab({ client, st, h, paint, navigate = () => {}, sleep
     async finishLink() {
       if (!d.ret) return;
       const r = d.ret;
-      await submit(h.t('finance.data.return.wait'), () => client.post('link/complete', { state: r.state, code: r.code }));
+      await submit(h.t('finance.data.return.wait'), () => client.post('link/complete', { ...r }));
       if (d.flow.outcome && d.flow.outcome.ok) { d.ret = null; if (typeof where.clear === 'function') where.clear(); draw(); }
     },
   };

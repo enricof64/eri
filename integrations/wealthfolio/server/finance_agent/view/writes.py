@@ -7,9 +7,10 @@ by brain-assist AFTER the person approved a card on the phone (frozen arguments,
 for the approval itself, exactly as the Wealthfolio writes (SPEC §879) leave the card to the caller. Hidden from the OpenAPI
 document, so none of them is an agent tool. Off unless the view and the native store are on.
 
-The bank provider is the operator's choice (`FINANCE_BANK_PROVIDER`: the id of a registered `BankFeedProvider`) and the page the
-bank sends the person back to is `FINANCE_LINK_REDIRECT_URL`; neither is set by default, so nothing can be linked until the
-operator decides.
+The bank provider is chosen PER LINK (`provider` on `link/start`; Enable Banking and Powens can sit side by side, each connection keeps
+its own and sync follows it). With none given the operator's default applies (`FINANCE_BANK_PROVIDER`, or the only configured
+provider). The page the bank sends the person back to is `FINANCE_LINK_REDIRECT_URL`; with no provider and no return page
+configured nothing can be linked.
 """
 from __future__ import annotations
 
@@ -49,25 +50,70 @@ def _store(request: Request):
     return st
 
 
-def _provider(request: Request) -> providers.BankFeedProvider:
-    """The operator's provider. A test (or a deployment with a custom one) may put a factory on `app.state`."""
-    f = getattr(request.app.state, "bank_provider", None)
-    if f is not None:
-        return f()
-    pid = (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip()
-    if not pid:
-        raise HTTPException(404, "no bank-feed provider is selected on this server (FINANCE_BANK_PROVIDER)")
+PROVIDER_RX = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+CONN_RX = re.compile(r"^[A-Za-z0-9_\-]{1,100}$")
+
+
+def _factories(request: Request) -> Dict[str, Any]:
+    """Provider factories a test (or a deployment with custom ones) put on `app.state.bank_providers` ({id: factory})."""
+    f = getattr(request.app.state, "bank_providers", None)
+    return dict(f) if isinstance(f, dict) else {}
+
+
+def _configured(request: Request) -> List[str]:
+    """Ids of the providers that can be built right now (credentials present). Builds no connection and calls nobody."""
+    ids = set(_factories(request)) | set(providers.available())
+    out = []
+    for pid in sorted(ids):
+        try:
+            (_factories(request).get(pid) or (lambda pid=pid: providers.build(pid)))()    # never opens a connection
+        except ProviderError:
+            continue
+        out.append(pid)
+    return out
+
+
+def _default_id(request: Request) -> str:
+    """The operator's default (`FINANCE_BANK_PROVIDER`); with none set, the only configured provider; else ''."""
+    pid = (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip().lower()
+    if pid:
+        return pid
+    if getattr(request.app.state, "bank_provider", None) is not None:
+        return ""
+    on = _configured(request)
+    return on[0] if len(on) == 1 else ""
+
+
+def _provider(request: Request, pid: Optional[str] = None) -> providers.BankFeedProvider:
+    """The provider for ONE link or connection. `pid` (the caller's choice, or the provider a pending link was started with)
+    wins over the operator's default; an unknown or unconfigured id is a 404 that says so and never names a credential."""
+    pid = (pid or "").strip().lower()
+    if pid:
+        _guard(PROVIDER_RX, pid, "provider")
+    elif getattr(request.app.state, "bank_provider", None) is not None:
+        return request.app.state.bank_provider()
+    else:
+        pid = _default_id(request)
+        if not pid:
+            raise HTTPException(404, "no bank-feed provider is selected on this server (send `provider`, or the operator sets FINANCE_BANK_PROVIDER)")
+    f = _factories(request).get(pid)
+    legacy = getattr(request.app.state, "bank_provider", None)         # the single-provider seam kept for deployments and tests
     try:
-        return providers.build(pid)
-    except ProviderError as e:
-        raise HTTPException(404, str(e)[:200])
+        if f is None and legacy is not None:
+            q = legacy()
+            if q.id == pid:
+                return q
+        return f() if f is not None else providers.build(pid)
+    except ProviderError:
+        raise HTTPException(404, f"the bank provider {pid!r} is unknown or not configured on this server")
 
 
 def capabilities(request: Request) -> Dict[str, bool]:
-    """What the Data tab may offer this person (`/status`): a statement needs the native store; linking a bank also needs the operator's provider
-    and return page. Whether brain-assist lets the apps write at all is its own switch (`app_writes`, SPEC §919)."""
+    """What the Data tab may offer this person (`/status`): a statement needs the native store; linking a bank also needs a usable provider
+    and the return page. Whether brain-assist lets the apps write at all is its own switch (`app_writes`, SPEC §919)."""
     on = native.get_store(request) is not None
-    linkable = bool(getattr(request.app.state, "bank_provider", None) or (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip())
+    linkable = bool(getattr(request.app.state, "bank_provider", None) or _factories(request)
+                    or (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip() or _configured(request))
     redirect = (os.environ.get("FINANCE_LINK_REDIRECT_URL") or "").strip().startswith(("https://", "http://"))
     return {"statement_import": on, "bank_link": on and linkable and redirect}
 
@@ -83,12 +129,22 @@ class _Start(BaseModel):
     model_config = ConfigDict(extra="forbid")
     institution_id: str = Field(min_length=1, max_length=120)
     country: str = Field(min_length=2, max_length=2)
+    provider: Optional[str] = Field(default=None, max_length=40)       # this link only; default = the operator's
 
 
 class _Complete(BaseModel):
+    """What the bank sent the person back with. Enable Banking: `state` + `code`. Powens: `connection_id`, and `state` only if it
+    echoes it (not promised): without `state` the person's single waiting request is used."""
     model_config = ConfigDict(extra="forbid")
-    state: str
-    code: str
+    state: Optional[str] = None
+    code: Optional[str] = None
+    connection_id: Optional[str] = None
+
+
+class _Adopt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    institution_id: str = Field(default="", max_length=120)
+    provider: str = Field(default="enable_banking", max_length=40)
 
 
 class _NewAccount(BaseModel):
@@ -107,11 +163,11 @@ def _guard(rx: re.Pattern, v: str, what: str) -> str:
 
 @router.get("/institutions", dependencies=[Depends(R._on)])
 async def institutions(request: Request, country: str = Query(..., min_length=2, max_length=2),
-                       who: Caller = Depends(_caller)):
-    """The banks the operator's provider can link in a country. The logo is the URL the provider gives, never shipped."""
+                       provider: Optional[str] = Query(None, max_length=40), who: Caller = Depends(_caller)):
+    """The banks a provider (default: the operator's) can link in a country. The logo is the URL the provider gives, never shipped."""
     _store(request)
     _guard(COUNTRY_RX, country, "country")
-    p = _provider(request)
+    p = _provider(request, provider)
     try:
         rows = await p.institutions(country.upper())
     except ProviderError as e:
@@ -123,37 +179,89 @@ async def institutions(request: Request, country: str = Query(..., min_length=2,
          "max_consent_days": i.max_consent_days} for i in rows[:500]]}
 
 
+@router.get("/providers", dependencies=[Depends(R._on)])
+async def provider_list(request: Request, who: Caller = Depends(_caller)):
+    """The bank providers this server knows and which of them can be used now. No credential, path or URL is ever returned."""
+    _store(request)
+    dflt = (os.environ.get("FINANCE_BANK_PROVIDER") or "").strip().lower()
+    on = set(_configured(request))
+    out = []
+    for pid in sorted(on | set(providers.available())):
+        row = {"id": pid, "configured": pid in on, "default": pid == dflt, "caps": {}}
+        if pid in on:
+            p = _provider(request, pid)
+            row["caps"] = dict(p.caps)
+            await p.aclose()
+        out.append(row)
+    return {"providers": out}
+
+
 @router.post("/link/start", dependencies=[Depends(R._on)])
 async def link_start(body: _Start, request: Request, who: Caller = Depends(_caller)):
     st = _store(request)
     _guard(ID_RX, body.institution_id, "institution_id")
     _guard(COUNTRY_RX, body.country, "country")
     redirect = _redirect()
-    p = _provider(request)
+    p = _provider(request, body.provider)
     try:
         s = await service.start_link(st, p, who.user.lower(), body.institution_id, body.country.upper(), redirect)
     except ProviderError as e:
         raise HTTPException(502, str(e)[:200])
     finally:
         await p.aclose()
-    return {"url": s.url, "state": s.state, "valid_until": s.valid_until.isoformat() if s.valid_until else None}
+    return {"url": s.url, "state": s.state, "provider": p.id, "valid_until": s.valid_until.isoformat() if s.valid_until else None}
 
 
 @router.post("/link/complete", dependencies=[Depends(R._on)])
 async def link_complete(body: _Complete, request: Request, who: Caller = Depends(_caller)):
     st = _store(request)
-    _guard(STATE_RX, body.state, "state")
-    _guard(CODE_RX, body.code, "code")
-    p = _provider(request)
+    if body.state:
+        _guard(STATE_RX, body.state, "state")
+    if body.code:
+        _guard(CODE_RX, body.code, "code")
+    if body.connection_id:
+        _guard(CONN_RX, body.connection_id, "connection_id")
+    if not (body.code or body.connection_id):
+        raise HTTPException(422, "the bank's answer needs a `code` or a `connection_id`")
+    person = who.user.lower()
     try:
-        conn, accs = await service.complete_link(st, p, who.user.lower(), body.state, body.code)
+        pend = await service.find_pending(st, person, body.state or "")
+    except ProviderError as e:
+        raise HTTPException(422, str(e)[:200])
+    p = _provider(request, pend.provider)                    # the provider this request STARTED with, whatever the default is now
+    try:
+        conn, accs = await service.complete_link(st, p, person, body.state or "", body.code or "", body.connection_id or "")
     except ProviderError as e:
         raise HTTPException(422, str(e)[:200])
     finally:
         await p.aclose()
-    return {"institution": conn.institution_name, "consent_expires_at":
+    return _linked(conn, accs)
+
+
+def _linked(conn, accs) -> Dict[str, Any]:
+    return {"institution": conn.institution_name, "provider": conn.provider, "consent_expires_at":
             conn.consent_expires_at.isoformat() if conn.consent_expires_at else None,
             "accounts": [{"id": a.id, "name": a.name, "kind": a.kind, "mask": a.mask} for a in accs]}
+
+
+@router.post("/connections/{session_id}/adopt", dependencies=[Depends(R._on)])
+async def connection_adopt(session_id: str, body: _Adopt, request: Request, who: Caller = Depends(_caller)):
+    """Takes over a bank session that already exists, with no new consent (SPEC §932 does the work; this is its route)."""
+    st = _store(request)
+    _guard(CONN_RX, session_id, "session id")
+    if body.institution_id:
+        _guard(ID_RX, body.institution_id, "institution_id")
+    p = _provider(request, body.provider)
+    try:
+        conn, accs = await service.adopt_session(st, p, who.user.lower(), session_id, body.institution_id,
+                                                 getattr(request.app.state, "session_adopter", None))
+    except service.AdoptionUnavailable as e:
+        raise HTTPException(501, str(e)[:200])
+    except ProviderError as e:
+        raise HTTPException(422, str(e)[:200])
+    finally:
+        await p.aclose()
+    return _linked(conn, accs)
 
 
 @router.post("/accounts", dependencies=[Depends(R._on)])
