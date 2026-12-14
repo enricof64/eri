@@ -23,8 +23,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
-from .providers import (BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, RawFeedRow, register,
-                        secret)
+from urllib.parse import quote
+
+from .providers import (AdoptionError, BankFeedProvider, BudgetExceeded, ConsentExpired, NotConfigured, ProviderError, RateLimited,
+                        RawFeedRow, register, secret)
 
 BASE_URL = "https://api.enablebanking.com"
 MAX_PAGES = 60
@@ -49,6 +51,19 @@ def make_jwt(app_id: str, private_pem: str, now: float, ttl: int = 3600) -> str:
         raise NotConfigured("the Enable Banking private key is not a valid PEM key") from e
     sig = key.sign(signing.encode(), padding.PKCS1v15(), hashes.SHA256())
     return signing + "." + _b64(sig)
+
+
+def _with_status(e: ProviderError, status: int) -> ProviderError:
+    e.status = status                                # the HTTP status, for the callers that map it (session adoption)
+    return e
+
+
+def _retry_after(r: "httpx.Response") -> Optional[int]:
+    try:
+        v = int(float(r.headers.get("retry-after", "")))
+    except (TypeError, ValueError):
+        return None
+    return v if v > 0 else None
 
 
 def _iso(d: datetime) -> str:
@@ -78,15 +93,20 @@ class EnableBankingProvider(BankFeedProvider):
     id_stability = "session"
     raw_version = "eb-1"
     caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
+    paged_gate = True            # `_call` asks the call guard before EVERY request (pages, pending pass), SPEC §932
 
     def __init__(self, app_id: str, private_pem: str, base_url: str = BASE_URL,
-                 client: Optional[httpx.AsyncClient] = None, clock=time.time):
+                 client: Optional[httpx.AsyncClient] = None, clock=time.time,
+                 psu_headers: Optional[Dict[str, str]] = None):
         if not app_id or not private_pem:
             raise NotConfigured("Enable Banking needs FINANCE_EB_APP_ID and FINANCE_EB_KEY_FILE")
         self.app_id, self._pem, self.base = app_id, private_pem, base_url.rstrip("/")
         self._client = client or httpx.AsyncClient(timeout=30)
         self._own = client is None
         self._clock = clock
+        # `Psu-*` headers say «the person is present» and lift the bank's background cap. ONLY an explicit user action may
+        # set them (a future «refresh now»); the factory and the sync job never do, so a scheduled run is always background.
+        self._psu = {k: v for k, v in (psu_headers or {}).items() if k.lower().startswith("psu-")}
 
     async def aclose(self) -> None:
         if self._own:
@@ -94,13 +114,20 @@ class EnableBankingProvider(BankFeedProvider):
 
     # ── transport ───────────────────────────────────────────────────────────
     async def _call(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
-                    body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                    body: Optional[Dict[str, Any]] = None, endpoint: str = "") -> Dict[str, Any]:
+        """`endpoint` (transactions | pending | balances | details | session) puts the request under the call guard."""
+        if endpoint:
+            await self.gate_call(endpoint)           # reserves BEFORE the request: a crash cannot hide a call
         token = make_jwt(self.app_id, self._pem, self._clock())
         try:
             r = await self._client.request(method, self.base + path, params=params, json=body,
-                                           headers={"Authorization": "Bearer " + token})
+                                           headers={"Authorization": "Bearer " + token, **self._psu})
         except httpx.HTTPError as e:
+            if endpoint and self.gate is not None:
+                await self.gate.after(endpoint, 0)
             raise ProviderError(f"Enable Banking unreachable ({type(e).__name__})") from None
+        if endpoint and self.gate is not None:
+            await self.gate.after(endpoint, r.status_code, _retry_after(r))
         if r.status_code >= 400:
             text = ""
             try:
@@ -108,11 +135,11 @@ class EnableBankingProvider(BankFeedProvider):
                 text = str(d.get("error") or d.get("message") or "")[:120]
             except ValueError:
                 pass
-            if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
-                raise ConsentExpired("the consent is over: link the bank again")
             if r.status_code == 429:
-                raise ProviderError("Enable Banking rate limit: try again later")
-            raise ProviderError(f"Enable Banking answered {r.status_code} {text}".strip())
+                raise _with_status(RateLimited("Enable Banking rate limit: try again later", _retry_after(r)), 429)
+            if r.status_code in (401, 403) and ("expired" in text.lower() or "session" in text.lower()):
+                raise _with_status(ConsentExpired("the consent is over: link the bank again"), r.status_code)
+            raise _with_status(ProviderError(f"Enable Banking answered {r.status_code} {text}".strip()), r.status_code)
         try:
             d = r.json()
         except ValueError:
@@ -154,24 +181,76 @@ class EnableBankingProvider(BankFeedProvider):
         if not sid:
             raise ProviderError("Enable Banking did not return a session")
         asp = d.get("aspsp") or {}
-        accs = []
-        for a in d.get("accounts") or []:
-            uid = str(a.get("uid") or "")
-            if not uid:
-                continue
-            ident = a.get("account_id") or {}
-            iban = str(ident.get("iban") or ident.get("other") or "")
-            accs.append(FeedAccount(uid=uid, name=str(a.get("name") or a.get("product") or "Account")[:60],
-                                    currency=str(a.get("currency") or "EUR"), mask=iban[-4:] if iban else "",
-                                    kind="savings" if "SVGS" in str(a.get("cash_account_type") or "").upper() else "bank"))
+        accs, _ = self._accounts(d.get("accounts") or [])
         conn = Connection(id=sid, provider=self.id, institution_id=f"{asp.get('country', '')}:{asp.get('name', '')}",
                           institution_name=str(asp.get("name") or ""), person=person,
                           consent_expires_at=_parse_dt((d.get("access") or {}).get("valid_until")),
                           last_ok_at=datetime.now(timezone.utc))
         return conn, accs
 
+    @staticmethod
+    def _accounts(items: List[Any]) -> Tuple[List[FeedAccount], Dict[str, str]]:
+        """Accounts from a session answer: objects (POST /sessions, accounts_data) or bare uids (GET /sessions `accounts`).
+        Also {uid: identification_hash} when the bank's answer carries it. The full number is never kept: last four only."""
+        accs, hashes = [], {}
+        for a in items:
+            if isinstance(a, str):
+                a = {"uid": a}
+            if not isinstance(a, dict):
+                continue
+            uid = str(a.get("uid") or "")
+            if not uid:
+                continue
+            ident = a.get("account_id") or {}
+            iban = str(ident.get("iban") or ident.get("other") or "") if isinstance(ident, dict) else ""
+            accs.append(FeedAccount(uid=uid, name=str(a.get("name") or a.get("product") or "Account")[:60],
+                                    currency=str(a.get("currency") or "EUR"), mask=iban[-4:] if iban else "",
+                                    kind="savings" if "SVGS" in str(a.get("cash_account_type") or "").upper() else "bank"))
+            h = str(a.get("identification_hash") or "")
+            if h:
+                hashes[uid] = h
+        return accs, hashes
+
+    async def adopt_session(self, session_id: str, person: str) -> Tuple[Connection, List[FeedAccount], Dict[str, str]]:
+        """SPEC §932: `GET /sessions/{id}` for a session made earlier by THIS application (same app id and key), no new consent.
+        A 401/403 means another application owns it: `different_application` (a new consent would be unavoidable, and is NOT
+        started here). A session that is not AUTHORIZED any more is `ConsentExpired`."""
+        sid = (session_id or "").strip()
+        if not sid or len(sid) > 200 or any(c.isspace() or c in "/?#" for c in sid):
+            raise AdoptionError("session_not_found", "that is not a session id")
+        try:
+            d = await self._call("GET", "/sessions/" + quote(sid, safe=""), endpoint="session")
+        except BudgetExceeded:
+            raise
+        except RateLimited as e:
+            raise AdoptionError("rate_limited", "the provider rate limit was reached: try again later") from e
+        except ProviderError as e:
+            st = getattr(e, "status", None)
+            if st in (401, 403):
+                raise AdoptionError("different_application",
+                                    "this session belongs to another application: a new consent is needed (not started)") from e
+            if st in (400, 404, 422):
+                raise AdoptionError("session_not_found", "the provider does not know this session") from e
+            if st is None:
+                raise AdoptionError("unreachable", str(e)) from e
+            raise
+        status = str(d.get("status") or "AUTHORIZED").upper()
+        if status in ("EXPIRED", "REVOKED", "CLOSED"):
+            raise ConsentExpired("the session is over: link the bank again")
+        if status != "AUTHORIZED":
+            raise AdoptionError("session_not_authorized", f"the session is {status.lower()}: it cannot be adopted")
+        items = d.get("accounts_data") or d.get("accounts") or []
+        accs, hashes = self._accounts(items if isinstance(items, list) else [])
+        if not accs:
+            raise AdoptionError("bad_response", "the session lists no account")
+        asp = d.get("aspsp") or {}
+        conn = Connection(id=sid, provider=self.id, institution_id=f"{asp.get('country', '')}:{asp.get('name', '')}",
+                          institution_name=str(asp.get("name") or ""), person=person,
+                          consent_expires_at=_parse_dt((d.get("access") or {}).get("valid_until")))
+        return conn, accs, hashes
+
     async def balances(self, connection: Connection, account_uid: str) -> List[FeedBalance]:
-        d = await self._call("GET", f"/accounts/{account_uid}/balances")
+        d = await self._call("GET", f"/accounts/{account_uid}/balances", endpoint="balances")
         rows = d.get("balances") or []
         prefer = {"CLBD": 0, "ITBD": 1, "XPCD": 2, "ITAV": 3, "CLAV": 4}
         rows = sorted(rows, key=lambda b: prefer.get(str(b.get("balance_type") or ""), 9))
@@ -194,7 +273,7 @@ class EnableBankingProvider(BankFeedProvider):
             params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": "BOOK"}
             if key:
                 params["continuation_key"] = key
-            d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
+            d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params, endpoint="transactions")
             for t in d.get("transactions") or []:
                 x = self._tx(account_uid, t)
                 if x is not None:
@@ -216,7 +295,8 @@ class EnableBankingProvider(BankFeedProvider):
                     params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": status}
                     if key:
                         params["continuation_key"] = key
-                    d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
+                    d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params,
+                                         endpoint="transactions" if status == "BOOK" else "pending")
                     for t in d.get("transactions") or []:
                         # a bank that ignores `transaction_status` returns the same list twice: each pass keeps only what its own
                         # entries say they are (an entry without a status is what the pass asked for)
@@ -226,17 +306,17 @@ class EnableBankingProvider(BankFeedProvider):
                     key = str(d.get("continuation_key") or "")
                     if not key:
                         break
-            except ConsentExpired:
+            except (ConsentExpired, RateLimited):
                 raise
-            except ProviderError:
+            except ProviderError:                 # includes BudgetExceeded: the pending pass is optional
                 if status == "BOOK":
                     raise
         return out
 
     async def account_number(self, connection: Connection, account_uid: str) -> str:
         try:
-            d = await self._call("GET", f"/accounts/{account_uid}/details")
-        except ConsentExpired:
+            d = await self._call("GET", f"/accounts/{account_uid}/details", endpoint="details")
+        except (ConsentExpired, RateLimited):
             raise
         except ProviderError:
             return ""

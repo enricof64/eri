@@ -38,6 +38,7 @@ table). Server only: no Kotlin, no screen, nothing deployed, nothing written to 
   (feed in error; plus the existing no-movement card).
 - **Scopes are per request** (fix 2026-12-13): the native accounts join `scopes.load()` through an app-level dependency (`native.wiring.bind_scopes`, a ContextVar), so the
   agent's cash-flow tools see them without any screen call and one failed read cannot empty them for other requests; a store that is down answers 503 (not 403) to people who live there.
+- **Superseded** by §919 (the routes exist) and §932 (call budget, adoption, `sync --dry-run`).
 - **Not done, on purpose**: HTTP endpoints to start a link or upload a statement (`service.start_link`, `complete_link`, `import_statement` are ready;
   they need the approval card of the apps and brain-assist forwards GET only today), the screens, writes to Wealthfolio, any deploy or flag switch,
   envelopes and split rules beyond the model, Powens.

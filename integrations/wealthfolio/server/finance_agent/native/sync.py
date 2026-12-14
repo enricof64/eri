@@ -17,7 +17,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Callable, Dict, List, Optional
 
 from .model import Connection, Health, StoredAccount, with_fingerprints
-from .providers import BankFeedProvider, ConsentExpired, ProviderError
+from . import budget
+from .providers import (BankFeedProvider, BudgetExceeded, ConnectionPolicy, ConsentExpired, ProviderError, RateLimited)
 from .rawcrypto import RawLedgerUnavailable
 from .store import NativeStore, StoreError
 
@@ -37,6 +38,9 @@ class SyncReport:
     raw_doubtful: int = 0
     expired: List[str] = field(default_factory=list)
     errors: List[str] = field(default_factory=list)
+    calls: int = 0                                  # bank requests made (SPEC §932: the guard's own count)
+    deferred: List[str] = field(default_factory=list)       # accounts left for later by the guard: «<bank> / <account>: <code>»
+    planned: List[Dict[str, object]] = field(default_factory=list)   # --dry-run: the calls that WOULD be made
 
 
 def _raw_error(e: Exception) -> str:
@@ -51,87 +55,165 @@ def _now() -> datetime:
 
 
 async def sync_connection(store: NativeStore, provider: BankFeedProvider, conn: Connection, accounts: List[StoredAccount],
-                          today: date, rep: SyncReport, now: Optional[datetime] = None, raw=None) -> None:
-    """`raw` is a `rawsync.RawFeed` or None. None (always, with FINANCE_RAW_ENABLED off) is the path of SPEC §904, untouched."""
+                          today: date, rep: SyncReport, now: Optional[datetime] = None, raw=None, ledger=None,
+                          policy: Optional[ConnectionPolicy] = None, dry_run: bool = False,
+                          raw_planned: bool = False) -> None:
+    """`raw` is a `rawsync.RawFeed` or None. None (always, with FINANCE_RAW_ENABLED off) is the path of SPEC §904, untouched.
+
+    `ledger` (a `budget.CallLedger`) puts the run under the call guard of SPEC §932: the policy decides which calls an
+    account may make today, `provider` must then be a `BudgetedProvider`, and `dry_run` plans without calling anything.
+    `ledger=None` is the unguarded path of the existing tests; the host job (`_main`) always passes a ledger."""
     now = now or _now()
     rep.connections += 1
+    label = conn.institution_name or conn.id
     mine = [a for a in accounts if a.connection_id == conn.id and a.active]
     if conn.consent_expires_at is not None and conn.consent_expires_at <= now:
+        if dry_run:
+            rep.deferred.append(f"{label}: consent_expired")
+            return
         conn.state, conn.last_error = "expired", "the consent is over: link the bank again"
         await store.save_connection(conn)
         for a in mine:
             await store.save_health(Health(a.id, None, None, conn.consent_expires_at, "expired", conn.last_error))
-        rep.expired.append(conn.institution_name or conn.id)
+        rep.expired.append(label)
         return
+    guarded = ledger is not None
+    policy = policy or ConnectionPolicy()
+    synced = deferred = 0
     try:
         for a in mine:
-            fresh = await store.freshness([a.id])
-            last = max((f["last"] for f in fresh if f.get("last")), default=None)
-            since = (last - timedelta(days=OVERLAP_DAYS)) if last else (today - timedelta(days=FIRST_DAYS))
-            items = ref = None
-            number = ""
-            if raw is not None and raw.capable(provider):
-                try:
-                    ref, number = await raw.account(conn.person, a, provider, conn)
-                    raw_since = await raw.since(conn.person, ref, provider, today)
-                    since = min(since, raw_since)
-                    # ONE download serves both: PSD2 limits unattended calls per account and day
-                    items = await provider.raw_transactions(conn, a.source_uid, since, today)
-                except ProviderError:
-                    raise                                              # the bank's own failure is handled exactly as before
-                except Exception as e:  # noqa: BLE001 - the ledger must never stop the legacy sync; the message never carries a row
-                    items = None
-                    rep.errors.append(_raw_error(e))
-            if items is not None:
-                rows = [i.tx for i in items if i.status == "booked"]
-            else:
-                rows = await provider.transactions(conn, a.source_uid, since, today)
-            new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
-            if items is not None:
-                try:
-                    res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
-                    rep.raw_inserted += res.stats["records_created"]
-                    rep.raw_present += res.counts["present"]
-                    rep.raw_doubtful += res.counts["doubtful"]
-                except Exception as e:  # noqa: BLE001
-                    rep.errors.append(_raw_error(e))
-            rep.accounts += 1
-            rep.inserted += new
-            rep.skipped += dup
-            for b in await provider.balances(conn, a.source_uid):
-                await store.set_balance(a.id, b.amount, b.as_of or today, manual=False)
-                break
-            fresh = await store.freshness([a.id])
-            last = max((f["last"] for f in fresh if f.get("last")), default=None)
-            await store.save_health(Health(a.id, last, now, conn.consent_expires_at, "ok", ""))
-        conn.state, conn.last_ok_at, conn.last_error = "ok", now, ""
+            plan: List[str] = []
+            raw_on = False
+            have_ref = ""
+            if guarded:
+                v = await budget.assess(ledger, policy, conn.id, a.source_uid, now)
+                if not v.ok:
+                    rep.deferred.append(f"{label} / {a.name}: {v.code}")
+                    deferred += 1
+                    if v.code == "blocked":
+                        break                                          # a 429 blocks the whole connection
+                    continue
+                have_ref = await ledger.account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF)
+                wants_raw = raw_planned if dry_run else (raw is not None and raw.capable(provider))
+                plan, raw_on = budget.plan_calls(policy, wants_raw, bool(have_ref), remaining=v.allowed - v.used)
+                if not plan:
+                    rep.deferred.append(f"{label} / {a.name}: endpoint_not_allowed")
+                    deferred += 1
+                    continue
+                if dry_run:
+                    rep.planned.append({"connection": label, "account": a.name, "calls": plan, "raw_ledger": raw_on,
+                                        "used_today": v.used, "allowed_today": v.allowed})
+                    continue
+            try:
+                fresh = await store.freshness([a.id])
+                last = max((f["last"] for f in fresh if f.get("last")), default=None)
+                since = (last - timedelta(days=OVERLAP_DAYS)) if last else (today - timedelta(days=policy.first_days))
+                items = ref = None
+                number = ""
+                if (raw is not None and raw.capable(provider)) and (not guarded or raw_on):
+                    try:
+                        if have_ref and hasattr(raw, "_refs"):
+                            raw._refs[(conn.id, a.source_uid)] = (have_ref, "")       # no `details` call: the ref is persisted
+                        ref, number = await raw.account(conn.person, a, provider, conn)
+                        if guarded and not have_ref:
+                            await ledger.save_account_ref(conn.id, a.source_uid, budget.KIND_RAW_REF, ref)
+                        raw_since = await raw.since(conn.person, ref, provider, today)
+                        since = min(since, raw_since)
+                        if policy.boundary_date:
+                            since = max(since, policy.boundary_date)
+                        # ONE download serves both: PSD2 limits unattended calls per account and day
+                        items = await provider.raw_transactions(conn, a.source_uid, since, today)
+                    except ProviderError:
+                        raise                                          # the bank's own failure is handled exactly as before
+                    except Exception as e:  # noqa: BLE001 - the ledger must never stop the legacy sync; the message never carries a row
+                        items = None
+                        rep.errors.append(_raw_error(e))
+                if policy.boundary_date:
+                    since = max(since, policy.boundary_date)           # the history import owns what is older (SPEC §932)
+                since = min(since, today)
+                if items is not None:
+                    rows = [i.tx for i in items if i.status == "booked"]
+                else:
+                    rows = await provider.transactions(conn, a.source_uid, since, today)
+                new, dup = await store.add_transactions(a.id, provider.id, with_fingerprints(a.id, rows))
+                if items is not None:
+                    try:
+                        res = await raw.append(conn.person, a, provider, conn, ref, number, items, since, today)
+                        rep.raw_inserted += res.stats["records_created"]
+                        rep.raw_present += res.counts["present"]
+                        rep.raw_doubtful += res.counts["doubtful"]
+                    except Exception as e:  # noqa: BLE001
+                        rep.errors.append(_raw_error(e))
+                rep.accounts += 1
+                rep.inserted += new
+                rep.skipped += dup
+                if not guarded or "balances" in plan:
+                    for b in await provider.balances(conn, a.source_uid):
+                        await store.set_balance(a.id, b.amount, b.as_of or today, manual=False)
+                        break
+                fresh = await store.freshness([a.id])
+                last = max((f["last"] for f in fresh if f.get("last")), default=None)
+                await store.save_health(Health(a.id, last, now, conn.consent_expires_at, "ok", ""))
+                if guarded:
+                    await ledger.add_run(conn.id, a.source_uid, budget.day_of(now))
+                synced += 1
+            except BudgetExceeded as e:                                # refused BEFORE the call: not a bank failure
+                rep.deferred.append(f"{label} / {a.name}: {e.code}")
+                deferred += 1
+                if e.code in ("blocked", "ledger_unavailable"):
+                    break
+            except RateLimited:
+                if not guarded:
+                    raise
+                rep.deferred.append(f"{label} / {a.name}: rate_limited")
+                deferred += 1
+                break                                                  # the guard persisted the block: the next run makes no call
+        if dry_run:
+            return
+        if synced or not deferred:
+            conn.state, conn.last_ok_at, conn.last_error = "ok", now, ""
     except ConsentExpired:
         conn.state, conn.last_error = "expired", "the consent is over: link the bank again"
         for a in mine:
             await store.save_health(Health(a.id, None, None, conn.consent_expires_at, "expired", conn.last_error))
-        rep.expired.append(conn.institution_name or conn.id)
+        rep.expired.append(label)
     except ProviderError as e:
         conn.state, conn.last_error = "error", str(e)[:200]
         for a in mine:
             await store.save_health(Health(a.id, None, conn.last_ok_at, conn.consent_expires_at, "error", conn.last_error))
-        rep.errors.append(f"{conn.institution_name or conn.id}: {conn.last_error}")
-    await store.save_connection(conn)
+        rep.errors.append(f"{label}: {conn.last_error}")
+    if not dry_run:
+        await store.save_connection(conn)
 
 
 async def sync_all(store: NativeStore, provider_for: Callable[[str], BankFeedProvider], today: date,
-                   person: Optional[str] = None, now: Optional[datetime] = None, raw=None) -> SyncReport:
+                   person: Optional[str] = None, now: Optional[datetime] = None, raw=None, ledger=None,
+                   dry_run: bool = False, connection_id: Optional[str] = None, raw_planned: bool = False) -> SyncReport:
     rep = SyncReport()
     accounts = await store.accounts()
+    clock_now = now or _now()
     for conn in await store.connections(person):
-        if conn.state == "pending":
+        if conn.state == "pending" or (connection_id and conn.id != connection_id):
             continue
         try:
             provider = provider_for(conn.provider)
         except ProviderError as e:
             rep.errors.append(f"{conn.provider}: {e}")
             continue
+        policy = None
+        used = provider
         try:
-            await sync_connection(store, provider, conn, accounts, today, rep, now, raw)
+            if ledger is not None:
+                try:
+                    policy = await ledger.policy(conn.id)
+                except StoreError:                                     # fail closed: no ledger, no bank call
+                    rep.errors.append(f"{conn.institution_name or conn.id}: call ledger unavailable, no bank call made")
+                    continue
+                if not dry_run:
+                    used = budget.BudgetedProvider(provider, ledger, policy, conn.id, clock=lambda: clock_now)
+            await sync_connection(store, used, conn, accounts, today, rep, now, raw, ledger, policy, dry_run, raw_planned)
+            if isinstance(used, budget.BudgetedProvider):
+                rep.calls += used.made_total
         finally:
             await provider.aclose()
     return rep
@@ -167,17 +249,29 @@ async def health_cards(store: NativeStore, person: str, today: date, now: Option
     return cards
 
 
-async def _main() -> int:  # pragma: no cover - thin wrapper over sync_all
+async def _main(argv: Optional[List[str]] = None) -> int:  # pragma: no cover - thin wrapper over sync_all
+    import argparse
     from . import enabled
     from . import providers, rawcrypto
     from .store import PgStore, dsn_from_env
+    ap = argparse.ArgumentParser(prog="python -m finance_agent.native.sync")
+    ap.add_argument("--dry-run", action="store_true", help="print the calls that would be made and make none")
+    ap.add_argument("--connection", default="", help="only this connection id")
+    ap.add_argument("--person", default="", help="only this person")
+    args = ap.parse_args(argv)
     if not enabled():
         print("FINANCE_NATIVE_ENABLED is off: nothing to do")
         return 0
     store = PgStore(dsn_from_env())
     await store.ensure_schema()
+    ledger = budget.PgLedger(dsn_from_env())
+    try:
+        await ledger.ensure_schema()                 # the guard is NOT optional on the host path: no ledger, no bank call
+    except StoreError as e:
+        print(f"error: call ledger: {e}: no bank call was made")
+        return 1
     raw = None
-    if rawcrypto.raw_enabled():
+    if rawcrypto.raw_enabled() and not args.dry_run:
         from .rawledger import PgRawStore, RawSink
         from .rawsync import RawFeed
         try:
@@ -186,11 +280,23 @@ async def _main() -> int:  # pragma: no cover - thin wrapper over sync_all
             raw = RawFeed(RawSink(rs))
         except StoreError as e:
             print(f"error: raw ledger: {e}")                 # the bank sync below still runs, as before
-    rep = await sync_all(store, providers.build, date.today(), raw=raw)
+    rep = await sync_all(store, providers.build, date.today(), person=args.person or None, raw=raw, ledger=ledger,
+                         dry_run=args.dry_run, connection_id=args.connection or None, raw_planned=rawcrypto.raw_enabled())
+    if args.dry_run:
+        print("dry run: no bank call is made")
+        for p in rep.planned:
+            print(f"plan: {p['connection']} / {p['account']}: {len(p['calls'])} call(s) {','.join(p['calls'])} "
+                  f"(used {p['used_today']} of {p['allowed_today']} today, raw ledger {'on' if p['raw_ledger'] else 'off'})")
+        print(f"planned_calls={sum(len(p['calls']) for p in rep.planned)} deferred={len(rep.deferred)}")
+        for d in rep.deferred:
+            print("deferred:", d)
+        return 0
     print(f"connections={rep.connections} accounts={rep.accounts} inserted={rep.inserted} skipped={rep.skipped} "
-          f"expired={len(rep.expired)} errors={len(rep.errors)}")
+          f"expired={len(rep.expired)} errors={len(rep.errors)} calls={rep.calls} deferred={len(rep.deferred)}")
     if raw is not None:
         print(f"raw ledger: new={rep.raw_inserted} present={rep.raw_present} doubtful={rep.raw_doubtful}")
+    for d in rep.deferred:
+        print("deferred:", d)
     for e in rep.errors:
         print("error:", e)
     return 0

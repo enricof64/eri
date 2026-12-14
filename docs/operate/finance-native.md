@@ -19,7 +19,8 @@ store, providers and sync: SPEC §904. **Off by default; nothing here is needed 
 2. Pick **your** provider. `enable_banking` and `powens` are implemented (Enable Banking's free tier is for personal use, sandbox and evaluation: check their current terms; Powens
    needs your own application, SPEC §910, and has not been run against the live service yet). Other providers
    implement `BankFeedProvider` (`finance_agent/native/providers.py`). No provider? Import statement files.
-3. Schedule the sync from the host: `docker exec finance-agent python -m finance_agent.native.sync` once a day. It is idempotent: running it twice
+3. **Call budget (SPEC §932).** Every bank call goes through a persisted per-connection budget (policy, 6-hour block after a 429, calls reserved for an external consumer, one-fetch-per-day banks). `sync --dry-run` prints the planned calls and makes none; `python -m finance_agent.native.adopt` registers an existing Enable Banking session without a new consent. The cutover phases are in `finance-cutover.md`. No new environment variable: policies are stored per connection.
+4. Schedule the sync from the host: `docker exec finance-agent python -m finance_agent.native.sync` once a day. It is idempotent: running it twice
    changes nothing, and one bank failing never stops the others.
 
 ## What happens to your data

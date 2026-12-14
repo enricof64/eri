@@ -21,6 +21,7 @@ from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTrans
 
 class ProviderError(Exception):
     """The provider failed (network, refused, bad answer). The message never carries a secret."""
+    status = None            # the HTTP status when the failure was an answer (set by the adapter), else None
 
 
 class ConsentExpired(ProviderError):
@@ -29,6 +30,102 @@ class ConsentExpired(ProviderError):
 
 class NotConfigured(ProviderError):
     pass
+
+
+class RateLimited(ProviderError):
+    """The bank (or the provider) answered 429. `retry_after` is the seconds it asked for, when it said. The call guard
+    turns this into a persisted block of the whole connection (SPEC §932)."""
+
+    def __init__(self, message: str = "the bank rate limit was reached: try again later", retry_after: Optional[int] = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class BudgetExceeded(ProviderError):
+    """The call guard refused a call BEFORE it was made (SPEC §932). `code` is stable: `daily_budget`, `endpoint_not_allowed`,
+    `blocked`, `min_interval`, `external_consumer`, `ledger_unavailable`. Not a bank failure: the sync defers, it does not mark an error."""
+
+    def __init__(self, code: str, message: str = "", blocked_until: Optional[datetime] = None):
+        super().__init__(message or f"call refused by the budget guard ({code})")
+        self.code = code
+        self.blocked_until = blocked_until
+
+
+class AdoptionError(ProviderError):
+    """An existing provider session could not be adopted (SPEC §932). `code` is stable: `different_application`,
+    `session_not_found`, `adoption_unsupported`, `already_linked`, `rate_limited`, `unreachable`, `bad_response`,
+    `new_consent_blocked`. No new consent is ever started as a fallback."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or f"session adoption failed ({code})")
+        self.code = code
+
+
+ENDPOINTS = ("transactions", "balances", "details", "pending")      # what an unattended run may ask a bank for
+BOOKED_ONLY = ("transactions",)
+DEFAULT_MAX_CALLS = 4          # background fetches per day that many banks allow (PSD2); every request counts, pages too
+
+
+@dataclass
+class ConnectionPolicy:
+    """What ERI may ask ONE bank connection per day (SPEC §932). Stored per connection; the defaults are the conservative ones.
+
+    A call counts when it is a request to the bank's data endpoints, pagination included. The allowance per account and day is
+    `allowance()`: `max_calls_per_day` minus what an external consumer of the same session keeps for itself."""
+    max_calls_per_day: int = DEFAULT_MAX_CALLS     # per account, all endpoints
+    endpoints: Tuple[str, ...] = ENDPOINTS         # allow-list: transactions | balances | details | pending
+    first_days: int = 90                           # window of the first run (also the cap of one run)
+    boundary_date: Optional[date] = None           # never read movements before this day (the history import owns what is older)
+    min_interval_minutes: int = 0                  # minimum gap between two calls to the same connection
+    runs_per_day: int = 1                          # complete sync runs per account and day (a second run the same day is a no-op)
+    block_hours: int = 6                           # persisted block after a 429
+    external_consumer: bool = False                # another workflow fetches the same session (pilot, parallel run)
+    external_reserved_per_day: int = 0             # calls per account/day kept for that consumer
+    one_fetch_per_day: bool = False                # bank-specific policy: 1 call, booked transactions, nothing else
+    n8n_reference: str = ""                        # documentation only: the measured calls/day of the external workflow (not enforced)
+
+    def __post_init__(self) -> None:
+        self.endpoints = tuple(e for e in ENDPOINTS if e in set(self.endpoints))
+        self.max_calls_per_day = max(0, int(self.max_calls_per_day))
+        self.external_reserved_per_day = max(0, int(self.external_reserved_per_day))
+        self.runs_per_day = max(0, int(self.runs_per_day))
+        if self.one_fetch_per_day:                 # the restrictive-bank policy cannot be widened by another field
+            self.max_calls_per_day = min(self.max_calls_per_day or 1, 1)
+            self.endpoints = tuple(e for e in self.endpoints if e in BOOKED_ONLY) or BOOKED_ONLY
+
+    @classmethod
+    def restricted(cls, **kw: Any) -> "ConnectionPolicy":
+        """A bank that allows ONE fetch per account and day: booked transactions only, no balance, no details, no pending."""
+        kw.update(one_fetch_per_day=True, max_calls_per_day=1, endpoints=BOOKED_ONLY)
+        return cls(**kw)
+
+    def allowance(self) -> int:
+        """Calls ERI may make per account and day. 0 while an external consumer is configured on a one-fetch bank."""
+        if self.one_fetch_per_day and self.external_consumer:
+            return 0
+        return max(0, self.max_calls_per_day - self.external_reserved_per_day)
+
+    def allows(self, endpoint: str) -> bool:
+        return endpoint in self.endpoints
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"max_calls_per_day": self.max_calls_per_day, "endpoints": list(self.endpoints), "first_days": self.first_days,
+                "boundary_date": self.boundary_date.isoformat() if self.boundary_date else None,
+                "min_interval_minutes": self.min_interval_minutes, "runs_per_day": self.runs_per_day,
+                "block_hours": self.block_hours, "external_consumer": self.external_consumer,
+                "external_reserved_per_day": self.external_reserved_per_day, "one_fetch_per_day": self.one_fetch_per_day,
+                "n8n_reference": self.n8n_reference}
+
+    @classmethod
+    def from_dict(cls, d: Optional[Dict[str, Any]]) -> "ConnectionPolicy":
+        d = dict(d or {})
+        b = d.get("boundary_date")
+        known = {k: d[k] for k in ("max_calls_per_day", "first_days", "min_interval_minutes", "runs_per_day", "block_hours",
+                                   "external_consumer", "external_reserved_per_day", "one_fetch_per_day", "n8n_reference") if k in d}
+        if "endpoints" in d:
+            known["endpoints"] = tuple(d["endpoints"] or ())
+        known["boundary_date"] = date.fromisoformat(b) if isinstance(b, str) and b else None
+        return cls(**known)
 
 
 @dataclass
@@ -50,6 +147,24 @@ class BankFeedProvider(abc.ABC):
     # what this provider can do; the screen offers only what is true
     caps: Dict[str, bool] = {"institutions": True, "consent": True, "transactions": True, "balances": True,
                              "logos": False}
+    # SPEC §932: the call guard (`budget.CallGate`) set by `BudgetedProvider`. An adapter that makes several HTTP requests per
+    # method (pages, pending pass) calls `await self.gate_call(endpoint)` before EACH request and sets `paged_gate = True`;
+    # otherwise the wrapper books one call per method.
+    gate = None
+    paged_gate = False
+
+    async def gate_call(self, endpoint: str) -> None:
+        if self.gate is not None:
+            await self.gate.before(endpoint)
+
+    async def gate_done(self, endpoint: str, status: int) -> None:
+        if self.gate is not None:
+            await self.gate.after(endpoint, status)
+
+    async def adopt_session(self, session_id: str, person: str) -> Tuple[Connection, List[FeedAccount], Dict[str, str]]:
+        """Register a session that already exists at the provider (made by the same application) WITHOUT a new consent.
+        Returns the connection, its accounts and {account uid: identification hash} (may be empty). Raises `AdoptionError`."""
+        raise AdoptionError("adoption_unsupported", f"the provider {self.id} cannot adopt an existing session")
 
     @abc.abstractmethod
     async def institutions(self, country: str) -> List[Institution]: ...
