@@ -118,6 +118,8 @@ class Settings:
     # no search endpoint, so it never replaces the search side. Unset = off.
     crawl4ai_url: str = ""
     crawl4ai_api_token: str = field(default="", repr=False)
+    # Crawl4AI `/md` content filter: raw (default, full page markdown) | fit (pruned).
+    crawl4ai_filter: str = "raw"
     # Which page reader(s) the chain may use: auto | firecrawl | crawl4ai.
     web_reader: str = "auto"
     # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
@@ -234,6 +236,7 @@ class Settings:
             firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
             crawl4ai_url=(e.get("CRAWL4AI_URL") or "").strip().rstrip("/"),
             crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),
+            crawl4ai_filter=(e.get("CRAWL4AI_FILTER") or "raw").strip().lower(),
             web_reader=(e.get("WEB_READER") or "auto").strip().lower(),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),

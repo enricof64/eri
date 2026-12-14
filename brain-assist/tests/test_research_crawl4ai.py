@@ -20,6 +20,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.delenv("CRAWL4AI_URL", raising=False)
     monkeypatch.delenv("CRAWL4AI_API_TOKEN", raising=False)
     monkeypatch.delenv("WEB_READER", raising=False)
+    monkeypatch.delenv("CRAWL4AI_FILTER", raising=False)
     monkeypatch.delenv("RESEARCH_READER_URL", raising=False)
     monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: (
         ["93.184.216.34"] if host.endswith(".example") else ["127.0.0.1"]))
@@ -71,8 +72,22 @@ def test_crawl4ai_success_sends_md_payload(fake, env):
     text, why, reader = _read()
     assert (text, why, reader) == (LONG_TEXT, "", "crawl4ai")
     body = json.loads(seen[0].content)
-    assert body == {"url": URL, "f": "fit"}
+    assert body == {"url": URL, "f": "raw"}
     assert "authorization" not in seen[0].headers
+
+
+@pytest.mark.parametrize("value,expected", [("fit", "fit"), ("FIT", "fit"), ("raw", "raw"), ("bm25", "raw")])
+def test_crawl4ai_filter_setting(fake, env, value, expected):
+    env(CRAWL4AI_URL="http://c4", CRAWL4AI_FILTER=value)
+    _direct_403(fake)
+    seen = []
+
+    def h(req):
+        seen.append(req)
+        return _md_ok(req)
+    fake.routes["POST c4/md"] = h
+    assert _read()[2] == "crawl4ai"
+    assert json.loads(seen[0].content)["f"] == expected
 
 
 def test_crawl4ai_bearer_token_header(fake, env):

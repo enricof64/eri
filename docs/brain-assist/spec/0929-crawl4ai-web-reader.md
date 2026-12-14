@@ -18,7 +18,7 @@ runs whichever they prefer. With no new variable set, nothing changes.
 next link, so a failure of one falls through to the other. `firecrawl` / `crawl4ai` = only that one, and only if its URL is set: forcing a
 reader whose URL is empty leaves the chain without a browser-grade link, it does not silently use the other.
 
-**Crawl4AI reader** (`research_read.crawl4ai`): `POST {CRAWL4AI_URL}/md` with `{"url": ..., "f": "fit"}` (the readability-pruned filter;
+**Crawl4AI reader** (`research_read.crawl4ai`): `POST {CRAWL4AI_URL}/md` with `{"url": ..., "f": "raw"}` (full-page markdown, the default after a 52-page bake-off in which the pruned `fit` filter cut or emptied pages; `CRAWL4AI_FILTER=fit` selects the pruned one;
 documented API of the Crawl4AI Docker server, coded against **0.9.x**, tested docs of 0.9.6; 0.9.0 made it authenticated by default and the body strictly declarative, `url` + `f` are within that), reading `markdown` from the response (`success: false` counts as no content). Same rules as
 the Firecrawl reader, which now share one helper: 30 s timeout, two tries with backoff on 408/429/5xx and on timeout, no retry on other
 4xx, content under `MIN_TEXT` is thin, the text goes through `relevant_sections(limit, terms)`. Reasons are `crawl4ai_<status>`,

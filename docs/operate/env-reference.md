@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1723 names: A=649, B=247, C=766, D=14, E=47 (class E is not listed below).
+1724 names: A=649, B=247, C=767, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1191,6 +1191,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CONVERT_MAX_BYTES` | brain-assist |  | configuration |  |
 | `CONVERT_PAPER` | brain-assist |  | configuration |  |
 | `CONVERT_TIMEOUT_S` | brain-assist | `90` | configuration |  |
+| `CRAWL4AI_FILTER` | brain-assist |  | configuration |  |
 | `CREDENTIAL_HANDOFF` | brain-assist, browser-agent |  | - |  |
 | `CREWS_CODE_SLOTS` | brain-assist |  | - |  |
 | `CREWS_CODE_TIMEOUT_S` | brain-assist | `1800` | - |  |

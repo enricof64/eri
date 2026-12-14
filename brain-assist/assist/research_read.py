@@ -259,8 +259,8 @@ async def firecrawl(url: str, limit: int, terms: Sequence[str] = (),
 
 async def crawl4ai(url: str, limit: int, terms: Sequence[str] = (),
                    tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
-    """Crawl4AI browser reader (SPEC §929): `POST /md` with the `fit` filter
-    (readability-pruned markdown), same retry and thin-content rules as Firecrawl.
+    """Crawl4AI browser reader (SPEC §929): `POST /md` with the `raw` filter
+    by default (`CRAWL4AI_FILTER=fit` selects the pruned one), same retry and thin-content rules as Firecrawl.
     The Bearer token is sent only when CRAWL4AI_API_TOKEN is set.
 
     Returns (text, why): text from relevant_sections or error code.
@@ -268,7 +268,7 @@ async def crawl4ai(url: str, limit: int, terms: Sequence[str] = (),
     s = settings()
     headers = {"Authorization": f"Bearer {s.crawl4ai_api_token}"} if s.crawl4ai_api_token else None
     return await _post_reader(
-        "crawl4ai", f"{s.crawl4ai_url}/md", {"url": url, "f": "fit"},
+        "crawl4ai", f"{s.crawl4ai_url}/md", {"url": url, "f": s.crawl4ai_filter if s.crawl4ai_filter in ("raw", "fit") else "raw"},
         lambda j: j.get("markdown") if j.get("success", True) else "", limit, terms,
         headers=headers, tries=tries, backoff=backoff)
 
