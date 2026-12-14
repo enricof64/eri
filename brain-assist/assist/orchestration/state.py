@@ -112,6 +112,8 @@ class TurnState:
     ctx_window: int = 0
     ctx_est: int = 0
     ctx_condensed: Dict[str, Any] = field(default_factory=dict)
+    # SPEC §927.7 phase 1: per-turn counters of the tool results (None unless TOOL_ARCHIVE=shadow); never read by the loop
+    tool_shadow: Any = None
     # Raised after a step cut by `max_tokens` (finish_reason=length): the
     # next step gets at least this many tokens (review 2026-10-13, B1).
     max_tokens_floor: int = 0

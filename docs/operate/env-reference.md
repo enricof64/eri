@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1719 names: A=647, B=247, C=764, D=14, E=47 (class E is not listed below).
+1720 names: A=647, B=247, C=765, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1631,6 +1631,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `TIMERS_WORKER` | brain-assist | `1` | - |  |
 | `TIMER_CLIENTS` | brain-assist |  | - |  |
 | `TOOLS_LAST_GOOD_TTL_S` | brain-assist | `900` | - |  |
+| `TOOL_ARCHIVE` | brain-assist | `off` | - |  |
 | `TOOL_OUTPUT_MAX_CHARS` | brain-assist | `6000` | example (commented), configuration |  |
 | `TOOL_OUTPUT_MAX_CHARS_OVERRIDES` | brain-assist |  | configuration |  |
 | `TOOL_PACKS_GENEROUS` | brain-assist |  | - |  |

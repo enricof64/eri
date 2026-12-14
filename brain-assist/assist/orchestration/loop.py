@@ -18,7 +18,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..tools import ToolContext
 from ..artifacts import tool as artifact_tool
-from .. import livebus, toollog
+from .. import livebus, tool_archive, toollog
 from brain_core import llm_guard
 from .. import ask_user, busy_offer, sources, suspended, timers, toolcall_text, verify
 from .. import here as here_mod
@@ -416,6 +416,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             livebus.cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:
                 budget.calibrate(st.model, st.ctx_est, u.get("prompt_tokens"))
+            tool_archive.observe(st.tool_shadow, st.timings, st.step, st.messages, None if last else st.tools,
+                                 u.get("prompt_tokens"))     # SPEC §927 phase 1: counters only, off by default
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]
             # N3: what an earlier cut step already said is part of this step's text (it was streamed as it came)
             prefix, st.cont_text = st.cont_text, ""
@@ -685,6 +687,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     if rec and turn:
         # stored ids (SPEC §34): where a later condensation's summary ends
         turn[0]["_mid"], turn[-1]["_mid"] = rec.user_message_id, rec.assistant_message_id
+    tool_archive.finish(st.tool_shadow)
     use = None
     if st.ctx_window:
         last = (st.timings.get("llm") or [{}])[-1].get("prompt_tokens")

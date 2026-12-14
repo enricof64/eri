@@ -201,6 +201,8 @@ def metrics_text() -> str:
         m.append(("assist_llm_generation_age_seconds", "gauge",
                   "age of that probe: it only refreshes when /health/deep is called (cron it)",
                   [({"model": a}, now - c["at"]) for a, c in sorted(_GEN.items())]))
+    from . import tool_archive
+    m.extend(tool_archive.metrics())      # SPEC §927 phase 1: empty unless TOOL_ARCHIVE=shadow
     return prom.render(m)
 
 

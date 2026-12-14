@@ -32,6 +32,7 @@ from ..artifacts import tool as artifact_tool
 from .. import livebus, voice_style
 from .. import ask_user, busy_offer, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
+from .. import tool_archive
 from ..tools.brain_tools import fast_lane, fmt_memories, person_words, prefetch_safe, start_speculative_ask
 from ..mcp_client import is_mcp_selector
 from ..mcp_client import registry as _mcp_registry
@@ -823,6 +824,7 @@ async def _build_state(tools: List[Any], model: Optional[str], r: Any, ctx: Tool
                    agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else (IMAGE_MODE if ctx.image_mode else None),
                    template_kwargs=tkw, steps=step_log, ctx_window=window,
                    ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
+                   tool_shadow=tool_archive.new_shadow(),
                    user_pinned=pinned, user_pinned_at=pin_at, reply_quote=quote, reply_ext=quote_ext)
     return st
 
