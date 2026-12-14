@@ -322,9 +322,18 @@ async def read_chain(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[s
     failure of one falls through to the next.
 
     Returns (text, why, reader): stops at first successful reader.
-    reader is "direct" | "firecrawl" | "crawl4ai" | "reader" | "".
+    reader is "reddit_archive" | "direct" | "firecrawl" | "crawl4ai" | "reader" | "".
     """
     whys = []
+
+    # Reddit thread, only with REDDIT_ARCHIVE on (SPEC §930): the archive first, the
+    # browser-grade readers only get blocked by Reddit. Any failure falls through.
+    from . import research_reddit
+    text, why = await research_reddit.read_reddit(url, limit, terms)
+    if text:
+        return text, "", "reddit_archive"
+    if why:
+        whys.append(why)
 
     # Try direct first (fastest)
     text, why = await direct(url, limit, terms)

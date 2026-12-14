@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1728 names: A=651, B=247, C=769, D=14, E=47 (class E is not listed below).
+1730 names: A=652, B=247, C=770, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -47,6 +47,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `APP_SETTINGS_STORE` | brain-assist | `/data/app_settings.json` | - |  |
 | `APP_TRUSTED_PROXIES` | (compose only) |  | - |  |
 | `APP_URL` | (compose only) |  | - |  |
+| `ARCTIC_SHIFT_URL` | brain-assist |  | configuration |  |
 | `ARTIFACTS_STORE` | brain-assist |  | configuration |  |
 | `ARTIFACT_MAX_TOKENS` | brain-assist | `8000` | configuration |  |
 | `ARTIFACT_REGRESSION_GUARD` | brain-assist | `on` | - |  |
@@ -1567,6 +1568,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `RAG_QUEUE_POLL_SECONDS` | mem0-ingest | `15` | - |  |
 | `READ_URL_NOT_FOUND_NUDGE` | brain-assist |  | - |  |
 | `READ_URL_SAME_LIMIT` | brain-assist |  | - |  |
+| `REDDIT_ARCHIVE` | brain-assist |  | configuration |  |
 | `REFLECT_MAX_LLM_CALLS` | install/scripts | `3` | - |  |
 | `REFLECT_MAX_NEW` | install/scripts | `5` | - |  |
 | `REFLECT_RECENT` | install/scripts | `80` | - |  |

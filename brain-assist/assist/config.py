@@ -132,6 +132,10 @@ class Settings:
     crawl4ai_filter: str = "raw"
     # Which page reader(s) the chain may use: auto | firecrawl | crawl4ai.
     web_reader: str = "auto"
+    # Optional Reddit archive reader (SPEC §930): off (default) | arctic_shift. On sends
+    # the post id of a Reddit thread being read to a third-party archive.
+    reddit_archive: str = "off"
+    arctic_shift_url: str = ""
     # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
     kiwix_url: str = ""
     # Optional add-on (SPEC §102): empty = the routing tools are not registered.
@@ -256,6 +260,8 @@ class Settings:
             crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),
             crawl4ai_filter=(e.get("CRAWL4AI_FILTER") or "raw").strip().lower(),
             web_reader=(e.get("WEB_READER") or "auto").strip().lower(),
+            reddit_archive="arctic_shift" if (e.get("REDDIT_ARCHIVE") or "").strip().lower() == "arctic_shift" else "off",
+            arctic_shift_url=(e.get("ARCTIC_SHIFT_URL") or "").strip().rstrip("/"),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),
             map_tiles_url=(e.get("MAP_TILES_URL") or "").strip(),
