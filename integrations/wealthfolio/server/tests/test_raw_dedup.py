@@ -313,3 +313,13 @@ def test_random_batches_are_idempotent_and_never_lose_a_row():
         led2 = Ledger()
         led2.commit(list(reversed(rows)))
         assert len(led2.records) == len(led.records)
+
+
+def test_a_row_goes_back_to_the_record_that_already_carries_its_own_sighting():
+    # ids are not trusted for the id tier (session), yet the same two identical rows come back on their own records
+    led = Ledger()
+    a, b = row("COFFEE", -3.5, D1, txn="e1", id_stability=D.SESSION), row("COFFEE", -3.5, D1, txn="e2", id_stability=D.SESSION)
+    led.commit([a, b])
+    p = led.commit([b, a])
+    assert p.counts() == {"present": 2, "new": 0, "doubtful": 0, "sightings_added": 0, "total": 2}
+    assert len(led.records) == 2 and all(len(r.sightings) == 1 for r in led.records)

@@ -364,7 +364,11 @@ def plan(rows: Sequence[Row], records: Sequence[Record], *, decisions: Optional[
         avail = [r for r in pool if r.raw_id not in st.used and not any(s.provider == provider for s in r.sightings)] + \
                 [r for r in pool if r.raw_id not in st.used and any(s.provider == provider for s in r.sightings)]
         for i in idx:
-            pick = next((r for r in avail if r.raw_id not in st.used and (i, r.raw_id) not in different), None)
+            # a record that already carries THIS sighting (same provider and id) is its own partner first: a provider whose
+            # ids are not trusted for the id tier still gets its rows back on the records it already has
+            own = next((r for r in pool if r.raw_id not in st.used and (i, r.raw_id) not in different and
+                        _same_sighting(r, rows[i], prep[i]["txn"])), None)
+            pick = own or next((r for r in avail if r.raw_id not in st.used and (i, r.raw_id) not in different), None)
             if pick is not None:
                 join(i, pick, "fingerprint")
             elif pool:

@@ -219,3 +219,20 @@ def test_live_a_failed_write_rolls_the_whole_batch_back(pg):
         run(sink.append("alice", BatchSpec("enable_banking"), [row("t3", "C", -5.0), bad]))
     assert run(sql("SELECT count(*) FROM finance.raw_transaction", fetch=True))[0][0] == 1
     assert run(sql("SELECT count(*) FROM finance.raw_batch", fetch=True))[0][0] == 1
+
+
+@live
+def test_live_feed_window_follows_the_feed_not_a_file_and_widens_for_pending(pg):
+    sink, _ = pg
+    today = date(2026, 10, 20)
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", today)) == date(2026, 7, 22)          # first pass: 90 days
+    run(sink.append("alice", BatchSpec("enable_banking"), [row("t1")]))                                  # booked 2026-10-12
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", today)) == date(2026, 10, 5)           # high water - 7 days
+    late = RawInput(dedup.Row("ar1_x", date(2026, 10, 19), -1.0, "EUR", "File row", provider="import:csv"))
+    run(sink.append("alice", BatchSpec("import:csv", kind="file"), [late]))
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", today)) == date(2026, 10, 5)           # a file never moves it
+    run(sink.append("alice", BatchSpec("enable_banking"), [row("p1", "Hotel", -50.0, status="pending")]))
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", today)) == date(2026, 10, 5)
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", date(2026, 10, 30))) == date(2026, 10, 5)
+    assert run(sink.feed_window("alice", "ar1_x", "enable_banking", date(2026, 10, 12))) == date(2026, 9, 28)   # pending: at least 14 days
+    assert run(sink.feed_window("bob", "ar1_x", "enable_banking", today)) == date(2026, 7, 22)               # another person: nothing

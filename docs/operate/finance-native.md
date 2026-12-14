@@ -46,8 +46,10 @@ the wrapper (put nobody in `FINANCE_NATIVE_USERS`). Joint accounts are counted o
 ## The raw ledger and its key file (SPEC §925, off by default)
 
 `FINANCE_RAW_ENABLED=1` (with `FINANCE_NATIVE_ENABLED=1`) turns on the raw ledger: an append-only, provider-neutral copy of every downloaded or imported
-transaction, kept in the `finance.raw_*` tables. **Nothing feeds it yet** in this release (the bank adapters and the statement importer come in later phases),
-so turning it on only creates the empty tables. With the flag off nothing is created and the key file is never read.
+transaction, kept in the `finance.raw_*` tables. Today the daily sync (`python -m finance_agent.native.sync`) feeds it from **Enable Banking** only (other adapters and the
+statement importer come in later phases): each account is downloaded once and the result goes both to the existing tables, unchanged, and to the ledger.
+With the flag off nothing is created and the key file is never read. If the ledger fails (no key file, store down) the sync report says `raw ledger: <code>` and the
+existing sync still completes.
 
 | Variable (finance-agent) | What |
 |---|---|

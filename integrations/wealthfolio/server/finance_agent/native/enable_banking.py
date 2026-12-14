@@ -23,7 +23,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
 from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
-from .providers import BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, register, secret
+from .providers import (BankFeedProvider, ConsentExpired, NotConfigured, ProviderError, RawFeedRow, register,
+                        secret)
 
 BASE_URL = "https://api.enablebanking.com"
 MAX_PAGES = 60
@@ -72,6 +73,10 @@ def _parse_day(s: Any) -> Optional[date]:
 
 class EnableBankingProvider(BankFeedProvider):
     id = "enable_banking"
+    # `entry_reference` is the bank's own reference and some banks reissue it: not trusted as an identity by the raw
+    # ledger until measured against the live service; the fingerprint tiers carry the dedup (SPEC §925.2)
+    id_stability = "session"
+    raw_version = "eb-1"
     caps = {"institutions": True, "consent": True, "transactions": True, "balances": True, "logos": True}
 
     def __init__(self, app_id: str, private_pem: str, base_url: str = BASE_URL,
@@ -199,9 +204,49 @@ class EnableBankingProvider(BankFeedProvider):
                 break
         return out
 
+    async def raw_transactions(self, connection: Connection, account_uid: str, since: date,
+                               until: date) -> Optional[List[RawFeedRow]]:
+        """Booked movements, then pending ones (a bank that cannot list pending ones does not stop the booked pass).
+        Sign: `credit_debit_indicator` DBIT is negative, CRDT positive; the payload is the object as the bank sent it."""
+        out: List[RawFeedRow] = []
+        for status, label in (("BOOK", "booked"), ("PDNG", "pending")):
+            key = ""
+            try:
+                for _ in range(MAX_PAGES):
+                    params = {"date_from": since.isoformat(), "date_to": until.isoformat(), "transaction_status": status}
+                    if key:
+                        params["continuation_key"] = key
+                    d = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
+                    for t in d.get("transactions") or []:
+                        # a bank that ignores `transaction_status` returns the same list twice: each pass keeps only what its own
+                        # entries say they are (an entry without a status is what the pass asked for)
+                        x = self._tx(account_uid, t, accept=(status,), default=status)
+                        if x is not None:
+                            out.append(RawFeedRow(x, t, label))
+                    key = str(d.get("continuation_key") or "")
+                    if not key:
+                        break
+            except ConsentExpired:
+                raise
+            except ProviderError:
+                if status == "BOOK":
+                    raise
+        return out
+
+    async def account_number(self, connection: Connection, account_uid: str) -> str:
+        try:
+            d = await self._call("GET", f"/accounts/{account_uid}/details")
+        except ConsentExpired:
+            raise
+        except ProviderError:
+            return ""
+        ident = d.get("account_id") or {}
+        return str(ident.get("iban") or ident.get("other") or "")
+
     @staticmethod
-    def _tx(account_uid: str, t: Dict[str, Any]) -> Optional[FeedTransaction]:
-        if str(t.get("status") or "BOOK").upper() != "BOOK":
+    def _tx(account_uid: str, t: Dict[str, Any], accept: Tuple[str, ...] = ("BOOK",),
+            default: str = "BOOK") -> Optional[FeedTransaction]:
+        if str(t.get("status") or default).upper() not in accept:
             return None
         amt = t.get("transaction_amount") or {}
         try:

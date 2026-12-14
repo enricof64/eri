@@ -107,6 +107,11 @@ class RawSession(abc.ABC):
     @abc.abstractmethod
     async def finish_batch(self, batch_id: int, fetched: int, counts: Dict[str, int]) -> None: ...
     @abc.abstractmethod
+    async def feed_state(self, account_ref: str, provider: str) -> Tuple[Optional[date], int]:
+        """(`high_water`, pending records) of one account as seen by ONE provider: the latest day of a booked sighting of
+        that provider (a record only exists once its whole batch committed, so a failed chunk never advances it), and how
+        many of the account's records are still pending. A file imported later never moves a feed's high water."""
+    @abc.abstractmethod
     async def payloads(self, raw_id: int) -> List[Tuple[Sighting, Optional[bytes], str, List[str]]]:
         """(sighting, ciphertext, account_ref, redacted paths) of one record: the export of the owner reads this, nothing else."""
 
@@ -219,6 +224,13 @@ class MemorySession(RawSession):
     async def finish_batch(self, batch_id, fetched, counts):
         self.st.batches[batch_id].update(state="done", fetched=fetched, **counts)
 
+    async def feed_state(self, account_ref, provider):
+        days = [r["booked_at"] for r in self.st.records.values() if r["person"] == self.person and r["account_ref"] == account_ref
+                and any(s["raw_id"] == r["id"] and s["provider"] == provider and s["status"] == "booked" for s in self.st.sources)]
+        pending = sum(1 for r in self.st.records.values() if r["person"] == self.person and r["account_ref"] == account_ref
+                      and not any(s["raw_id"] == r["id"] and s["status"] == "booked" for s in self.st.sources))
+        return (max(days) if days else None), pending
+
     async def payloads(self, raw_id):
         rec = self.st.records[raw_id]
         if rec["person"] != self.person:
@@ -259,9 +271,13 @@ SQL_INSERT_SOURCE = ("INSERT INTO finance.raw_source (raw_id, person, account_re
                      "ON CONFLICT (person, provider, account_ref, provider_txn_id, status, payload_sha256) DO NOTHING RETURNING id")
 SQL_PAYLOADS = ("SELECT s.provider, s.provider_txn_id, s.status, s.payload_sha256, s.payload, s.account_ref, s.payload_redacted "
                 "FROM finance.raw_source s WHERE s.raw_id = %(raw_id)s AND s.person = %(person)s ORDER BY s.id")
+SQL_HIGH_WATER = ("SELECT max(t.booked_at) AS high_water FROM finance.raw_transaction t JOIN finance.raw_source s ON s.raw_id = t.id "
+                  "WHERE t.person = %(person)s AND t.account_ref = %(ref)s AND s.provider = %(provider)s AND s.status = 'booked'")
+SQL_PENDING = ("SELECT count(*) AS n FROM finance.raw_record_state WHERE person = %(person)s AND account_ref = %(ref)s "
+               "AND state = 'pending'")
 SQL_ROLE_CHECK = ("SELECT r.rolsuper FROM pg_roles r WHERE r.rolname = current_user")
 STATEMENTS = (SQL_LOCK, SQL_KEY_GET, SQL_KEY_PUT, SQL_RECORDS, SQL_SIGHTINGS, SQL_EXTRA_FPS, SQL_DECISIONS, SQL_BATCH_START,
-              SQL_BATCH_FINISH, SQL_INSERT_RECORD, SQL_INSERT_SOURCE, SQL_PAYLOADS, SQL_ROLE_CHECK)
+              SQL_BATCH_FINISH, SQL_INSERT_RECORD, SQL_INSERT_SOURCE, SQL_PAYLOADS, SQL_HIGH_WATER, SQL_PENDING, SQL_ROLE_CHECK)
 
 
 class PgRawStore(RawStore):
@@ -401,6 +417,11 @@ class PgSession(RawSession):
         await self.run(SQL_BATCH_FINISH, {"id": batch_id, "fetched": fetched, "matched": counts["present"],
                                           "inserted": counts["new"], "doubtful": counts["doubtful"]}, fetch=False)
 
+    async def feed_state(self, account_ref, provider):
+        hw = (await self.run(SQL_HIGH_WATER, {"person": self.person, "ref": account_ref, "provider": provider}))[0]["high_water"]
+        n = (await self.run(SQL_PENDING, {"person": self.person, "ref": account_ref}))[0]["n"]
+        return hw, int(n)
+
     async def payloads(self, raw_id):
         out = []
         for r in await self.run(SQL_PAYLOADS, {"raw_id": raw_id, "person": self.person}):
@@ -484,6 +505,20 @@ class RawSink:
             stats = await s.write(batch_id, writes, [])
             await s.finish_batch(batch_id, len(inputs), counts)
             return AppendResult(batch_id, counts, stats, plan.doubtful())
+
+    async def feed_window(self, person: str, account_ref: str, provider: str, today: date, *, first_days: int = 90,
+                          overlap_days: int = 7, pending_days: int = 14) -> date:
+        """Where the next download of this account starts: seven days before the feed's high water (banks book late; the
+        overlap is free because the append is idempotent), at least `pending_days` back while pending movements exist, and
+        `first_days` back on the first pass."""
+        async with self.store.session(person) as s:
+            hw, pending = await s.feed_state(account_ref, provider)
+        if hw is None:
+            return today - timedelta(days=first_days)
+        since = hw - timedelta(days=overlap_days)
+        if pending:
+            since = min(since, today - timedelta(days=pending_days))
+        return since
 
     async def read_payloads(self, person: str, raw_id: int) -> List[Dict[str, Any]]:
         """The decrypted originals of ONE record of this person: for the owner's own export only (no route in R2)."""

@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import abc
 import os
+from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .model import Connection, ConsentStart, FeedAccount, FeedBalance, FeedTransaction, Institution
 
@@ -30,8 +31,22 @@ class NotConfigured(ProviderError):
     pass
 
 
+@dataclass
+class RawFeedRow:
+    """One transaction as the raw ledger wants it (SPEC §925): the neutral row, the bank's ORIGINAL object, and the status."""
+    tx: FeedTransaction
+    payload: Dict[str, Any]
+    status: str = "booked"           # booked | pending
+    pending_link: str = ""           # on a booked row: the provider's id of the pending movement it settles, when exposed
+
+
 class BankFeedProvider(abc.ABC):
     id = "provider"
+    # what the provider promises about `FeedTransaction.uid`: `stable` (the same movement keeps its id for ever), `session`
+    # (it may change when the person re-links or the bank reissues it) or `none` (no id). The raw ledger trusts the id
+    # tier only for `stable`; otherwise the fingerprint tiers decide (SPEC §925.2).
+    id_stability = "session"
+    raw_version = ""                 # non-empty = this adapter returns the original object through `raw_transactions`
     # what this provider can do; the screen offers only what is true
     caps: Dict[str, bool] = {"institutions": True, "consent": True, "transactions": True, "balances": True,
                              "logos": False}
@@ -52,6 +67,16 @@ class BankFeedProvider(abc.ABC):
     @abc.abstractmethod
     async def transactions(self, connection: Connection, account_uid: str, since: date,
                            until: date) -> List[FeedTransaction]: ...
+
+    async def raw_transactions(self, connection: Connection, account_uid: str, since: date,
+                               until: date) -> Optional[List[RawFeedRow]]:
+        """The same movements as `transactions`, plus the original objects and the pending ones. None = this adapter does
+        not return the original object, so the raw ledger does not accept it (a new adapter must implement this)."""
+        return None
+
+    async def account_number(self, connection: Connection, account_uid: str) -> str:
+        """The FULL number of the account when the bank exposes it (for the stable `account_ref`), else ''. Never stored."""
+        return ""
 
     async def aclose(self) -> None:
         return None
