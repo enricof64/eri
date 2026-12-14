@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Sequence
 
 from ..scopes import Conto
@@ -36,10 +36,40 @@ def mode_for(user: str, wealthfolio_linked: bool, env: Optional[Dict[str, str]] 
 
 
 class CompositeSource:
-    """Same interface as `PgSource` / `MemorySource`: transactions(accounts, dal, al) and freshness(accounts)."""
+    """Same interface as `PgSource` / `MemorySource`: transactions(accounts, dal, al) and freshness(accounts).
 
-    def __init__(self, primary: Any, native: NativeStore):
+    Native-to-wrapper feed (SPEC §935, `FINANCE_LEGACY_FEED`): a WRAPPER account id that has an alias to a native account is
+    served in two parts split at that account's hard history boundary: the host's rows (n8n's table) BEFORE it, the native
+    rows ON OR AFTER it, relabelled with the wrapper id so scopes and views key as before. A date split, not a union, so a
+    movement is never counted twice, also while the old workflow still runs. Without a boundary, without an alias source or
+    with the store down, the host's feed answers the whole range (stale at worst, never absent)."""
+
+    def __init__(self, primary: Any, native: NativeStore, aliases: Any = None, boundary_for: Any = None):
         self.primary, self.native = primary, native
+        self._aliases, self._boundary = aliases, boundary_for
+
+    async def _active(self, accounts: Sequence[str]) -> Dict[str, tuple]:
+        """{wrapper id: (native id, boundary)} for the requested accounts that are really aliased. Fails closed (empty)."""
+        from . import legacy_feed
+        if not legacy_feed.enabled():
+            return {}
+        try:
+            src = self._aliases
+            if src is None:
+                from .feedstore import alias_source_from_env
+                src = alias_source_from_env()
+            amap = await src.aliases()
+            known = {a.id for a in await self.native.accounts()}
+        except (StoreError, OSError):
+            return {}
+        bound = self._boundary or legacy_feed.default_boundary
+        out: Dict[str, tuple] = {}
+        for w in accounts:
+            n = amap.get(w)
+            b = bound(n) if n else None
+            if n and n in known and b is not None:
+                out[w] = (n, b)
+        return out
 
     async def _split(self, accounts: Sequence[str]):
         try:
@@ -49,21 +79,38 @@ class CompositeSource:
         return [a for a in accounts if a in ids], [a for a in accounts if a not in ids]
 
     async def transactions(self, accounts: Sequence[str], dal: date, al: date) -> List[Dict[str, Any]]:
-        nat, other = await self._split(accounts)
+        ali = await self._active(accounts)
+        nat, other = await self._split([a for a in accounts if a not in ali])
         out: List[Dict[str, Any]] = []
         if nat:
             out += await self.native.transactions(nat, dal, al)
         if other:
             out += await self.primary.transactions(other, dal, al)
+        for w, (n, b) in ali.items():
+            if dal < b:
+                out += await self.primary.transactions([w], dal, min(al, b - timedelta(days=1)))
+            if al >= b:
+                try:
+                    rows = [dict(r, wealthfolio_account_id=w) for r in await self.native.transactions([n], max(dal, b), al)]
+                except StoreError:
+                    rows = await self.primary.transactions([w], max(dal, b), al)
+                out += rows
         return sorted(out, key=lambda r: (r["date"], r["transaction_id"]))
 
     async def freshness(self, accounts: Sequence[str]) -> List[Dict[str, Any]]:
-        nat, other = await self._split(accounts)
+        ali = await self._active(accounts)
+        nat, other = await self._split([a for a in accounts if a not in ali])
         out: List[Dict[str, Any]] = []
         if nat:
             out += await self.native.freshness(nat)
         if other:
             out += await self.primary.freshness(other)
+        for w, (n, _b) in ali.items():
+            out += await self.primary.freshness([w])
+            try:
+                out += [dict(r, wealthfolio_account_id=w) for r in await self.native.freshness([n])]
+            except StoreError:
+                pass
         return out
 
 
