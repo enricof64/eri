@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance raw ledger (SPEC §925, phase R1): the dedup engine, as a pure library.
 
 No database, no network, no clock, no encryption: rows and records in, a plan out. The plan is what the preview

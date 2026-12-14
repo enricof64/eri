@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §925 phase R1: the dedup engine of the raw ledger, with invented golden vectors. No database, no network.
 
 The helper `Ledger` is the reference commit: plan, then apply exactly that plan (what a store must do)."""
