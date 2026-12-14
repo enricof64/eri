@@ -272,3 +272,26 @@ def test_search_fallback_skips_firecrawl_when_switched_off(fake, env):
     fake.routes["POST fc/v1/search"] = lambda req: (called.append(1), httpx.Response(200, json={"data": []}))[1]
     asyncio.run(research._search("anything", {}))
     assert called == []
+
+
+BLOCK_PAGE = ("[ ![](https://example.test/x) ](https://example.test) # Prove your humanity "
+              "We’re committed to safety and security. But not for bots. Complete the "
+              "challenge below and let us know you’re a real person. " * 2)
+
+
+def test_blocked_page_detector():
+    assert research_read.blocked_page(BLOCK_PAGE)
+    assert research_read.blocked_page("You've been blocked by network security. " * 10)
+    assert not research_read.blocked_page(LONG_TEXT)
+    assert not research_read.blocked_page("")
+    # a long article that merely mentions a captcha is not a block page
+    assert not research_read.blocked_page(("A guide to CAPTCHA design. " * 400) + " just a moment")
+
+
+def test_crawl4ai_block_page_falls_through_as_blocked(fake, env):
+    env(CRAWL4AI_URL="http://c4")
+    _direct_403(fake)
+    fake.routes["POST c4/md"] = lambda req: httpx.Response(200, json={"success": True, "markdown": BLOCK_PAGE})
+    text, why, reader = _read()
+    assert text == "" and reader == ""
+    assert "crawl4ai_blocked" in why

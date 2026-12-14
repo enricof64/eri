@@ -175,7 +175,7 @@ def _line(s: Any) -> str:
     return " ".join(str(s or "").split())
 
 
-def render(post: dict, comments: list) -> str:
+def render(post: dict, comments: list, comments_failed: bool = False) -> str:
     """Compact markdown of one thread, labelled as an unofficial archive snapshot."""
     pid = str(post.get("id") or "")
     out = [
@@ -200,6 +200,9 @@ def render(post: dict, comments: list) -> str:
                      f"(score {c.get('score', '?')}): {_line(body)}")
     if lines:
         out += ["", "## Comments", *lines]
+    elif comments_failed:
+        out += ["", "> Comments could not be retrieved: the archive did not answer in time."
+                " Only the post is shown; do not infer anything about the discussion."]
     return "\n".join(out)
 
 
@@ -221,7 +224,7 @@ async def read_reddit(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[
         return "", f"{name}_not_found"
     tree, why = await _get(name, "/api/comments/tree", {"link_id": f"t3_{pid}", "limit": COMMENT_LIMIT})
     comments = [] if why else _rows(tree)       # the post alone is still worth returning
-    text = render(posts[0], comments)
+    text = render(posts[0], comments, comments_failed=bool(why))
     if str(posts[0].get("selftext") or "").strip() in REMOVED and "## Comments" not in text:
         return "", f"{name}_empty"
     return relevant_sections(text, terms, limit), ""

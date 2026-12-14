@@ -286,6 +286,7 @@ def test_comments_failure_still_returns_the_post(fake, env):
     _routes(fake, tree=lambda r: httpx.Response(500))
     text, why, reader = _read()
     assert reader == "reddit_archive" and "My monstera has yellow leaves." in text and "## Comments" not in text
+    assert "Comments could not be retrieved" in text      # the reader must say so, not stay silent
 
 
 def test_post_not_found_falls_through(fake, env):

@@ -204,6 +204,27 @@ async def direct(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[str, 
 RETRY_STATUS = {408, 429, 500, 502, 503, 504}
 
 
+# Anti-bot interstitials that browser readers hand back as if they were the page.
+# Matched only on SHORT texts: a real article that merely mentions a captcha is long.
+_BLOCK_MARKERS = (
+    "prove your humanity", "blocked by network security", "you've been blocked",
+    "you have been blocked", "verify you are human", "verify you are a human",
+    "are you a robot", "checking your browser", "just a moment",
+    "enable javascript and cookies to continue", "attention required",
+    "complete the challenge below", "unusual traffic from your",
+)
+_BLOCK_MAX_CHARS = 2500
+
+
+def blocked_page(text: str) -> bool:
+    """True when a short reader result is an anti-bot / captcha page, not content (SPEC §929)."""
+    t = (text or "").strip()
+    if not t or len(t) > _BLOCK_MAX_CHARS:
+        return False
+    low = t.lower().replace("\u2019", "'")
+    return any(m in low for m in _BLOCK_MARKERS)
+
+
 async def _post_reader(name: str, endpoint: str, payload: dict, extract, limit: int,
                        terms: Sequence[str], headers: dict | None = None,
                        tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
@@ -230,6 +251,9 @@ async def _post_reader(name: str, endpoint: str, payload: dict, extract, limit: 
 
             if len(markdown.strip()) < MIN_TEXT:
                 return "", f"{name}_thin"
+
+            if blocked_page(markdown):
+                return "", f"{name}_blocked"
 
             return relevant_sections(markdown, terms, limit), ""
 

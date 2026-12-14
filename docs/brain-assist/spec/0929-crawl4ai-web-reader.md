@@ -38,3 +38,5 @@ Firecrawl unchanged, token not in repr, private URL never reaches the reader. No
 follow its published Docker-server documentation.
 
 **Complete off (follow-up):** `Settings.firecrawl_active()` = `FIRECRAWL_URL` set and `firecrawl` among `page_readers()`. The `/v1/search` fallback in `research._search_once` and the `research` readiness check use it, so `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays configured.
+
+**Block pages (follow-up):** a browser reader can answer 200 with an anti-bot interstitial ("Prove your humanity", "blocked by network security", "Just a moment"...). `research_read.blocked_page()` flags such SHORT results (up to 2,500 characters, so a long article that merely mentions a captcha is kept) and `_post_reader` returns `<reader>_blocked`, so the chain falls through instead of presenting the interstitial as a source. SPEC §930: when the archive does not return the comments, the rendered thread says so explicitly.
