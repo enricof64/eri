@@ -114,6 +114,12 @@ class Settings:
     # Empty disables the expensive extractor while ordinary web_search remains
     # available through SearXNG. Same rule: unset = off.
     firecrawl_url: str = ""
+    # Crawl4AI self-hosted: a second, selectable page reader (SPEC §929). It has
+    # no search endpoint, so it never replaces the search side. Unset = off.
+    crawl4ai_url: str = ""
+    crawl4ai_api_token: str = field(default="", repr=False)
+    # Which page reader(s) the chain may use: auto | firecrawl | crawl4ai.
+    web_reader: str = "auto"
     # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
     kiwix_url: str = ""
     # Optional add-on (SPEC §102): empty = the routing tools are not registered.
@@ -173,6 +179,17 @@ class Settings:
     tool_packs_placement: str = "head"
     extra: dict = field(default_factory=dict)
 
+    def page_readers(self) -> tuple[str, ...]:
+        """Browser-grade page readers the chain may use, in order (SPEC §929).
+        `auto` (or any unknown value) = every configured one, Firecrawl first."""
+        want = self.web_reader if self.web_reader in ("firecrawl", "crawl4ai") else "auto"
+        out = []
+        if self.firecrawl_url and want in ("auto", "firecrawl"):
+            out.append("firecrawl")
+        if self.crawl4ai_url and want in ("auto", "crawl4ai"):
+            out.append("crawl4ai")
+        return tuple(out)
+
     @staticmethod
     def from_env() -> "Settings":
         e = os.environ
@@ -215,6 +232,9 @@ class Settings:
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
             exa_api_key=(e.get("EXA_API_KEY") or "").strip(),
             firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
+            crawl4ai_url=(e.get("CRAWL4AI_URL") or "").strip().rstrip("/"),
+            crawl4ai_api_token=(e.get("CRAWL4AI_API_TOKEN") or "").strip(),
+            web_reader=(e.get("WEB_READER") or "auto").strip().lower(),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),
             map_tiles_url=(e.get("MAP_TILES_URL") or "").strip(),

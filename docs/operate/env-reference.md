@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1720 names: A=647, B=247, C=765, D=14, E=47 (class E is not listed below).
+1723 names: A=649, B=247, C=766, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -206,6 +206,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CONTEXT_SUMMARY_TOKENS` | brain-assist |  | configuration |  |
 | `CONVERT_URL` | brain-assist |  | example (commented), configuration |  |
 | `CORS_ORIGINS` | eri-rag-api, install/scripts, mem0-api | `http://localhost:8769` | example (commented), configuration |  |
+| `CRAWL4AI_API_TOKEN` | brain-assist |  | configuration |  |
+| `CRAWL4AI_URL` | brain-assist |  | configuration |  |
 | `CREDENTIAL_ALLOWED_ORIGINS` | browser-agent |  | - |  |
 | `CREDENTIAL_DIR` | browser-agent |  | - |  |
 | `CREWS_STORE` | brain-assist | `/data/crews.sqlite` | - |  |
@@ -1678,6 +1680,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WEBPUSH_ALLOWED_HOSTS` | brain-assist |  | configuration |  |
 | `WEBPUSH_SUBJECT` | brain-assist |  | configuration |  |
 | `WEB_CONCURRENCY` | brain-assist | `1` | - |  |
+| `WEB_READER` | brain-assist |  | configuration |  |
 | `WEB_SEARCH_PROVIDER` | brain-assist |  | - |  |
 | `WIKI_MIRROR_APPLY` | mem0-api | `0` | - |  |
 | `WIKI_RAG` | mem0-api | `1` | - |  |

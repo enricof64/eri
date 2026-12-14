@@ -324,7 +324,7 @@ def snippet_only(url: str) -> bool:
 
 async def _read(item: dict, lim: Optional[Limits] = None, terms: Sequence[str] = ()) -> dict | None:
     """One result, read when possible. `why` says why it was not; `reader`
-    which link of the chain read it (SPEC §76.6: direct → Firecrawl → reader)."""
+    which link of the chain read it (SPEC §76.6, §929: direct → Firecrawl / Crawl4AI → reader)."""
     from .tools.web import _check_url
     lim = lim or research_limits.limits()
     url = str(item.get("url") or "")[:2048]
@@ -338,7 +338,7 @@ async def _read(item: dict, lim: Optional[Limits] = None, terms: Sequence[str] =
         return None
     text, why, reader = "", "snippet_only_site", ""
     if not snippet_only(url):
-        # Firecrawl and the optional reader follow redirects on their own: the
+        # Firecrawl, Crawl4AI and the optional reader follow redirects on their own: the
         # check above covers the first hop only, they must refuse private
         # destinations themselves (SPEC §29).
         text, why, reader = await research_read.read_chain(url, lim.page_chars, terms)

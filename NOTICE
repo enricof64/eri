@@ -33,3 +33,9 @@ are distributed as a whole under GPL-3.0 (their sources are in this repository
 and upstream); agentmemory (Elastic License 2.0 via the iii engine) is never
 published; code-sandbox contains a proprietary SDK pulled in by agentmemory,
 decision pending. See section 2.1 of THIRD_PARTY_NOTICES.md.
+
+Optional external service, not distributed with ERI: the web-reader backend
+"Crawl4AI" (https://github.com/unclecode/crawl4ai, Apache-2.0 with an
+attribution requirement) can be run next to ERI and called over HTTP
+(SPEC section 929). "This project uses Crawl4AI (https://github.com/unclecode/crawl4ai)
+for web data extraction."

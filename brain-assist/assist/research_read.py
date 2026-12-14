@@ -204,40 +204,32 @@ async def direct(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[str, 
 RETRY_STATUS = {408, 429, 500, 502, 503, 504}
 
 
-async def firecrawl(url: str, limit: int, terms: Sequence[str] = (),
-                   tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
-    """Firecrawl browser reader with retry on transient errors.
+async def _post_reader(name: str, endpoint: str, payload: dict, extract, limit: int,
+                       terms: Sequence[str], headers: dict | None = None,
+                       tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
+    """POST to a browser-grade reader with retry on transient errors.
 
-    Returns (text, why): text from relevant_sections or error code.
-    """
+    `extract(json) -> markdown`. Returns (text, why): the relevant sections, or
+    an error code prefixed with the reader name."""
     client = http.client()
 
     for attempt in range(tries):
         try:
-            r = await client.post(
-                f"{settings().firecrawl_url}/v1/scrape",
-                timeout=30,
-                json={
-                    "url": url,
-                    "formats": ["markdown"],
-                    "timeout": 20000,
-                    "onlyMainContent": True
-                }
-            )
+            r = await client.post(endpoint, timeout=30, json=payload, headers=headers)
 
             if r.status_code in RETRY_STATUS:
                 if attempt < tries - 1:
                     await _sleep(backoff * (attempt + 1))
                     continue
-                return "", f"firecrawl_{r.status_code}"
+                return "", f"{name}_{r.status_code}"
 
             if r.status_code >= 400:
-                return "", f"firecrawl_{r.status_code}"
+                return "", f"{name}_{r.status_code}"
 
-            markdown = str((r.json().get("data") or {}).get("markdown") or "")
+            markdown = str(extract(r.json()) or "")
 
             if len(markdown.strip()) < MIN_TEXT:
-                return "", "firecrawl_thin"
+                return "", f"{name}_thin"
 
             return relevant_sections(markdown, terms, limit), ""
 
@@ -245,11 +237,40 @@ async def firecrawl(url: str, limit: int, terms: Sequence[str] = (),
             if attempt < tries - 1:
                 await _sleep(backoff * (attempt + 1))
                 continue
-            return "", "firecrawl_timeout"
+            return "", f"{name}_timeout"
         except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
-            return "", f"firecrawl_{type(e).__name__}"
+            return "", f"{name}_{type(e).__name__}"
 
-    return "", "firecrawl_error"
+    return "", f"{name}_error"
+
+
+async def firecrawl(url: str, limit: int, terms: Sequence[str] = (),
+                   tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
+    """Firecrawl browser reader with retry on transient errors.
+
+    Returns (text, why): text from relevant_sections or error code.
+    """
+    return await _post_reader(
+        "firecrawl", f"{settings().firecrawl_url}/v1/scrape",
+        {"url": url, "formats": ["markdown"], "timeout": 20000, "onlyMainContent": True},
+        lambda j: (j.get("data") or {}).get("markdown"), limit, terms,
+        tries=tries, backoff=backoff)
+
+
+async def crawl4ai(url: str, limit: int, terms: Sequence[str] = (),
+                   tries: int = 2, backoff: float = 2.0) -> tuple[str, str]:
+    """Crawl4AI browser reader (SPEC §929): `POST /md` with the `fit` filter
+    (readability-pruned markdown), same retry and thin-content rules as Firecrawl.
+    The Bearer token is sent only when CRAWL4AI_API_TOKEN is set.
+
+    Returns (text, why): text from relevant_sections or error code.
+    """
+    s = settings()
+    headers = {"Authorization": f"Bearer {s.crawl4ai_api_token}"} if s.crawl4ai_api_token else None
+    return await _post_reader(
+        "crawl4ai", f"{s.crawl4ai_url}/md", {"url": url, "f": "fit"},
+        lambda j: j.get("markdown") if j.get("success", True) else "", limit, terms,
+        headers=headers, tries=tries, backoff=backoff)
 
 
 async def fallback_reader(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[str, str]:
@@ -294,10 +315,14 @@ async def fallback_reader(url: str, limit: int, terms: Sequence[str] = ()) -> tu
 
 
 async def read_chain(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[str, str, str]:
-    """Chain of readers: direct → firecrawl → fallback.
+    """Chain of readers: direct → browser readers → fallback.
+
+    The browser readers are the configured ones among Firecrawl and Crawl4AI
+    (`Settings.page_readers`, WEB_READER selects; Firecrawl first in auto), so a
+    failure of one falls through to the next.
 
     Returns (text, why, reader): stops at first successful reader.
-    reader is "direct" | "firecrawl" | "reader" | "".
+    reader is "direct" | "firecrawl" | "crawl4ai" | "reader" | "".
     """
     whys = []
 
@@ -307,11 +332,11 @@ async def read_chain(url: str, limit: int, terms: Sequence[str] = ()) -> tuple[s
         return text, "", "direct"
     whys.append(why)
 
-    # Try firecrawl if configured
-    if settings().firecrawl_url:
-        text, why = await firecrawl(url, limit, terms)
+    # Browser readers, when configured
+    for name in settings().page_readers():
+        text, why = await (firecrawl if name == "firecrawl" else crawl4ai)(url, limit, terms)
         if text:
-            return text, "", "firecrawl"
+            return text, "", name
         whys.append(why)
 
     # Try fallback reader if configured
