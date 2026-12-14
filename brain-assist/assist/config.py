@@ -181,6 +181,12 @@ class Settings:
     tool_packs_placement: str = "head"
     extra: dict = field(default_factory=dict)
 
+    def firecrawl_active(self) -> bool:
+        """Firecrawl is configured AND the reader selection lets it run (SPEC §929):
+        `WEB_READER=crawl4ai` switches Firecrawl off completely (reading and the
+        `/v1/search` fallback) while `FIRECRAWL_URL` stays configured."""
+        return bool(self.firecrawl_url) and "firecrawl" in self.page_readers()
+
     def page_readers(self) -> tuple[str, ...]:
         """Browser-grade page readers the chain may use, in order (SPEC §929).
         `auto` (or any unknown value) = every configured one, Firecrawl first."""

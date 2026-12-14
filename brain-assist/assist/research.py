@@ -263,7 +263,7 @@ async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
         except websearch.SearchError as e:
             log.warning("research search %s_error=%s", e.provider or name, e.kind)
     # A provider can answer 200 with nothing (SearXNG with blocked engines).
-    if settings().firecrawl_url:
+    if settings().firecrawl_active():
         try:
             r = await http.client().post(f"{settings().firecrawl_url}/v1/search", timeout=20,
                                          json={"query": query, "limit": n})

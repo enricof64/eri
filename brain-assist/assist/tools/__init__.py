@@ -438,7 +438,7 @@ async def enabled(names: List[str], principal: Optional[Principal]) -> List[str]
             if feature == "web":
                 checks[feature] = websearch.configured(s)
             elif feature == "research":
-                checks[feature] = bool(websearch.configured(s) or s.firecrawl_url)
+                checks[feature] = bool(websearch.configured(s) or s.firecrawl_active())
             elif feature == "weather":
                 checks[feature] = bool(s.weather_enabled)
             elif feature == "kiwix":

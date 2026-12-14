@@ -250,3 +250,25 @@ def test_blocked_private_url_never_reaches_crawl4ai(fake, env):
     env(CRAWL4AI_URL="http://c4")
     fake.routes["POST c4/md"] = lambda req: pytest.fail("must not be called")
     assert asyncio.run(research._read({"url": "http://internal.local/x"})) is None
+
+
+def test_firecrawl_active_follows_web_reader(env):
+    """WEB_READER=crawl4ai keeps FIRECRAWL_URL configured but switches Firecrawl off."""
+    env(FIRECRAWL_URL="http://fc", CRAWL4AI_URL="http://c4")
+    assert config.settings().firecrawl_active()                      # auto
+    env(WEB_READER="firecrawl")
+    assert config.settings().firecrawl_active()
+    env(WEB_READER="crawl4ai")
+    assert not config.settings().firecrawl_active()
+    assert config.settings().firecrawl_url == "http://fc"           # still configured
+    assert config.settings().page_readers() == ("crawl4ai",)
+
+
+def test_search_fallback_skips_firecrawl_when_switched_off(fake, env):
+    """The /v1/search fallback must not call Firecrawl when WEB_READER=crawl4ai."""
+    from assist import research
+    env(FIRECRAWL_URL="http://fc", CRAWL4AI_URL="http://c4", WEB_READER="crawl4ai")
+    called = []
+    fake.routes["POST fc/v1/search"] = lambda req: (called.append(1), httpx.Response(200, json={"data": []}))[1]
+    asyncio.run(research._search("anything", {}))
+    assert called == []

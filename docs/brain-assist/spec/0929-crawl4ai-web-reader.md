@@ -36,3 +36,5 @@ the Firecrawl reader, which now share one helper: 30 s timeout, two tries with b
 both failing (both reasons reported), each selector forcing its reader, forced reader without URL, unknown selector, neither/only
 Firecrawl unchanged, token not in repr, private URL never reaches the reader. Not verified against a live Crawl4AI container: the endpoint and payload
 follow its published Docker-server documentation.
+
+**Complete off (follow-up):** `Settings.firecrawl_active()` = `FIRECRAWL_URL` set and `firecrawl` among `page_readers()`. The `/v1/search` fallback in `research._search_once` and the `research` readiness check use it, so `WEB_READER=crawl4ai` switches Firecrawl off everywhere while its URL stays configured.
