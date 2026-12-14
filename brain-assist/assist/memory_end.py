@@ -132,7 +132,9 @@ STATS: Dict[str, int] = {
     "recorded_turns": 0, "processed": 0, "skipped_trivial": 0, "skipped_role": 0,
     "skipped_shared": 0, "skipped_sensitive": 0,
     "facts_written": 0, "facts_would_write": 0, "facts_duplicate": 0, "facts_unverified": 0,
-    "journal_written": 0, "journal_would_write": 0, "errors": 0, "nothing_to_write": 0}
+    "journal_written": 0, "journal_would_write": 0, "errors": 0, "nothing_to_write": 0,
+    # how many conversations the extraction saw only the last PROMPT_CHARS characters of, and how much it never saw
+    "transcripts": 0, "transcripts_clipped": 0, "transcript_chars_dropped": 0}
 LAST: List[Dict[str, Any]] = []
 
 
@@ -477,6 +479,10 @@ _KEY = re.compile(r"[^a-z0-9_]+")
 
 
 def render(turns: List[Dict[str, Any]], who: str = "utente") -> str:
+    return full_transcript(turns, who)[-PROMPT_CHARS:]
+
+
+def full_transcript(turns: List[Dict[str, Any]], who: str = "utente") -> str:
     righe = []
     for t in turns:
         if t.get("user"):
@@ -485,7 +491,7 @@ def render(turns: List[Dict[str, Any]], who: str = "utente") -> str:
             righe.append("(salvato in memoria: " + "; ".join(t["remembered"]) + ")")
         if t.get("answer"):
             righe.append(f"assistente: {t['answer']}")
-    return "\n".join(righe)[-PROMPT_CHARS:]
+    return "\n".join(righe)
 
 
 def _pick_content(message: Dict[str, Any]) -> str:
@@ -752,7 +758,15 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
         return {**res, "status": "skipped", "reason": "trivial"}
 
     remembered = [r for t in turns for r in t.get("remembered", [])]
-    conversation = render(turns, who)
+    full = full_transcript(turns, who)
+    conversation = full[-PROMPT_CHARS:]
+    STATS["transcripts"] += 1
+    if len(full) > PROMPT_CHARS:
+        # a counter, not a change: the extraction still reads only the tail (design doc 2026-12, point 4)
+        STATS["transcripts_clipped"] += 1
+        STATS["transcript_chars_dropped"] += len(full) - PROMPT_CHARS
+        log.info("memory_end: transcript of %d chars clipped to the last %d (%d clipped so far of %d)",
+                 len(full), PROMPT_CHARS, STATS["transcripts_clipped"], STATS["transcripts"])
     keys = await _fact_keys(uid, conversation)
     proj = _project_of_episode(row)
     prompt = localize(PROMPT).format(

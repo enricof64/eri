@@ -579,3 +579,36 @@ def test_fact_of_a_project_conversation_names_the_project():
     assert "source_project" not in me.fact_payload(fact, "alice", "app", "c1")["metadata"]
     body = me.fact_payload(fact, "alice", "app", "c1", {"name": " Garden\nplanner ", "shared": False})
     assert body["metadata"]["source_project"] == {"name": "Garden planner"}
+
+
+# ── counter of the transcripts the extraction only read the tail of (design 2026-12, point 4) ──
+
+def test_clipped_transcript_counter_counts_and_changes_nothing(client, fake, monkeypatch, caplog):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    Brain(fake)
+    h = _tok(fake)
+    two_turns(client, fake, h)
+    full = memory_end.full_transcript(memory_end.episode_turns(rows()[0]))
+    assert len(full) > 60
+    monkeypatch.setattr(memory_end, "PROMPT_CHARS", 60)
+    n = len(fake.llm_requests)
+    extraction(fake)
+    with caplog.at_level(logging.INFO, logger="brain-assist.memory_end"):
+        sweep(time.time() + IDLE + 1)
+    st = memory_end.STATS
+    assert (st["transcripts"], st["transcripts_clipped"]) == (1, 1)
+    assert st["transcript_chars_dropped"] > 0
+    # behaviour unchanged: the model still gets exactly the last PROMPT_CHARS characters
+    assert full[-60:] in fake.llm_requests[n]["messages"][0]["content"]
+    assert full[-61:] not in fake.llm_requests[n]["messages"][0]["content"]
+    assert any("clipped to the last 60" in r.getMessage() for r in caplog.records)
+
+
+def test_short_transcript_is_not_counted_as_clipped(client, fake, monkeypatch):
+    monkeypatch.setenv("MEMORY_END_SESSION_MODE", "live")
+    Brain(fake)
+    two_turns(client, fake, _tok(fake))
+    extraction(fake)
+    sweep(time.time() + IDLE + 1)
+    assert memory_end.STATS["transcripts"] == 1 and memory_end.STATS["transcripts_clipped"] == 0
+    assert memory_end.STATS["transcript_chars_dropped"] == 0
