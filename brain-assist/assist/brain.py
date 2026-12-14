@@ -9,6 +9,7 @@ user_id, on purpose.
 """
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -169,6 +170,15 @@ async def connect_service(user_id: str, service: str, shared: bool, config: Dict
 _PERSONA: Dict[str, tuple] = {}
 
 
+def persona_negative_ttl_s() -> float:
+    """How long an EMPTY persona (mem0-api down, or none written yet) is remembered:
+    `PERSONA_NEGATIVE_TTL_S`, default 45 s. A failure must never stick for the 6 h of a real persona."""
+    try:
+        return max(0.0, float(os.getenv("PERSONA_NEGATIVE_TTL_S", "45")))
+    except ValueError:
+        return 45.0
+
+
 async def persona(user_id: str) -> str:
     hit = _PERSONA.get(user_id)
     if hit and hit[0] > time.time():
@@ -184,8 +194,13 @@ async def persona(user_id: str) -> str:
     except ApiError:
         pass
     # 6 h: the persona is regenerated at night, and must stay IDENTICAL across
-    # turns because it sits in the system prompt (prefix cache).
-    _PERSONA[user_id] = (time.time() + 6 * 3600, text)
+    # turns because it sits in the system prompt (prefix cache). An empty result
+    # (mem0-api failed, or no persona yet) is cached only for a short while.
+    ttl = 6 * 3600 if text else persona_negative_ttl_s()
+    if ttl > 0:
+        _PERSONA[user_id] = (time.time() + ttl, text)
+    else:
+        _PERSONA.pop(user_id, None)
     return text
 
 
