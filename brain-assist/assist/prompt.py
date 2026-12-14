@@ -10,6 +10,9 @@ ERI still replies in the user's language; the default is the server's (`ASSIST_L
 """
 from __future__ import annotations
 
+import asyncio
+import logging
+import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 from zoneinfo import ZoneInfo
@@ -19,6 +22,9 @@ from .auth import Principal
 from .lang import default_lang
 from .config import settings
 from .untrusted import PROMPT_RULE as DATA_RULE, wrap_untrusted
+
+log = logging.getLogger("brain-assist.prompt")
+
 
 def _language_rule(lang: str) -> str:
     """The language line of the prompt. Identical to the historical Italian text when the server
@@ -116,13 +122,33 @@ def clip_persona(txt: str, n: int = PERSONA_CHARS) -> str:
     return (cut[:sp] if sp > 0 else cut).rstrip(" ,;:") + "…"
 
 
+def persona_budget_s() -> float:
+    """Longest a turn waits for ONE user's persona (`PERSONA_BUDGET_S`, default 2 s). The lookups run in parallel,
+    so a cold cache with mem0-api down costs this once, not 5 s per user."""
+    try:
+        return max(0.1, float(os.getenv("PERSONA_BUDGET_S", "2")))
+    except ValueError:
+        return 2.0
+
+
+async def _persona_bounded(u: str) -> str:
+    try:
+        async with asyncio.timeout(persona_budget_s()):      # no extra task: the lookup stays in the turn's own task
+            return await brain.persona(u)
+    except TimeoutError:
+        log.warning("persona lookup timed out after %.1fs: the turn goes on without it", persona_budget_s())
+        brain.persona_note_failure(u)
+        return ""
+
+
 async def persona_text(p: Principal) -> str:
     reg = await brain.registry()
     users = reg.get("users", {})
     kinds = {u: d.get("kind", "human") for u, d in users.items()}
+    ids = p.personal_users(kinds)[:3]
+    texts = [await _persona_bounded(u) for u in ids]     # one after the other: each lookup is capped by PERSONA_BUDGET_S
     parts: List[str] = []
-    for u in p.personal_users(kinds)[:3]:
-        txt = await brain.persona(u)
+    for u, txt in zip(ids, texts):
         if txt:
             # "[Persona — updated 2026-07-22] ..." -> without the header
             if txt.startswith("[") and "]" in txt[:60]:

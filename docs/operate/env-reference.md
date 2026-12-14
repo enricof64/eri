@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1717 names: A=647, B=245, C=764, D=14, E=47 (class E is not listed below).
+1719 names: A=647, B=247, C=764, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -860,8 +860,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `OSM_LANGUAGE` | brain-assist |  | - | Settings > Features / Instance settings |
 | `OUTBOUND_GUARD_MODE` | brain_core, install/scripts | `auto` | configuration | Settings > Features (rows driven by features.py) |
 | `OWNER_NAME` | brain-assist |  | - | System > Instance |
+| `PERSONA_BUDGET_S` | brain-assist | `2` | - | Settings > Models > Budgets |
 | `PHONE_SMS_RETENTION_DAYS` | mem0-api | `0` | - | System > Instance > Retention |
 | `PHOTO_LINK_INCREMENTAL_DAYS` | mem0-ingest | `3` | - | System > Instance > Retention |
+| `PREFETCH_BUDGET_S` | brain-assist | `5` | - | Settings > Models > Budgets |
 | `PRIVATE_DATA_MODELS` | brain_core | `local_only` | - | Settings > Models (model registry) / Instance settings |
 | `PROACTIVE_ENABLED` | brain-assist | `1` | - | Settings > Features (rows driven by features.py) |
 | `PROACTIVE_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |

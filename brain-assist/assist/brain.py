@@ -204,6 +204,20 @@ async def persona(user_id: str) -> str:
     return text
 
 
+def persona_note_failure(user_id: str) -> None:
+    """The caller gave up waiting for the persona (a timeout): remember the empty answer for a short while,
+    so the next turns do not each pay the wait again. Never touches a persona that is already cached."""
+    hit = _PERSONA.get(user_id)
+    if hit and hit[0] > time.time():
+        return
+    try:
+        ttl = max(0.0, float(os.getenv("PERSONA_NEGATIVE_TTL_S", "45")))
+    except ValueError:
+        ttl = 45.0
+    if ttl > 0:
+        _PERSONA[user_id] = (time.time() + ttl, "")
+
+
 # ── Memorie / journal ───────────────────────────────────────────────────────
 async def search_memories(query: str, user_id: str, limit: int = 6) -> List[dict]:
     d = await _req("POST", _m("/v1/memories/search/"), timeout=6,

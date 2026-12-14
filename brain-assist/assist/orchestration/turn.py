@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 import uuid
 from dataclasses import replace
@@ -528,6 +529,32 @@ def _tool_context(p: Principal, sess: Session, text: str, turn_id: str, channel:
     return ctx, step_log
 
 
+def prefetch_budget_s() -> float:
+    """Longest the whole prefetch (tools, history, knowledge, notes, project folders) may hold a turn,
+    `PREFETCH_BUDGET_S`, default 5 s. The Brain memory lane keeps its own, shorter 0.8 s."""
+    try:
+        return max(0.1, float(os.getenv("PREFETCH_BUDGET_S", "5")))
+    except ValueError:
+        return 5.0
+
+
+async def _bounded(aw: Any, label: str, deadline: float, timings: Dict[str, Any]) -> Any:
+    """Await one prefetch block until the shared `deadline` (monotonic). Fail-open: a block that is late or
+    raises is dropped (None), a single log line says which, and the turn goes on without it."""
+    left = max(0.05, deadline - time.perf_counter())
+    try:
+        return await asyncio.wait_for(aw, timeout=left)
+    except asyncio.CancelledError:
+        raise
+    except asyncio.TimeoutError:
+        log.warning("prefetch %s timed out (budget %.1fs): the turn goes on without it", label, prefetch_budget_s())
+        timings.setdefault("prefetch_timeouts", []).append(label)
+    except Exception as e:  # noqa: BLE001 - fail-open: a prefetch helper must never fail the turn
+        log.warning("prefetch %s failed (%s): the turn goes on without it", label, type(e).__name__)
+        timings.setdefault("prefetch_errors", []).append(label)
+    return None
+
+
 async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Session, text: str, channel: Optional[dict],
                           prompt_variant: str, input_kind: str, r: Any, ticket_names: List[str], proj_tools: List[Any],
                           declared_mcp: List[Any], ctx: ToolContext, pk: Any, agent: Any, proj: Any, reach: List[str],
@@ -539,6 +566,7 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
     # weather, web...), because it costs real CPU (rerank) even when unused.
     # In parallel, the read-only tools the router foresaw.
     tp = time.perf_counter()
+    deadline = tp + prefetch_budget_s()
     # SPEC §111: the clarify rule where ask_user is offered (constant per client).
     # SPEC §114: style by client, abilities from what this turn offers, the
     # sources and tone rules inside (persona last), all constant per profile.
@@ -591,32 +619,48 @@ async def _prefetch_blocks(s: Any, p: Principal, speaker: Principal, sess: Sessi
             timings["prefetch_mem"] = {"ok": True, "ms": round((time.perf_counter() - t_pre) * 1000), "n": len(mems or [])}
         except (asyncio.TimeoutError, ApiError) as e:
             # N12: a timeout used to be invisible; now the trace says the prefetch ran and failed
+            if isinstance(e, asyncio.TimeoutError):
+                log.warning("prefetch brain memories timed out (budget 0.8s): the turn goes on without them")
             timings["prefetch_mem"] = {"ok": False, "ms": round((time.perf_counter() - t_pre) * 1000),
                                        "timeout": isinstance(e, asyncio.TimeoutError),
                                        "err": None if isinstance(e, asyncio.TimeoutError) else e.code}
-    for _cid, name, out, ok, ms, entry in await asyncio.gather(*pre_tasks):
+    if pre_tasks:
+        done, pending = await asyncio.wait(pre_tasks, timeout=max(0.05, deadline - time.perf_counter()))
+        for t in pending:
+            t.cancel()
+        if pending:
+            log.warning("prefetch tools timed out (budget %.1fs): %d of %d dropped, the turn goes on",
+                        prefetch_budget_s(), len(pending), len(pre_tasks))
+            timings.setdefault("prefetch_timeouts", []).append("tools")
+        results = []
+        for t in pre_tasks:
+            if t in done and not t.cancelled() and t.exception() is None:
+                results.append(t.result())
+    else:
+        results = []
+    for _cid, name, out, ok, ms, entry in results:
         timings["tools"].append({**entry, "prefetch": True})
         if ok:
             blocks.append(f"[Already read ({name}):\n{out}]")
             if name not in PUBLIC_TOOLS:
                 ctx.has_private_context = True       # audit V4-C1
     if hist_task is not None:
-        hb = await hist_task
+        hb = await _bounded(hist_task, "history", deadline, timings)
         if hb:
             blocks.append(hb)
             ctx.has_private_context = True           # audit V4-C1
     if know_task is not None:
-        kb = await know_task
+        kb = await _bounded(know_task, "knowledge", deadline, timings)
         if kb:
             blocks.append(kb)
             ctx.has_private_context = True           # audit V4-C1
     if notes_task is not None:
-        nb = await notes_task
+        nb = await _bounded(notes_task, "notes", deadline, timings)
         if nb:
             blocks.append(nb)
             ctx.has_private_context = True
     if proj_task is not None:
-        pb = await proj_task
+        pb = await _bounded(proj_task, "project", deadline, timings)
         if pb:
             blocks.append(pb)
             ctx.has_private_context = True
