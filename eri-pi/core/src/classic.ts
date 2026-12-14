@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * What `ask` mode does without asking, shared with ERI Chat and ERI Code (SPEC §856, §855).
  *

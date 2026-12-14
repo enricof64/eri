@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Configura come <persona>»: the administrator's recorded session on a profile.
 
 The explicit, server-side evolution of the old «Gestisci utenti» panel: nothing

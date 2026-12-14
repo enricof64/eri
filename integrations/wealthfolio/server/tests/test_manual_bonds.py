@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Instruments no market-data provider covers (government bonds): manual quote mode, prices in % of nominal.
 
 Shapes verified on a throwaway Wealthfolio 3.13.1 (2026-12-11); figures here are invented.

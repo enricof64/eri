@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §810: the CLI's capture window. Bound to the token's person, off by default, forwards to mem0-api."""
 import json
 

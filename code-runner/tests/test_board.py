@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The session board (SPEC §779): the pure rules against the shared golden, and the runner's driver with a
 fake engine: ten synthetic tasks (the PR-B1 acceptance harness, stub model, no LLM on the server)."""
 import asyncio

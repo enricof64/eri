@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tests for the quality loop module (SPEC §111)."""
 import asyncio
 import os

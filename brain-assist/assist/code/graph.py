@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The Second Brain code graph from brain-assist (SPEC §28.3/§28.5).
 
 One client for every brain-assist use of the eri-coding MCP (graphify

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Owner mail intake (SPEC §858): an owner forwards a document or a bank/broker order to the assistant's mailbox.
 
 Two FIXED actions, nothing else, whatever the mail says:

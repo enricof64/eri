@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Shared expenses, split rules and settle-up for a household (SPEC §920).
 
 Privacy (owner decision D4 of 2026-12-12, kept in D5 of 2026-12-13): nothing here reads a person's accounts, movements, categories or

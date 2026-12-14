@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The address a rate limit should count: the real client, never a spoofable header.
 
 Behind Caddy / Traefik / nginx every request reaches brain-assist from the proxy's own address, so a per-address

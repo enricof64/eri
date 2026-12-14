@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-6/P-15: the words of a «Non va» report expire once the diagnosis is done; verdict and ticket stay."""
 import time
 

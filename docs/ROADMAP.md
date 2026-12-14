@@ -28,8 +28,8 @@
 **Project**
 - **Conversational setup** (SPEC 838): the Settings chat with a closed toolset and no transcript, the secure secret card on web, QuERI `/secret` and project secrets in ERI Code, the discovery file and typed host changes (8 of 12 kinds). The installer ships a local model (`--with-models`, tiers by hardware). Status on 2026-12-12: server, web, CLI and Code are in `main`; `SECRET_CARD` is on in production, `SETUP_HOST_CHANGES` is off. The card is in the Android and iOS apps since 2026-12-12 (SPEC §838.12; not yet verified on a device). **Not built:** 4 host-change kinds, the §3.6 «key pasted in a normal chat» guard, `probe_summary` for connectors other than Paperless. Phase-by-phase table: `docs/design/2026-11-17-conversational-setup.md` §20.
 - CI: light checks on every push, `scripts/precheck.sh`, fail-fast.
-- A light CLA, signed with a pull-request comment and checked in CI, next to the DCO (ADR 0010).
-- English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341).
+- Licence moved to MPL-2.0 with no DCO and no CLA (ADR 0011, supersedes ADR 0010).
+- English by default for the server, the web catalog and the prompts (#907); AGPL-3.0-only with DCO (#341, since replaced by MPL-2.0).
 - A public-launch runbook and scripts (`docs/dev/going-public.md`). The repository is still **private**.
 
 ## In flight (open pull requests on 2026-11-30)
@@ -57,7 +57,7 @@
 - **iOS**: a TestFlight round on real devices, then the store; Live Activity and controls are not done (widgets and App Shortcuts are).
 - **Editions** (decided 2026-12-03): ERI Brain stays a standalone product; a Team edition comes later as a separate product, not a toggle. The work/personal fence in the apps is being removed.
 - **Publishing the repository**: the runbook is ready and nothing in it is automatic; the switch is the owner's decision (`docs/dev/going-public.md`).
-- **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §6): the web UI footer link for the AGPL source offer (the API and CLI offer is done), REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
+- **Licensing follow-ups** (`docs/legal/licensing-notes.md`, §5): REUSE coverage of non-source files (SPDX headers on source files are done), the Gradle licence report before the first store release.
 
 ## Open items in the code
 
@@ -75,7 +75,7 @@ The few places where the code says "not yet" carry `TODO(roadmap: <id>)`; each i
 
 ## Decided
 
-- **Licence**: AGPL-3.0-only with a DCO sign-off and a contribution grant (#341).
+- **Licence**: MPL-2.0, no DCO, no CLA (ADR 0011; before it AGPL-3.0-only with DCO, #341).
 - **Going public**: with the full history, so that pull requests, releases and download URLs keep working; a squashed copy was rejected (`docs/dev/going-public.md`, decision A).
 - **No DAG planner v1**, and the lazy-escalation nudge stays off, on the evidence of the benchmark (`docs/design/2026-11-15-local-dag-planning.md`, §7.2).
 - **Remote control of QuERI** trusts the VPN and the owner's own devices only; approvals stay, according to the permission mode the owner chose (SPEC 771).

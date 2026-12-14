@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """2026-10-25 (A, B, C): Turn errors, truncation fallback, auto_resume model."""
 import json
 import os

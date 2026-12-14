@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance native writes for the apps (SPEC §919): link a bank, upload a statement, add an account without a feed.
 
 The operations were ready since SPEC §904 (`native/service.py`); this module is their HTTP face. Every route acts ONLY for

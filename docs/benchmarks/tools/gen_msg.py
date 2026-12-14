@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Synthetic Outlook .msg fixtures (OLE compound files with MAPI property
 streams, MS-OXMSG). Written with extract-msg's OleWriter at fixture-creation
 time only; the files contain nothing but the synthetic text below."""

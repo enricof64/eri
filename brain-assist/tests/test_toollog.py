@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Log degli strumenti (logger brain_assist.tools): una riga per chiamata con
 fonte e numero di risultati; mai segreti, immagini o corpi di messaggi."""
 import asyncio

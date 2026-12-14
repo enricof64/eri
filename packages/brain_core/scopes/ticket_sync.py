@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tracker sync — the pure rules (Second Brain Work Phase 2 PR 9, SPEC §68).
 
 Design: ``docs/design/work-phase2.md`` §6.4–§6.6. No I/O: the state mapping

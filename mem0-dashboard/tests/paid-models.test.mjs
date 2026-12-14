@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Unit tests of the «Modelli API a pagamento» card helpers (js/tabs/paid-models-model.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

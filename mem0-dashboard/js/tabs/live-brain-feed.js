@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Live Brain View — the one place that talks to the live bus (SPEC §221). Used by the Graph tab's overlay (live-brain.js,
  * 2D and 3D) and by the small card on the Home (live-mini.js): the same status check, the same stream, the same back-off, so

@@ -1,6 +1,7 @@
 # ADR 0010: A light CLA, signed with a PR comment, no third-party service
 
-- Status: **proposed** (2026-12-03), draft not reviewed by a lawyer
+- Status: **superseded by [ADR 0011](0011-mpl-2-no-dco-no-cla.md)** (2026-12-13). Kept as history; the CLA, its check and its record were removed.
+- Was: proposed (2026-12-03), draft not reviewed by a lawyer
 
 ## Context
 

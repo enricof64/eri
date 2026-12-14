@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Secret redaction for the session mirror (design 2026-11-16 §3.5). Runs on
  * the machine, BEFORE anything is queued or sent. Three layers:

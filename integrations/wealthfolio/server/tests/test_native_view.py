@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §904: the native mode answers the read contract (§900) over ERI's own store; people and money are invented."""
 import asyncio
 from datetime import date, timedelta

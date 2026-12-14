@@ -163,14 +163,14 @@ that the check passed. It does not run Gradle or build images; CI does. Details:
 
 ## 5. Your pull request, as seen from a fork
 
-1. **Branch, commit, sign off.** `git commit -s` on every commit (section 7).
+1. **Branch and commit.** No sign-off is needed (section 7).
    Conventional Commits style: `fix(brain-assist): ...`, `docs: ...`. Mention a
    SPEC section number when there is one. Keep PRs small and focused.
 2. **Rebase on the main repository's `main`**, run `scripts/precheck.sh`, push to
    your fork, open the PR. Fill in the template: what changed, why, and what
    the old behaviour was. Keep "compiles", "tests pass" and "I ran it" apart.
 3. **What runs on your PR.** The *light* set: gates (gitleaks, licences, pinned
-   versions, DCO and commit hygiene, SPEC folder, runner guard, migrations gate),
+   versions, commit hygiene, SPEC folder, runner guard, migrations gate),
    lint and the dashboard tests when relevant, and privacy-guard (generic
    rules). The *heavy* set (Python/Go/eri-pi suites, image builds, Android) does
    not run on every push.
@@ -212,20 +212,13 @@ overlay (`docker-compose.code.yml`). Install and platform notes:
 [`docs/install/quickstart.md`](../install/quickstart.md), [deploy.md](deploy.md).
 Never point a development stack at data you care about.
 
-## 7. DCO: `Signed-off-by`
+## 7. Licence: nothing to sign
 
-Every commit needs a sign-off. It says you wrote the work or may submit it
-under the project's licence (AGPL-3.0-only), per the [DCO](../../DCO).
-
-```bash
-git commit -s -m "fix(rag): ..."            # adds: Signed-off-by: Your Name <alice@example.com>
-git rebase --signoff origin/main            # sign commits you already made
-```
-
-Use your real name and the e-mail of the commit author. CI (`dco-check`)
-fails the PR otherwise. The sign-off also grants the maintainers the licence
-described in [CONTRIBUTING.md](../../CONTRIBUTING.md#licence-of-contributions-sign-off-dco-and-grant);
-if you cannot agree to that, say so in the PR instead of signing.
+ERI is MPL-2.0. There is no sign-off and no contributor agreement: by opening a
+pull request you offer your change under the licence of the files it touches
+(MPL-2.0; see [CONTRIBUTING.md](../../CONTRIBUTING.md#licence-of-contributions) and
+[LICENSING.md](../LICENSING.md)). New source files start with
+`SPDX-License-Identifier: MPL-2.0` (`python3 scripts/spdx-headers.py --fix`).
 
 Also checked, because commit messages and PR text become public for good: no
 Claude session link, no `Co-Authored-By:` trailer naming Claude or Anthropic. If

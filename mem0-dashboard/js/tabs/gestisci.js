@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Tab «Gestisci utenti» — an administrator configures another person's
  * connected modules («Stai configurando come: …»), next to «Accessi».

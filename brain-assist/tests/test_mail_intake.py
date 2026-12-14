@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Owner mail intake (SPEC §858): owner detection and sender authentication, the two fixed actions (archive, propose), the approval
 executor, and the non-owner path that keeps the WhatsApp secretary behaviour. Fake mailbox, fake Paperless, fake finance, fake gate, fake model."""
 import asyncio

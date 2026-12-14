@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Attached files by reference (SPEC §81): explicit truncation markers, the
 `artifact` action `from_attachment`, binary PDF artifacts, `convert_file`
 (the converter is a fake Gotenberg on httpx.MockTransport) and the loop

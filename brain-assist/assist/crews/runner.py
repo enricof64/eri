@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run a crew (SPEC §854.3): fixed flow, every member a consult sub-turn, the lead answers last.
 
 Deterministic code decides who runs next; the model only does each member's work. Nothing here grants a

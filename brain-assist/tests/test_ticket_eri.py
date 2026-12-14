@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Fai lavorare ERI» on a ticket (SPEC §85).
 
 * start: an ERI Code session on the PRIMARY repo of the ticket's project (a

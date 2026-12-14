@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Build a cue pack (SPEC §41) with YOUR voice, in any language.
 
 A cue pack is the set of short spoken phrases the assistant pill plays on the

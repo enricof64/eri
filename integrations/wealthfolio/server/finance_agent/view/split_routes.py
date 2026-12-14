@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/app/view/v1/household/split*` and `/household/common*`: shared expenses, the split rule and the settle-up (SPEC §920).
 
 Every route acts for the caller only (identity from the signed header) inside the household the OPERATOR put them in (SPEC §917). Nothing

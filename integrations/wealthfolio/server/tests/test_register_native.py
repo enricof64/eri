@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """register.py with Wealthfolio's native MCP (SPEC §878): off unless WF_MCP_URL is set, the token only from a
 *_FILE, never trusted, and a dry run changes nothing."""
 import importlib.util

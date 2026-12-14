@@ -1,7 +1,7 @@
 # Third-party notices
 
-ERI is released under the [GNU AGPL-3.0-only](LICENSE) (releases before the change stay
-MIT: [`LICENSES/MIT-pre-agpl.txt`](LICENSES/MIT-pre-agpl.txt)). It contains, bundles
+ERI is released under the [Mozilla Public License 2.0](LICENSE) (releases before the change stay
+MIT or AGPL-3.0-only, as published; MIT text: [`LICENSES/MIT-pre-agpl.txt`](LICENSES/MIT-pre-agpl.txt)). It contains, bundles
 or depends on work by other people, released under their own licences. This
 file lists all of it, with the notices those licences ask for.
 
@@ -118,13 +118,13 @@ themselves stay under the OFL and may not be sold on their own.
   Material Symbols Rounded font (§1.3).
 - **App icons, the ERI orb, the dashboard favicons** (`design/icons/`,
   `docs/img/logo-orb-*.svg`, `docs/img/apps/`, `mem0-dashboard/icons/`): the
-  owner's own artwork, AGPL-3.0-only like the rest of the repository. The *legacy* v1
+  owner's own artwork, MPL-2.0 like the rest of the repository. The *legacy* v1
   artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
 - **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
   `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
-  same pixel rows, approved by the owner. The owner's artwork, AGPL-3.0-only like the rest
+  same pixel rows, approved by the owner. The owner's artwork, MPL-2.0 like the rest
   of the repository.
 - **The orb element** of the dashboard (`mem0-dashboard/js/orb.js`) comes from
   the owner's own design handoff; same holder, same licence.
@@ -144,20 +144,20 @@ built from it, so their licences apply to those artefacts.
 ### 2.1 Licences that need a decision before the images are published
 
 These do **not** affect the licence of the source code in this repository
-(AGPL-3.0-only is compatible with GPL-3.0 code: section 13 of both licences
-lets the two be combined). They do affect the **container images** that include
+(MPL-2.0 is compatible with GPL-3.0 code: its section 3.3 lets MPL-covered files
+be combined into a larger work under GPL-3.0, and no file carries the
+"Incompatible With Secondary Licenses" notice). They do affect the **container images** that include
 them, which as a whole must then be distributed under the copyleft terms
 (source offer included; for AGPL also to users who reach the service over a
-network). Such images can never be offered under a commercial licence: that
-part of the work is not the author's to relicense (see
-[`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md)).
+network). See
+[`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
 
 | Dependency | Licence | Image | Used for | Way out |
 |---|---|---|---|---|
-| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole (the Go sources in `wa-bridge/` are the author's, AGPL-3.0-only, and the combined binary is distributed under GPL-3.0). State it in `wa-bridge/` and in the image labels |
+| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole (the Go sources in `wa-bridge/` are the author's, MPL-2.0, and the combined binary is distributed under GPL-3.0). State it in `wa-bridge/` and in the image labels |
 | `iii` engine (`iiidev/iii:0.22.1`, copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | `agentmemory` (**not published**) | runtime of agentmemory | Decided: agentmemory is a *side dependency*, not one of the published images. CI builds that image only when the repository variable `PRIVATE_IMAGES` lists it (the author's private GHCR package), never for forks; everybody else builds it from upstream with [`docs/agentmemory.md`](docs/agentmemory.md) |
 
-| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` are the author's, AGPL-3.0-only). State it in the image labels, or stop publishing the image and let people build it |
+| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` are the author's, MPL-2.0). State it in the image labels, or stop publishing the image and let people build it |
 | `radicale` | **GPL-3.0-or-later** | none (CI only, `.github/requirements-providers.txt`) | the CardDAV/CalDAV server that `providers.yml` runs ERI's code against (SPEC §784.3) | not distributed and not linked: ERI only talks to it over the network, in a CI job; the `calendar` profile's Radicale image is a separate, already documented service |
 | `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by ERI | **needs a decision** (still open 2026-12-04; verified in `code-sandbox/tools/package-lock.json`: `claude-agent-sdk` 0.3.302 and its per-platform binaries are baked in by `npm ci`, and nothing in ERI imports them): a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
 
@@ -175,8 +175,8 @@ that way includes **pymupdf (AGPL-3.0)** and/or **extract-msg (GPL-3.0)** and
 must be distributed (or, for AGPL, served over a network) under those terms.
 The default build and CI never install them.
 
-Other licences of note, acceptable as they are (checked 2026-11-16 for the
-AGPL-3.0-only switch: aggregation or unmodified dynamic use, none is combined
+Other licences of note, acceptable as they are (checked 2026-11-16, re-read for the
+MPL-2.0 switch: aggregation or unmodified dynamic use, none is combined
 with ERI code in a way that conflicts):
 
 - Programs of base images that are GPL-2.0-only (busybox on Alpine, coreutils

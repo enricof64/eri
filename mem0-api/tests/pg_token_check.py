@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §65 on REAL Postgres: migration 0009's start-up mirror and the token
 statements server.py runs (insert a narrowed space token, verify it, legacy
 and plain space tokens unchanged). Run by the migration rehearsal on a

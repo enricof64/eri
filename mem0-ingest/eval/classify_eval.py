@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OLD (c2) vs NEW (c3) triage prompt on the 52 synthetic documents + 8 adversarial ones (SPEC 827).
 
 The free heuristics are DOWNGRADED from «certain» to «likely» so every document reaches the model (the prompt is what is

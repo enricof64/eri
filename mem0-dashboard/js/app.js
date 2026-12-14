@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import { api } from './api.js';
 import { escHtml, toast, closeSheets, openSheet, agoText, icon, orb } from './ui.js';
 import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
@@ -432,7 +432,7 @@ function renderSheet(hasWork = false) {
   renderUserSwitch();
 }
 
-// AGPL-3.0 section 13: the same link as the sidebar's (index.html is the one place that names the repository).
+// Source link (a courtesy under MPL-2.0): the same link as the sidebar's (index.html is the one place that names the repository).
 function sourceHref() {
   return document.getElementById('source-link')?.getAttribute('href') || '';
 }

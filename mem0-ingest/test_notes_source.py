@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Note's own store as a RAG source (SPEC §243): `ingest_notes`.
 
 Offline, like test_ingest.py (same loader). What matters here is what a mistake

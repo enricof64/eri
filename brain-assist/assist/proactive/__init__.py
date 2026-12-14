@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Proactive ERI (SPEC §164): ERI does the first pass on what reaches the owner.
 
 One event inbox (`store`) fed by sources (`sources`: the infra push webhook,

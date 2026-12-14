@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A dependency-free Prometheus text exposition (version 0.0.4).
 
 `prometheus_client` is in none of the services' lock files; adding it would mean regenerating

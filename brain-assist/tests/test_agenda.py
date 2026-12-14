@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Agenda (SPEC §35): brief preferences, the phone's short-lived calendar
 upload, the brief's composition and conversation, the agenda tools."""
 import asyncio

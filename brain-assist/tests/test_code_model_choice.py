@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code's model as ERI Chat's: model + reasoning, names instead of aliases, and the
 change between prompts (SPEC §125). A fictional base model `base-27b` switched by
 request parameters, with its LiteLLM aliases (`base-nothink`, `base-low`, …)."""

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Deep link to dashboard settings sections and studio tabs.
  * Pattern of js/github-return.js: parse URL params, store in sessionStorage, clean history.

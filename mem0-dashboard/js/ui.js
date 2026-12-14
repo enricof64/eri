@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import { d as fmt, lang } from './i18n.js';
 export { icon } from './icons.js';
 export { orb, setEriMode, eriMode } from './orb-ui.js';

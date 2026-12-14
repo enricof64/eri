@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native-wiki switches of the SiYuan consumers: KNOWLEDGE_BACKEND, WIKI_SIYUAN_SOURCE, GRAPH_WIKI_SOURCE.
 
 An in-memory wiki service and fictional people only (alice is the owner of the test deployment). No SiYuan, no network.

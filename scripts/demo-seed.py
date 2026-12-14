@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """demo-seed: put a small, fully SYNTHETIC household into a running ERI stack (SPEC 831).
 
     ./install.sh --demo                 # the installer calls this at the end

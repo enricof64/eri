@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native wiki (SPEC §806): Markdown files in a vault plus a rebuildable index.
 
 `fm` (front matter and Markdown facts) · `vault` (files, safe paths) · `index` (memory and

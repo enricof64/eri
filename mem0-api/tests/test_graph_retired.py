@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 728: the graph ignores superseded/archived memories and drops their extraction cache."""
 from conftest import CALLERS, FAKE_DB
 

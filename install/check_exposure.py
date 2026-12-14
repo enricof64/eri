@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """check_exposure.py — what does THIS .env publish beyond the machine? (SPEC §788)
 
     python3 install/check_exposure.py [--env .env] [--strict]

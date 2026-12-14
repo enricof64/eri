@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Map tab on an install without a GPS connector or a filled photo index: an empty state, not "Error: HTTP 502".
 import test from 'node:test';
 import assert from 'node:assert/strict';

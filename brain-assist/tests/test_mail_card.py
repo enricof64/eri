@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §263: the email composer card. The Send click is the person's: endpoint auth,
 ownership, validation, idempotency, the undo window, caps, restart, «Help me write»
 and the stored-but-refused `send_policy=auto`. himalaya is replaced by a recorder at

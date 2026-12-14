@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import from Open WebUI (SPEC §17.5): custom models -> agents, chats ->
 conversations. Read-only on Open WebUI's side: this module receives Open
 WebUI's own export shapes (what its "Export" buttons download, or what

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Shared project permission rules (SPEC §804): `<project>/.eri/permissions.json` can carry `allow` rules that a team shares in the
  * repository («Bash(npm test:*)», «Edit(src/**)»), so that nobody taps «yes» for the same safe command on every machine.

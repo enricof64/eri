@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The composer's one reasoning selector (SPEC §123): «No ragionamento» /
  * «Ragiona · Alto» …, driven by the model metadata of

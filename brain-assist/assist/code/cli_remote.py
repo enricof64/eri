@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Remote control of the `eri` CLI (SPEC §580, extended by SPEC §771 phase 1).
 
 The owner's own clients (the browser with a real login, or an app token of the same person) may drive a

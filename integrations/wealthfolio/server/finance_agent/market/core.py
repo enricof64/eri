@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Market-data provider layer: HTTP with cache, rate limit, retry and provenance.
 
 Rules every provider module follows (they are what the tests pin):

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Generate mem0-dashboard/locales/<lang>.json from i18n/src. The output is
  * byte-identical to the committed files (the files stay where they are).

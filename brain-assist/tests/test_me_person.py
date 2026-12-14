@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """GET /v1/me returns the person, not the space (SPEC §53).
 
 When in a work space, the endpoint returns the person's display name from the

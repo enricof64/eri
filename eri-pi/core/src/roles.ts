@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Models by role (SPEC §670): the person's profile names a model for each of three jobs, so planning is not done by the
  * same model that types the code, and the review is a different pair of eyes.

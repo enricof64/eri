@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The profile-aware `mail-autoreply` run (SPEC §845.3-845.5). Called by `mail_autoreply.job_mail_autoreply` when profiles exist.
 
 Order of every decision, all in code and all BEFORE or AROUND the model:
@@ -49,8 +49,8 @@ BASE = (
     "- Reply in the sender's language. Write like a helpful maintainer: the answer first, then (when the files give them) the 2-4 concrete "
     "steps or exact commands copied from what you read, then the one file to read next. At most ~10 short lines, a short list is fine. "
     "No filler: no thanks paragraph, no apology, no \"consult the files\" instead of answering, no \"I cannot give a complete guide\". If a "
-    "detail is not in the files, say so in one short sentence and stop. For a license question, state only the license name, quote any "
-    "commercial-licence line you read, and point to the LICENSE file; never explain obligations or what is allowed (that is legal advice). For an unclear or too short mail, ask 2-3 precise questions (what did you "
+    "detail is not in the files, say so in one short sentence and stop. For a license question, state only the license name, quote the "
+    "licence line you read, and point to the LICENSE file; never explain obligations or what is allowed (that is legal advice). For an unclear or too short mail, ask 2-3 precise questions (what did you "
     "run, what did you see, which OS) instead of guessing.\n"
     "- If you are in doubt about what is asked or whether to answer, set `unsure` to true and write `owner_question`: you do not reply.\n"
     "- Set `unsure` for anything that needs a formal guarantee, a legal or security commitment, a deadline, an interview, a price or a "

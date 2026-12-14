@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fictional data for the native mode tests (SPEC §904): people, banks and amounts are invented."""
 from datetime import date, datetime, timedelta, timezone
 

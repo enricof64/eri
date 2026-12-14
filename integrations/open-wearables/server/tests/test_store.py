@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The per-person encrypted store: nothing readable on disk, nothing
 movable between people."""
 import base64

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // WCAG AA (4.5:1) for the secondary-text token --t3 on the surfaces text sits on, in both themes (css/tokens.css).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

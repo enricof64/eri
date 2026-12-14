@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Signed broker identity (SPEC §32): when HEALTH_BROKER_JWKS is set, the
 person and the credentials come only from a verified token."""
 import base64

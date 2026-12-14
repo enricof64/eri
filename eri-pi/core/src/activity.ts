@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The live activity line of a local session (plan §7.3, SPEC §90 for the
  * remote one): what the agent is doing right now, for how long, and its

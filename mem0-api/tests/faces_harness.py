@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """In-memory double of ``project_faces.PgFaceStore`` (design 2026-12-05-business-projects).
 
 It delegates documents and goals to the in-memory doc and ticket stores, and claims a

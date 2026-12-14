@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0030_google_drive and its rollback: one new table, idempotent, exact
 rollback, no token column."""
 from __future__ import annotations

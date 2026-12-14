@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:brainshell — the frame of ERI Brain on iOS (SPEC §230): the gate (no profile = onboarding), the three tabs
 // (Oggi, ERI, Impostazioni), the settings and the router of `brain://` links. It sits in its own module with an
 // Android target so that all of it compiles and its pure parts are tested on Linux; the iOS app (:app-ios-brain)

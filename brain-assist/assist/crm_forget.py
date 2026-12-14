@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Elimina e non riproporre»: forget ONE contact fact in every layer ERI keeps it in
 (SPEC §190.5). One server operation, idempotent, audited with a content-free log line.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`remember` accepts a quote that spans consecutive statements of one message, never a question."""
 from assist.memory_end import user_evidence
 

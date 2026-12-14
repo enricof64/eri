@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenUI cards on WhatsApp (#354): the card as a PNG drawn by the renderer
 (Gotenberg's Chromium, faked here as host `render`), the short answer as its
 caption, plain text whenever the image cannot be made.

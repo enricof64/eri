@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One-time pairing codes for the phone apps (multi-user audit, finding 21).
 
 «Collega l'app» used to put the phone token itself in the QR: valid a year,

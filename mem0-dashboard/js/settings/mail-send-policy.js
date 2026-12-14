@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Settings → Connections → Mail: how e-mail prepared by ERI leaves each of the person's mailboxes (brain-assist
  *  `GET/PUT /v1/mail/send-policy`). Today the only working choice is «ask me»; «auto» is shown disabled until the server
  *  enables it (`auto_available`). Pure logic: `policyOptions`. */

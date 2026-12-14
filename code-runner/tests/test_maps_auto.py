@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Code maps P2 (SPEC §181.15): the automatic refresh of `maps.auto` projects
 (debounced after the default branch moves, the weekly sweep, the first map
 at night), the «why» of the recent work (commits, PRs, ERI Code sessions,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Settings → «Local models»: the one list and the per-surface sampling (owner only). See `local_models`.
 
     GET   /v1/models/local                    the models of the ONE configured LLM endpoint (`GET /v1/models`) + stored choices, defaults, sampling, ranges

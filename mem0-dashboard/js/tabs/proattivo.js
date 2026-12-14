@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Impostazioni → ERI proattivo (SPEC §164): what ERI may look at by itself
  * (sources), how much it may spend (LLM budget, batches), when it stays quiet,

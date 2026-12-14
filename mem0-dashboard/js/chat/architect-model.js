@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Architect zone of the Studio — pure logic (docs/brain-assist/SPEC.md §814). No DOM, no network: tested in node
  * (tests/architect.test.mjs). The server decides who may use it: this module only reads what `GET /v1/builder/status`

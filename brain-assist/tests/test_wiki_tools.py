@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The wiki tools (SPEC §806.10): reads are free, creating in the own wiki is direct, every edit and every write to a
 shared or work wiki is a draft that needs a later explicit yes, never a delete tool, the secret refusal is shown.
 `wiki.call` is replaced by a tiny in-memory backend: no network."""

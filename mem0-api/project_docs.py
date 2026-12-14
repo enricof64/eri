@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Decisions and documents of a work-space project, and its memories for the hub
 (Second Brain Work Phase 2 PR 3, SPEC §61).
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Eval harness suite: TestCorpusIntegrity TestScoring (no network, no LLM; the real-model run is `eval/run_eval.py`)"""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Lettura della configurazione del plugin.
 
 PERCHE' ESISTE (scoperto in attivazione, 2026-07-30): il file `.env` di Hermes

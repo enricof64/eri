@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Crews (SPEC §854): teams of agents. List, editor (members, agent, model, where it runs, autonomy, human gate), run with the
  * live state of each member and the human gate. Everything is a view of `/v1/crews`; the server decides every rule. Off unless

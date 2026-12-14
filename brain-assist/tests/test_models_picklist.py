@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """After a key is saved, the person picks WHICH of the provider's models to use, from the whole catalog, with
 suggestions (SPEC §194). The catalog used to be cut at 300 in alphabetical order, so z-ai (GLM) and x-ai never showed;
 the selection makes the provider's models exactly the ticked ones (add + remove, idempotent). Fictional ids only."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Drives the real dashboard in a headless browser and renders docs/assets/ui-demo.gif. Runs INSIDE the Playwright
 container started by record.sh (it needs Playwright and Pillow). Arguments: the dashboard URL and the installer log; /out is the target folder.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pull request status and merge helpers (forges.py PR functions).
 
 No network: forge APIs are httpx MockTransports. Tests verify:

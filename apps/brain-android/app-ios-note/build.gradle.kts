@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-ios-note — the iOS app of ERI Note as a Kotlin framework (SPEC §228). The engine and the screens are :core:notes
 // (shared with Android); this module only wires them to the iOS platform (profile storage, Keychain, the SQLite file, the
 // debug launch seam) and exports the framework embedded by the Xcode project in apps/brain-ios. iOS targets only: on Linux

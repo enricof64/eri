@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Builder profiles (SPEC §814.4): the same engine, configured for a place.
 
 * `architect`: Studio of the web dashboard and the desktop app. Creates and configures agents and registers tool

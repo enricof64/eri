@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pure rules of native tickets (SPEC §58): ids, keys, workflow, fields."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Orchestrated hard delete of a person, a space or a project (GDPR art. 17; audit 2026-12-04 P-1, P-17).
 
     POST /v1/admin/erase   {"kind": "user"|"space"|"project", "id": "...", "scope": "<space scope>" (project only),

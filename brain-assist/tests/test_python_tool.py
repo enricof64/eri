@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `python` tool (SPEC §158): offered only with a runner, its prompt line,
 inputs from attachments and artifacts, returned files as artifacts, scratch
 scope, errors. The runner is a fake route; fictional people and figures only.

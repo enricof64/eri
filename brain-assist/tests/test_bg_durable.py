@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §843.6: a background job saves the tool results it got and a heartbeat, so an interrupted run
 resumes from them and a silent `running` row is reaped. Every text here is invented."""
 import asyncio

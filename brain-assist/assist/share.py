@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Condividi con ERI» from any app (SPEC §165).
 
 A turn the phone marks as a share (`context.share` on REST, `share` on the WS

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What the ERI Code owner reads and causes in the Personal space, for the
 golden test of SPEC §55 (design §9.1 PR 8: «ERI Code in Personal behaves
 exactly as today», with the flag off and on).

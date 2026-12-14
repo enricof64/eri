@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Backfill `doc_date`/`meta` on documents already indexed (SPEC §119.3).
 
 WHY THIS EXISTS. `rag_ingest` (see ingest.py) only sends `doc_date`/`meta` on

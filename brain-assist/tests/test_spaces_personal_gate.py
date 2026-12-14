@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The gate flip (fence-removal plan, step 5): `SPACE_PERSONAL_TOOLS=read` lets the read-only personal tools run
 in an UNSHARED project, as the person, in an attended turn. Everything else stays as it was. Fictional people only."""
 import pytest

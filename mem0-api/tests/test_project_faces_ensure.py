@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Startup bootstrap of migration 0029 (project faces): applied once, idempotent,
 waits for brain_projects. Offline: a scripted cursor, no Postgres."""
 from __future__ import annotations

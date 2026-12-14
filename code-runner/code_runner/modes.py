@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The four modes of ERI Code (SPEC §25.22, ticket #42): Classic, Plan,
 Semi-auto, Full-auto. One choice, switchable mid-session, instead of the old
 `session_mode` (classic/plan/task/auto) × `permission_mode` (ask/auto/plan/

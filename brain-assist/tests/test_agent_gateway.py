@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The agents' door to work tickets (SPEC §66, design work-phase2 §8.2–§8.3).
 
 * only MCP tokens bound to a work space; the token's person acts, as

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Map tab — heatmap of GPS points (Dawarich) + days with photos (Immich).
  * Endpoints: GET /api/v1/location/points?start=&end=&user_id=

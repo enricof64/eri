@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §141: a local model's context window, when the registry does not say,
 is the backend's real n_ctx (MODEL_CONTEXT_WINDOW); the clients subtract their
 safety margin."""

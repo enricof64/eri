@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Local folder source: a mounted directory of notes and documents (SPEC §784).
 
 The connector (`brain_core/connectors/local_folder.py`) lists and reads; this

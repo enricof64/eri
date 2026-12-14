@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code in brain-assist (SPEC §25) with a fake code-runner.
 
 The runner is an httpx MockTransport route (`fake.routes`), notifications are

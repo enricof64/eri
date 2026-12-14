@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native adapter of the read contract (SPEC §900, §904): balances and movements in ERI's own store.
 
 It answers the same models as the Wealthfolio adapter. What the store does not hold (positions with prices,

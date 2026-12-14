@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/hub` (SPEC §42.12): one catalogue of the bundled presets and the
 configured hubs, the permissions of an item recomputed locally, and an install
 that enables only what the person consented to.

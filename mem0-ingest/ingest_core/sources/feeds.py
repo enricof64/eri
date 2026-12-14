@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """HiNotes, Dawarich (GPS timeline) and Open-Wearables (health) sources."""
 
 import asyncio

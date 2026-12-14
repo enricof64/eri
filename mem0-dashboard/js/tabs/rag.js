@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Documents (RAG) section — README.md §"Documents (RAG)", UI refactor plan
  * §2.1 (restyling of tokens and markup), §2.3 (states go in classes), §3.3

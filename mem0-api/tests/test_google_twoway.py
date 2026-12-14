@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Two-way Google sync (SPEC §310, second version) against a FAKE Google Calendar API (ETags,
 sync tokens, extendedProperties, access roles, ownership) and a FAKE CalDAV that re-serialises
 every ICS like Nextcloud does, which is what makes a byte-comparing tool rewrite untouched events."""

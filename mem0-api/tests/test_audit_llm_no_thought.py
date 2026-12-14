@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """LLM-quality audit 2026-12-04, Q4-1: a thinking model that spends max_tokens on the thought leaves `content` empty.
 The thought (`reasoning_content`) holds a perfectly parsable draft: no caller may read it as the answer, so nothing
 is written. One case per direct caller of this service, plus the request carries `enable_thinking:false` itself."""

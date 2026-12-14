@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Quarantine + audit log, one namespace per owner, with limited retention.
 
 * Originals live at `<root>/quarantine/<owner-hash>/<sha256>`, mode 0600 in a 0700 directory. The file name

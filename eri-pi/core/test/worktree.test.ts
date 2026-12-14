@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** A worktree for one sub-agent: real git repositories in temporary folders. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The alias check names what LiteLLM does not serve (regression, 2026-11-14: `qwen3.8-27b`). Read-only."""
 import asyncio
 import json

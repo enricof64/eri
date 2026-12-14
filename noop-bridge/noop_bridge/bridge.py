@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """noop-bridge: dati NOOP (via noop_sync) → Open Wearables, per ogni utente.
 
     NOOP (telefono) ──PUSH_PROTOCOL 1.0──▶ noop_sync (uno per utente, SQLite)

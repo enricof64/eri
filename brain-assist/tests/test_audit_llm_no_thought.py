@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """LLM-quality audit 2026-12-04, Q4-1 / case 25-26: a thinking model that spends max_tokens on the thought leaves
 `content` empty and `reasoning_content` holding a parsable draft. brain-assist's own callers never read it as the answer
 and ask for «no thinking» themselves."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A minimal MCP client over Streamable HTTP, for Google's official Workspace MCP servers (SPEC §866).
 
 Why not the `mcp` SDK: it is not a dependency of brain-assist. Why not `assist/mcp_client/protocol.py` (the client for

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The memory benchmark harness (SPEC §265): the REAL mem0-api routes over an in-memory store.
 
 What is real: `POST /v1/memories/` (fact_key supersession incl. the winner rule `brain_core.facts.vincitore`, the

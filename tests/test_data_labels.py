@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Chi possiede cosa in mem0-api: le correzioni dell'audit multi-utente del
 2026-10-11 (finding 8, 9, 13, 22, 26) controllate sul TESTO del codice di mem0-api
 (server.py e mem0api/).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Task quick add: the plain-words parser and the groups (js/tabs/task-model.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

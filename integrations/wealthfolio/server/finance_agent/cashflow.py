@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cash flow over the bank feed: normalisation, categories, analytics.
 
 LLM-free and deterministic: the agent gets numbers it can trust and explain.

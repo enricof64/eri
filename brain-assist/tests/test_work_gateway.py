@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The apps' door to tickets, «my work», documents, links and held comments
 (SPEC §77, the Lavoro shell): forwarded to mem0-api AS the person, like the
 spaces routes of §56.4. Fictional people: erin and cleo."""

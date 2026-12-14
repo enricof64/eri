@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §877: the analytics over the raw bank feed do not count a securities purchase as spending.
 
 The feed (Postgres raw_transactions) is separate from Wealthfolio and the analytics have no Wealthfolio access: they work on

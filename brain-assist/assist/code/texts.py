@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """User-facing strings of ERI Code (notifications, approval cards).
 
 Language as the rest of brain-assist: `ASSIST_LANG`, then `CHAT_HISTORY_LANG`,

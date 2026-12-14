@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """User-facing strings of the turn loop and of the converted files (SPEC §81).
 
 Language as for the other `texts` modules: `ASSIST_LANG`, then

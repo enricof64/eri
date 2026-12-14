@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-channel and per-trust policy: WHAT may be taken, and HOW it is checked. Stdlib only.
 
 The gate is one service for every channel (mail, WhatsApp, later others). A caller states the channel, how much it

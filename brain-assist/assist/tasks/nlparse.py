@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Quick add in natural language — the SERVER fallback (SPEC §36.5).
 
 The app parses on the phone first (`QuickAddParser.kt`: offline, instant, it/en);

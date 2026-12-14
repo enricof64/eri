@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Smoke test of the brain MCP server over its real HTTP app.
 
 The server is built as in production (AUTH_MODE=bearer, BrainTokenVerifier)

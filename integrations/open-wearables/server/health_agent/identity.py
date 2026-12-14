@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who is calling, and which wearable data they may read (SPEC §32 broker).
 
 brain-assist calls this server on behalf of ONE person. On every call:

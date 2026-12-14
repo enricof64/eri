@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run ONE attachment in ONE throw-away container and return its single JSON line.
 
 The container gets the bytes on stdin (no bind mount, no volume, nothing to write back to) and answers on

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pack profiles for a laptop (SPEC 781.6) and the rules that keep a shard on the server.
 
 `lite`: documentation shards in full + the hot tier of Stack Overflow. `full`: lite with the full Stack Overflow shard

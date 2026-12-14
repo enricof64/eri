@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The cron scripts take everything installation-specific from ONE host file
 (SB_HOST_ENV, see second-brain-host.env.example), never from their own text.
 

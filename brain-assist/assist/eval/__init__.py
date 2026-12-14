@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Answer-quality eval of ERI, on demand only (SPEC §162).
 
     docker exec -w /app brain-assist python -m assist.eval run [--set NAME] [--compare RUN_ID]

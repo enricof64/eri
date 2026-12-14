@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI's browser (SPEC §157): act on web sites through a sandboxed headless
 Chromium (the `browser-agent` service).
 

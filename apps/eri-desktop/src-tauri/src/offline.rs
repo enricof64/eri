@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Offline, READ-ONLY copy of the latest conversations and notes (SPEC §765).
 //!
 //! Why not a service worker: the dashboard's own history is the lesson (`sw.js` is a kill-switch since 2026-07): a worker that caches pages

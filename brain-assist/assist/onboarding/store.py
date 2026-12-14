@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Working state of the interview (SPEC §233): mem0-api's `brain_settings`.
 
 The interview's position, its slots and the facts waiting for the person's «right» are one small

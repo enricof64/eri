@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Open Wearables (self-hosted) — read-only client, with the CALLER's API key.
 
 Routes used (verified on the running instance 2026-10-13, app/api/routes/v1):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agent Studio (SPEC §17.7): portable presets, versions, templates, the
 «help me write it» instructions helper and draft agents for the test chat.
 

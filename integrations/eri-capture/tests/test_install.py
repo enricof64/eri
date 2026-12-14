@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 def test_hook_python_falls_back_when_the_interpreter_cannot_start(monkeypatch):
     """A wrapper-based runtime can expose a real binary that dies on a missing libpython: the hooks would fail silently."""
     import sys

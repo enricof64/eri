@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import { t, has } from './i18n.js';
 import { errorKind, refusalKey } from './impersonation-model.js';
 import { scopeHeaders, requestArchive } from './space-state.js';

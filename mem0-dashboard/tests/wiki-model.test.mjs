@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Wiki tab (docs/design/2026-11-16-wiki-navigation.md): the tree is built from
 // SiYuan's storage PATH, never from titles, and the deep links round-trip.
 import { test } from 'node:test';

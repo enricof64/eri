@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Schema mirror of the ticket migrations (`ensure_*`): idempotent table/column creation at start."""
 from __future__ import annotations
 

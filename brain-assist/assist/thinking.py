@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The model's thought written inline in `content` (SPEC §37.2, §37.3.3).
 
 Local reasoning models (qwen3.x through LiteLLM / llama-swap) send their thought

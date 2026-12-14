@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ──────────────────────────────────────────────────────────────────────────────
 # Runs ./gradlew for the Android CI (_android-app.yml) under the host build lock,
 # with ONE visible retry for a single, known infrastructure failure.

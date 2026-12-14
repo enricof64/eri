@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code's sessions of every space together (SPEC §191.5), the phone's way (§78): the personal view lists
 the person's sessions of Personal and of every work space they belong to NOW, each work row carrying its
 `space`. Each space is read with its own reach (`sees`): another member's private session, a space the person

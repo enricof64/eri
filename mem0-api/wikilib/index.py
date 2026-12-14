@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The index of the vault (SPEC §806.3): wikis, pages, links and versions.
 
 Two stores with one contract: `MemoryWikiIndex` (dicts, tests) and

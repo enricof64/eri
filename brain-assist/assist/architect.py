@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Architect (SPEC §811): an owner-only specialist that drafts, creates and configures agents and
 registers MCP/OpenAPI servers from a chat. This module is the core: gates, the draft check, diffs, the
 approval kind `architect` and its executor. The six tools are in `tools/architect.py`.

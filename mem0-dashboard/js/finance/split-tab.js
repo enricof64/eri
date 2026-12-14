@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Finance (web), the household's shared expenses (SPEC §920, §921): the rule, what each adult chose to share, the balance and the settle-up.
  *

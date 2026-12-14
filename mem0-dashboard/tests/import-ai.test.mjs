@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §220: the pure part of «Importa da un altro assistente» and the
 // first-run card. Invented data only.
 import { test } from 'node:test';

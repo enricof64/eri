@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Pure helpers of the standalone chat page (chat.html, js/chat-page.js,
  * SPEC §202). No DOM, no imports: node-testable.

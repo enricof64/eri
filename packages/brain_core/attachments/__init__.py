@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Safe handling of inbound e-mail attachments (design: docs/design/2026-12-06-mail-attachment-sandbox.md).
 
 An attachment is never opened by the agent. It goes through: quarantine, policy (magic bytes, allowlist),

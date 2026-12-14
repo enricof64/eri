@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §875: fees on a TRANSFER_IN/OUT are folded into the cost basis, never sent as `fee` (it would debit an account cash has no
 leg to fund). Four cases modelled on the 2026-12-11 incident; every figure here is INVENTED."""
 import pytest

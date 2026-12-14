@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The session board in the `eri` terminal (SPEC §779): the agent's own Kanban, kept INSIDE the session.
  *

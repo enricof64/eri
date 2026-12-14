@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Web search providers (SPEC §830.5): response mapping to the common shape,
 errors and rate limits, timeouts, no key, and the key never in a log or a
 reply. HTTP is mocked: nothing here talks to a real provider."""

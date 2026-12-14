@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """GET /v1/knowledge/tree — the wiki's real parent chain, one fixed SQL, paged."""
 from __future__ import annotations
 

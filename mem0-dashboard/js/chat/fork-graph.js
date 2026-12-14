@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The fork graph of a project (SPEC §87): drawing and search. No imports, no
  * library: the server lays the graph out (lanes and, per row, the segments

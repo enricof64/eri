@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 3 (design 2026-11-17 §19.2, §19.2.1; tests T29, T31-T35): typed host changes. Hostile input per kind, idempotence, the file
 equals the approved preview, only the override and the profile line change, a hand-edited override is left alone, expiry."""
 import json

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Masked keyboard input for a value the model must never see (docs/design/2026-11-17-conversational-setup.md §13.1).
  *

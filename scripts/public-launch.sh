@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # public-launch.sh - the GitHub settings to apply the moment the repository
 # becomes public. Runbook: docs/dev/going-public.md (read it first).
 #
@@ -24,8 +24,8 @@ set -euo pipefail
 REPO="enricof64/eri"
 APPLY=0
 ONLY=()
-DESCRIPTION="ERI - a self-hosted second brain and assistant: memories, documents, chat, tasks, voice. AGPL-3.0."
-TOPICS=(second-brain self-hosted ai-assistant rag mcp llm docker android kotlin-multiplatform homelab agpl)
+DESCRIPTION="ERI - a self-hosted second brain and assistant: memories, documents, chat, tasks, voice. MPL-2.0."
+TOPICS=(second-brain self-hosted ai-assistant rag mcp llm docker android kotlin-multiplatform homelab mpl-2-0)
 # Required status checks on main (the names the merge tooling and the CI write
 # on every PR head; see docs/dev/ci-policy.md). Only checks a PR from a FORK can
 # produce: `Full CI` is a commit status pr.yml writes with github.token, which

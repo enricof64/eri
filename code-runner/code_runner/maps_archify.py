@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Archify diagrams on demand (SPEC §181.17, P4): one diagram per job.
 
 A person asks a question about a project («disegnami il flusso di login»)

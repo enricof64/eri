@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import of another assistant's DATA EXPORT (SPEC §234): the routes.
 
   POST /v1/onboarding/import/export?source=chatgpt|claude|takeout|ics   raw body (zip or file), size-capped

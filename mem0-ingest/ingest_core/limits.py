@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bounds for extracting UNTRUSTED documents: zip-based Office files and archives.
 
 An .xlsx/.docx/.pptx is a zip: a 50 KB file can declare gigabytes of XML or a sheet

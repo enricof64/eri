@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `Sources:` footer for offline docs (SPEC 781.7), built by the runner from the tool log.
 
 The model does not write it and cannot forget it: every `docs_search` / `docs_open` result the run produced is

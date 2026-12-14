@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """SPEC §264: agent autonomy levels, proposals, budgets, @alias, consult opt-in, memory opt-in, and the
 injection canaries (hostile text must never raise a level, change a schedule, widen a tool list or approve).

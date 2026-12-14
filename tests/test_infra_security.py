@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Security and robustness of the shell scripts, Dockerfiles and the vdirsyncer
 sidecar (review sec-infra, 2026-12-02).
 

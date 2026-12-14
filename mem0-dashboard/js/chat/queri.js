@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * QuERI, the ERI Code mascot (SPEC §90.3): the owner-approved 25×25 pixel duck,
  * cell by cell (RRGGBB per pixel, `------` = transparent). Drawn as an inline

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V2-C2: bypasses of the exfiltration guard (SPEC §83.2, §138) after a private read.
 
 The guard must not rely on a regex over bash: after `private_read` anything that

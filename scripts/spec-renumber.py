@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Renumber a SPEC section (typically after CI reported a DUPLICATE NUMBER).
 
     python3 scripts/spec-renumber.py 180            # to the next free number

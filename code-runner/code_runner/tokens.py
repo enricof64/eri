@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Session tokens for the LLM egress proxy (stateless HMAC).
 
 The sandbox holds NO real credential: only a token that the egress proxy

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Specialist consultations that survive a back-and-forth (SPEC §154.13).
 
 Deterministic (fake LLM): the same specialist session resumes whatever the model passes (the id, a cut id, nothing),

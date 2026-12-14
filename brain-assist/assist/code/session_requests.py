@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Requests a session raises that need the person's approval: PR, publish, full auto, host access, direct exec, merge."""
 from __future__ import annotations
 

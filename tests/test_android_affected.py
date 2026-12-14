@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Offline tests of .github/scripts/android-affected.py (docs/design/2026-12-05-per-app-releases.md, section 2)."""
 import importlib.util
 import json

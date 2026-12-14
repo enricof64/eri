@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Quoted reply (SPEC §350), pure model: no DOM, no network. Testable with node:test.
 // The quote the composer carries, the one the bubble shows, and the swipe gesture's maths.
 

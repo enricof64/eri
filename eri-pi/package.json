@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "ERI on Pi: the shared layer (core) that the eri CLI and the ERI Code runner both load, and the eri CLI (cli). See docs/adr/0006-eri-pi-shared-layer.md.",
-  "license": "AGPL-3.0-only",
+  "license": "MPL-2.0",
   "type": "module",
   "workspaces": [
     "core",

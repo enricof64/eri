@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Note's server-side pushes (SPEC §188.2): the two producers of `app=notes`.
 
 1. **«Changed on another phone»** — when a note is created, changed or deleted

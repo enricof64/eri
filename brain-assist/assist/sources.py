@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Numbered sources of a turn and the `[n]` citations of the answer (SPEC §37.1).
 
 The turn keeps a list of the sources its tools ACTUALLY returned (web search

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §857: Settings → Sicurezza di ERI Code. The model (tolerant of an empty answer, hosts, toolchain patches), the route and the
 // nginx entry, and the strings in both languages.
 import test from 'node:test';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/privacy-guard/agent-hooks/pretooluse-git.py: the coding-agent hook.
 
 The hook parses a shell command like a shell would and asks the installed

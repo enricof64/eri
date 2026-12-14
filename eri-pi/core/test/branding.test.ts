@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Internal ticket #48: `eri` is Pi (earendil-works/pi, MIT) with the ERI
  * layer on top, but the product a person sees must say ERI, not Pi — except

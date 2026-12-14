@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The weekly review for the person (SPEC §168.6): web-first, Settings → Chat.
 
   GET  /v1/self-review                     settings, the latest review, pending eval cases

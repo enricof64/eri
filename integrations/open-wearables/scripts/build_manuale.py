@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Costruisce il DB del manuale di salute di ERI Health (vedi health_agent/build_manuale.py).
 
 Da una copia del repository:   HEALTH_DATA_DIR=/percorso python integrations/open-wearables/scripts/build_manuale.py

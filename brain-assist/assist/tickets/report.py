@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`ticket_report`: any agent opens a ticket for the coding side (SPEC §872).
 
 An agent that hits a hole in its own tools (a tool that fails, a data source that is not covered, a

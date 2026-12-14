@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run one PDF extractor over every sample; write per-page text + timing.
 Usage: python extract.py <lib> <pdfdir> <outjson>"""
 import os as _os, sys as _sys

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri completion bash|zsh|fish` (SPEC §485): shell completion for eri's OWN commands and flags only. The engine's
  * flags (Pi's `--model`, `-p`, …) are deliberately absent: they change with the engine's version and are in `eri --help`.

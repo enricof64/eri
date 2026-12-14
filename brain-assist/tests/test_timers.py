@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """In-chat timers (SPEC §33): the `timer` tool, the phone's Clock timer behind
 it (one alarm only), the REST API and the end notification.
 

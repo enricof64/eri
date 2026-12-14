@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """READ-ONLY dry run of the document classifier over the documents behind a user's distilled memories.
 
 Question it answers: if the classifier had run before the extraction, how many of today's distilled memories would not

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Diagrammi di architettura senza LLM (issue #355): eri-coding-mcp/architecture.py
 e il tool `architecture_diagram`.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A `ui` card (issue #354) as a PNG, for the channels that cannot run the
 viewer: WhatsApp gets the card as an image, its short text as the caption.
 

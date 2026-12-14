@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cluster-order reader for ZIM files (SPEC 781 phase 0 finding).
 
 Why this exists: a ZIM keeps its entries sorted by path but its CLUSTERS (the compressed blocks) in the order of

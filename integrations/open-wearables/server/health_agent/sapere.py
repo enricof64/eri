@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Il manuale di salute di ERI Health: `cerca_manuale_salute`.
 
 Una base di conoscenza locale (esami del sangue, integratori con dosi, limiti

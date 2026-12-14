@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The temperature of a model and the «Style» slider of the chat (SPEC §842).
 
 The default temperature is a SETTING OF THE MODEL, edited in Settings > Models > «Sampling», not a number in the

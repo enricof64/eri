@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-H2(2): `registra_operazione` is ONE call, gated by brain-assist's approval card.
 
 `conferma=true` was a flag the model could set by itself in the same turn (no

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Compare extractor outputs against pymupdf. Usage: python compare.py outdir pdfdir"""
 import sys, os, json, re, unicodedata, collections, statistics
 from rapidfuzz import fuzz

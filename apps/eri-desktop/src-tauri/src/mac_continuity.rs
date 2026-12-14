@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! macOS side of Handoff and Spotlight (SPEC §766). NOT run in CI: type-checked, exercised by hand (checklist in the SPEC).
 
 use objc2::rc::Retained;

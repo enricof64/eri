@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Trusted-proxy identity (web chat in the dashboard, auth.principal_from_headers).
 
 Fictional users only: alice (human), bob (human), home (shared group of both).

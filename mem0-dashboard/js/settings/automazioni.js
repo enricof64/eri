@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Automazioni: host cron jobs, ingest hour, extraction limits, install paths. */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast } from '../ui.js';

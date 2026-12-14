@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Compose Multiplatform string resources are NOT Android resources: a backslash-escaped apostrophe is shown literally.
 
 Android's `values/strings.xml` needs `\\'`; `composeResources/**/*.xml` must use a plain `'` (the Italian model picker

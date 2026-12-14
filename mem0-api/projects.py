@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """First-class projects in spaces — mem0-api (spaces design §2.3–§2.4, Phase 1 PR 4, SPEC §51).
 
 A project is a container in ONE space: name, slug (unique in the space), an

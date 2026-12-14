@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:phone — what ERI Telefono (:app-phone) has that does not depend on Android: the strings (Compose Resources, en + it)
 // and, from the next steps, the call/contact model, the T9 search, the recents grouping and the screens' view model (SPEC §540).
 // The phone-only parts (InCallService, call log, recording, number blocking) stay in :app-phone: iOS has no counterpart.

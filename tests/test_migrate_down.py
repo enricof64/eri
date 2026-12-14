@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/migrate-down.sh: plan, backup pre-condition and refusal at an irreversible migration.
 
 `docker` is a stub on PATH: `compose exec ... psql -c SELECT version...` answers with the

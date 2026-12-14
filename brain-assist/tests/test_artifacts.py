@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Artifacts (SPEC §18): tool, versions, limits, API, sandboxed render.
 
 Fictional users only: `alice` and `bob` (separate tokens, no shared scope).

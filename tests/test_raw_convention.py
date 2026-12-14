@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §822.3: raw verbatim data (audio, transcripts, exported chats kept for processing) is written ONLY under
 the raw directory (`brain_core.rawpaths`, default /data/raw), the one path the operator excludes from the file
 backups. This fails when a known exporter writes raw outside it, or when a module that declares `RAW-EXPORT`

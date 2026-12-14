@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // `!<command>` owner-direct exec from the composer (SPEC §27.10). Pure logic
 // only: the client-side half of the owner-only rule (a fast, friendly
 // refusal before any round trip) and the parsing that decides whether a

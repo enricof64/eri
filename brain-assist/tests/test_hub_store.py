@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hub store migrations (SPEC §42.12): additive migrations for agent and skill hub metadata.
 
 Tests for agents.sqlite migration 5 (agent_hub) and skills.sqlite migration 5

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Unit tests for the minimal Matrix REST client (SPEC §190): joined rooms,
 one page of a room's timeline, one event, room state, join, a one-shot sync
 for invites. Everything through `httpx.MockTransport` — no network, no

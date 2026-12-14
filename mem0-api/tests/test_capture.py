@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §810: coding-session capture routes. Fictional data only; secrets are built at runtime."""
 from __future__ import annotations
 

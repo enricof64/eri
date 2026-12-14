@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Calcolatore di cottura di ERI Chef: temperature al cuore, tempi, sicurezza.
 
 Funzioni pure, nessuna rete: app.py le espone come `calcola_cottura`,

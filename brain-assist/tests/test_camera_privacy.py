@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """camera_privacy (SPEC §187, owner decision of 2026-11-08): the cameras'
 privacy switches on/off, one camera or all, always draft + explicit «sì»,
 states read back; sirens, locks, the alarm and `*_privacy_zones` never."""

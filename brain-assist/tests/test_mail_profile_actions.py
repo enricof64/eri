@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail profiles, phase (d): triage actions behind interfaces (task with a sanitised summary, owner notification, archive, ask-owner)."""
 import json
 

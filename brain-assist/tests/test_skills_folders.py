@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A hub skill that ships a whole folder (SPEC §184): reviewed with the list of its files, installed with
 every file's sha256 checked, scripts off until the person confirms them, never visible to Chat, sent to ERI
 Code only when confirmed. No network: the HTTP fake and a stub resolver. Fictional people (alice, bob) and a

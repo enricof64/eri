@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Nightly consistent dump of the Second Brain databases: postgres (memories +
 # RAG) and Monica's MariaDB (CRM). RAID-1 and file-level appdata backups don't
 # protect against corruption or accidental deletes of a *running* DB dir —

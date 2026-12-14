@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Runs the Google mirror inside mem0-api (SPEC §310.7).
 
 Why here and not in mem0-ingest: the worker needs the refresh token in clear. mem0-api

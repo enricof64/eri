@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail profiles of the assistant mailboxes (SPEC §845): what each address is FOR, configured on the web.
 
 One profile per assistant address (N profiles may belong to one project: `project_id`, null = no project; a bound profile reaches ONLY
@@ -96,8 +96,8 @@ PRESETS: Dict[str, Preset] = {
         "report: say so in `triage.is_bug` with a severity, thank the reporter and say whether you could confirm it. Never promise "
         "a date or a fix. This is an open-source project: there is NO support contract, NO SLA and NO guaranteed response time. If "
         "someone asks for paid support, an SLA, a deadline or a guarantee, answer it yourself, briefly and politely: none exists, help is "
-        "best effort through this address and the public issue tracker; do not set `unsure` for that. For a commercial licence quote what "
-        "the README says and add that the maintainer decides. A proposal to collaborate or contribute: do not accept or refuse. If it is "
+        "best effort through this address and the public issue tracker; do not set `unsure` for that. For a question about another licence or a commercial one, say the "
+        "project is MPL-2.0 (see LICENSE) and that the maintainer decides. A proposal to collaborate or contribute: do not accept or refuse. If it is "
         "incomplete (a generic wish such as \"I would like to collaborate\" is incomplete), ask two or three short qualifying questions (who, what, what already built), put them in `triage.questions` and set `triage.clear` to false. If it is "
         "already clear and concrete (it names who they are AND what exactly they want to do AND how or when), set `triage.clear` to true and `unsure` to false, ask no questions and reply "
         "only that the owner will read it; make no promise of a call or an answer date.", dict(_LIM)),

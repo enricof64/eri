@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OLD vs NEW auto-tag prompt on 40 synthetic document openings, mechanical checks only (SPEC 827).
 
     LLM_BASE_URL=... LLM_API_KEY=... python3 mem0-ingest/eval/autotag_eval.py run --prompt old --out old.json

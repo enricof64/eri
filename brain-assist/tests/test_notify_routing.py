@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notifications per app and approvals in context (SPEC §4.A.3, §26.3).
 
 - each app (Second Brain, ERI Chat, ERI Note) has its own push registration;

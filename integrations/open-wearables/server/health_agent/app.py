@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Health — OpenAPI tool server: wearables, labs, medicines, knowledge, triage.
 
 ERI Chat connects it as an OpenAPI tool server (agent-only): every operation

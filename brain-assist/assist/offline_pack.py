@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The pocket pack for offline use (SPEC §898): one JSON the apps keep on the phone.
 
 Person, main contacts, pinned and recent memories, open tasks, 30 days of

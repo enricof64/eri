@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * desktop-login.html (SPEC §208): the system browser's half of «Sign in» in
  * ERI Desktop. The page is behind the normal web login (a passkey works here),

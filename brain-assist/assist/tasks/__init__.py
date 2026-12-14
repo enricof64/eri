@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tasks (SPEC §36): one task model for ERI Task, ERI's agents and the brief.
 
 Tasks live in a standard backbone behind a pluggable `TaskBackend`

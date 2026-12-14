@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §751: with tool packs on, a request that needs a tool never ends in «I have no tool». A fake model that
 answers «non ho lo strumento» gets the pack loaded for it (once, `packs_fallback` in the trace) and is made to
 go on; the refusal is not shown. Also: tier 2 of the router (more generous preload) and `load_tools` with a

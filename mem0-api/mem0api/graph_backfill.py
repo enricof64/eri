@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Optional re-extraction of OLD graph cache rows with the current prompt (SPEC 827). OFF by default.
 
 A prompt change never invalidates the cache (the hit test is `md5(text)`): new or changed notes get the new prompt and

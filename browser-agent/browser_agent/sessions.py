@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Browser sessions (SPEC §157.1): one Playwright context per session.
 
 - One Chromium for the process, one isolated BrowserContext per session

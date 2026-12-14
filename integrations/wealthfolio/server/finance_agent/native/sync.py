@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The bank-feed sync job (SPEC §904): idempotent, per connection, never throws on one bad bank.
 
 Run it from the host's scheduler: `python -m finance_agent.native.sync` (one pass, exit code 0 even when a bank

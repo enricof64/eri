@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Apply the host changes the person approved in the ERI setup chat (docs/design/2026-11-17-conversational-setup.md §19.2).
 
     ./install.sh --apply-changes eri-changes.json [--yes]

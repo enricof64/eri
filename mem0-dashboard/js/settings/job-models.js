@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Settings → Models → «Background jobs»: the model and the thinking option of each background job (SPEC 840).
  *  Everything is decided on the server (brain-assist `/v1/models/jobs`); this page only edits. */
 import { errMessage } from '../api.js';

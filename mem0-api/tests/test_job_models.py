@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 840: the owner's model and thinking for a background job reach mem0-api's LLM calls; none chosen = unchanged."""
 
 import pytest

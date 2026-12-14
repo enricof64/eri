@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The device's own log of everything the phone or the web did to this session (SPEC §771.1.4): `eri remote log`.
  * One JSON line per command: time, session, what, the decision and the result. It lives in the agent dir (0600), is

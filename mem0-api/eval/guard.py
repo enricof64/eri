@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The rules every LLM eval run obeys on the shared server: load < 20, available memory > 12 GB, never between
 02:20 and 04:30 (the nightly eval window). `wait_ok()` blocks until all three hold, or raises `Stop` at --until."""
 from __future__ import annotations

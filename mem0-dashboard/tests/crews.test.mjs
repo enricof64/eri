@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §854: the Crew section. The model (normalising, the request body, the problems the form can see, the run rows),
 // the menu entry that appears only while the server has crews on, the nginx location, and the strings in both languages.
 import test from 'node:test';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Channel service endpoints (P9): WhatsApp status and messages taken
 by the secretary. For the owner only (token whose primary user is
 `owner_user_id`, or a token with scope `all`)."""

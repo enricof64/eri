@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The work-space prompt follows the gate (SPEC §53.10). Fictional people only."""
 import asyncio
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Local folder connector. Offline: a temporary directory is the whole world."""
 
 import asyncio

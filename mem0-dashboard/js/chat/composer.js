@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Pure composer logic the web chat shares with the Android app's composer
  * (`apps/brain-android/app-chat/.../ui/Composer.kt`, `voice/ComposerVoice.kt`,

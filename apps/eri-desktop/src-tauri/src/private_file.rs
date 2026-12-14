@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Files that hold something private (API keys, the offline copy, the budget, the llama-server log): created with the
 //! owner-only mode FROM THE START (security audit V7, desktop). `std::fs::write` followed by `set_permissions` leaves a window in
 //! which the file is world-readable under the usual umask 022; `OpenOptions::mode(0o600)` has no such window. No dependency on

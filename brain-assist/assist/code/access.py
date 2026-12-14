@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may use ERI Code: configuration, allow-list patterns and the two gates (`require_code`, `require_owner`)."""
 from __future__ import annotations
 

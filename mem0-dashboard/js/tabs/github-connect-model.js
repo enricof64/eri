@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for «Connetti GitHub» (SPEC §89). No DOM: unit-tested under node.
  *
  * Server: brain-assist `GET /v1/github` →

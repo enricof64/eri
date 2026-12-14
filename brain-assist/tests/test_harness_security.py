@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Harness review 2026-10-13, item #4 (security quick fixes) and the /data
 permissions of item #8. No network: every request goes to the Fake
 (httpx.MockTransport), every DNS answer comes from a patched resolver."""

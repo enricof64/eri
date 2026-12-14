@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """mem0-api, split by area. `server.py` builds the app from these modules.
 
 The package import comes first everywhere, so this is where brain_core

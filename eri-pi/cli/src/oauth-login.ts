@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI's `/login` inside the running CLI (internal ticket #48). Without this,
  * Pi's own `/login` is a selector of AI-model providers (Anthropic, OpenAI,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A small stale-while-revalidate cache for the dashboard's home aggregates.
 
 Why it exists: `/v1/stats` and `/v1/today` are slow only when something has to

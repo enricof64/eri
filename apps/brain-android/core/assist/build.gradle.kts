@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:assist — Assist logic, platform-free and tested without a phone: text
 // turns and device_actions, voice (WS session, endpointer, barge-in, offline
 // voice), phone tools (specs and policy), 4-tier local routing, calls, model

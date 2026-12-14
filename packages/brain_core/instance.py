@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Instance settings: what makes one install of Second Brain *that* install.
 
 The assistant's name, the voice and speech-to-text aliases, the default chat

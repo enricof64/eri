@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Conversation history: logic (channels -> conversations, context, titles,
 summaries, export/import). Routes live in `routes.py`, SQL in `store.py`.
 

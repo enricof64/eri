@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agent autonomy, aliases and consult opt-in (SPEC §264, docs/design/2026-11-16-agent-evolution.md).
 
 All of it lives in `agents.meta` (no column): absent = today's behaviour (`off`, no alias,

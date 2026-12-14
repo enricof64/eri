@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §877: securities bought with cash that sits in ANOTHER account.
 
 Canonical model (verified on a throwaway Wealthfolio 3.13.1, 2026-12-11): the bank outflow becomes a LINKED internal cash transfer to the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // #381: on a not-linked connector card, Settings shows «Unlocks: …».
 // The English line lives in the backend (Connector.unlocks); the Italian one
 // in it.json under connector.<key>.unlocks. These tests keep the two in step.

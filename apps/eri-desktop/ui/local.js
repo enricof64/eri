@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // A model of this computer or the person's own API account (SPEC §789). A bundled page: the only window with the `local_*` commands.
 // The HTTP and the keys are in Rust; this page writes a key once and asks whether one exists, it never reads one. Everything shown is put on the
 // page with textContent: the model's answer is text, never markup.

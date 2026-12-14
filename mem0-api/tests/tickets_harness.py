@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Shared harness for the tickets API (SPEC §58): an in-memory store with the
 same contract as ``tickets.PgTicketStore``, a minimal app that mounts the real
 spaces, projects and tickets routers, and the scenarios.

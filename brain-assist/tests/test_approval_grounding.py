@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """§395: the LLM approval sentence must be grounded in the arguments / tool text."""
 import asyncio
 from types import SimpleNamespace

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-7: Docker's json-file driver never rotates. Every service of every compose template in the repo
 carries a size-capped log, so a year of uptime is not a year of whatever a container printed."""
 from pathlib import Path

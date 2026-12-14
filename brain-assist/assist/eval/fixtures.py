@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fixtures of an eval case (SPEC §735): what a SERVER tool answers and what
 the router's prefetch injects, decided by the case instead of the live Brain.
 

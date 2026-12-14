@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The session run loop with a fake engine pipe speaking Pi's RPC protocol
 (the real PiEngine adapter is exercised; no Docker)."""
 import asyncio

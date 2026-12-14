@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OCR_MAX_SIDE benchmark: one variant per process (fresh OpenVINO state).
 
   python ocr_max_side.py dims <imgdir>

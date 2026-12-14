@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Read my Google Drive» on the Google connection (SPEC §862): the scope, incremental and granular consent, linking
 a folder (id or link), the picker, per-person isolation, the internal routes, stop access, read-only pins.
 Fake Google, no network."""

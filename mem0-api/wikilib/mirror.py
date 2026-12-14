@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Nightly mirror between a wiki's vault folder and a plain folder (SPEC §806.10, «vault mirror»).
 
 Opt-in (`WIKI_MIRROR_DIR` set), **dry run by default**, two-way, and conservative:

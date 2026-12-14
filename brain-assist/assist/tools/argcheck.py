@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Schema-level check of a tool call's arguments (SPEC §180.5, §180.9).
 
 The subset of JSON Schema the server tools use: an object with `properties`,

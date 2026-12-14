@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The advisor of ERI Code (SPEC §193): Pi's advisor tool (vendored pi-advisor) loaded in the runs of a session
 whose person turned it on, calling an API model through the same egress as the executor; what a consultation
 costs is counted as the advisor model's usage. Fictional ids only."""

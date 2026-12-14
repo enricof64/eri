@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /v1/automations` — every recurring or proactive job of the person in ONE read-only list (SPEC §876).
 
 Behind `AUTOMATIONS_LIST_ENABLED` (off by default: the routes answer 404 `automations.off`). The person is the

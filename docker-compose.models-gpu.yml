@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # NVIDIA GPU for the bundled models (profile `models`). Needs the NVIDIA
 # Container Toolkit on the host (docker info shows an `nvidia` runtime).
 # install.sh --with-models adds this file only when it detects one.

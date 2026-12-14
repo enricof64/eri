@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Move ERI Brain's Android strings into the shared Compose resources (SPEC 520).
 
     python3 androidApp/tools/move_strings_to_shared.py            # apply

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code's model choice as ERI Chat's: a model plus a reasoning option (SPEC §125).
 
 The clients pick a *base* model (a row of the Code registry, named by its label: «Qwen 3.8

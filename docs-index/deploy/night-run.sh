@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # One resumable night of the docs index build (SPEC 781.14): fetch -> Stack Overflow passes 1-3 -> embedding. Run it again every
 # night until it prints "ALL DONE": every step resumes (curl -C -, phase markers of the dump staging, shard checkpoints).
 #

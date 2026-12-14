@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-C1: ERI Chef verifies the broker's signed identity like finance/health do.
 
 `X-Brain-User` and `X-Connector-Token` alone prove nothing (anyone on the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The project hub rows (SPEC §809): «Chat · N», «Wiki · N» and «Brain» for ANY project page. One component, one
  * server answer (`GET /v1/app/projects/{pr_id}/rows`, counted as the caller), so the Work page, the Chat project page

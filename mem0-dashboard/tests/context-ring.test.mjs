@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Unit tests of the context ring (js/chat/context-ring.js) and of how ERI
 // Code's stream feeds it (js/chat/code.js). Fictional data only.
 import { test } from 'node:test';

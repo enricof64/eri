@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance: adapters of the read contract (SPEC §900).
 
 An adapter turns ONE provider into the neutral models of `contract.py`. It is

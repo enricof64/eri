@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OAuth for remote MCP servers (SPEC §247): the MCP authorization flow against
 an in-process fake provider (tests/fake_oauth.py). No socket, no real vendor.
 Fictional people: alice (owner, web session), bob, carol."""

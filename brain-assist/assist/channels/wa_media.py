@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """WhatsApp media vetting: the hook between the WhatsApp channel and `attachment-gate` (SPEC §844.3).
 
 Active only when `ATTACH_GATE_URL` is set (until then WhatsApp behaves as before). For every message that carries

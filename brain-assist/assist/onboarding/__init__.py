@@ -1,2 +1,2 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cold start of a person: import from another assistant's export (SPEC §220)."""

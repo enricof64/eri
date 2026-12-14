@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """External share links (SPEC §861): `share_stage`, `share_create`, `share_list`, `share_revoke`.
 
 A link leaves the person's account and is public to whoever holds it, so it is built in two steps, and the person

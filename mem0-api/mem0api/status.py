@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Liveness and instance description (/health, /v1/about)."""
 
 from fastapi import APIRouter
@@ -27,7 +27,7 @@ def about():
     """Self-description so any AI model can learn how to use this brain."""
     return {
         "name": BRAIN_DISPLAY_NAME,
-        "license": "AGPL-3.0-only",
+        "license": "MPL-2.0",
         "source": ERI_SOURCE_URL,
         "owner_users": sorted(known_users()) if _caller_proved_identity() else [],
         "description": (

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """completion_text: the answer is `content`, the thought is never a fallback."""
 from types import SimpleNamespace
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 import json
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo

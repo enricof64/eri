@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`mostra_ui` (issue #354): ERI answers with a small read-only visual card
 (KPI, table, chart, list) written in openui-lang, shown by the artifact
 viewer. Behind `OPENUI_ENABLED` (default off).

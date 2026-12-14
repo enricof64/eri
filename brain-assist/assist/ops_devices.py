@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Phones that may ask for server actions and approve them (2026-10-08).
 
 Until now the two lists lived only in the environment:

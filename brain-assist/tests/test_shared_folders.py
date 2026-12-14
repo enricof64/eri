@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Shared chat folders (SPEC §805). Fictional users only: `alice` owns the
 folder, `bob` is invited, `carol` is a stranger who is in the same shared
 group, `dave` has no shared group at all."""

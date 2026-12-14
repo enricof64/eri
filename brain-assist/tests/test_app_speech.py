@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`POST /v1/app/speech`: one piece of an answer in ERI's own voice (per-message read aloud)."""
 from conftest import bearer
 

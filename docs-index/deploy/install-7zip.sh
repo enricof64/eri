@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Install the official 7-zip command line (7zz, Linux x64) so the Stack Exchange dump can be read as a .7z without extracting it.
 # NOT run by anything. It will not install a file whose SHA-256 you have not given it:
 #

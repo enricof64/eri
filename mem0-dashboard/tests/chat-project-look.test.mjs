@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §21.8: the project form picks an icon, and an edit can clear it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

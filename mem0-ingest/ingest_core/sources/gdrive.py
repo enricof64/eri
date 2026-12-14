@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Drive source, READ ONLY (SPEC §862; the connector is `brain_core/connectors/gdrive.py`, SPEC §848).
 
 The person linked Drive folders in Settings → Connections (mem0-api keeps them in `brain_google_drive_folders`).

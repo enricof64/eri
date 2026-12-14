@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Knowledge → Wiki. The page of the NATIVE wiki (js/wiki/view.js, SPEC §806), exactly where the SiYuan
  * Wiki used to be. ERI Note on the web is notes only again.

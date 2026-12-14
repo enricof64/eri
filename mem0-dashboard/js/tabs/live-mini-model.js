@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The small «live brain» card on the Home (SPEC 221.10): a still constellation that lights up while ERI answers the owner.
  * Pure: no DOM, no clock. It runs the SAME reducer and scene as the Graph tab (live-brain-model.js); the only thing it adds is

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The one place a turn of a builder agent is checked and its text cleaned (SPEC §814.2-3).
 
 Called from `orchestration/turn.py` as soon as the turn's agent is known and BEFORE the message reaches the

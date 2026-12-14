@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Scripted stand-in for an OpenAI-compatible model, used ONLY to record the README demo (scripts/readme-demo/record.sh).
 
 It answers the three things the demo needs, with fixed text, so the recording is repeatable and needs no GPU or API key:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Miniflux — feed entries, one document per article, text extracted from HTML."""
 
 import hashlib

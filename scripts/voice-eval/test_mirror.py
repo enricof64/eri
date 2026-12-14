@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fixtures for the Python mirror: the same event sequences the Kotlin tests assert
 (core/assist/src/commonTest/.../VoiceSessionTest.kt, NearFieldGateTest.kt, SpeakerGateTest.kt).
 Run: python3 scripts/voice-eval/test_mirror.py   (needs numpy)"""

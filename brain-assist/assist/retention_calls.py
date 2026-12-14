@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tiered retention (SPEC §822), the `calls` class and the nightly job.
 
 Raw: the call's audio file and its transcript (`/data/raw`). Kept forever: the summary, the Monica activity,

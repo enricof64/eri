@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The fork graph (SPEC §87): the lane layout (pure), parents, «fork built on
 fork», a squash-merged branch, WIP nodes and the commit detail. Real git in a
 tmpdir, fictional project «Acme Care»."""

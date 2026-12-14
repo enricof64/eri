@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The sandbox writes a worktree's admin dir (`.git/worktrees/<n>`) and the
 workspace's `.git` pointer file. Nothing it writes there may make a git process
 of the RUNNER (outside the sandbox, with tokens) read a config of its choosing

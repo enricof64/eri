@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Recipe variants («rendila gourmet»): a new recipe linked to the original,
 which is never written to."""
 import copy

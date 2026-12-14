@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Daily report of memory supersessions, ALL paths, with an alarm (SPEC §256).
 
 `full-consolidation.py` has its own cap (FULL_MAX_SUPERSEDED, §244) but the biggest peak ever seen (1,492 rows on one

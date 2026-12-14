@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Make text from an untrusted source safe to show a model or a person: stdlib only.
 
 Removes ANSI/terminal escape sequences, control characters, bidi overrides (Trojan Source), zero-width and

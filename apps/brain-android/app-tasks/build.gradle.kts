@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-tasks — "ERI Task": offline-first tasks on the person's own task store.
 // The tasks live behind brain-assist's TaskBackend (SPEC §36: CalDAV VTODO on
 // the person's Nextcloud, or their own Vikunja); the app talks only

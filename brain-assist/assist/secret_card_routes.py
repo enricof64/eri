@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/secret-cards/…`: the secure setup card's endpoints. NOT part of the agent loop.
 
 The values the person typed arrive here as the body of ONE request and leave toward mem0-api in the next. They are

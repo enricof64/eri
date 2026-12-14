@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §831: the reasoning levels are SERVER-owned. A model's record lists its options (ids, order, labels,
 default, which one is off) and the kwargs of each; any id the model lacks resolves to its default, never an error."""
 import pytest

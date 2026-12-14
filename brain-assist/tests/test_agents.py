@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Custom agents (SPEC §17): CRUD and scoping, allowlist enforcement, turn
 assembly (prefix cache), knowledge.
 

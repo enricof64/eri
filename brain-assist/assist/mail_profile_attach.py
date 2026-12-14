@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Attachments of a profile mail: the interface to the quarantine/antivirus/sandbox gate (SPEC §844, §845.5).
 
 Contract, independent of the gate's branch:

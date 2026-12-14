@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §224: voice timeline (numbers only), shadow counters on partials, the
 warm calendar cache and the shorter «one moment» cue hint."""
 import array

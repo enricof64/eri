@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model prompts follow the person's/server's language (SPEC §421, i18n).
 
 The «reply in Italian» instructions are `<<language>>` tokens filled by `lang.localize`.

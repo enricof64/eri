@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Drive, READ ONLY: the first connector plugin (design 2026-12-05-business-projects, 4 and 10).
 
 * ``DriveReadClient`` is a thin client that can only build a GET: its single request path is

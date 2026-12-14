@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Uploaded files (SPEC §25.18): the phone's photos and plans land in the
 session's workspace `.uploads/` — served by the runner, attached to a message,
 excluded from git (the agent's diff never contains them)."""

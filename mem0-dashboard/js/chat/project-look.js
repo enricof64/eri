@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // A project's icons and the pick rule (SPEC §21.8).
 export const PROJECT_ICONS = ['📁', '💼', '🏠', '✈️', '💡', '📚', '🛠️', '🎯', '🧪', '💰', '❤️', '🎨'];
 

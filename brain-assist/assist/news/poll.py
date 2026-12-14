@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `news-poll` job: read the person's FreshRSS, group duplicates, classify.
 
 Per person who turned ERI News on and linked FreshRSS:

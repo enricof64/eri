@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Secure defaults of mem0-api (SPEC §788): no interactive docs, no user list for anonymous callers,
 security headers on every response."""
 from conftest import CALLERS
@@ -17,9 +17,9 @@ def test_about_hides_registered_users_from_anonymous_callers(client):
 
 
 def test_about_offers_the_corresponding_source(client):
-    """AGPL-3.0 section 13: network users are told where the source is, anonymous ones too."""
+    """Source link (a courtesy under MPL-2.0): network users are told where the source is, anonymous ones too."""
     anon = client.get("/v1/about").json()
-    assert anon["license"] == "AGPL-3.0-only"
+    assert anon["license"] == "MPL-2.0"
     assert anon["source"].startswith("https://")
 
 

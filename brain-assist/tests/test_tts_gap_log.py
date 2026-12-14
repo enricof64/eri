@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §897.4: a pause in the TTS stream is logged (numbers only, never the text)."""
 import asyncio
 import logging

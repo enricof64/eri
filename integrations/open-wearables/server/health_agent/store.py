@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Personal health records (labs, medicines/supplements, health card), one
 encrypted SQLite file PER PERSON.
 

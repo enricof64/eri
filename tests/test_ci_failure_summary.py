@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The CI failure summary (pr.yml gate) and fail-fast share one INFRA regex."""
 import re
 from pathlib import Path

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /v1/agents/roster` and `POST /v1/agents/{id}/home` (SPEC §425).
 
 Included BEFORE the agents router: `/v1/agents/roster` would otherwise be read as the agent id «roster». Both

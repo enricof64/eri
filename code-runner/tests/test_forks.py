@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Local forks (SPEC §86): detection, states (squash-merged included) and the
 safety rules of the cleanup. Real git in a tmpdir, no network, fictional
 project «Acme Care»."""

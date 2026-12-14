@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Why does the model not call `search_history` / `expand_history`? (SPEC §851)
 
 Builds the §851 block summary of a synthetic conversation ONCE per repetition (same code as `ab.py`),

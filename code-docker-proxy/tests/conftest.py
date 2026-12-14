@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Test infrastructure: a temporary bind root with a fake repository layout."""
 import os
 import sys

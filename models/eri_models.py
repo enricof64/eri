@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bundled models (compose profile `models`): fetch, verify, generate the llama-swap config.
 
 Standard library only: it runs inside the already-built mem0-api image, as a

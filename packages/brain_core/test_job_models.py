@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """brain_core.job_models: the job list and the client the non-brain-assist services use (SPEC 840)."""
 import httpx
 import pytest

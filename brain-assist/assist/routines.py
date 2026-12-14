@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project routines: scheduled task templates that create tickets and run with agents.
 
 Routines (SPEC §106.2) are rows of the existing scheduler's table (`schedules`,

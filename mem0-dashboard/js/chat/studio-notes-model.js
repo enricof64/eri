@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Agent scratchpad notes (SPEC §422): the pure part of the Studio «Notes» panel, no DOM and no i18n import
 // (the caller passes `t`), so `node --test mem0-dashboard/tests/` can run it.
 

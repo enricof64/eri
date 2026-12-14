@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """camera_look: watches home cameras (Home Assistant) and answers a
 question about the image ("where are the dogs?"). Authorized by owner on 07/10.
 

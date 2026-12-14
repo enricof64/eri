@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hand-off records on tickets, brain-assist's half (SPEC §427): who may be handed work, the wake lane that runs
 an assignment, and the restart rule after a crash.
 

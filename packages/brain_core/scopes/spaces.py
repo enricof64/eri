@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Spaces — the pure rules: ids, roles → capabilities, scopes of a space, admin access.
 
 Design: ``docs/design/spaces-and-work.md`` (§1 concepts, §2.2 ids, §2.7 scopes

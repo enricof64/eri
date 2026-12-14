@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Il proprietario dell'installazione non ha piu' un nome nel sorgente:
 registro (cache) > ambiente (bootstrap) > ripiego neutro. Stessa regola per le rotte push,
 gli owner degli strumenti, i testi, il meteo di casa e i nomi del router."""

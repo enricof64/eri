@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SYNTHETIC notes for the graph-extraction eval (SPEC 827). Fictional people and companies only: the owner is
 «Alice». Italian, French and English, with the traps the audit of the real graph found: dates, amounts, IBANs, file
 names, slugs and e-mails next to real entities; near-duplicate spellings; generic words; prompt injection inside the

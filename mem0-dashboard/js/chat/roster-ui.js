@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Roster — the «Roster» tab of the Agent Studio (docs/brain-assist/SPEC.md §425): your agents as a list of
  * contacts with a live state chip (working on X, waiting for you, idle, paused), what waits for you, the usage

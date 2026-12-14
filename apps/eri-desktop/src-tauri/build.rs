@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 fn main() {
     // Only these commands exist for the local setup page. Listing them turns
     // every command into something a capability must grant, and the one

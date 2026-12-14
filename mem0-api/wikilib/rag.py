@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `wiki` source of the document RAG (SPEC §806.5 W2): semantic search over wiki pages with the existing pipeline.
 
 Pages are pushed to eri-rag-api's `/v1/ingest` (bge-m3 embeddings, hybrid search, rerank: nothing new here) as

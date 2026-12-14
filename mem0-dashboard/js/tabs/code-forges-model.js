@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for the ERI Code forge cards (no DOM: unit-tested under node).
  *
  * Server: brain-assist `/v1/code/connections` (SPEC §25.13). The token never

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The web chat never draws a message twice (same bug class as the ERI Chat duplicate-key crash).
 import test from 'node:test';
 import assert from 'node:assert/strict';

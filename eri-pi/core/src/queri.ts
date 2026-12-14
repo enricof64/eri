@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * QuERI in the terminal (plan §7.1): 25×25 pixels → 25 columns × 13 rows of
  * half blocks. `▀` takes the upper pixel as foreground and the lower one as

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * "Which project am I in": the git repository and branch of a directory, read
  * from the files (no `git` process at startup), and a path shortened with `~`.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Build README images from the owner's B-orb artwork (design/icons/options/svg).
 
 - docs/img/logo-orb-{dark,light}.svg: the EriOrb v2 alone (no tile), cropped.

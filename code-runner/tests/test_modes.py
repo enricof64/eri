@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Session modes (SPEC §25.16): classic / plan / task / auto.
 
 Pure parts (read-only policy of the planning phases, tasks.md, the plan state

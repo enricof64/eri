@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """On-demand prompt blocks (issue #354): instructions ERI reads only when it
 needs them, never in the base prompt.
 

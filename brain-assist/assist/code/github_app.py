@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A GitHub App for the install, opt-in — scaffold (SPEC §72, design
 work-phase2 §6.8, docs/design/github-app.md).
 

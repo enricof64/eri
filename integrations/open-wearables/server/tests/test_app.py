@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The tool server end to end: wearables, labs, medicines, health card,
 interactions, triage, knowledge — and who may see what."""
 import re

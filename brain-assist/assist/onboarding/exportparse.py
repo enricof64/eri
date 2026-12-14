@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """From an export's items to «units» the local model reads (SPEC §234). PURE.
 
 A unit is what ONE conversation (or one day of Gemini prompts, or one note) says ABOUT THE PERSON:

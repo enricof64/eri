@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connectors package: one file per external service, plus a registry.
 
     from brain_core.connectors import catalog, validate

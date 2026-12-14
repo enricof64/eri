@@ -303,12 +303,12 @@ memory-mapped and only touched pages are resident (target: under 1 GB resident f
   every sync and export by code and by test.
 - The pack is never part of a release or of the public repository (§781.7).
 
-### 781.7 Licences, attribution and the AGPL repo
+### 781.7 Licences, attribution and the MPL repo
 
 - Stack Overflow / Stack Exchange content is CC BY-SA (4.0 for posts after 2018-05-02, 3.0 before, shown per post on the page). Attribution = author, link to the
   post, licence name, change notice if edited. CC BY-SA is share-alike: derivative TEXT must be offered under the same terms.
-- ERI is AGPL-3.0-only. CC BY-SA 4.0 declares one-way compatibility with GPLv3 (and so with AGPLv3 through §13 of GPLv3/AGPLv3); CC BY-SA 3.0 and 2.5 do not. There
-  is no lawyer on this project (AGPL decision of 16/11), so the rule below is conservative and mechanical instead of a legal opinion.
+- ERI is MPL-2.0 (AGPL-3.0-only from 16/11 to 13/12). CC BY-SA 4.0 declares one-way compatibility with GPLv3 and AGPLv3, **not** with MPL-2.0; CC BY-SA 3.0 and 2.5 do
+  not either. There is no lawyer on this project, so the rule below is conservative and mechanical instead of a legal opinion, and it is the same under MPL-2.0.
 - **The rule the tool and the harness enforce, not the model's good will** (the local model forgets):
   1. Every result header carries `source, kind, score/accepted, year, licence, author, url` (author and link from the page markup; if absent, the post id).
   2. Each result also carries `copy: ok|ask|no`: `ok` for permissive/PD sources (Apache, MIT, CC0, PD), `ask` for CC BY-SA 4.0 and CC BY, `no` for CC BY-SA 3.0/2.5 and

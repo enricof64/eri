@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The vector tiles of a `map` artifact (SPEC §102), brought INTO the sandboxed frame by this page.
  *

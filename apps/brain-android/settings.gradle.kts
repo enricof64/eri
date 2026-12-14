@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // apps/brain-android — the Android apps of the Second Brain family, on one core.
 //
 //   :androidApp        Second Brain (dashboard + side-key Assist + notifications)

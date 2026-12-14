@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Statement files as a bank feed (SPEC §904): CSV, OFX and QIF.
 
 For installers whose bank no provider covers, and as the fallback when a

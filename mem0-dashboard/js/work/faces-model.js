@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Project faces, the pure part (design 2026-12-05-business-projects, SPEC §846): the vocabulary
  * is the server's (`GET /v1/project-faces`); this file only turns what it answers into what the

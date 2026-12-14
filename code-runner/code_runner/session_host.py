@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Host access: grants, audit, the host tool flow."""
 
 from __future__ import annotations

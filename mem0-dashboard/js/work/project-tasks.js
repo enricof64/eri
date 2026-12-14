@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The «Tasks» card of a project page: the person's own open tasks filed under the project, a tick to finish one and a
  * field to file a new one here. The same routes as the Task tab (`GET /v1/items?type=task&project=`, `POST /v1/tasks/`,

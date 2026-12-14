@@ -1,16 +1,17 @@
 ERI (Second Brain)
 Copyright (c) 2026 Enrico Ferrero
 
-Licensed under the GNU Affero General Public License, version 3 only
-(AGPL-3.0-only, see LICENSE), except where a file or directory says otherwise
-(third-party code, fonts and data keep their own licences, listed in
-THIRD_PARTY_NOTICES.md).
+Licensed under the Mozilla Public License, version 2.0 (MPL-2.0, see
+LICENSE), except where a file or directory says otherwise (third-party code,
+fonts and data keep their own licences, listed in THIRD_PARTY_NOTICES.md).
 
 Versions published before the change of licence stay available under the MIT
-licence for whoever obtained them (LICENSES/MIT-pre-agpl.txt).
+licence for whoever obtained them (LICENSES/MIT-pre-agpl.txt); versions
+published under the GNU Affero General Public License, version 3 only, stay
+available under it for whoever obtained them.
 
-Contributions are accepted under the Developer Certificate of Origin and the
-grant described in CONTRIBUTING.md (see also DCO).
+Contributions are accepted under the same licence, MPL-2.0 (inbound =
+outbound), with no sign-off and no contributor agreement; see CONTRIBUTING.md.
 
 This product includes third-party software and assets under their own
 licences. THIRD_PARTY_NOTICES.md lists all of them, with the copyright notices

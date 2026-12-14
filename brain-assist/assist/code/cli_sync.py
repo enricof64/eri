@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """CLI sessions mirrored read-only (SPEC «CLI sessions mirrored»; design
 `docs/design/2026-11-16-eri-cli-sync-remote-and-integration.md` §3).
 

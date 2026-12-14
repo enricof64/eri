@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Graph v2 (SPEC 808): settings, renderer choice, density filters, local graph, sizes, labels (js/tabs/graph3d-model.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';

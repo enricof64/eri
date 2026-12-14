@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §861: external share links (`share_stage`, `share_create`, `share_list`, `share_revoke`).
 
 Pingvin is a fake server behind httpx.MockTransport that enforces what the real v2.1.1 enforces and a naive client

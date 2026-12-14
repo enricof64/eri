@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Templates of tool servers for the Agent Studio's «Tool sources» (SPEC §19.8).
 
 A template is a ready-made `POST /v1/mcp/servers` body with a few fields to

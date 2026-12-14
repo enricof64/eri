@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Offline fakes for the market providers: recorded fixtures where they exist
 (tests/fixtures/market), deterministic synthetic series otherwise. Symbols are
 fictional except well-known public ETF identifiers used as fixtures."""

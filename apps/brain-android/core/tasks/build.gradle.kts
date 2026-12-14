@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:tasks — the tasks engine of ERI Task, shared by Android and iOS (SPEC §231): the models and the store contract
 // (with its SQLite implementation on :core:store), the sync engine and the server's task API, the pure date logic (due
 // values, recurrence, the views Today/Upcoming/Inbox…) and the shared screens. ERI Task for Android (:app-tasks) uses the

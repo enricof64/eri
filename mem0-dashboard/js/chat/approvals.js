@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Approvals shown in the conversation (SPEC §26.3). When ERI asks to run an
  * action that needs the owner's approval, and the request comes from the

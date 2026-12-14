@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Offline harness for mem0-api: no Postgres, no mem0, no LLM, no network.
 
 `server.py` is imported for real (all routes, the real rest_auth middleware

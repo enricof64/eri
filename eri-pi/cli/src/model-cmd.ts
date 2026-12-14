@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri model …` (SPEC §776): choose and set up where QuERI's model comes from, from the shell. Inside a session
  * the choice is Pi's own `/model` (it lists every source that has a credential); both write the same Pi setting.

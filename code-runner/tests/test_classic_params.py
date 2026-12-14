@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §856: the parameters of what Classic does without asking, shared with ERI Chat and QuERI.
 
 One definition (`classic_params.py`); `eri-pi/core/policy/classic.json` and `classic_golden.jsonl` are generated from it and

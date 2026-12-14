@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One list of local models for ERI Chat, ERI Code and QuERI, and their per-surface sampling (local_models)."""
 import asyncio
 import json

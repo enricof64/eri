@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Outcome check (SPEC §420): what RAN against what the person APPROVED.
 
 A two-step tool (preview, then confirm) freezes the preview's target into the approval

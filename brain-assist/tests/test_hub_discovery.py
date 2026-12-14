@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §852: ERI finds Hub items for a hard task and offers them; the person decides.
 
 Fictional people (alice, bob) and a fictional hub (`hub.example`, the `hubenv` fixture of the hub API

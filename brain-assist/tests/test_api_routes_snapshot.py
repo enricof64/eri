@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The HTTP surface of brain-assist: a route may be added freely, but never disappear or be renamed by accident.
 
 The Android, iOS and desktop clients and the web UI are written by hand against these paths; a rename breaks them

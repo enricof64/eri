@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """E-mail connector: presets, validation, multi-account helpers. Offline."""
 
 import asyncio

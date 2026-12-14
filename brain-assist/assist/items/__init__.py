@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One read-model of the person's tasks and tickets (`GET /v1/items`).
 
 Storage is NOT unified: a task is a VTODO on the person's own task store, a

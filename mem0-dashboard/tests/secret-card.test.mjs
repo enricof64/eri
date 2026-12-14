@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The secure setup card of the web chat (SPEC §838): the pure model, the nonce rules and what it may never do.
 import test from 'node:test';
 import assert from 'node:assert/strict';

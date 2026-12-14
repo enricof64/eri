@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/builder/*` (SPEC §814): what the Studio's Architect zone needs besides the chat socket.
 
 Every route answers 404 unless the caller may use the builder (flag on, the owner, a web or desktop login): that is

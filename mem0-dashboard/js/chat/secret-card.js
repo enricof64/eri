@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The secure setup card of the web chat — the pure part, covered by tests/secret-card.test.mjs. No DOM here.
  * Design: docs/design/2026-11-17-conversational-setup.md §9-§11; server: SPEC §838.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The agent's HOME channel (SPEC §425, work package W5).
 
 An autonomous agent already reports into ONE conversation of its own (`agent:<id>:auto`, created by

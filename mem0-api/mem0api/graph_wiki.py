@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Native wiki pages as the graph's document source (switch `GRAPH_WIKI_SOURCE=on`, SPEC §806/§808).
 
 Replaces `graph._siyuan_docs_for_graph`: a page becomes a `Document` node keyed by its page id. Reference material

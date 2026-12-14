@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §497: tickets and the work context in the CLI, for ONE work space the request names.
 
 Fictional people: alice (member, code), carol (member, no code permission), bob (member of ANOTHER space only), dave (nobody).

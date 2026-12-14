@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Home Assistant — the house, with each person's own HA account.
 
 Not a document source: nothing is ingested. The connector holds each person's

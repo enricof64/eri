@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 3 in the chat (SPEC §838.10): the model proposes, the administrator approves, the host applies. Flag, admin, discovery file,
 networks and root only from the discovery file, change set only of approved proposals."""
 import asyncio

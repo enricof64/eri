@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Read my Google Drive», the server side (SPEC §862): who has it, which folders are linked, and a short-lived
 access token for the ingest and for brain-assist.
 

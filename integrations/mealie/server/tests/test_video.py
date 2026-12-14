@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """leggi_ricetta_video: yt-dlp, STT e visione finti (nessuna rete, nessun processo)."""
 import asyncio
 import json

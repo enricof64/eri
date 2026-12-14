@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Typed change sets, their journal and the undo of the last one (SPEC §814.5).
 
 A change set is what ONE approval card asks for: a list of typed operations (`ops`, see `profiles`), frozen with a

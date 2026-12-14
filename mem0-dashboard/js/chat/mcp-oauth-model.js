@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for «Connect» on an OAuth tool source (SPEC §247). No DOM: unit-tested under node.
  *
  * Server: `GET /v1/mcp/servers/{id}` → `auth_type` (`none|header|oauth`) and, for OAuth,

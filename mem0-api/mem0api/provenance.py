@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Where a memory comes from, and how much to trust it (SPEC §166).
 
 A memory is a sentence; on its own it does not say whether the person said it,

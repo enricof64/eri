@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The 30-day trash (SPEC §74): chats, ERI Note's notes, the tickets' app
 routes and the daily purge.
 

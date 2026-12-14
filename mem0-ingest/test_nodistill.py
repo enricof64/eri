@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """nodistill suite: TestTag TestPaths TestClaimTime (a document kept OUT of the distiller only; it stays in the RAG)"""
 from __future__ import annotations
 

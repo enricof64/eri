@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Calendar events with an alarm (ERI Health therapy reminders): the VALARM
 is added to the event just created; a server that refuses it keeps the event."""
 import sys

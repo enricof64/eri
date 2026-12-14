@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mistral as a paid provider (SPEC §773): fake keys, MockTransport routes, no network."""
 import httpx
 

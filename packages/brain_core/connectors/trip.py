@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """TRIP — trip planner (https://github.com/itskovacs/trip), one account per person.
 
 Not a document source: nothing is ingested. The connector only holds each

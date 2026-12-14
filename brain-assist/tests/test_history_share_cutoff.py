@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §53.7: a member invited without the full history reads only the project chats created
 after the invitation (their own chats always). Fictional people: alice (owner), bob (invited)."""
 from datetime import datetime, timedelta, timezone

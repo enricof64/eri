@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §713: the temporary chat. Nothing a turn says may be left anywhere.
 
 The proof is a POLLUTION SWEEP, not a list of per-store asserts: a unique spy string goes into the question, into the

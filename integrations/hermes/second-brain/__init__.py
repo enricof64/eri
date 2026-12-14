@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Memory provider Second Brain per Hermes.
 
 Adattatore fra gli hook dell'ABC MemoryProvider e il Second Brain. La logica sta

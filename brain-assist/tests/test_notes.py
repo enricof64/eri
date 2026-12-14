@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notes (SPEC §24): `/v1/notes/*` proxies the user's Nextcloud Notes.
 
 Fictional users only: `alice` (own Nextcloud account), `bob` (no account: ERI's

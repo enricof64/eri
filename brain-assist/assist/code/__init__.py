@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code (SPEC §25): `/v1/code/*`, the bridge to code-runner."""
 from .routes import router  # noqa: F401
 from . import service  # noqa: F401

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/repo-inventory.py: the report and the row-by-row confirmation (SPEC §52).
 Offline: the HTTP call is replaced; the token comes from the environment and
 is never printed."""

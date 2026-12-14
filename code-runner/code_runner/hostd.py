@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """code-hostd: the host broker behind the sandbox's host_* tools (SPEC §27.7).
 
     python -m code_runner.hostd          (in the `code-hostd` container)

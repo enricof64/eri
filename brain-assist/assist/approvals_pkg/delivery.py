@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Getting a pending request in front of the person: the push to the right app, the in-chat card,
 the reminder and the hand-over when a viewer leaves."""
 from __future__ import annotations

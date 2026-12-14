@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Push notifications to the app via UnifiedPush (SPEC 4.A).
 
 The phone has a UnifiedPush *distributor* (the ntfy app, connected to the

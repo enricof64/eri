@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """N9: the optional one-line context in front of an embedded chunk (off by default; the stored text is untouched)."""
 import test_isolation as ti
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live Brain View: the in-process event bus (SPEC §221).
 
 What it is. A tiny publish/subscribe in memory that lets the owner's dashboard

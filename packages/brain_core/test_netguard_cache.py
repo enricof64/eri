@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """guard_sync(): a cache hit returns the same vetted, pinnable Target as a miss; the verdict tables are bounded."""
 import pytest
 

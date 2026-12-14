@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Host access control (SPEC §27.9): on-request host tools, approvals, grants, revokes.
 
 The session owns host tools in two ways:

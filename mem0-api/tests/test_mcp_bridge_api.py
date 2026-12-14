@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The bridge between mem0-api's token verdict and the services that trust it (audit of Vertical 1, 2026-12).
 
 * C1: /v1/mcp-tokens/verify answered `primary` = the installation owner on EVERY token; the MCP servers took it

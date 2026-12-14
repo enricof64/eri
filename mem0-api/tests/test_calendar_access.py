@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which calendars can be written: RFC 3744 privileges and ICS subscriptions (SPEC §362.5)."""
 import conftest  # noqa: F401  (puts the service on sys.path)
 from mem0api import calendar as srv

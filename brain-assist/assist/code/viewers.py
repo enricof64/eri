@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Client SSE streams attached to a session (and the ones that declared view=1, SPEC §26.3)."""
 from __future__ import annotations
 

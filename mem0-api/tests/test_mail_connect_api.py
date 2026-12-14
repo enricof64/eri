@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mailbox connect: wizard test-before-save, isolation matrix, rate limit,
 secrets never in a response or a log. Fake IMAP/SMTP servers, no network."""
 import json

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """POST /v1/mcp-tokens/verify is public: a flood of unknown hashes must not become a flood of database work."""
 import hashlib
 

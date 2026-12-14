@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The shared builder engine (SPEC §814): a tool-using conversation that proposes TYPED CHANGE SETS, shows each as
 an approval card with the exact diff, applies it after the owner presses Approve, can undo the last applied set,
 and captures secrets into a vault instead of the chat.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Map artifacts (SPEC §102): render and tile proxy.
 
 Test style per test_artifacts.py."""

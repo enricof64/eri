@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Artifacts of the web chat — pure state and helpers (no DOM, no fetch), so
  * they run in node for the unit tests. The DOM side is artifacts-panel.js.

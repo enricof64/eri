@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Interactions: curated rules, brand names, openFDA (mocked, cached)."""
 import asyncio
 import json

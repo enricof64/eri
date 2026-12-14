@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Nightly restic backup of the host, hardened after the reliability audit of 2026-12-04:
 #
 #  * LOCK: `flock` on a file descriptor. The kernel drops it when the process dies (SIGKILL,

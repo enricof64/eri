@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Non va» on an ERI answer → trace → diagnosis → ticket (SPEC §152).
 
 Fictional people only (alice, bob); the diagnosis model is the fake LLM.

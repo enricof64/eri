@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A person pins the projects they use often (per user, additive `pinned`)."""
 import pytest
 

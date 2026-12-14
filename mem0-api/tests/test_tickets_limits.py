@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Input limits of the ticket API: body/description/prompt caps, anchored id regexes,
 the SQL column whitelist of update_ticket. All data is invented."""
 from __future__ import annotations

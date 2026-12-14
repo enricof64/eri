@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Regenerates docs/assets/ui-demo.gif: a sped-up recording of the REAL web UI on a throw-away stack.
 #
 #   scripts/readme-demo/record.sh          # up -> record -> down (about 3 minutes)

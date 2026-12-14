@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Cards of the Chat page: agent gallery (SPEC §17.6), question cards (SPEC §22) and timer cards (SPEC §33).
  */

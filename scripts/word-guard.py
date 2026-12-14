@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Guard: the project's former name must not come back into the repository.
 
     python3 scripts/word-guard.py             # check (CI: checks.yml, scripts/precheck.py)

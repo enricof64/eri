@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Regenerate the Python lock files (<service>/requirements.lock) from the
 # human-edited requirements.txt, with exact versions and sha256 hashes.
 #

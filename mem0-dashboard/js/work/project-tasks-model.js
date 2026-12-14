@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Pure rules of the project page's «Tasks» card (no DOM, no network): js/work/project-tasks.js draws and calls.
 const enc = encodeURIComponent;
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """Sharing ONE work project with a person (chat, ERI Work, web): the shared-folder routes of
 `/v1/history/projects/{id}/shares` delegate to mem0-api's project members (`brain_project_members`),

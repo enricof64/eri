@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Launches a brain-assist job from the HOST's cron (P9 §4.4). To be wrapped in hc-run:
 #   hc-run "Brain Assist Compleanni" bash /path/to/brain-assist/run-job.sh compleanni
 #

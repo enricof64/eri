@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The fact class registry and the policy rules (pure; synthetic data; identifiers are built at runtime)."""
 import os
 import re

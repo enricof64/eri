@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What a session looks like from outside: the public row, cost, steps, notification text, modes."""
 from __future__ import annotations
 

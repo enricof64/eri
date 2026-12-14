@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Where the result of a scheduled task goes (SPEC §876, design 2026-12-11 unified schedules, phase 2).
 
 A schedule may carry a `delivery` list: any of `push`, `chat`, `whatsapp`, `mail`.

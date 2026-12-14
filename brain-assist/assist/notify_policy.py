@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """When a notification goes out: now, in the digest, or not at all twice (SPEC §775).
 
 Three small rules, all defaults the person can replace (`notify.user_section(uid, "digest")`):

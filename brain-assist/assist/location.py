@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Location of the household members: consent, Dawarich credentials, reading.
 
 Asked for by the owner on 2026-10-07: «dove sono?», «dov'è Bob adesso?» (where am I? where is Bob now?).

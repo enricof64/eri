@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """estrai_da_documenti (SPEC §120): structured field extraction over many
 Brain documents, run as a background job (assist.extract + the
 estrai_da_documenti tool, assist/tools/extract_tool.py)."""

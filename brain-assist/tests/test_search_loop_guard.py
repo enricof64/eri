@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Loop guard for the Brain's search tools (2026-12-01): a model that picked the wrong search
 tool repeated it 21 times until the step limit. Same words = same search; the family has a cap."""
 from assist import steps

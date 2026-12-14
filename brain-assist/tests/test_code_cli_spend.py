@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §371: a PAID model used from the `eri` CLI relay is metered like every other path.
 
 A fake provider behind code-egress answers with SSE (with or without `usage`), JSON, errors and cut

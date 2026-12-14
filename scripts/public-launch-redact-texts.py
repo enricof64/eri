@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Find and fix private details in the TEXT of pull requests, comments and releases.
 
 A public repository publishes more than the code: every PR title/body/comment

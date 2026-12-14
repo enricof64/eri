@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §825: the Map tab's basemap model (pure), the nginx location that carries it, the vendored libraries.
 import test from 'node:test';
 import assert from 'node:assert/strict';

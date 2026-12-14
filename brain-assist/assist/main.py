@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """App FastAPI di brain-assist: /health, /v1/me, /v1/assist*, /v1/app/*, WS."""
 from __future__ import annotations
 

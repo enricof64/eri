@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Test del riconoscimento temporale che accende il layer calendario.
 
 I casi che contano non sono quelli che sollevano un'eccezione: sono quelli che

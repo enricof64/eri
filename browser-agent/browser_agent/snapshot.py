@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The compact reading of a page (SPEC §157.2).
 
 One script, run in every frame of the page, numbers the elements a person

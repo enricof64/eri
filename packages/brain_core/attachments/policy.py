@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The central attachment policy: a declarative allowlist, nothing else decides.
 
 `decide(name, data)` looks at the file NAME and the first bytes only (magic numbers), never opens or parses

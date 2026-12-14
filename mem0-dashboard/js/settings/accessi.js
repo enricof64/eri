@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Accessi: MCP endpoints and MCP tokens. */
 import { api, errMessage } from '../api.js';
 import { escHtml, spinner, toast } from '../ui.js';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """First-class projects (SPEC §51, design spaces-and-work §2.3–§2.4, Phase 1 PR 4).
 
 * the projects API on the in-memory store (the same scenario runs on real

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """leggi_documento (SPEC §163): read inside one known document, with neighbours."""
 import asyncio
 import json

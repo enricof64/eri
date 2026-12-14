@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project secrets for ERI Code: store, scrubber, env-file writer and `run_with_secret`
 (docs/design/2026-11-17-conversational-setup.md §13.2-§13.3, tests T17-T20).
 

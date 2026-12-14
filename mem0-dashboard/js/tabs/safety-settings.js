@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Impostazioni → Sicurezza di ERI Code (SPEC §857): what Classic does without asking, per person. ERI Chat, ERI Code and QuERI read the
  * same record (`GET/PUT /v1/app/settings/safety`). The server validates, audits (content-free) and never lets a value go below the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * New project helpers tests (js/chat/new-project.js).
  * Test buildNewProjectBody, validateNewProject, defaultNameFromUrl.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The wiki editor's text transforms, pure (no DOM): each takes `(text, selStart, selEnd, …)` and returns `{text, selStart, selEnd}`
  * (or null when there is nothing to do) so the view writes the result back into the textarea and `node --test` pins every case.

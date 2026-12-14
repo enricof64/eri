@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Shared connector configuration check.
  * A shared connector counts as configured only when at least one field holds a

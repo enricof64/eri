@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connector registry — discovers one file per service, exposes the old API.
 
 Dropping a `.py` file in this folder that defines a `Connector` subclass is the

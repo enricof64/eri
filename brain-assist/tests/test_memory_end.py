@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """P9 — memoria di fine conversazione (LLM e mem0-api finti)."""
 import asyncio
 import json

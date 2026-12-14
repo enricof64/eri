@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Monica Avatar Proposal — PROPOSAL ONLY, applies nothing.
 
 Matches Immich named people to Monica contacts by exact lowercase name and

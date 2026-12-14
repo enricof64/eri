@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC 808.9-808.11: the node limit («All»), the saved 3D layout, the 2D/3D choice and its fallbacks (js/tabs/graph3d-model.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';

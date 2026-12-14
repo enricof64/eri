@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `eri` CLI's window on WORK: tickets and the work context of ONE work space (SPEC §497, after §482).
 
     GET  /v1/code/cli/work                              what is offered here (the allowlist, as data)

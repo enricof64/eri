@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit of every environment variable the stack reads.
 
     python3 scripts/env-audit.py                 # CSV on stdout

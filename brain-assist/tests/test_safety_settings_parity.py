@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §857: brain-assist's validation of the person's safety settings is a copy of the runner's (the images are separate);
 this fails when the two drift: same fields, defaults, catalogue, lists and the same verdict on a table of inputs."""
 import sys

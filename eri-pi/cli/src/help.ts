@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Pi's own `--help`, in eri's words (SPEC §481). Pi prints it itself (it calls itself `eri` once
  * identity.ts has run); eri only drops what repeats or contradicts its own help above it.

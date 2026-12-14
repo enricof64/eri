@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §144: the card of an ERI Code session started from the chat.
 import test from 'node:test';
 import assert from 'node:assert/strict';

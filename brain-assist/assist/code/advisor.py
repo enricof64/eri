@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The advisor of a session (a second model the main one may consult): view, offer, switch."""
 from __future__ import annotations
 

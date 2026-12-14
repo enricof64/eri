@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Isolation matrix of the attachment routes (SPEC 313): own chat, a shared
 account, a work space (personal reach, stranger, project-scoped member, a
 private chat). Every case is asserted on the fetch route AND the link route.

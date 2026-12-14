@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """server_texts: every key has en/it/fr with the same placeholders; `it` keeps the old wording."""
 import re
 

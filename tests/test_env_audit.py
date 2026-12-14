@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/env-audit.py: compose defaults with nested `${}` must not be truncated."""
 import importlib.util
 from pathlib import Path

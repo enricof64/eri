@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Add to project» picker: which folders a chat may be filed in, the search, the date, «No project».
 // `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';

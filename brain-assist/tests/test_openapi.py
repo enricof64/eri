@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenAPI tool servers (SPEC §19.7): document -> tools, registration API,
 tools in a turn, risk by HTTP method, phone approval of write operations,
 secrets, SSRF guard. The server is a real FastAPI app on 127.0.0.1

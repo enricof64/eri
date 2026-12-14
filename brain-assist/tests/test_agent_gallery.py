@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agent gallery (SPEC §17.6): per-person «hidden» and «recent», duplicate,
 who may delete.
 

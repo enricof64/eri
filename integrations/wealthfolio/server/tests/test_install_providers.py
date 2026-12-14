@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """providers/install_providers.py: dry run by default, creates only what is missing; the shipped definitions are sane."""
 import importlib.util
 import json

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-H1: the connector's `user_id` is a path segment of every Open Wearables call
 (`/api/v1/users/{id}/...`): it is validated and quoted, never trusted."""
 import pytest

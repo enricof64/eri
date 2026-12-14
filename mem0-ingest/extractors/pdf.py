@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """PDF text and page images for ingest, on permissively licensed engines.
 
 Default engine: PDFium through ``pypdfium2`` (Apache-2.0 / BSD-3-Clause), the

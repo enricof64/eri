@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Long-running background jobs (P5, P9 §4.8).
 
 The user asks «cercami X e fammi sapere»: the model calls the tool

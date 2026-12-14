@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What the model is doing right now, as the egress proxy sees it (SPEC §90).
 
 The egress proxy is the only place that sees every LLM call of a Code session

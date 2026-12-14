@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Settings → Models → «Background jobs»: pure helpers (no DOM), unit-tested in tests/job-models-model.test.mjs.
  *  The thinking choices are the SERVER's (`reasoning_options_detail`, SPEC 839): no level name is written here. */
 import { reasoningCaps, optionText } from '../chat/reasoning.js';

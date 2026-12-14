@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tool log: ONE line for each call (server and phone).
 
     TOOL turn=<id> user=<uid> tool=ask_brain source=mem0+rag args="query=chi è Bob" results=7 ms=412 ok=true

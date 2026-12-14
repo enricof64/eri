@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Any other CLI: `eri-capture ingest --client X [--transcript FILE | -]` (SPEC §810.3).
 
 Understands JSON-lines transcripts (Claude Code, Pi, most agent CLIs: `role`/`type` plus

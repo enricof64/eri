@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Moving a chat into a project of another space, and taking it out again
 (assist/history/move.py). Fictional people: alice (owner of the work space),
 bob (member), carol (project-scoped member of P1), dave (nobody's)."""

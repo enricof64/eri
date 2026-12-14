@@ -2,7 +2,7 @@
 
 _Last updated: 2026-11-17._
 
-ERI is free, open-source, self-hosted software (AGPL-3.0-only): every person runs it on their own server.
+ERI is free, open-source, self-hosted software (MPL-2.0): every person runs it on their own server.
 This page describes what the project's own tools do with data. The maintainer does not operate a hosted service and does not receive any user data.
 
 ## ERI Calendar sync (Google sign-in)

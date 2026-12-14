@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Artifact store (SQLite): artifacts and their immutable versions.
 
 An artifact belongs to ONE conversation (and to the conversation's owner, a

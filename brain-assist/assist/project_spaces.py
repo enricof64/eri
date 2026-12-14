@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Where a person's projects live: the default projects space (SPEC §126).
 
 A project belongs to a space; the person does not «enter» one to create it.

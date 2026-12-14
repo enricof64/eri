@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Modelli: model roles, chat context window and the two `ai` shared connectors. */
 import { api, errMessage } from '../api.js';
 import { assist } from '../chat/client.js';

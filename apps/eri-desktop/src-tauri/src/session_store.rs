@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! The session in the system's credential store (SPEC §764).
 //!
 //! The sign-in of §208 leaves the oauth2-proxy cookies in the web view's data store, a folder in the app's data directory that a cleanup

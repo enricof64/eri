@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The project hub (SPEC §809): one resolver, counts as the caller, a stranger's folder is a plain 404. No network."""
 import asyncio
 

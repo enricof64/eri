@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Save-and-verify of the secret card (design 2026-11-17 §9-§10, tests T4, T7, T10, T11, T13, T15).
 
 A CANARY is typed into the route: it must reach the (fake) service and the sealed row, and

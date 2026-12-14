@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Entry of the standalone wiki page (wiki.html, `/wiki`; SPEC §806.4a) and of the desktop Wiki window
  * (the desktop app loads the same URL, §806.7). Mounts the SAME view as the Wiki section of ERI Note,

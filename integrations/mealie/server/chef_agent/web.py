@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fetching a web page for ERI Chef WITHOUT letting anybody else's DNS decide where.
 
 Mealie used to be handed the URL (`/recipes/test-scrape-url`, `/recipes/create/url`):

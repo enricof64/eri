@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Attachment pipeline: policy, extractors, clamd client, store, pipeline, sandbox flags.
 
 Every fixture is generated here, in memory or in tmp_path: harmless test files only. The EICAR string is the

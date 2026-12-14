@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live Brain View routes (SPEC §221): off by default, the caller's own events
 only, the resolver stays inside the caller's scope, and a real turn feeds the bus."""
 import asyncio

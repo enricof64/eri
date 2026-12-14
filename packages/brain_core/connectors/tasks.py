@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tasks — where a person's to-dos live, for ERI Task and ERI's task tools.
 
 Not a document source: nothing is ingested. brain-assist reads it to pick the

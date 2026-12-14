@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Three-way update of an agent installed from a hub (SPEC §186.4).
 
 Pure functions, no I/O. Three snapshots in the portable preset format

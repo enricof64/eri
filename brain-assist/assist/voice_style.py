@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """How an answer is written when it will be SPOKEN in a live conversation (SPEC §892).
 
 Three modes of reply, told apart on the server, no client flag:

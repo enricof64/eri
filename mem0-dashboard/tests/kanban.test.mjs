@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Board on the web: the pure model against the SHARED golden file (SPEC §778.2) — the same file
 // the Python and Kotlin suites read.
 import test from 'node:test';

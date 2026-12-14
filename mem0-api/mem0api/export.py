@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One export of a person's data (GDPR art. 15 access, art. 20 portability; audit 2026-12-04 P-4).
 
     GET /v1/me/export                        the signed-in person, their own data

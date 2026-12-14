@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance read contract (SPEC §900, §905): one EXAMPLE response per route, all numbers INVENTED.
 
 The examples are the fixtures every client parses (Kotlin `:core:finance`, the web demo): they are built here with

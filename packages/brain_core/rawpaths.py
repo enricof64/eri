@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `raw/` convention (SPEC §822.3): where raw verbatim data may live on disk.
 
 Anything ERI writes that is a RAW copy of someone's words — call audio, call transcripts, an exported chat

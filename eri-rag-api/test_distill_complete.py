@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A successful distill completion must not raise: `classification` belongs to DistillCandidateCompleteRequest."""
 import unittest
 from unittest import mock

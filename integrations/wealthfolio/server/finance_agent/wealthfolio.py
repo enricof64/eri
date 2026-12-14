@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Wealthfolio 3.x REST client (verified against 3.5.3, 2026-10-12).
 
 Auth: `POST /api/v1/auth/login {"password"}` sets the `wf_session` cookie

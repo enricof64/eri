@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Weekly FULL consolidation — the brain's deep 'defragmentation' pass.
 
 consolidate.py (nightly) dedupes facts ON THE WAY IN, before they are stored.

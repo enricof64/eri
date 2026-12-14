@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Files and folders of the Markdown mirror are NOT world-readable.
 
 The mirror holds the full text of every ingested document (medical reports, payslips,

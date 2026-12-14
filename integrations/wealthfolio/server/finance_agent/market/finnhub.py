@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Finnhub (free key, 60 calls/min): company news and the earnings calendar.
 Key from FINANCE_FINNHUB_KEY / _FILE, sent as a header (never in a URL).
 Endpoints are the documented ones; not verified live with a key."""

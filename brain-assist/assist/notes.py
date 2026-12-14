@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notes (SPEC §24): the user's Nextcloud Notes, for the ERI Note app.
 
 A thin proxy of the Nextcloud Notes API v1

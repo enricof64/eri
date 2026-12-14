@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The session board's driver and API (SPEC §779): one card at a time, only after the person's ▶.
 
 The pure rules are in `board.py`; this mixin holds them to a live session:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Services» sections of the app (2026-10-07): Finance, Health, Wiki, Weather.
 
 All READ ONLY and within the token's scope: every `user_id` goes through

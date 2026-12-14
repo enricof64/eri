@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Workspaces of a Code session, under the configured projects root.
 
 Three modes (owner requirement):

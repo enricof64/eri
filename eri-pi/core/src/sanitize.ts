@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Terminal-escape hygiene for text that comes from outside the person's own hands: a web page, a model's tool
  * arguments, a hook's output. A raw ESC in such text can recolour or rewrite the screen (hide the command an

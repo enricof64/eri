@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Chat header: the conversation's actions (pin, files, link, move, visibility,
  * export, archive, delete). One list feeds both the icon row (wide screens)

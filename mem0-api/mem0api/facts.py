@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fact-key reassignment and the supersession sweep (/v1/memories/fact-key, /v1/memories/supersede-sweep)."""
 
 import re

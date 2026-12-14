@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Task's two helpers that ask the model (SPEC §44): «Piano di oggi» and
 «Spezza in passi».
 

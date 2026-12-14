@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Chef — OpenAPI tool server over Mealie (SPEC §30).
 
 ERI Chat connects it as an OpenAPI tool server (SPEC §19.7, `type: openapi`,

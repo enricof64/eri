@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI's browser (SPEC §157): a headless Chromium driven by brain-assist.
 
 - `app.py`        the HTTP API brain-assist calls (bearer token, one client)

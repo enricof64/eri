@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-H1: a model- or app-supplied id never becomes a path segment of the
 upstream call (`../users/self` would be sent with the caller's Mealie token)."""
 import httpx

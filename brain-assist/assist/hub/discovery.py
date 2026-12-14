@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hub discovery (SPEC §852): ERI knows the public hub exists, searches it on
 demand and suggests an item to the person.
 

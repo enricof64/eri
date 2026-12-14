@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """matrix-login-proxy: read-only fact lookup for ERI Messaggi.
 
 Answers exactly one question over HTTP: for a bridged WhatsApp portal (a

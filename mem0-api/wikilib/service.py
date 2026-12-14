@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The wiki service (SPEC §806): vault files + index + access, with no import from `notes_*`.
 
 One class, `WikiService`, used by the REST router (`routes.py`), by brain-assist's tools

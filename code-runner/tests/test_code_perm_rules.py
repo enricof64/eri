@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code permissions: what a server command may do without a tap (SPEC §744).
 
 Every case here fails on the classifier before this change: the false «ask»

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One human sentence for an approval request (2026-10-14).
 
 The phone notification of a tool-server write said «ERI media vuole usare

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The project board (SPEC §778.3): `GET …/projects/{pid}/board` and `POST …/tickets/{ref}/move`.
 
 A card is a work ticket, a column is a workflow status. Rights are the ticket rights, unchanged.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Finance web, the Household (SPEC §911): what the screen shows and, above all, what it can never show.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -260,7 +260,7 @@ shared access de facto; Drive write in Team needs admin-approved designated fold
 
 ## 10. Open-source installation model (revision, same day)
 
-ERI is AGPL and installed by many people and teams, so nothing above is tied to one
+ERI is MPL-2.0 and installed by many people and teams, so nothing above is tied to one
 person's accounts. The rules below apply to every connector in this design.
 
 ### 10.1 Each installation brings its own app credentials

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connector credential broker (SPEC §32): tool servers learn WHO is calling
 and, when trusted, get THAT person's connector credentials, per request.
 

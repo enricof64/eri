@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.voice
 
 /** A field's text after a dictation landed in it, and where the cursor goes (right after the dictated words). */

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SQL for the Google accounts (SPEC: Google calendar mirror). Tables: migration 0015.
 
 One place for every statement, so the secrets rule is auditable: `secrets` holds the

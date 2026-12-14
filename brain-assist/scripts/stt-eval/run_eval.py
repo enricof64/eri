@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Misura le trascrizioni inventate dei turni a voce sul servizio STT vero.
 
 Per ogni clip del corpus (gen_corpus.py) chiama la pipeline dei turni a voce

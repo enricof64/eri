@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri sync status|pause|resume|enable|disable|purge` and `eri doctor`
  * (design 2026-11-16 §3.1, §5; SPEC §253). Plain output, no TUI.

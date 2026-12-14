@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Permission modes (SPEC §25.17) and the read-only auto-approval (§27.8).
 
 The run loop with a fake engine (no Docker), and the host tools against a

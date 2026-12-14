@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live view of ERI's browser (SPEC §157.6): watch, take over, save a login.
 
 The same endpoints for the web chat and the apps (web first, Android at

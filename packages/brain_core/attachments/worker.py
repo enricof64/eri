@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The sandbox entry point: `python -m brain_core.attachments.worker`.
 
 Runs inside a throw-away container (no network, read-only root, non-root, no capabilities). Protocol:

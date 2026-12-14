@@ -1,5 +1,6 @@
 This is the licence under which ERI was published before it moved to the
-GNU Affero General Public License v3.0 (see ../LICENSE).
+GNU Affero General Public License v3.0 and later to the
+Mozilla Public License 2.0 (see ../LICENSE).
 
 The copyright line below refers to NOTICE for the holder's name; the original
 file in git history (any tag up to v1.0.75) spells it out. It stays valid for every copy obtained under it: all commits before the merge

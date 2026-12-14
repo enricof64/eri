@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One-line model descriptions for the picker (SPEC §723): explicit wins, the tier of the name otherwise, none if the
 name says nothing. Fictional ids only."""
 from assist import model_blurbs as mb

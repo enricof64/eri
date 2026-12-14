@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One model list for ERI Chat and ERI Code, named once, and an API key that brings its models
 (regression, 2026-11-14).
 

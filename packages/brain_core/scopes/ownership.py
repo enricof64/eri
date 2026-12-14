@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agent scopes and who owns them — the read/write rules of agent memory.
 
 An **agent scope** is a registry user with ``kind='agent'`` and an

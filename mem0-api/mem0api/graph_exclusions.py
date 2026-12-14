@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reference material kept out of the knowledge graph (SPEC 808 G1).
 
 A manual, a handbook, a standing reference is something to *search*, not something to draw: its text

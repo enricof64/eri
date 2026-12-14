@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model-facing text is English (rule of 2026-10-29).
 
 Prompts, tool descriptions and agent instructions are written in English;

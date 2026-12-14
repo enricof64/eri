@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The `eri` model provider: ERI's models behind an OpenAI-compatible endpoint
  * (plan §4, Models). In M0 the endpoint and its bearer token are given by the

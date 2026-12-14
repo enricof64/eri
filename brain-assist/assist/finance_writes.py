@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance writes from the apps, behind a phone approval (SPEC §919).
 
 The screens of ERI Finance read through `finance_view` (GET only). The few things a person does from them that WRITE (upload a

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Process lifecycle: what a deploy may cut, and how many times it did (SPEC §217).
 
 One uvicorn process, `--workers 1` (the session state is in its memory). This

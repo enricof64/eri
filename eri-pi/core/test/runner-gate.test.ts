@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The runner entry (src/runner/gate.ts), loaded by Pi in the ERI Code
  * sandbox: it registers the policy hook and the host/graph tools, and blocks

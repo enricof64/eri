@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Continue in Chat» from the pill (SPEC §893).
 
 The pill (client `assist`) answers in a few words. When the answer is the kind that deserves the full chat

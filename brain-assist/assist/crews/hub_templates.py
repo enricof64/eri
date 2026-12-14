@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The crew templates the gallery offers (SPEC §854.18): the `crews` of every configured Hub index (the cached copy of
 `hub/discovery.py`: conditional refresh, size caps and offline fallback are its), each rebuilt and validated by
 `model.clean_template`, plus the shipped `coding` template when no hub supplies one (a server with no network still has it)."""

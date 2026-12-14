@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hub API tests (SPEC 42.12): one catalogue of bundled presets and
 configured hubs, with consent before installation. Fictional data: alice=admin, bob."""
 import json

@@ -9,7 +9,7 @@
     "source_language": "en",
     "file_format": "json",
     "new_lang": "add",
-    "license": "AGPL-3.0-only",
+    "license": "MPL-2.0",
     "check_flags": "icu-message-format",
     "enforced_checks": ["placeholders", "icu_message_format", "icu_message_format_syntax", "plurals"],
     "commit_pending_age": 24

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Fetch the raw material of the docs index (SPEC 781). DRY RUN by default: it prints what it would do. Nothing in the repo or the
 # build runs it. Nothing big is downloaded without --run, and the raw dump of Stack Overflow goes to DOCS_RAW_DIR, which must be
 # a data disk (never a FUSE share, never the fast cache disk).

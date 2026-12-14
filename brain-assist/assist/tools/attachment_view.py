@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`attachment_view`: open the conversation's attachments again (SPEC §868).
 
 An attachment reaches the model in the turn it is attached; later turns only carry the line

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 840: the owner's model and thinking for distill/autotag reach mem0-ingest's LLM calls."""
 import asyncio
 import types

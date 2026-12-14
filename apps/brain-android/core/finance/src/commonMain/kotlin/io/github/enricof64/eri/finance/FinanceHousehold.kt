@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.finance
 
 // The rules of the Household screen (SPEC §923), as pure functions: what a member row says, when a figure is old, when there is a total

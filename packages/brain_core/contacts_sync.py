@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Contacts sync plan: one CardDAV address book per person ⇄ that person's Monica.
 
 `vdirsyncer` (its own container) does the syncing; this module decides WHAT it syncs,

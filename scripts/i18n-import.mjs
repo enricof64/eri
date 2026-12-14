@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Import mem0-dashboard/locales/<lang>.json into i18n/src/<lang>/<domain>.json.
  * Idempotent and safe to re-run whenever the locales change (e.g. after a

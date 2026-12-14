@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Registration hook for add-on packages (an "edition" overlay such as a team edition).
 
 `ERI_EXTENSIONS` is a comma-separated list of importable module names. Each module exposes

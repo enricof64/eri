@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """English plain-text helpers for the market tools (their output is prompt)."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Unico punto che parla HTTP con mem0-api.
 
 Se un endpoint del brain cambia, si tocca solo questo file. Il circuit breaker

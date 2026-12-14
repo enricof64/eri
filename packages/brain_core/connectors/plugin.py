@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The connector plugin interface (design 2026-12-05-business-projects, section 10.4).
 
 A provider (Google Drive, Mastodon, Plausible, ...) implements any subset of four

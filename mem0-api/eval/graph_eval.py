@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OLD vs NEW graph-extraction prompt on the synthetic notes, with MECHANICAL checks only (SPEC 827).
 
     LLM_BASE_URL=http://litellm:4000/v1 LLM_API_KEY=... python3 mem0-api/eval/graph_eval.py run --version g1 --out g1.json

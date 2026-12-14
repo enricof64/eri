@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A fake Nextcloud Notes API v1 (`/index.php/apps/notes/api/v1`), enough for
 the proxy tests and for running a dev brain-assist against it (the emulator
 E2E of ERI Note): ids, per-note etags, `pruneBefore`, list ETag/304,

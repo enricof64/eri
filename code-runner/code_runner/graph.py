@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Code graph and coding journal for the sandbox (SPEC §28.4).
 
 The sandbox has no network except the LLM egress, so its `graph_*` and

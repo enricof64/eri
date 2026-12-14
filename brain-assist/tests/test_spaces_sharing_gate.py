@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Privacy tests for the sharing gate (fence-removal plan, step 1).
 
 The work/personal wall is being replaced by «is this project shared with

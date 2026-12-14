@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Note's own store (SPEC §243) against REAL Postgres, through PgNoteStore.
 Run by the migration rehearsal on a throwaway copy of the production schema:
 

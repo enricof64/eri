@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The Settings chat (SPEC §838): a temporary chat with a closed toolset; it stores nothing and never sends a key as text.
 import test from 'node:test';
 import assert from 'node:assert/strict';

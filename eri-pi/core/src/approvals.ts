@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Approvals in the terminal (plan §4, §7.3; ADR 0005: capability, not
  * autonomy). Pi alone never asks anything; `eri` asks before every call the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The LAN port 8769 injects the admin token, so it must not answer a Host
 // name an attacker could control (DNS rebinding, #380). These tests read the
 // same regexes nginx uses from nginx.conf; a throwaway nginx run with

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/precheck.py: picks the right checks for the touched files and says red when a check is red.
 
 Everything runs in a throw-away git repository (a fake `origin/main`, fake check
@@ -116,9 +116,9 @@ def test_commit_hygiene_rejects_a_session_link_and_co_authored_by(repo):
     write(repo, "f.txt", "f")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>")
-    # the check imports the repo's own dco-check.py; give it the real one
-    real = os.path.join(os.path.dirname(HERE), ".github", "scripts", "dco-check.py")
-    write(repo, ".github/scripts/dco-check.py", open(real).read())
+    # the check imports the repo's own commit-check.py; give it the real one
+    real = os.path.join(os.path.dirname(HERE), ".github", "scripts", "commit-check.py")
+    write(repo, ".github/scripts/commit-check.py", open(real).read())
     commit(repo, "add dco")
     rc, out = run(repo, "--fast", "--only", "commit-hygiene")
     assert rc == 1 and "FAIL commit-hygiene" in out

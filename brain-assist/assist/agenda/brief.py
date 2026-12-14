@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The morning brief's extra sections, its full text and its conversation.
 
 The briefing job (`jobs.py`) gathers the Second Brain's day (`/v1/today`),

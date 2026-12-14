@@ -13,7 +13,7 @@ that the owner did not have to remember to run decide whether it may land.*
 
 - **The owner** sets direction, writes or approves the specification for each
   behaviour, reviews what the agents produce, and is the only person who
-  merges. The commit history shows the owner's sign-off on every change.
+  merges. The commit history shows who authored every change.
 - **AI agents** (for example Claude Code and Codex) write code, tests and
   documentation in separate worktrees, one task per branch. They run with the
   same rules and the same checks as any human contributor; they have no
@@ -23,9 +23,9 @@ that the owner did not have to remember to run decide whether it may land.*
 
 Commits that an AI helped to write carry the trailer `Assisted-by: AI`. It
 does not name a model or a vendor on purpose: the model changes from week to
-week and the responsibility does not. The human who signs off
-(`Signed-off-by`, the Developer Certificate of Origin) is the person who
-certifies the right to submit the work and answers for it.
+week and the responsibility does not. The human who submits the
+change is the person who certifies the right to submit the work (it is offered
+under MPL-2.0) and answers for it.
 
 ## The contract comes first: the SPEC
 
@@ -53,8 +53,8 @@ through, among others:
 | **Linting and type checks** | Python (ruff), TypeScript, Kotlin, shell; the translation catalogue (`i18n-lint`) |
 | **Privacy guard** | No real personal data in a commit, a commit message or a PR text (see below) |
 | **gitleaks** | No secrets in any commit of the range |
-| **DCO check** | Every commit is signed off; no AI session links; no vendor co-author trailers |
-| **Licence check** | Every dependency's licence is compatible with AGPL-3.0; notices are up to date |
+| **Commit hygiene** | No AI session links; no vendor co-author trailers; no personal e-mail |
+| **Licence check** | Every dependency's licence is compatible with MPL-2.0; notices are up to date |
 | **Pin check** | Every GitHub Action and container image is pinned by digest or commit |
 | **Runner guard** | Workflows cannot run untrusted code on the project's own machines |
 | **SPEC and migration gates** | The contract is updated; database migrations apply and roll back cleanly on a throw-away database |
@@ -92,8 +92,8 @@ refs, release notes and image files, was scanned with the same tools.
   the most useful contribution you can make.
 - **It is not unreviewed.** Generated code is read by the owner and by the
   checks above before it lands, and the history of each change is public.
-- **It is not a licence loophole.** The code is AGPL-3.0-only. Contributions
-  are accepted under the DCO, and contributors, human or AI-assisted, remain
+- **It is not a licence loophole.** The code is MPL-2.0. Contributions
+  are accepted under the same licence, and contributors, human or AI-assisted, remain
   responsible for what they submit. See [`CONTRIBUTING.md`](../CONTRIBUTING.md)
   and [`docs/legal/licensing-notes.md`](legal/licensing-notes.md), which are
   working notes, not legal advice.

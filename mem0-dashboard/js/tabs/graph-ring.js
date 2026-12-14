@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Grafo — the ego ring of the redesign (DESIGN.md §4 «Grafo»: «a centred
  * entity with neighbours on a ring»). Pure rules, tested in

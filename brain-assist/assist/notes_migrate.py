@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Move a person's notes between Nextcloud Notes and ERI's own store (SPEC §243).
 
     docker exec brain-assist python -m assist.notes_migrate --user alice --to internal            # dry run

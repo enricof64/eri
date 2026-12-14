@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """End-of-conversation memory (P9 §4.6, replaces the old harness's distillation).
 
 When a conversation ends, ERI writes to the Second Brain:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI consults a specialist agent (SPEC §117): the roster in the system
 prompt, `consult_agent`, its caps, depth, errors, LLM admission and approvals.
 

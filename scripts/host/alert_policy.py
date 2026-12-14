@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which Alertmanager alerts reach the phone (audit A9/R3).
 
 The old bridge forwarded `critical` and dropped every `warning`, so a cache at 95% (a warning

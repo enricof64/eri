@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Settings > Models > «Sampling» of ONE model (SPEC §842): pure helpers, unit-tested in tests/sampling-model.test.mjs.
  * The record is the server's: `{vendor_recommended: {thinking, nothink}|null, default_thinking, default_nothink, min, max,

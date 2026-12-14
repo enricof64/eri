@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * First-run welcome on «Oggi» (#381): what ERI is, what works now and what is
  * not connected yet, the next steps, and a first chat that works with the

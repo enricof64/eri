@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Risk pins: a remote tool server cannot talk its way out of an approval.
 
 The tool list of a remote MCP/OpenAPI server is re-downloaded in the

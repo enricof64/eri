@@ -184,6 +184,6 @@ html[data-dock="closed"] #dock { border-left: 0; }
 html[data-active-tab="chat"] body { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px; }
 html[data-active-tab="chat"] #dock, html[data-active-tab="chat"] #dock-btn { display: none; }
 
-/* AGPL-3.0 section 13: the link to the source of the running software, under the person's chip. */
+/* Source link (a courtesy under MPL-2.0): the link to the source of the running software, under the person's chip. */
 .side-source { display: block; padding: 6px 14px 10px; font-size: 11px; color: var(--t3); opacity: .8; text-decoration: none; }
 .side-source:hover, .side-source:focus-visible { opacity: 1; text-decoration: underline; }

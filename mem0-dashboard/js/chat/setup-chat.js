@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The Settings chat (docs/design/2026-11-17-conversational-setup.md §9.4; SPEC §838): a conversation with the model
  * that configures ERI and is NOT saved. It is a temporary chat (SPEC §713) opened with `setup: true`: the server gives

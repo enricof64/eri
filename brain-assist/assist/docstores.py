@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Paperless-ngx and Nextcloud (WebDAV) client for «Condividi con ERI».
 
 Credentials: from mem0-api's connector registry

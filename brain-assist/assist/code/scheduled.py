@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Scheduled ERI Code sessions (SPEC §803): a person schedules a task («in 30
 minutes», daily, weekly) and the server starts an ERI Code session for it at
 the time, then notifies the outcome through the normal notification pipeline.

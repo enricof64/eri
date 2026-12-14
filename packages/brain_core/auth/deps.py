@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ready-made FastAPI dependencies built on top of the actor resolver.
 
 An endpoint stops parsing headers and just declares what it needs:

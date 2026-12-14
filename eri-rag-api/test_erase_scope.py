@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-1: the RAG half of an erasure. Service token only, dry run by default, one scope, idempotent."""
 import pytest
 

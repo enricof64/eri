@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Working without the ERI server (SPEC §782): what the CLI needs to know about the model sources that do not need it.
  *

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The projects a person may see, across their spaces (`brain_projects.id`).
 
 Read AS the person from mem0-api, so a project they left is gone at once. Used

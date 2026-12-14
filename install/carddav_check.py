@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """CardDAV round-trip through ERI's own code, against a real server.
 
     PYTHONPATH=packages python install/carddav_check.py URL USER PASSWORD [--vdirsyncer]

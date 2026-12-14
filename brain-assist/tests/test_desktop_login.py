@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sign in ERI Desktop through the system browser (SPEC §208): the handoff of
 the web session and the claim of the app. Fictional users only."""
 import httpx

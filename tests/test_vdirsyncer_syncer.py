@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """vdirsyncer/syncer.py: config rendering, the historical pair, logging hygiene."""
 import importlib.util
 import json

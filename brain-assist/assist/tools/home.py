@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """home_state / home_control on Home Assistant (REST /api/states, /api/services).
 
 Two distinct perimeters:

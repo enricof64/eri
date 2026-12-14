@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-auto — "ERI Auto": ERI in Android Auto and nothing else (SPEC: scripts/spec-new.py «eri-auto»).
 // A small companion app meant for Google Play (the only source Android Auto trusts for Car App
 // Library apps), so it asks for the bare minimum: microphone, calls, contacts. NO SMS, no

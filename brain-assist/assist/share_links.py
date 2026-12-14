@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """External share links through the operator's own Pingvin Share X (SPEC §861): the client and the ownership ledger.
 
 Pingvin facts this module depends on (read from the v2.1.1 source; `docs/operate/share-links.md` has the list):

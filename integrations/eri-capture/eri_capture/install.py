@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Write (and remove) the hook configuration of a CLI: merge, diff, backup, confirm (SPEC §810.5).
 
 Only the file named by `--target` is ever touched. Existing hooks (privacy-guard...) are kept.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reusable named prompts applied to a document (/v1/transformations)."""
 
 import httpx

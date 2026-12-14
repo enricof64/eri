@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Unit tests of the outcome-check badge (SPEC §420): `node --test mem0-dashboard/tests/`. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Summaries and the life of a memory (SPEC: memories from documents, B4).
 
 Two jobs, both read-mostly:

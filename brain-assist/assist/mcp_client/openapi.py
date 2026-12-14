@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenAPI tool servers (SPEC §19.7): an HTTP API described by an OpenAPI
 document, like the "tool servers" of Open WebUI.
 

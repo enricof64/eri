@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Guard against published ports and secret defaults that reach the LAN (issue #380).
 
 When the manual path (cp .env.example .env) is used, the dashboard admin port

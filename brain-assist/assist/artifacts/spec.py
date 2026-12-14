@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Artifact types, limits and validation (pure: no I/O, no FastAPI).
 
 Validation happens when the model calls the tool, so a malformed chart spec

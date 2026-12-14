@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A fresh database (#377): the pgvector extension is created before
 register_vector() runs, so the first start does not crash-loop.
 

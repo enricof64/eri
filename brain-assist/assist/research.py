@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bounded general web research, executed by the persistent background queue.
 
 SPEC §29, revised in §76 (2026-10-15): every stage logs what happened (never

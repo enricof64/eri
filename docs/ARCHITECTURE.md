@@ -247,7 +247,7 @@ How that shows up in the code (check each before relying on it):
 | Specs | `docs/brain-assist/spec/NNNN-slug.md`; numbering and links checked by `scripts/spec-sections.py`; new sections via `scripts/spec-new.py` (reserves the number on the remote) | `python3 scripts/spec-sections.py` |
 | Python tests | `<service>/tests/`, offline by rule; CI file `.github/workflows/tests.yml` | see [getting-started](dev/getting-started.md) |
 | Dashboard tests | `mem0-dashboard/tests/*.test.mjs` | `node --test mem0-dashboard/tests/*.test.mjs` |
-| Gates (fast CI) | `.github/workflows/checks.yml`: gitleaks, licences, pins (`pin-check.py`), DCO and commit hygiene (`dco-check.py`), SPEC folder, runner guard, prompt-language check, migrations gate | `scripts/precheck.sh` |
+| Gates (fast CI) | `.github/workflows/checks.yml`: gitleaks, licences, pins (`pin-check.py`), commit hygiene (`commit-check.py`), SPEC folder, runner guard, prompt-language check, migrations gate | `scripts/precheck.sh` |
 | Ratchets (counts that may only go down) | `scripts/ui-lint-baseline.json` (dashboard), `i18n/baseline.json`, the Android `NoHardCodedStringsTest` | `node scripts/ui-lint.mjs`, `node scripts/i18n-check.mjs` |
 | privacy-guard | `scripts/privacy-guard/`, `.privacy-guard.json`, `.github/workflows/privacy.yml` | in `precheck.sh` |
 | i18n | `node scripts/i18n-lint.mjs`, `i18n-check.mjs`; guide `docs/i18n.md` | |

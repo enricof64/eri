@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §135: the operator's filler (scripts/toolchains_fill.py), offline parts:
 manifest parsing, the immutable store, atomic generations, pruning, archives."""
 import importlib.util

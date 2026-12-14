@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """History of a single-valued fact, and the housekeeping of its supersession links (SPEC §256).
 
 Read-only, derived, never authoritative: every date says WHERE it comes from, a value that the brain recorded is

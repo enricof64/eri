@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cold start of a person (SPEC §220): where they are in the onboarding.
 
 Routes (any signed-in caller, always about the caller):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SEC EDGAR (US filings). Keyless but the SEC REQUIRES a User-Agent that
 identifies the operator with a contact address: FINANCE_SEC_USER_AGENT, e.g.
 `Example Org admin@example.org`. Without it the provider is «not configured»

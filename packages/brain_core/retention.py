@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tiered retention (SPEC §822): keep what the local model DISTILLED, expire the RAW verbatim data.
 
 Stdlib only: brain-assist copies this single file into its image (`brain_core/retention.py`), mem0-api

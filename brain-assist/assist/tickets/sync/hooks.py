@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tracker webhooks, optional (SPEC §70, design work-phase2 §6.3).
 
 Polling is the default and keeps working without any of this. An install that

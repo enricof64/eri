@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The server copy of the SMS an ERI Messaggi app reads from its own phone (SPEC §360.7).
 
 Per person, always: every route resolves the person through `norm_user` / `require_writable_user`

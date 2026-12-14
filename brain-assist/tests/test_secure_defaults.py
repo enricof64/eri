@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Secure defaults of brain-assist (SPEC §788): no interactive docs, security headers,
 publish-address warning. In-process, no network."""
 import asyncio

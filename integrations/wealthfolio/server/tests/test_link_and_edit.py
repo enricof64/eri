@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Securities bought with cash that already left another account (TRANSFER_IN), linking to that outflow, editing and deleting.
 
 Generic by design: the bank description patterns of one bank live in FINANCE_LINK_RULES_FILE, never in the repo. All names and

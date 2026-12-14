@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Orchestration: identifier resolution, base-currency price series and the
 holdings → weights step. Only symbols/ISINs/ranges go to providers; weights
 and euro amounts are computed here, after the data came back."""

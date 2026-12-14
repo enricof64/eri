@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Scheduled tasks (SPEC §20): cron and presets, API, the scheduler with a
 mocked clock (claim-before-run, no double run, restart recovery, misfires),
 the run itself (conversation, notification, failure) and MCP tools in a run.

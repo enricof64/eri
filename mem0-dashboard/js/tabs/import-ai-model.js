@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Import from another assistant (SPEC §220): the pure part of the page. No DOM,
  * no fetch: tests/import-ai.test.mjs runs it.

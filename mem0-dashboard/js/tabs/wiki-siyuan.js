@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Wiki section — SiYuan notes. README.md §"Wiki" (two columns: 250px tree +
  * note), UI refactor plan §2.1, §2.3, §3.3 (restyling and i18n in the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Progetti — the work space's projects, and the project page with its tabs
  * (approved Lavoro shell; design work-phase2 §9; SPEC §61–§63, §68).

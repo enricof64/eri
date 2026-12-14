@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Wealthfolio's NATIVE MCP server as a first-class connector of ERI Finance (SPEC §878).
 
 Run against a fake Wealthfolio 3.13 MCP server (tests/fake_wealthfolio_mcp.py: tools, scopes and annotations from the

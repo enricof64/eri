@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Turn entry point: `start_turn` builds the context, picks model/tools/packs and drives the loop."""
 from __future__ import annotations
 

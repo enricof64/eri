@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Delivery per schedule (SPEC §876, phase 2): validation, storage, the runner honouring the list, and the
 guarantee that with the switch off or no list the notification call is exactly what it was. Fictional people:
 alice and carol."""

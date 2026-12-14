@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Exact-time rows for the system jobs (SPEC §890): `briefing` and `news-digest` per person.
 
 Today these two run from the host cron on a 15-minute tick, so a message

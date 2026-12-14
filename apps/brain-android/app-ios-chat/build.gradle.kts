@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-ios-chat — the iOS app of ERI Chat as a Kotlin framework (SPEC §207, §212). The Compose UI is :core:chatui (shared with
 // Android); this module only wires it to the iOS platform (profile storage, Keychain, the debug launch seam) and exports the
 // framework embedded by the Xcode project in apps/brain-ios. iOS targets only: on Linux (CI) nothing is built here.

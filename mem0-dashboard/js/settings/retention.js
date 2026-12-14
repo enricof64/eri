@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Conservazione dei dati grezzi (SPEC §822): one row per class of raw data. */
 import { api, errMessage } from '../api.js';
 import { assist } from '../chat/client.js';

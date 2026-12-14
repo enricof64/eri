@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The generative model — OpenAI, a local server, anything OpenAI-compatible.
 
 This is the one connector that is not a document source. It brings nothing into

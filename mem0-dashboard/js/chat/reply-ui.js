@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Quoted reply (SPEC §350), DOM side: the swipe gesture and the jump to the quoted message.
 import { swipeStep } from './reply.js';
 

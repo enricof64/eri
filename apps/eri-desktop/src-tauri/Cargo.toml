@@ -5,7 +5,7 @@ description = "ERI desktop shell: the chat client and the dashboard in native wi
 edition = "2021"
 rust-version = "1.85"
 publish = false
-license = "AGPL-3.0-only"
+license = "MPL-2.0"
 
 [lib]
 name = "eri_desktop_lib"

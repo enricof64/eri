@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Errors of the Gmail read path (SPEC §824). `str(e)` is already clean: no token, no Google body."""
 from . import himalaya
 

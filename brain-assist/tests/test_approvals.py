@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """P9 ops — azioni di scrittura sull'host con approvazione dal telefono.
 
 Nessun SSH vero (`ops.RUNNER` finto) e, salvo un test, nessuna notifica vera

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cassettes: record a run of the agent loop once, replay it with no model (SPEC §843.4).
 
 A cassette is a JSONL file: a header line, then one line per model call (`llm`) and per tool call

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Security regressions of the wiki (audit «Vertical 6»): V6-C1 cross-tenant page takeover through ids in imported or
 scanned files, V6-C2 import hardening, V6-H2 project moves, the assistant secret guard and the folder mirror.
 Every case runs over both indexes. Synthetic people only (alice, bob, dave); nothing here touches real data."""

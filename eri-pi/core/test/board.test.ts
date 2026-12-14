@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** The session board's rules, replayed from the golden shared with code-runner (policy/board_golden.jsonl). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

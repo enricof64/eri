@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §36.9.1: changes made OUTSIDE ERI on shared lists (Nextcloud web,
 Tasks.org/DAVx5, Apple Reminders) — detected with WebDAV sync, told apart
 from ERI's own writes, attributed through Nextcloud's Activity app (or «da

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Artifacts (SPEC §18): versioned content (HTML, SVG, Mermaid, charts,
 Markdown, code) the model creates with the `artifact` tool and the chat
 clients show next to the conversation.

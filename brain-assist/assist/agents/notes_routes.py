@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/agents/{id}/notes`: the owner views, edits and undoes an agent's scratchpad notes (SPEC §422).
 
 Edit rights are the agent's (`svc.editable`: its owner or a member of the shared account, in a work space a

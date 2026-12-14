@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC 221.9-221.10: the Live Brain layer on the 3D scene (shared pure model), the shared feed, and the Home card's model
 import test from 'node:test';
 import assert from 'node:assert/strict';

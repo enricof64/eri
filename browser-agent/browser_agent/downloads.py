@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What a browser download may be (SPEC §157.4).
 
 The type is read from the BYTES, never from the server's Content-Type or the

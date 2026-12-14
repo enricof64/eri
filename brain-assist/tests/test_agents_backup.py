@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Backups of a person's own agents (SPEC §186): the bundle export/import with
 conflicts, the trash, the hub base kept from pruning, the automatic copy in
 the person's own Nextcloud, and the three-way update of an agent installed

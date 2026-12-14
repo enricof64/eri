@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which addresses ERI's browser may reach (SPEC §157.5).
 
 Every request of the browser goes through the egress proxy (`proxy.py`), and

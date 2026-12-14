@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The policy shared with the `eri` CLI (ADR 0006, SPEC §93.7).
 
 `eri-pi/core/policy/rules.json` and `golden.jsonl` are read by the CLI's

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Derived shards: the hot tier of Stack Overflow (accepted answer and score >= 10), copied with its vectors."""
 from __future__ import annotations
 

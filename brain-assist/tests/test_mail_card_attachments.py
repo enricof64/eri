@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §865: files attached to the e-mail card. References only on the card; fetched, re-checked and
 scanned at send time; one bad file aborts the whole send; the MIME message is built correctly."""
 import asyncio

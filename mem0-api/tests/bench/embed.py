@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Embedders for the memory benchmark.
 
 `HashEmbedder` (offline, CI-light): deterministic signed feature hashing of word stems and bigrams, L2-normalised.

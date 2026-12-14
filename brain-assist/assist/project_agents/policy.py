@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may read what in a project agent's turn (design section 11.3).
 
 One pure function, ``decide``, from (who speaks, through which channel, who can read the

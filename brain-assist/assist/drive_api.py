@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Drive for ERI: READ ONLY, through the Google connection the person already made (SPEC §862).
 
 Same shape as `gmail_api.py`, and the same promises:

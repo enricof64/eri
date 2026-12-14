@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Test infrastructure: a temporary projects root and state dir, settings
 from the environment, real `git` (no Docker, no network)."""
 import os

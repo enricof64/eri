@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Renders docs/assets/install-essential.gif: a ~30 s terminal recording of `./install.sh -y` (profile essential).
 
 The text is the REAL output of the installer from an essential smoke test on a throw-away stack

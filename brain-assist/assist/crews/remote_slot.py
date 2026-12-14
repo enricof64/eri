@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A crew's remote slot (SPEC §854.4): ONE prompt to a person's own `eri` machine, in the slot's consent mode.
 
 The only module outside `code/cli_remote.py` allowed to import it (tests/test_cli_remote.py names it): it takes the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/agents/{id}/tool-modes`: per person, per agent, per tool `allow` | `ask` | `deny` (SPEC §891).
 
 The decision logic and the enforcement live in `mcp_client/agent_modes.py` and `mcp_client/registry.py`; this is

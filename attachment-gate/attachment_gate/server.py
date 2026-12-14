@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """attachment-gate: the only service that touches an inbound attachment before the agent sees an extract.
 
     POST /v1/scan   body = the raw bytes (application/octet-stream); headers X-Attach-Owner, X-Attach-Name,

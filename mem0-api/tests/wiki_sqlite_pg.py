@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """PgWikiIndex's SQL, executed for real, on SQLite (3.35+ for RETURNING): the same trick as
 notes_sqlite_pg.py. The DDL of migration 0025 is translated (bigserial) and the cursor turns
 `%s` into `?`; the statements are the ones production runs, so a wrong column list, parameter

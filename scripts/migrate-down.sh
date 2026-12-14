@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ─────────────────────────────────────────────────────────────────────────────
 # scripts/migrate-down.sh — undo the N newest database migrations of a compose
 # project, with a backup as a PRE-CONDITION.

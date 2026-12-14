@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Stack Overflow from the official dump: filters, attribution, dedup, streaming, resume (SPEC 781). Mini synthetic dump."""
 import gzip
 import html

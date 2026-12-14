@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Moving a chat into a project of ANOTHER space, and taking it out again.
 
 Owner decision (2026-12-01): every chat can be filed in any project the person

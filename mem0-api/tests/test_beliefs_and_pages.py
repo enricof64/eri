@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 807 M3/M4 server side: beliefs routes are off by default and never touch fact_key; entity pages are a hook."""
 from __future__ import annotations
 

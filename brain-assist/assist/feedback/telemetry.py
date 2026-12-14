@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-step LLM telemetry of recorded turns, aggregated (SPEC §180.8, P0).
 
 Every recorded ERI turn keeps, in its assistant message's internal

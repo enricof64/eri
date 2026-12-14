@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §900: `/v1/finance/view/*` forwards the finance read contract with the caller's own identity.
 
 finance-agent is mocked (`/app/view/v1/*`); alice has a Wealthfolio connector, bob does not. No network."""

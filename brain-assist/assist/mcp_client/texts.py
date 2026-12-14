@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """User-facing strings of the MCP client (notifications, approval texts).
 
 Language: `ASSIST_LANG`, falling back to `CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian).

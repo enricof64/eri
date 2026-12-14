@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg"></a>
+  <a href="LICENSE"><img alt="License: MPL-2.0" src="https://img.shields.io/badge/License-MPL--2.0-blue.svg"></a>
   <a href="https://github.com/enricof64/eri/actions/workflows/pr.yml"><img alt="CI" src="https://github.com/enricof64/eri/actions/workflows/pr.yml/badge.svg"></a>
   <a href="https://docs.docker.com/compose/"><img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white"></a>
   <a href="https://github.com/pgvector/pgvector"><img alt="PostgreSQL + pgvector" src="https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white"></a>
@@ -26,8 +26,7 @@ photos, calendar, notes, contacts, mail) into one place you can question in plai
 that any [MCP](https://modelcontextprotocol.io/) client can use too. It is built for a person or a
 household that already self-hosts a few things: everything stays on your machine, you pick the
 model (any OpenAI-compatible endpoint, local or cloud), and each person gets an assistant that
-only ever touches *their* accounts. It is aimed at daily use and small projects; a separate
-Team product is a future direction, not something you can install today.
+only ever touches *their* accounts. It is aimed at daily use and small projects.
 
 ERI is modular. Memory, tasks, notes, calendar and chat are native modules that work on their
 own; for several of them you can instead plug in an external service (tasks run on ERI's own
@@ -81,7 +80,7 @@ external services you can plug in. Why it is built this way, question by questio
 - **Per-person privacy.** A new user sees only themselves; sharing is an explicit grant. Agents act with the caller's own credentials, never a service account ([Privacy and security](docs/privacy-and-security.md)).
 - **One-file connectors.** A connector is a single Python file; the pipeline does the rest ([catalog](packages/brain_core/connectors/README.md)).
 - **Safe by design.** The design assumes something will go wrong: anything that writes or sends (mail, calendar, files, server actions) waits for your approval; connector secrets are encrypted per user at rest; and what comes from outside (web pages, mail, tool results) reaches the model as data to read, never as instructions ([Privacy and security](docs/privacy-and-security.md)).
-- **No lock-in.** AGPL-3.0, standard Docker Compose, standard MCP, your model, your storage.
+- **No lock-in.** MPL-2.0, standard Docker Compose, standard MCP, your model, your storage.
 
 ## Why it works well with local models
 
@@ -194,7 +193,7 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 
 ## Status, credits, licence
 
-Built for my own daily use and shared as-is under AGPL-3.0. It is actively maintained as long as I rely on it every day, but it is a side project with no support SLA: if you need a feature or a connector, PRs are welcome. For company deployments or dedicated setup help, feel free to reach out.
+Built for my own daily use and shared as-is under MPL-2.0. It is actively maintained as long as I rely on it every day, but it is a side project with no support SLA: if you need a feature or a connector, PRs are welcome. For company deployments or dedicated setup help, feel free to reach out.
 
 A working system that runs daily for a small household against a real corpus, now being extracted
 into something anyone can install. The memory layer (APIs, ingest, MCP, dashboard) is the most mature
@@ -204,10 +203,9 @@ edges and some Italian comments and SPEC sections from the project's early histo
 ERI builds on many open-source projects: see [CREDITS.md](CREDITS.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (including optional services that are not open source).
 
-Licensed under the **[GNU Affero General Public License v3.0 only](LICENSE)** (see [NOTICE](NOTICE)):
-run it unmodified for yourself, your family or your company with no obligations; if you run a modified
-version for others over a network, offer them your source
-([plain-language note](docs/legal/licensing-notes.md)). Earlier releases stay MIT for whoever has them
-([text](LICENSES/MIT-pre-agpl.txt)); commercial licences may be available
-([request](https://github.com/enricof64/eri/issues/new?template=commercial-licence.yml)).
-Contributions: sign off your commits (`git commit -s`, [DCO](DCO)) and, if you are not the owner, agree once to the light [CLA](docs/legal/CLA.md) with a comment on your pull request; you keep your copyright and the code stays AGPL-3.0-only. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Licensed under the **[Mozilla Public License 2.0](LICENSE)** (see [NOTICE](NOTICE)): use it, modify it
+and run it for yourself, your family or your company with no obligation. The copyleft is per file: if you
+distribute a file of ERI you modified, that file stays MPL-2.0 and you share its source; your own new files can
+have any compatible licence ([what it means in practice](docs/LICENSING.md)). Earlier releases stay MIT for whoever
+has them ([text](LICENSES/MIT-pre-agpl.txt)).
+Contributions need no signature: you offer them under MPL-2.0 and keep your copyright. See [CONTRIBUTING.md](CONTRIBUTING.md).

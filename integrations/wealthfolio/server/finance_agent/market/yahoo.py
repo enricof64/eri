@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Yahoo Finance (unofficial, keyless, best effort).
 
 Verified live 2026-12-11 from the host: `v8/finance/chart` (price, history,

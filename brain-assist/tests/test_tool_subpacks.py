@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §745.8: a big connector split into themed sub-packs (data in `assist/tools/subpacks.json`), preloaded by the
 router's words, loaded one theme at a time, `use_tool` on a tool of a pack not loaded yet loading it itself, and the
 short tool name accepted as alias. Flag off (AGENT_TOOL_SUBPACKS) = the §745 packs, byte for byte.

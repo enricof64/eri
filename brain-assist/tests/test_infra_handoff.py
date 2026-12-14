@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Riprendi in chat» for an infra alert (SPEC §705): the route, the seed, the reuse, the flag.
 
 Fake LLM, fake notifications that write the real inbox, fake SSH: no network, no token, no push.

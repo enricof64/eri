@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Custom agents (SPEC §17): presets of ERI with their own instructions,
 model, tool allowlist, reference documents and starter prompts."""
 from . import service  # noqa: F401

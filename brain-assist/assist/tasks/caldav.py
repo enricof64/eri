@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """CalDAV adapter: tasks as VTODO in the person's calendars (primary backend).
 
 Verified against Nextcloud (sabre/dav); standard CalDAV elsewhere (Radicale,

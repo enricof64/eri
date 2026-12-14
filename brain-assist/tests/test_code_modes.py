@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code session modes in brain-assist (SPEC §25.16) with a fake code-runner:
 creation rules (Auto confirmation, git workspace), the plan/review/mode
 endpoints, plan-aware history and notifications, the Auto cap push."""

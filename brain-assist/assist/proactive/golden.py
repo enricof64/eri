@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The golden set and the offline threshold evaluation (SPEC §226.14).
 
 A record is features, never text: `{label, s0, lex, trusted, derived}` with

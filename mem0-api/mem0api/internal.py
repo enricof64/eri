@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ingest schedule and internal routes for the other services (/v1/settings/ingest, /v1/internal)."""
 
 import json

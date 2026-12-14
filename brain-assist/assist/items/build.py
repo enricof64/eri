@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The union of a person's tasks and tickets, as `Item` rows.
 
     {id: "task:<ref>" | "ticket:<tk_id>", type, title, description,

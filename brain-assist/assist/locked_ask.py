@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Lock-screen ask (SPEC §850.5): one read-only, closed-toolset turn for a locked phone.
 
 ERI Brain's lock-screen panel answers time, date, weather and timers by itself. With the

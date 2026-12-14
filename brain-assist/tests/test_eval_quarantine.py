@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §739: set-level reasoning (the pill set runs as the voice does), quarantined cases, the corrected chronic reds."""
 import asyncio
 import json

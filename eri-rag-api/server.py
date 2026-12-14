@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 import os, re, sys, time, uuid, json, logging, traceback, hashlib, secrets
 from pathlib import Path
 from typing import Optional, List
@@ -811,7 +811,7 @@ def _caller_proved_identity() -> bool:
 def about():
     return {
         "name": "ERI RAG API",
-        "license": "AGPL-3.0-only",
+        "license": "MPL-2.0",
         "source": (os.getenv("ERI_SOURCE_URL") or "https://github.com/enricof64/eri").strip(),
         "description": (
             "Document knowledge base for ERI. Documents from "

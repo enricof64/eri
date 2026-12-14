@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 import pytest
 from second_brain.client import BrainClient, CircuitOpen
 

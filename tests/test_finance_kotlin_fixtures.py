@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §905: the Kotlin demo data of `:core:finance` is the contract's examples, byte for byte."""
 import importlib.util
 import json

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Offline tests of .github/scripts/pin-check.py (docs/dev/pinning.md)."""
 import importlib.util
 from pathlib import Path

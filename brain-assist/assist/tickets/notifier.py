@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ticket notifications (SPEC §59, design work-phase2 §2 «Notifications»).
 
 mem0-api has no way to push to the phones (brain-assist owns push), so

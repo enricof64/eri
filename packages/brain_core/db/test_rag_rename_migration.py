@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Migration 0026_rename_rag_table: the RAG table gets its new name.
 
 Static checks always run. The real-Postgres checks run when RAG_MIGRATION_PG_DSN is

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Commands in the background: the job table, the three tools, and the permissions that treat `bash_bg` as `bash`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

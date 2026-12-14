@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §822: the retention policy and engine. Synthetic items only; nothing here has a name or a text."""
 from __future__ import annotations
 

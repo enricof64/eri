@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Context and prompt construction helpers: model and template-kwargs selection, token budget,
 history compaction, attachment/image content and the pre-turn warm-up."""
 from __future__ import annotations

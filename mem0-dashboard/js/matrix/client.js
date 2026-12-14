@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Minimal Matrix Client-Server API client over fetch (spec v1.12), the same calls the ERI Messaggi phone app makes
  * (core/messaggi MatrixApi.kt): password login, sync with the app's filter, /messages, send, redact, read receipt,

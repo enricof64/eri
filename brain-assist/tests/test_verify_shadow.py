@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §698: the answer check in `shadow` mode changes nothing the person sees, is recorded in
 the turn's trace, never fails a turn, and `off` stays the default. Invented figures only."""
 import asyncio

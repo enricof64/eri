@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The secret card: the model asks, the person types the key, the model never sees it.
 
 Design: docs/design/2026-11-17-conversational-setup.md §9-§11. Flag `SECRET_CARD` (default OFF).

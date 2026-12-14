@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /v1/google/access`: how ERI reaches Google Workspace, and whether the MCP road works (SPEC §866).
 
 Administrators only (an install-wide diagnostic, like the other source diagnostics). It shows the access mode

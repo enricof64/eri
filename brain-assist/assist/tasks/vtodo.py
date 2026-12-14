@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Task <-> VTODO (RFC 5545 §3.6.2), as Tasks.org, Nextcloud Tasks, DAVx5/jtx
 and Apple Reminders write it.
 

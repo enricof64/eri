@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §91: live partial transcripts (dictation socket and the Assist's voice turns)."""
 import asyncio
 import json

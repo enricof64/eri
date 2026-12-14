@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Host operations: the runner-side execution of the sandbox's host_* tools.
 
 The sandbox sees only /work. The host side (code-hostd in production, the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Gateway for the app's sections (SPEC 1.2, additions of the evening of 2026-10-06):
 Memories (detail/edit/delete), Voice diary, Documents/Files,
 Tasks (projects), Contacts (notes, birthdays), Map + Photos (Immich via

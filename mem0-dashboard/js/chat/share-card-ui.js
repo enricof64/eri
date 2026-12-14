@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The share card's behaviour (SPEC §863): untick a file, open a full-screen preview, Approve / Cancel.
  * The markup and the model live in share-card.js (tested in node). Nothing typed or secret passes through here: the

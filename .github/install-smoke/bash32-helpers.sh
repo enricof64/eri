@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # install.sh helpers under bash 3.2 (the macOS /bin/bash): install-smoke.yml
 # runs this in the bash:3.2.57 image with the repository mounted on /w.
 set -eu

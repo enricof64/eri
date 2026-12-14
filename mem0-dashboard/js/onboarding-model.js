@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * First-run flow («Conosciamoci» + bring your memories + connect the useful things): the pure part.
  * Design: docs/design/2026-11-18-settings-information-architecture.md §9. No DOM, no fetch.

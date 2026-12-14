@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Shared chat folders in the web chat and the desktop app (SPEC §805) — the DOM part, small pieces that the
  * folder page hooks in: the «Condividi…» entry (`shareMenuEntry`), the «Condivisa con …» chip under the title

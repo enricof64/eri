@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The hostile-page suite with a mock model against the real Chromium (SPEC §223).
 
 Skipped where Playwright's Chromium is missing; CI runs the same suite inside

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Idempotency keys for effectful tools and phone actions (SPEC §218).
 
 Problem: a turn re-sent after a restart (or retried) starts from scratch;

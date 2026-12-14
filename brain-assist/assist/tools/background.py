@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """delegate_task, background_task_status and piano_lavoro: long work in the
 background (P5, P9 §4.8, SPEC §109).
 

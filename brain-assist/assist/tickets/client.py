@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """mem0-api's internal ticket routes, AS a person (SPEC §59).
 
 brain-assist holds the service credential; mem0-api applies the person's own

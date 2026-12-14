@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reliability audit 2026-12-04: the ingest queue honours its attempts cap on an expired lease
 (R6), the embedder never fans out one-by-one for 240 s each when it is DOWN (R13), and the
 Postgres clients carry a connect/statement timeout (R12). Offline: the doubles of test_search."""

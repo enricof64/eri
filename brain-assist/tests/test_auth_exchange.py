@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Accedi con Pocket ID» (SPEC §94): provider registry, id_token verification
 against a fake JWKS, fail-closed mapping, and the exchange/logout routes."""
 import base64

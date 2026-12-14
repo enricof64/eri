@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for the «Google Drive» block of «Connect Google» (SPEC §862). No DOM: unit-tested under node.
  *
  * Server (mem0-api, the signed-in person's own session only), per Google account:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """aggregate_intent / aggregate_notice (SPEC §121): the ten question shapes of
 the routing plan, two per kind plus controls that must stay untouched."""
 import pytest

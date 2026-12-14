@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Schede alimenti (`info_alimento`) e abbinamenti (`abbinamenti`): USDA FDC e
 Open Food Facts sono finti (MockTransport), la cache è su una cartella tmp."""
 import httpx

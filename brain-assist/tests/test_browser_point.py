@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The visual fallback of ERI's browser (SPEC §223): look → point → resolve.
 
 A FAKE browser service (httpx.MockTransport, no Chromium) and a FAKE grounding

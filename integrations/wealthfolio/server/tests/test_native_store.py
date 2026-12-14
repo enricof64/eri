@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §904: the native store. MemoryStore behaviour, and the Postgres side without a database (vetted statements)."""
 import asyncio
 import re

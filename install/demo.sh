@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Demo data for install.sh (SPEC 831): sourced, never run on its own.
 #
 #   demo_run seed|reset|status|ask [extra seeder flags or arguments]

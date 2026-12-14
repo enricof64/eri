@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Capability classes of a scheduled job (SPEC §880, docs/design/2026-12-11-unified-schedules-v2.md §4.3).
 
 A job carries a class that says what its UNATTENDED runs may do, tied to the autonomy levels of SPEC §264:

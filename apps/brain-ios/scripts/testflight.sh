@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Archive, check, validate (and, only on an explicit go, upload) an ERI iOS app for TestFlight. Runs on the Mac over SSH, no GUI.
 #   apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>
 # Details, prerequisites and the manual steps in the Apple portal: docs/dev/testflight.md.

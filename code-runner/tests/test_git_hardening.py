@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A sandbox can write a workspace's git config; the runner's own git calls
 must not run what that config asks for (#380)."""
 import os

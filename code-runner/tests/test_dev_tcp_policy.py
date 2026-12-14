@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A bash /dev/tcp or /dev/udp redirection is a network connection: it asks like curl does (V7, sec-eripi)."""
 import pytest
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Contacts tab, «Fatti dai messaggi» (SPEC §190.4): the view model of one contact's fact notes.
 // Pure: no DOM, no fetch. The server (brain-assist, owner in a personal context) marks a fact note
 // with `fact: {fact_id, tags, source, date, manual, text}`; ordinary notes have no `fact`.

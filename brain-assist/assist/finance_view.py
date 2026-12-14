@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/finance/view/*` (SPEC §900): the finance read contract for the screens.
 
 The screens (web, Android, iOS) never talk to the finance service. brain-assist

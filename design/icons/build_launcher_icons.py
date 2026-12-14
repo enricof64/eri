@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Launcher, web and preview icons from the owner's SVG artwork in design/icons/options/svg/.
 
 Usage (see design/icons/README.md for the docker one-liner):

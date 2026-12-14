@@ -22,7 +22,7 @@ Privacy: every number below is invented. No real account, holding or amount appe
 | D3 is already vendored | `mem0-dashboard/vendor/d3/` | zero new dependency for most charts |
 | Mobile charts exist: `LineChart`, `Sparkline`, `RingGauge`, `ShareBar` (Compose Canvas, `commonMain`) | `apps/brain-android/core/designsystem/.../ui/components/Charts.kt` (about 200 lines) | extend it; same look as the rest of the design system and the orb |
 | iOS shares the Kotlin core | `app-ios-*` modules | any chart code must be `commonMain` or have an iOS artifact |
-| Licence AGPL-3.0-only | repository licence | MIT, BSD, ISC and Apache-2.0 dependencies are compatible; CC BY-SA data stays out of the repository |
+| Licence MPL-2.0 | repository licence | MIT, BSD, ISC and Apache-2.0 dependencies are compatible; CC BY-SA data stays out of the repository |
 | CPU only, no GPU | finance evolution design: the arithmetic is aggregation, baselines and a few thousand simulated paths | all algorithms below run in milliseconds to seconds on a CPU |
 | Accessibility | the UX and accessibility audit of the clients (contrast, touch targets, labels; PR #1072) | every chart gets a text summary and a table alternative; colour is never the only signal |
 
@@ -66,7 +66,7 @@ Privacy: every number below is invented. No real account, holding or amount appe
 
 | Library | Licence | Targets | State |
 |---|---|---|---|
-| **Own kit on Compose Canvas** (extend `Charts.kt`) | AGPL (ours) | everything Compose runs on | exists for line, sparkline, ring, share bar; add area, donut, bars, waterfall, heatmap, bullet; sankey and treemap are layout code plus `Path` |
+| **Own kit on Compose Canvas** (extend `Charts.kt`) | MPL-2.0 (ours) | everything Compose runs on | exists for line, sparkline, ring, share bar; add area, donut, bars, waterfall, heatmap, bullet; sankey and treemap are layout code plus `Path` |
 | [KoalaPlot](https://koalaplot.github.io/docs) | MIT ([Maven Central](https://central.sonatype.com/artifact/io.github.koalaplot/koalaplot-core)) | Android, desktop, web and **iOS artifacts** (last release shown: November 2025) | line, bar, pie, radar listed; no sankey or treemap seen; the full chart list was not confirmed |
 | [Vico](https://klibs.io/project/patrykandpatrick/vico) | Apache-2.0 ([Maven Central](https://central.sonatype.com/artifact/com.patrykandpatrick.vico/compose)) | Compose Multiplatform; the listing shows Android, JVM, Kotlin/Native, Wasm, JS; **iOS not named explicitly, so unverified** | strong on line and column; the artifact was renamed in version 3 |
 | [Compose Charts](https://klibs.io/project/ehsannarmani/ComposeCharts) | **inconsistent**: the README says Apache-2.0, the [Maven POM](https://central.sonatype.com/artifact/io.github.ehsannarmani/compose-charts) says MIT | Android, desktop, iOS, Wasm | read the repository `LICENSE` before any use; line and column support was not confirmed |
@@ -141,7 +141,7 @@ Each entry: what to compute, the traps, cost, where it runs. Server means the `f
 | Look-through | holdings files | s per fund | server, weekly | issuer files; no library needed |
 | Portfolio statistics report | return series | ms | server | [QuantStats](https://pypi.org/project/QuantStats) (Apache-2.0, confirmed by the listing; heavy dependencies: pandas, matplotlib, seaborn; take the formulas, not the package) |
 
-All the licences above (BSD, MIT, ISC, Apache-2.0) are compatible with AGPL-3.0; confirm each one in its repository before adding a dependency (*the licences marked «from memory» were not re-checked*).
+All the licences above (BSD, MIT, ISC, Apache-2.0) are compatible with MPL-2.0; confirm each one in its repository before adding a dependency (*the licences marked «from memory» were not re-checked*).
 
 ## 4. Recommendation in one page
 

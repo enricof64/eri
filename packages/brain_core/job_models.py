@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Background jobs and the model each one runs on (SPEC 840).
 
 The owner picks, per job, a model of the registry (local or API) and one of that model's thinking options, in

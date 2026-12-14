@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What routes, tools, the brief and other agents call (SPEC §36.4).
 
 Always the token's own user: tasks are personal; sharing is a property of a

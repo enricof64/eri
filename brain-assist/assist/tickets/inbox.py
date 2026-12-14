@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`ticket_open`: an unattended job opens a ticket for an agent to investigate (SPEC §880).
 
 One of the three INBOX tools of a scheduled job whose class is `inbox` (`schedules/capability.py`): low-risk,

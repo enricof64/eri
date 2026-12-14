@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Computer use, phase 3b: the controller that puts the pure rules (`computer_policy`) and the log (`action_log`) in front of every action
 //! the server asks for. It implements `device_channel::Host`. Everything platform-specific (the approval window, the clock, the tray, the
 //! config file) is behind two small traits, so the whole decision path is unit-tested with fakes on any OS.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Tab Note — ERI's own notes (SPEC §214): the same notes ERI Note syncs, which
  * live in the person's Nextcloud Notes and reach the web through brain-assist

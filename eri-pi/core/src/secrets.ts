@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `/secret` and the `request_secret` tool: configure a connector without the model ever holding the key
  * (docs/design/2026-11-17-conversational-setup.md §13.1; server: SPEC §838.6, `/v1/code/cli/secret/*`).

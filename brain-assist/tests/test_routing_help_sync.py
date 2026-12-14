@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """La guida «Come ragiona ERI» dell'app elenca le frasi che fanno ragionare il
 server: devono essere ESATTAMENTE quelle della regex `DEEP` di router.py.
 Se si cambia una delle due, questo test lo dice prima che la guida menta."""

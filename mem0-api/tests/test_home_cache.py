@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The home page's caches: stale-while-revalidate, the CRM birthday index and
 the per-section cache of /v1/today. Fictional data."""
 import asyncio

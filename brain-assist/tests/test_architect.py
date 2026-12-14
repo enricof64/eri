@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §811: ERI Architect, the owner-only specialist that creates agents and registers tool servers.
 
 Fictional people: `alice` is the owner, `bob` a member without owner rights. Approvals are captured at

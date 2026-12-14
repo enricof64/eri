@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Aggiornamenti dei container — snapshot per la dashboard (Sistema → Aggiornamenti).
 
 Gira sull'HOST (ha il socket Docker), non in un container esposto al web: la

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Synthetic documents with KNOWN text (ground truth) for the OCR_MAX_SIDE benchmark.
 
   python ocr_max_side_synth.py <outdir>     -> <outdir>/imgs/*.{png,jpg} + <outdir>/truth.json

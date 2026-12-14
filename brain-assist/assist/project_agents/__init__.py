@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project agents (design 2026-12-05-business-projects, section 11).
 
 Every project has a virtual default agent ``project:<pid>:default``: no row, no

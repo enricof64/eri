@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Dashboard support: ingest overview, stats, recent ingest, service health (/v1/ingest, /v1/stats, /v1/health/services)."""
 
 import asyncio

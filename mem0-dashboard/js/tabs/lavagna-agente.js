@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Lavagna agente (SPEC §427) — one agent's board of hand-offs: To do / In progress / In review / Blocked / Done.
  * The data is mem0-api's hand-off record (`/api/v1/spaces/{sid}/…`), the space named in the path. «Done» is a ticket

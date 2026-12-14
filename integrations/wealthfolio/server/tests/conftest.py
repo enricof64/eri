@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fakes: a Wealthfolio behind httpx.MockTransport and an in-memory bank feed.
 
 No network, no database. People are fictional (alice, bob). The fake mirrors

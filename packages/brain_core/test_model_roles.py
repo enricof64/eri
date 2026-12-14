@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model roles (SPEC 826.6): code asks for a role; the name, the thinking level and the local flag are settings."""
 import unittest
 

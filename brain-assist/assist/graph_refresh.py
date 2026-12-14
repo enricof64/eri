@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Refresh the code graph of ONE repository, after an approval (SPEC §854.14).
 
 Graphs are built by the host's nightly job (`update-graphs.sh`, bounded LLM budgets). An agent cannot build one. This module lets a

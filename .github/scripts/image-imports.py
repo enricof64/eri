@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Does every module an image's entry point imports exist INSIDE the image?
 
 Runs inside the built image, fed on stdin by .github/scripts/image-smoke.sh:

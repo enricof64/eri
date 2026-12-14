@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The shared stepped slider: step <-> option mapping, disabled stops, markup.
 import test from 'node:test';
 import assert from 'node:assert/strict';

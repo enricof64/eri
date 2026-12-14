@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`mail_save_attachments`: attachments of the person's OWN mail, through the attachment gate, into their Nextcloud
 (SPEC §859).
 

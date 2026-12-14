@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The read-only classifier (readonly.ts, ADR 0004): the same verdicts as
  * code-runner's `readonly.classify`, on every line of policy/readonly_golden.jsonl,

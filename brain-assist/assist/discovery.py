@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 2 of the setup chat: the discovery file (docs/design/2026-11-17-conversational-setup.md §19.1, SPEC §838.8).
 
 The MODEL never reads the host. `install/discover.py` (run by the person) writes a sanitised `discovery/1` JSON; the person loads

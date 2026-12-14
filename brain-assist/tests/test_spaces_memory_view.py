@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §53.12: the personal memory view of solo projects (labelled with the project, never copied) and the invitation
 cutoff on project memories. Fictional people only."""
 import asyncio

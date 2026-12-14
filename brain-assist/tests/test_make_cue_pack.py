@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/voice/make_cue_pack.py: the pack builder (docs/operate/voices.md).
 
 A fake OpenAI-compatible server on loopback stands in for the speech and the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run a document -> memory pipeline against the SYNTHETIC corpus with a REAL model and print the metrics.
 
     # key taken from the ingest container without ever printing it:

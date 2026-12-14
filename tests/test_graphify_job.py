@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Check the shell lock and timeout against a fake Docker executable."""
 import fcntl
 import os

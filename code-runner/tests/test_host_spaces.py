@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Server tools on request in work spaces (SPEC §143).
 
 A project lives in a work space (ADR 0008): its sessions may turn the server

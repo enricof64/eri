@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`eri-capture` command line (SPEC §810.3).
 
     eri-capture hook {claude|codex|pi}          hook payload on stdin (what the CLIs call)

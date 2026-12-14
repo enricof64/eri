@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Shared constants, error types and small text/outcome helpers of the code sessions."""
 
 from __future__ import annotations

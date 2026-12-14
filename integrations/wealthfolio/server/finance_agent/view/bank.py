@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance: the bank-feed side of the read contract (SPEC §900).
 
 The bank feed is ERI's own store (the SELECT-only `raw_transactions`, read through

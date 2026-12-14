@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §36.10: ERI Task's list management from the drawer (delete with the
 owner rule) and the Mealie shopping list at `/v1/tasks/shopping/*`.
 

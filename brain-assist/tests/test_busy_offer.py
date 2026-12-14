@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """busy_offer.py: the card, the answer resolution and who may be offered the API model."""
 from assist import busy_offer as bo
 

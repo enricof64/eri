@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Suspended chat turns that survive a restart (SPEC §219; design
 docs/design/2026-11-15-resilient-session-state.md, option (b)).
 

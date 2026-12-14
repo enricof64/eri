@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google event JSON -> one .ics per series: recurrence + exceptions in one resource, no
 ORGANIZER/ATTENDEE, all-day, time zones, determinism."""
 import pytest

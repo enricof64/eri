@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Finance (web), the «Data» tab (SPEC §919): upload a bank statement, link a bank, add an account that has no feed.
  *

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0015_google_connect: new tables only, idempotent, exact
 rollback, no clear-text secret column. Executed for real by
 mem0-api/tests/pg_google_check.py."""

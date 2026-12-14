@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Voice test sessions (SPEC §850.7): the phone's «Registra sessione di test» files, sent on purpose.
 
 The phone records a test session as a WAV (16 kHz mono, microphone audio) plus a text log, in

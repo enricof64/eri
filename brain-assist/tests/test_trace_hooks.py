@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Trace ids and dispatcher hooks (PR-1 of the harness-reliability series).
 
 The trace carries random ids only; the hooks only observe."""

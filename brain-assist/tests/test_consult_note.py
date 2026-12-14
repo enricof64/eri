@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The specialist's briefing note keeps the person out of the third person (a «copy for <name>» slip, 2026-12-05)."""
 from assist.agents import consult
 

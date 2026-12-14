@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`python -m assist.eval dump-prompt`: the REAL system prompt and tool schemas of a surface, for the model A/B.
 
 `scripts/eval/run.py` compares models with a seven-line neutral system prompt and 16 invented tools. A model that wins

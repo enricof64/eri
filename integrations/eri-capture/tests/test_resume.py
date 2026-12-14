@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §810.11 client: `eri-capture resume`. A fake server; synthetic data only."""
 import json
 import os

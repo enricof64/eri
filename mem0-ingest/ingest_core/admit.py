@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The admission gate: what happens to each fact the extractor returns (code only, no model).
 
 Per fact, in this order: secret -> drop; evidence not in the text -> drop; a number not in the text -> drop; not an assertion

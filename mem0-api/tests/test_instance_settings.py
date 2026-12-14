@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sistema → Istanza: /v1/instance (public subset), /v1/admin/instance (admin),
 /v1/internal/instance[/seed] (service token). Stored in brain_settings."""
 import json

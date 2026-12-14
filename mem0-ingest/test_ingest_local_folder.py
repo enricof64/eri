@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`ingest_local_folder` (SPEC §784): a mounted folder as a RAG source.
 
 Offline: a temporary directory is the folder, the RAG and the extractors are

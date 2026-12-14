@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project secrets (design 2026-11-17 §13.2-§13.3): T17 scrubber and run_with_secret, T19 names and file targets, T20 gitignore
 and the canary in .env. Real git, no Docker, no network."""
 import base64

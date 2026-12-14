@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """P9 posta via himalaya: strumenti, serrature dell'invio, smistamento, job
 `mail-autoreply`. Himalaya e' un processo FINTO vero (tests/fake_himalaya.py):
 si prova anche il passaggio argv/stdin/JSON del sottoprocesso."""

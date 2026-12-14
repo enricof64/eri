@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pingvin Share X: the person's OWN account, for public download links made «as me» (SPEC §863).
 
 Not a document source: nothing is ingested. The connector only holds each person's Pingvin credentials, which

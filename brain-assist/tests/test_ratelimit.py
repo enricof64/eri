@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §909: tiered rate limits. Fictional people only (`erin`, `frank`); no network, no clock sleeps."""
 import pytest
 

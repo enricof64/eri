@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `code_sessions` table: schema, row access, who sees/drives a session, the principal stored with it."""
 from __future__ import annotations
 

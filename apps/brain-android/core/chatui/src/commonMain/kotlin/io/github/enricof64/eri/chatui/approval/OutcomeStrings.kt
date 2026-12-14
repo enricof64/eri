@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui.approval
 
 /** The words of the compact outcome rows (SPEC §312.4), en/it, mirroring the web's `tab.chat.approval.outcome.*`. */

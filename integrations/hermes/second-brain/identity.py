@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Risoluzione dell'identita' di piattaforma sugli utenti del brain.
 
 Fail-closed per costruzione: se non sappiamo con certezza chi e' l'interlocutore,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
 /** The language of the server's labels (templates): Italian or English. */

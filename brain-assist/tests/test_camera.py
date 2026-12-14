@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """camera_look (07/10): snapshot dalle telecamere di HA passato al modello come
 immagine nello stesso turno. Privacy e immagini nere dette esplicitamente,
 niente su disco o nei log, mai al segretario."""

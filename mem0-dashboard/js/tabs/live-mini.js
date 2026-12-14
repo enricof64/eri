@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The small «live brain» card on the Home (SPEC 221.10). A still constellation on a tiny canvas that lights up when ERI answers
  * the owner, off when the live bus is off, the tab is hidden or the page is left. NOT interactive and it carries no names: see

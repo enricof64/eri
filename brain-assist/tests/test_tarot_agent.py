@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Tarot (SPEC §43): the packaged preset and the «Tool sources» template
 for an existing Tarot install's MCP server (tarot-mcp, a separate project).
 

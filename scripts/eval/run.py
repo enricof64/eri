@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model-level quality eval: fixed synthetic cases, mechanical checks, A/B reports.
 
     python3 scripts/eval/run.py run --base-url http://127.0.0.1:8181/v1 --model local --label qwen38

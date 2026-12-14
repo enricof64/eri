@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The REST auth middleware is `enforce` unless an operator says otherwise (docs/dev/security.md)."""
 import subprocess
 import sys

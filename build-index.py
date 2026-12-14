@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Builds graphify-graphs/index.json by scanning the graphs present.
 
 The project list used to be a hand-written dictionary in here, with labels,

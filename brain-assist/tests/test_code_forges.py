@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code forge connections (GitHub, Forgejo): store, API rules, push/PR and
 repo creation through the phone approval (assist/code/forges.py).
 

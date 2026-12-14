@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Moving a project to another space — the brain-assist half and the
 orchestration (Phase 1 PR 10, SPEC §57; design spaces-and-work §2.8 M5, §3.7,
 owner decision 11).

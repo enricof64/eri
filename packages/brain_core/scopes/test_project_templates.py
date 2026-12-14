@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Unit tests for brain_core.scopes.project_templates — no network, no database.
 
     cd packages && python -m pytest brain_core/scopes/test_project_templates.py -q

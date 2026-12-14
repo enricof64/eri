@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Crews (SPEC §854): the pure part of the section: normalising what the server sends, turning the editor's draft into the
  * request body, and the labels of a run. No DOM, no network: tests/crews.test.mjs. The server is the judge of every rule

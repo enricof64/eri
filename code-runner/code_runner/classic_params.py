@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The parameters of what Classic does without asking, in ONE place (SPEC §856).
 
 ERI Chat, ERI Code and QuERI (the `eri` CLI) share these semantics. This module is the canonical definition: the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0010_ticket_sync (SPEC §68): new tables only,
 idempotent, rollback exact. Executed for real by
 mem0-api/tests/pg_sync_check.py (scripts/db-migration-rehearsal.sh)."""

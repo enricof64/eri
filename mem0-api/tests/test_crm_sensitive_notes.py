@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §190.4: `sensibile` fact notes never leave /v1/crm by default."""
 import asyncio
 import types

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """WebSocket /v1/assist/ws (SPEC 1.3) — the Assist's main path (P1).
 
 One connection = one session. The receive loop never blocks on a turn: the

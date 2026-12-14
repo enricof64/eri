@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §145: «Manda a ERI Code» on an artifact — the chat's project, the
 // first message, the folder of the new-session form, the wiring and the routes.
 import test from 'node:test';

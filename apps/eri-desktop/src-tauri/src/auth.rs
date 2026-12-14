@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Sign in through the SYSTEM browser (SPEC §208).
 //!
 //! A passkey login does not work inside the app's embedded web view (WKWebView

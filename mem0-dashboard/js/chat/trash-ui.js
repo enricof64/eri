@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * «Cestino» (SPEC §74): the chats deleted in the last TRASH_RETENTION_DAYS
  * and, for a chat view in a work space (`space`, SPEC §131: the space of the

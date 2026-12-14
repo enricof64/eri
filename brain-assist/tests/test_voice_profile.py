@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §850.6: one encrypted voice profile per person, shared by their devices."""
 from __future__ import annotations
 

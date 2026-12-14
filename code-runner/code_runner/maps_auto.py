@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Code maps P2 (SPEC §181.15): the automatic refresh, the «why» of the
 recent work, and the read-only map in ERI Code sessions.
 

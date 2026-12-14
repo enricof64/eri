@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** What `eri` itself says (Pi's own messages stay in English, plan §4 i18n). */
 import type { Lang } from "@enricof64/eri-pi";
 

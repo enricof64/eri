@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri login --local`: use eri with a model on this machine or network, no ERI
  * server and no token (llama.cpp's `llama-server`, Ollama, LM Studio, vLLM,

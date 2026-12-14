@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Keeps the home page's slow aggregates warm, so no request pays for them.
 
 Started once from the app's startup hook. It computes the stats of every

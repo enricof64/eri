@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Local forks of a project (SPEC §86): who may see and clean them, the PRs
 read with the caller's own connection, and what reaches the runner.
 Fictional people (alice owns ERI Code and the space, bob is a member with

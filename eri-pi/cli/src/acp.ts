@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri acp`: eri as an agent for editors that speak the Agent Client Protocol (Zed, JetBrains IDEs, Neovim and VS Code
  * through their ACP clients): JSON-RPC 2.0 over stdin/stdout, one JSON object per line (SPEC §675).

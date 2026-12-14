@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Scheduled jobs (P9 §4.4): launched by the HOST cron via `hc-run`.
 
 Why not an internal scheduler: (1) Healthchecks also sees the SILENCE of

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Audit 2026-11-29 (S4): every location that makes nginx inject the service token or the admin token refuses a cross-site
 // request (Origin present and different from Host) BEFORE proxying. A cookie-less request from another web page would otherwise
 // carry the token for it. Locations that clear the headers, are `internal`, or only serve static files are exempt.

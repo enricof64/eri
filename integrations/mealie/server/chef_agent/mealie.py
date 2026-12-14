@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Thin async client for the Mealie API (v2/v3, households).
 
 Only the calls ERI Chef needs. Every request carries the API token of ONE

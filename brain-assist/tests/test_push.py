@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notifiche UnifiedPush (assist/push.py): registrazione, invio, cifratura."""
 import base64
 import json

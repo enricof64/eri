@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §910: the Powens adapter of the neutral bank feed (fake transport, invented data)."""
 import asyncio
 import json

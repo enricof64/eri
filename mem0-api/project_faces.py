@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project faces and templates: schema bootstrap (design 2026-12-05-business-projects).
 
 Migration 0029 adds two tables (``brain_project_faces``, ``brain_project_template_runs``).

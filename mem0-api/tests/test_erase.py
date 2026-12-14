@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Orchestrated erasure (audit P-1, P-17): dry run by default, exact-id confirmation, admin only, derived layers
 first and the raw rows last, an unreachable service keeps the raw rows, nothing destructive on a path it should
 not touch, and a coverage test so a new table with a user_id cannot be forgotten."""

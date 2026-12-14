@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Web egress in runs nobody watches (harness review 2026-10-13, §4.1-4.2).
 
 A background task, a scheduled run or the automatic continuation after an

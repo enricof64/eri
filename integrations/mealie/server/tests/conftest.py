@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A fake Mealie behind httpx.MockTransport: no network, no Docker.
 
 It mirrors the behaviour verified on mealie:nightly on 2026-10-11 (throwaway

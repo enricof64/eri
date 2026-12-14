@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Side panel and header of the web chat — the pure part (tests/layout.test.mjs):
  * the kind of a conversation row, unread tracking, initials, the options of

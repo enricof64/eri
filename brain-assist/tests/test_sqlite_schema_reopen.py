@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Every SQLite store can open its own database twice: the second open (a restart, an upgrade that re-runs the DDL)
 neither fails nor changes the schema.
 

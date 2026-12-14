@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Unit tests of the app settings model (js/tabs/app-settings-model.js, SPEC §182). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

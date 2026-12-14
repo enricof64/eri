@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project folders (SPEC §21): a chat project linked to folders of a document
 provider. Two providers, both optional: Nextcloud (WebDAV, the project owner's
 connector) and `local` — read-only directories of the server, for their

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Calendar events -> ONE iCalendar object per series (SPEC §310.7).
 
 Rules the CalDAV side forces (Sabre/Nextcloud):

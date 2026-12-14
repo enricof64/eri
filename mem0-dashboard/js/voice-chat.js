@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Real-time voice conversation with ERI (brain-assist).
  * Full-screen overlay opened from the FAB: mic → energy VAD → parakeet STT

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail profiles, phase (a): additive idempotent store, validation, owner-only API (SPEC 845)."""
 import asyncio
 import json

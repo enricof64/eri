@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Oggi tab — the home. Rewritten for phase 6 of the refactoring
  * (UI refactor plan § "Fase 6"): from the previous 4 widgets to the 9 of the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """install/smoke.py `embed`: a model of the wrong width gets the exact fix (SPEC §830.1)."""
 import importlib.util
 import sys

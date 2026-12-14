@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live prices and prompt caching of the paid models (SPEC §373): price refresh from simulated sources, the
 owner's override, the sanity check, budgets with cache tokens, `cache_control` only where it is useful, local models
 untouched. Fictional models; the providers and LiteLLM are route stubs, no real key, no spend."""

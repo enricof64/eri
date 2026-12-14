@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * «Response style» (SPEC §831): Standard or Focus (short, action-first). The pure part, no DOM, no fetch.
  * Focus is the built-in skill `adhd-focus`; the choice is that skill's per-person on/off state

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Replays recorded microphone audio through a mirror of the phone's turn logic and counts what
 went wrong in a noisy room: turns that never closed (the 20 s cap), turns made of other people's
 voices, turns missed. Run it on the WAVs the phone writes with «Registra sessione di test».

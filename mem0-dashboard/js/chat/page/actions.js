@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Conversation actions (rename, move, delete, export), project forms and folders, and the docked column / drawer.
  */

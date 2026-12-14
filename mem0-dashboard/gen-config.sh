@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Sourced (`. gen-config.sh`) by the container's CMD before envsubst runs.
 #
 # 1. Writes /usr/share/nginx/html/config.js (window.SB_CONFIG) as a STATIC file. It used to be an nginx

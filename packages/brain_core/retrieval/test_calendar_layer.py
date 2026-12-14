@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Test della costruzione degli item del layer calendario.
 
 Gli eventi di questi test sono inventati: riproducono la forma di una risposta

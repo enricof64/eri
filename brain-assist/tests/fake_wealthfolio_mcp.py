@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A fake Wealthfolio 3.13 native MCP server for the tests (SPEC §878), on 127.0.0.1.
 
 What it copies from the real one (verified 2026-12-11 on a throwaway 3.13.1): `POST /mcp` streamable HTTP with

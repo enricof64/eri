@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The HTTP API of the approvals: decisions, batch decisions, the card image and the per-conversation list."""
 from __future__ import annotations
 

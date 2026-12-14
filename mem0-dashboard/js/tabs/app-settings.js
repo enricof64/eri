@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Impostazioni → Telefono e app (SPEC §182): the apps' settings that are the
  * person's choice, edited here first; the ERI apps show and edit the same values

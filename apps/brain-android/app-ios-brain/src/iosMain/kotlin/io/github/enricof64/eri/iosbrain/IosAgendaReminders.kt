@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
 package io.github.enricof64.eri.iosbrain

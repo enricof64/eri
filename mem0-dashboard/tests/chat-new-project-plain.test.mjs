@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «+» on Projects always makes a plain project (a chat folder), even inside a work space:
 // the Work space of a project is opened later, from the project itself.
 // `node --test mem0-dashboard/tests/`

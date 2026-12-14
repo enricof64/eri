@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §900: the arithmetic of the read contract, against the SHARED vectors.
 
 The same `golden_vectors.json` feeds the Kotlin `commonTest` and the web tests:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Open specialist sessions of `consult_agent` (SPEC §154.12).
 
 A consulted specialist that lacks a fact can ask ERI a question back (`ask_caller`). Its sub-turn then ends

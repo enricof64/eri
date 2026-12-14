@@ -17,7 +17,7 @@
     "more_sections": "Altre sezioni",
     "active_user": "Utente attivo",
     "brand_subtitle": "MEMORY LAYER & AGENTE PERSONALE",
-    "source_link": "Codice sorgente · AGPL-3.0",
+    "source_link": "Codice sorgente · MPL-2.0",
     "boot_failed": "Avvio fallito: {message}",
     "tab_load_failed": "Errore caricando «{tab}»: {message}",
     "user_gone": "Utente «{user}» non più disponibile: passo a «{fallback}»",

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The approval window of computer use. Bundled page of this app (never a server page). The question text is built natively from the real
 // arguments of the action: it is shown with textContent, never as HTML. Two commands only: get_pending, answer_approval.
 const { invoke } = window.__TAURI__.core;

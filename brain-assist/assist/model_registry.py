@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model registry: which models exist, through which provider, for whom.
 
 One registry for ERI Chat and ERI Code (SPEC §25.4). Today every model is a

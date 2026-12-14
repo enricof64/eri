@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A tool server's secret kept in a FILE the operator put on the server (SPEC §891.4), so that nobody pastes a
 token into a chat or a form.
 

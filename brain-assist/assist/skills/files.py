@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Files a skill bundles (SPEC §184): text resources next to its `SKILL.md`.
 
 An Agent Skills folder often holds more than `SKILL.md`: references the text

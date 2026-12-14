@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ratchet: nobody adds a new "answer = content or reasoning_content" fallback.
 
 The thought of a thinking model is never the answer (`brain_core.llm_text.completion_text` is the one policy).

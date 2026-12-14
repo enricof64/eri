@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The «Sampling» section of a model (SPEC §842), the same for a local model and an API model: the vendor's recommended
  * temperature next to ours (thinking / not thinking), the range, «adjustable», Save and «Reset to vendor».

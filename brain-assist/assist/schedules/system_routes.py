@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/exact-schedules` — the caller's exact-time rows of the system jobs (SPEC §890).
 
 Owner-scoped like `/v1/schedules`. The prefix is NOT under `/v1/schedules/`: that router has `GET /{sid}`, which

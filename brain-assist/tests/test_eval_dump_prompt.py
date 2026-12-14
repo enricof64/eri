@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit E-1: `assist.eval dump-prompt` writes the real system prompt and tools of a surface, with nothing personal."""
 import json
 

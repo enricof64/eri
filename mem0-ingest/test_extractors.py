@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tests of extractors/ (PDF, EPUB, Outlook .msg) on permissive libraries.
 
     cd mem0-ingest && python -m pytest test_extractors.py -q

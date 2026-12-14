@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notes as Markdown (SPEC §784.2b): export, import (also of a foreign Obsidian vault), the mirror.
 Fictional people and content only."""
 from __future__ import annotations

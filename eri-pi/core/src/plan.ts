@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Plan mode with an approval, as in Claude Code: the person puts the session
  * in Plan (Shift+Tab, /access plan, /plan), the model investigates read-only

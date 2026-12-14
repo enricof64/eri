@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The ONLY tools a mail profile's model may call, and the code that enforces it (SPEC §845.4).
 
 Three read-only retrieval tools over public repository material. The guard, not the prompt, decides:

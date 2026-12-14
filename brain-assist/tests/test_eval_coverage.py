@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §742: every tool of the registry has an eval case, or is listed below with the reason it has none.
 
 No model, no network: it reads the bundled sets. A new tool fails this test until a case names it

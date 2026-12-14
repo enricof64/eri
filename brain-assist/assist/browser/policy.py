@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which browser steps need the owner's approval (SPEC §157.3).
 
 The owner's rule: NOT an approval for everything («se no lo faccio io»).

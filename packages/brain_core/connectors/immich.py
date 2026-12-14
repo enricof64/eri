@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Immich — photo metadata (places, people, captions), one document per day."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field

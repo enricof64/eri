@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI discovery helper (docs/design/2026-11-17-conversational-setup.md §19.1): a ONE-SHOT program, not the model, looks at
 the host and writes a short sanitised JSON (`discovery/1`) that the setup chat can read.
 

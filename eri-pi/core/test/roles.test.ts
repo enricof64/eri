@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Models by role: Plan mode takes the plan model and gives the session's model back; sub-agents pick theirs by role. */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";

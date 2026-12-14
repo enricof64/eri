@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Hooks: shell commands the PERSON configures, run on Pi's events, like
  * Claude Code's (PreToolUse, PostToolUse, UserPromptSubmit, SessionStart,

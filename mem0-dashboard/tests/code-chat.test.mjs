@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §91: ERI Code in ERI Chat's view (js/chat/code.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pure model of hand-off records (SPEC §427)."""
 from __future__ import annotations
 

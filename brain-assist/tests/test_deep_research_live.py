@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Deep Research shown live in its chat (SPEC §76.5). Fictional people and sites."""
 import asyncio
 import json

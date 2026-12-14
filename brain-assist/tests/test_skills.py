@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Skills (SPEC §42): built-in «Modalità ADHD / focus» (opt-in since §831; these tests run on an
 install whose administrator made it the default, see the `people` fixture), per-person
 choices, personal and install-wide skills, the prompt cache, `load_skill`.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """LLM-quality audit 2026-12-04, N8: a paid model's usage is recorded when the turn is cancelled or fails, and a turn
 has a spend ceiling; the cloud context cap is 100k by default."""
 import asyncio

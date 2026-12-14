@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 808 G1: reference material (a manual) stays out of the graph; synthetic data only."""
 from __future__ import annotations
 

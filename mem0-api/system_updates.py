@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """System → Updates: which of the server's containers are behind.
 
 ``GET /v1/system/updates`` (administrators only) returns the JSON snapshot

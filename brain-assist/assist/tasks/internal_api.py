@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/internal/tasks/*` (SPEC §36.11): a person's tasks for the OTHER
 services of the install, on that person's own store.
 

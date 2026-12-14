@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """justETF public ETF profile page (HTML), by ISIN. Keyless; no API exists.
 
 FRAGILE BY NATURE: this reads the public page's `data-testid` attributes

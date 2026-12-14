@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`messaging_digest.py`: the content-aware per-room digest behind roadmap item 7's
 pending-replies card. Pure/store-level units here; the end-to-end wiring through
 `pending_replies()` (digest success/failure/cache/filter) is covered in test_messaging.py.

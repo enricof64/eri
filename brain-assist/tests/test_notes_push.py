@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Note's server pushes (SPEC §188.2): refresh of the other phones, note reminders.
 
 Fictional people only (alice, bob); no network: the push store is a temp file

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Where is the caller *now*? One answer for every tool (SPEC §40).
 
 "Che tempo fa?", "dove sono?", "una farmacia qui vicino": all of them need

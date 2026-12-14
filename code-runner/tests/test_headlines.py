@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Macro-steps of a long reasoning (SPEC §195): a few one-line headlines out of the reasoning stream, so ten minutes of
 «thinking» show progress. Bounded, in memory, never the whole text. Fictional reasoning only."""
 import asyncio

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §156: /v1/ask passes the PDF pages of a document hit in its `meta`."""
 from __future__ import annotations
 

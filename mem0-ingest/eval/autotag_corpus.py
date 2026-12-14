@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """40 SYNTHETIC document openings for the auto-tag eval (SPEC 827). Fictional. (id, lang, title, excerpt, gold category).
 Includes openings with an injection inside and openings full of dates, amounts and ids."""
 ITEMS = [

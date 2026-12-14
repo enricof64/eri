@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hardening of the `mail-autoreply` job (offline red-team 2026-12-06): state kept across sends and
 runs (V1), fail-closed sender verification and allow/deny lists (V2), recorded discards and a daily
 digest (V3), sanitised notifications (V4), the prompt rules (V6) and a deterministic subset of the

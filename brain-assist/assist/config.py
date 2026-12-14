@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Configuration from environment variables.
 
 Everything goes through `settings()`, which reads the environment only once: tests

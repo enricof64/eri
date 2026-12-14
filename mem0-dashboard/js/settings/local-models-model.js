@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Modelli → «Modelli locali»: pure helpers (no DOM), unit-tested in tests/local-models-model.test.mjs. */
 
 export const SURFACES = ['chat', 'code', 'queri'];

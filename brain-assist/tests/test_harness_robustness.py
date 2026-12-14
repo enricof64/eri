@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Harness review 2026-10-13, #2: supervised workers with heartbeats,
 `/health/deep`, and the latent bugs B2 (scheduler) and B5 (autoresume)."""
 import asyncio

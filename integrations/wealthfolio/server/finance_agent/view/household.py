@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The household view, read only (SPEC §917): what each adult agreed to share, and nothing else.
 
 Privacy rules (owner decisions of 2026-12-12, D1/D4), enforced by construction:

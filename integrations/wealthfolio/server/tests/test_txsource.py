@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Read-only enforcement of the bank feed access (no database needed)."""
 import asyncio
 import re

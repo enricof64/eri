@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Encryption at rest of secrets (MCP auth, forge tokens, API keys).
 
 New values are sealed with AES-256-GCM in the `eri.v2` envelope:

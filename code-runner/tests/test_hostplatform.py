@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Host platform profiles (ERI_HOST_PLATFORM, eri-pi/core/policy/platforms.json).
 
 The `unraid` profile is the reference installation: its effective rules must

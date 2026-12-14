@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/notes/*` on ERI's own store (SPEC §243): the other half of `notes.py`.
 
 `notes.py` serves Nextcloud (unchanged); for a person on the internal store each

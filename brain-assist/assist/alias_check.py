@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A model alias the config names but LiteLLM no longer serves (regression, 2026-11-14).
 
 On 2026-11-12 LiteLLM's `qwen3.8-27b` became `locale-1`; `ASSIST_REASONING_PARAMS` kept naming the old one,

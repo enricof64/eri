@@ -59,8 +59,7 @@ exists in `weblate/` but is not public yet). How it works, in short:
   human before it is published.
 - **Licence of translations.** By submitting a translation, through Weblate or a
   pull request, you contribute it under the same terms as any other contribution:
-  the DCO and **AGPL-3.0-only** (see below), and you confirm it is your own work.
-  Weblate commits carry no `Signed-off-by`; this sentence is the sign-off for them.
+  **MPL-2.0** (see below), and you confirm it is your own work.
 - **Check before a pull request:** `node scripts/i18n-check.mjs` and
   `node scripts/i18n-lint.mjs`.
 
@@ -141,81 +140,48 @@ credential handling in particular — please report it privately through GitHub'
 security advisory form rather than opening a public issue. See [`SECURITY.md`](SECURITY.md) for the
 policy. Community standards are in [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-## Licence of contributions: sign-off (DCO) and grant
+## Licence of contributions
 
-ERI is licensed under the **AGPL-3.0-only** ([LICENSE](LICENSE)). Contributions
-are accepted on these terms: a `Signed-off-by` line on every commit and, for
-contributors outside the project, the one-page CLA (point 5).
+ERI is licensed under the **Mozilla Public License 2.0** ([LICENSE](LICENSE)).
+There is nothing to sign: no sign-off line, no contributor agreement. By
+submitting a contribution (a pull request, a patch, a translation) you offer it
+under the same licence as the file it changes, **MPL-2.0** (inbound = outbound,
+section 2 of the licence). You keep your copyright.
 
-1. **Sign off every commit** with `git commit -s` (it appends
-   `Signed-off-by: Your Name <your@email>`; for commits you already made,
-   `git rebase --signoff main`). The sign-off means you agree to the
-   [Developer Certificate of Origin 1.1](DCO): the work is yours to submit, or
-   you got it under a compatible open-source licence. Use your real name and the
-   e-mail of the commit author. CI checks it (pull requests from the repository
-   owner and bots are exempt).
-2. **Your contribution is licensed under AGPL-3.0-only**, like the rest of ERI.
-   You keep your copyright.
-3. **Grant.** By signing off you also grant the copyright holder named in
-   [NOTICE](NOTICE), their successors and the people they license (together,
-   "the maintainers and their licensees") a perpetual, worldwide, non-exclusive, irrevocable,
-   royalty-free licence, including a patent licence for the patents you can
-   license that your contribution necessarily infringes, to use, reproduce,
-   modify, sublicense and distribute your contribution as part of ERI (a)
-   **in the apps, through app stores** (Apple App Store, Google Play, F-Droid
-   and others), under the additional terms those stores require, and (b)
-   **under other licences, including commercial ones**. This is in addition to
-   the AGPL grant of point 2, not instead of it: what is published under the
-   AGPL stays available under the AGPL.
-   The [CLA](docs/legal/CLA.md) restates this grant in plain words (points 2 and 3).
-4. **If you cannot agree to point 3** (for example your employer's rules), do
-   not sign off, and tell us in the pull request. We will then decline the
-   change or rewrite it ourselves; the CI check will stay red for that pull
-   request and a maintainer can override it for this reason.
-5. **Contributor licence agreement (CLA).** Anyone outside the project agrees
-   once to the one-page [CLA](docs/legal/CLA.md) (you keep your copyright). It
-   adds to the DCO and the grant of point 3 (it does not replace them) and adds
-   the Maintainer's promise that your contribution stays open source. See [How to sign the CLA](#how-to-sign-the-cla).
+- Only submit what you wrote or what you may submit under MPL-2.0. If you used an
+  AI tool, you are still the one answerable for the change: you must be able to
+  explain and defend every line.
+- Code from another project goes in with its own licence notice and an entry in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); it must be compatible with
+  distribution under MPL-2.0 (permissive licences and MPL are; GPL/AGPL and
+  source-available licences are not, ask first).
+- Translations are contributions like any other: the same licence applies.
+- A new file may carry another MPL-compatible licence if it says so in an SPDX
+  line; a modified file stays under MPL-2.0. See [`docs/LICENSING.md`](docs/LICENSING.md).
 
-### How to sign the CLA
-
-1. Read [`docs/legal/CLA.md`](docs/legal/CLA.md).
-2. On your pull request, write a comment with exactly this line:
-   `I have read the CLA and agree` (or tick the same line in the pull request text).
-3. If the `cla-check` step is already red, re-run the failed check: it reads the comments again.
-
-It is asked once per person and CLA version; a maintainer records your GitHub
-login, the date and the version in `.github/cla-signers.json` (nothing else).
-The repository owner, bots and maintainers do not need to sign. If you cannot
-agree (for example your employer's rules), tell us in the pull request.
-
-What the sign-off does *not* do: it is not a transfer of copyright, and it does
-not cover code you did not write. If you used an AI tool, you are still the one
-certifying the DCO: you must be able to explain and defend every line.
-
-A deeper explanation (why the grant exists, which projects do the same, the
-risks) is in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
-Running a modified ERI for others over a network has its own duty under the
-AGPL: see the same note.
+A deeper explanation (what the file-level copyleft means in practice, where the
+rationale comes from) is in [`docs/LICENSING.md`](docs/LICENSING.md) and
+[`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
 
 ### SPDX header on new source files
 
-Every first-party source file starts with `SPDX-License-Identifier: AGPL-3.0-only`
+Every first-party source file starts with `SPDX-License-Identifier: MPL-2.0`
 (in the file's comment syntax, after any shebang). A new file that lacks it fails
-CI; `python3 scripts/spdx-headers.py --fix` adds it. Files under another licence
+CI; `python3 scripts/spdx-headers.py --fix` adds it, and
+`python3 scripts/spdx-headers.py --changed` checks only what your branch touches. Files under another licence
 keep their own notice and are left alone.
 
 ### Commit and pull-request hygiene (checked by CI)
 
 The repository is public, so commit messages and the PR title/body stay public
-for good. CI (`dco-check`) fails a pull request when any of its commits, its
+for good. CI (`commit-hygiene`) fails a pull request when any of its commits, its
 title or its body contains a Claude session link, or a `Co-Authored-By:`
 trailer naming Claude or Anthropic; it also fails a commit by the repository
 owner whose author, committer or trailer e-mail is not a GitHub noreply
-address. A model or vendor name in `Assisted-by:` is only a warning. Use exactly:
+address. A model or vendor name in `Assisted-by:` is only a warning. If an AI
+helped, use exactly:
 
 ```
-Signed-off-by: Your Name <your@email>
 Assisted-by: AI
 ```
 

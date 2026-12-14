@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Scheduled tasks (SPEC §20): «every Monday at 8 review the expenses», run
 by an agent (default ERI) with read-only tools; the result goes to a chat in
 the system project «Scheduled tasks» and arrives as a notification.

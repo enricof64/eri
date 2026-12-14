@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Graph layout helpers: pure functions for D3 force-directed graphs.
  * No imports, no DOM. Used by js/tabs/grafo.js.

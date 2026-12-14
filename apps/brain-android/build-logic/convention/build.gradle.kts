@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Convention plugins. AGP and KGP are `compileOnly`: at runtime they come from
 // the root build classpath (declared there with `apply false`), so both live in
 // the same classloader — see the comment in ../../build.gradle.kts.

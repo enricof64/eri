@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Read my Gmail», the server side (SPEC §824): who has it, and a short-lived access token for it.
 
 The Gmail reading itself happens in brain-assist (`assist/gmail_api.py`, GET-only). Everything that is a

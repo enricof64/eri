@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Visibilità: who sees whom (explicit member/reader grants). */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast } from '../ui.js';

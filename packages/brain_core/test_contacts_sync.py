@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The per-person sync plan: who gets a pair, who is skipped and why."""
 import sys
 from pathlib import Path

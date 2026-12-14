@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Importing a data export (SPEC §234): hostile archives, streaming JSON, the parsers, the job.
 
 Everything here is invented: the exports are built in the tests, never real data."""

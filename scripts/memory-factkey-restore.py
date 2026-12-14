@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What the fact_key POLICY rules (SPEC §287) would have left alive, and a soft restore: DRY-RUN unless --apply.
 
 Through `POST /v1/memories/fact-key-restore` (the logic and the safety live there). Counts only, per person, per bucket,

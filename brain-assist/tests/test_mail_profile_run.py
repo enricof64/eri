@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail profiles, phase (b): the profile is applied in the job and the tool allowlist is enforced IN CODE. Fake LLM, fake mail I/O."""
 import asyncio
 import json

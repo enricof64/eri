@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Gestisci utenti»: what the panel shows by default and who can be entered.
 // Pure (no DOM, no fetch) so the rules are pinned by node tests.
 //

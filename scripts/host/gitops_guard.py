@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Memory guard of the gitops compose deploy that cannot postpone for ever (audit R1/R2/A3).
 
 The deploy job (a cron every few minutes) skips a run when memory is tight. The original guard

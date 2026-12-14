@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The mailbox connection test against in-process fake IMAP/SMTP servers."""
 import json
 import os

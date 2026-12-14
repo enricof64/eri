@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Open WebUI import (SPEC §17.5): models -> agents, chats -> conversations.
 Fictional data only."""
 import json

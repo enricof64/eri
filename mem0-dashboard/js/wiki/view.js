@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The native wiki, as one module (SPEC §806.2 `core:wiki` for the web): tree, reader, editor,
  * backlinks, search, history, trash, templates, daily page, import/export.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project faces API (design 2026-12-05-business-projects): set faces, idempotent template
 application, permissions, goal cap, legacy capabilities, internal door. Offline."""
 from __future__ import annotations

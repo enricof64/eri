@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notes left from the after-call popup: idempotent intake, the retention class, the distilled fact
 (one per note, attributed, tagged, never a secret, held until the contacts-facts sink exists) and the
 outcome chip that proposes a task."""

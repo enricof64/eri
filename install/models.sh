@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Bundled models (compose profile `models`): hardware detection and tier
 # choice, sourced by install.sh. POSIX sh + bash 3.2 compatible (no arrays).
 #

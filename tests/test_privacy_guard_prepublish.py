@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/privacy-guard/prepublish.py: the whole-history audit before a repository goes public.
 
 Every value is INVENTED and assembled at run time, so no realistic address or name sits in this

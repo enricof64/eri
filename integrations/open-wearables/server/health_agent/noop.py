@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """NOOP data (WHOOP recovery, strain, skin temperature…) read from the
 person's own noop_sync receiver database — READ-ONLY, operator-mapped.
 

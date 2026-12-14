@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The Xcode documentation shard: DocC render JSON -> a local-only shard (SPEC 781.6). Synthetic API, no Apple text."""
 import json
 from pathlib import Path

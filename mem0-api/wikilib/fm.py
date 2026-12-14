@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Front matter and Markdown facts for the wiki (SPEC §806.3, §806.5).
 
 Two jobs, both pure (no I/O, no clock):

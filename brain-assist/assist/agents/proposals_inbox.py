@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Proposals inbox helpers (SPEC §423): the cross-agent summary, the age of a proposal and the push.
 
 Nothing here decides or executes a proposal: that stays in `routes._decide` (strong approver, the person the run

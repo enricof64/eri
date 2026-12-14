@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """browser-agent tests: no network (the proxy tests use local sockets only),
 no Chromium except in test_e2e.py, which is skipped when Playwright or its
 browser is not installed (CI runs the same scenario inside the image:

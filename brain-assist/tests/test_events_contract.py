@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The stream-event contract (SPEC §843.2): every event a turn emits is declared in assist/events.py,
 `v`/`seq` are additive and monotone, and a replay keeps the original numbering."""
 import ast

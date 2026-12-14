@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live activity (SPEC §90): the egress proxy's view of each model call, the
 llama-swap probe, and the runner's ephemeral `activity` events."""
 import asyncio

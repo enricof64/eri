@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 2 of the setup chat (design 2026-11-17 §19.1): the helper's sanitiser (T22-T25), the strict validator (T26), the cloud
 confirmation (T27) and what the model can read (T21). A canary sits in a container's Env, labels and mounts, in a `.env` file,
 in a file name and in a mount source: it must reach neither the file the helper writes nor anything the model is given."""

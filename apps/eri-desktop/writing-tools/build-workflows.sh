@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Render the Quick Actions (Services) from template/ and lib/actions.tsv into OUTDIR (default ./dist).
 #   build-workflows.sh [OUTDIR]        -> OUTDIR/<menu name>.workflow
 # The shell command of each action is `"$ERI_TEXT" --service <args>`; ERI_TEXT is the installed eri-text.

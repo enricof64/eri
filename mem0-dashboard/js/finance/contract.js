@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Finance (web), the client's side of the neutral read contract (SPEC §900, `finance-read-v1`).
  * A pure module with no imports: the paths, the error classes and the small selectors every screen shares.

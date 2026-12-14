@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The read-only file browser in brain-assist (SPEC §147): who may look at a
 project's local folder and at a session's workspace, which folder the runner
 is asked for, and the streamed files. The runner (which owns the trees and the

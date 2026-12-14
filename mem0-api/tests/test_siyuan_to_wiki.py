@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/siyuan_to_wiki.py (SPEC §806.10, W8): the converter, the layout, the gates, and the whole import against the
 real wiki router with an in-memory vault. SiYuan is a fake that only knows the read-only endpoints. Synthetic data only."""
 from __future__ import annotations

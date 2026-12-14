@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Host-side consumer of the graph refresh queue (SPEC §854.14). NOT installed by the repository: the operator copies it next
 # to update-graphs.sh and runs it from cron (for example every 5 minutes), or at the start of the nightly job.
 #

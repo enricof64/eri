@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §745.8: themed sub-packs of a connector's tools (data, not code).
 
 A big MCP/OpenAPI connector is one tool pack (`api-chef`, §180.13). With this data it is split into sub-packs

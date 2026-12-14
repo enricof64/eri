@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who is calling ERI Chef (SPEC §32 broker), and with which Mealie.
 
 brain-assist calls this server on behalf of ONE person. On every call:

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Hand-off chip and board links (SPEC §434) — pure functions, no imports, no DOM. Tested in
  * tests/handoff-chip.test.mjs. The chip tells, on a Work ticket row, which agent the ticket was handed to (the W7

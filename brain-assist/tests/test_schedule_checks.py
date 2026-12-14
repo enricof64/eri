@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §424: checks before the model. A quiet tick makes no model call and writes no run row; a failed read is
 never «nothing new»; the answer is strict JSON; cursors move only after an accepted answer. Fictional person: alice."""
 import asyncio

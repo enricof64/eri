@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Hand-off chip and board links (SPEC §434): the model, the links, the strings.
 import test from 'node:test';
 import assert from 'node:assert/strict';

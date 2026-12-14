@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native-wiki backend of /v1/knowledge (switch `KNOWLEDGE_BACKEND=wiki`).
 
 `knowledge.py` was a proxy to SiYuan. With the switch on, the same routes are served in-process from the

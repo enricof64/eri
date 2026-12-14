@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §919: the native writes for the apps (link a bank, upload a statement, add an account). People and money are invented."""
 import asyncio
 import hashlib

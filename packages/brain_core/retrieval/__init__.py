@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Primitive di fusione per il retrieval multi-sorgente del Second Brain.
 
     from brain_core.retrieval import normalise_by_scope

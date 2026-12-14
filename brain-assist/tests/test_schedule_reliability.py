@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §424: overlap, catch-up, backoff with jitter, one notice per failure streak, local-model protection."""
 import asyncio
 import random

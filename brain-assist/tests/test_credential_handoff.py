@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Credential hand-off, brain-assist's half (SPEC §232): a BLIND relay, with the REAL agent protocol code.
 
 The browser service is a fake (httpx.MockTransport) that runs the agent's actual

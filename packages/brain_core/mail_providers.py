@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mailbox provider catalog: ONE data file, no logic about any single provider.
 
 Adding a provider = adding one entry to `PROVIDERS`. Nothing else changes: the

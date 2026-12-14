@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Securities bought with cash that sits in ANOTHER account (SPEC §877).
 
 The canonical model, verified on a throwaway Wealthfolio 3.13.1 (2026-12-11):

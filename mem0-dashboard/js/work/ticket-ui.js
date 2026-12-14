@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * A ticket's detail (a side drawer) and the «Nuovo ticket» dialog, shared by
  * the project page and the Ticket section (SPEC §58, §61.2, §69.3).

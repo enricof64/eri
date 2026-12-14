@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Approval rules: limits and TTLs, the approvable verbs and their validation, the HMAC key shared with
 the broker, who may approve (`can_approve`, `is_approver_token`) and the broker signature."""
 from __future__ import annotations

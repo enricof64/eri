@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Note editor: the pure formatting transforms (js/md-format.js, SPEC §216).
 // Notation: «|» is a caret, «‹…›» a selection.
 import test from 'node:test';

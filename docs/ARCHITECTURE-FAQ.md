@@ -776,20 +776,20 @@ its first user. A non-Italian reader of the oldest decisions has to translate th
 
 ### Q40. What is the licence, and how do contributions work?
 
-**Fact sheet.** ERI is licensed **AGPL-3.0-only** since 2026-11-16; the earlier MIT text is kept for earlier
-recipients (`LICENSES/MIT-pre-agpl.txt`). Every commit carries a DCO sign-off. Contributors also accept a
-light CLA by a comment on the pull request, with no third-party service. Two images (`wa-bridge`,
+**Fact sheet.** ERI is licensed **MPL-2.0** since 2026-12-13 (AGPL-3.0-only from 2026-11-16, MIT before; the earlier MIT text
+is kept for earlier recipients, `LICENSES/MIT-pre-agpl.txt`). Nothing is signed: a contribution is offered
+under MPL-2.0 (inbound = outbound), with no DCO and no CLA. Two images (`wa-bridge`,
 `vdirsyncer`) are GPL-3.0 as a whole. The licensing notes are not legal advice and no lawyer has reviewed
 them.
 **Read** [`../LICENSE`](../LICENSE), [`legal/licensing-notes.md`](legal/licensing-notes.md),
-[`../CONTRIBUTING.md`](../CONTRIBUTING.md), [`legal/CLA.md`](legal/CLA.md),
-[ADR 0010](adr/0010-light-cla-signed-by-pr-comment.md).
+[`LICENSING.md`](LICENSING.md), [`../CONTRIBUTING.md`](../CONTRIBUTING.md),
+[ADR 0011](adr/0011-mpl-2-no-dco-no-cla.md).
 
 ### Q41. How is the code kept trustworthy when AI agents write much of it?
 
 **Why this matters.** The project says plainly that it is built by one person with AI agents.
 Contract first (a SPEC section updated in the same pull request), then automated gates the owner does
-not have to remember: tests, lint, privacy guard, gitleaks, DCO check (no AI session links, no vendor
+not have to remember: tests, lint, privacy guard, gitleaks, commit hygiene check (no AI session links, no vendor
 co-author trailers), licence and pin checks, a runner guard, migration gates and an install smoke test.
 AI help is declared only as `Assisted-by: AI`
 ([`how-this-is-built.md`](how-this-is-built.md), [`dev/ci-policy.md`](dev/ci-policy.md)).

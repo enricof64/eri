@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §560: the quick bar of the desktop app, page side.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

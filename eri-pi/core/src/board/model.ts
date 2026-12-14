@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The session board (SPEC §779), TypeScript twin of `code-runner/code_runner/board.py`.
  *

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Nextcloud file tools for ERI (SPEC §859): the person's OWN account, through the WebDAV code that already exists.
 
 Reads are free: `nextcloud_list`, `nextcloud_read`. Every write goes through the same two-step draft as

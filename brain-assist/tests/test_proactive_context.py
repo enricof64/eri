@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Luoghi e tempi» (SPEC §176): leave-time alerts from the calendar and the
 local router, place triggers from the phone, the controls, and the noise of a
 simulated day. Invented places, a traffic-free fake router, fake notifications,

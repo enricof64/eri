@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §142: ERI Chat and the model's real context — the window minus a
 safety margin, a context-exceeded answer recognized (also mid-stream), one
 shrink-and-retry per turn, never the same request again, a clear message."""

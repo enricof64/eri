@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Chef (SPEC §30): the preset agent and chef-agent's OpenAPI document,
 checked with brain-assist's OWN code paths (agent validation, OpenAPI
 discovery, schema sanitiser), so a change on either side that would break the

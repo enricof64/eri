@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """backup-db.sh, restore-drill.sh and update-graphs.sh read what is specific to
 an installation from the host file (SB_HOST_ENV). Run for real against a fake
 `docker` on PATH; invented names and temporary folders only."""

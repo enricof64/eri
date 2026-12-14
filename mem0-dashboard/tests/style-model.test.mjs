@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Response style» (SPEC §831): the pure model, the wiring in onboarding and Settings, the locale keys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

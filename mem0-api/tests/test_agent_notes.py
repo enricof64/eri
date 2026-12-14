@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §422: per-agent scratchpad notes. Fictional data only.
 
 Two halves, and the second is the one that matters: (1) the storage primitive (rewrite, budget archive,

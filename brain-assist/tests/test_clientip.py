@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The address the login / pairing rate limits count (audit: behind a proxy everyone was the proxy)."""
 import time
 from types import SimpleNamespace

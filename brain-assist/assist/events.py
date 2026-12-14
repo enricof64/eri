@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The turn's stream events: one declared schema, plus the additive `v` and `seq` fields.
 
 Every message a turn sends to its client goes through `TurnRun.emit` (turns.py) as a plain

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §263: the model cannot send from a person's mailbox through ANY tool in ANY
 channel. Two layers: an AST test that lists the only modules allowed to reach the
 send primitive or mint a proof, and a behavioural matrix (every channel / path the

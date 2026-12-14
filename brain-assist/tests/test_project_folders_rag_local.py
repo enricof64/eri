@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project folders, second round (SPEC §21.9, §21.10).
 
 - Nextcloud files prefer the text the Second Brain already indexed (OCR of

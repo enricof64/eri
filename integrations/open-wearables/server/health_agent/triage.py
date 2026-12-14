@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`sintomi_triage`: a conservative, deterministic triage helper.
 
 Given the symptoms in the person's words (plus age, days, temperature,

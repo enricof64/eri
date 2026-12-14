@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenFIGI mapping (ISIN → listings). Keyless: 25 requests/minute. Verified live 2026-12-11."""
 from __future__ import annotations
 

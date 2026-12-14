@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reading one web page for research (SPEC §76, v2 2026-10-25): a chain of readers."""
 from __future__ import annotations
 

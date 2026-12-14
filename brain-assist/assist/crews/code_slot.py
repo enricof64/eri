@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A crew's coding slot (SPEC §854.1): an ERI Code session in a worktree of the crew's project, behind `CREWS_CODE_SLOTS`.
 
 Everything is ERI Code's own: `code_task.checkout` (the project's checkout and §55 permissions) and `croutes.create`

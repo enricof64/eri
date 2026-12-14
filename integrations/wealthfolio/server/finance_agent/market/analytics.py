@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Portfolio analytics: pure functions over price series, no I/O, no numpy
 (the image has none). Series are `{ISO date: price}` dicts. Everything here is
 tested with hand-computed numbers in tests/test_market_analytics.py."""

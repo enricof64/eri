@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connector catalog and shared (server-wide) connectors (/v1/connectors, /v1/services)."""
 
 import json

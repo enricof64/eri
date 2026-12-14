@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A `reader` grant opens memories and documents, never somebody's live personal services.
 
 External audit of «Vertical 1», finding C3: bob holds a `reader` grant on alice. The grant is

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Basemap of the dashboard Map tab: the self-hosted tiles by default, or an external provider.
 
 The Map tab draws a heatmap of the person's GPS points. Under it there can be a basemap, and WHO serves it

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Workspace through Google's official remote MCP servers, READ ONLY, for the agent-facing tools (SPEC §866).
 
 From 2027-02-01 Google wants AI agents and similar tools to reach Workspace data through its MCP servers (or the

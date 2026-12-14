@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code P3 in brain-assist: project memory before/after a session,
 notifications, maintenance, paid API models (Code + chat).
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri about` and `eri --version --verbose` (SPEC §481): what eri is built on and under which licences.
  * Pi is a dependency, never forked: the credit and the licence texts the MIT licence asks for live here, in
@@ -18,14 +18,14 @@ export interface AboutFacts {
 
 const T = {
   it: {
-    what: "ERI Code nel terminale, la CLI di ERI Brain. AGPL-3.0-only (LICENSE e NOTICE del repository ERI).",
+    what: "ERI Code nel terminale, la CLI di ERI Brain. MPL-2.0 (LICENSE e NOTICE del repository ERI).",
     built: "Costruito su Pi {pi} ({repo}), licenza MIT, © 2025 Mario Zechner (Earendil Works). Pi è una dipendenza, non una copia modificata.",
     advisor: "Il consulente è pi-advisor 0.3.0 di RimuruW (MIT), incluso con la sua licenza.",
     texts: "I testi delle licenze: `eri about --license`; l'elenco completo è THIRD_PARTY_NOTICES.md nel repository di ERI.",
     source: "Codice sorgente corrispondente: {src}",
   },
   en: {
-    what: "ERI Code in your terminal, the CLI of ERI Brain. AGPL-3.0-only (LICENSE and NOTICE of the ERI repository).",
+    what: "ERI Code in your terminal, the CLI of ERI Brain. MPL-2.0 (LICENSE and NOTICE of the ERI repository).",
     built: "Built on Pi {pi} ({repo}), MIT licence, © 2025 Mario Zechner (Earendil Works). Pi is a dependency, not a modified copy.",
     advisor: "The advisor is pi-advisor 0.3.0 by RimuruW (MIT), included with its licence.",
     texts: "The licence texts: `eri about --license`; the full list is THIRD_PARTY_NOTICES.md in the ERI repository.",
@@ -33,7 +33,7 @@ const T = {
   },
 } as const;
 
-/** Where the corresponding source of ERI is offered (AGPL-3.0); `ERI_SOURCE_URL` points a fork at its own copy. */
+/** Where the corresponding source of ERI is offered (a courtesy link: MPL-2.0 does not require it for a network service); `ERI_SOURCE_URL` points a fork at its own copy. */
 export const SOURCE_URL = (process.env.ERI_SOURCE_URL || "").trim() || "https://github.com/enricof64/eri";
 
 export const PI_REPO = "https://github.com/earendil-works/pi";

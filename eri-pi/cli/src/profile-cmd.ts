@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri profile add|use|list|rm` and `--profile NAME` (SPEC §484): several servers, people and spaces on one machine.
  * A profile is one server + one login (its token, in the 0600 credentials file) + optionally one work space and model.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The OpenUI renderer of the artifact viewer (issue #354): vendored, nonce'd,
 offline, Italian labels, plain-text fallback."""
 import json

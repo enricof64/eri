@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Memory proposals (B3): js/tabs/memory-proposals-model.js
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sealing of secrets at rest: AES-256-GCM envelope, legacy Fernet still readable."""
 import base64
 import hashlib

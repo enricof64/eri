@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Finding a model server on this computer and reading the context it really runs (SPEC §789.6, the contract of §780).
 //!
 //! Port of `eri-pi/cli/src/local-probe.ts`: the same ports (plus 8181, the recovery kit's llama-server), the same strict read of

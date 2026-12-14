@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Timeline tab — chronological multi-source history view (journal, coding
  * sessions, past calendar events, completed tasks) over a navigable

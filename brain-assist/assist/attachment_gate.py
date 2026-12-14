@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Client of `attachment-gate`: the only way an inbound e-mail attachment may reach the assistant.
 
 brain-assist never opens, parses or even stores such a file. It hands the bytes to the gate (quarantine, clamd,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The module registry of the eri extension (SPEC §791). A feature that only needs `pi`, the language, the environment and
  * the options is a MODULE: it registers itself here, from its own file, with the phase and the order in which it must be

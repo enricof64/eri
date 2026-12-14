@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Code sessions: lifecycle, the run loop, budgets, approvals, the GPU slot.
 
 A session = a workspace + an engine session (persisted in a per-session agent

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Nightly graphify update — run from the host crontab (06:00)
 # graphify (pypi: graphifyy) is NOT installed on the host (RAM-rooted /root gets
 # wiped on reboot, which is how the June install silently disappeared). Instead

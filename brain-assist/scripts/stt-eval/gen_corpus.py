@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Corpus for measuring invented transcriptions in voice turns (pill).
 
 Each clip has the shape of a real phone turn: ~480 ms of pre-roll, the

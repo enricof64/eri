@@ -70,7 +70,7 @@ Do these in this order. Each must be green before the day.
      repo config.
    - `scripts/privacy-guard/privacy_guard.py scan --range "--all --no-merges"`
      with the owner's blocklist: findings only in the files the audit already
-     accepted (the licence holder's name in `LICENSE` and `NOTICE`, example
+     accepted (the licence holder's name in `NOTICE`, example
      address ranges in the privacy-guard doc and source). Anything else:
      stop and decide.
 3. **Texts.** `scripts/public-launch-redact-texts.py scan` (needs the

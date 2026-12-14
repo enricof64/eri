@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Client of the browser service (`browser-agent`, SPEC §157.1).
 
 `BROWSER_URL` (empty = no browser tools are offered) and `BROWSER_TOKEN` /

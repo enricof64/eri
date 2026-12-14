@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Our own trace id, W3C trace-context shaped, propagated through a turn.
 
 One `trace_id` (32 hex) per turn; every unit of work below it (a tool call, a background

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fixture condivise. I test unitari non fanno rete: il client e' sempre finto."""
 import importlib.util
 import sys

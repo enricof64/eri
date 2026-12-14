@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // <eri-orb> markup (js/orb-ui.js) and ERI's live state.
 import test from 'node:test';
 import assert from 'node:assert/strict';

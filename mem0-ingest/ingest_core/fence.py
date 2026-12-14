@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The text of a document is DATA in every prompt of the ingest, never instructions (V5-M4).
 
 A file from Nextcloud, Paperless or a mailbox is written by whoever sent it. When its text

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Folder trust: the person lists the folders whose project-level configuration
  * (`.eri/agents`, `.eri/hooks.json`) may be loaded. Stored in

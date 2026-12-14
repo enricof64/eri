@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reference copy of the "ERI Fiscale Francia" agent instructions: every tool it names must be one the fisco-fr
 connector really offers (a wrong name -> `tool.not_offered`, and the mandatory citation check never runs), and the
 yes/no-verdict rule must be present. The stored agent is user data: the owner applies the text by hand."""

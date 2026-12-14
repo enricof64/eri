@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Identity providers the apps and the CLI sign in with (SPEC §94, ADR 0007).
 
 A provider is configuration, not code: `ERI_AUTH_PROVIDERS` (a JSON list) or

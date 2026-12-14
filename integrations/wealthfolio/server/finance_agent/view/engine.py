@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance: the arithmetic behind the read contract (SPEC §900).
 
 Pure functions, no I/O, no vendor. Every one has a shared test vector in

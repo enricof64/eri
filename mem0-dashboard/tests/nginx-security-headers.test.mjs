@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Audit V7-M2: nosniff / no-referrer / frame protection on EVERY response, not just `location /`.
 // nginx quirk: a location with ANY add_header of its own drops every add_header inherited from the
 // server block, so the rule is checked on the EFFECTIVE set of each location, not on the text.

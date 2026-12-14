@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Memory of ONE work project, for whoever the project is shared with.
 
 A work project's memories live in the SPACE's scope (`w-…`, the owner of its chat folder), tagged with

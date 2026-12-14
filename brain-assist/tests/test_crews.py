@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §854: agent crews. Flag off, validation, owner-scoped CRUD, the runner (consult sub-turns faked: no model,
 no network), the cap, the review loop, refusals before any step, the job and its live view."""
 import asyncio

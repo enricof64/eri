@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """App settings (SPEC §182): web-first, the apps in parity through the same API."""
 import json
 

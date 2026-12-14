@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Ticket — every ticket of the work space the person can read (SPEC §58.3):
  * «Miei» (assigned to me), «Tutti» (one project or all), «Board» (by status

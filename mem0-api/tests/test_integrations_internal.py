@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Internal integrations endpoint: status of connectors per user.
 
 Used by brain-assist /v1/integrations to aggregate all connector metadata

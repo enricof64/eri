@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Custom agents in the web chat (docs/brain-assist/SPEC.md §17) — the pure
  * part: form <-> API body, tool modes, picker order. No DOM here, so that

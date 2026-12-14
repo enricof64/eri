@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SSRF guard for outgoing MCP connections.
 
 An MCP server URL is typed in by a person and then fetched by this server,

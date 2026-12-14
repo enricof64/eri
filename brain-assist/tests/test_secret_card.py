@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The secure setup card (docs/design/2026-11-17-conversational-setup.md §9-§14).
 
 A CANARY (a random-looking key the test types into the card) must reach mem0-api's connect route and NOWHERE else:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Client towards mem0-api and eri-rag-api with the service token.
 
 RULE (SPEC 1.1): an explicit `user_id` is ALWAYS passed here, already checked

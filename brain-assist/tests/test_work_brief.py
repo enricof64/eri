@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Work in the morning brief and in ERI Task, opt-in (SPEC §71, design
 work-phase2 §10).
 

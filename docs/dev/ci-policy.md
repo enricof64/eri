@@ -61,7 +61,7 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
 
 | | Every push (opened / synchronize / reopened) | With label `ci:full` (event `labeled`, and every later push while the label stays) or at `ready_for_review` |
 |---|---|---|
-| Light | `Gates` (secrets, licences, pins, DCO, SPEC, migrations gate), `Lint`, `Privacy` and `migrations` on their own paths | same |
+| Light | `Gates` (secrets, licences, pins, commit hygiene, SPEC, migrations gate), `Lint`, `Privacy` and `migrations` on their own paths | same |
 | Heavy | not run | `Tests` (Python, Go, eri-pi, settings smoke), `Build images`, `Android` (tests + debug APK, one job), `Install smoke` (own paths), `iOS compile (Linux)` (own paths) |
 
 `Android parity shots` and the per-app `android-*-apk.yml` are manual

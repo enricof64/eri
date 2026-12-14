@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Limits of `estrai_da_documenti` (SPEC §120): web settings first, env as default.
 
 The owner edits them in the web settings (dashboard «Sistema», mem0-api

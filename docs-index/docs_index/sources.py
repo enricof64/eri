@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Source loaders: ZIM archives, markdown/adoc trees, tldr-pages -> unit dicts.
 
 Every loader yields `(cursor, unit)`; a cursor is an opaque string the builder stores at each checkpoint and

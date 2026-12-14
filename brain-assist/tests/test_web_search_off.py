@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Web search is OFF unless a SearXNG URL is configured, and an unreachable
 one answers with a clear message instead of a traceback (SPEC §245)."""
 import asyncio

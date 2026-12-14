@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Visibility resolution for the Second Brain — multi-tenant, isolated by default.
 
 Two questions are answered here, and they are not the same question:

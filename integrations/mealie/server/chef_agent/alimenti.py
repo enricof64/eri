@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Schede degli alimenti e abbinamenti: `info_alimento`, `abbinamenti`.
 
 - Stagionalità in Italia, allergeni UE, conservazione e usi: tabella curata

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §822: tiered retention, mem0-api side. A tiny in-memory Postgres behind the fake cursor; invented data only."""
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run, before `git push`, the CI checks that your change can turn red.
 
     scripts/precheck.sh            # relevant checks for the files this branch touches
@@ -120,21 +120,21 @@ def c_conflict(ctx: Ctx) -> Result:
     return Result("skip", [f"merge-tree could not run (rc {rc}): " + " ".join(tail(out, 2))])
 
 
-def _load_dco(ctx: Ctx):
-    p = ctx.root / ".github/scripts/dco-check.py"
+def _load_commit_check(ctx: Ctx):
+    p = ctx.root / ".github/scripts/commit-check.py"
     if not p.exists():
         return None
-    spec = importlib.util.spec_from_file_location("dco_check_local", p)
+    spec = importlib.util.spec_from_file_location("commit_check_local", p)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)  # type: ignore[union-attr]
     return mod
 
 
 def c_commit_hygiene(ctx: Ctx) -> Result:
-    """CI's dco-check rules a, b, c, d (session link, Co-Authored-By, personal e-mail, Assisted-by) on the local commits."""
-    mod = _load_dco(ctx)
+    """CI's commit-check rules a, b, c, d (session link, Co-Authored-By, personal e-mail, Assisted-by) on the local commits."""
+    mod = _load_commit_check(ctx)
     if mod is None:
-        return Result("skip", ["dco-check.py not in this checkout"])
+        return Result("skip", ["commit-check.py not in this checkout"])
     try:
         commits = mod.git_commits(ctx.base, "HEAD")  # runs in the cwd = repo root (see main)
     except Exception as ex:  # pragma: no cover
@@ -148,9 +148,6 @@ def c_commit_hygiene(ctx: Ctx) -> Result:
             c["author_login"] = owner
     errs, warns = mod.hygiene(commits, "", "", owner)
     notes = [f"warning: {w}" for w in warns]
-    for c in commits:
-        if "Signed-off-by:" not in c["message"] and c["author_email"].endswith("users.noreply.github.com"):
-            notes.append(f"warning: {c['sha'][:7]} has no Signed-off-by trailer (house rule)")
     if errs:
         return Result("fail", [*errs, *notes][:TAIL])
     return Result("ok", notes[:3])

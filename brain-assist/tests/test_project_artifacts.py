@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A project's artifacts for ERI Code (SPEC §145).
 
 * `GET /v1/code/projects/{id}/artifacts[/{aid}]`: the artifacts of the chats of

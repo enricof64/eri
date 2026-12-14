@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Panoramica: service health, ingest totals, memories per user. */
 import { RAG, api } from '../api.js';
 import { escHtml } from '../ui.js';

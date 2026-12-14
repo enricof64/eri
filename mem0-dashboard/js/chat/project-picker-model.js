@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Add to project» (chat menu → Move to project): which folders a chat may be filed in, the search and the date under
 // each name. Pure (no DOM, no i18n import) so node:test can run it. The Kotlin twin is `ProjectPickerRules` +
 // `ChatSpaceRules.movableFor` (core/chatui).

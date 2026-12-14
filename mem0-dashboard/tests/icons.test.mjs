@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The self-hosted Material Symbols font holds ONLY the icons listed in
 // fonts/material-symbols.txt (scripts/fetch-dashboard-fonts.mjs). An icon the
 // code uses but the font lacks renders as its name in letters («search»), so

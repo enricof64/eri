@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * HTML of the live progress list (SPEC §312.5b). Markup only: the model is progress.js. Every icon
  * is a small inline SVG animated by CSS (css/chat-progress.css) — no library, no script.

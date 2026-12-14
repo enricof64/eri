@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The chat key must be able to use every paid model (regression 2026-11-16: LiteLLM 403 «not available for
 this API key», because `/model/new` never touched the key's `models`). A stateful in-process LiteLLM stub:
 deployments with access groups, a key with a `models` list, `/v1/models` that expands groups like the real one."""

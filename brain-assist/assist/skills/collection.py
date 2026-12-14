@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import a whole GitHub repository of skills as a **catalog** (SPEC §42.8).
 
 A collection repository (obra/superpowers, K-Dense-AI/scientific-agent-skills,

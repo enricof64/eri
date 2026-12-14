@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §36: the Vikunja adapter — a person's own token (direct API, mocked
 Vikunja) and the legacy single account through mem0-api (primary user only).
 Fictional users and data; no network."""

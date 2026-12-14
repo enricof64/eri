@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-1: brain-assist's half of an erasure. Invented data in throw-away stores."""
 import json
 import os

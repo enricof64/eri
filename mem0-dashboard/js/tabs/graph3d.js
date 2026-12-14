@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Graph v2 (SPEC 808): the 3D view of the knowledge graph, drawn with the vendored 3d-force-graph (three.js, MIT).
  *

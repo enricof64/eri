@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Gestisci utenti» and the header scope toggle (2026-11-18): the panel opens on
 // the signed-in person and never loads anybody else; other people are never chips.
 import test from 'node:test';

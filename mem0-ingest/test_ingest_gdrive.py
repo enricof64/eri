@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`ingest_gdrive` (SPEC §862): linked Drive folders as a RAG source, per person.
 
 Offline: a fake Drive behind httpx.MockTransport, the RAG and mem0-api are doubles. What matters is what a mistake does

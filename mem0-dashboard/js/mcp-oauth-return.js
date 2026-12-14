@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The provider's return to the dashboard after «Connect» on an OAuth tool source (SPEC §247).
  *

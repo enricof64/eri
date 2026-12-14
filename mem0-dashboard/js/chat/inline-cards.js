@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * OpenUI cards INSIDE the chat messages (#354): a `ui` artifact is the answer
  * itself, so it is drawn in the message, not behind a chip. Pure helpers (no

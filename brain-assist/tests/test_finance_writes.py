@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §919: finance writes from the apps wait for a phone approval; the card freezes the arguments. finance-agent is mocked."""
 import asyncio
 import hashlib

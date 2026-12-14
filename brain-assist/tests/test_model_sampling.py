@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §842: the model's sampling record, the Style stops, the explicit temperature on a chat request, the
 storage of the stop on the conversation and the project, and the settings routes."""
 import asyncio

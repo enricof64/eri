@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Entity and relation extraction for the semantic graph: the prompt, its closed relation vocabulary,
 the post-parse validation and the prompt version (SPEC 827).
 

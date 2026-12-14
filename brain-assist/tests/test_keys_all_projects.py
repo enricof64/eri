@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Usa in tutti i progetti» (SPEC §73.9): an administrator extends a Personal key to every project, work spaces
 included, for the key owner's own turns. Fictional people only: `erin` (administrator, owns the key), `bob` (member of
 the work space). No real key, no network."""

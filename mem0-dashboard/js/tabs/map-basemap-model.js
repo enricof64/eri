@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Basemap of the Map tab (SPEC §825): pure model, no DOM. tests/map-basemap.test.mjs pins it.
  *

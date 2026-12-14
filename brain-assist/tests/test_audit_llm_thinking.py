@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """LLM-quality audit 2026-12-04: Q4-1/2/3 (thinking is explicit, per model, with a floor that never shrinks),
 N6 (the cloud reasoning list survives an interleaved stream), N11 (the non-stream step carries the budget)."""
 import asyncio

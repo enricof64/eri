@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run the benchmark: `python -m bench_dag.run --arms A,B,C --reps 3 --out runs.jsonl` from `brain-assist/tests`.
 
 Needs a model endpoint: BENCH_LITELLM_BASE (an OpenAI-compatible /v1) and optionally BENCH_LITELLM_KEY,

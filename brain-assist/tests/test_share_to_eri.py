@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Condividi con ERI» from any app (SPEC §165): a share turn carries one line
 in its user message (never the system prompt), the screenshot reaches the
 model as an image, and the model can route it to a specialist agent.

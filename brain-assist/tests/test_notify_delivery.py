@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notification delivery (SPEC §775): dedup, the digest and quiet hours, the synced dismiss, the delivery measure.
 
 All names and texts are fictional.

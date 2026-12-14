@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Temporal and entity-aware recall for /v1/ask, and the derived `network` label (SPEC 807, H1).
 
 Everything here is pure. Nothing is stored: `network` is computed on read, and `as_of` / `between` / `entity`

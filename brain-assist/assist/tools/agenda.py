@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Agenda tools (SPEC §35): free slots, calendar writes with confirmation,
 task updates, the day's brief on demand.
 

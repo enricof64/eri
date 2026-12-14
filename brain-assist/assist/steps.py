@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Step timeline of a turn and the loop guard (SPEC §23).
 
 A turn is a sequence of steps the chat clients show as a condensed timeline:

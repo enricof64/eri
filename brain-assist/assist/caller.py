@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who is acting, and with whose credentials (SPEC §31.3).
 
 Second Brain does not decide what a person may do in an external service (Home

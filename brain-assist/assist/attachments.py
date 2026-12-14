@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Files attached to a turn («Condividi con ERI», 2026-10-07).
 
 Besides images (P3, `vision.py`) a turn can carry ANY file:

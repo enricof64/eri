@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Memory proposals (SPEC: memories from documents): facts a document suggests that wait for a person's «yes».
 
 A SEPARATE table (`memory_proposals`, migration 0021): nothing that reads memories reads it. The distiller writes proposals;

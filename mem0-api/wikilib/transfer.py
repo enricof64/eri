@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import and export of wikis (SPEC §806.10): Obsidian/Markdown folders, SiYuan, PDF-as-wiki, zip export.
 
 Every import is a job with a **dry-run report** and never works in place: when any imported path

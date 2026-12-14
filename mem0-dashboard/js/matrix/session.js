@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The Matrix session of ONE browser tab. Policy: the access token is kept in sessionStorage only (it dies with the
  * tab; never persistent storage, never a cookie), the password is never kept anywhere, message text is never stored.

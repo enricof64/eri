@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Budget, formatting, licence flags and Sources footer of docs_search/docs_open (SPEC 781.3, 781.7)."""
 import asyncio
 import importlib.util

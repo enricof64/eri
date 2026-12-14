@@ -225,8 +225,8 @@ of weights, and replacing the embedder.
 
 ### 819.3 Public-release readiness checklist
 
-Already in the repository: `LICENSE` (AGPL-3.0-only, per-file SPDX headers,
-pre-AGPL MIT text kept), `DCO` with `dco-check.py` in CI, `THIRD_PARTY_NOTICES.md`
+Already in the repository: `LICENSE` (MPL-2.0, per-file SPDX headers,
+pre-AGPL MIT text kept), `commit-check.py` in CI, `THIRD_PARTY_NOTICES.md`
 with `licence-check.py`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CONTRIBUTING.md`,
 `CREDITS.md`, the privacy guard (`privacy.yml`), `pin-check.py` and `renovate.yml`,
 `install-smoke.yml` (installer from scratch with a fake LLM, bash 3.2 check),
@@ -254,8 +254,7 @@ Missing or to decide (list only):
 - support policy: supported OS/Docker versions, upgrade path of `models-data`
   (catalog changes, removed models), telemetry statement (none), issue templates
   for install problems;
-- legal: trademark/name use of "ERI", contributor licence wording after the AGPL
-  change (decided 16/11: DCO + grant clause), export/AI-regulation notes for a
+- legal: trademark/name use of "ERI", contributor licence wording (decided 13/12: MPL-2.0, no DCO, no CLA), export/AI-regulation notes for a
   public model-running product.
 
 ### 819.4 Tests and what is verified

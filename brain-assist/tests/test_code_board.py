@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The session board over REST (SPEC §779.4, §779.7): a fake code-runner behind the proxy routes, and the
 «Salva come…» export with its idempotency and space separation. Fictional people only."""
 import json

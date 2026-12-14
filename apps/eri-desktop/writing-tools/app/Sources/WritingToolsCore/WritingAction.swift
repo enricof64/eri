@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import Foundation
 
 /// The actions of the panel's chips. `translateEN` / `translateIT` are one API action (`translate`) with a target language.

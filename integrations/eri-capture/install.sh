@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # One command to record your coding sessions into your ERI (SPEC §810).
 #
 #   ./install.sh --url https://eri.example.com --token-file ~/.config/eri/capture-token

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers of Impostazioni → Conservazione dei dati grezzi (SPEC §822). No DOM, no network. */
 
 export const MAX_DAYS = 3650;

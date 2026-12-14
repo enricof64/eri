@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Thinking levels for API models (SPEC §286): the capability per model, the level -> `reasoning_effort`
 request, no temperature on a thinking model, room for the thought, usage that already counts it, old clients
 unaffected. Fictional models; LiteLLM and the providers are route stubs, no real key, no spend."""

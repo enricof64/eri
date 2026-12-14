@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Post a signed event to brain-assist's infra webhook (`/v1/internal/push/infra`).
 
 Shared by the host jobs (gitops compose deploy, alert bridge). Same wire format as the shell

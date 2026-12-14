@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.shared.assist.vision
 
 // The single "attach an image to this turn?" rule (P3). Split from Images.kt,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import and export (SPEC §806.10): round trip, zip safety, SiYuan cleaning, PDF-as-wiki, dry run, isolation."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Outcome check badge (SPEC §420): what the server ACTED ON against what the person APPROVED.
 // Pure model, no DOM. The field `outcome_check` comes from the server only when the check is on:
 // `{verdict: match|mismatch|unknown|skipped, expected, found, field}`. Unknown fields are ignored.

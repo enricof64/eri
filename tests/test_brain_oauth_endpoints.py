@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The MCP OAuth front reads any OIDC provider's endpoints (ADR 0007): env
 override > discovery document > Pocket ID's paths (the old hard-coded ones)."""
 import pytest

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which Android apps (and Gradle modules) does a change affect?
 
 Design: docs/design/2026-12-05-per-app-releases.md, section 2.

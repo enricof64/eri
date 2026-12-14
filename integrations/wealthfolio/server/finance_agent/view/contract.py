@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance: the neutral READ contract (SPEC §900), version 1.
 
 One UI (web, Android, iOS, the advisor sheet) calls ONLY this contract; behind

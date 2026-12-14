@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-phone — "ERI Telefono": the phone dialer of the ERI family (SPEC brain-assist §189).
 // P1 = a secondary dialer: keypad with T9, favourites, recents, contacts, «Chiama con»
 // (cellular / WhatsApp / WhatsApp Business / ask) per contact synced through

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! macOS system notifications through `UNUserNotificationCenter` (SPEC §761). NOT run in CI: type-checked and exercised by hand on a Mac.
 //!
 //! Two categories: `ERI_OPEN`, with an «Open» action, and (SPEC §792) `ERI_CHECKIN`, with «Yes» and «Snooze» that run without opening the app

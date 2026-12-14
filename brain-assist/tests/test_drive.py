@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §862: `drive_search` and `drive_read`: the caller's own Drive, read only, untrusted output.
 
 Fake Drive behind httpx.MockTransport, the account registry and token route of mem0-api replaced by doubles. All names,

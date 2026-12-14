@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Execution of scheduled tasks: the in-process scheduler and one run.
 
 Why in-process and not host cron: a schedule is user data (created from the

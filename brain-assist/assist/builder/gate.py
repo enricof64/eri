@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may use a builder profile, and from where (SPEC §814.2).
 
 Three independent conditions, all checked server-side and again at execution:

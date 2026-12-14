@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail via the `himalaya` CLI (P9 «posta», owner's decision of 06/10).
 
 Why himalaya and not hand-rolled IMAP: it is what the old harness used, the config is

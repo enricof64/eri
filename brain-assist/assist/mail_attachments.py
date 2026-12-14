@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Files attached to an e-mail card (SPEC §865).
 
 A card stores REFERENCES and metadata, never bytes: `{src, ref, name, size}` per file, where `src` is one of

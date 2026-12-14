@@ -647,7 +647,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Device-token database, delivery TTL, devices per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
-| `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (AGPL-3.0 section 13): `/v1/about` of mem0-api and the RAG API. Set it to your fork if you modify ERI |
+| `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (a courtesy link under MPL-2.0): `/v1/about` of mem0-api and the RAG API. Set it to your fork if you modify ERI |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
 | `CODING_DISPLAY_NAME` | no | `ERI Coding` | Name the coding MCP presents itself with (OAuth metadata) |
 | `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where mem0-api, mem0-mcp, mem0-ingest and brain-assist reach the RAG service |

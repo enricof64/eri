@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §427: the hand-off tools exist in eri-coding-mcp only where AGENT_HANDOFF_RECORD is on."""
 import importlib.util
 import os

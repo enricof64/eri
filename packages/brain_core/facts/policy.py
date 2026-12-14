@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Resolve a stored `fact_key` to a class, a policy and a BUCKET, and decide who retires whom (pure, no I/O).
 
 A bucket is the unit inside which values compete: `(class,)` for single, `(class, period)` for per_period,

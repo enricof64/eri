@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Lavoro's building blocks, in the redesign's language (DESIGN.md §2): cards
  * with an icon header and mono meta, list rows with a dot, status badges,

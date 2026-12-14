@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The server side of the laptop pack: hot tier, profiles, local_only, file serving with Range (SPEC 781.6)."""
 import json
 import sqlite3

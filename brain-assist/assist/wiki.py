@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/wiki/*` for the apps and the web client (SPEC §806): a thin proxy to mem0-api.
 
 The wiki's rules, its vault and its index live in mem0-api (`wikilib`); this module only

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Paid API models (Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter) for ERI Chat and ERI Code.
 
 SPEC §25.15. Local models stay the default; nothing paid is used unless the

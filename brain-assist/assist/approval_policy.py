@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Deterministic approval policy (SPEC §225): fewer questions, same safety.
 
 A request for approval is resolved to one of four actions by a TABLE, never by

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The policy: which Docker API calls pass, and what a container create may ask.
 
 Pure functions, no I/O except `os.path.realpath`/`isdir` on bind sources.

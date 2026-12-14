@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Chef acts as the person talking (SPEC §30.6): no service-wide Mealie
 token, a per-request client with the caller's own token, refused without one."""
 import pytest

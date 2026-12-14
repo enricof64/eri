@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Italian sanity suite: the path the Italian-speaking household runs (`ASSIST_LANG=it`).
 
 The suite runs on the product default, English. This small file runs on Italian

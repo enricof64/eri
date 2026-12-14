@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Engine-side configuration written into a session's agent dir (registries, MCP adapter, model routes, extra files)."""
 
 from __future__ import annotations

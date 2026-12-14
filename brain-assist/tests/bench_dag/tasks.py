@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fourteen synthetic multi-step tasks with deterministic oracles (no LLM judge).
 
 Each task: a request text, a builder that fills a `World` from a seed (all names invented), and an

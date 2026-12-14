@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Regenerate classic.json and classic_golden.jsonl (SPEC §856): the shared parameters of what Classic does without asking.
 
     PYTHONPATH=code-runner python3 eri-pi/core/policy/gen_classic.py

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The project-secret card of an ERI Code session (docs/design/2026-11-17-conversational-setup.md §13.2).
  *

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project catalog (SPEC §55 S5): catalog/all, from-repo, link folders, usage."""
 import asyncio
 import json

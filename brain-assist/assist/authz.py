@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who is who: ONE authority for roles (harness review #5, SPEC §39.5).
 
 Before this module seven different notions of "administrator" lived in the

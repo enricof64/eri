@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Regenerate readonly_golden.jsonl: shared verdicts of the read-only shell classifier.
 
 Each line is one command and the verdict of code-runner's `readonly.classify`

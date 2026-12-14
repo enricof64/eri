@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tiered rate limits (SPEC §909).
 
 A *tier* is a named budget (requests per window) that is counted per key: a person, an address. Route code

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Internal ticket #48: Pi's own `/login` only ever offered its AI-model
  * providers (nothing to do with ERI). `createEriOAuth` is what the `eri`

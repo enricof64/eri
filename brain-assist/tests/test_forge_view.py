@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The «Codice» view of a project's primary repository (SPEC §63).
 
 * read through the SPACE's connection for the primary's host (never a mirror,

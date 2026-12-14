@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC 840: the model and the thinking option of each background job, chosen by the owner (Settings > Models)."""
 import asyncio
 import json

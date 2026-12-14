@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Journal entries and the voice diary (/v1/journal)."""
 
 import asyncio

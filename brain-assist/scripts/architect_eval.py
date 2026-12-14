@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Eval of ERI Architect's drafting on a real model (SPEC §814.6).
 
 For each realistic «create this agent» request the model gets the Architect's own instructions and the blueprint

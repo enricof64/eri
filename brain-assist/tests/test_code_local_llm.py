@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §93.5: the `eri` CLI's models, relayed to code-egress.
 
 The runner (`POST /egress-tokens`) and code-egress are httpx MockTransport

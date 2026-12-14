@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Loop eval on cassettes (SPEC §843.5): the agent loop scored against recorded runs, with NO live model.
 
 Two eval levels, on purpose:

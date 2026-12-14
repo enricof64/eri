@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A local fixture site (static HTML forms) for the self-test and the tests.
 
 Served on 127.0.0.1 by the standard library, no network. Pages:

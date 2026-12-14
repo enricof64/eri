@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Personal data feeds for the dashboard: location (Dawarich), finance (Wealthfolio), wearables (/v1/location, /v1/finance, /v1/health/wearables)."""
 
 import httpx

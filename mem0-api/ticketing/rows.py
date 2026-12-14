@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Column lists and row -> dict mappers for tickets and comments."""
 from __future__ import annotations
 

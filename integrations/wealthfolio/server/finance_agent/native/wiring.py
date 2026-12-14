@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """How the native store plugs into the existing service (SPEC §904), without a second code path.
 
 * `CompositeSource`: the bank-feed reads (`transactions`, `freshness`) go to the native store for native

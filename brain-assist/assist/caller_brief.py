@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The caller brief (SPEC §189.32): what ERI Telefono shows under the caller's name, in at
 most three short Italian lines, built from the caller card without a model call.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-image numbers (no names, no text): orientation, size, conf and CER per variant."""
 import json
 import os

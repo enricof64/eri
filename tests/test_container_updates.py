@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/container_updates.py — la logica di stato è pura: niente Docker, niente rete."""
 import importlib.util
 from pathlib import Path

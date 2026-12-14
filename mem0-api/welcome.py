@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """First-run welcome of the dashboard (#381): has this person dismissed it?
 
 Routes (any signed-in caller, always about the caller):

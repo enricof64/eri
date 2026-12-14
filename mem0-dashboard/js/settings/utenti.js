@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Impostazioni → Utenti: the user registry (create, groups, persona, admin, deactivate) and the per-user service editor. */
 import { api, errMessage } from '../api.js';
 import { escHtml, modal, spinner, toast } from '../ui.js';

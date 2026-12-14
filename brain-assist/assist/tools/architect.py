@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The tools of ERI Architect (SPEC §811). Registered in REGISTRY, NEVER in CANONICAL, and hidden from
 everybody but the owner while `ARCHITECT_ENABLED` is on (`allow=architect.visible_to`): only the agent
 «ERI Architect» (preset `eri-architect`) lists them. Every handler checks the gate again (`architect.refusal`):

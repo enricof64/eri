@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Agent Studio, «Triggers» panel (SPEC §426/§428): what wakes an agent besides its alarm clock. For one agent the
  * person sees its triggers (webhook, event, e-mail), makes one, sees its secret ONCE with a Copy button, rotates it

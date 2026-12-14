@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """First-run welcome (#381): /v1/me/welcome, per person, stored in brain_settings."""
 import json
 

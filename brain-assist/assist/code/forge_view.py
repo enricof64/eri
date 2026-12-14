@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A project's primary repository, read-only, for the project page (SPEC §63).
 
 The «Codice» tab of a work project shows its primary repo, open pull requests,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The agent roster with live status (SPEC §425, work package W5).
 
 `derive` is pure and cheap: the state is computed from rows that already exist (schedules, their runs, the

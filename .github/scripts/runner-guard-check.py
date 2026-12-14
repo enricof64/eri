@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fail when a workflow could run fork code on a self-hosted runner.
 
 The runner label comes from a repository variable (`vars.CI_RUNNER`), and

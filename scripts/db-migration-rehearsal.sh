@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Rehearse the pending migrations, and a rollback, on a COPY of the live schema.
 #
 #   scripts/db-migration-rehearsal.sh [VERSION]      # e.g. 0006_spaces

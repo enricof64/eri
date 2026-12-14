@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The desktop as a device of its owner: `computer.*` tools run by the native ERI Desktop app (SPEC §673).
 
 The desktop app (Tauri, `apps/eri-desktop`) keeps its OWN WebSocket to this server, separate from any chat connection, and registers

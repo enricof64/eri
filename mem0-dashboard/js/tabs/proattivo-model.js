@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI proattivo (SPEC §164) — pure functions for the settings form and the
  * «Cosa ha fatto ERI oggi» log. No imports, no DOM. Tested in

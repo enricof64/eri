@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §42.10: the person's ERI skills in an ERI Code session — written hidden
 into the agent dir, Pi told where they are (one fixed line), never listed."""
 import os

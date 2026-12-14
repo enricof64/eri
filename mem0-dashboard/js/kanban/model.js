@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Board — the pure part (SPEC §778.2). No DOM, no network. The same functions exist in Python
 // (packages/brain_core/scopes/board.py) and Kotlin (core:kanban); shared/board-golden/board.jsonl is
 // read by all of them, so they cannot drift.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V2-M2 (external audit): the server packs and tools of a turn were module-level dicts written by
 `available()`/`split()` on every turn, so two concurrent turns offered different subsets of the SAME MCP server
 (two people, or two agents with different allowlists) overwrote each other's index lines and tool schemas.

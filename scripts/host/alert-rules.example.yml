@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Prometheus rules the reliability audit (2026-12-04) found missing. Merge these groups into the
 # rules file of your Prometheus (do not replace it) and reload. Metric names come from node_exporter,
 # the Pushgateway (backup jobs) and the services' own /metrics.

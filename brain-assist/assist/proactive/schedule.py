@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Proactive calendar card for ERI Messaggi (SPEC §362): a message that proposes or fixes an
 appointment becomes ONE card in that chat («Sei libero domani alle 10» / «Hai già: …») and,
 only after the person's tap, an event in their own calendar.

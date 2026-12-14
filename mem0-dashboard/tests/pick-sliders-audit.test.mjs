@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // One reasoning/style selector: fails if a second implementation (a <select> of reasoning levels, or a hand-written
 // «effort»/«style» rows screen) comes back in the chat or ERI Code. Build it with stepSliderHtml (js/chat/pick-sliders.js).
 import test from 'node:test';

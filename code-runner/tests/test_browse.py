@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The read-only file browser (SPEC §147): listing and serving the files of a
 project folder or a session workspace, without leaving the tree, entering
 .git, serving secrets or special files, and within the size caps."""

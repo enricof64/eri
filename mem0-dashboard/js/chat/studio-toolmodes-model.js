@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Per-agent tool authorisation (SPEC §891): the pure part of the Agent Studio «Tool permissions» section. No DOM,
 // no fetch, no i18n import, so `node --test mem0-dashboard/tests/` covers it (tests/studio-toolmodes.test.mjs).
 //

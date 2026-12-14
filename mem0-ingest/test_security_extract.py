@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Regression tests for the untrusted-file audit (V5-C3, V5-M2, V5-M3): archives, LibreOffice,
 ffmpeg argv, Office/MSG bombs, mirror permissions. Synthetic data only.
 

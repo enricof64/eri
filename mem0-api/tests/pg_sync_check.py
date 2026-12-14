@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tracker sync (SPEC §68) against REAL Postgres: migration 0010's start-up
 mirror, the trackers listing, the identities, and the one-transaction apply
 of a remote issue (create, idempotent replay, three-way merge, conflicts,

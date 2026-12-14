@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The shared SSRF guard for anything in the CLI that fetches a URL the model (or a page it read) chose:
  *

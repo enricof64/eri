@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Declarative tool retry (SPEC §843.3): only read-only tools, never on voice, bounded."""
 import asyncio
 import json

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SSRF guard for the URLs a person typed into a connector (Wealthfolio, Open-Wearables,
 Immich, Mealie, ...) and that mem0-api then calls from inside the Docker network.
 

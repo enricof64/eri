@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`generate_image` (SPEC §711): off by default, who is offered it, the OpenAI-compatible
 Images API behind a model alias (b64_json and url), limits, errors, the artifact,
 the paid-alias confirmation and an audit line without the prompt. The backend is a

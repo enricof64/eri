@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Code page: live activity, banner, terminal, diff and finish bar of a session.
  * Split out of code-ui.js without behaviour change; see code-ui.js.

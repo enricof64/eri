@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The fork graph of a main project (SPEC §87): the default branch plus every
 fork's branch over a bounded window, laid out in lanes on the server.
 

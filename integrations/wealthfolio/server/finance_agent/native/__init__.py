@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance, native mode (SPEC §904): ERI's own store and bank feeds.
 
 The wrapper mode reads a portfolio provider (Wealthfolio). The native mode keeps

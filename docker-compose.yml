@@ -183,7 +183,7 @@ services:
       # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
       # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
       OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
-      # Where the corresponding source is offered (AGPL-3.0 section 13); empty = upstream.
+      # Where the corresponding source is offered (courtesy link under MPL-2.0); empty = upstream.
       ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
       # ── Database ──────────────────────────────────────────────────────────
       # POSTGRES_HOST has no default in the code and is not in .env.example: the
@@ -385,7 +385,7 @@ services:
         # half of the hybrid search relies on.
         condition: service_healthy
     environment:
-      # Where the corresponding source is offered (AGPL-3.0 section 13); empty = upstream.
+      # Where the corresponding source is offered (courtesy link under MPL-2.0); empty = upstream.
       ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
       # SPEC §788: /docs and /openapi.json are off unless ERI_API_DOCS=1 in .env.
       ERI_API_DOCS: ${ERI_API_DOCS:-}

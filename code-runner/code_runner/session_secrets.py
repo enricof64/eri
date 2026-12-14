@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project secrets in a Code session (design 2026-11-17 §13.2-§13.3): the runner's side of `request_project_secret` and
 `run_with_secret`. The engine never receives a value:
 

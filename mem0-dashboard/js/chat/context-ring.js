@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Context-usage ring (like Claude Code's): a small circle that fills with the
  * share of the model's context window the conversation uses now, green →

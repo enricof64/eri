@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Engine-neutral adapter interface + the Pi (`pi --mode rpc`) adapter.
 
 The session manager speaks only NORMALIZED events and commands:

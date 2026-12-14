@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Lavagna agente (SPEC §427) — pure functions for one agent's board of hand-offs. No imports, no DOM.
  * Tested in tests/lavagna-agente.test.mjs. The server decides the column; this only shapes it for the page.

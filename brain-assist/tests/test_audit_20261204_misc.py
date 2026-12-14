@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Small fixes of the 2026-12-04 security audit (2.3a, 3.3b, 4.2, N13). Fictional people only."""
 import asyncio
 import types

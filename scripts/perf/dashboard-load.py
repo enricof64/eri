@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Measure how long the dashboard takes to load, request by request.
 
 Read-only: it opens the page and records timings, it never clicks or writes.

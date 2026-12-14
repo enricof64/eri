@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Merging a personal chat folder into a work project (SPEC §98.9).
 
 A person merges one of their PERSONAL chat folders into an existing ERI Work

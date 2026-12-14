@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which Monica fact notes brain-assist wrote, which the owner deleted
 (tombstones: never written again) and which the owner edited (`manual`: never
 overwritten). History DB, migration 17. Holds ids and a body hash, never text.

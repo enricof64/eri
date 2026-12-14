@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who is the person's OWN client (SPEC §771.1.2, §854.4, §857): the rules shared by everything that must not be done by a LAN
 identity, an agent's token, a machine token or an unrestricted token: driving a machine, confirming an automatic crew, changing the
 safety settings. Kept apart from the remote-control module so that other modules can use the rule without importing it (§580.2)."""

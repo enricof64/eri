@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Secure defaults of the HTTP surface (SPEC §788).
 
 * The interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are a map of ~700 routes and

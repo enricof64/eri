@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Finance (web), DEMO DATA. A pure module with no imports: responses shaped exactly like the `finance-read-v1`
  * contract (SPEC §900), with INVENTED numbers and generic names. No account, value, merchant or person is real.

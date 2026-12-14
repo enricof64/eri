@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * «Generate image» in the web composer (SPEC §712 / §718): the pure part, no DOM, so `node --test`
  * covers it (tests/image-mode.test.mjs). The server decides everything that matters (who may draw,

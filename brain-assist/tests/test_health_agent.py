@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Health: the preset agent and health-agent's OpenAPI document, checked
 with brain-assist's OWN code paths (agent validation, OpenAPI discovery,
 schema sanitiser, broker declaration), plus the end-of-conversation memory

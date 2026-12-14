@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Small client of Wealthfolio's native MCP server (SPEC §879; verified on 3.13.1, 2026-12-11).
 
 `POST <base>/mcp`: streamable HTTP, replies as SSE (`data: {json}`) or plain JSON, one `Mcp-Session-Id` per client,

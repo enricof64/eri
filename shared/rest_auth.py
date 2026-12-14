@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bearer-token auth middleware for the Second Brain REST APIs.
 
 Reuses the mcp_tokens table (show-once sbmcp_* tokens managed from the

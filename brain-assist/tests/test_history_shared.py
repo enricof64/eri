@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Conversation history: shared accounts and categories (SPEC §16.5, §16.6).
 
 Fictional users only: `alice` (admin) and `bob` are members of the shared

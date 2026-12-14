@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri -p "prompt" --output-format text|json|stream-json` (SPEC §791), the headless contract scripts and CI expect from
  * Claude Code:

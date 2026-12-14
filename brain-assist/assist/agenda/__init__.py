@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Agenda (SPEC §35): the morning brief and the planning agent's tools.
 
 - `prefs`  — per-user brief preferences (sections, days, phone calendar),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Round trip of every migration on a scratch Postgres (throwaway container).
 
     python3 scripts/migrations_roundtrip.py

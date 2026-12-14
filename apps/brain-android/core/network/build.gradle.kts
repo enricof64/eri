@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:network — server clients (BrainApi REST, AssistSocket WS, SectionsApi),
 // profiles and tokens (ProfileStore; on Android: Keystore + SharedPreferences),
 // brain:// links and BrainRepository (the client of the active profile).

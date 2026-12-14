@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pure coordinate arithmetic of the visual fallback (SPEC §223).
 
 The vision model answers a point on the screenshot IT saw, in its own

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The read-only list of every recurring job of a person (SPEC §876, phase 1): the flag, the shape, the
 per-person isolation, the system jobs and the pointers to where they are edited. Fictional people: alice
 (an administrator) and carol."""

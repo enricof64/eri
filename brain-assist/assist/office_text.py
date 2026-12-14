@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Text of Office / OpenDocument / RTF / e-mail files attached to a turn (SPEC §691).
 
 Standard library only (zipfile + xml.etree + email), no macro is ever run, no

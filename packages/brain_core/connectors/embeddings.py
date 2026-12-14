@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The embedding model — chosen once, at installation, and then left alone.
 
 Separate from `llm` on purpose, because the two behave in opposite ways and

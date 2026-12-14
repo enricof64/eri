@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """night-run.sh and install-7zip.sh: planned, refused and locked correctly, without running anything heavy."""
 import os
 import subprocess

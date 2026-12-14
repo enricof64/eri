@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Settings → Models → «Background jobs»: the model and the thinking option of each background job (SPEC 840).
 
     GET /v1/models/jobs                    owner: the default of all jobs, the jobs (own override or inherit, effective) + the models

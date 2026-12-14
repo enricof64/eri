@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §180.15: TOOL_PACKS_PLACEMENT — the pinned pack block at the head of the
 user message (default, §180.5) or at its tail (experiment). Head is byte for
 byte the behaviour before the switch; tail keeps history, replay and

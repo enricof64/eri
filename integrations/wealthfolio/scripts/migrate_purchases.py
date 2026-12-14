@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Migrate the securities purchases ERI Finance recorded the OLD way (SPEC §877).
 
 Old way: the bank outflow stayed a WITHDRAWAL (the Spending view counts it as spending) and the securities arrived as a TRANSFER_IN whose

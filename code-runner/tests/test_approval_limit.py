@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §171: the approval rate limit is never silent, retries after a denial
 stop, and renaming a protected file past the secrets denylist is flagged.
 

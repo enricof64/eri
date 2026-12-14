@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Il manuale di cucina (`cerca_manuale`): seme, ricerca in italiano, embeddings
 opzionali, build. Niente rete: gli HTTP esterni sono MockTransport."""
 import asyncio

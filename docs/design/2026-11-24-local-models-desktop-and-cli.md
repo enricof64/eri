@@ -62,7 +62,7 @@ ERI's rule (declared by the owner) is that personal data does not go out to thir
 | | **llama.cpp `llama-server`** | **Ollama** | **MLX (`mlx-lm`)** | **mistral.rs / candle** |
 |---|---|---|---|---|
 | Licence | **MIT** [web: master's LICENSE, "The ggml authors"] | MIT for the core [web, secondary sources] | MIT [hypothesis: not re-read today] | MIT / Apache-2.0 [hypothesis] |
-| Compatible with the repo's AGPL-3.0 | Yes: separate process; MIT would be compatible even if linked. Goes in `THIRD_PARTY_NOTICES.md` (already cited) | Yes (separate process) | Yes | Yes (also linkable in-process) |
+| Compatible with the repo's MPL-2.0 | Yes: separate process; MIT would be compatible even if linked. Goes in `THIRD_PARTY_NOTICES.md` (already cited) | Yes (separate process) | Yes | Yes (also linkable in-process) |
 | Model format | **GGUF**, the same as the server's and not Android-LiteRT's (that is `.litertlm`) | GGUF but in its own blob store (`~/.ollama`): files not shareable in clear with the CLI | MLX safetensors: **a second catalogue**, no Windows | GGUF (mistral.rs) / safetensors; architecture coverage to be verified |
 | Platforms | macOS arm64 (Metal), Windows CPU/Vulkan/CUDA/ROCm [web: assets of build b12676] | macOS, Windows | Apple Silicon only | all, but GPU builds more delicate |
 | Models we need (Gemma 4, hybrid Qwen3.8) | Yes: already in production here | Yes but behind their integration | Coverage to be verified | **[hypothesis]** Qwen3.8 (architecture `qwen3_5`, hybrid) and Gemma 4 + MTP might be missing or behind |

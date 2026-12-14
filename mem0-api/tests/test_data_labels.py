@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ownership of live data served by mem0-api (multi-user audit 2026-10-11,
 findings 8, 9, 13, 22, 26) — server.py imported for real, outside world faked.
 

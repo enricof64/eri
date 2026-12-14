@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // V2-M3: the tiles of a map artifact reach the sandboxed frame through the parent, validated. `node --test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

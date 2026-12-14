@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Secrets in a user message become vault references before anything else sees the message (SPEC §814.3).
 
 `intercept(owner, text)` runs at the top of a builder turn, BEFORE the conversation is bound, the history written,

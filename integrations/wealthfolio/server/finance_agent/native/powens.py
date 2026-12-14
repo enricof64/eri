@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Powens (https://www.powens.com) as a `BankFeedProvider` (SPEC §910).
 
 A second provider behind the same neutral interface as Enable Banking: the store, the sync job and the screens

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A chat of an ERI Work project searches the project's linked folders (SPEC §98.8):
 `nextcloud_folder` links with the SPACE's Nextcloud account, `code_path` links as
 server folders for the allowed people; personal folders are unchanged."""

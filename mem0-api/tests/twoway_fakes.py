@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fakes for the two-way Google sync tests: a Google Calendar API with ETags, sync tokens,
 extendedProperties, access roles and per-event ownership, and a CalDAV that behaves like
 Nextcloud in the one way that matters here: it RE-SERIALISES every ICS it stores, so a byte

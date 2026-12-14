@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail tools via himalaya (P9 «posta», owner's decisions of 06/10).
 
 - `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`, `mail_show`: READ ONLY.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Agent Studio, «Board» entry (SPEC §428): the door to the «Lavagna agente» section (js/tabs/lavagna-agente.js),
  * the board of hand-offs between agents (To do / In progress / In review / Blocked / Done). The tab exists only when

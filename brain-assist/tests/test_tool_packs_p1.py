@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §180 P1: the pilot pack `places` behind TOOL_PACKS — core + load_tools/
 use_tool, router preload as a pinned block, validation with corrective errors,
 persistence and replay, the index block, the native eval arm.

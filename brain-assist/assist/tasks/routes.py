@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/tasks/*` (SPEC §36.3): the ERI Task app's API. Bearer `sbmcp_*`.
 
 The app never sees CalDAV or Vikunja credentials: one host, one token. Every

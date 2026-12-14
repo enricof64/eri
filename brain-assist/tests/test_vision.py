@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """P3 "Occhi": immagini del turno (WS `screenshot`, multipart `image`/`screenshot`),
 testo dello schermo, potatura della cronologia, prompt di sistema stabile."""
 import base64

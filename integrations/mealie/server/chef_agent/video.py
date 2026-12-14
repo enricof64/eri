@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ricette dai video: reel di Instagram, TikTok, YouTube/Shorts, Facebook.
 
 `leggi_ricetta_video` NON salva nulla: restituisce al modello il materiale per

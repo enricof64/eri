@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for Sistema → Aggiornamenti (no DOM: unit-tested under node).
  *
  * Data: mem0-api `GET /v1/system/updates` (admin only), i.e. the snapshot that

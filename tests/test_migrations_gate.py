@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/migrations_gate.py: every migration is reversible or says it is not."""
 import subprocess
 import sys

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.shared.text
 
 /** What a stretch of code is, for colouring. [Plain] stretches are not listed in the result of [CodeHighlight.tokens]. */

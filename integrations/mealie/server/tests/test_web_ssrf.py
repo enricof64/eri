@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-C2: recipe pages are fetched by chef-agent through the SSRF guard, never by Mealie.
 
 `GET /ricette/anteprima` is a GET (brain-assist runs it with NO phone approval) and used to hand

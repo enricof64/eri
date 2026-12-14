@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Pure helpers of the quick bar (SPEC §560): which state the orb shows and how tall the window should be.
  * No DOM here; js/chat-quick.js measures and calls these, tests/chat-quick.test.mjs pins them.

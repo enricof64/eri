@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The Matrix client against a fake homeserver: no network, synthetic ids only (example.test is reserved).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

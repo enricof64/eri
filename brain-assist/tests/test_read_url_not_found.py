@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """read_url 404 recovery and the loop guard's push toward web_search. No network."""
 import asyncio
 

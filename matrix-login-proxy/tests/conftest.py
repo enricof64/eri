@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """No network, no database: `login_proxy` imported straight off disk (same
 convention as integrations/wealthfolio/server/tests/conftest.py), psycopg a fake module."""
 import os

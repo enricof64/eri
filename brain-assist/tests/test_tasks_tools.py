@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §36.6: task_list / task_add / task_update on the caller's own store,
 and the brief's tasks. Legacy (primary user on the single Vikunja account)
 keeps the pre-§36 code: see test_agenda.py::test_task_update_keeps_title,

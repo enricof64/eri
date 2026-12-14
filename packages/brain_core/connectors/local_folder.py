@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Local folder — a plain directory of notes and documents, no service needed.
 
 An Obsidian vault, a Logseq graph, a NAS share, a folder of Markdown, text and

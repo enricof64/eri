@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Mostra come: Libero»: TRANSP:TRANSPARENT is read on every event and written only when asked."""
 from datetime import datetime, timezone
 

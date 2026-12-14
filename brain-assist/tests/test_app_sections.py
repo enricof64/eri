@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sezioni dell'app (app_routes_brain): scope, inoltro e forma delle risposte."""
 import base64
 import json

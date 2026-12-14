@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """User-facing strings of the server's channels and jobs (SPEC §421, i18n).
 
 Same convention as `user_texts`, `needs_you` and `schedules/texts`: a dict per key with

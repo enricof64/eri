@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI delegates to the specialist agents (SPEC §154): routing (roster rule,
 keyword hint), the brief, relay (no rewrite by ERI), confirmation cards,
 background consults, keywords on the agents API, the offline routing eval.

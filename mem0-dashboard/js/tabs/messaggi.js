@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Messaggi tab entry. With a homeserver configured (window.SB_CONFIG.matrixHomeserver, from the MATRIX_HOMESERVER_ORIGIN
  * env) the tab is the Matrix view (all channels, like the phone app); without one, or when the person chooses it,

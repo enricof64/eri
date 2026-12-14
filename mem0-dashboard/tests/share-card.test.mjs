@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // SPEC §861: the share-link confirmation card model and markup.
 import test from 'node:test';
 import assert from 'node:assert/strict';

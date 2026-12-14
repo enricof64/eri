@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-4: one export per person (art. 15/20), its own route for administrators, nothing leaks across people."""
 import io
 import json

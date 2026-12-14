@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for the «Modelli API a pagamento» card (no DOM: unit-tested under node).
  *
  * Server: brain-assist `/v1/models/paid` (P3 contract §5). The API key is sent

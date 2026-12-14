@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A tiny MCP server for the tests, served by uvicorn on 127.0.0.1.
 
 - `POST /mcp`            streamable HTTP, JSON responses (`?sse=1`: SSE responses)

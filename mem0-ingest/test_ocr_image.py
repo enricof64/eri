@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OCR_MAX_SIDE: images are shrunk before OCR (extractors/ocr_image.py).
 
 Synthetic images only (no personal data, no network). The quality benchmark on

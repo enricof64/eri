@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """App gateway (SPEC 1.2, /v1/app/*): proxy towards mem0-api and
 eri-rag-api within the token's scope.
 

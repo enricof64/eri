@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """P9/P5: delegate_task e lavori in background (LLM finto)."""
 import asyncio
 import json

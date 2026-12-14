@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may read the `sensibile` Monica fact notes (SPEC §190.4).
 
 One decision, in one place. A note tagged `sensibile` (a fact a contact told the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Chat preferences of a person, shared by the web chat and the app (SPEC §37.3).
 
 Fields (§835 adds `today_widgets`, the widgets of «Oggi»; the language policy adds `content_language`): `show_thinking` (bool, yes), `ironic_tone` (bool, no), `reasoning_default` (bool, yes —

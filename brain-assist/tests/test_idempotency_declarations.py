@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §218: every tool declares how it behaves when a turn is re-sent.
 
 This list IS the inventory. A new tool that is not in it, or one without an

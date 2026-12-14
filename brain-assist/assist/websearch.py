@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Web search providers behind one result shape (SPEC §830.5).
 
 `WEB_SEARCH_PROVIDER` picks the backend of `web_search`, research and the

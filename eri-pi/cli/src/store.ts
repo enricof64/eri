@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Where `eri` keeps its own state, inside Pi's agent directory (`~/.eri/agent`,
  * or ERI_CODING_AGENT_DIR):

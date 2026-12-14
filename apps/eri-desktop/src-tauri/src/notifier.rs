@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Native notifications and the Dock badge (SPEC §761).
 //!
 //! The desktop apps are shells around web pages, so they have no push of their own. This module makes them listen anyway, with the

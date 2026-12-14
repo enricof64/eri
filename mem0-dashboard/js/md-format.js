@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Markdown editing — the pure formatting transforms (SPEC §216), shared by the Note editor and the wiki editor (SPEC §806.15). No DOM, no imports:
  * every function takes the text and the selection (`start`/`end` in UTF-16

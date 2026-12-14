@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // /config.js used to be built by envsubst inside an nginx `return 200 '...'`: a quote, backslash or newline in
 // MAP_TILE_ATTRIBUTION broke nginx at start or injected script. It is now written by gen-config.sh with every
 // byte percent-encoded. These tests run the real script (busybox/dash `sh`) with hostile values and evaluate the

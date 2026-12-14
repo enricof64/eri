@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI News (SPEC §96): FreshRSS (Fever API, faked), duplicates, ranking,
 feedback, the newsletter job and its delivery. No network, invented feeds."""
 import asyncio

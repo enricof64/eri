@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // One name per model in every picker (regression, 2026-11-14): «Qwen 3.8 27B - locale»,
 // «Claude Opus 5.5 - API»; «Automatico» is the default model, named, never «ERI» next to «Auto».
 import test from 'node:test';

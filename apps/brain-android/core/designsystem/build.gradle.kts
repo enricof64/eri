@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:designsystem — the shared look of the apps: theme (colors, spacing,
 // shapes), components (orb, cards, chips, charts) and Markdown rendering.
 // Compose Multiplatform (SPEC §204): the look lives in commonMain and runs on Android and iOS;

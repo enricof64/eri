@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tracebacks for the log without the message (audit P-8).
 
 `traceback.format_exc()` ends with the exception's own text, and a database or HTTP error repeats the values it

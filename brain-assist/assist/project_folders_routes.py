@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project folders API (SPEC §21.3), under `/v1/history` so the dashboard's
 nginx already forwards it. Same authentication and visibility as the history:
 a project of a shared account is reachable by its members, anything else 404.

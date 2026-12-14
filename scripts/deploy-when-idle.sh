@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Recreate brain-assist only when it is not running a turn (SPEC §217).
 #
 #   scripts/deploy-when-idle.sh [-t SECONDS] [-i SECONDS] [-n] [-- docker compose args...]

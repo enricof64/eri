@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The answer text of a chat-completion message: one policy for every service.
 
 A thinking model puts its thought in `reasoning_content` (or `reasoning`) and the answer in `content`. The

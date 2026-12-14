@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One reasoning selector (SPEC §123): `reasoning_options` / `default_reasoning` in the
 model list, and what a turn with the selector on «No ragionamento» really sends."""
 import json

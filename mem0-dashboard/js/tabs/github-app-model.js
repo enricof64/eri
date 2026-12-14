@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for «Collega GitHub», the install's GitHub App (SPEC §72, §88).
  * No DOM: unit-tested under node.
  *

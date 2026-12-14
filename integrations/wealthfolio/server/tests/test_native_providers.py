@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §904: the neutral bank-feed interface and the Enable Banking adapter (fake transport, invented data)."""
 import asyncio
 import base64

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Non va» routes (SPEC §152), next to the history's.
 
   POST /v1/history/conversations/{cid}/messages/{mid}/feedback   {note?} → queue the diagnosis

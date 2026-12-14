@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Approval auto-continuation loop prevention (2026-10-25).
 
 Stop expired approvals from restarting the chat, coalesce multiple outcomes

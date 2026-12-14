@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §905: the example responses every client parses are the contract's own models, and the committed files are current."""
 import json
 from pathlib import Path

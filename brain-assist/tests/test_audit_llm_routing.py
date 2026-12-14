@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """LLM-quality audit 2026-12-04, N2: the router, the pack triggers and the «no tool» safety net work in English and
 French, not only Italian."""
 from datetime import date

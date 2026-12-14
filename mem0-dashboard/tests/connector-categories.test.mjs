@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Settings › Connectors: each card shows its category. The ids come from the
 // backend (packages/brain_core/connectors/*.py, Italian slugs) and the label
 // from tab.sistema.cat.kind.<id>; these tests keep the three in step.

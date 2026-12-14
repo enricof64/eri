@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §900: `/app/view/v1/*` over the fake Wealthfolio and the in-memory bank feed (people are fictional)."""
 import pytest
 from conftest import BOB

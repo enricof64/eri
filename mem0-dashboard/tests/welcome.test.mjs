@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // First-run welcome (#381): the pure rules of js/welcome-model.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

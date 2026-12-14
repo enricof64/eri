@@ -7,7 +7,7 @@ beside ours. Code facts were read on `origin/main` (32a21ae8f) on 2026-12-01.
 ### 807.1 What Hindsight is, and what could be verified
 
 - **Licence: MIT** (the `LICENSE` file of the repository, «MIT License, Copyright (c) 2025 Vectorize AI, Inc.», read on 2026-12-01).
-  MIT is compatible with our AGPL-3.0-only; we would still adopt **ideas only** and keep a notice if anything were ever copied.
+  MIT is compatible with our MPL-2.0; we would still adopt **ideas only** and keep a notice if anything were ever copied.
   The README says the optional `hs-*` models (a 114M-parameter reranker, a small embedder) are MIT too; not checked file by file.
 - Paper (arXiv abstract, <https://arxiv.org/abs/2512.12818>, the same work as the ACL demo): memory organised into **four logical
   networks: world facts, agent experiences, synthesised entity summaries, evolving beliefs**; three operations **retain, recall,

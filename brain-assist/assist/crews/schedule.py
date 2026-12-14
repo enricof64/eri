@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A schedule that targets a crew (SPEC §854.5): `agent_id = crew:<crew id>`, the hourly «sveglia» runs the crew."""
 from __future__ import annotations
 

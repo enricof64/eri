@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The native wiki lives in Knowledge → Wiki (web); Note is notes only; SiYuan is a legacy tab by feature detection.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

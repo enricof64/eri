@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Hub — inside the Agent Studio's «Catalogo» (agents) and «Skill» (skills) tabs (docs/brain-assist/SPEC.md §42.12):
  * one catalogue of the agents and skills shipped with ERI and of the hubs the

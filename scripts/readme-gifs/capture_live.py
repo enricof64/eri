@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Frames of the Live Brain View demo (SPEC section 221). Runs INSIDE the browser-agent image, no network.
 
 Serves mem0-dashboard/ from localhost, stubs every /api/ call (synthetic, empty), opens the Grafo tab, switches the

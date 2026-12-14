@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Commands in the background (`bash_bg`, `bash_output`, `bash_stop`, `/jobs`): a dev server, a watcher, a long
  * build run while the model goes on; the model reads the output when it wants it, or waits for a line to appear.

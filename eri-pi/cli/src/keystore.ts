@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * API keys of the person's own providers, kept in the system's secret store (SPEC §777).
  *

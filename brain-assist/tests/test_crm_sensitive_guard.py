@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §190.4-190.5: `sensibile` fact notes reach only the owner in a private context,
 and «Elimina e non riproporre» erases the fact from every layer this pipeline feeds.
 Synthetic data only."""

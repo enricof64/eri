@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """mem0-api: the FastAPI app, its middleware and its routers.
 
 The code lives in the `mem0api` package, one module per area (memories,

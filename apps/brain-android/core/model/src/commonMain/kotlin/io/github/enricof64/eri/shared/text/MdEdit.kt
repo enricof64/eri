@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.shared.text
 
 /** A text with its selection: what every edit of [MdEdit] takes and returns (offsets in UTF-16 units, [start] <= [end]). */

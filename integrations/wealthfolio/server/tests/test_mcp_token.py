@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """mcp_token.py against a fake Wealthfolio session API (SPEC §878): login cookie, token create/list/patch/delete,
 status and audit, mirroring what 3.13.1 answered on 2026-12-11. The tokens are invented. Nothing is printed that
 could be a secret, the file is 0600, and an existing file is never replaced without --force."""

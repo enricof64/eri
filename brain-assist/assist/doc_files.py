@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The original PDF of a Brain document, so a citation opens at its page (SPEC §156).
 
 `GET /v1/app/document/file?doc_id=&user_id=` streams the PDF the document was

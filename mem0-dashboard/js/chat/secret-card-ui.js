@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The secure setup card, drawn (docs/design/2026-11-17-conversational-setup.md §9-§11; SPEC §838).
  * The rules live in secret-card.js (tested in node); this file builds the DOM with createElement and `textContent`

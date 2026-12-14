@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §695: read_url reads a long page in pages and says how to continue."""
 import asyncio
 import re

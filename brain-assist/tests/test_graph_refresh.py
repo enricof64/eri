@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §854.14: a graph refresh asked by a person, approved on a card, queued for the host as ONE repository slug."""
 import json
 import os

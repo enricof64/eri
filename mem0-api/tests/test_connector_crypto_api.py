@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connector secrets encrypted at rest, seen through the real routes.
 
 What lands in the (fake) tables must be ciphertext; the listing routes never

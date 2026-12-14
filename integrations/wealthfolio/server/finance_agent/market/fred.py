@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """FRED (St. Louis Fed). Free API key (FINANCE_FRED_KEY / _FILE). Not verified
 live with a key (none available): the keyless `fredgraph.csv` timed out from
 the host, so the documented keyed JSON API is used."""

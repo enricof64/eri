@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """First-run blockers found by the essential smoke test (2026-12-05): the LAN identity switch of the installer,
 the retry/health logic, the database migrations of a new install, and the documented ports. No Docker needed;
 the real-Postgres test runs only when ERI_TEST_PG_DSN points at an EMPTY throwaway database."""

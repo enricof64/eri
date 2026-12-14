@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The wiki service (SPEC §806): pages, versions, links, search, trash, scan, isolation.
 
 Every test runs over both indexes (MemoryWikiIndex, and PgWikiIndex's real SQL on SQLite) and a

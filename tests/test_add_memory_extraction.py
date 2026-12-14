@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """add_memory must not lose facts to a missing brace, nor hide a failed extraction.
 
 Hotfix of 2026-09-09, run for a month as a bind-mount over the image and

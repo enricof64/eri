@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native MCP side of finance-agent's writes (SPEC §879): the client, the token binding, the fall-backs, the payload checks.
 
 The WHOLE write suite already runs against both backends (the `client` fixture is parametrized, conftest.py); this file holds what

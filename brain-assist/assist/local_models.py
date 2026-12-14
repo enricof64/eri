@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The ONE list of local models and their per-surface settings (owner-edited, on the web).
 
 ERI Chat, ERI Code and QuERI show the SAME local models. The owner adds or edits a model in one place

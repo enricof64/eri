@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sampling profiles of the LOCAL model (SPEC §199).
 
 Two settings per person, edited with the other chat preferences (web, then the apps):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SQLite store of scheduled tasks and of their runs (`SCHEDULES_STORE`,
 default `/data/schedules.sqlite`).
 

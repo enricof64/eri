@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Container hardening guards for the compose files (#380).
 
 Every service built by this project must carry no-new-privileges, the

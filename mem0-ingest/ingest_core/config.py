@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Environment-driven configuration of the ingest service.
 
 URLs, credentials, limits and the context variables shared by the extractors.

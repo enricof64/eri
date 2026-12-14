@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** SPEC §481: what Pi's name looks like to a person using eri, and the credit that must stay. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

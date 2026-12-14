@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The model picker with coloured tags (SPEC §197): «API» / «locale» / «telefono» next to the model's own name.
 import test from 'node:test';
 import assert from 'node:assert/strict';

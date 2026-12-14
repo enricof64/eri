@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sandbox containers: the `docker run` argv (pure, unit-tested) and a thin
 async wrapper around the docker CLI.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `eri login --local` and a run with no ERI server at all, end to end against a
  * fake OpenAI-compatible endpoint; and `eri -p "…"` with a stdin pipe that stays

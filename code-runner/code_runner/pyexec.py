@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Chat's `python` tool: short Python runs with NO network (SPEC §158).
 
 brain-assist never runs code; it sends the code (and the files the model

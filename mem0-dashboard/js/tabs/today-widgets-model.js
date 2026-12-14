@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The widgets of «Oggi» (SPEC §835) — no DOM, no imports.
  *

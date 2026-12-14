@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The code world joins projects (SPEC §55, design spaces-and-work §2.4, §3.1,
 §9.1 PR 8; owner decisions 4, 8, 9).
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Remove the Markdown mirror of people who were ERASED (GDPR art. 17; audit 2026-12-04 P-1).
 
 mem0-api cannot reach the volume this container owns, so its `/v1/admin/erase` leaves a marker (`erased:<id>`) and

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Pull request state of a session: the compact form, status, the keep-notified marker, approvals to remember."""
 from __future__ import annotations
 

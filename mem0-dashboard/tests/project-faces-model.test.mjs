@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Project faces, the pure part of the project Home (js/work/faces-model.js). Fictional data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';

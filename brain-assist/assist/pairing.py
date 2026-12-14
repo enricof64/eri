@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`POST /v1/app/pair`: a phone exchanges a «Collega l'app» QR code for its token.
 
 Multi-user audit 2026-10-11, finding 21. The QR no longer carries the token:

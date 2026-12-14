@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §822: raw call data (audio + transcript) in a separate store, and its tiered expiry. Invented data only."""
 import asyncio
 import os

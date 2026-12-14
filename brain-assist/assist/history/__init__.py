@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Server-side conversation history shared by every channel (app chat, side-key
 Assist, voice, WhatsApp, OpenAI-compatible API). See SPEC §16.
 

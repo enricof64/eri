@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * «Serve a te» (SPEC §421): what is waiting for the signed-in person, one row per item with its one action.
  * Data: GET /v1/app/needs-you (computed on every read, never stored). Off unless the server has

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Oggi Lavoro — the first page of a work space (approved Lavoro shell).
  *

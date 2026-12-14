@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Skills (docs/brain-assist/SPEC.md §42) — the pure part of the Studio's
  * «Skill» tab: grouping, badges, the body sent to the server. No DOM here,

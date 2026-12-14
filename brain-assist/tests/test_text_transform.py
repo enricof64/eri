@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §797: POST /v1/text/transform (ERI Writing Tools), with a fake model."""
 import logging
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Weekly memory hierarchy — L2 scenarios + L3 persona.
 
 L1 = the atomic memories mem0 already stores. This script adds two synthesized

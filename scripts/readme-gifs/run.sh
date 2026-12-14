@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Regenerates docs/assets/live-brain.webp. Needs docker, a browser-agent image and
 # python3 with Pillow on the host. Usage: scripts/readme-gifs/run.sh [IMAGE]
 set -euo pipefail

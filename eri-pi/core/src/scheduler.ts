@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * `/loop` and `/schedule` inside a session (SPEC §802): run a prompt again on a timer, like Claude Code's `/loop`.
  *

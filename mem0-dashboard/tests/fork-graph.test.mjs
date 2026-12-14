@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The fork graph (SPEC §87): drawing and search of js/chat/fork-graph.js. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

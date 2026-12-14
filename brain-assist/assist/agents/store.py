@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agents store (SPEC §17): SQLite, its own file and its own migration list.
 
 A separate database file (`AGENTS_STORE`, default `/data/agents.sqlite`) keeps

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """PR merge, extend, and CI watch for ERI Code sessions (SPEC §38-39).
 
 PR status fetch, merge approval, extend budget, and CI notifications.

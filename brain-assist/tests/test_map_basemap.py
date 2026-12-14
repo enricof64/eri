@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Basemap of the dashboard Map tab (SPEC section 825): provider validation, the sealed key, the SSRF guard,
 the per-person choice, the tile / style proxy. Fictional people (alice the administrator, bob); a generic
 provider host `tiles.example.net` answered by httpx.MockTransport; the key is made up and every test checks

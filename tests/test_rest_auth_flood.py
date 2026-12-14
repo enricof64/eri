@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """REST auth under a flood of unknown bearer tokens: the lookup runs OFF the event loop, through a bounded
 gate (never more than MAX_DB_VERIFY connections), denials are remembered, a noisy peer is answered 429 without
 touching the database, and every cache is bounded."""

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for «Collega l'app» (no DOM: unit-tested under node). */
 
 /** The phone tokens of this user: the ones named `app-<user>-<device>`. */

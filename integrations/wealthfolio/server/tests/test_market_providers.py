@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Each provider parsed from a RECORDED answer (tests/fixtures/market), offline."""
 import asyncio
 from pathlib import Path

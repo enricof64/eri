@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """matrix-login-proxy: ONE read-only route, nothing else.
 
 Why this exists (full story in commit `fix(messaggi): stop guessing which WA

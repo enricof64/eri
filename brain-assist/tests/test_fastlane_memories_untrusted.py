@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §693: the memories of the fast lane reach the model as a data block, in the user message."""
 import json
 

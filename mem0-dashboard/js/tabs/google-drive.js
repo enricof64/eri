@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * «Google Drive» inside Settings → Connections → Google (SPEC §862), for every linked Google account of THIS person.
  * Reuses the account (no second sign-in): «Allow ERI to read this Drive» asks Google for the one new permission

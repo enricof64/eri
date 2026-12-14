@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §860: `mail_save_attachments` on a Gmail mailbox connected through «Connect Google». The attachments come from the
 Gmail API (fake Gmail behind httpx.MockTransport); the gate, the confirmation, the idempotency and Nextcloud are the same
 code as for himalaya (fake scanner, in-memory WebDAV). Everything is invented."""

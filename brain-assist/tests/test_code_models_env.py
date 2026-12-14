@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ASSIST_CODE_MODELS (SPEC §709): a code-only local model without thinking."""
 import json
 

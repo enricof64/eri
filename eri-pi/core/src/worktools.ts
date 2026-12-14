@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Two tools of Claude Code's daily flow, in the `eri` CLI only:
  *  - `todo`: the model's own checklist for multi-step work, shown live under

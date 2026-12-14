@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sezioni «servizi» (app_routes_services): Finanza, Salute, Wiki, Meteo.
 Scope, sola lettura, chiavi che restano sul server, forma delle risposte."""
 import json

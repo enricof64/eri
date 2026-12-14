@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Push webhook — outbound webhook for proactive notifications.
 
 The key stays `hermes-push` (rows in the user registry use it; it is a stored

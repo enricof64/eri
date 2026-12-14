@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Coding-session capture (SPEC §810): /v1/capture/*.
 
 Any coding CLI reports events while a session runs and a closing call when it

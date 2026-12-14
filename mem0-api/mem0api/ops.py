@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Operational probes: `/health/deep` and `/metrics` (reliability audit 2026-12-04, R10 and A10).
 
 `/health` stays the static liveness probe. `/health/deep` answers "is this API usable": the

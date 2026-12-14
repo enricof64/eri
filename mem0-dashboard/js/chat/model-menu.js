@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * A model picker whose entries carry a coloured tag of where the model runs (SPEC §197): «API» (lilac),
  * «locale» on the owner's server (blue), «telefono» on a device (green). A native <select> cannot draw a tag, so

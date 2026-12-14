@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §872: `ticket_report`, any agent opens a ticket for the coding side.
 
 The ticket store and the project lookup are faked; every name and text is invented."""

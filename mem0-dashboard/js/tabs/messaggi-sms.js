@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Tab Messaggi — conversations like the phone app: a list (avatar, colour, channel, last message, search) and a
  * thread (bubbles, day separators, reply box). Source today: the SMS an ERI Messaggi app copied from its own phone

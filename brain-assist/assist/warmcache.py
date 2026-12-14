@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Warm read cache for the calendar prefetch of voice turns (SPEC §224).
 
 ``calendar_list`` (0.6-0.7 s) and ``agenda_brief`` (2.2 s) are prefetched on

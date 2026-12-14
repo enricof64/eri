@@ -12,8 +12,8 @@ How to use this page:
 1. Read [getting-started](getting-started.md) and set up only what your job needs.
 2. Pick one. Comment on the issue ("I'm taking this") so two people do not do
    the same job. Anything marked *ask first* needs an answer before you code.
-3. Keep the pull request to that one job. Run `scripts/precheck.sh`, sign off
-   your commits (`git commit -s`), use invented data only.
+3. Keep the pull request to that one job. Run `scripts/precheck.sh`, use invented data
+   only.
 4. Stuck? Ask in the issue, with the command you ran and its output.
 
 Difficulty: **easy** (a few hours, one file, no domain knowledge), **medium**
@@ -61,7 +61,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A new `brain-assist/tests/test_maptiles.py` covers: zoom above 15 and a tile index outside `0..2^z-1` give 404 `tiles.out_of_range`; no `MAP_TILES_URL` gives 404 `tiles.no_tiles`; a configured upstream is called with `{z}/{x}/{y}` substituted (stub it with `httpx.MockTransport`, no network). `cd brain-assist && python -m pytest tests/test_maptiles.py -q` passes.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 2. Add offline tests for `doc_files.py` (document file URLs)
 
@@ -79,7 +79,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `brain-assist/tests/test_doc_files.py` covers `has_pages`, `servable`, `file_url` and `with_file_url` (what is served, what is refused, the user id in the URL); the helper that fetches a file is stubbed. Suite passes offline.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 3. Add tests for `notes_internal.py` (internal notes proxy)
 
@@ -98,7 +98,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A test file that drives `list_notes`, `categories` and the ETag helpers (`_quoted`, `_with_etag`) against a faked mem0-api (`MockTransport`), including a second person who never sees the first person's notes. The error mapping of `_fail` is asserted. Passes offline.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 4. Add tests for the shared-services routes of mem0-api
 
@@ -116,7 +116,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `mem0-api/tests/test_shared_services.py` checks: any actor can list connectors, only an admin can `GET` or `PATCH` a shared service, and a non-admin gets 403; a bad payload gets 422. Uses the doubles from `tests/conftest.py` (no database).
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 5. Add tests for the two tiny brain-assist routers `undo_log_routes.py` and `needs_you_routes.py`
 
@@ -136,7 +136,7 @@ go in the issue or the pull request.
 >
 > **Done when:** One test file per router with: an unauthenticated call is refused; a call by `alice` never returns `bob`'s entries; the happy path returns the documented shape. Passes offline.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 6. Add a test for `scripts/reconcile-connections.py`
 
@@ -154,7 +154,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `tests/test_reconcile_connections.py` imports the script's pure functions (or runs `main` against a fake HTTP/DB), proving a dry run changes nothing and a real run changes only what the report lists. Offline, fictional users. `cd tests && PYTHONPATH=$PWD/../shared python -m pytest test_reconcile_connections.py -q` passes. If the script needs refactoring to be testable, keep the refactor in a separate commit.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 7. Write a README for `eri-rag-api`
 
@@ -173,7 +173,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `eri-rag-api/README.md` (English) says what the service does, its port, the main endpoints (read them from the code), the env vars it reads (grep `os.getenv`, check `.env.example`), how to run its tests (`cd eri-rag-api && python -m pytest . -q`) and links to `docs/ARCHITECTURE.md`. Every claim is checked in the code.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 8. Write a README for `mem0-ingest`
 
@@ -193,7 +193,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `mem0-ingest/README.md` explains: what it ingests and on what schedule, where a source lives (`ingest_core/sources/`), how it gets each person's credentials, how to run `python -m pytest . -q` here, and the fixtures folder (`fixtures/` is excluded from the privacy scan on purpose: say so). No claim without a file reference.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 9. Write a README for `code-runner` (ERI Code runner)
 
@@ -214,7 +214,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `code-runner/README.md` covers: what the runner owns (workspaces, sandbox lifecycle, policy), what it does *not* hold (no docker socket, no host mount: `code-docker-proxy` and `code-hostd`), the session modes, how to run its tests (they use real `git` on temp repos), and that ERI Code is experimental. Cross-check against `code_runner/api.py` and the compose overlay header.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 10. Write `docs/dev/eri-pi.md`: a contributor guide for the `eri` CLI and QuERI
 
@@ -235,7 +235,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A guide that explains the `core/` vs `cli/` split, how Pi is used (a pinned dependency, not a fork), how to run `npm ci && npm run lint && npm test`, where tests live (`core/test`, `cli/test`), how to try the CLI against a local OpenAI-compatible endpoint (`eri login --local`) and the offline behaviour. A row is added to `docs/dev/README.md`.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 11. Add a glossary: `docs/dev/glossary.md`
 
@@ -254,7 +254,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A glossary of the terms a newcomer meets and cannot guess: SPEC and `§N`, ADR, brain-assist, ERI Code, QuERI, Principal, Actor, scope, broker and `X-Brain-Identity`, `sbmcp_` token, tool server, connector, `confirm_id`, approval, ratchet, privacy-guard, hot path words from the code (`CANONICAL`). Each entry is two sentences and one file reference, verified in the code.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 12. Add a relative-link checker for Markdown docs
 
@@ -273,7 +273,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A stdlib-only script that walks `*.md` in `docs/`, the root and the service READMEs, checks that every relative link target exists (and, optionally, that a `#fragment` matches a heading), prints `file:line` per problem and exits 1. A test uses a temp tree with a good and a broken link. Registered in `scripts/precheck.py` as a cheap check for changed `.md` files. Run it on `main` and fix or list what it finds (do not hide them).
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 13. The README and quickstart say notes are "Nextcloud only today": correct them
 
@@ -293,7 +293,7 @@ go in the issue or the pull request.
 >
 > **Done when:** Wherever the docs say notes need Nextcloud, they say instead that a person without a Nextcloud connector uses ERI's own notes store (SPEC §246), and Nextcloud Notes remains available. Files stay "Nextcloud only" (that is still true). Check open PRs touching those files first and keep your diff to the affected lines.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 14. Fix the Settings > Features row for notes (it shows "missing" for people on the internal store)
 
@@ -312,7 +312,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A person whose notes live in the internal store sees the `notes` feature as available; a person recorded on Nextcloud whose connector is gone still sees it as needing a link. A test covers both, plus a person with neither. Reasoning documented in the commit message.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 15. CalDAV: do not mangle a server whose DAV root is not `/dav/`
 
@@ -331,7 +331,7 @@ go in the issue or the pull request.
 >
 > **Done when:** A calendar URL with another explicit DAV layout (for example a path containing `/dav.php/`) is used as is instead of getting `/remote.php/dav/calendars/<user>/` appended; today's behaviour for Nextcloud URLs and for `/dav/` URLs is unchanged and pinned by tests; fixture URLs use `*.example` hosts.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 16. Lower the i18n key-order warnings (17 today) to zero
 
@@ -351,7 +351,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `node scripts/i18n-check.mjs` reports `"order":0`; the baseline is lowered in the same PR (a ratchet only goes down). Only key order changes in the Italian file, no text.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 17. Add a French draft of the error texts (`errors.json`, 51 keys)
 
@@ -370,7 +370,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `i18n/src/fr/errors.json` has all 51 keys, placeholders (`{name}`) unchanged, translated by a French speaker (a machine draft must say so in the PR and be reviewed by a human). `node scripts/i18n-check.mjs` stays green. The language is registered as `draft` by a maintainer, so it stays hidden until it reaches the thresholds in CONTRIBUTING.md.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 18. Clean the `unescaped-markup` ratchet in `mem0-dashboard/js/tabs/crm.js`
 
@@ -389,7 +389,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `node scripts/ui-lint.mjs` reports fewer `unescaped-markup` hits for `js/tabs/crm.js` (baseline 2 today) because the interpolations are wrapped in `escHtml()` or `t()` where they carry user text, or the hit is shown to be a false positive and left alone with a comment; the baseline is lowered in the same PR (`--update`, then review the diff). `TZ=UTC node --test mem0-dashboard/tests/*.test.mjs` passes.
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 19. Settings smoke: add a fixture for the flag-gated "spaces" section
 
@@ -408,7 +408,7 @@ go in the issue or the pull request.
 >
 > **Done when:** The smoke run in fixture mode visits the `spazi` settings section too, with a stubbed `/v1/spaces` response and the flag on; the `FLAG_GATED` skip and its TODO are removed; `python3 mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin` passes (needs Playwright, installed from `.github/requirements-smoke.lock`).
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## 20. Port the SiYuan source into the `Connector` interface (`list` / `fetch`)
 
@@ -428,7 +428,7 @@ go in the issue or the pull request.
 >
 > **Done when:** `SiYuan.list()` returns a `DocRef` per enabled notebook document with `updated` as the version, `fetch()` returns the Markdown export, `owner()` reads the notebook-to-user map from the saved routing configuration. Offline tests stub the SiYuan API with `MockTransport`. The existing ingest path keeps working until a maintainer decides to switch it over (do not delete `ingest_siyuan` in this PR).
 >
-> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, sign off commits with `git commit -s`, and use invented data only.
+> Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
 ## Not on this list on purpose
 

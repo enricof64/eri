@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The renderer features the wiki needs (callouts, footnotes, wikilinks, images, front matter, nested code).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

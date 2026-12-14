@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reliability audit 2026-12-04: the host-side templates in scripts/host (restic backup lock,
 gitops memory guard, alert policy, signed infra notification). Offline: fake restic/curl on PATH."""
 from __future__ import annotations

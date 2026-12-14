@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 3 in the chat: the model PROPOSES a typed host change, the administrator approves it, the host applies it
 (docs/design/2026-11-17-conversational-setup.md §19.2). This module holds the proposals of a session in memory and builds the
 change-set file; `hostchanges.py` owns the allow-list, the preview and the apply. Nothing here touches the host.

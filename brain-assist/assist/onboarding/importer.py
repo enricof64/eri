@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import of another assistant's export (SPEC §220): parse, validate, map. PURE.
 
 No network, no model: a pasted text goes in, a list of candidate facts comes

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ECB Data Portal (SDMX 2.1 REST, CSV). Keyless, official, verified live 2026-12-11.
 
 Series used: EXR (reference FX against EUR, daily 14:15 CET), FM (key interest

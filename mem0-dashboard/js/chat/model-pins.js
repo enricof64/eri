@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * SPEC §73.3: the cloud models a person pinned to the top of the model picker (pure, no DOM). The same rules as the apps'
  * `ModelPins` (Kotlin); the list lives on the server (`pinned_models` of the chat preferences) and follows the person.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Exact-time rows of the system jobs (SPEC §890): next-run maths (DST, weekdays, the 10:46-11:00 hole), claim-before-run,
 misfire grace, reconcile on a preference change, the dispatch interface (the live handlers are never called in phase 4),
 the off-by-default switch and the API. Fictional people: alice and carol."""

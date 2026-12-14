@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The «apps» control of chat.html (Brain, Note, Task) and the dashboard's `?tab=` address (SPEC §289.5).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The fake world the benchmark tasks act on: an in-memory state, 15 tools, a call log.
 
 Everything is invented (SKUs, suppliers, people, files). The tools are registered as server tools

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Candidate triage prompts measured against the shipped one (classify_eval.py). NOT shipped: c3 lost on decision accuracy
 (96.7% vs 98.3%) and sent one more negative document to extraction, so the shipped text stays (SPEC 827)."""
 

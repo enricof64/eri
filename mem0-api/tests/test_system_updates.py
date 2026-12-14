@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Sistema → Aggiornamenti: GET /v1/system/updates è solo per amministratori e
 legge lo snapshot scritto dall'host (scripts/container_updates.py)."""
 import json

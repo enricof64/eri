@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Hand-off chip on Work ticket rows (SPEC §434). Shown only when the server says the hand-off record is on
  * (`autonomy.handoff_record`); with it off nothing is read and every row is exactly as before. A space whose record

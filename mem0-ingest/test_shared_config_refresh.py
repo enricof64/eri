@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`refresh_shared_config` must reach every module that uses the credentials.
 
 The service code is split across modules. The eleven refreshed names (NC_*,

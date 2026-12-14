@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The extension against a fake Pi API: what it registers, and that the
  * header exists only in the interactive terminal (never in print/JSON/RPC,

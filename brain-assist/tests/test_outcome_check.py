@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """SPEC §420: outcome check (what RAN against what the person APPROVED), W0 of the agents plan.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """READ-ONLY access to the bank feed (Postgres `raw_transactions`).
 
 Defence in depth, because the database also belongs to n8n:

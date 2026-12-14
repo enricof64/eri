@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Flatten chains of memory supersession: DRY-RUN unless --apply (SPEC §256).
 
 A superseded memory points (`superseded_by`) at the memory that replaced it, and that one may itself have been replaced

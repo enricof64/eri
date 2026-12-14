@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §156: PDF pages of chunks — stored at ingestion from `page_starts`,
 returned by search and GET /v1/document, backfilled without re-embedding.
 Offline (the fake connection of test_isolation)."""

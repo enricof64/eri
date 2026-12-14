@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-10: `private_data_models` is enforced where every model call goes through (assist/llm.py)."""
 import ast
 import json

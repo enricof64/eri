@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §867: `send_file` hands the person an existing file as a card of the conversation.
 
 Sources, caps, the attachment gate, `nobrain`, permissions, traversal and symlinks, the sniffed type and the cleaned

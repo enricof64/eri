@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """share_file (SPEC §137): the agent hands a file of /work to the user. The
 runner validates the path, freezes a copy in the session's state, records its
 metadata, serves it, and drops it with the session."""

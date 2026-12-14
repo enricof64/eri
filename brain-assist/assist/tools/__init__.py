@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Server-side tools (SPEC 1.5) and registry.
 
 Each tool is a `ServerTool`: OpenAI schema for the model + async handler

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI News (SPEC §96): a filtered stream of the person's FreshRSS feeds and a
 curated morning/evening newsletter.
 

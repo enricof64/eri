@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-1: the Markdown mirror of an erased person is removed, and only that."""
 import os
 import sys

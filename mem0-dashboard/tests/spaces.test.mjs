@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Spaces in the dashboard (SPEC §56): switcher rules, the header, the chat in
 // a work space, Sistema → Spazi. Pure modules + the transport with a stubbed
 // fetch; no DOM.

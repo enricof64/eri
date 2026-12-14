@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Files the agent hands to the user: the share_file tool (SPEC §137).
 
 The agent names a file of its workspace (`/work/...` or relative to it). The

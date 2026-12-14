@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Thinking presets for popular local model families (SPEC §37.3.3).
 
 A model's `thinking` config may say `{"preset": "<family>"}` (plus overrides)

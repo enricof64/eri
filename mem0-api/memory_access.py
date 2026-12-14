@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may read whose memories — the admin page «Accessi alle memorie».
 
 One place, on top of the existing registry (``brain_users``) and grants table

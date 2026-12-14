@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `news-digest` job: ERI News, the morning and evening newsletter.
 
 The host cron runs it every 15 minutes (like the briefing): it sends an

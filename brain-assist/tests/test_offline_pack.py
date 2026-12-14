@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /v1/app/offline-pack` (SPEC §898): the pocket pack. Fictional data."""
 import httpx
 

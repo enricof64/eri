@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Host platform profile (ERI_HOST_PLATFORM) for the bind-mount checks.
 
 Same data and semantics as code-runner's `code_runner/hostplatform.py`: the one

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # The nightly quality eval (audit E-1). NOT scheduled by the repository: see nightly.cron.example.
 #
 #   1. the whole-turn sets inside brain-assist (router, packs, Brain prefetch, tools, safety), 3 repeats, pass at 2

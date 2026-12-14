@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Auto-translation of the Hub's display texts (SPEC §854.18). The Hub is English-only; ERI shows its items in the person's language.
 
 Only what a person READS is translated: a template's name, description, the lead's role text and each member's role text. What runs

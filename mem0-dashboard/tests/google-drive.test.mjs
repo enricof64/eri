@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // «Google Drive» block of «Connect Google» (SPEC §862): pure rules, strings in en and it, the card is wired.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

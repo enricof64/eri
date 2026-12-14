@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Market and advisory tools of ERI Finance: routes registered on finance-agent's app.
 
 Every route has an `operation_id`, which ERI exposes as the tool

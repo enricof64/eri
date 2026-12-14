@@ -239,7 +239,7 @@ keep the `/wiki` entry and the desktop window; they cost nothing. Extraction che
 type; navigation only through `WikiHost`; strings in the module's own resource bundle (i18n files via Weblate like the rest);
 the server routes are already under `/v1/wiki/*`.
 
-### 806.9 Licence and research rules (we are AGPL-3.0-only)
+### 806.9 Licence and research rules (we are MPL-2.0)
 
 Ideas and formats only; **no code is copied** from a project with an incompatible licence. Formats we read and write: CommonMark/GFM,
 YAML front matter, Obsidian-style `[[wikilinks]]`, JSON Canvas (open format). Obsidian is proprietary freeware (free for any use,

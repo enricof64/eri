@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The add-on registration hook: nothing by default, a registered router is served, a broken add-on is skipped."""
 import sys
 import types

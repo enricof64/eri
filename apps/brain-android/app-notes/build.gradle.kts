@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-notes — "ERI Note": offline-first notes on top of the shared core.
 // The notes live in the user's Nextcloud Notes (SPEC §24, `/v1/notes` on the
 // server); the phone keeps a local SQLite copy that is the source of truth for

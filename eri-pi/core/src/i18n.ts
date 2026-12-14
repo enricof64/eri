@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The few strings the M0 header shows, in Italian and English. The wording is
  * the web's ERI Code banner (`tab.chat.code.banner.*` in

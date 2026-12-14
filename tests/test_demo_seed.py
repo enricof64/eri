@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/demo-seed.py against an in-memory fake of mem0-api and eri-rag-api (no network, no database).
 
 Checks (SPEC 831): synthetic data only (reserved ranges, example domains), per-person isolation of the documents,

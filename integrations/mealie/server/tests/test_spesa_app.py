@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/app/spesa/*`: the shopping list as JSON for ERI Task (SPEC §36.10).
 
 Hidden from the OpenAPI document (not tools), same `caller` rule as every

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Xcode "Compile Kotlin" build phase: builds and embeds the Kotlin framework of the iOS app
 # (the Gradle module in $1, default :app-ios-chat) for the platform Xcode is building (env vars come from Xcode).
 # JAVA_HOME and ANDROID_HOME: use the ones already set, else the toolchain of this machine

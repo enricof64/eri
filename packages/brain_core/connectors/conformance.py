@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Conformance suite every connector plugin must pass (design section 10.4).
 
 ``check(plugin)`` returns a list of problems (empty = conforms). It runs at registration and

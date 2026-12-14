@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Code maps of a work project, the «Mappe» tab (SPEC §181, P1).
 
 The maps are made by code-runner (a `maps` job in the ERI Code sandbox,

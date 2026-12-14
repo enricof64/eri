@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Level 3 of the setup chat: typed, propose-and-approve host changes (docs/design/2026-11-17-conversational-setup.md §19.2, §19.2.1).
 
 NOTHING here runs a shell the model wrote. The model proposes a typed change (`kind` + closed parameters); this module VALIDATES it,

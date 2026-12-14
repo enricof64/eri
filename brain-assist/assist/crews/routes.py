@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/crews` (SPEC §854): CRUD of a person's crews, the templates, a run and its live view. 404 `crews.off` when off."""
 from __future__ import annotations
 

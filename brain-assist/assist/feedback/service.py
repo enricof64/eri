@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Non va» on an ERI answer → automatic diagnosis → internal ticket (SPEC §152).
 
 1. The person who owns the conversation taps «Non va» on an assistant message

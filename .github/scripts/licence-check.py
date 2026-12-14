@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Licence check for the dependencies this repository declares.
 
 Two rules, both cheap:
@@ -118,16 +118,16 @@ def pypi_licence(name: str) -> str | None:
 def own_licence() -> list[str]:
     errors = []
     lic = (ROOT / "LICENSE").read_text()
-    if not lic.lstrip().startswith("GNU AFFERO GENERAL PUBLIC LICENSE") or "Version 3, 19 November 2007" not in lic[:200]:
-        errors.append("LICENSE is not the GNU AGPL v3 text")
+    if not lic.lstrip().startswith("Mozilla Public License Version 2.0") or "Exhibit A - Source Code Form License Notice" not in lic:
+        errors.append("LICENSE is not the Mozilla Public License 2.0 text")
     for f in tracked("*package.json"):
         m = json.loads(f.read_text())
         if m.get("name", "").startswith("@enricof64/") or m.get("name") == "eri-pi-workspace":
-            if m.get("license") != "AGPL-3.0-only":
-                errors.append(f"{f.relative_to(ROOT)}: license must be AGPL-3.0-only, found {m.get('license')!r}")
+            if m.get("license") != "MPL-2.0":
+                errors.append(f"{f.relative_to(ROOT)}: license must be MPL-2.0, found {m.get('license')!r}")
     for f in tracked("apps/*Cargo.toml"):  # shipped crates; docs/ spikes are not
-        if 'license = "AGPL-3.0-only"' not in f.read_text():
-            errors.append(f"{f.relative_to(ROOT)}: missing license = \"AGPL-3.0-only\"")
+        if 'license = "MPL-2.0"' not in f.read_text():
+            errors.append(f"{f.relative_to(ROOT)}: missing license = \"MPL-2.0\"")
     return errors
 
 

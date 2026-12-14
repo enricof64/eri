@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mail triage: synthetic messages only (example.com/.org, invented names)."""
 import asyncio
 import json

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Multi-user isolation matrix for mem0-api (audit 2026-10-11, findings 1/16/19).
 
 Every user-data route is called by every kind of caller for every target

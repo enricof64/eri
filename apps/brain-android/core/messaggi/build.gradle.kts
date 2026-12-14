@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:messaggi — what ERI Messaggi (unified WhatsApp/SMS/RCS chats over Matrix) shares across platforms (SPEC 530).
 // Today: the user-visible strings, as Compose Multiplatform resources (en, it) (SPEC 530), and the pure part: the
 // chat models, `RoomAccumulator` (the merge of a Matrix /sync into rooms), the SMS rules, the Matrix DTOs and the

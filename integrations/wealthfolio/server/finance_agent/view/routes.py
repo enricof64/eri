@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Finance: `/app/view/v1/*`, the read contract over HTTP (SPEC §900).
 
 JSON for the screens (brain-assist forwards each call with the caller's signed

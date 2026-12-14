@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Read my Gmail» on the calendar's Google connection (SPEC §824): scopes, incremental consent,
 granular consent, reauth, the internal token route, and the read-only pins. Fake Google, no network."""
 import base64

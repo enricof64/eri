@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reliability audit 2026-12-04: `/health/deep` (pending migrations), `/metrics`, startup check,
 Postgres client timeouts. Offline, fictional data."""
 from __future__ import annotations

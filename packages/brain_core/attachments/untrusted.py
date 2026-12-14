@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Present an extract to the agent as untrusted data with its provenance."""
 from __future__ import annotations
 

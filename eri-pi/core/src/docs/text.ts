@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Excerpt helpers of the docs pack (port of docs-index/docs_index/textconv.py: same windows, same caps). */
 
 const FENCE = /(```[\s\S]*?```)/g;

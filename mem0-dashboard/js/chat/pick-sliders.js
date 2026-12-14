@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The ONE stepped slider of the dashboard's model controls: reasoning level and answer style, in the chat's model picker
  * and in ERI Code's forms and session bar. Pure markup + step<->option mapping (tests/pick-sliders.test.mjs); the

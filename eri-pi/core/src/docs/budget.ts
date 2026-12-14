@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Per-turn budget, result text and Sources footer of the docs tools (port of eri-coding-mcp/docs_tools.py: the same
  * numbers and the same text, so the server and the pack behave alike). 4 searches, 3 opens, 4000 tokens of docs per

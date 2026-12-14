@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! The quick chat (the «pill»), SPEC §518: the parts that need no window system, so they are unit-tested on Linux.
 //!
 //! What the pill needs and a remote page cannot do (it has NO IPC, by design): decide when it may hide, where it opens,

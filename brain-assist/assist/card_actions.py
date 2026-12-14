@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Actions in OpenUI cards (#354): «Segna fatto», «Sposta a domani», small
 forms. A card NEVER executes anything: a tapped action becomes an approval
 request (approvals.py, kind `ui_action`), the same Approva/Nega card or phone

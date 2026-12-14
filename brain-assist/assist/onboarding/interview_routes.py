@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The interview, the routes an app or the dashboard calls (SPEC §233).
 
   GET  /v1/onboarding/interview           where it stands (no side effect)

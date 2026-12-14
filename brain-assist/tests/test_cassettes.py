@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Cassettes (SPEC §843.4): record an eval turn, replay it with no model, catch a loop that changed.
 Every text here is invented."""
 import asyncio

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit P-2 / P-3: deleting or correcting a memory must not copy its text anywhere else (the supersession trail,
 mem0's history log) and must take its derived graph-cache row with it."""
 from conftest import CALLERS, FAKE_DB, srv

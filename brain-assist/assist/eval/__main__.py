@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """CLI of the answer-quality eval (SPEC §162). On demand only: no cron.
 
     python -m assist.eval run [--set NAME] [--case ID ...] [--user ID] [--verify off|on|shadow]

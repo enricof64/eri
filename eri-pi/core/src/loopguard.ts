@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Loop guard (port of code-runner's loopguard.py): a repetition counts only
  * when the workspace has not changed in between, so `npm test` after every

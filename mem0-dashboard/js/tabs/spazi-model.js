@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Sistema → Spazi (SPEC §56): pure logic of the page, no DOM, no fetch.
  * The rules themselves are the server's (SPEC §49, §55.7); these helpers only

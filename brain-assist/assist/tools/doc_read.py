@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """leggi_documento (SPEC §163): read INSIDE one known Brain document.
 
 ask_brain returns 400-character snippets of chunks ranked over the whole

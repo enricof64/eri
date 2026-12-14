@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Hand-off records on tickets (SPEC §427): the routes on the in-memory stores.
 
 The flag AGENT_HANDOFF_RECORD is OFF by default: every new route is 404 and the ticket answers are exactly

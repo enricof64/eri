@@ -1,23 +1,15 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
-"""DCO check (CONTRIBUTING.md, file DCO): commits by anyone but the repository
-owner and bots must carry a `Signed-off-by:` line with the author's own e-mail.
+# SPDX-License-Identifier: MPL-2.0
+"""Commit hygiene check (CONTRIBUTING.md).
 
-Exempt, by design (the owner and their agents commit under the owner's
-identity and carry no sign-off; the owner is the licensor, so a sign-off adds
-nothing):
-  - commits whose author e-mail is the owner's GitHub noreply address
-    (`<repository_owner_id>+<repository_owner>@users.noreply.github.com`);
-  - bots (author login ends in `[bot]`, e.g. Renovate, Dependabot);
-  - merge commits (more than one parent).
-The same wording is used for every contributor: outsiders get the rules of
-CONTRIBUTING.md, not a different check.
+No sign-off is required of anyone: contributing means offering the change under
+the project licence, MPL-2.0 (inbound = outbound), see CONTRIBUTING.md.
 
 In CI it reads the commits of the pull request through the API (needs
 `pull-requests: read`). If the API cannot be reached the check warns and
 passes: it must never block a merge on its own failure.
 
-COMMIT HYGIENE (same script, same step). The repository is public, so what is
+The repository is public, so what is
 in a commit message or in the PR text is public for good. Rules, applied to
 EVERY commit of the PR (owner, bots and merges included) and to the PR title
 and body, and never to commits already on main (only `base..head` is scanned):
@@ -30,11 +22,11 @@ and body, and never to commits already on main (only `base..head` is scanned):
      Outside contributors use their own e-mail legitimately: exempt.
   d) an `Assisted-by:` trailer naming anything but `AI`             -> warning
 Rules a, b, d need no API (local `git log`) and still run when the API is
-down; only the DCO check and rule c need the API. On a push to main the same
+down; only rule c needs the API. On a push to main the same
 rules run report-only (warnings, exit 0).
 
-    python3 .github/scripts/dco-check.py            # in CI
-    python3 .github/scripts/dco-check.py --selftest
+    python3 .github/scripts/commit-check.py            # in CI
+    python3 .github/scripts/commit-check.py --selftest
 """
 from __future__ import annotations
 
@@ -45,35 +37,13 @@ import subprocess
 import sys
 import urllib.request
 
-SIGN = re.compile(r"(?mi)^Signed-off-by:\s*(.+?)\s*<([^<>\s]+)>\s*$")
-
-
-def verdict(commits: list[dict], owner: str, owner_id: str) -> list[str]:
-    """Return the problems found; empty = ok. `commits` as the REST API gives them."""
-    noreply = f"{owner_id}+{owner}@users.noreply.github.com".lower()
-    problems = []
-    for c in commits:
-        sha = c["sha"][:7]
-        if len(c.get("parents") or []) > 1:
-            continue
-        email = (c["commit"]["author"].get("email") or "").lower()
-        login = ((c.get("author") or {}).get("login") or "")
-        if email == noreply or login.endswith("[bot]") or email.endswith("[bot]@users.noreply.github.com"):
-            continue
-        signed = {m.group(2).lower() for m in SIGN.finditer(c["commit"]["message"])}
-        if email not in signed:
-            subject = c["commit"]["message"].splitlines()[0][:70]
-            problems.append(f"{sha} '{subject}' by <{email}> has no `Signed-off-by: Name <{email}>` line")
-    return problems
-
 SESSION_LINK = re.compile(r"(?i)claude\.ai/(?:code/session|chat/)|claude\.ai/\S*session_")
 CLAUDE_COAUTHOR = re.compile(r"(?mi)^Co-Authored-By:.*(?:claude|anthropic)")
 ASSISTED = re.compile(r"(?mi)^Assisted-by:[ \t]*(.*?)[ \t]*$")
 TRAILER_EMAIL = re.compile(r"(?mi)^[\w-]+-by:.*?<([^<>\s]+)>")
 FIX_HISTORY = ("Fix: last commit `git commit --amend` (older ones: `git rebase -i`, reword), then "
                "`git push --force-with-lease` on YOUR PR branch only; history on main is never rewritten. "
-               "Trailers to use: `Signed-off-by: Name <id+login@users.noreply.github.com>` and, if an AI "
-               "helped, `Assisted-by: AI`. PR title/body: edit the text, then re-run the job or push.")
+               "Trailer to use, if an AI helped: `Assisted-by: AI`. PR title/body: edit the text, then re-run the job or push.")
 
 
 def _safe_email(e: str) -> bool:
@@ -136,19 +106,7 @@ def api_get(path: str, token: str):
 
 
 def selftest() -> int:
-    def mk(sha, email, msg, login="someone", parents=1):
-        return {"sha": sha * 40, "parents": [{}] * parents, "author": {"login": login},
-                "commit": {"author": {"email": email}, "message": msg}}
     owner = ("ownerlogin", "123")
-    ok = [mk("a", "123+ownerlogin@users.noreply.github.com", "feat: x", "ownerlogin"),
-          mk("b", "29139614+renovate[bot]@users.noreply.github.com", "chore: bump", "renovate[bot]"),
-          mk("c", "x@example.org", "Merge branch main", parents=2),
-          mk("d", "dev@example.org", "fix: y\n\nSigned-off-by: Dev One <dev@example.org>")]
-    bad = [mk("e", "dev@example.org", "fix: z"),
-           mk("f", "dev@example.org", "fix: w\n\nSigned-off-by: Someone Else <other@example.org>")]
-    assert verdict(ok, *owner) == [], verdict(ok, *owner)
-    got = verdict(bad, *owner)
-    assert len(got) == 2, got
     # ---- commit hygiene ----
     ow = "ownerlogin"
     nr = "123+ownerlogin@users.noreply.github.com"
@@ -182,8 +140,7 @@ def selftest() -> int:
     assert h([hc("x\n\nAssisted-by: AI")]) == ([], [])
     e, w = h([hc("x\n\nAssisted-by: Claude Opus")])
     assert e == [] and w
-    print("selftest ok: owner, bot, merge, signed outsider pass; two unsigned outsider commits fail; "
-          "hygiene rules a-d pass and fail as specified")
+    print("selftest ok: hygiene rules a-d pass and fail as specified")
     return 0
 
 
@@ -229,7 +186,7 @@ def main() -> int:
         print(f"::warning::local commit scan skipped: {e}")
         local = []
 
-    # 2. API: commit authors (rule c needs the login) and the DCO
+    # 2. API: commit authors (rule c needs the login)
     commits, page, api_ok = [], 1, True
     try:
         while page <= 10:
@@ -239,7 +196,7 @@ def main() -> int:
                 break
             page += 1
     except Exception as e:  # never block a merge because the API is down
-        print(f"::warning::DCO / owner e-mail check skipped, API error: {e}")
+        print(f"::warning::owner e-mail check skipped, API error: {e}")
         api_ok = False
     if api_ok:  # enrich the local records with the author login
         logins = {c["sha"]: ((c.get("author") or {}).get("login") or "") for c in commits}
@@ -259,15 +216,6 @@ def main() -> int:
         print(FIX_HISTORY)
     print(f"{len(local)} commit(s) + PR text scanned for hygiene, {len(errs)} problem(s), {len(warns)} warning(s)")
 
-    if api_ok:
-        problems = verdict(commits, owner, os.environ["REPO_OWNER_ID"])
-        for p in problems:
-            print(f"::error::{p}")
-        if problems:
-            failed = 1
-            print("Add the sign-off with `git commit --amend -s --no-edit` (or `git rebase --signoff main`) "
-                  "and push again. What the sign-off means: DCO and CONTRIBUTING.md.")
-        print(f"{len(commits)} commit(s) checked, {len(problems)} without sign-off")
     return failed
 
 

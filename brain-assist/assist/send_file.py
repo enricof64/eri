@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `send_file` server tool (SPEC §867): hand the person an EXISTING file, as a card in the chat.
 
 `send_file(files=[...])` takes REFERENCES to files the person can already read, never bytes:

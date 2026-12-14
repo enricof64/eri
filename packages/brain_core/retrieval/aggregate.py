@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Questions that search cannot answer: counts, totals, «all of them» (SPEC §121).
 
 `/v1/ask` ranks by RELEVANCE and returns at most `limit` items. That is the

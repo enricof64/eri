@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The shopping list as JSON for ERI Task's «Spesa» screen (SPEC §36.10).
 
 Not tools: these routes are hidden from the OpenAPI document (ERI's model

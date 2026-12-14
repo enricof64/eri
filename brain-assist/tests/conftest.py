@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Infrastruttura dei test: un backend finto (mem0-api, LiteLLM, HA, SearXNG)
 servito da httpx.MockTransport, cosi' i test non toccano la rete."""
 import json

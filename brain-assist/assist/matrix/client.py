@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A minimal Matrix Client-Server REST client for brain-assist's own account
 (SPEC doc: Matrix message reading).
 

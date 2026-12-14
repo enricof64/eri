@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-person mailboxes (SPEC §32.4): every mail tool works on the CALLER's
 mailboxes — the ones they linked in Moduli collegati → Email — and the
 deployment's himalaya config stays the legacy owner's only."""

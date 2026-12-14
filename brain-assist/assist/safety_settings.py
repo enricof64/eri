@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The person's safety settings: what Classic does without asking, per person (SPEC §857).
 
 The fields, bounds and shipped minimum are the ones of `code-runner/code_runner/classic_params.py` (SPEC §856); this module is

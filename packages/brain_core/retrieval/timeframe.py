@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Riconoscimento dell'intervallo di date in una domanda in linguaggio naturale.
 
 Nasce da un difetto di `/v1/ask`: alla domanda «appuntamenti in calendario

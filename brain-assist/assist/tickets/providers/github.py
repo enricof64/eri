@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """GitHub Issues as a tracker (SPEC §68, design work-phase2 §6.3, §6.8).
 
 Reads (PR 9): changed issues and comments since a cursor, with

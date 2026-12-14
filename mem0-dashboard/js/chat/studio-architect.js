@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Architect in the Studio (docs/brain-assist/SPEC.md §814): a chat zone where the owner builds agents by
  * talking, and the same zone inside an agent's edit screen to modify that agent. It exists only when

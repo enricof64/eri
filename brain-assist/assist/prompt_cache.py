@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Prompt-cache markers for paid cloud models (SPEC §373).
 
 Anthropic caches only what carries `cache_control: {"type": "ephemeral"}`; through LiteLLM the marker is read from

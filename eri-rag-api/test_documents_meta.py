@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Document date and metadata (SPEC §119): doc_date/meta at ingest, the
 PATCH /v1/documents/meta backfill (no re-embedding), and the document-date
 filters of POST /v1/documents/query.

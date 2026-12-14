@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Messaggi, Matrix view: every channel the phone app shows (WhatsApp, SMS/RCS, Instagram, native rooms), read and
  * answered through the person's OWN Matrix account on the configured homeserver (SPEC 833). The browser talks to the

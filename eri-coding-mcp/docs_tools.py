@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """docs_search / docs_open for the eri-coding MCP (SPEC 781.3): per-turn budget, licence flags, Sources footer.
 
 The model never enforces any of this: the budget, the `copy:` flag and the footer are produced here, from the

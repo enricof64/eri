@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A session's conversation in the history (category `code`): open it, append to it, change who sees it."""
 from __future__ import annotations
 

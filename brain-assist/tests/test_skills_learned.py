@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Procedural memory (SPEC §159): ERI writes its own skills — the `save_skill`
 tool and its gate, the prompt (listed from the next day, at the end), usage
 and stale flags, versions and undo, export, candidates from another agent,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Earcons: short voice cues the assistant pill plays (SPEC §41).
 
 An *earcon pack* is a directory chosen by the operator (`EARCONS_DIR`; unset =

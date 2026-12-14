@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Session capture for QuERI (SPEC §810): the same idea as `integrations/eri-capture`, native to the CLI.
  *

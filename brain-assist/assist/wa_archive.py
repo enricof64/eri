@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Archive state shared between WhatsApp and ERI Chat, both ways.
 
 * A chat archived (or unarchived) on the phone reaches us as a bridge event of kind `archive`: the

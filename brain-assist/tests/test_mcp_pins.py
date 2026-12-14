@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V2-C1 (external audit): a remote tool server cannot downgrade a write to a read, nor keep a `trusted`
 write while changing what the tool does. Synthetic servers only."""
 import asyncio

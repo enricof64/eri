@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1715 names: A=647, B=244, C=764, D=14, E=46 (class E is not listed below).
+1714 names: A=647, B=244, C=763, D=14, E=46 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1561,7 +1561,6 @@ to move class B into the admin UI is SPEC section "env audit".
 | `REFLECT_MAX_LLM_CALLS` | install/scripts | `3` | - |  |
 | `REFLECT_MAX_NEW` | install/scripts | `5` | - |  |
 | `REFLECT_RECENT` | install/scripts | `80` | - |  |
-| `REPO_OWNER_ID` | install/scripts |  | - |  |
 | `RERANK_TOPN` | eri-rag-api, install/scripts | `12` | - |  |
 | `RESEARCH_MAX_SOURCES` | (tests only) |  | configuration |  |
 | `RESEARCH_PRESET` | brain-assist |  | configuration |  |

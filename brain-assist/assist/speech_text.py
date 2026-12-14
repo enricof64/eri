@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Written text -> text that is easy to SAY (SPEC §853).
 
 The TTS engines read what they are given. They are good with plain words and

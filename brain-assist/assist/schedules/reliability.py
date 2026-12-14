@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Reliability of unattended runs (SPEC §424): overlap, catch-up, backoff with jitter, one notice per
 failure streak, protection of the local model, a visible per-person daily cap.
 

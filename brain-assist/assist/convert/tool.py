@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The `convert_file` server tool (SPEC §81).
 
 `convert_file(attachment_id | artifact_id, to="pdf")` converts the ORIGINAL

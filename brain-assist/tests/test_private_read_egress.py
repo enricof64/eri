@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Security audit 2026-12-04, N2: after mail_read / calendar_* the turn drops read_url / web_search / browser.
 
 Fictional people only."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §830.1: `dimensions` only for models that accept it, and a vector of
 the wrong width is refused with the fix instead of reaching the vector(1024) column."""
 import pytest

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The person's spaces (SPEC §56, §128, §131; the «Modalità Lavoro» lens was retired by §834).
  *

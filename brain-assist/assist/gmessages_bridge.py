@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Health of the Google Messages (SMS/RCS) bridge, read from its provisioning API.
 
 Why this exists: `mautrix-gmessages` is paired with the owner's Google account and Google

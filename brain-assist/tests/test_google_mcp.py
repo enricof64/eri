@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §866: Google Workspace through Google's official MCP servers, read only, behind `GOOGLE_ACCESS`.
 
 A fake Streamable-HTTP MCP server (httpx.MockTransport) for Drive and Gmail, the REST Drive/Gmail replaced by small doubles,

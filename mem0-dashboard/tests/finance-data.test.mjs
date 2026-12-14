@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Finance web, the Data tab (SPEC §919): every write waits for a phone approval; what is sent is only what the person chose.
 import test from 'node:test';
 import assert from 'node:assert/strict';

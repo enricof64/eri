@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A bond that reaches maturity: Wealthfolio never closes it, the user records the redemption (SPEC 871.3).
 
 The recipe the finance agent follows, with the tools that exist: SELL of the NOMINAL at the redemption price in % of nominal (100 at

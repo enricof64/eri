@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/_secrets.py: env-line parsing (one matching pair of quotes) and the
 world-readable warning. Every value is invented."""
 import importlib

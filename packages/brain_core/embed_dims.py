@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One place that decides the width of the embedding vectors (SPEC §830.1).
 
 The database columns are `vector(1024)` (migration 0001, `eri_rag`,

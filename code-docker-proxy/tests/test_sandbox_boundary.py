@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Audit V4-C2: network identity, container names, start-time mount re-check,
 slow clients and header hygiene. Payload shapes are RECORDED from a real docker
 CLI (fixtures/recorded_create.json: sandbox.py / pyexec.py argv -> create body)."""

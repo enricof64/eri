@@ -12,8 +12,8 @@ is the walk-through.
    - **Weblate** (when activated, see [`weblate/README.md`](../weblate/README.md)):
      open the project, pick the language, translate string by string. No Git.
    - **Files:** copy `i18n/src/en/<domain>.json` to `i18n/src/fr/<domain>.json`
-     and translate the values, never the keys. Open a pull request with
-     `git commit -s`.
+     and translate the values, never the keys. Open a pull request (no
+     sign-off needed: translations are offered under MPL-2.0).
 3. Run `node scripts/i18n-check.mjs`: it refuses broken placeholders, invalid
    ICU and incomplete plurals for your language.
 4. A second native speaker reviews. The language is published at 90% translated

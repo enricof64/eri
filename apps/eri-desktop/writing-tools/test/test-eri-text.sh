@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Tests of eri-text against fake servers (no model, no Keychain). Run: apps/eri-desktop/writing-tools/test/test-eri-text.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd); ET="$HERE/../eri-text"

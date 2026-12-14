@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One voice profile per person, shared by all of their devices (SPEC §850.6).
 
 The profile is what the speaker gate (§850) compares a voice against: a few embeddings (numbers, never audio), the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Web notifications (SPEC §434): the pure part. What the person is told and what
  * the one button does, from what the browser and the server say. No DOM, no

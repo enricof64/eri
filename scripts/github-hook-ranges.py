@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Keep the public proxy's list of GitHub webhook source ranges current (SPEC §70).
 
 GitHub publishes the addresses its webhooks come from in the `hooks` key of

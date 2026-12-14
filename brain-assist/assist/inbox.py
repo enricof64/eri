@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notification archive («Notifiche» section of the app).
 
 Before this module a notification lived only in Android's drawer: the

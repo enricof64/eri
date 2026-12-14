@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The mem0 library must not phone home (it reads MEM0_TELEMETRY at import)."""
 import os
 import subprocess

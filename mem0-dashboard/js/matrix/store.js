@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Pure room store of the web Messaggi view: applies /sync responses and /messages pages, maps bridged rooms to
  * channels, builds the message view-models. No DOM, no network, no storage. Message text only ever lives in this

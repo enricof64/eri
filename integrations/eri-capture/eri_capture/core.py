@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The shared core: config, project, opt-out, spool, flush, recall (SPEC §810.3-4).
 
 Rules that every adapter inherits:

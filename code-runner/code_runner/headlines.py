@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Macro-steps of a long reasoning: what the model is working on, in a few short lines (SPEC §195).
 
 A reasoning can run for ten minutes and the only thing a person sees is «thinking». The egress proxy sees the

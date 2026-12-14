@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §312 for external tools: lift a `display` object out of an MCP/OpenAPI tool result.
 
 A server (any OpenAPI/MCP tool) may put a top-level `display` object in its JSON result. When it

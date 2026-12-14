@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Build di radice: dichiara i plugin senza applicarli.
 //
 // Tutti i plugin (AGP compreso) sono dichiarati QUI, una volta, e i moduli li

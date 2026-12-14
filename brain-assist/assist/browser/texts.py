@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Strings a PERSON reads (approval cards, notifications, outcomes) for the
 browser (SPEC §157). Language as `user_texts`: `ASSIST_LANG`, then
 `CHAT_HISTORY_LANG`, default `en` (set `ASSIST_LANG=it` for Italian). What the MODEL reads is English, in tools.py."""

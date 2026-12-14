@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Address book (CardDAV) — one person's contacts, synchronised with Monica.
 
 Not a document source: nothing is ingested from here. The person's address book

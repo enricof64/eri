@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * In-chat timers of the web chat (docs/brain-assist/SPEC.md §33) — the pure
  * part, covered by tests/timers.test.mjs. No DOM here.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Nuovo progetto» (SPEC §112): project creation flow with approval."""
 import asyncio
 import json

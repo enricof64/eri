@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Why is an old source still listed under «Indexed sources»? A pure model (tested in tests/rag-source-health.test.mjs).
  *

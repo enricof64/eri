@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Decisions, documents, attachments, the project's memories and the recent
 activity (SPEC §61): the in-memory double of ``project_docs.PgDocStore`` and the
 scenarios, run offline (``test_project_docs_api.py``) and on real Postgres

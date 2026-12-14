@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Interface for per-project e-mail addresses (design section 11.6). Nothing is implemented.
 
 A project may have several addresses, each mapped to an agent (the virtual default or an

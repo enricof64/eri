@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** The theme's colours for the Live Brain layer, read from the CSS tokens (no colour literal in JS). Shared by the Graph overlay and the Home card. */
 export function readPalette(el) {
   const cs = getComputedStyle(el);

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Sessions tab — the logbook of the coding agents: one card per
  * session, with summary, decisions made, files touched and next steps.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The project-move scenarios (SPEC §57) against REAL Postgres, through
 PgSpaceStore and PgMoveStore.
 

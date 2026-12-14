@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Native tickets of a work-space project — the pure rules (Phase 2 PR 1, SPEC §58).
 
 Design: ``docs/design/work-phase2.md`` §2 (model), §5 (permissions); decision

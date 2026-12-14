@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """WhatsApp media gate: media only after text, per-number rate limit (SPEC §844.3)."""
 from assist.channels import wa_media as ch
 

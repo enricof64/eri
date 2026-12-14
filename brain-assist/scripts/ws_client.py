@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Client WebSocket di prova per /v1/assist/ws (SPEC 1.3).
 
     python3 ws_client.py --url ws://127.0.0.1:8790/v1/assist/ws \

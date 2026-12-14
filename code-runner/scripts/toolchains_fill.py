@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fill the shared read-only toolchain cache of ERI Code (SPEC §135).
 
 Run by the OPERATOR on the host, in a throwaway container with a normal

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Every `import { name } from './relative.js'` of the dashboard must name something the target really exports.
 // A merge that moves an `export` keyword (or drops it) breaks the page only in the browser: a unit test that
 // imports another module never sees it, but the Settings page then shows «Could not load» and nothing else.

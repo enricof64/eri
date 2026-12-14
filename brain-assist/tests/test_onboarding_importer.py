@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Import from another assistant's export (SPEC §220): parser, validator, mapper.
 
 Everything here is invented: names, cities and facts are placeholders."""

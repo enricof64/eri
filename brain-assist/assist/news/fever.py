@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """FreshRSS through its Fever API (`/api/fever.php`).
 
 Why Fever and not the Google Reader API: one endpoint, one key (no login

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Baseline tools of every agent (SPEC §868).
 
 Agents carry an allowlist (`tools`). A few tools an agent is useless without (opening the chat's

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/migrate-projects-to-spaces.py (SPEC §51): the legacy project registry
 copied into the primary user's personal space. Offline: the cursor is a double
 answering the script's queries; the real SQL runs on Postgres in the

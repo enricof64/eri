@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // P4b: per scaricare e verificare l'AAR di sherpa-onnx (sotto).
 import java.net.URI
 import java.security.MessageDigest

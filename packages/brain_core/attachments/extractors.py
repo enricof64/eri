@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Format extractors. They run ONLY inside the sandbox (or in tests): they parse hostile bytes.
 
 Each one takes the bytes and the limits and returns `(text, images, stats, truncated)` or raises `Refuse(reason)`.

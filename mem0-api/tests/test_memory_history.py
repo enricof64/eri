@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """History of a fact, the supersession report and the chain flattening (SPEC §256). Fictional data only.
 
 FAKE_DB answers the statements of mem0api/history.py over a small table of payloads, so the routes run for real."""

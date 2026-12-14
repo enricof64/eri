@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tests for scripts/_secrets.py LLM configuration functions."""
 import importlib.util
 import os

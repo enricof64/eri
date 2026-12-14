@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * App settings model (no DOM) — SPEC §182. The person's settings of the apps,
  * edited here first and in the apps in parity through the same API:

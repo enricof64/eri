@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Finance (web), charts as SVG strings. A pure module with no DOM and no imports: the node tests read the markup.
  *

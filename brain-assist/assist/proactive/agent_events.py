@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The funnel source `agent_event` (SPEC §426): triggers go THROUGH the event funnel of §226, not around it.
 
 What it reuses, and what it adds on top because the funnel's own stages are written for mail, documents and infra:

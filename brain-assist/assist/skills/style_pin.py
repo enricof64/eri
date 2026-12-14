@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §831: pin the response style of the people who had it on by default.
 
 «Response style: Focus» (the built-in `adhd-focus` skill) used to start ON for every person. It is opt-in now.

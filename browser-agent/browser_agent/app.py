@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """HTTP API of ERI's browser (SPEC §157.1). One client: brain-assist.
 
 Auth: `Authorization: Bearer <BROWSER_AGENT_TOKEN>` (or `_FILE`), compared

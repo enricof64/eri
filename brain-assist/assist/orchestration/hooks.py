@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Before/after hooks of the tool dispatcher (`_exec_tool`).
 
 An extension point for the recorder, the tracer and any future observer, so they do not

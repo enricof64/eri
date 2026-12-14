@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """HTTP client of the code-runner: JSON, bytes, file and stream calls, and the runner's event stream."""
 from __future__ import annotations
 

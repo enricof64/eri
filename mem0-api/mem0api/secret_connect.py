@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Save-and-verify for the secret card (docs/design/2026-11-17-conversational-setup.md §9-§10).
 
 `POST /v1/users/{user_id}/services/{service}/connect` and the administrator's

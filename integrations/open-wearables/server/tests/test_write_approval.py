@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V3-H2(2): the four health writes are ONE call, gated by brain-assist's approval card.
 
 The old two-step (preview + `codice` in the answer text) protected nothing the

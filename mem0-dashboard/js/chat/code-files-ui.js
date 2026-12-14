@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The read-only file browser (docs/brain-assist/SPEC.md §147) — the DOM part:
  * the «File» tab of an ERI Work project and the «File» pane of an ERI Code

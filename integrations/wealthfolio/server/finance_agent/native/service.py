@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Linking a bank and importing a statement (SPEC §904): the operations behind the future screens.
 
 Plain functions over a `NativeStore` and a `BankFeedProvider`; the HTTP endpoints (which need the approval

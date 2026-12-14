@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Which browser session a conversation drives (SPEC §157.1), and its rules.
 
 A `Tab` binds one browser-service session to one owner and one conversation

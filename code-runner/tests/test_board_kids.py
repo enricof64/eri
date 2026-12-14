@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The board's children (SPEC §779, phase F3): parallel sub-agents and the clean packet of a private session.
 A fake engine per child (no Docker, no LLM): each child's end is held on an event, so «in flight together» is proven."""
 import asyncio

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native store (SPEC §904): schema `finance`, two implementations of one interface.
 
 `MemoryStore` serves the tests and offline demos; `PgStore` is Postgres through its OWN login role (the owner of

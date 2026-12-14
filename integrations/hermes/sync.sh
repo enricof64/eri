@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # Install / drift check of the Hermes plugin.
 #
 # Hermes loads user plugins from $HERMES_HOME/plugins/<name>/. This script

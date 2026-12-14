@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §857: the person's safety settings: stored per person, validated server side, only from the person's own client,
 audited without content, never below the shipped minimum, and used (new sessions, new crews, the human gate default)."""
 import asyncio

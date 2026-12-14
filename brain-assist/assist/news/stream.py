@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The filtered stream: stories of the last hours, ranked, for one person.
 
 A story is `low` (kept, shown only on request) when the model flagged it as

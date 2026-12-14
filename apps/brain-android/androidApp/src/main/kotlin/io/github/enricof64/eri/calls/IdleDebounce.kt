@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.calls
 
 /** The two PHONE_STATE broadcasts of one hang-up come within a few ms; pure so it is testable without Android classes. */

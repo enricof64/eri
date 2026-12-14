@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Interactive question cards (SPEC §22), the project's default agent and the
 cross-conversation artifact list used by the chat apps' side panel.
 

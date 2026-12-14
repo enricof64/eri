@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 from conftest import so_html
 from docs_index.so import page_to_unit, parse_so_page, parse_date, tag_language
 from datetime import date

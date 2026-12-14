@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Context budget and conversation condensation (SPEC §34).
 
 What the model sees in a chat turn is: system prompt + tool schemas + (the

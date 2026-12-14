@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Context window ring + compaction: the Pi adapter on RECORDED Pi RPC output
 (fixtures/pi_rpc_*.jsonl, recorded from Pi 0.85.1 in the code-sandbox image
 with fixtures/pi_record.py), the session events, «compact now»."""

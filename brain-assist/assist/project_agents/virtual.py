@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The virtual default agent of a project: identity, prompt, authorisation.
 
 ``project:<pid>:default`` has no row. It is resolved at turn time from the project (its

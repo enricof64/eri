@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.phone.domain
 
 // Stays in :app-phone (same package as the shared rules of CallMotion.kt): it keeps its places in a JVM access-ordered

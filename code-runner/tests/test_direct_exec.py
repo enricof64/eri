@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`!<command>` owner-direct exec (SPEC §27.10): the owner's own composer
 keystroke skips ONLY the phone-approval wait that host_exec's `_host`
 dispatch normally blocks on (`_ask_owner`) — nothing else. This is a

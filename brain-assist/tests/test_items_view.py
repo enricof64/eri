@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """`GET /v1/items`: the person's tasks and tickets in one read-only list, and
 `project_id` on a task (`X-ERI-PROJECT`). Fictional people, a fake mem0-api and

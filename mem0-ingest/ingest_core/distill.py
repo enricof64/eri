@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Distillation of documents into long-term memories (weekly curator and per-document distillation)."""
 
 import asyncio

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Git hosting connections of ERI Code: GitHub and Forgejo (SPEC §25.13).
 
 The owner pastes a token (GitHub fine-grained PAT, Forgejo access token) in

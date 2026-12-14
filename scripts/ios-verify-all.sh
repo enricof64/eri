@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # First Mac session for the four iOS apps (docs/dev/ios-mac-verification.md is the checklist, this is its script).
 # Run from anywhere inside the repository, on a Mac with Xcode, JDK 17+ and Ruby (gem `xcodeproj`):
 #   scripts/ios-verify-all.sh                       # everything, Chat -> Task -> Note -> Brain

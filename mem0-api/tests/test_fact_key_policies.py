@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fact-class policies on the real write path, sweep, restore, history and retire route (SPEC §287). Fictional data only.
 
 `memories._supersede_by_fact_key` runs for real against a tiny table that FAKE_DB answers. Identifiers are built at runtime."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Liveness, catch-up of a missed nightly run, and the scheduler entry point (`main`)."""
 
 import asyncio

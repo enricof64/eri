@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Minimal tool server built for Second Brain's connector broker (SPEC §32).
 
 It declares, in its OpenAPI document, that it works on the caller's e-mail

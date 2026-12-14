@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Impostazioni → Aspetto → «Oggi»: which widgets Today shows and in what order (SPEC §835).
  * A checklist with ↑ ↓ buttons (no drag), stored per person in the chat/app prefs as `today_widgets`.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The Impostazioni code is split across js/tabs/sistema.js (entry) and js/settings/*.js (one module per section).
 // A test that asserts on its source text reads them as one body, so the assertion does not care which file a
 // function lives in.

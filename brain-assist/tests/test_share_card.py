@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """SPEC §863: the share card (previews, file selection), the password typed on the secret card, the one-shot reveal,
 the «as me» account, and the re-stage + yes sequence. Builds on test_share_links' fake Pingvin, gate and WebDAV."""

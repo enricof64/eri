@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { replyable, newClientId, sendErrorKey, canReply } from '../js/tabs/messaggi-model.js';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Task — the pure rules of the redesign (DESIGN.md §4 «Task»), tested in
  * tests/task-model.test.mjs. No imports, no DOM.

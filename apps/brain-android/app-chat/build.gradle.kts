@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :app-chat — "ERI Chat": chats organised by project, on top of the shared core.
 // Profile onboarding (token, QR or "use the Second Brain profile"), then the
 // conversation history (SPEC §16: projects, categories, search, branches) with

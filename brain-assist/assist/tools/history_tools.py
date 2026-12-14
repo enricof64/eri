@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`search_history` and `expand_history` (SPEC §851): get back what the summary folded away.
 
 A long chat is condensed into blocks (`context.parse_blocks`); the original messages stay in the history

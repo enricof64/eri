@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bundled models (compose profile `models`): catalog, config generation,
 download guards, hardware tiers in install/models.sh, and the compose overlay.
 No network, no Docker daemon, nothing large downloaded."""

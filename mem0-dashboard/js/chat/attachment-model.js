@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Attachment viewer — pure model (SPEC §313). No DOM here, so node:test covers it.
  *

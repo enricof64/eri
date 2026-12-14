@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Permission-rule matcher shared with the CLI (SPEC §804).
 
 A port of the matching half of `eri-pi/core/src/permissions.ts` (`parseRule`, `ruleMatches`): the rule syntax of Claude Code's settings

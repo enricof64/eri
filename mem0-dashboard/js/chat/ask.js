@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Question cards of the web chat (docs/brain-assist/SPEC.md §22) — the pure
  * part, covered by tests/ask.test.mjs. No DOM here.

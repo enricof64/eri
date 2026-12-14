@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 import XCTest
 final class QA: XCTestCase {
   let dir = ProcessInfo.processInfo.environment["QA_DIR"] ?? "/tmp/eri-ui-qa"

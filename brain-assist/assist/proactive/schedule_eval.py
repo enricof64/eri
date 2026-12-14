@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Measure the real extractor on the synthetic corpus (SPEC §362): `python -m assist.proactive.schedule_eval`
 inside brain-assist, against the live model. Prints precision and recall of the card (a card with the right
 time counts as a hit); no message text is stored. The unit tests run the same corpus with a stand-in model."""

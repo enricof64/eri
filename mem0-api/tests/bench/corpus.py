@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Synthetic corpus and questions for the memory benchmark (SPEC §265).
 
 Everything here is INVENTED: two fictional people (`alice`, `bob`, the users of the offline registry), fictional

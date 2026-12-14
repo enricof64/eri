@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The consult card (SPEC §117): one `consult_agent` step drawn as a card — specialist's avatar and name, a status
 // line, a short live list of its tool calls, the elapsed time — collapsed to one line, with «Open» for a read-only
 // panel (the specialist's reasoning, then every call). Everything comes from the turn's steps (live or stored with

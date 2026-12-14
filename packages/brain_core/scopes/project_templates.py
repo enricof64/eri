@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project faces and declarative templates (design 2026-12-05-business-projects, phase 1).
 
 A project is not ONE kind of thing: it can be a code base, a business plan and a

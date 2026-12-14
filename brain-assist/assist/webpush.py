@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Web Push (W3C Push API + VAPID, RFC 8030/8291/8292) for the web chat (SPEC §434).
 
 UnifiedPush (`push.py`) reaches the Android apps. The web chat — in Safari,

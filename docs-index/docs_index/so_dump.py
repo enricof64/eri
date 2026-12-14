@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Stack Overflow from the official Stack Exchange data dump (Posts.xml, Users.xml) -> index units (SPEC 781).
 
 Why the dump as well as the Kiwix ZIM: the dump carries what the rendered pages hide or mangle (exact tags and versions, the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The spaces scenarios against REAL Postgres, through PgSpaceStore (SPEC §49).
 
 Not a pytest module (the offline suite stubs psycopg2): it is run by the

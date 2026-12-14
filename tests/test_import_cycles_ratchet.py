@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Ratchet: the import cycles of brain-assist, brain_core and code-runner may shrink, never grow.
 
 Module-level imports only (also those inside `if` / `try` at module level); an import inside a function is the

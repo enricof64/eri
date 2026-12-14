@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fake OpenAI-compatible endpoint for install-smoke.yml (#377). Test only.
 
 /v1/models, /v1/chat/completions (always "ok") and /v1/embeddings (1024

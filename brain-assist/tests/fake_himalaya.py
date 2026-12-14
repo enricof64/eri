@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Himalaya FINTO per i test (lanciato come processo vero da assist/himalaya.py).
 
 Legge la casella da `$MAIL_FAKE_DIR/mailbox.json`:

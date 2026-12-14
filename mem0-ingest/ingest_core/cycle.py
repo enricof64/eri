@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One ingest cycle: runs every source in order, records its status and pings Healthchecks."""
 
 import logging

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Impostazioni d'istanza in brain-assist: ambiente > valore salvato in
 mem0-api (Sistema → Istanza) > default neutro; prompt STT dal registro."""
 import pytest

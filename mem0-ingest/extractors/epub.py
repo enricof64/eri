@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Text of an EPUB (2 or 3), read with ``zipfile`` + BeautifulSoup.
 
 Replaces ``ebooklib`` (AGPL-3.0). An EPUB is a zip: ``META-INF/container.xml``

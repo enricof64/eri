@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One-line descriptions of the chat models for the picker (SPEC §723).
 
 A registry row may carry `description` (a string, or `{"it": ..., "en": ...}`); that always wins. Without one, a

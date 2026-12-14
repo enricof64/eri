@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Monthly hygiene soft archive, the weekly consolidation cap and the nightly
 starvation alarm, against a FAKE mem0 API (urlopen is replaced: no network, no
 real data, no database). Fictional text only.

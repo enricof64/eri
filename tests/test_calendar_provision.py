@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """install/calendar_provision.py: who needs a calendar, and linking one (calendar profile).
 
 Two throwaway HTTP servers stand in for mem0-api and the CalDAV proxy; nothing

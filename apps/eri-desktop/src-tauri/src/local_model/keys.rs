@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! API keys (SPEC §789.7, the rules of §777): in the system's credential store, never in a file of the app, a log, an argument or the web view.
 //!
 //! macOS Keychain and Windows Credential Manager through `keyring` (glue in `mod.rs`). Elsewhere (Linux: the build has no Secret Service

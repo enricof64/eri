@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Encryption at rest of the connector secrets ("Moduli collegati").
 
 The credentials people paste in the dashboard (Mealie and Home Assistant

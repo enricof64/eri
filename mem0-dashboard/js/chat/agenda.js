@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Agenda panel — pure helpers (no DOM): the morning brief's preferences
  * between the API (`GET`/`PUT /v1/agenda/prefs`, SPEC brain-assist §35) and

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Internet after a private read (SPEC §138): public downloads keep their
 normal decision, «Consenti internet per questa sessione» lifts the guard,
 «Revoca internet» restores it, and the agent is told the truth (waiting for

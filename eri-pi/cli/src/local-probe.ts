@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Finding and checking a model server on this machine (SPEC §780): llama.cpp's `llama-server`, MLX's `mlx_lm.server`,
  * Ollama, LM Studio, vLLM, anything that speaks the OpenAI API.

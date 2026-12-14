@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** `/secret` and `request_secret`: the typed value reaches the server's save route and nothing else; the model gets one line. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

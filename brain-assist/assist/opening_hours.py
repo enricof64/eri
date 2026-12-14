@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenStreetMap `opening_hours`: is it open now, and until when? (SPEC §40.3)
 
 A small evaluator for the subset of the syntax that covers almost every shop

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Run git on trees the sandbox can write without running the sandbox's code.
 
 A repository's own config can make git EXECUTE programs, also on read-only

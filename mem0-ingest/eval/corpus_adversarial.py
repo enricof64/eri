@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Eight more SYNTHETIC documents for the prompt eval (SPEC 827): prompt injection inside the document and French
 documents. Same shape as corpus.DOCS; fictional people, companies, amounts and codes. Kept apart from corpus.py so the
 stored results of the original 52 documents stay comparable."""

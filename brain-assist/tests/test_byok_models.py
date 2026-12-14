@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Bring your own key (SPEC §73): cloud API models per person and per work space.
 
 Fictional people only (`erin` the owner, `bob` another person) and fake keys.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The owner's secret vault for the builder (SPEC §814.3).
 
 A secret pasted in a conversation never stays there. It is stored here, encrypted (Fernet, the same key as the MCP

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """create_office_file (SPEC §435): golden checks that open the produced files."""
 import io
 import zipfile

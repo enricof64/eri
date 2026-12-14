@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The «Tasks» card of a project page: the query it asks and how it reads a row (js/work/project-tasks-model.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';

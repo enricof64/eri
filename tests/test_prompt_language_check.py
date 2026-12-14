@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Offline tests of .github/scripts/prompt-language-check.py: the tool descriptions
 of the domain agents and the dashboard prompts must be English."""
 import importlib.util

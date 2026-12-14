@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Project folders in the web chat (docs/brain-assist/SPEC.md §21) — the pure
  * part: path normalisation, folder chips, the folder-picker state machine,

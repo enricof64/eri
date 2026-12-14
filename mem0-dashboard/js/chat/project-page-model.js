@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Pure rules of the project page (js/chat/project-page.js), testable without a DOM.
 
 /** Max length of a project's instructions: mem0-api rejects more. */

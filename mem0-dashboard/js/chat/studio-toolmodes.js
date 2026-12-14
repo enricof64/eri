@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Tool permissions — a section INSIDE an agent's edit screen (docs/brain-assist/SPEC.md §891).
  *

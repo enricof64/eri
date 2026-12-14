@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """HTTP surface: auth, the one route, and nothing else exposed."""
 import pytest
 from fastapi.testclient import TestClient

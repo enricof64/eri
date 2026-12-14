@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`request_connector_setup`: the model asks for a card; it never receives, sets or sees a value.
 
 The tool result is a constant sentence. The card's id and nonce go to the CLIENT only (`ctx.secret_card`,

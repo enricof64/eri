@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §859: `mail_save_attachments` and the Nextcloud tools (list, read, mkdir, write_text, move, delete).
 
 Himalaya is the fake process of test_mail.py (its attachment download is replaced by a dict), the gate is a fake

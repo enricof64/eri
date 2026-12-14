@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Daily wearable metrics: merge the sources, baselines, trends, deviations.
 
 One record per day, `{metric: value}`; each metric comes from the first

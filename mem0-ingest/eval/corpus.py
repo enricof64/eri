@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Synthetic evaluation corpus for document -> memory distillation (SPEC: memory-from-documents).
 
 EVERY text below is invented. People, companies, amounts, codes and addresses do not exist; the "owner" of the

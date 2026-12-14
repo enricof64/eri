@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The secure setup card for the `eri` CLI (QuERI) — docs/design/2026-11-17-conversational-setup.md §13.1, SPEC §838.6.
 
     POST /v1/code/cli/secret/cards                   {connector, prefill?}  ->  {card: {...}, id, nonce}

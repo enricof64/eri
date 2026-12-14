@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Graph extraction prompt g2 (SPEC 827): the closed vocabulary, the validation of the answer, the version switch,
 the backfill picker. No model is called: the prompt itself is measured by eval/graph_eval.py."""
 from datetime import datetime

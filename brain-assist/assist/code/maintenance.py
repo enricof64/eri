@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Stale-worktree maintenance through the runner and the approval that deletes branches."""
 from __future__ import annotations
 

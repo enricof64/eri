@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Read-only shell commands: the classifier behind the approval-free reads.
 
 `classify(cmd, host=...)` answers one question: does this shell command only

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §893: the pill's «continue in Chat» hand-off object and its one-line hint."""
 import json
 

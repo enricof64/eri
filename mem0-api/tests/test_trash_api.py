@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The 30-day trash of tickets and comments (SPEC §74).
 
 * the scenario on the in-memory stores (the same one runs on real Postgres in

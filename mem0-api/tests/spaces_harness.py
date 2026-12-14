@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Shared harness for the spaces API (SPEC §49): an in-memory store with the
 same contract as ``spaces.PgSpaceStore``, a minimal app that mounts the real
 router, and the scenarios.

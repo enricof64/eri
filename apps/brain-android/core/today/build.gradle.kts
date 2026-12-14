@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // :core:today — the «Oggi» view of ERI Brain for iOS (SPEC §230): the day from `GET /v1/agenda/widget`, the
 // state holder (load, refresh, optimistic task tick) and the Compose Multiplatform screen. The pure rules
 // (what is still to come, the counts, the date) are tested on the JVM. Android's Today (SPEC 551) is in the `full`

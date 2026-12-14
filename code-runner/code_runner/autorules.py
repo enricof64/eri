@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fewer phone taps in the sandbox (SPEC §97.2): pure rules over a policy decision.
 
 `policy.py` is the matrix shared with the `eri` CLI (rules.json, golden

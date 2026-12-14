@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers for the «Mail» card in Settings → Connections (SPEC §311). No DOM: unit-tested under node.
  *
  * Server (the signed-in person's OWN mailboxes only):

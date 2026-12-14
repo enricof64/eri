@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tall screenshots (SPEC §868): overlapping tiles for the model, OCR text kept with the attachment,
 `attachment_view` to open them again, and the baseline tools of agents. Synthetic pictures with invented
 amounts only; no network (the OCR service is a double)."""

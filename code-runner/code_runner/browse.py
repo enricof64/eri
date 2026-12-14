@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Read-only file browser of a project folder or a session workspace (SPEC §147).
 
 brain-assist decides WHO may look (the project's or the session's visibility)

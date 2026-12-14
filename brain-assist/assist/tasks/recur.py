@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Next occurrence of a recurring task: completing it moves the due date
 forward (what Tasks.org, Apple Reminders and Nextcloud Tasks do), instead of
 storing a completed copy per occurrence.

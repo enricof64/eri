@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.phone.domain
 
 /** «Add to existing contact» picker (SPEC §319): search the contacts the app already loaded by name or number. */

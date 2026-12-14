@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // WIKI_SIYUAN_SOURCE=off: the Wiki tab reads `siyuan_source: false` from /v1/knowledge/tree and shows a pointer
 // to the native wiki instead of the SiYuan tree. A source guard (the tab needs a browser to run).
 import { test } from 'node:test';

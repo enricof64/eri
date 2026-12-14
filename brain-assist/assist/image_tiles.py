@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tall or wide pictures cut into overlapping tiles for the model (SPEC §868).
 
 The everyday model sees one picture through a fixed vision-token budget

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The egress proxy of ERI's browser (SPEC §157.5).
 
 Chromium is launched with this proxy for EVERY scheme and with no bypass

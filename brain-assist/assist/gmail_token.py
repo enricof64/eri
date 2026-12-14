@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The access token for one person's Gmail, from mem0-api (SPEC §824). Memory only, never logged.
 
 mem0-api holds the sealed refresh token and renews it; this process only ever sees an access token of about

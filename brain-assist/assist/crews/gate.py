@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The human gate (SPEC §854.11): a gated member pauses the run after its output until a person approves or rejects.
 
 Each gate is keyed by (run, member) and carries the moment it opened (`since`): an answer must name both, so a fan-out with two

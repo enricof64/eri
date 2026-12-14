@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """CalDAV calendar read/write (/v1/calendar)."""
 
 from brain_core.connectors.caldav import (

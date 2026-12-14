@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The shared read-only loop of background and scheduled tasks."""
 import asyncio
 from types import SimpleNamespace

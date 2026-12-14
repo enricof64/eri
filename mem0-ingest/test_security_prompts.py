@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """V5-M4: the document is DATA in the classifier and extraction prompts (nonce fence), and a document cannot buy
 supersession with a far-future valid_from. Synthetic data only.
 

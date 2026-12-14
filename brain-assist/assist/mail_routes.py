@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/mail/…` (SPEC §263): the composer card's endpoints and the per-mailbox
 `send_policy`. ALWAYS the caller's own session (`mail_card.require_person`): a
 service token, a work space, a shared chat, an agent profile or the LAN

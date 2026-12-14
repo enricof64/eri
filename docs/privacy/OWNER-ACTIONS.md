@@ -39,7 +39,7 @@ Items are ordered by value.
     upstream to make it optional, or publish that image privately. Until decided, do not publish it.
 17. **Model licence:** the reference everyday driver is under a small-business licence; for any team edition use an Apache-2.0 model as
     the reference (`docs/legal/licensing-notes.md`, addendum 2026-12-04).
-18. **AGPL section 13:** if you run a modified build for others, point the "Source code" link in the dashboard at your source.
+18. **Source link:** the dashboard's "Source code" link points at the public repository; point it at your fork if you publish one (a courtesy since the move to MPL-2.0).
 
 ## Client work this change cannot do (apps)
 

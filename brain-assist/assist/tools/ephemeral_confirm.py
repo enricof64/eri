@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The one confirmation of a temporary chat's writes (SPEC §713.7, plan S1b).
 
 A write tool a temporary chat may run (`ephemeral.DRAFTED`) does not run on the first call: `_exec_tool` holds its arguments here, in the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * What a person can paste into `eri login`: the «Collega l'app» QR of the
  * dashboard (SPEC §4.A-bis) in any of its shapes, or a bare credential.

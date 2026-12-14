@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Riconcilia le credenziali dall'ambiente al registro utenti.
 
 Finora ogni connettore prendeva le credenziali dalle variabili d'ambiente del

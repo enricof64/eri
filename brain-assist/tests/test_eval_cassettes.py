@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Loop eval on cassettes (SPEC §843.5): the committed cassettes scored with no live model, and the
 proof that a change in the loop turns the eval red. Every text here is invented."""
 import asyncio

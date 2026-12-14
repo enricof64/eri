@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """eri-coding-mcp in work spaces (SPEC §67): project membership instead of
 the owner gate for a token bound to a work space, and the ticket tools
 through brain-assist's agent gateway. Personal tokens: unchanged (the owner

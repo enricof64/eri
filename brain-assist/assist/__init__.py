@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """brain-assist: fast voice/text assistant of the Second Brain.
 
 See docs/brain-assist/SPEC.md for the app <-> server contract.

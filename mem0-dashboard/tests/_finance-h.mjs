@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Test helper: the helper object `h` of js/finance/screens.js built on the REAL English catalog, so a missing key throws.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

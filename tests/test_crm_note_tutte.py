@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Il dettaglio contatto deve restituire TUTTE le note di Monica, non la prima pagina.
 
 L'API di Monica pagina (15 voci di default, 100 al massimo) e ordina per

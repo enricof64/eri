@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One fact = one Monica note, with a stable header (SPEC §190.4).
 
 Shared by brain-assist (the writer and the exposure guard), mem0-api (the

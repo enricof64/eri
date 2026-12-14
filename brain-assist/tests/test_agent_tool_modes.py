@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §891: per-agent tool authorisation (allow | ask | deny), per person. Fictional people: alice (an MCP
 owner), bob (a member, not an owner), carol. The tool server is the real one on 127.0.0.1 (tests/fake_mcp.py);
 the tool lists of extra tools are set straight in the store, so no other test's tool count changes."""

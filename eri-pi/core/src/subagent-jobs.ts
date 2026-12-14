@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Background sub-agents (SPEC §798): `task` with `background: true` returns at once with a job id and the child keeps running.
  *

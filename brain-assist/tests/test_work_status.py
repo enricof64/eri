@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project status (SPEC §105): ERI-written summary and activity timeline.
 
 * GET status: starts background refresh if stale, answers refreshing: true

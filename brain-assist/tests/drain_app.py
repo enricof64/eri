@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A tiny ASGI app for tests/test_lifecycle.py: run by the REAL launcher
 (`python -m assist.serve`) in a subprocess, so the SIGTERM path is the one
 production uses. Routes: an SSE stream of brain-assist's own OpenAI-compatible

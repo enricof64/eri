@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Decisions, documents, attachments' metadata and the hub's reads (SPEC §61).
 
 The scenarios live in ``docs_harness.py`` (the same ones run on real Postgres

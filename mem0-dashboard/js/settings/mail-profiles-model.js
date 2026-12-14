@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Settings → Mail profiles: pure helpers (no DOM), unit-tested in tests/mail-profiles-model.test.mjs.
  *  The server (brain-assist `/v1/mail/profiles`, SPEC §845) is the authority: this file only shapes what the page draws and sends.
  *  Presets, tools, actions, limits and mailboxes come from the server's catalog; none is written here. */

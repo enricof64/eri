@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """TESTS AND DEVELOPMENT ONLY: the worker run inside the calling process, with none of the isolation.
 
 Kept in its own module so that the gate image (which has no Pillow, pypdf or PyYAML on purpose) never imports the

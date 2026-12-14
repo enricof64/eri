@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 //! Spending caps shared with QuERI (SPEC §789.7): the same file `eri budget` reads and writes, `eri-budget.json` in the agent directory
 //! (`ERI_CODING_AGENT_DIR`, else `~/.eri/agent`), format in `eri-pi/cli/src/budget.ts`. The window shows and edits the same numbers.
 //!

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Work spaces for the nightly memory jobs (SPEC §60).
 
 The jobs (``consolidate.py``, ``hierarchy.py``, ``full-consolidation.py``,

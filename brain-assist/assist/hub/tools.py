@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The Hub tools of ERI (SPEC §852): `hub_search`, `hub_describe`, `hub_propose_install`.
 
 ERI knows the public hub exists, finds a skill or an agent preset for a hard task

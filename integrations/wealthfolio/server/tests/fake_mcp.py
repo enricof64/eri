@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The native MCP side of the fake Wealthfolio (SPEC §879): an httpx transport that answers like Wealthfolio 3.13.1's `/mcp`.
 
 It mirrors what was OBSERVED on a throwaway 3.13.1 (2026-12-11), with invented data: SSE replies and an `Mcp-Session-Id`

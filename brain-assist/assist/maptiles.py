@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Map tiles proxy (SPEC §102): forward XYZ vector-tile requests from sandboxed
 artifact pages to the upstream tiler. The page can only reach this server, not
 external tile services. No authentication: the tiles are public OpenStreetMap

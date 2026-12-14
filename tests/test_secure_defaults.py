@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Secure defaults of the stack (SPEC §788): weak secrets refused by the installer, exposure
 check, docs off, security headers, compose wiring. In-process, no network, no Docker."""
 import importlib

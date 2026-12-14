@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Settings → Mail profiles (SPEC §845): one card per assistant address, the lists, the spam thresholds, drafts waiting and the audit log.
  *  Everything is validated and decided on the server (brain-assist `/v1/mail/profiles`); this page only edits.
  *  `renderMailProfiles(host, { projectId })` can also be mounted on a project page: it then shows (and creates) only that project's addresses. */

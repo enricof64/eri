@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`/v1/proactive` (SPEC §164.5): the person's settings, the «Cosa ha fatto
 ERI oggi» log, the noise counters, and the accept / dismiss of a proposal.
 Always the CALLER's own data (no `user_id` parameter); a service token is

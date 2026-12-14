@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The image pipeline's static guarantees, checked without docker.
 
 2026-10-20: PR #346 added mem0-api/app_login.py and imported it from

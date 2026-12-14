@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The early read of the picked files (SPEC §894.3) — pure model, no DOM, so node:test covers it.
  *

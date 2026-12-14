@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tiered retention, mem0-api side (SPEC §822): per-person settings + the classes whose data lives in Postgres.
 
 Routes

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // wa-bridge: dispositivo associato WhatsApp di ERI (whatsmeow) esposto come
 // piccola API HTTP sulla rete interna, per brain-assist.
 //

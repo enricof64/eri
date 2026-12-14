@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Authentication strategies for a connected mailbox.
 
 Callers (the mail tools, the test button, a broker consumer) never look at

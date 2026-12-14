@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Downloads the dashboard's self-hosted fonts into mem0-dashboard/fonts/.
 //
 // Run it by hand when the icon list changes, then commit the woff2 files.

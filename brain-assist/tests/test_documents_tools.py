@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """elenca_documenti / conta_documenti: exact listing/count of indexed Brain
 documents (eri-rag-api `POST /v1/documents/query`), no semantic search."""
 import asyncio

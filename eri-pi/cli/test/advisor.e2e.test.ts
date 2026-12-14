@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The advisor and the budget in the built `eri` (SPEC §480), against a fake relay: the models carry roles and a
  * price, `advisor.json` is seeded and repaired, and an executor turn that calls the `advisor` tool reaches the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """One-off: move the agentmemory data into the native capture store (SPEC §810.6).
 
     python3 scripts/agentmemory-migrate.py --source DIR                      # dry run (default)

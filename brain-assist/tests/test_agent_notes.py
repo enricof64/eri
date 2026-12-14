@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §422: per-agent scratchpad notes (brain-assist half). Fictional people: alice, bob, carol.
 
 mem0-api is replaced by a small emulation of its internal primitive (`/v1/internal/agent-notes/*`, tested for real

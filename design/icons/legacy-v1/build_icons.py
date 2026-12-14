@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Build the ERI app icons from the owner's 1024x1024 artwork.
 
 The artwork is a finished "app tile" (dark background, rounded square, glyph

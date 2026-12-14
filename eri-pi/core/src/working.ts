@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The working principles of ERI Code (SPEC §152.2): think first, the simplest
  * change, surgical edits, verify before done. One text, `prompts/working.md`,

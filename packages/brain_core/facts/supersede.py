@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Quale valore sopravvive quando un fatto a valore singolo ne ha più d'uno.
 
 Vive qui, e non dentro `mem0-api/server.py`, per la stessa ragione di

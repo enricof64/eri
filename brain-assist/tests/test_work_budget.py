@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-project LLM budget (SPEC §106.3): recording, limits, alerts, overrides."""
 import json
 import time

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Unit tests for brain_core.auth — no network, no database, no containers.
 
     python3 -m pytest packages/brain_core/auth/test_auth.py -q

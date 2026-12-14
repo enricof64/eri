@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: AGPL-3.0-only
-"""AGPL-3.0 section 13: the web UI offers the source of the running version (audit 2026-12-04, section 7)."""
+# SPDX-License-Identifier: MPL-2.0
+"""The web UI offers the source of the running version (audit 2026-12-04, section 7)."""
 import json
 from pathlib import Path
 
@@ -17,4 +17,4 @@ def test_the_dashboard_links_to_the_source_on_desktop_and_mobile():
 def test_the_link_text_is_translated():
     for lang in ("en", "it"):
         loc = json.loads((ROOT / "mem0-dashboard" / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
-        assert "AGPL" in loc["app"]["source_link"]
+        assert "MPL-2.0" in loc["app"]["source_link"]

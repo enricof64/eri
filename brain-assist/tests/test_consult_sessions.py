@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A consulted specialist asks a question back and its session continues (SPEC §154.12).
 
 Fictional users only (`alice`, `bob`), generic agent names (Finance, Chef).

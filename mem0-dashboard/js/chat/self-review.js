@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI's weekly review (SPEC §168): no DOM, unit-tested in
  * tests/self-review.test.mjs. The section is in js/tabs/self-review.js.

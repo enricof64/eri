@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who the installation's owner is, without names in the source.
 
 Before, a dozen defaults hard-wired the author's id and name

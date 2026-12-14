@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """imposta_fonte_prezzo: binding an instrument to a Wealthfolio custom price provider (SPEC §873).
 
 Mocked transport only: the call sequence mirrors what was verified on a throwaway Wealthfolio 3.13.1 (2026-12-11); the real

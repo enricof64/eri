@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Shared state of the Chat page: the `S` state object, the module-level handles (root, socket, artifacts panel, timers) with their setters, and small helpers every other page module uses.
  */

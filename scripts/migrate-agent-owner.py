@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Make an existing scope an AGENT scope owned by a person.
 
     python scripts/migrate-agent-owner.py --agent assistant --owner alice           # dry run

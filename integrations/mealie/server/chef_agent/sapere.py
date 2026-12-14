@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Il manuale di cucina di ERI Chef: `cerca_manuale`.
 
 Una base di conoscenza locale (tecniche, temperature al cuore, sicurezza

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /health/deep`: is brain-assist actually working (review 2026-10-13, #2).
 
 `/health` stays the fast, static liveness probe of the Docker healthcheck. This

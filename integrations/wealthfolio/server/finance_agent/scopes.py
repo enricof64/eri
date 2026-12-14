@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Who may see which bank account (cash-flow tools over raw_transactions).
 
 The bank feed (n8n + Enable Banking → Postgres `raw_transactions`) is ONE

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Every user-facing string of the Crew section and of the safety settings screen is a key present in BOTH shipped languages, and no
 // literal English or Italian sits in the code (markup text, placeholder, aria-label, title). The Android screens are checked the same way.
 import test from 'node:test';

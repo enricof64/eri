@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Turns of the Chat page: socket messages, in-chat approval cards (SPEC §26.3), sending, stopping, regenerating and branching.
  */

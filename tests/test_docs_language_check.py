@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """scripts/docs-language-check.py: no Italian .md outside the allow-list, no .it.md twins; the baseline only shrinks."""
 import importlib.util
 import json

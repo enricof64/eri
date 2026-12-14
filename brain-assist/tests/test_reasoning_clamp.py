@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §831: Qwen exposes low/medium/high and NOT xhigh; a level a model lacks is mapped to the nearest it has,
 never sent to the backend as an error; ERI Code does not follow the chat's new reasoning default."""
 import json

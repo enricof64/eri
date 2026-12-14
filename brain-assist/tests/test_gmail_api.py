@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Gmail through «Connect Google», READ ONLY (SPEC §824). A fake Gmail (httpx MockTransport), no network,
 no real account, no real mail: every message here is synthetic."""
 import ast

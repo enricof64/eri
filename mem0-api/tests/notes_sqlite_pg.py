@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """PgNoteStore's SQL, executed for real, on SQLite (3.35+ for RETURNING).
 
 Not Postgres: the DDL of migration 0014 is translated (bigserial, bytea) and the

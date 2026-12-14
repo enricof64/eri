@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Where a user's calendar credentials come from.
 
 This function never raises: whatever it returns, the caller talks to it and

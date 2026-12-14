@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §737: repetitions with a seed, run identity, GPU-busy flag, --model. Invented data."""
 import asyncio
 import json

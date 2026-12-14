@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Project secrets in a Code session (design 2026-11-17 §13.2-§13.3, tests T17, T18, T20): the runner's request/run/scrub ops
 and the API route, driven on a real (not started) session. A canary typed into the card must reach the sealed store and the
 scrubber and nothing the engine, the event log or an API answer can carry."""

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The list of every recurring or proactive job of the system, for ONE person (SPEC §876, design 2026-12-11
 unified schedules, phase 1 «See»). Read-only: nothing here runs, edits or sends anything.
 

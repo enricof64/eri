@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tool calls the model wrote as TEXT instead of a structured call (2026-10-14).
 
 Qwen-family models emit calls as markup that the server (llama.cpp's

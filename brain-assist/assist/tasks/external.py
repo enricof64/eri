@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Changes made OUTSIDE ERI on shared lists (SPEC §36.9.1).
 
 Somebody adds «latte» from the Nextcloud web Tasks app, ticks it in Tasks.org

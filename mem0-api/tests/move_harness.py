@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Moving a project between spaces (SPEC §57): an in-memory double of
 ``project_move.PgMoveStore``, a minimal app with the real routers, and the
 scenarios.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The project's artifacts in ERI Code (SPEC §145): `project_artifacts` and
 `read_artifact` are answered by the runner, which asks brain-assist AS the
 session (its own bearer + the session id; nothing reaches the sandbox). They

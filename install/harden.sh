@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ─────────────────────────────────────────────────────────────────────────────
 # install/harden.sh — the two hardening steps of a fresh install (and how an
 # existing install adopts them). install.sh runs them for you; by hand:

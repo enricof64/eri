@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Privacy tests for «a personal tool runs as the person, and taints the turn» (fence-removal plan, step 4).
 
 Written before the gate is flipped: `tool_allowed` still refuses personal tools in every work-space turn, and

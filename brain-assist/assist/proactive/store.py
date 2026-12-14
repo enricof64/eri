@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The event inbox of proactive ERI (SPEC §164.1): sqlite in
 `/data/proactive.sqlite` (`PROACTIVE_STORE`), 30 days of history.
 

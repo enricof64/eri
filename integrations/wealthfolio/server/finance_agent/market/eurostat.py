@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Eurostat dissemination API (JSON-stat 2.0). Keyless, official, verified live 2026-12-11."""
 from __future__ import annotations
 

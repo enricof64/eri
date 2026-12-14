@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §741: stricter and new deterministic checks (max_steps, max_chars, lang, clarify, empty answers, model-called tools)."""
 import pytest
 

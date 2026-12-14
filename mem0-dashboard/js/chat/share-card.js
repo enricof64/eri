@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The «share link» confirmation card (SPEC §861): what ERI is about to publish, before anything leaves.
  *

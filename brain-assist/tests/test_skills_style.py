@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """«Response style» (SPEC §831): the built-in `adhd-focus` skill is OPT-IN, chosen per person, and the people
 who had it on by default keep it (an explicit «on» is written for each of them). Fictional people only."""
 import asyncio

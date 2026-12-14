@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Impostazioni → Sicurezza di ERI Code (SPEC §857): what Classic does without asking, per person. The pure part: normalising what
  * the server sends (tolerant: the smoke test answers `{}`), the host list, the patches. The server validates every rule again and

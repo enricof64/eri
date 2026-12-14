@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """extract_entities: the known technical terms are a generic list, extended
 from MEM0_TECH_TERMS (no personal names in the code). Invented values."""
 from mem0api import models

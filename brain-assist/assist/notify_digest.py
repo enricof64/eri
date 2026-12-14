@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The digest: what `notify_policy` held, summed up in one push at the day's slots (SPEC §775)."""
 from __future__ import annotations
 

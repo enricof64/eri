@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Code policy hook: the runner entry of the shared ERI layer (eri-pi/core, ADR 0006),
 // loaded in the sandbox with `pi -e /opt/eri/eri-pi/src/runner/gate.ts` (code-runner engine.py).
 // Moved here from code-sandbox/gate.ts unchanged: the runner decides, this only asks.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // Local forks of a project (SPEC §86): the shared model and list of js/chat/forks.js. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

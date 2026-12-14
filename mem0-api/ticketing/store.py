@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The Postgres ticket store: `PgTicketStore`, composed from the responsibility mixins."""
 from __future__ import annotations
 

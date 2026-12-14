@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // ERI Finance web page controller (SPEC §902): state, requests, events, with a fake host and a fake client (no browser).
 // The markup of each screen is pinned in finance-screens.test.mjs; here: which request each click makes, what is NOT re-requested,
 // the order of answers, and the failure states.

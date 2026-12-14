@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Enable Banking (https://enablebanking.com) as a `BankFeedProvider` (SPEC §904).
 
 This is the logic the host's n8n workflow ran (pull PSD2 data with the

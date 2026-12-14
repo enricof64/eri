@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`mail-triage` job: noise/spam filtering for a person's mailbox, READ ONLY (SPEC §TRIAGE).
 
 Labels every incoming message `people | transactional | notification | newsletter

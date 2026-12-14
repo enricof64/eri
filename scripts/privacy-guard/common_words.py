@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Build the word lists of privacy-guard's noise filter (docs/dev/privacy-guard.md).
 
 build_fingerprints.py leaves out of the blocklist the source values made only

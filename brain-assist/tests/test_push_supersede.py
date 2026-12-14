@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Push registration superseding (assist/push.py, 2026-10-25).
 
 When a new registration uses the same token name as an existing one on another device,

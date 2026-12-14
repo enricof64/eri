@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI's browser tools (SPEC §157) against a FAKE browser service
 (httpx.MockTransport, no Chromium): free steps run at once, consequential
 ones become a phone approval with a screenshot, approving runs the frozen

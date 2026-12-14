@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Un solo punto da cui gli script di cron prendono le credenziali.
 
 Prima la chiave LiteLLM era scritta in chiaro in dieci di questi file. Non per

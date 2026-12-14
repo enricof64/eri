@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A synthetic login site for the credential tests (SPEC §232). Test only.
 
 Served on 127.0.0.1 (and reachable as `localhost`, a different origin, on the same

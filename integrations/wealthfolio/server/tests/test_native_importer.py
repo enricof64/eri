@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §904: statement files (CSV, OFX, QIF) as a bank feed; stable fingerprints, no double counting."""
 import asyncio
 from datetime import date

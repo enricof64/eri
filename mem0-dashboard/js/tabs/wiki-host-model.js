@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Pure helpers of the Wiki page (tabs/wiki.js): which view opens first, which addresses belong to which. */
 
 /** `#wiki/<id>` is the legacy SiYuan address; `#wp/<page>` is the native wiki's. */

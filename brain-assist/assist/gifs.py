@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """GIF search for ERI Messaggi, proxied by brain-assist so the phone never talks to a third party.
 
 `GET /v1/gifs/status`, `/v1/gifs/search?q=`, `/v1/gifs/trending`, `GET /v1/gifs/media/{token}`.

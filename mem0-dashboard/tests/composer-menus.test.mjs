@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 // The composer's «+» menu, model picker and effort levels (SPEC §722): pure markup builders.
 import test from 'node:test';
 import assert from 'node:assert/strict';

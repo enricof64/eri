@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The session board over REST (SPEC §779.4): the runner owns the board, this proxies it under the same
 `require_code` / `owned` rules as every other session route, and exports it («Salva come…», §779.7).
 

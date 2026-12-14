@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """ERI Code in a WORK space: the project catalog (SPEC §55, design §2.4, §9.1
 PR 8, owner decision 8).
 

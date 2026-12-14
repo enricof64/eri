@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The share-link card's server side (SPEC §863): file previews, the person's file selection, the typed password,
 and the one-shot reveal of the finished link.
 

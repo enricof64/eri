@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /** Remote control, phase 2 (SPEC §677): a command in a remote turn needs a SIGNED approval of exactly that call. */
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";

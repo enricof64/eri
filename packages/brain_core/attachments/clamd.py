@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """A minimal clamd client (INSTREAM over TCP or a unix socket), stdlib only.
 
 Written here instead of using the `clamd` PyPI package (unmaintained, one more dependency for ~60 lines).

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §36.9: shared task lists for a household — one-step household lists
 with pending shares, who did what, assignment, opt-in batched notifications
 on each member's OWN devices, ERI's tools by list/person name, isolation.

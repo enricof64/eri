@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """docs_search / docs_open registered in eri-coding-mcp when DOCS_INDEX_URL is set (SPEC 781)."""
 import asyncio
 import importlib.util

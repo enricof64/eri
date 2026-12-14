@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """prepublish: audit a whole repository, history included, before it goes public.
 
 `privacy_guard.py scan` looks at what a commit or a push ADDS. Making a private

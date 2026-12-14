@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.finance
 
 /** ISO-day arithmetic without a date library (the contract only needs whole days). */

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Connectable MCP servers (SPEC §19): SSRF guard, protocol (streamable HTTP,
 SSE responses, legacy SSE fallback), encrypted secrets, API, tools in a turn,
 phone approval of write tools. The MCP server is a real one on 127.0.0.1

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """No real person baked into the product (generic-repo audit, 2026-12-08).
 
 ERI is built for everybody: a stranger's install must not meet somebody else's user id in a default

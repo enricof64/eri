@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §28: clone sessions, fetch before the worktree, the sandbox's code
 graph tools (runner side, MCP answered by a mock transport)."""
 import asyncio

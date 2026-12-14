@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPDX licence headers: add them, or check that every first-party source file has one.
 
     scripts/spdx-headers.py --check        list files that lack the header, exit 1 if any (CI, precheck)
     scripts/spdx-headers.py --check FILE.. same, only for these files
+    scripts/spdx-headers.py --changed [BASE]  same, only for files added or modified since BASE
+                                           (default origin/main; includes uncommitted changes): the light PR check
     scripts/spdx-headers.py --fix          add the header where it is missing (mechanical, idempotent)
 
-One line, `SPDX-License-Identifier: AGPL-3.0-only`, in the file's own comment syntax, placed after a
+One line, `SPDX-License-Identifier: MPL-2.0`, in the file's own comment syntax, placed after a
 shebang / encoding cookie / `swift-tools-version` line. No copyright line: the holder is named once, in
 NOTICE, and the repository's convention is not to repeat it per file. Only files tracked by git are
 looked at. Skipped on purpose (they keep their own terms or are not ours to edit): vendored and
@@ -22,7 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ID = "AGPL-3.0-only"
+ID = "MPL-2.0"
+OLD_ID = "AGPL-3.0-only"  # the licence before 2026-12: a file still saying this is stale
 LINE = f"SPDX-License-Identifier: {ID}"
 
 SLASH = "//"
@@ -68,8 +71,10 @@ def read(path: Path) -> list[str] | None:
 
 
 def status(lines: list[str]) -> str:
-    """`ok` has an SPDX line, `foreign` carries another notice (left alone), `missing` needs the header."""
+    """`ok` has an SPDX line, `stale` still names the old licence, `foreign` carries another notice (left alone), `missing` needs the header."""
     head = "".join(lines[:HEAD_LINES])
+    if f"SPDX-License-Identifier: {OLD_ID}" in head:
+        return "stale"
     if "SPDX-License-Identifier" in head:
         return "ok"
     if FOREIGN.search(head):
@@ -102,23 +107,47 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="report files without the header, exit 1 if any")
     ap.add_argument("--fix", action="store_true", help="add the header to the files that lack it")
+    ap.add_argument("--changed", nargs="?", const="origin/main", metavar="BASE",
+                    help="check only the files added or modified since BASE (default origin/main), working tree included")
     ap.add_argument("files", nargs="*", help="limit to these paths (relative to the cwd or the repository)")
     args = ap.parse_args()
+    if args.changed is not None:
+        args.check = True
     if args.check == args.fix:
-        ap.error("pass exactly one of --check, --fix")
+        ap.error("pass exactly one of --check, --fix, --changed")
 
     all_files = tracked()
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
+    if args.changed is not None:
+        top = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
+        diff = subprocess.run(["git", "-C", str(top), "diff", "--name-only", "--diff-filter=AMR", "-z", args.changed, "--"],
+                              capture_output=True, text=True)
+        if diff.returncode != 0:
+            print(f"cannot diff against {args.changed}: {diff.stderr.strip()}", file=sys.stderr)
+            return 2
+        new = subprocess.run(["git", "-C", str(top), "ls-files", "-z", "--others", "--exclude-standard"],
+                             capture_output=True, text=True).stdout
+        args.files = [str(top / f) for f in (diff.stdout + new).split("\0") if f]
+        if not args.files:
+            print("no changed files")
+            return 0
     if args.files:
         want = {Path(f).resolve() for f in args.files}
         all_files = [p for p in all_files if p.resolve() in want]
 
     missing: list[Path] = []
+    stale: list[Path] = []
     for p in all_files:
         if not eligible(p, root):
             continue
         lines = read(p)
-        if not lines or status(lines) != "missing":
+        st = status(lines) if lines else "ok"
+        if st == "stale":
+            stale.append(p)
+            if args.fix:
+                p.write_text("".join(lines).replace(f"SPDX-License-Identifier: {OLD_ID}", LINE, 1), encoding="utf-8", newline="")
+            continue
+        if st != "missing":
             continue
         missing.append(p)
         if args.fix:
@@ -130,9 +159,12 @@ def main() -> int:
             print(f"missing SPDX header: {r}")
         if len(rels) > 50:
             print(f"... and {len(rels) - 50} more")
-        if rels:
-            print(f"{len(rels)} file(s) lack `{LINE}`: run `python3 scripts/spdx-headers.py --fix`", file=sys.stderr)
-        return 1 if rels else 0
+        for p in stale:
+            print(f"old licence in header ({OLD_ID}): {p.relative_to(root)}")
+        if rels or stale:
+            print(f"{len(rels)} file(s) lack `{LINE}`, {len(stale)} still say {OLD_ID}: "
+                  "run `python3 scripts/spdx-headers.py --fix`", file=sys.stderr)
+        return 1 if rels or stale else 0
     print(f"added the header to {len(rels)} file(s)")
     return 0
 

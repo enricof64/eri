@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The chat's «Style» slider (SPEC §842): five stops around the model's default temperature, described by the SERVER.
  * The registry row of a model carries `style_adjustable`, `style_adjustable_thinking` and `style_options`

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The pure rules of a crew (SPEC §854.2): slots, flow, validation. No I/O except the model check, injected."""
 from __future__ import annotations
 

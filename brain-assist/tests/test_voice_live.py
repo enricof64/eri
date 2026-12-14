@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §892: a live voice conversation is answered as speech.
 
 - the block is in the USER message of a live turn only (never typed, never the pill), and the system prompt

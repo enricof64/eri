@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §162: on-demand answer eval (scoring, read-only turns that record
 nothing, saved runs, compare) and the pre-answer verification.
 

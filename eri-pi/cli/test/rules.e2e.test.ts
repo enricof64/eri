@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The person's own rules, end to end with the built CLI and a fake endpoint:
  * ~/.eri/agent/AGENTS.md reaches the prompt, `commitTrailers` appears only when set,

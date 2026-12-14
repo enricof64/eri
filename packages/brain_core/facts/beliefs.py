@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Beliefs: inferences with a confidence and their evidence, never facts (SPEC 807 M4/M5).
 
 A belief is a memory with `metadata.kind = "belief"`, a `confidence` in [0.1, 0.9], the `evidence_ids` it rests on and

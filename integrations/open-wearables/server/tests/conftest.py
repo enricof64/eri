@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Fakes: an Open Wearables behind httpx.MockTransport, a noop_sync SQLite on
 disk, a master key in a temporary file. No network, no real data: every
 number below is invented.

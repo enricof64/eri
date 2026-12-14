@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Closing a session: the background tasks it spawns, `closed`, `close_keep`, `drain`."""
 from __future__ import annotations
 

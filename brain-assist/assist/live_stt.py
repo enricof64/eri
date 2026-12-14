@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Live partial transcripts while someone speaks (SPEC §91).
 
 The phone streams PCM16 16 kHz while the person talks; every

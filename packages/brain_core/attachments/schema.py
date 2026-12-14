@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The one channel out of the sandbox: a single JSON object with a FIXED schema and a maximum length.
 
 The gate never trusts it: `validate` rebuilds a clean `Extract` from the parsed object (unknown keys dropped,

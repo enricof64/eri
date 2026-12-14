@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Triage actions of a mail profile (SPEC §845.6): what the CODE does with the model's structured verdict.
 
 The model never calls these. `plan()` maps the verdict to actions, keeping only those the profile switched on and its preset offers; `execute()`

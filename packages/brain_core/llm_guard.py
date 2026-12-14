@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Guards for the services that call the model gateway directly (mem0-api, mem0-ingest, brain-assist jobs).
 
 Two rules, learnt with thinking-first models (Qwen4 MoE): (1) the request says explicitly whether the model thinks;

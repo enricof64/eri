@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Per-agent tool authorisation (SPEC §891): `allow` | `ask` | `deny` for each tool of a tool server, per person.
 
 What it decides, and where (the one dispatch point is `registry.invoke`):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Tools on the Second Brain: ask_brain, remember, journal_note, task_*,
 calendar_list, contact_info. Every user_id goes through principal.ensure() (reads)
 or principal.ensure_write() (writes: oneself + groups one is a member of)."""

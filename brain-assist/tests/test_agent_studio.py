@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Agent Studio (SPEC §17.7) and its «Tool sources» (SPEC §19.8): versions,
 export/import in the packaged-preset format, packaged presets, templates,
 the instructions helper, draft agents in the test chat, tool-server

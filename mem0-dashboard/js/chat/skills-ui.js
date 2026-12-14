@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * ERI Skills — the «Skill» tab of the Agent Studio (docs/brain-assist/SPEC.md
  * §41). Each person sees ERI's built-in skills, the installation's and their

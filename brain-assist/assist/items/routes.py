@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """`GET /v1/items` (apps, Bearer `sbmcp_*`) and `GET /v1/internal/items`
 (mem0-api's proxy for the dashboard and MCP, internal token + `user_id`).
 

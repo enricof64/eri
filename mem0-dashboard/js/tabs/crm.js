@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Contatti tab — the people, from Monica CRM, and what the brain knows about them.
  * Endpoint: GET /v1/crm/contacts, GET /v1/crm/contacts/{id},

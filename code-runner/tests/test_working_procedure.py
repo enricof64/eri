@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §173: the operating procedure of ERI Code (eri-pi/core/prompts/working.md)
 and the project context files the sessions rely on."""
 from code_runner import engine

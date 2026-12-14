@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """SPEC §426: e-mail to an agent's own address as a trigger. Sender verification is pure header logic, so most of
 this is table-driven. Fictional addresses only (example.test)."""

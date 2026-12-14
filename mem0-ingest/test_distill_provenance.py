@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Source-aware extraction (fence-removal plan): the prompts carry the nature of the source (project, manual, quiz) and the rules for
 what is worth keeping. No model runs: the tests pin what the prompt says, that it is absent when unknown (prompts unchanged), and
 that the fact_key block, which drives supersession, is untouched. Fictional people only."""

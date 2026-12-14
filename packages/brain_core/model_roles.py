@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Model ROLES: code asks for a role, never for a model name (SPEC 826.6).
 
 Another install names its models differently (`local-chat`, `gpt-x`, anything), so no alias is written in the code.

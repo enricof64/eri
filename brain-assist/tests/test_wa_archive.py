@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Archive state shared between WhatsApp and ERI Chat, both ways. All names are fictional."""
 import asyncio
 

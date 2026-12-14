@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Lifecycle of the Chat page: init(), opening from another page, boot, work spaces (SPEC §54.2–§54.3, §56) and project choice for new chats.
  */

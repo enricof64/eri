@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The approvals store: sqlite schema and access, row ownership (`mine`, spaces) and the public row shape."""
 from __future__ import annotations
 

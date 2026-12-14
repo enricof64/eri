@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Safety rails of the build job: it is a guest on a shared server (SPEC 781, first-build rules).
 
 It stops, at the next checkpoint and cleanly (exit 75, resume later), when the host load is high, when GPU 0 is short of memory

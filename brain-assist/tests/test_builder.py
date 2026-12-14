@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """SPEC §814: the shared builder engine behind ERI Architect in the Studio.
 
 End to end through the real `POST /v1/assist` with a scripted (fake) LLM: the owner on the web login builds an agent

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Create, list, narrow and revoke the personal access tokens of Wealthfolio's native MCP server (SPEC §878).
 
 Standard library only. It talks to Wealthfolio's SESSION API (the one the web app uses; verified on 3.13.1):

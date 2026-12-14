@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The native wiki, pure part (SPEC §806): no DOM, no fetch, so `node --test` covers it.
  *

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """OpenRouter privacy / routing preferences of the paid models (SPEC §374): `provider.data_collection=deny` by default,
 `zdr` only when switched on, whitelisted keys only, the other providers and the local models untouched, the 404 of
 the data policy as a stable code and the «not available with ZDR» memory. Fictional models, route stubs, no spend."""

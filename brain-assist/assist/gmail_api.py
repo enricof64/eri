@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Gmail through the Google connection the person already made for the calendar: READ ONLY (SPEC §824).
 
 A person who pressed «Connect Google» and ticked «Read my Gmail» has a mailbox here, next to the IMAP ones,

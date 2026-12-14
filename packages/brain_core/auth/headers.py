@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Header names used by the Second Brain auth chain, and forwarded-header hygiene.
 
 Everything that decides an identity or a privilege must read its header name

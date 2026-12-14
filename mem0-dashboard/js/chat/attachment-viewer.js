@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Attachment viewer — DOM side (SPEC §313): chips and thumbnails of a sent message,
  * the composer's pending files, and the viewer dialog.

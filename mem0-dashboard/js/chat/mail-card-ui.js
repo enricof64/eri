@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The email composer card, drawn (SPEC §263). The state and the rules live in
  * mail-card.js (tested in node); this file builds the DOM with createElement and

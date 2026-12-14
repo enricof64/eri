@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The chat in a work space (SPEC §54.2–§54.3, §56): pure helpers, no DOM.
  *

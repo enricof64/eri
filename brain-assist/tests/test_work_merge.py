@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Merging a personal chat folder into a work project (SPEC §98.9).
 
 Test the `POST /v1/history/projects/{pid}/merge` endpoint: a personal chat

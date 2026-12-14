@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Building blocks of the ingest service (see ``ingest.py`` for the entry point)."""
 import logging
 import sys

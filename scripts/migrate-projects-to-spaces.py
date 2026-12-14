@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Copy the legacy project registry into first-class projects (SPEC §51, design §2.3, M3).
 
     python scripts/migrate-projects-to-spaces.py                       # dry run

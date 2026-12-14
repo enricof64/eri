@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Notes left right after a phone call (SPEC «after-call note»): pure helpers.
 
 A note is the owner's own words about a call — typed, dictated or spoken as an

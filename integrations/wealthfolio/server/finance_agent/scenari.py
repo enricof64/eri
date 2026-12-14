@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """What-if arithmetic with EXPLICIT assumptions (no market data here: the
 agent supplies returns/inflation and says so)."""
 from __future__ import annotations

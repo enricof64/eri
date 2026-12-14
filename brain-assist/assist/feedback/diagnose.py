@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """The diagnosis of a turn the person marked «Non va» (SPEC §152).
 
 One call to the reasoning model (`CHAT_FEEDBACK_MODEL`, default the deep

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 from brain_core.retrieval import content_key, normalise_by_scope
 
 

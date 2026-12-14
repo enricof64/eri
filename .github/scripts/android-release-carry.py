@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Partial Android release helper (used by .github/workflows/android-release.yml).
 
   plan --apps "chat,note"|all --apps-json FILE   which apps to build and release

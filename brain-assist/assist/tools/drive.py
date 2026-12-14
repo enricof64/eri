@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Google Drive tools for ERI, READ ONLY (SPEC §862): `drive_search` and `drive_read`.
 
 The person's OWN Drive only: the account comes from the caller's identity (`drive_api.accounts_of`), never from an

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Nextcloud — files and folders over WebDAV, one account per person."""
 
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field

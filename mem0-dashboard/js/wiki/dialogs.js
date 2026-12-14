@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * Small modal dialogs for the wiki, on the native `<dialog>` element (focus trap, Esc, inert background, screen-reader
  * "dialog" role come from the browser). They replace `window.prompt/confirm`, which cannot be styled, translated,

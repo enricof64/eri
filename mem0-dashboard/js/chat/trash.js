@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
 /**
  * The 30-day trash (SPEC §74) — pure logic, no DOM: the rows of the «Cestino»
  * dialog (js/chat/trash-ui.js) for chats and, in a work space, tickets and

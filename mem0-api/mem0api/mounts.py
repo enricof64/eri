@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MPL-2.0
 """Mounting of the routers that live in their own top-level modules (memory access, app pairing and login, updates, instance settings, welcome, spaces, projects, tickets, docs, sync, move) and their schema setup."""
 
 from brain_core.auth.deps import require_actor as any_actor, require_admin as admin_only
