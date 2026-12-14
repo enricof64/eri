@@ -95,6 +95,7 @@ import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.history.RowKind
 import io.github.enricof64.eri.chat.history.Unread
 import io.github.enricof64.eri.shared.history.AgentFilter
+import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -236,6 +237,8 @@ fun HistoryPane(
     /** The avatar of a person without a name shows a person glyph, not «?» (iOS knows no name). */
     anonymousAvatar: Boolean = false,
 ) {
+    val agentById = remember(agents) { agents?.associateBy { it.id }.orEmpty() }
+    val agentOf: (String?) -> io.github.enricof64.eri.shared.history.ChatAgent? = { id -> id?.let { agentById[it] } }
     val f = state.filter
     val c = BrainTheme.colors
     val list = rememberLazyListState()
@@ -282,11 +285,11 @@ fun HistoryPane(
             }
             if (state.pinned.isNotEmpty() && !searching) {
                 item("pinned-head") { SectionLabel(stringResource(Res.string.section_pinned)) }
-                items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace, canMove = canMove) }
+                items(UniqueKeys.unique(state.pinned, "history.pinned") { it.id }, key = { "p-" + it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, agentOf, showSpace = showSpace, canMove = canMove) }
                 item("recent-label") { SectionLabel(stringResource(if (f.archived) Res.string.section_archived else Res.string.section_recent)) }
             }
             if (searching) item("results-head") { SectionLabel(stringResource(Res.string.section_results)) }
-            items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, showSpace = showSpace, canMove = canMove) }
+            items(UniqueKeys.unique(state.items, "history.items") { it.id }, key = { it.id }) { cv -> ConversationRow(cv, cv.id == selectedId, state, actions, agentName, agentOf, showSpace = showSpace, canMove = canMove) }
             when {
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error.orEmpty(), actions.onRetry) }
@@ -524,6 +527,8 @@ fun ConversationRow(
     state: HistoryState,
     actions: HistoryPaneActions,
     agentName: (String?) -> String? = { null },
+    /** The agent of an agent chat (its emoji is its glyph); null = unknown (list not read yet): the robot. */
+    agentOf: (String?) -> ChatAgent? = { null },
     showSpace: Boolean = false,
     canMove: (HistoryConversation) -> Boolean = { !it.readOnly },
 ) {
@@ -539,19 +544,25 @@ fun ConversationRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (kind == RowKind.PROJECT && project != null) ProjectBadge(project, 22)
-            // SPEC §78.4: a spoken chat (the pill, the voice chat) shows the voice icon, as quick requests do
-            else if (c.voice && kind == RowKind.CHAT) Icon(kindIcon(RowKind.ASSISTANT), stringResource(Res.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
-            // SPEC §443: a chat held with an agent shows the robot (the «Agenti» one), not the bubble
-            else if (kind == RowKind.CHAT && AgentFilter.isAgentChat(c)) Icon(Icons.Rounded.SmartToy, stringResource(Res.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
-            else Icon(kindIcon(kind), categoryLabel(c.effectiveCategory), Modifier.size(19.dp), tint = p.t3)
+            // SPEC §443 + §78.4: the agent of an agent chat wins over the voice icon (a dictated message makes `voice` true);
+            // the spoken marker then sits beside the title
+            when (RowLead.lead(c, kind, project != null)) {
+                RowLead.Lead.PROJECT_BADGE -> ProjectBadge(project!!, 22)
+                RowLead.Lead.AGENT -> {
+                    val agent = agentOf(c.agentId)
+                    if (agent != null) AgentGlyph(agent, size = 24.dp, ring = if (selected) p.s2 else p.bg)
+                    else Icon(Icons.Rounded.SmartToy, stringResource(Res.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
+                }
+                RowLead.Lead.VOICE -> Icon(kindIcon(RowKind.ASSISTANT), stringResource(Res.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
+                RowLead.Lead.KIND -> Icon(kindIcon(kind), categoryLabel(c.effectiveCategory), Modifier.size(19.dp), tint = p.t3)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (c.pinned) Icon(Icons.Rounded.PushPin, null, Modifier.size(12.dp).padding(end = 2.dp), tint = p.t2)
                     if (c.shared) Icon(Icons.Rounded.Groups, stringResource(Res.string.shared), Modifier.size(14.dp).padding(end = 2.dp), tint = p.t2)
                     if (c.readOnly) Icon(Icons.Rounded.Lock, stringResource(Res.string.read_only), Modifier.size(12.dp).padding(end = 2.dp), tint = p.t3)
-                    // in a project row the badge stays: the voice marker goes next to the title
-                    if (c.voice && kind == RowKind.PROJECT) Icon(Icons.Rounded.RecordVoiceOver, stringResource(Res.string.recents_voice),
+                    // a row whose left icon is not the voice one (project badge, agent): the voice marker goes next to the title
+                    if (RowLead.voiceMarker(c, kind, project != null)) Icon(Icons.Rounded.RecordVoiceOver, stringResource(Res.string.recents_voice),
                         Modifier.size(13.dp).padding(end = 2.dp), tint = p.t2)
                     Text(c.title.ifBlank { plainPreview(c.preview).ifBlank { stringResource(Res.string.untitled) } },
                         style = BrainType.bodySmall.copy(fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = p.t1,

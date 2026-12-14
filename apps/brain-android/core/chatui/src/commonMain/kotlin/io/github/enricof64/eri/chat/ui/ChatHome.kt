@@ -550,6 +550,7 @@ fun ChatHome(
         if (online) {
             if (hs.offline || hs.error != null) history.refresh()
             if (ags.error != null) agents.refresh()
+            if (ags.catalogue == null) agents.loadCatalogue(quiet = true)
         }
         // offline: the phone's model answers (or we say how to get it); online: queued turns go up
         conversation.onConnectivity(online)
@@ -781,7 +782,7 @@ fun ChatHome(
         onDelete = { c -> inItsSpace(c) { dialog = Dialog.Delete(c, fromPane = false) } },
         onAgents = { settings = SettingsPage.AGENTS; scope.launch { drawer.close() } },
         // SPEC §854: Crew in the drawer, only when the catalogue says crews are on (never inferred)
-        onCrews = if (crews != null && ags.catalogue?.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS; scope.launch { drawer.close() } } } else null,
+        onCrews = if (crews != null && ags.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS; scope.launch { drawer.close() } } } else null,
         onSafety = safety?.let { { settings = SettingsPage.SAFETY; scope.launch { drawer.close() } } },
         onOpenStudio = studio?.let { { agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO; scope.launch { drawer.close() } } },
         onOpenSchedules = { settings = SettingsPage.SCHEDULES; scope.launch { drawer.close() } },
@@ -1142,7 +1143,7 @@ fun ChatHome(
                     onBack = { rosterAgent = null },
                     onOpenHome = { e -> roster.openHome(e) { id -> rosterAgent = null; settings = null; normal.open(id) } },
                     // SPEC §423: only when the catalogue says the inbox is on (never inferred)
-                    onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { e -> proposalsAgent = e.id; settings = SettingsPage.PROPOSALS } } else null,
+                    onProposals = if (proposalsModel != null && ags.autonomy?.proposalsInbox == true) { { e -> proposalsAgent = e.id; settings = SettingsPage.PROPOSALS } } else null,
                     onEditOnWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")?.let { link -> { host.openHttps(link) } },
                 ), modifier = modifier)
             } else return false
@@ -1169,10 +1170,10 @@ fun ChatHome(
                     onRetry = { agents.refresh(); if (roster != null) agents.loadCatalogue() },
                     onResume = { on -> galleryResume = on; platform.setGalleryResume(on) },
                     // SPEC §425: only when the server says it has the roster on (never inferred)
-                    onRoster = if (roster != null && ags.catalogue?.autonomy?.roster == true) { { settings = SettingsPage.ROSTER } } else null,
+                    onRoster = if (roster != null && ags.autonomy?.roster == true) { { settings = SettingsPage.ROSTER } } else null,
                     // brain-assist SPEC §854: only when the catalogue says crews are on (never inferred)
-                    onCrews = if (crews != null && ags.catalogue?.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS } } else null,
-                    onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { proposalsAgent = null; settings = SettingsPage.PROPOSALS } } else null,
+                    onCrews = if (crews != null && ags.autonomy?.crews == true) { { crews.back(); settings = SettingsPage.CREWS } } else null,
+                    onProposals = if (proposalsModel != null && ags.autonomy?.proposalsInbox == true) { { proposalsAgent = null; settings = SettingsPage.PROPOSALS } } else null,
                 ),
                 modifier = modifier,
             )
@@ -1362,7 +1363,8 @@ fun ChatHome(
                 a?.let { agents.markUsed(it) }
             },
             onManage = studio?.let { { agentPicker = false; agentStudio.tab = io.github.enricof64.eri.chat.studio.StudioTab.AGENTS; settings = SettingsPage.STUDIO } },
-            onDismiss = { agentPicker = false }
+            onDismiss = { agentPicker = false },
+            onRetry = { agents.refresh() },
         )
     }
 

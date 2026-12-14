@@ -691,7 +691,7 @@ private fun TopBar(model: ConversationPaneModel, actions: ConversationPaneAction
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(c.s2), contentAlignment = Alignment.Center) {
-                    Text(if (extras?.name != null) name.take(1) else AgentLook.initial(agent, model.assistantName), style = BrainType.label.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = c.t2)
+                    Text(if (extras?.name != null) name.take(1) else AgentLook.glyph(agent, model.assistantName), style = BrainType.label.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold), color = c.t2)
                 }
                 Text(name, style = BrainType.cardTitle.copy(fontSize = 16.sp, letterSpacing = (-0.2).sp), color = c.t1, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

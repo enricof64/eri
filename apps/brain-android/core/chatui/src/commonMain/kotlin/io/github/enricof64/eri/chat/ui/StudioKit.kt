@@ -103,7 +103,12 @@ fun AgentGlyph(
         Box(
             Modifier.size(size).clip(RoundedCornerShape(size * 0.325f)).background(c.s2),
             contentAlignment = Alignment.Center,
-        ) { Icon(agentIcon(kind), null, tint = c.t1, modifier = Modifier.size(size * 0.52f)) }
+        ) {
+            // the web shows the agent's own emoji: so does the app (the Material icon is the ripiego)
+            val emoji = agent?.emoji?.trim()?.takeIf { it.isNotEmpty() }
+            if (emoji != null) Text(emoji, fontSize = (size.value * 0.5f).sp, maxLines = 1)
+            else Icon(agentIcon(kind), null, tint = c.t1, modifier = Modifier.size(size * 0.52f))
+        }
         AgentLook.dot(kind)?.let { d ->
             val dot = (size * 0.25f).coerceAtLeast(8.dp)
             Box(

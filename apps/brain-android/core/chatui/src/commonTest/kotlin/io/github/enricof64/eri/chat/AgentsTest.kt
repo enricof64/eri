@@ -35,7 +35,14 @@ class FakeAgents : AgentSource {
     private var next = 0
 
     override suspend fun list(): List<ChatAgent> { if (fail) throw BrainApiException(0, "network", "offline"); return agents.values.toList() }
-    override suspend fun catalogue() = AgentCatalogue(listOf(AgentTool("web_search")), listOf(AgentModel("m-fast", "fast")))
+    var autonomy = io.github.enricof64.eri.shared.history.AgentAutonomyCaps()
+    var catalogueFails = false
+    var catalogueCalls = 0
+    override suspend fun catalogue(): AgentCatalogue {
+        catalogueCalls++
+        if (catalogueFails) throw BrainApiException(0, "network", "offline")
+        return AgentCatalogue(listOf(AgentTool("web_search")), listOf(AgentModel("m-fast", "fast")), autonomy)
+    }
     override suspend fun create(body: AgentWrite): ChatAgent {
         if (fail) throw BrainApiException(422, "agents.tool_unknown", "unknown tool")
         writes += body

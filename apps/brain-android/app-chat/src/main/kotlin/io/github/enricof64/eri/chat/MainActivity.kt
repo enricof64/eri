@@ -433,7 +433,7 @@ private fun ChatApp(
     // brain-assist SPEC §838.11: what the person types is NOT kept by a view-model that survives a rotation: `remember`, dropped with the screen
     val secretCards = remember(vmKey) { io.github.enricof64.eri.chatui.secretcard.SecretCardRegistry(api = { app.repository.secretCards() }) }
     androidx.compose.runtime.DisposableEffect(secretCards) { onDispose { secretCards.clear() } }
-    val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
+    val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, app.autonomyCacheFor(active.id), describe) }
     // SPEC §425: the roster page (offered only when the server's catalogue says so)
     val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
     // brain-assist SPEC §854: crews (offered only when the server's catalogue says so)

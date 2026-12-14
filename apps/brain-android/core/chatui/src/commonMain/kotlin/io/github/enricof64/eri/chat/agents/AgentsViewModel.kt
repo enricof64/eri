@@ -4,6 +4,9 @@ package io.github.enricof64.eri.chat.agents
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.chat.data.AgentSource
+import io.github.enricof64.eri.chat.data.AutonomyCache
+import io.github.enricof64.eri.chat.data.NoAutonomyCache
+import io.github.enricof64.eri.shared.history.AgentAutonomyCaps
 import io.github.enricof64.eri.shared.history.AgentCatalogue
 import io.github.enricof64.eri.shared.history.AgentKnowledge
 import io.github.enricof64.eri.shared.history.AgentWrite
@@ -116,6 +119,13 @@ data class AgentsState(
     val loaded: Boolean = false,
     val error: String? = null,
     val catalogue: AgentCatalogue? = null,
+    /**
+     * What the server offers for autonomous agents (crews, roster, proposals inbox) as the screens should draw it:
+     * the server's last answer, or, until the first answer of this run arrives, the copy kept on the device;
+     * null only when neither exists (a first run). The drawer's tiles read THIS, never [catalogue]: the catalogue
+     * is fetched by the Studio editor, so a tile gated on it appeared only after the Studio had been opened.
+     */
+    val autonomy: AgentAutonomyCaps? = null,
     val saving: Boolean = false,
     /** SPEC §447: the share plan; null = not an administrator (or not read yet): the sharing section stays hidden. */
     val share: SharePlan? = null,
@@ -127,6 +137,7 @@ data class AgentsState(
  */
 class AgentsViewModel(
     private val source: AgentSource,
+    private val autonomyCache: AutonomyCache = NoAutonomyCache,
     private val describe: (Throwable) -> String,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AgentsState())
@@ -135,7 +146,15 @@ class AgentsViewModel(
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val notices: SharedFlow<String> = _notices.asSharedFlow()
 
-    init { refresh() }
+    init {
+        refresh()
+        // the server's flags are read at start (not when the Studio is opened), after showing the last known ones
+        viewModelScope.launch {
+            val cached = autonomyCache.load()
+            if (cached != null) _state.update { if (it.autonomy == null) it.copy(autonomy = cached) else it }
+            loadCatalogue(quiet = true)
+        }
+    }
 
     fun refresh() {
         _state.update { it.copy(loading = true, error = null) }
@@ -152,16 +171,18 @@ class AgentsViewModel(
     }
 
     /** Tools and models for the editor (fetched once; [force] after a tool source changed). */
-    fun loadCatalogue(force: Boolean = false) {
+    fun loadCatalogue(force: Boolean = false, quiet: Boolean = false) {
         if (_state.value.catalogue != null && !force) return
         viewModelScope.launch {
             try {
                 val c = source.catalogue()
-                _state.update { it.copy(catalogue = c) }
+                _state.update { it.copy(catalogue = c, autonomy = c.autonomy) }
+                autonomyCache.save(c.autonomy)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _notices.tryEmit(describe(e))
+                // a failed answer keeps what is shown (the kept copy); the background read stays silent
+                if (!quiet) _notices.tryEmit(describe(e))
             }
         }
     }

@@ -2,6 +2,7 @@
 <resources>
     <string name="picker_all">Tutti gli agenti</string>
     <string name="picker_assistant">L'assistente che ti risponde</string>
+    <string name="picker_agents_empty">Nessun agente da scegliere, per ora. Creane uno nello Studio o installane uno pronto.</string>
     <string name="picker_manage">Gestisci in Studio</string>
     <string name="picker_recent">Recenti</string>
     <string name="picker_search_placeholder">Cerca agenti</string>

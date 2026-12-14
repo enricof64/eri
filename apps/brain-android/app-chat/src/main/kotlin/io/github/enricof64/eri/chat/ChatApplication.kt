@@ -79,6 +79,13 @@ class ChatContainer(private val context: Context) {
     fun cacheFor(profileId: String) =
         BlobChatCache(FileBlobStore(File(context.noBackupFilesDir, "chat-cache/" + profileId.replace(Regex("[^A-Za-z0-9_-]"), "_"))))
 
+    /**
+     * What the server last said it offers for autonomous agents (Crew, Roster…), per profile, in private storage:
+     * the drawer draws its tiles from it until the new answer arrives (no tile that comes and goes).
+     */
+    fun autonomyCacheFor(profileId: String): io.github.enricof64.eri.chat.data.AutonomyCache =
+        io.github.enricof64.eri.chat.data.BlobAutonomyCache(FileBlobStore(File(context.noBackupFilesDir, "agents-meta/" + safe(profileId))))
+
     /** A work space's offline copy lives apart from the personal one (never mixed in a list). */
     fun cacheFor(profileId: String, spaceId: String?) =
         if (spaceId == null) cacheFor(profileId)

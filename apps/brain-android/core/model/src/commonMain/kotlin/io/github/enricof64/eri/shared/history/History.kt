@@ -222,7 +222,12 @@ data class HistoryConversation(
     val space: SpaceRef? = null,
     /** Where the chat lived before it was moved to another space (the way back: «No project» returns it there); absent otherwise. */
     val origin: ConversationOrigin? = null,
-    /** SPEC §78.4: at least one spoken turn (the pill, the voice chat), whatever channel it started on. */
+    /**
+     * SPEC §78.4: at least one turn sent with `input: voice`, whatever channel the chat started on: a spoken chat
+     * (the pill, the voice chat) AND a typed chat where a message was only dictated. It filters «Voce» in Recents,
+     * but says nothing about who the chat is with: an agent chat keeps its agent icon and shows this as a marker
+     * (SPEC §443, `RowLead`).
+     */
     val voice: Boolean = false,
     /** SPEC §842: this chat's own Style stop (-2..2); null = none chosen. */
     val style: Int? = null,

@@ -119,7 +119,7 @@ class AgentsArea : PanelArea {
                 ctx.close()
             }),
         )
-        val autonomy = ags.catalogue?.autonomy
+        val autonomy = ags.autonomy
         // DEBUG SEAM (`-eriDevPanel agents:roster`, `agents:proposals`, `agents:resume`, or a step of the builder)
         LaunchedEffect(ctx.devStep, ags.loaded, autonomy) {
             val step = ctx.devStep ?: return@LaunchedEffect

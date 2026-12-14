@@ -59,4 +59,11 @@ object AgentLook {
     fun initial(agent: ChatAgent?, assistantName: String): String =
         (agent?.name?.ifBlank { null } ?: assistantName).trim()
             .removePrefix("ERI ").trim().firstOrNull()?.uppercase() ?: "?"
+
+    /**
+     * What the 18 dp tile of the top bar shows: the agent's own emoji (the one the web shows), else the first letter
+     * ([initial]). A blank emoji counts as none.
+     */
+    fun glyph(agent: ChatAgent?, assistantName: String): String =
+        agent?.emoji?.trim()?.takeIf { it.isNotEmpty() } ?: initial(agent, assistantName)
 }
