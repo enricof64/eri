@@ -18,13 +18,19 @@ Rules, in code:
   provider whose terms do not allow this use. A provider is one entry of
   `_PROVIDERS` and one `_<name>` function: nothing else changes.
 
+`WEB_SEARCH_FALLBACK` (SPEC §931, cap per provider) names providers tried in order when the
+primary gives nothing or fails in a retryable way; it never turns web search on.
+
 Rows keep the SearXNG key names (`title`, `url`, `content`) so the older
 callers (deep research, the caller lookup) read them unchanged.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -71,6 +77,7 @@ class SearchResponse:
     results: List[Dict[str, str]] = field(default_factory=list)   # title, url, content
     answers: List[str] = field(default_factory=list)
     infoboxes: List[Dict[str, str]] = field(default_factory=list)  # infobox, content
+    provider: str = ""   # who actually answered (the primary, or a fallback of §931); a name, never a key
 
 
 def provider_name(s: Any = None) -> str:
@@ -253,9 +260,115 @@ async def _exa(q: str, lang: str, n: int, s: Any) -> SearchResponse:
 _IMPL = {"searxng": _searxng, "brave": _brave, "tavily": _tavily, "exa": _exa}
 
 
+# ── fallback (SPEC §931) ────────────────────────────────────────────────────
+FALLBACK_DOWN_S = 60.0        # a fallback that failed is not asked again for this long
+FALLBACK_PER_TURN = 3         # fallback calls one user turn may spend
+_RETRYABLE = (UNAVAILABLE, RATE_LIMITED, QUOTA)
+_down_until: Dict[str, float] = {}
+_turn_calls: Dict[str, int] = {}
+_warned: set = set()          # one warning per distinct value / month, never per call
+
+
+def reset_fallback() -> None:
+    """Forget the negative cache, the per-turn counts and the logged-once flags (tests)."""
+    _down_until.clear()
+    _turn_calls.clear()
+    _warned.clear()
+
+
+def _store_path() -> str:
+    return os.getenv("WEB_SEARCH_FALLBACK_STORE", "/data/web_search_fallback.json")
+
+
+def _month() -> str:
+    return time.strftime("%Y-%m", time.gmtime())
+
+
+def _counts() -> Dict[str, int]:
+    """Fallback calls this month, per provider."""
+    try:
+        with open(_store_path(), encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and d.get("month") == _month() and isinstance(d.get("counts"), dict):
+            return {str(k): int(v) for k, v in d["counts"].items()}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {}
+
+
+def _count_call(name: str) -> None:
+    p = _store_path()
+    try:
+        counts = _counts()
+        counts[name] = counts.get(name, 0) + 1
+        os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"month": _month(), "counts": counts}, f)
+        os.replace(tmp, p)
+    except OSError:
+        if "store" not in _warned:
+            _warned.add("store")
+            log.warning("web_search fallback counter not writable: the monthly cap cannot be enforced")
+
+
+def fallback_chain(s: Any, primary: str) -> List[str]:
+    """The fallback providers to try, in order: configured, known, not the primary,
+    each once. Anything else is dropped with one warning per value."""
+    out: List[str] = []
+    for raw in (getattr(s, "web_search_fallback", "") or "").split(","):
+        n = raw.strip().lower()
+        if not n or n in out:
+            continue
+        why = ("unknown" if n not in _PROVIDERS else "is the primary" if n == primary
+               else "not configured" if not (s.searxng_url if n == SEARXNG else _key(n, s)) else "")
+        if why:
+            if n not in _warned:
+                _warned.add(n)
+                log.warning("web_search fallback entry ignored (%s): %s", why, n[:30])
+            continue
+        out.append(n)
+    return out
+
+
+async def _fallback(q: str, lang: str, n: int, s: Any, primary: str, turn: str) -> Optional[SearchResponse]:
+    """The first fallback that returns results, or None. Never raises."""
+    cap = int(getattr(s, "web_search_fallback_monthly_cap", 0) or 0)
+    for name in fallback_chain(s, primary):
+        if time.monotonic() < _down_until.get(name, 0.0):
+            continue
+        if turn and _turn_calls.get(turn, 0) >= FALLBACK_PER_TURN:
+            return None
+        if cap > 0 and _counts().get(name, 0) >= cap:
+            if (name, _month()) not in _warned:
+                _warned.add((name, _month()))
+                log.warning("web_search fallback %s: monthly cap reached (%d), skipped", name, cap)
+            continue   # the cap is per provider: the next one may still have budget
+        if turn:
+            if len(_turn_calls) > 256:
+                _turn_calls.clear()
+            _turn_calls[turn] = _turn_calls.get(turn, 0) + 1
+        if cap > 0:
+            _count_call(name)
+        try:
+            resp = await _IMPL[name](q, lang, n, s)
+        except SearchError as e:
+            _down_until[name] = time.monotonic() + FALLBACK_DOWN_S
+            log.warning("web_search fallback %s failed: %s", name, e.kind)
+            continue
+        if resp.results:
+            resp.provider = name
+            log.info("web_search fallback %s answered", name)
+            return resp
+    return None
+
+
 async def search(query: str, *, language: str = "", n: int = 6,
-                 provider: Optional[str] = None, s: Any = None) -> SearchResponse:
-    """Run one search on the active provider. Raises `SearchError`."""
+                 provider: Optional[str] = None, s: Any = None, turn: str = "") -> SearchResponse:
+    """Run one search on the active provider; when it gives nothing or fails in a
+    retryable way, the `WEB_SEARCH_FALLBACK` providers (SPEC §931). Raises `SearchError`
+    only when the primary failed and no fallback answered. `turn` bounds the
+    fallback calls of one user turn."""
     from .config import settings
     s = s or settings()
     name = provider or provider_name(s)
@@ -266,4 +379,20 @@ async def search(query: str, *, language: str = "", n: int = 6,
     if name == SEARXNG and not s.searxng_url:
         raise SearchError(NO_KEY, name)
     q = " ".join((query or "").split())[:MAX_QUERY]
-    return await _IMPL[name](q, (language or "").strip().lower()[:8], n, s)
+    lang = (language or "").strip().lower()[:8]
+    err: Optional[SearchError] = None
+    try:
+        resp = await _IMPL[name](q, lang, n, s)
+        resp.provider = name
+        if resp.results:
+            return resp
+    except SearchError as e:
+        if e.kind not in _RETRYABLE:
+            raise
+        err, resp = e, SearchResponse(provider=name)
+    alt = await _fallback(q, lang, n, s, name, turn) if getattr(s, "web_search_fallback", "") else None
+    if alt is not None:
+        return alt
+    if err is not None:
+        raise err
+    return resp

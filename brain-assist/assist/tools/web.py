@@ -56,7 +56,8 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         report(err="unavailable")
         return SEARCH_UNAVAILABLE
     try:
-        resp = await websearch.search(q, language=args.get("language") or default_lang(), n=6)
+        resp = await websearch.search(q, language=args.get("language") or default_lang(), n=6,
+                                      turn=getattr(ctx, "turn_id", "") or "")
     except websearch.SearchError as e:
         # Configuration and quota problems say so (the model must not retry);
         # anything else is "the service does not answer" and is not asked again for a minute.
@@ -69,8 +70,9 @@ async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
         _down_until = time.monotonic() + _DOWN_FOR_S
         log.warning("web_search unavailable provider=%s", e.provider)
         return SEARCH_UNAVAILABLE
-    if websearch.provider_name() != websearch.SEARXNG:
-        report(source=websearch.provider_name())
+    answered = resp.provider or websearch.provider_name()
+    if answered != websearch.SEARXNG:
+        report(source=answered)
     report(results=len(resp.results))
     out: List[str] = []
     for a in resp.answers[:2]:

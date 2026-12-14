@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1724 names: A=649, B=247, C=767, D=14, E=47 (class E is not listed below).
+1728 names: A=651, B=247, C=769, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -617,6 +617,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SUSPENDED_TURNS_STORE` | brain-assist |  | - |  |
 | `SYSTEM_UPDATES_FILE` | mem0-api |  | - |  |
 | `TASKS_SHARED_STORE` | brain-assist | `/data/tasks_shared.sqlite` | - |  |
+| `TAVILY_API_KEY` | brain-assist |  | configuration |  |
 | `THINKING_BUDGET_TOKENS` | brain-assist |  | - |  |
 | `TICKETS_NOTIFY_STATE` | brain-assist |  | - |  |
 | `TICKETS_WEBHOOK_BASE_URL` | brain-assist |  | - |  |
@@ -658,6 +659,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WEBPUSH_VAPID_PRIVATE_KEY_FILE` | (tests only) |  | configuration |  |
 | `WEBPUSH_VAPID_PUBLIC_KEY` | brain-assist |  | configuration |  |
 | `WEB_PUBLIC_URL` | brain-assist, mem0-api |  | - |  |
+| `WEB_SEARCH_FALLBACK_STORE` | brain-assist | `/data/web_search_fallback.json` | configuration |  |
 | `WF_MCP_HOST` | integrations/wealthfolio |  | configuration |  |
 | `WF_MCP_TOKEN` | integrations/wealthfolio |  | configuration |  |
 | `WF_MCP_TOKEN_FILE` | (tests only) |  | configuration |  |
@@ -1682,6 +1684,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `WEBPUSH_SUBJECT` | brain-assist |  | configuration |  |
 | `WEB_CONCURRENCY` | brain-assist | `1` | - |  |
 | `WEB_READER` | brain-assist |  | configuration |  |
+| `WEB_SEARCH_FALLBACK` | brain-assist |  | configuration |  |
+| `WEB_SEARCH_FALLBACK_MONTHLY_CAP` | brain-assist |  | configuration |  |
 | `WEB_SEARCH_PROVIDER` | brain-assist |  | - |  |
 | `WIKI_MIRROR_APPLY` | mem0-api | `0` | - |  |
 | `WIKI_RAG` | mem0-api | `1` | - |  |

@@ -64,3 +64,10 @@ number is never sent to a hosted provider.
 
 Adding a provider: one entry in `_PROVIDERS`, one `_<name>` function mapping its answer to
 `title / url / content`, and the mocked-HTTP tests in `brain-assist/tests/test_websearch_providers.py`.
+
+## Fallback provider
+
+To keep answering when your main provider returns nothing or is down, name a second one in `WEB_SEARCH_FALLBACK`
+(for example SearXNG as the primary and `tavily` as the fallback), optionally with `WEB_SEARCH_FALLBACK_MONTHLY_CAP`
+to protect a free tier. The query then goes to that hosted provider only when the primary found nothing. Details:
+[configuration](../operate/configuration.md#web-search-fallback), SPEC §931.

@@ -57,7 +57,7 @@ documentation on 2026-12-02. Keys: `BRAVE_API_KEY`, `TAVILY_API_KEY`, `EXA_API_K
 environment only (no generic key slot exists in Settings yet). Only the query is sent; results are
 fenced untrusted data; the caller lookup stays on SearXNG; Serper is left out (§ docs/install/web-search.md).
 `web_search` is in `PUBLIC_TOOLS`, not `EGRESS_TOOLS` (it sends a query, not a model-chosen URL):
-unchanged.
+unchanged. A second provider as automatic fallback: SPEC §931.
 
 ### 830.6 Tests and what is verified
 

@@ -208,14 +208,14 @@ def relaxed(query: str) -> str:
     return " ".join(_OPERATORS.sub(" ", query).split())
 
 
-async def _search(query: str, stats: Optional[Dict[str, int]] = None, n: int = 8) -> tuple:
+async def _search(query: str, stats: Optional[Dict[str, int]] = None, n: int = 8, turn: str = "") -> tuple:
     """(results, backend) — backend "searxng", "firecrawl", or "" when both
     failed. No result: once more without quotes and operators."""
     stats = stats if stats is not None else {}
-    rows, backend = await _search_once(query, stats, n)
+    rows, backend = await _search_once(query, stats, n, turn)
     loose = relaxed(query)
     if not rows and backend and loose and loose != query:
-        rows, backend2 = await _search_once(loose, stats, n)
+        rows, backend2 = await _search_once(loose, stats, n, turn)
         backend = backend2 or backend
         log.info("research search relaxed results=%d", len(rows))
     return rows, backend
@@ -235,7 +235,7 @@ class _NoSearx(Exception):
     pass
 
 
-async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
+async def _search_once(query: str, stats: Dict[str, int], n: int = 8, turn: str = "") -> tuple:
     """One search on the configured provider (SPEC §830.5), then Firecrawl when
     it gave nothing. Rows keep the SearXNG keys (title, url, content)."""
     from . import websearch
@@ -243,10 +243,10 @@ async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
     ok = False
     if name:
         try:
-            resp = await websearch.search(query, n=n)
+            resp = await websearch.search(query, n=n, turn=turn)
             ok = True
             if resp.results:
-                return resp.results, name
+                return resp.results, resp.provider or name
             if name == websearch.SEARXNG:
                 # Field report 2026-10-15: Google «Suspended: access denied» and
                 # DuckDuckGo «CAPTCHA» left SearXNG with no engine after a few queries.
@@ -515,7 +515,7 @@ async def run(topic: str, model: str, out: dict | None = None, *,
                 continue
             queries.append(query)
             await _emit(progress, phase="search", query=query, round=round_no)
-            rows, backend = await _search(query, stats, lim.search_results)
+            rows, backend = await _search(query, stats, lim.search_results, tid)
             steps = out["steps"] = steps + 1
             if not backend:
                 stats["search_failed"] += 1

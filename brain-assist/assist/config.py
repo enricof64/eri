@@ -35,6 +35,13 @@ def _f(name: str, default: float) -> float:
         return default
 
 
+def _int(v: object, default: int) -> int:
+    try:
+        return int(str(v).strip())
+    except (TypeError, ValueError):
+        return default
+
+
 @dataclass(frozen=True)
 class Settings:
     mem0_api: str = "http://mem0-api:8050"
@@ -107,6 +114,9 @@ class Settings:
     # SPEC §830.5: which backend answers web_search. Empty = SearXNG when
     # SEARXNG_URL is set, otherwise off. Keys: environment only, never in a repr.
     web_search_provider: str = ""
+    # SPEC §931: providers tried in order when the primary gives nothing or fails; cap on their calls per month (0 = none).
+    web_search_fallback: str = ""
+    web_search_fallback_monthly_cap: int = 0
     brave_api_key: str = field(default="", repr=False)
     tavily_api_key: str = field(default="", repr=False)
     exa_api_key: str = field(default="", repr=False)
@@ -236,6 +246,8 @@ class Settings:
             tts_base=e.get("TTS_BASE", "").rstrip("/"),
             searxng_url=(e.get("SEARXNG_URL") or "").strip().rstrip("/"),
             web_search_provider=(e.get("WEB_SEARCH_PROVIDER") or "").strip().lower(),
+            web_search_fallback=(e.get("WEB_SEARCH_FALLBACK") or "").strip().lower(),
+            web_search_fallback_monthly_cap=max(0, _int(e.get("WEB_SEARCH_FALLBACK_MONTHLY_CAP"), 0)),
             brave_api_key=(e.get("BRAVE_API_KEY") or "").strip(),
             tavily_api_key=(e.get("TAVILY_API_KEY") or "").strip(),
             exa_api_key=(e.get("EXA_API_KEY") or "").strip(),
