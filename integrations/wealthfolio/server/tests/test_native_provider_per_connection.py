@@ -250,7 +250,11 @@ def test_a_used_state_cannot_be_replayed_and_no_consent_address_leaves_in_a_comp
 
 def test_adopt_route_is_a_clean_501_while_the_operation_is_not_in_the_build(w, monkeypatch):
     c, *_ = w
+    import finance_agent.native as native_pkg
     monkeypatch.setitem(sys.modules, "finance_agent.native.adopt", None)
+    # `from . import adopt` finds the submodule as an attribute of the package once it was imported
+    # elsewhere in the same process: remove it too, or the test depends on the order of the files.
+    monkeypatch.delattr(native_pkg, "adopt", raising=False)
     r = post(c, "/connections/sess-1/adopt", json={})
     assert r.status_code == 501 and "not available" in r.json()["detail"]
 
