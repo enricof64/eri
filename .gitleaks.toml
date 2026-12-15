@@ -30,3 +30,7 @@ description = "Google store: an SQL assignment (`is_primary=EXCLUDED.is_primary`
 condition = "AND"
 paths = ['''(^|/)mem0-api/mem0api/google_store\.py$''']
 regexes = ['''^is_primary=EXCLUDED\.is_primary$''']
+
+[[rules.allowlists]]
+description = "generated env reference: variable names and default paths, never values"
+paths = ['''^docs/operate/env-reference\.md$''']
