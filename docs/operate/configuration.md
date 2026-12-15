@@ -252,6 +252,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `STT_MODEL` | no | `whisper-1` | Speech-to-text model alias |
 | `STT_VOCABULARY` | no | (empty) | Words to favour in speech recognition |
 | `STT_PROMPT` | no | (empty) | Custom Whisper prompt; set but empty = no prompt at all |
+| `STT_LANGUAGE` | no | (empty) | Language hint for speech-to-text. `auto` (or `detect`) sends no hint, so Whisper detects the language per utterance: use it when people mix languages (e.g. Italian with French or English names and terms; a forced language turns foreign words into phonetic nonsense). A code (`it`, `en`, `fr`) pins one language for every transcription; empty keeps the caller's hint (the server language by default). Pair `auto` with a multilingual `STT_PROMPT` listing the names and terms you use |
 | `STT_HINTS` | no | `1` | 0 = never send a context sentence to speech-to-text |
 | `TTS_MODEL` | no | `tts-1` | Text-to-speech model |
 | `TTS_VOICE` | no | `alloy` | Text-to-speech voice |

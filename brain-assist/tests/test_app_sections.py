@@ -134,6 +134,20 @@ def test_transcribe_auto_language_and_errors(client, fake):
     assert r.status_code == 401
 
 
+def test_stt_language_env_override(client, fake, monkeypatch):
+    h = _tok(fake)
+    def sent():
+        r = client.post("/v1/app/transcribe", headers=h, files={"audio": ("d.wav", b"RIFF" + b"\0" * 100, "audio/wav")})
+        assert r.status_code == 200
+        return [c for c in fake.calls if c.url.path == "/v1/audio/transcriptions"][-1].content
+    monkeypatch.setenv("STT_LANGUAGE", "auto")
+    assert b'name="language"' not in sent()              # no hint: Whisper detects, French words stay French
+    monkeypatch.setenv("STT_LANGUAGE", "fr")
+    assert b'name="language"\r\n\r\nfr' in sent()      # a pinned language wins over the caller's
+    monkeypatch.setenv("STT_LANGUAGE", "")
+    assert b'name="language"' in sent()                  # unset: the caller's hint as before
+
+
 # ── Documenti ───────────────────────────────────────────────────────────────
 def test_files_search_whole_scope_dedup_and_links(client, fake, monkeypatch):
     monkeypatch.setenv("PUBLIC_PAPERLESS_URL", "https://paper.example/")

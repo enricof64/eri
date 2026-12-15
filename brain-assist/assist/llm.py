@@ -647,6 +647,16 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
             _release(priority)
 
 
+def stt_language(lang: Optional[str]) -> Optional[str]:
+    """The language hint sent to Whisper. `STT_LANGUAGE=auto` (or `detect`) drops the hint for every
+    transcription, so a speaker mixing languages (Italian with French or English names and terms) is
+    not forced into one phonetic system; a language code pins it; unset keeps what the caller asked."""
+    v = (os.getenv("STT_LANGUAGE") or "").strip().lower()
+    if v in ("auto", "detect"):
+        return None
+    return v[:2] if v[:2] in ("it", "en", "fr") else lang
+
+
 async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[str] = SERVER_DEFAULT,
                      mime: str = "audio/wav", timeout: float = 60, prompt: Optional[str] = None) -> str:
     """`lang=None` leaves language recognition to Whisper (P7: calls
@@ -654,6 +664,7 @@ async def transcribe(audio: bytes, filename: str = "audio.wav", lang: Optional[s
     s = settings()
     lang = resolve(lang)
     data = {"model": s.stt_model}
+    lang = stt_language(lang)
     if lang:
         data["language"] = lang
     if prompt:
@@ -677,6 +688,7 @@ async def _transcribe_direct(audio: bytes, filename: str, lang: Optional[str], m
     """Direct STT on speaches: `verbose_json` (segments with probabilities)."""
     s = settings()
     data = {"model": s.stt_direct_model, "response_format": "verbose_json", "temperature": "0"}
+    lang = stt_language(lang)
     if lang:
         data["language"] = lang
     if prompt:
@@ -802,6 +814,7 @@ async def transcribe_partial(audio: bytes, filename: str = "partial.wav", lang: 
     prompt = s.stt_prompt if (lang or "").lower().startswith("it") and s.stt_prompt else None
     if s.stt_base:
         data = {"model": s.stt_direct_model, "response_format": "json", "temperature": "0"}
+        lang = stt_language(lang)
         if lang:
             data["language"] = lang
         if prompt:
