@@ -102,7 +102,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val sourceOpener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
     val speaker = stringResource(Res.string.chat_reply_assistant)
     val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
-    val attachmentImages = remember(host) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader { id, thumb -> host.attachmentBytes(id, thumb) } }
+    val attachmentImages = remember(host) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader(local = { host.sentPreview(it) }) { id, thumb -> host.attachmentBytes(id, thumb) } }
     val focusOn = host.focus?.on?.collectAsState()?.value == true
     // SPEC §712: focus mode shows no chips, so the image mode cannot stay on out of sight
     androidx.compose.runtime.LaunchedEffect(focusOn) { if (focusOn) conv.setImageMode(false) }

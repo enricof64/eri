@@ -1180,6 +1180,9 @@ class ChatHost(
         conv.sendFeedback(messageId, io.github.enricof64.eri.shared.history.ChatFeedbacks.note(note), onResult)
     }
 
+    /** SPEC §666: a picture just sent from this device (memory only). */
+    fun sentPreview(key: String): ByteArray? = conv.sentPreview(key)
+
     /** SPEC §313: the bytes of a stored attachment for the bubble thumbnail (`thumb`) or the viewer. */
     suspend fun attachmentBytes(id: String, thumb: Boolean): ByteArray = backend.attachmentBytes(id, thumb)
 

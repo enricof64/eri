@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared.history
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -297,6 +298,11 @@ data class HistoryAttachment(
     val thumb: Boolean = false,
     val width: Int? = null,
     val height: Int? = null,
+    /**
+     * SPEC §666: only on a message just sent from this device (never on the wire): the key under which the picked
+     * picture's bytes are still held in memory, so the bubble can show it before the server copy exists.
+     */
+    @Transient val localKey: String? = null,
 )
 
 /** SPEC §313.1 `POST /v1/history/attachments/{id}/link`: [url] is a path to prefix with the server base; a capability, never log or store it. */

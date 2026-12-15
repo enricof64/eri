@@ -198,19 +198,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: St
                     Text(stringResource(Res.string.image_mode_sent).uppercase(), style = BrainType.overline, color = c.t3)
                 }
             }
-            if (m.attachments.isNotEmpty()) {
-                val loader = actions.imageLoader
-                val pics = if (loader != null) m.attachments.filter { it.showsThumb() } else emptyList()
-                var viewerAt by remember(m.id) { mutableStateOf<Int?>(null) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.widthIn(max = maxBubble)) {
-                    m.attachments.forEach { a ->
-                        val chip: @Composable () -> Unit = { AttachmentChip(a, actions.onOpenAttachment?.takeIf { a.available }?.let { open -> { open(a) } }) }
-                        if (loader != null && a in pics) AttachmentThumb(a, loader, onOpen = { viewerAt = pics.indexOf(a) }, onFailed = chip) else chip()
-                    }
-                }
-                viewerAt?.let { i -> if (loader != null) AttachmentImageViewer(pics, i, loader) { viewerAt = null } }
-            }
+            MessageAttachments(m.attachments, actions, maxBubble, alignEnd = true, stateKey = m.id)
             if (m.text.isNotEmpty() || m.replyTo != null) {
                 Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2)) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,6 +269,10 @@ private fun AssistantMessage(
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
         }
         m.replyTo?.let { q -> ReplyQuoteBlock(q, assistantName, onOpenQuote) }
+        // SPEC §666: a file ERI sent back shows like one the person sent
+        if (m.attachments.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            MessageAttachments(m.attachments, actions, (maxWidth * 0.82f).coerceAtMost(560.dp), alignEnd = false, stateKey = m.id)
+        }
         if (m.steps.isNotEmpty()) TurnTimelineBlock(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), showThinking = actions.showThinking,
             totalMs = m.totalMs, labels = labels, animations = actions.animations)
         when {

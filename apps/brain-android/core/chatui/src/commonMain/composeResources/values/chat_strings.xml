@@ -788,4 +788,6 @@
     <string name="attachment_gone">This attachment is no longer available</string>
     <string name="attachment_image_cd">Image: %1$s</string>
     <string name="attachment_viewer_close">Close the image viewer</string>
+    <string name="attachment_file_cd">File: %1$s</string>
+    <string name="attachment_viewer_open_with">Open in another app</string>
 </resources>

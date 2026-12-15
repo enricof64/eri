@@ -84,10 +84,12 @@ internal fun ConversationViewModel.sendTurn(text: String, askAnswer: AskAnswer?,
         return true
     }
     if (record != null) queue?.live(record)
-    _state.update { ConversationReducer.userTurn(it, turnId, if (secretCardId != null) shown.orEmpty() else clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep, imageMode = image,
+    _state.update { ConversationReducer.userTurn(it, turnId, if (secretCardId != null) shown.orEmpty() else clean, files.map { f -> f.toHistory(localKey = io.github.enricof64.eri.chat.ui.AttachmentPreviewRules.localKeyFor(f)) }, editOf = edit?.id, deepResearch = deep, imageMode = image,
         reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
     // the bytes the chips already read go with the turn; taken before the composer is emptied (that drops the cache)
     val readyBytes = if (withFiles) files.mapNotNull { f -> attachmentCache.remove(f.id)?.let { f.id to it } }.toMap() else emptyMap()
+    // SPEC §666: the pictures just sent stay in memory (small, bounded) so the bubble shows them before the server copy is read back
+    files.forEach { f -> readyBytes[f.id]?.let { rememberSentPreview(f, it) } }
     if (withFiles) _attachments.value = emptyList()
     _editing.value = null
     if (deep) _deepSearch.value = false

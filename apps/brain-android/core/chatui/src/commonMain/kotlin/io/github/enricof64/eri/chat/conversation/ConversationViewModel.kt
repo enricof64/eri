@@ -195,6 +195,8 @@ class ConversationViewModel(
     /** The bytes already read, kept (within [ATTACH_CACHE_BYTES]) so the send does not read them twice. */
     internal val attachmentCache = mutableMapOf<String, AttachmentBytes>()
     internal val attachmentReads = mutableMapOf<String, Job>()
+    /** SPEC §666: pictures just sent, by `localKey`; bounded by [AttachmentPreviewRules.MAX_LOCAL_TOTAL_BYTES], oldest out first, never persisted. */
+    internal val sentPreviews = LinkedHashMap<String, ByteArray>()
     /** The host's way to tell the person that a picked file could not be read; null = no host listening. */
     var onAttachmentReadFailed: ((PendingAttachment) -> Unit)? = null
 
@@ -1461,6 +1463,9 @@ class ConversationViewModel(
             }
         }
     }
+
+    /** SPEC §666: the bytes of a picture just sent from this device (memory only), under the key of its `localKey`; null = gone. */
+    fun sentPreview(key: String): ByteArray? = sentPreviews[key]
 
     /** SPEC §313: the bytes of a stored attachment for the bubble thumbnail (`thumb`) or the viewer. */
     suspend fun attachmentBytes(id: String, thumb: Boolean): ByteArray = source.attachmentBytes(id, thumb)

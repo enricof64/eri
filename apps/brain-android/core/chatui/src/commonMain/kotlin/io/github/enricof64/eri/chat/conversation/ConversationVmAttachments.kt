@@ -39,3 +39,19 @@ internal fun ConversationViewModel.syncAttachmentLoads(list: List<PendingAttachm
 /** True when every file in the composer can go: none still being read, none unreadable (an untracked one counts as ready). */
 fun Map<String, AttachmentLoad>.allReady(files: List<PendingAttachment>): Boolean =
     files.all { val l = this[it.id]; l == null || l == AttachmentLoad.READY }
+
+/**
+ * SPEC §666: keep the bytes of a picture just sent so its bubble shows it at once. Only a raster picture the rules accept
+ * ([AttachmentPreviewRules.localKeyFor]), within the per-file and total caps; memory only, the oldest goes first.
+ */
+internal fun ConversationViewModel.rememberSentPreview(f: PendingAttachment, bytes: io.github.enricof64.eri.chat.data.AttachmentBytes) {
+    val key = io.github.enricof64.eri.chat.ui.AttachmentPreviewRules.localKeyFor(f) ?: return
+    if (bytes.bytes.size > io.github.enricof64.eri.chat.ui.AttachmentPreviewRules.MAX_LOCAL_FILE_BYTES) return
+    sentPreviews.remove(key)
+    sentPreviews[key] = bytes.bytes
+    var total = sentPreviews.values.sumOf { it.size.toLong() }
+    val it = sentPreviews.entries.iterator()
+    while (total > io.github.enricof64.eri.chat.ui.AttachmentPreviewRules.MAX_LOCAL_TOTAL_BYTES && it.hasNext()) {
+        val e = it.next(); total -= e.value.size; it.remove()
+    }
+}

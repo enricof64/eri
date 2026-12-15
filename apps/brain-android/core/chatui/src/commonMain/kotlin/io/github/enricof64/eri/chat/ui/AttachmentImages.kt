@@ -20,6 +20,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +53,7 @@ import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.attachment_gone
 import io.github.enricof64.eri.chatui.resources.attachment_image_cd
 import io.github.enricof64.eri.chatui.resources.attachment_viewer_close
+import io.github.enricof64.eri.chatui.resources.attachment_viewer_open_with
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.shared.history.HistoryAttachment
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +66,11 @@ import org.jetbrains.compose.resources.stringResource
  * (thumb or original); decoded thumbnails are kept in memory only (a small LRU, at most [MAX_THUMBS]), originals are
  * not kept at all. Nothing is written to disk and nothing here knows a URL.
  */
-class AttachmentImageLoader(private val fetch: suspend (id: String, thumb: Boolean) -> ByteArray) {
+class AttachmentImageLoader(
+    /** The bytes of a picture just sent from this device (a `localKey`, memory only); null = gone. */
+    private val local: (key: String) -> ByteArray? = { null },
+    private val fetch: suspend (id: String, thumb: Boolean) -> ByteArray,
+) {
     private val thumbs = LinkedHashMap<String, ImageBitmap>()
 
     /** What is already decoded for [id]'s thumbnail, without touching the network. */
@@ -73,15 +79,17 @@ class AttachmentImageLoader(private val fetch: suspend (id: String, thumb: Boole
     /** The picture, or null when it cannot be had (gone, offline, undecodable): the caller falls back to the chip. */
     suspend fun load(id: String, thumb: Boolean): ImageBitmap? {
         if (thumb) cached(id)?.let { return it }
+        val isLocal = AttachmentPreviewRules.isLocalKey(id)
         val bmp = try {
-            val bytes = fetch(id, thumb)
+            val bytes = if (isLocal) local(id) ?: return null else fetch(id, thumb)
             withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
             return null
         }
-        if (thumb) {
+        // a local picture is a full-size decode: it is not kept in the thumbnail LRU
+        if (thumb && !isLocal) {
             thumbs[id] = bmp
             while (thumbs.size > MAX_THUMBS) thumbs.remove(thumbs.keys.first())
         }
@@ -98,18 +106,26 @@ fun HistoryAttachment.showsThumb(): Boolean =
 /** Aspect ratio of a thumbnail, kept in a sensible band so a panorama or a receipt does not take the screen. */
 fun HistoryAttachment.thumbRatio(): Float = ((width ?: 4).toFloat() / (height ?: 3).coerceAtLeast(1)).coerceIn(0.5f, 2.2f)
 
-/** The thumbnail in the bubble (fixed ratio, loaded when it comes on screen). [onFailed] draws the plain chip instead. */
+/**
+ * The picture in the bubble, loaded when it comes on screen. [tileDp] > 0 = a square tile of a grid (cropped); 0 = a single
+ * picture at its own ratio (max 220x260 dp). A placeholder shows while it loads; [onFailed] draws the plain chip instead.
+ */
 @Composable
-fun AttachmentThumb(a: HistoryAttachment, loader: AttachmentImageLoader, onOpen: () -> Unit, onFailed: @Composable () -> Unit) {
-    val id = a.id ?: return
-    var bmp by remember(id) { mutableStateOf(loader.cached(id)) }
-    var failed by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(id) { if (bmp == null) { bmp = loader.load(id, thumb = true); failed = bmp == null } }
+fun AttachmentThumb(a: HistoryAttachment, loader: AttachmentImageLoader, onOpen: () -> Unit, tileDp: Int = 0, onFailed: @Composable () -> Unit) {
+    val key = AttachmentPreviewRules.previewKey(a) ?: return
+    var bmp by remember(key) { mutableStateOf(loader.cached(key)) }
+    var failed by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) { if (bmp == null) { bmp = loader.load(key, thumb = true); failed = bmp == null } }
     if (failed) { onFailed(); return }
     val cd = stringResource(Res.string.attachment_image_cd, a.name)
+    val shape = if (tileDp > 0) Modifier.size(tileDp.dp) else {
+        val loaded = bmp
+        val ratio = if (a.width != null && a.height != null) a.thumbRatio()
+            else AttachmentPreviewRules.ratio(loaded?.width, loaded?.height)
+        Modifier.widthIn(max = AttachmentPreviewRules.SINGLE_MAX_W_DP.dp).heightIn(max = AttachmentPreviewRules.SINGLE_MAX_H_DP.dp).aspectRatio(ratio)
+    }
     Box(
-        Modifier.widthIn(max = 220.dp).heightIn(max = 260.dp).aspectRatio(a.thumbRatio())
-            .clip(RoundedCornerShape(14.dp)).background(BrainTheme.colors.s2)
+        shape.clip(RoundedCornerShape(14.dp)).background(BrainTheme.colors.s2)
             .clickable(role = Role.Button, onClickLabel = cd, onClick = onOpen)
             .semantics { contentDescription = cd },
     ) {
@@ -119,17 +135,29 @@ fun AttachmentThumb(a: HistoryAttachment, loader: AttachmentImageLoader, onOpen:
 
 /** Full-screen viewer of the pictures of one message: swipe between them, pinch to zoom, drag to pan, double tap to reset. */
 @Composable
-fun AttachmentImageViewer(images: List<HistoryAttachment>, start: Int, loader: AttachmentImageLoader, onDismiss: () -> Unit) {
+fun AttachmentImageViewer(
+    images: List<HistoryAttachment>, start: Int, loader: AttachmentImageLoader,
+    /** «Open in another app» (the system's own share and save): given the shown picture; null, or no stored copy = not offered. */
+    onOpenExternal: ((HistoryAttachment) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (images.size - 1).coerceAtLeast(0))) { images.size }
     var zoomed by remember { mutableStateOf(false) }
     val close = stringResource(Res.string.attachment_viewer_close)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { images[it].id ?: it }) { page ->
-                ZoomableImage(images[page], loader, active = pager.currentPage == page) { z -> if (pager.currentPage == page) zoomed = z }
+            HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { AttachmentPreviewRules.previewKey(images[it]) ?: it }) { page ->
+                ZoomableImage(images[page], loader, active = pager.currentPage == page, onDismiss = onDismiss) { z -> if (pager.currentPage == page) zoomed = z }
             }
             if (images.size > 1) {
                 Text("${pager.currentPage + 1}/${images.size}", color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 22.dp))
+            }
+            val shown = images.getOrNull(pager.currentPage)
+            if (onOpenExternal != null && shown != null && shown.available) {
+                val openCd = stringResource(Res.string.attachment_viewer_open_with)
+                IconButton(onClick = { onOpenExternal(shown) }, modifier = Modifier.align(Alignment.TopStart).padding(8.dp).semantics { contentDescription = openCd }) {
+                    Icon(Icons.Rounded.OpenInBrowser, null, Modifier.size(24.dp), tint = Color.White)
+                }
             }
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).semantics { contentDescription = close }) {
                 Icon(Icons.Rounded.Close, null, Modifier.size(26.dp), tint = Color.White)
@@ -139,8 +167,8 @@ fun AttachmentImageViewer(images: List<HistoryAttachment>, start: Int, loader: A
 }
 
 @Composable
-private fun ZoomableImage(a: HistoryAttachment, loader: AttachmentImageLoader, active: Boolean, onZoomed: (Boolean) -> Unit) {
-    val id = a.id ?: return
+private fun ZoomableImage(a: HistoryAttachment, loader: AttachmentImageLoader, active: Boolean, onDismiss: () -> Unit, onZoomed: (Boolean) -> Unit) {
+    val id = AttachmentPreviewRules.previewKey(a) ?: return
     // the thumbnail is on screen at once if the bubble had it; the original replaces it when it arrives
     var bmp by remember(id) { mutableStateOf(loader.cached(id)) }
     var gone by remember(id) { mutableStateOf(false) }
@@ -149,6 +177,7 @@ private fun ZoomableImage(a: HistoryAttachment, loader: AttachmentImageLoader, a
         if (full != null) bmp = full else if (bmp == null) gone = true
     }
     var scale by remember { mutableFloatStateOf(1f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     LaunchedEffect(active) { if (!active) { scale = 1f; offset = Offset.Zero } }
@@ -164,6 +193,7 @@ private fun ZoomableImage(a: HistoryAttachment, loader: AttachmentImageLoader, a
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    var drag = Offset.Zero
                     do {
                         val ev = awaitPointerEvent()
                         // one finger at 1x is the pager's swipe: only a pinch, or a drag while zoomed, is ours
@@ -172,15 +202,25 @@ private fun ZoomableImage(a: HistoryAttachment, loader: AttachmentImageLoader, a
                             offset = if (ns <= 1f) Offset.Zero else clamp(offset + ev.calculatePan(), ns)
                             scale = ns
                             ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (ev.changes.size == 1) {
+                            // swipe to dismiss: a clearly vertical one-finger drag at 1x (horizontal stays the pager's)
+                            drag += ev.calculatePan()
+                            if (kotlin.math.abs(drag.y) > 24f && kotlin.math.abs(drag.y) > kotlin.math.abs(drag.x) * 1.5f) {
+                                dragY = drag.y
+                                ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
                         }
                     } while (ev.changes.any { it.pressed })
+                    val dismiss = AttachmentPreviewRules.shouldDismiss(dragY)
+                    dragY = 0f
+                    if (dismiss) onDismiss()
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
         if (b != null) {
-            Image(b, cd, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+            Image(b, cd, Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y + dragY },
                 contentScale = ContentScale.Fit)
         } else if (gone) {
             Text(stringResource(Res.string.attachment_gone), color = Color.White)

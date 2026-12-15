@@ -20,7 +20,8 @@ data class PendingAttachment(
 ) {
     val isImage: Boolean get() = mime.startsWith("image/")
 
-    fun toHistory() = HistoryAttachment(name = name, mime = mime, size = size, kind = if (isImage) "image" else "file")
+    /** [localKey] (SPEC §666): the key of the bytes kept for the bubble's picture; null = the bubble shows the plain chip. */
+    fun toHistory(localKey: String? = null) = HistoryAttachment(name = name, mime = mime, size = size, kind = if (isImage) "image" else "file", localKey = localKey)
 }
 
 /** Where a picked file is on its way to being sendable: being read from its provider, read, or unreadable (SPEC §13.1). */

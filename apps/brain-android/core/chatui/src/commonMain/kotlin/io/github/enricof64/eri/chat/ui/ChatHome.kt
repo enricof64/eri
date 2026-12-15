@@ -575,7 +575,7 @@ fun ChatHome(
     val prefsRev by platform.prefsRevision.collectLifecycle()
     var galleryResume by remember(prefsRev) { mutableStateOf(platform.galleryResume()) }
 
-    val attachmentImages = remember(conversation) { AttachmentImageLoader { id, thumb -> conversation.attachmentBytes(id, thumb) } }
+    val attachmentImages = remember(conversation) { AttachmentImageLoader(local = { conversation.sentPreview(it) }) { id, thumb -> conversation.attachmentBytes(id, thumb) } }
     // a temporary chat (plan B4): what needs a stored message, a timer, an agent or the archive is not offered
     val tmp = temporaryVm != null
     val messageActions = MessageActions(
