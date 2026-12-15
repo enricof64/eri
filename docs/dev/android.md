@@ -153,8 +153,7 @@ check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.ap
      locally;
   2. AGP's own per-machine debug key (`~/.android/debug.keystore`). A fork's APKs
      then cannot update the published ones, which is expected. There is no committed
-     `keystore/debug.keystore` fallback any more: the old key was public
-     (SECURITY.md, "Key history").
+     `keystore/debug.keystore` fallback.
 
   Debug builds do **not** run `LocalBrainService` (it answers over the brain cache)
   unless you pass `-Pbrain.debug.localBrain=true`; release builds always run it, for

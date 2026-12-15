@@ -47,7 +47,7 @@ All the apps are signed with **the same key** (in-place updates +
 profile sharing). Search order (build-logic):
 `BRAIN_KEYSTORE_PATH` (+ `BRAIN_KEYSTORE_PASSWORD`, `BRAIN_KEY_ALIAS`,
 `BRAIN_KEY_PASSWORD`; in CI from the secret `BRAIN_DEBUG_KEYSTORE_B64`) →
-AGP's per-machine debug key (there is NO keystore in the repo any more: the old one was public, see `SECURITY.md` "Key history") (forks, contributors: those APKs do not update
+AGP's per-machine debug key (there is NO keystore in the repo) (forks, contributors: those APKs do not update
 the published ones). **Never rotate the key**: Android would refuse
 updates of installed apps.
 

@@ -22,7 +22,7 @@ class ClientSecurityTest {
         val found = root.walkTopDown().onEnter { it.name !in skip }
             .filter { it.isFile && (it.extension in setOf("keystore", "jks", "p12", "pfx") || it.name == "debug.keystore") }
             .map { it.relativeTo(root).path }.toList()
-        assertEquals(emptyList(), found, "a signing key is in the tree: the old debug key was public, never commit one")
+        assertEquals(emptyList(), found, "a signing key is in the tree: never commit one")
         val plugin = File(root, "build-logic/convention/src/main/kotlin/AndroidApplicationConventionPlugin.kt").readText()
         assertFalse(plugin.contains("rootProject.file(\"keystore"), "the plugin must not fall back to a committed keystore")
     }
