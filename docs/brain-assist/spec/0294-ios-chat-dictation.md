@@ -24,5 +24,5 @@ sending by itself: the text always lands in the field for the person to read and
 - `ComposerDictationTest` (common): record, transcribe, insert; denied; no speech; offline vs failed; cancel while recording and while
   transcribing; the 3-minute limit; spacing of the inserted text.
 - Simulator (iPhone 17 Pro, iOS 26.5), canned mode: idle, recording, and the dictated text in the field, en light and it dark
-  (`docs/design/assets/parity/ios/chat/dictation-*.webp`).
+  (the dictation screenshots (removed from the repository on 2026-12-15)).
 - NOT verified: a real microphone, the system permission prompt, `AVAudioSession` sharing with the voice conversation, a real server.
