@@ -1,0 +1,1773 @@
+{
+ "contract_version": "1",
+ "note": "INVENTED numbers (tickers TST1..TST3, amounts made up), hand-worked: every expected figure is arithmetic you can do on paper (see `note`). Decimals are strings; returns are floats (tolerance 1e-6). Read by finance_agent/native/portfolio tests; Kotlin and web are TODO (SPEC 942.15.1). Day order inside a day, FIFO/average/LIFO/HIFO, split-day and FX rules are those of finance_agent/native/portfolio/lots.py and valuation.py.",
+ "vectors": {
+  "lots": [
+   {
+    "name": "fifo: three buys then a sale of 15",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "20",
+      "amount": "200",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "15",
+      "amount": "150",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "15",
+      "unit_price": "30",
+      "amount": "450",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "250",
+     "realised_alt_base": "225",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-09",
+       "quantity": "5",
+       "cost_total": "100"
+      },
+      {
+       "account": "A",
+       "opened_on": "2026-03-16",
+       "quantity": "10",
+       "cost_total": "150"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "0"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "lifo: three buys then a sale of 15",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "lifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "20",
+      "amount": "200",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "15",
+      "amount": "150",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "15",
+      "unit_price": "30",
+      "amount": "450",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "200",
+     "realised_alt_base": "225",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-02",
+       "quantity": "10",
+       "cost_total": "100"
+      },
+      {
+       "account": "A",
+       "opened_on": "2026-03-09",
+       "quantity": "5",
+       "cost_total": "100"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "0"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "hifo: three buys then a sale of 15",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "hifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "20",
+      "amount": "200",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "15",
+      "amount": "150",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "15",
+      "unit_price": "30",
+      "amount": "450",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "175",
+     "realised_alt_base": "225",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-02",
+       "quantity": "10",
+       "cost_total": "100"
+      },
+      {
+       "account": "A",
+       "opened_on": "2026-03-16",
+       "quantity": "5",
+       "cost_total": "75"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "0"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "average: three buys then a sale of 15",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "average"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "20",
+      "amount": "200",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "15",
+      "amount": "150",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "15",
+      "unit_price": "30",
+      "amount": "450",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "225",
+     "realised_alt_base": "225",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-02",
+       "quantity": "15",
+       "cost_total": "225"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "0"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "fifo: same sequence in USD, base EUR (FX at acquisition and at disposal)",
+    "note": "proceeds 450 at 1.0; cost relieved 100 USD at 0.5 -> base gain 350, local gain 250: the difference is the currency move",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "USD",
+      "fx_rate": "0.5"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "20",
+      "amount": "200",
+      "currency": "USD",
+      "fx_rate": "0.5"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "15",
+      "amount": "150",
+      "currency": "USD",
+      "fx_rate": "1"
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "15",
+      "unit_price": "30",
+      "amount": "450",
+      "currency": "USD",
+      "fx_rate": "1"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "350",
+     "realised_alt_base": "300",
+     "realised_local": {
+      "USD": "250"
+     },
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-09",
+       "quantity": "5",
+       "cost_total": "100",
+       "cost_total_base": "50"
+      },
+      {
+       "account": "A",
+       "opened_on": "2026-03-16",
+       "quantity": "10",
+       "cost_total": "150",
+       "cost_total_base": "150"
+      }
+     ],
+     "cash": {
+      "A": {
+       "USD": "0"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "split 2:1 neutral; a buy dated on the split day is already post-split",
+    "note": "after the split 20 units at unit cost 5; sale of 10 relieves 50 of cost against 80 proceeds",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "10",
+      "amount": "100",
+      "currency": "EUR",
+      "seq": 0
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "5",
+      "unit_price": "4",
+      "amount": "20",
+      "currency": "EUR",
+      "seq": 1
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "SPLIT",
+      "instrument": "TST1",
+      "split_ratio": "2",
+      "seq": 2
+     },
+     {
+      "id": "a4",
+      "account": "A",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "10",
+      "unit_price": "8",
+      "amount": "80",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "30",
+     "realised_alt_base": "32",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-02",
+       "quantity": "10",
+       "cost_total": "50"
+      },
+      {
+       "account": "A",
+       "opened_on": "2026-03-16",
+       "quantity": "5",
+       "cost_total": "20"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "-40"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "internal transfer carries lots with cost and acquisition date, realises nothing",
+    "note": "B sells 10 units of the 2026-03-02 lot (cost 100) and 2 of the 2026-03-09 piece (cost 40): 360 - 140 = 220",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "200",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-16",
+      "type": "TRANSFER_OUT",
+      "instrument": "TST1",
+      "quantity": "15",
+      "flow": "internal",
+      "pair_id": "P1",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "B",
+      "day": "2026-03-16",
+      "type": "TRANSFER_IN",
+      "instrument": "TST1",
+      "quantity": "15",
+      "flow": "internal",
+      "pair_id": "P1",
+      "currency": "EUR"
+     },
+     {
+      "id": "a5",
+      "account": "B",
+      "day": "2026-03-23",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "12",
+      "amount": "360",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "220",
+     "realised_alt_base": "180",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-09",
+       "quantity": "5",
+       "cost_total": "100"
+      },
+      {
+       "account": "B",
+       "opened_on": "2026-03-09",
+       "quantity": "3",
+       "cost_total": "60"
+      }
+     ],
+     "cash": {
+      "A": {
+       "EUR": "-300"
+      },
+      "B": {
+       "EUR": "360"
+      }
+     },
+     "flow_events": 0,
+     "issues": []
+    }
+   },
+   {
+    "name": "conversion is contribution-neutral and its gain is the difference to the market rate",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "900",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "CONVERSION",
+      "amount": "-900",
+      "currency": "EUR",
+      "pair_id": "C1"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "CONVERSION",
+      "amount": "1000",
+      "currency": "USD",
+      "fx_rate": "0.905",
+      "pair_id": "C1"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "cash": {
+      "A": {
+       "EUR": "0",
+       "USD": "1000"
+      }
+     },
+     "conversion_gain": {
+      "C1": "5"
+     },
+     "flow_events": 1,
+     "issues": []
+    }
+   },
+   {
+    "name": "dividend with withholding: net in cash, gross and tax in the income record",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-20",
+      "type": "DIVIDEND",
+      "instrument": "TST1",
+      "amount": "85",
+      "tax": "15",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "cash": {
+      "A": {
+       "EUR": "985"
+      }
+     },
+     "income": {
+      "dividend": "100",
+      "tax": "15"
+     },
+     "flow_events": 1,
+     "issues": []
+    }
+   },
+   {
+    "name": "short: sell 10 short at 20, cover at 15",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "200",
+      "currency": "EUR",
+      "subtype": "short"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "150",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "50",
+     "open_lots": [],
+     "cash": {
+      "A": {
+       "EUR": "1050"
+      }
+     },
+     "issues": []
+    }
+   },
+   {
+    "name": "a sale beyond the holding without short intent is refused and changes nothing",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "5",
+      "amount": "50",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "0",
+     "open_lots": [],
+     "cash": {
+      "A": {
+       "EUR": "1000"
+      }
+     },
+     "issues": [
+      "finance.portfolio_oversold"
+     ]
+    }
+   },
+   {
+    "name": "external security transfer in at a declared cost, transfer out without gain",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "TRANSFER_IN",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "120",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-09",
+      "type": "TRANSFER_OUT",
+      "instrument": "TST1",
+      "quantity": "4",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "expected": {
+     "realised_base": "0",
+     "open_lots": [
+      {
+       "account": "A",
+       "opened_on": "2026-03-02",
+       "quantity": "6",
+       "cost_total": "72"
+      }
+     ],
+     "flow_events": 2,
+     "issues": []
+    }
+   }
+  ],
+  "valuation": [
+   {
+    "name": "price ladder: fresh, carried up to 5 days, stale after, fresh again",
+    "note": "carried is at most 5 calendar days old; a stale price is still used, flagged",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "100",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-02",
+      "close": "10",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-09",
+      "close": "11",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "days": [
+     {
+      "account": "A",
+      "day": "2026-03-02",
+      "total_value": "1000",
+      "status": "fresh",
+      "excluded": 0
+     },
+     {
+      "account": "A",
+      "day": "2026-03-07",
+      "total_value": "1000",
+      "status": "carried",
+      "excluded": 0
+     },
+     {
+      "account": "A",
+      "day": "2026-03-08",
+      "total_value": "1000",
+      "status": "stale",
+      "excluded": 0
+     },
+     {
+      "account": "A",
+      "day": "2026-03-09",
+      "total_value": "1010",
+      "status": "fresh",
+      "excluded": 0
+     }
+    ]
+   },
+   {
+    "name": "a position without any price is excluded from the total, never zero or cost",
+    "note": "",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "100",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST2",
+      "quantity": "5",
+      "amount": "100",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-02",
+      "close": "10",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "days": [
+     {
+      "account": "A",
+      "day": "2026-03-02",
+      "total_value": "900",
+      "status": "missing",
+      "excluded": 1,
+      "positions": {
+       "TST1": [
+        "100",
+        "fresh"
+       ],
+       "TST2": [
+        null,
+        "missing"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "a USD position: base value at the day's rate, base gain includes the currency move",
+    "note": "cost 100 USD at 0.8 = 80 EUR; day 2: 120 USD * 0.8 = 96; day 9: 150 USD / 1.6 = 93.75, cash -100 USD / 1.6 = -62.5",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST3",
+      "quantity": "10",
+      "amount": "100",
+      "currency": "USD",
+      "fx_rate": "0.8"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST3",
+      "day": "2026-03-02",
+      "close": "12",
+      "currency": "USD"
+     },
+     {
+      "listing": "TST3",
+      "day": "2026-03-09",
+      "close": "15",
+      "currency": "USD"
+     }
+    ],
+    "fx": [
+     {
+      "base": "EUR",
+      "quote": "USD",
+      "day": "2026-03-02",
+      "rate": "1.25"
+     },
+     {
+      "base": "EUR",
+      "quote": "USD",
+      "day": "2026-03-09",
+      "rate": "1.6"
+     }
+    ],
+    "days": [
+     {
+      "account": "A",
+      "day": "2026-03-02",
+      "total_value": "16",
+      "status": "fresh",
+      "excluded": 0,
+      "positions": {
+       "TST3": [
+        "96",
+        "fresh"
+       ]
+      },
+      "gain": {
+       "TST3": [
+        "20",
+        "16",
+        "0.2"
+       ]
+      }
+     },
+     {
+      "account": "A",
+      "day": "2026-03-09",
+      "total_value": "31.25",
+      "status": "fresh",
+      "excluded": 0,
+      "positions": {
+       "TST3": [
+        "93.75",
+        "fresh"
+       ]
+      },
+      "gain": {
+       "TST3": [
+        "50",
+        "13.75",
+        "0.5"
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name": "a short is a liability in the valuation",
+    "note": "cash 1200, short 10 * 22 = -220",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "200",
+      "currency": "EUR",
+      "subtype": "short"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-05",
+      "close": "22",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "days": [
+     {
+      "account": "A",
+      "day": "2026-03-05",
+      "total_value": "980",
+      "status": "fresh",
+      "excluded": 0,
+      "positions": {
+       "TST1": [
+        "-220",
+        "fresh"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "fx": {
+   "observations": [
+    {
+     "base": "EUR",
+     "quote": "USD",
+     "day": "2026-03-02",
+     "rate": "1.25"
+    },
+    {
+     "base": "EUR",
+     "quote": "USD",
+     "day": "2026-03-06",
+     "rate": "1.6"
+    },
+    {
+     "base": "EUR",
+     "quote": "GBP",
+     "day": "2026-03-02",
+     "rate": "0.8"
+    }
+   ],
+   "queries": [
+    {
+     "base": "EUR",
+     "quote": "USD",
+     "day": "2026-03-02",
+     "rate": "1.25",
+     "status": "exact",
+     "hops": 1
+    },
+    {
+     "base": "EUR",
+     "quote": "USD",
+     "day": "2026-03-04",
+     "rate": "1.25",
+     "status": "carried",
+     "hops": 1,
+     "note": "two days from each side: tie goes to the earlier observation"
+    },
+    {
+     "base": "EUR",
+     "quote": "USD",
+     "day": "2026-03-05",
+     "rate": "1.6",
+     "status": "backfilled",
+     "hops": 1,
+     "note": "one day from the later observation, three from the earlier"
+    },
+    {
+     "base": "USD",
+     "quote": "EUR",
+     "day": "2026-03-02",
+     "rate": "0.8",
+     "status": "exact",
+     "hops": 1,
+     "note": "inverse of the stored pair"
+    },
+    {
+     "base": "USD",
+     "quote": "GBP",
+     "day": "2026-03-02",
+     "rate": "0.64",
+     "status": "exact",
+     "hops": 2,
+     "note": "via EUR: 0.8 / 1.25"
+    },
+    {
+     "base": "USD",
+     "quote": "JPY",
+     "day": "2026-03-02",
+     "rate": null
+    },
+    {
+     "base": "EUR",
+     "quote": "EUR",
+     "day": "2026-03-02",
+     "rate": "1",
+     "hops": 0
+    }
+   ]
+  },
+  "performance": [
+   {
+    "name": "flows on the first and last day",
+    "note": "the first flow is the opening; day 3: (2200-1000)/1100; 1.1 * 1.090909 = 1.2",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "1000",
+      "flow": "1000",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "1100",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-03",
+      "total_value": "2200",
+      "flow": "1000",
+      "status": "fresh",
+      "flags": []
+     }
+    ],
+    "expected_twr": 0.2,
+    "expected_quality": "exact",
+    "expected_notes": []
+   },
+   {
+    "name": "negative cash is computed and named",
+    "note": "",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "1000",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "1100",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-03",
+      "total_value": "990",
+      "flow": "0",
+      "status": "fresh",
+      "flags": [
+       "negative_cash"
+      ]
+     }
+    ],
+    "expected_twr": -0.01,
+    "expected_quality": "exact",
+    "expected_notes": [
+     "negative_cash"
+    ]
+   },
+   {
+    "name": "zero opening value is skipped",
+    "note": "",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "0",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "100",
+      "flow": "100",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-03",
+      "total_value": "110",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     }
+    ],
+    "expected_twr": 0.1,
+    "expected_quality": "exact",
+    "expected_notes": []
+   },
+   {
+    "name": "a gap day links one sub-period and the result is an estimate",
+    "note": "the flow of the gap day (200) lands on the next complete day: (1100-200)/1000 = 0.9",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "1000",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "5000",
+      "flow": "200",
+      "status": "stale",
+      "flags": []
+     },
+     {
+      "day": "2026-01-03",
+      "total_value": "1100",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     }
+    ],
+    "expected_twr": -0.1,
+    "expected_quality": "estimated",
+    "expected_notes": [
+     "gap_linked"
+    ]
+   },
+   {
+    "name": "a non-positive previous value with capital to chain is undefined",
+    "note": "",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "-50",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "100",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     }
+    ],
+    "expected_twr": null,
+    "expected_quality": "exact",
+    "expected_notes": []
+   },
+   {
+    "name": "a flat portfolio returns zero",
+    "note": "",
+    "rows": [
+     {
+      "day": "2026-01-01",
+      "total_value": "500",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-02",
+      "total_value": "500",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     },
+     {
+      "day": "2026-01-03",
+      "total_value": "500",
+      "flow": "0",
+      "status": "fresh",
+      "flags": []
+     }
+    ],
+    "expected_twr": 0.0,
+    "expected_quality": "exact",
+    "expected_notes": []
+   }
+  ],
+  "allocation": {
+   "positions": [
+    {
+     "instrument": "TST1",
+     "value_base": "600",
+     "currency": "EUR"
+    },
+    {
+     "instrument": "TST2",
+     "value_base": "400",
+     "currency": "USD"
+    }
+   ],
+   "cash": {
+    "EUR": "0"
+   },
+   "classes": {
+    "TST1": {
+     "name": "Test One",
+     "kind": "etf",
+     "asset_class": "equity",
+     "regions": {
+      "EU": "0.5",
+      "US": "0.5"
+     },
+     "sectors": {
+      "tech": "1"
+     }
+    },
+    "TST2": {
+     "name": "Test Two",
+     "kind": "bond",
+     "asset_class": "bond",
+     "regions": {
+      "EU": "1"
+     },
+     "sectors": {}
+    }
+   },
+   "expected": {
+    "class": {
+     "slices": {
+      "equity": 0.6,
+      "bond": 0.4
+     },
+     "coverage": 1.0
+    },
+    "region": {
+     "slices": {
+      "EU": 0.7,
+      "US": 0.3
+     },
+     "coverage": 1.0
+    },
+    "sector": {
+     "slices": {
+      "tech": 0.6,
+      "unclassified": 0.4
+     },
+     "coverage": 0.6
+    },
+    "currency": {
+     "slices": {
+      "EUR": 0.6,
+      "USD": 0.4
+     },
+     "coverage": 1.0
+    },
+    "type": {
+     "slices": {
+      "etf": 0.6,
+      "bond": 0.4
+     },
+     "coverage": 1.0
+    }
+   }
+  },
+  "dietz": [
+   {
+    "name": "one mid-period deposit",
+    "start_value": "1000",
+    "end_value": "1210",
+    "start": "2026-01-01",
+    "end": "2026-01-31",
+    "flows": [
+     [
+      "2026-01-16",
+      "100"
+     ]
+    ],
+    "expected": 0.104761905,
+    "note": "weight 15/30 = 0.5; base 1050; gain 1210-1000-100 = 110"
+   }
+  ],
+  "xirr": [
+   {
+    "name": "single deposit, one year",
+    "flows": [
+     [
+      "2025-01-01",
+      "1000"
+     ]
+    ],
+    "end_value": "1100",
+    "end": "2026-01-01",
+    "expected": 0.1
+   }
+  ],
+  "scenarios": [
+   {
+    "name": "conversion at the market rate: no flow, no return",
+    "note": "1000 USD = 800 EUR at 1.25: EUR 200 + USD 1000 * 0.8 = 1000 every day",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "CONVERSION",
+      "amount": "-800",
+      "currency": "EUR",
+      "pair_id": "C1"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "CONVERSION",
+      "amount": "1000",
+      "currency": "USD",
+      "fx_rate": "0.8",
+      "pair_id": "C1"
+     }
+    ],
+    "prices": [],
+    "fx": [
+     {
+      "base": "EUR",
+      "quote": "USD",
+      "day": "2026-03-02",
+      "rate": "1.25"
+     }
+    ],
+    "accounts": [
+     "A"
+    ],
+    "through": "2026-03-04",
+    "expected": {
+     "flows": [
+      "1000",
+      "0",
+      "0"
+     ],
+     "totals": [
+      "1000",
+      "1000",
+      "1000"
+     ],
+     "twr": 0.0,
+     "notes": []
+    }
+   },
+   {
+    "name": "short position: a liability in the valuation, return on the opening deposit",
+    "note": "cash 1200; short 10 units: -200, -220, -150; 0.98 * (1050/980) = 1.05",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "SELL",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "200",
+      "currency": "EUR",
+      "subtype": "short"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-02",
+      "close": "20",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-03",
+      "close": "22",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-04",
+      "close": "15",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "accounts": [
+     "A"
+    ],
+    "through": "2026-03-04",
+    "expected": {
+     "flows": [
+      "1000",
+      "0",
+      "0"
+     ],
+     "totals": [
+      "1000",
+      "980",
+      "1050"
+     ],
+     "twr": 0.05,
+     "notes": [
+      "short_position"
+     ]
+    }
+   },
+   {
+    "name": "split day: value neutral, never a return",
+    "note": "10 units at 100 become 20 units at 50",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-04",
+      "type": "SPLIT",
+      "instrument": "TST1",
+      "split_ratio": "2"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-02",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-03",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-04",
+      "close": "50",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "accounts": [
+     "A"
+    ],
+    "through": "2026-03-04",
+    "expected": {
+     "flows": [
+      "1000",
+      "0",
+      "0"
+     ],
+     "totals": [
+      "1000",
+      "1000",
+      "1000"
+     ],
+     "twr": 0.0,
+     "notes": []
+    }
+   },
+   {
+    "name": "transfer between two accounts of one scope: invisible in the merged scope, a return only from the price",
+    "note": "A is empty after the transfer and B holds 10 units; the merged scope sees one holding going 100 -> 110",
+    "config": {
+     "base_currency": "EUR",
+     "cost_method": "fifo"
+    },
+    "activities": [
+     {
+      "id": "a1",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "DEPOSIT",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a2",
+      "account": "A",
+      "day": "2026-03-02",
+      "type": "BUY",
+      "instrument": "TST1",
+      "quantity": "10",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "a3",
+      "account": "A",
+      "day": "2026-03-03",
+      "type": "TRANSFER_OUT",
+      "instrument": "TST1",
+      "quantity": "10",
+      "flow": "internal",
+      "pair_id": "P1",
+      "currency": "EUR"
+     },
+     {
+      "id": "a4",
+      "account": "B",
+      "day": "2026-03-03",
+      "type": "TRANSFER_IN",
+      "instrument": "TST1",
+      "quantity": "10",
+      "flow": "internal",
+      "pair_id": "P1",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "TST1",
+      "day": "2026-03-02",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-03",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "TST1",
+      "day": "2026-03-04",
+      "close": "110",
+      "currency": "EUR"
+     }
+    ],
+    "fx": [],
+    "accounts": [
+     "A",
+     "B"
+    ],
+    "through": "2026-03-04",
+    "expected": {
+     "flows": [
+      "1000",
+      "0",
+      "0"
+     ],
+     "totals": [
+      "1000",
+      "1000",
+      "1100"
+     ],
+     "twr": 0.1,
+     "notes": [],
+     "final_values": {
+      "A": "0",
+      "B": "1100"
+     }
+    }
+   }
+  ]
+ }
+}
