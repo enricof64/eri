@@ -1,0 +1,517 @@
+{
+ "contract_version": "1",
+ "note": "Invented numbers and tickers. Hand-worked cases for the read-model pieces of SPEC 942 slice P4 (movers, classification precedence). Base EUR, FIFO, tolerance 1e-6. Kept beside golden_vectors_portfolio.json (slice P1, not edited) so that file stays the engine's.",
+ "vectors": {
+  "movers": [
+   {
+    "name": "a purchase inside the period is a flow, not a gain",
+    "note": "Start 5 x 100 = 500. Buy 5 @ 110 = 550 on 04-10. End 10 x 120 = 1200. change = 1200 - 500 - 550 = 150. Dietz: 550 x 20/30 = 366.667; 150 / (500 + 366.667) = 0.173077.",
+    "activities": [
+     {
+      "id": "b0",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "5",
+      "unit_price": "100",
+      "amount": "500",
+      "currency": "EUR"
+     },
+     {
+      "id": "b1",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "5",
+      "unit_price": "110",
+      "amount": "550",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-03-31",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "120",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 500,
+      "value_end": 1200,
+      "net_flow": 550,
+      "change_abs": 150,
+      "change_ratio": 0.173077
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "a sale inside the period is a negative flow",
+    "note": "Start 10 x 100 = 1000. Sell 4 @ 120 = 480 on 04-15. End 6 x 130 = 780. change = 780 - 1000 + 480 = 260. Dietz: -480 x 15/30 = -240; 260 / 760 = 0.342105.",
+    "activities": [
+     {
+      "id": "b0",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "10",
+      "unit_price": "100",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "s1",
+      "account": "A",
+      "day": "2026-04-15",
+      "type": "SELL",
+      "instrument": "X",
+      "quantity": "4",
+      "unit_price": "120",
+      "amount": "480",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-03-31",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "130",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 1000,
+      "value_end": 780,
+      "net_flow": -480,
+      "change_abs": 260,
+      "change_ratio": 0.342105
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "a position opened inside the period starts at zero and its purchase is the flow",
+    "note": "Buy 10 @ 100 = 1000 on 04-10. End 10 x 105 = 1050. change = 50. Dietz: 1000 x 20/30 = 666.667; 50 / 666.667 = 0.075.",
+    "activities": [
+     {
+      "id": "b1",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "10",
+      "unit_price": "100",
+      "amount": "1000",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "105",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 0,
+      "value_end": 1050,
+      "net_flow": 1000,
+      "change_abs": 50,
+      "change_ratio": 0.075
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "an external transfer in is a flow at the market value of the day",
+    "note": "Transfer in of 10 units on 04-10 when the close is 100: flow 1000. End 10 x 105 = 1050. Same figures as a purchase.",
+    "activities": [
+     {
+      "id": "t1",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "TRANSFER_IN",
+      "instrument": "X",
+      "quantity": "10",
+      "currency": "EUR",
+      "flow": "external"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-04-10",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "105",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 0,
+      "value_end": 1050,
+      "net_flow": 1000,
+      "change_abs": 50,
+      "change_ratio": 0.075
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "a split moves quantity and price together and is no return",
+    "note": "Start 10 x 100 = 1000. 2:1 split on 04-10. End 20 x 55 = 1100. change = 100; ratio 100 / 1000 = 0.1.",
+    "activities": [
+     {
+      "id": "b0",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "10",
+      "unit_price": "100",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "sp",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "SPLIT",
+      "instrument": "X",
+      "split_ratio": "2"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-03-31",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "55",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 1000,
+      "value_end": 1100,
+      "net_flow": 0,
+      "change_abs": 100,
+      "change_ratio": 0.1
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "a short sold inside the period: gain when the price falls, no ratio from a negative base",
+    "note": "Short 10 @ 100 = 1000 received on 04-10 (flow -1000). End value -10 x 95 = -950. change = -950 - 0 + 1000 = 50. The Dietz base is negative: no ratio.",
+    "activities": [
+     {
+      "id": "s1",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "SELL",
+      "instrument": "X",
+      "quantity": "10",
+      "unit_price": "100",
+      "amount": "1000",
+      "currency": "EUR",
+      "subtype": "short"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "95",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 0,
+      "value_end": -950,
+      "net_flow": -1000,
+      "change_abs": 50,
+      "change_ratio": null
+     }
+    ],
+    "skipped": []
+   },
+   {
+    "name": "no price at the end: left out, never a zero; no price at the start of a held position: left out too",
+    "note": "X has no close at all; Y was held at the start with no close then.",
+    "activities": [
+     {
+      "id": "b0",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "1",
+      "unit_price": "10",
+      "amount": "10",
+      "currency": "EUR"
+     },
+     {
+      "id": "b1",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "Y",
+      "quantity": "1",
+      "unit_price": "10",
+      "amount": "10",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "Y",
+      "day": "2026-04-30",
+      "close": "12",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [],
+    "skipped": [
+     [
+      "X",
+      "no_price_at_end"
+     ],
+     [
+      "Y",
+      "no_price_at_start"
+     ]
+    ]
+   },
+   {
+    "name": "a dividend is not part of the change",
+    "note": "Start 10 x 100 = 1000; a dividend of 50 on 04-10 is income, not a flow and not a price move. End 10 x 110 = 1100: change 100.",
+    "activities": [
+     {
+      "id": "b0",
+      "account": "A",
+      "day": "2026-03-01",
+      "type": "BUY",
+      "instrument": "X",
+      "quantity": "10",
+      "unit_price": "100",
+      "amount": "1000",
+      "currency": "EUR"
+     },
+     {
+      "id": "v1",
+      "account": "A",
+      "day": "2026-04-10",
+      "type": "DIVIDEND",
+      "instrument": "X",
+      "amount": "50",
+      "currency": "EUR"
+     }
+    ],
+    "prices": [
+     {
+      "listing": "X",
+      "day": "2026-03-31",
+      "close": "100",
+      "currency": "EUR"
+     },
+     {
+      "listing": "X",
+      "day": "2026-04-30",
+      "close": "110",
+      "currency": "EUR"
+     }
+    ],
+    "start": "2026-03-31",
+    "end": "2026-04-30",
+    "expected": [
+     {
+      "instrument": "X",
+      "value_start": 1000,
+      "value_end": 1100,
+      "net_flow": 0,
+      "change_abs": 100,
+      "change_ratio": 0.1
+     }
+    ],
+    "skipped": []
+   }
+  ],
+  "classification": [
+   {
+    "name": "manual beats justetf beats yahoo, field by field",
+    "today": "2026-10-12",
+    "records": [
+     {
+      "instrument": "F",
+      "source": "yahoo",
+      "as_of": "2026-10-11",
+      "kind": "stock",
+      "asset_class": "equity",
+      "currency": "USD",
+      "regions": {
+       "US": "1"
+      },
+      "sectors": {
+       "Tech": "0.5",
+       "Health": "0.5"
+      }
+     },
+     {
+      "instrument": "F",
+      "source": "justetf",
+      "as_of": "2026-10-10",
+      "kind": "etf",
+      "regions": {
+       "Europe": "0.7",
+       "US": "0.3"
+      }
+     },
+     {
+      "instrument": "F",
+      "source": "manual",
+      "as_of": "2025-01-01",
+      "sectors": {
+       "Energy": "1"
+      }
+     }
+    ],
+    "expected": {
+     "F": {
+      "kind": "etf",
+      "asset_class": "equity",
+      "currency": "USD",
+      "regions": {
+       "Europe": 0.7,
+       "US": 0.3
+      },
+      "sectors": {
+       "Energy": 1.0
+      }
+     }
+    },
+    "stale": []
+   },
+   {
+    "name": "an automatic record older than 7 days still counts but is reported stale; a manual one never is",
+    "today": "2026-10-12",
+    "records": [
+     {
+      "instrument": "F",
+      "source": "justetf",
+      "as_of": "2026-10-01",
+      "regions": {
+       "Europe": "1"
+      }
+     },
+     {
+      "instrument": "G",
+      "source": "manual",
+      "as_of": "2020-01-01",
+      "regions": {
+       "Asia": "1"
+      }
+     },
+     {
+      "instrument": "H",
+      "source": "yahoo",
+      "as_of": "2026-10-05",
+      "sectors": {
+       "Tech": "1"
+      }
+     }
+    ],
+    "expected": {
+     "F": {
+      "kind": "",
+      "asset_class": "",
+      "currency": "",
+      "regions": {
+       "Europe": 1.0
+      },
+      "sectors": {}
+     },
+     "G": {
+      "kind": "",
+      "asset_class": "",
+      "currency": "",
+      "regions": {
+       "Asia": 1.0
+      },
+      "sectors": {}
+     },
+     "H": {
+      "kind": "",
+      "asset_class": "",
+      "currency": "",
+      "regions": {},
+      "sectors": {
+       "Tech": 1.0
+      }
+     }
+    },
+    "stale": [
+     "F"
+    ]
+   },
+   {
+    "name": "no record is unclassified: the instrument is absent from the result",
+    "today": "2026-10-12",
+    "records": [],
+    "expected": {},
+    "stale": []
+   }
+  ]
+ }
+}

@@ -7,17 +7,22 @@ never a zero, never a broken card.
 """
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..view import engine
 from ..view.adapters import AdapterError, ViewAdapter
-from ..view.contract import (AccountSummary, Accounts, Allocation, Component, Goal, Goals, HistoryPoint,
+from ..view.contract import (AccountSummary, Accounts, Allocation, AttentionCard, Component, Goal, Goals, HistoryPoint,
                              InvestmentAccount, Meta, Movement, Movers, NetWorth, Returns, Slice, Source, StaleItem,
                              TotalBasis, TotalLine)
 from .model import StoredAccount
+from .portfolio.readmodel import PortfolioView
+from .portfolio.source import PortfolioSource
 from .store import NativeStore
+
+log = logging.getLogger(__name__)
 
 _ASSET_KINDS = ("bank", "savings", "cash", "investment", "other")
 _VIEW_KIND = {"bank": "bank", "cash": "bank", "savings": "savings", "investment": "investment", "loan": "loan",
@@ -56,18 +61,56 @@ def _dates(start: date, end: date) -> List[date]:
 class NativeAdapter(ViewAdapter):
     id = "eri-native"
 
-    def __init__(self, store: NativeStore, person: str, currency: str = "EUR"):
+    def __init__(self, store: NativeStore, person: str, currency: str = "EUR", portfolio: Optional[PortfolioSource] = None):
         self.store, self.person, self.currency = store, person, currency
+        # SPEC 942 (slice P4): the portfolio hook. `portfolio` is None unless FINANCE_PORTFOLIO_ENABLED is on (the route
+        # decides), and `_pf` stays None until the source has data for THIS person: then nothing below differs from before.
+        self._pf_source = portfolio
+        self._pf: Optional[PortfolioView] = None
+        self._pf_day: Optional[date] = None
+        self._pf_warn: List[str] = []
 
     def capabilities(self) -> Dict[str, bool]:
-        return {"net_worth": True, "history": True, "allocation": True, "accounts": True, "movements": True,
+        caps = {"net_worth": True, "history": True, "allocation": True, "accounts": True, "movements": True,
                 "performance": True, "goals": True, "bank_feed": True, "consent": True}
+        if self._pf is not None:                    # flips only with data (SPEC 942.10)
+            caps.update(self._pf.capabilities())
+        return caps
+
+    async def prepare(self, today: date) -> None:
+        """Load the person's portfolio once per adapter and day. Public so `/status` (which only asks for capabilities)
+        can call it. A failing source never turns into zeros: the balances stay and a warning says why."""
+        if self._pf_source is None or self._pf_day == today:
+            return
+        self._pf_day, self._pf, self._pf_warn = today, None, []
+        try:
+            data = await self._pf_source.load(self.person, today)
+            if data is None or data.config.base_currency != self.currency:
+                return
+            mine = {a.id for a in await self._mine() if a.kind == "investment"}
+            view = PortfolioView(data, sorted(mine), today)
+        except Exception as e:                      # noqa: BLE001 - the screens keep the balances
+            log.warning("portfolio source failed: %s", type(e).__name__)
+            self._pf_warn = ["portfolio data is unavailable right now: investment accounts show their stored balance"]
+            return
+        if view.has_data():
+            self._pf = view
+
+    def meta(self, today: date, sources: Optional[List[Source]] = None, warnings: Optional[List[str]] = None,
+             assumptions: Optional[List[str]] = None) -> Meta:
+        m = super().meta(today, sources, warnings, assumptions)
+        m.warnings.extend(w for w in self._pf_warn if w not in m.warnings)
+        return m
+
+    def _pf_has(self, a: StoredAccount) -> bool:
+        return self._pf is not None and a.id in self._pf.accounts
 
     async def _mine(self) -> List[StoredAccount]:
         return [a for a in await self.store.accounts(self.person) if a.active]
 
-    @staticmethod
-    def _value(a: StoredAccount) -> float:
+    def _value(self, a: StoredAccount) -> float:
+        if self._pf_has(a):                         # one helper: net worth, accounts, allocation, goals all agree
+            return self._pf.value(a.id)             # type: ignore[union-attr]
         return abs(a.balance) if a.kind == "loan" and a.balance is not None else float(a.balance or 0.0)
 
     def _src(self, accounts: Sequence[StoredAccount], today: date) -> List[Source]:
@@ -81,20 +124,22 @@ class NativeAdapter(ViewAdapter):
 
     # ── net worth ───────────────────────────────────────────────────────────
     async def net_worth(self, period: str, today: date) -> NetWorth:
+        await self.prepare(today)
         accs = await self._mine()
         comps: List[Component] = []
         warnings: List[str] = []
         stale: List[StaleItem] = []
         for a in accs:
             val = self._value(a)
-            if a.balance is None:
+            if a.balance is None and not self._pf_has(a):
                 warnings.append(f"{a.name}: no balance yet")
             if a.kind == "loan":
                 comps.append(Component(key="liability:" + a.id, label=a.name, kind="liability", value=round(val, 2),
                                        manual=a.manual))
             else:
-                comps.append(Component(key=a.kind, label=a.name, kind="asset", value=round(val, 2), manual=a.manual))
-            if a.balance_at is not None and not a.manual and (today - a.balance_at).days >= STALE_BALANCE_DAYS:
+                comps.append(Component(key=a.kind, label=a.name, kind="asset", value=round(val, 2),
+                                       manual=a.manual and not self._pf_has(a)))
+            if a.balance_at is not None and not a.manual and not self._pf_has(a) and (today - a.balance_at).days >= STALE_BALANCE_DAYS:
                 stale.append(StaleItem(label=a.name, days=(today - a.balance_at).days))
         assets = [c for c in comps if c.kind == "asset"]
         liabs = [c for c in comps if c.kind == "liability"]
@@ -124,18 +169,32 @@ class NativeAdapter(ViewAdapter):
         if stale:
             worst = max(stale, key=lambda s: s.days)
             warnings.append(f"{len(stale)} account(s) with an old balance (worst: {worst.label}, {worst.days} days)")
-        return NetWorth(meta=self.meta(today, self._src(accs, today), warnings,
-                                       ["History is rebuilt backwards from the current balances and the booked movements."]),
+        sources, assumptions = self._src(accs, today), ["History is rebuilt backwards from the current balances and the booked movements."]
+        contributions = None
+        pfa = [a.id for a in accs if self._pf_has(a)]
+        if pfa:
+            names = {a.id: a.name for a in accs}
+            sources = sources + self._pf.sources(pfa)[0:]                  # type: ignore[union-attr]
+            warnings = warnings + self._pf.warnings(pfa, names)            # type: ignore[union-attr]
+            assumptions = assumptions + ["Investment accounts with portfolio data are valued from their positions at the latest "
+                                         "prices; the history of those accounts is the daily valuation of the portfolio."]
+            assumptions += self._pf.assumptions(pfa)                       # type: ignore[union-attr]
+            if len(hist) >= 2 and hist[0].net_contribution is not None and hist[-1].net_contribution is not None:
+                contributions = round(hist[-1].net_contribution - hist[0].net_contribution, 2)
+        return NetWorth(meta=self.meta(today, sources, warnings, assumptions),
                         period=period.upper(), totals=totals, components=comps, stale=stale, history=hist,
-                        change_abs=change_abs, change_ratio=change_ratio, contributions_in_period=None)
+                        change_abs=change_abs, change_ratio=change_ratio, contributions_in_period=contributions)
 
     async def _history(self, accs: Sequence[StoredAccount], period: str, today: date) -> List[HistoryPoint]:
-        movers = [a for a in accs if a.kind != "loan" and a.balance is not None]
+        movers = [a for a in accs if a.kind != "loan" and a.balance is not None and not self._pf_has(a)]
         ids = [a.id for a in accs]
         first = None
+        pfa = [a.id for a in accs if self._pf_has(a)]
         if period.upper() == "ALL":
             rows = await self.store.transactions(ids, date(1970, 1, 1), today)
             first = min((r["date"] for r in rows), default=None)
+            pf_first = min((d for d in (self._pf.result.first_day(i) for i in pfa) if d), default=None) if pfa else None  # type: ignore[union-attr]
+            first = min((d for d in (first, pf_first) if d), default=None)
         start = engine.period_start(period, today, first=first)
         if not accs:
             return []
@@ -146,9 +205,16 @@ class NativeAdapter(ViewAdapter):
         pts: List[HistoryPoint] = []
         for d in _dates(start, today):
             assets = liabs = 0.0
+            pf_value = pf_contrib = 0.0
             for a in accs:
                 if a.kind == "loan":
                     liabs += self._value(a)
+                    continue
+                if self._pf_has(a):                 # valued from the positions of that day (SPEC 942.10)
+                    v, c = self._pf.at(a.id, d)     # type: ignore[union-attr]
+                    assets += v
+                    pf_value += v
+                    pf_contrib += c
                     continue
                 if a.balance is None:
                     continue
@@ -160,29 +226,49 @@ class NativeAdapter(ViewAdapter):
                     v = a.balance + sum(x for day, x in moves if ref < day <= d)
                 assets += v
             pts.append(HistoryPoint(date=d, net=round(assets - liabs, 2), assets=round(assets, 2),
-                                    liabilities=round(liabs, 2)))
+                                    liabilities=round(liabs, 2), portfolio=round(pf_value, 2) if pfa else None,
+                                    net_contribution=round(pf_contrib, 2) if pfa else None))
         return pts
 
     # ── accounts ────────────────────────────────────────────────────────────
     def _summary(self, a: StoredAccount) -> AccountSummary:
         kind = _VIEW_KIND.get(a.kind, "other")
         val = self._value(a)
+        if self._pf_has(a):
+            return AccountSummary(id=a.id, name=a.name, kind=kind, group=a.institution, currency=a.currency, value=round(val, 2),
+                                  cash=self._pf.cash(a.id), invested=self._pf.invested(a.id),       # type: ignore[union-attr]
+                                  as_of=self._pf.as_of(a.id), active=a.active,                      # type: ignore[union-attr]
+                                  institution=a.institution or None)
         return AccountSummary(id=a.id, name=a.name, kind=kind, group=a.institution, currency=a.currency,
                               value=round(val, 2), cash=round(val, 2) if kind in ("bank", "savings") else None,
                               invested=round(val, 2) if kind == "investment" else None, as_of=a.balance_at,
                               active=a.active, institution=a.institution or None)
 
     async def accounts(self, today: date) -> Accounts:
+        await self.prepare(today)
         accs = await self._mine()
         rows = [self._summary(a) for a in sorted(accs, key=lambda a: (a.institution, a.name))]
         basis = TotalBasis(includes=["the balance of every account listed"], excludes=["accounts not linked to ERI"],
                            source="ERI accounts", as_of=today)
-        return Accounts(meta=self.meta(today, self._src(accs, today)), accounts=rows, basis=basis)
+        sources, warnings = self._src(accs, today), []
+        pfa = [a.id for a in accs if self._pf_has(a)]
+        if pfa:
+            sources = sources + self._pf.sources(pfa)                                                  # type: ignore[union-attr]
+            warnings = self._pf.warnings(pfa, {a.id: a.name for a in accs})                            # type: ignore[union-attr]
+            basis = TotalBasis(includes=["the balance of every account listed; investment accounts with portfolio data are "
+                                         "cash plus positions at the latest prices"],
+                               excludes=["accounts not linked to ERI"] + [f"positions without a price ({a.name})" for a in accs
+                                                                          if self._pf_has(a) and self._pf.excluded(a.id)],  # type: ignore[union-attr]
+                               source="ERI accounts", as_of=today)
+        return Accounts(meta=self.meta(today, sources, warnings), accounts=rows, basis=basis)
 
     # ── allocation ──────────────────────────────────────────────────────────
     async def allocation(self, dimension: str, today: date) -> Allocation:
+        await self.prepare(today)
         dim = dimension.lower()
         accs = [a for a in await self._mine() if a.kind != "loan"]
+        if self._pf is not None and dim in ("asset", "currency", "type", "class", "region", "sector"):
+            return self._pf_allocation(dim, accs, today)
         if dim == "asset":
             items = [(a.id, a.name, self._value(a)) for a in accs]
         elif dim == "currency":
@@ -206,13 +292,62 @@ class NativeAdapter(ViewAdapter):
         return Allocation(meta=self.meta(today, self._src(accs, today)), dimension=dim, total=total,
                           slices=[Slice(**s) for s in slices], basis=basis)
 
-    # ── investment-type account: balance and movements, no positions ────────
+    def _pf_allocation(self, dim: str, accs: Sequence[StoredAccount], today: date) -> Allocation:
+        """Allocation when the person has portfolio data (SPEC 942.7): accounts with positions are expanded into their
+        positions (and cash); the other accounts keep their balance line. Region and sector are positions only."""
+        pf = self._pf
+        assert pf is not None
+        if dim in ("region", "sector") and not pf.capabilities()["allocation_" + dim]:
+            raise AdapterError(f"{dim}: the native store does not classify holdings yet")
+        plain = [a for a in accs if not self._pf_has(a)]
+        inner = pf.allocation(dim)
+        items: List[Tuple[str, str, float]] = list(inner.items)
+        if dim == "asset":
+            items += [(a.id, a.name, self._value(a)) for a in plain]
+        elif dim == "currency":
+            by: Dict[str, float] = defaultdict(float)
+            for a in plain:
+                by[a.currency] += self._value(a)
+            items += [(k, k, v) for k, v in by.items()]
+        elif dim in ("type", "class"):
+            by = defaultdict(float)
+            for a in plain:
+                by[_CLASS_LABEL.get(a.kind, "Other")] += self._value(a)
+            items += [(k, k, v) for k, v in by.items()]
+        slices = engine.allocation([(k, lbl, v) for k, lbl, v in items if v > 0], top=12)
+        total = round(sum(v for _, _, v in items if v > 0), 2)
+        names = {a.id: a.name for a in accs}
+        pfa = [a.id for a in accs if self._pf_has(a)]
+        warnings = pf.warnings(pfa, names)
+        coverage = None
+        if dim in ("type", "class", "region", "sector"):
+            coverage = inner.coverage
+            if coverage < 0.95:
+                warnings.append(f"classification covers {coverage * 100:.0f} % of the portfolio")
+        if pf.resolved.stale and dim in ("region", "sector"):
+            warnings.append("classification data older than 7 days for " + ", ".join(pf.symbol(i) for i in pf.resolved.stale))
+        excl = ["liabilities"] + ([f"positions without a price ({names[i]})" for i in pfa if pf.excluded(i)])
+        if dim in ("region", "sector"):
+            basis = TotalBasis(includes=["investment positions valued at the latest price"],
+                               excludes=["bank and savings balances"] + excl, source="ERI portfolio", as_of=today,
+                               note="Today's classification applied to today's positions.")
+        else:
+            basis = TotalBasis(includes=["the balance of every account of the person; positions at the latest price"],
+                               excludes=excl, source="ERI accounts", as_of=today,
+                               note="Today's classification applied to today's positions." if dim in ("type", "class") else "")
+        return Allocation(meta=self.meta(today, self._src(accs, today) + pf.sources(pfa), warnings, pf.assumptions(pfa)),
+                          dimension=dim, total=total, slices=[Slice(**s) for s in slices], coverage_ratio=coverage, basis=basis)
+
+    # ── investment account ──────────────────────────────────────────────────
     async def investment_account(self, account_id: str, period: str, today: date) -> InvestmentAccount:
+        await self.prepare(today)
         acc = next((a for a in await self._mine() if a.id == account_id), None)
         if acc is None:
             raise AdapterError("unknown account")
         if acc.kind not in ("investment", "savings"):
             raise AdapterError("this account is not an investment or savings account")
+        if self._pf_has(acc):
+            return self._pf_account(acc, period, today)
         rows = await self.store.transactions([acc.id], date(1970, 1, 1), today)
         rows.sort(key=lambda r: (r["date"], r["transaction_id"]), reverse=True)
         moves = [Movement(id=r["transaction_id"][:12], date=r["date"], type="DEPOSIT" if r["amount"] > 0 else "WITHDRAWAL",
@@ -233,11 +368,43 @@ class NativeAdapter(ViewAdapter):
         return InvestmentAccount(meta=self.meta(today, self._src([acc], today), list(ret.notes)), account=self._summary(acc),
                                  basis=basis, positions=[], returns=ret, movements=moves)
 
+    def _pf_account(self, acc: StoredAccount, period: str, today: date) -> InvestmentAccount:
+        """The account detail from the portfolio engine: positions, lots, movements, dividends, returns (SPEC 942.10)."""
+        pf = self._pf
+        assert pf is not None
+        positions = pf.positions(acc.id)
+        returns = pf.returns(acc.id, period)
+        miss = pf.excluded(acc.id)
+        as_of = pf.as_of(acc.id)
+        basis = TotalBasis(includes=["cash and positions of this account, valued at the latest price of each position"],
+                           excludes=["other accounts", "pending orders"] + [f"{pf.symbol(p.instrument)} (no price)" for p in miss],
+                           source="ERI portfolio", as_of=as_of,
+                           note="Prices dated before the as-of day are carried forward." if as_of < today else "")
+        warnings = pf.warnings([acc.id], {acc.id: acc.name}) + list(returns.notes)
+        return InvestmentAccount(meta=self.meta(today, self._src([acc], today) + pf.sources([acc.id]), warnings,
+                                                pf.assumptions([acc.id])),
+                                 account=self._summary(acc), basis=basis, positions=positions, returns=returns,
+                                 lots=pf.lots(acc.id), movements=pf.movements(acc.id), dividends=pf.dividends(acc.id))
+
+    async def attention_cards(self, today: date) -> List[AttentionCard]:
+        """Cards of the Today strip from the portfolio (missing and old prices, negative cash). Empty without portfolio data."""
+        await self.prepare(today)
+        if self._pf is None:
+            return []
+        return self._pf.attention({a.id: a.name for a in await self._mine()})
+
     async def movers(self, period: str, today: date) -> Movers:
+        await self.prepare(today)
+        if self._pf is not None:
+            best, worst, res = self._pf.movers(period)
+            warn = [f"{self._pf.symbol(i)}: left out of the movers ({why.replace('_', ' ')})" for i, why in res.skipped]
+            return Movers(meta=self.meta(today, self._pf.sources(self._pf.accounts), warn, self._pf.assumptions(self._pf.accounts)),
+                          period=period.upper(), best=best, worst=worst)
         return Movers(meta=self.meta(today, self._src([], today), ["the native store has no priced positions: no movers"]),
                       period="ALL", best=[], worst=[])
 
     async def goals(self, today: date) -> Goals:
+        await self.prepare(today)
         mine = {a.id: a for a in await self._mine()}
         out: List[Goal] = []
         for g in await self.store.goals(self.person):

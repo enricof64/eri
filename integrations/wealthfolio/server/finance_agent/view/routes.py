@@ -25,6 +25,7 @@ from ..wealthfolio import Wealthfolio
 from . import bank, engine, household
 from ..native import wiring as native
 from ..native.adapter import NativeAdapter
+from ..native.portfolio.source import source_from as portfolio_source
 from ..native.store import StoreError
 from ..native.sync import health_cards
 from .adapters import AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
@@ -78,7 +79,8 @@ def _is_native(request: Request, who: Caller, w: Optional[Wealthfolio]) -> bool:
 def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAdapter:
     """Wrapper (the person's Wealthfolio) or native (ERI's own store): one contract, two backends (SPEC §904)."""
     if _is_native(request, who, w):
-        return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR")
+        return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR",
+                             portfolio=portfolio_source(request))      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
     return _adapter(w)
 
 
@@ -131,7 +133,8 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     linked = who.wealthfolio() is not None
     st = native.get_store(request)
     if st is not None and native.mode_for(who.user, linked) == "native":
-        nat = NativeAdapter(st, who.user)
+        nat = NativeAdapter(st, who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR", portfolio=portfolio_source(request))
+        await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                 "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
                                  **writes.capabilities(request)},
@@ -291,7 +294,7 @@ async def attention(request: Request, who: Caller = Depends(_caller), w: Optiona
     return await _attention(request, who, w, A.oggi())
 
 
-async def _attention(request: Request, who: Caller, w: Optional[Wealthfolio], t: date) -> Attention:
+async def _attention(request: Request, who: Caller, w: Optional[Wealthfolio], t: date, ad: Optional[ViewAdapter] = None) -> Attention:
     A = _A()
     stale: List[tuple] = []
     neg: List[tuple] = []
@@ -315,6 +318,7 @@ async def _attention(request: Request, who: Caller, w: Optional[Wealthfolio], t:
     att = bank.attention(_bank_meta(t), txs, fresh, names, t, stale, neg)
     if _is_native(request, who, w):                     # consent ending / over, feed in error (SPEC §904)
         att.cards.extend(await health_cards(native.get_store(request), who.user, t))
+        att.cards.extend(await (ad or _provider(request, who, w)).attention_cards(t))      # prices and cash of the portfolio (SPEC 942)
     return att
 
 
@@ -327,7 +331,7 @@ async def overview(request: Request, period: str = Query("1M"), who: Caller = De
     nw = await ad.net_worth(_period(period), t)
     gl = await ad.goals(t)
     mv = await ad.movers("ALL", t)
-    att = await _attention(request, who, w, t)
+    att = await _attention(request, who, w, t, ad)
     st = native.get_store(request)
     if st is not None and _A().scopes.load().household_of(who.user) is not None:      # keep the shared figures fresh
         await _publish(request, who, w, st, _A().scopes.load(), t, nw=nw, ad=ad)
