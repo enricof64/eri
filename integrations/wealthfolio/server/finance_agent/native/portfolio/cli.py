@@ -6,6 +6,8 @@
     python -m finance_agent.native.portfolio.cli import commit  --person NAME --account ID --file F --plan-id X [--mapping M.json]
     python -m finance_agent.native.portfolio.cli recompute --person NAME [--account ID] [--full]
     python -m finance_agent.native.portfolio.cli instrument add|waiting|choose|map --person NAME ...
+    python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value percent|raw|NUMBER
+    python -m finance_agent.native.portfolio.cli quotes preview|commit --person NAME --file F.csv [--kind manual|derived] [--factor X]
 
 Exit codes: 0 done, 1 done with something to look at (bad lines, rows waiting for an instrument, deferred requests), 2 refusal
 (the flag is off, no database, no ledger, a file that is not the previewed one). `--dry-run` and `preview` write nothing and
@@ -48,7 +50,7 @@ def _parser() -> argparse.ArgumentParser:
     i.add_argument("--plan-id", default="")
     i.add_argument("--accept-doubtful", default="", help="comma separated fingerprints of doubtful rows to import anyway")
     n = sub.add_parser("instrument", help="create an instrument, list what waits for a decision, choose a listing, map an identifier")
-    n.add_argument("action", choices=("add", "waiting", "choose", "map"))
+    n.add_argument("action", choices=("add", "waiting", "choose", "map", "scale"))
     n.add_argument("--person", required=True)
     n.add_argument("--currency", default="")
     n.add_argument("--ticker", default="")
@@ -58,9 +60,15 @@ def _parser() -> argparse.ArgumentParser:
     n.add_argument("--kind", default="equity")
     n.add_argument("--manual", action="store_true", help="priced by hand: no provider is ever asked")
     n.add_argument("--scheme", default="", help="choose/map: isin | ticker | figi | wealthfolio | provider:<id>")
-    n.add_argument("--value", default="")
+    n.add_argument("--value", default="", help="choose/map: the identifier; scale: percent | raw | a positive number")
     n.add_argument("--pick", type=int, default=-1, help="choose: the number of the candidate shown by `waiting`")
-    n.add_argument("--instrument", default="", help="map: the instrument id")
+    n.add_argument("--instrument", default="", help="map, scale: the instrument id")
+    q = sub.add_parser("quotes", help="one-time CSV quote import (date,isin_or_symbol,price,currency): preview, then commit")
+    q.add_argument("mode", choices=("preview", "commit"))
+    q.add_argument("--person", required=True)
+    q.add_argument("--file", required=True)
+    q.add_argument("--kind", choices=("manual", "derived"), default="manual")
+    q.add_argument("--factor", default="1", help="multiply every price (0.01 turns a percent file into fractions of nominal)")
     r = sub.add_parser("recompute", help="rebuild lots, positions and snapshots")
     r.add_argument("--person", required=True)
     r.add_argument("--account", default="")
@@ -109,8 +117,27 @@ async def run(argv: Sequence[str], *, store: Optional[PortfolioStore] = None, re
                 out(f"refused: {rep.aborted}: no request was made")
                 return EXIT_REFUSED
             out(f"sync: ok={rep.count('ok')} no_data={rep.count('no_data')} deferred={rep.count('deferred')} "
-                f"stale={rep.count('stale')} failed={rep.count('failed')} unsupported={rep.count('unsupported')} requests={rep.requests}")
+                f"stale={rep.count('stale')} failed={rep.count('failed')} unsupported={rep.count('unsupported')} "
+                f"skipped={rep.count('skipped')} requests={rep.requests}")
             return EXIT_OK if not (rep.count("deferred") or rep.count("failed") or rep.count("stale")) else EXIT_LOOK
+        if a.cmd == "quotes":
+            from decimal import Decimal, InvalidOperation
+            from . import quotes as qt
+            try:
+                factor = Decimal(a.factor)
+            except InvalidOperation:
+                out("refused: the factor is not a number")
+                return EXIT_REFUSED
+            with open(a.file, "rb") as fh:
+                data = fh.read(qt.MAX_BYTES + 1)
+            plan = await qt.plan_quotes(store, a.person, data, kind=a.kind, factor=factor)
+            summ = plan.summary()
+            if a.mode == "commit":
+                summ["written"] = await qt.commit_quotes(store, a.person, plan)
+            out(json.dumps(summ, sort_keys=True))
+            if plan.bad_lines or plan.unknown_lines:
+                out("look at line(s): " + ",".join(str(x) for x in sorted(plan.bad_lines + plan.unknown_lines)[:50]))
+            return EXIT_LOOK if (plan.bad_lines or plan.unknown_lines) else EXIT_OK
         if a.cmd == "import":
             with open(a.file, "rb") as fh:
                 data = fh.read()
@@ -160,6 +187,10 @@ async def _instrument(store: PortfolioStore, a: argparse.Namespace, out: Callabl
         c = ins.Candidate(**rows[0]["candidates"][a.pick])
         i = await ins.confirm(store, a.person, a.scheme, a.value, c, currency=a.currency)
         out(json.dumps({"instrument": i.id, "listing": i.listing}))
+        return EXIT_OK
+    if a.action == "scale":
+        i = await ins.set_quote_scale(store, a.person, a.instrument, ins.parse_scale(a.value))
+        out(json.dumps({"instrument": i.id, "quote_scale": str(i.quote_scale)}))
         return EXIT_OK
     await ins.map_identifier(store, a.person, a.instrument, a.scheme, a.value, a.mic)
     out(json.dumps({"instrument": a.instrument}))

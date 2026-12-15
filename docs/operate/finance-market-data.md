@@ -62,7 +62,7 @@ or bundled key exists). Without the file the provider is never called.
 | MarketData.app (`marketdata`) | US equities, ETFs | `FINANCE_PRICE_MARKETDATA_KEY_FILE` | 100 credits/day (reset 9:30 ET), 1 credit per candles answer | 80/day | Delayed data on the free plan; raw closes are requested |
 | Metal Price API (`metalprice`) | gold, silver, platinum, palladium; the Beni `precious_metal` valuation | `FINANCE_PRICE_METALPRICE_KEY_FILE` (`FINANCE_PRICE_METALPRICE_EU=1` for the EU host) | home page: 100 requests/month; docs page states none | 3/day, 60/month | Non-commercial, attribution required on the free plan; `timeframe` may not be in the free plan (not verified) |
 | US Treasury (`ustreasury`) | par yield curve; derived bond prices | `FINANCE_PRICE_USTREASURY_ENABLED=1` | no limit stated | 10/day | Bond prices are **derived** from the par yield (formula in the module), never a quote |
-| Boerse Frankfurt (`boerse_frankfurt`) | XETR/XFRA listings by ISIN | `FINANCE_PRICE_BOERSE_FRANKFURT_URL` (https template with `{isin}`, `{mic}`, `{from}`, `{to}`) | no public documentation found | 50/day | No endpoint is shipped: you supply the one whose terms you checked; never in a public default |
+| Boerse Frankfurt (`boerse_frankfurt`) | XETR/XFRA listings by ISIN | history: `FINANCE_PRICE_BOERSE_FRANKFURT_URL` (https template with `{isin}`, `{mic}`, `{from}`, `{to}`); **latest price**: `FINANCE_PRICE_BOERSE_FRANKFURT_LATEST_URL` (`{isin}`, `{mic}`; see «Latest prices, accumulated daily») | no public documentation found | 50/day (both modes share it) | No URL in code or defaults: you add the one whose terms you checked (see the line below); never in a public default |
 | Your own source (`custom_<name>`) | anything you describe | `FINANCE_PRICE_CUSTOM_CONFIG_FILE` and `FINANCE_PRICE_CUSTOM_ALLOWED_HOSTS` | yours | 50/day | Only hosts you list are reachable; asked only for instruments you assign to it |
 
 The cap of any provider is overridable with `FINANCE_PRICE_<ID>_MAX_CALLS_DAY`; `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY`
@@ -76,6 +76,93 @@ Your own source: a JSON file names the sources, each with a URL template (`{symb
 that you also list in `FINANCE_PRICE_CUSTOM_ALLOWED_HOSTS`), a format (CSV or JSON), the date and close fields, the date format,
 the decimal separator, the currency and an optional header whose value is read from a key file. The same mapping reads a
 local CSV file (quote import: rows are `manual` or `derived`).
+
+## Latest prices, accumulated daily (bonds and funds Yahoo does not cover; SPEC §942.5, off by default)
+
+**Why.** The native portfolio must value what it holds without Wealthfolio. Yahoo does not cover some euro bonds and
+money-market funds, and the Boerse Frankfurt *history* endpoint answers an empty object to a plain request, so those
+instruments have no price (`instruments_without_price` in the recompute output). The same website family has a *latest
+price* endpoint that answers one JSON object (`lastPrice`, `timestampLastPrice`, `currency.originalValue`,
+`tradedInPercent`, day high and low). It has no history, so the native store **builds the history by accumulating one
+latest quote a day**.
+
+**Honest status.** The endpoint is public and keyless but **undocumented**: no published terms for programmatic use, and it
+can change or block at any time. **No URL is in the code or in any default**: the installer who adds the line below
+accepts the terms (this page is the only place the endpoint is written out; the Wealthfolio custom providers already name the same host). Nothing was called while this was
+built; every test uses an invented fixture over a mocked transport. The shape above is what Wealthfolio's custom
+providers `bf-isin` and `bf-isin-frac` (`integrations/wealthfolio/providers/`) read on the owner's server, and that is the
+only verification there is.
+
+**Switch it on** (host change, not applied by any PR). In the `finance-agent` environment, next to the other
+`FINANCE_PRICE_*` lines:
+
+```
+FINANCE_PRICE_BOERSE_FRANKFURT_LATEST_URL=https://api.boerse-frankfurt.de/v1/data/price_information/single?isin={isin}&mic={mic}
+```
+
+Only `{isin}` and `{mic}` are allowed, the host must be literal and https, and it joins the market allow-list only
+because this variable is set. Optional: `FINANCE_PRICE_BOERSE_FRANKFURT_MAX_CALLS_DAY` (default 50). The instrument's venue must be empty, `XETR` or `XFRA` (a bond imported with another venue is not asked: `sync --dry-run` shows which instruments get a `plan latest` line). Recreate the container
+and nothing else changes: with the variable unset the sync behaves exactly as before.
+
+**What the sync then does** (every `sync` run, `PriceSync.run`). For each instrument that is still held, is not
+`quote_mode = manual`, has no *provider* close in the last 7 days (manual and CSV-imported rows do not count, so you can backfill first; a manual quote for today itself does) and has an ISIN (its ticker may be the ISIN) on XETR/XFRA (or no venue), it
+asks the endpoint once (venue `XFRA` when the listing names none) and stores the answer as **that exchange-local day's
+close** (the timestamp is converted to Europe/Berlin, so 23:30 UTC is the next German day):
+
+- kind `derived`, source `boerse_frankfurt_latest`: **never an official close**, and an official or manual close of the
+  same day always wins (the price table keeps them as separate rows, and the engine ranks manual, then provider, then derived);
+- one row per listing and day: a second run the same day refreshes that row, the next day adds one, an old row is never touched;
+- a day that already has a manual or provider close is not written at all (outcome `skipped`);
+- the carried-forward and stale rules of the engine are unchanged: a weekend carries Friday's row.
+
+Run it **after the German close** (the Frankfurt floor trades until 20:00; for example 20:15) because the last poll of the day
+becomes that day's close. A 401/403 parks the adapter for six hours; an answer of another shape is a malformed answer that counts
+for the breaker (three in a row park it). Only the ISIN and the venue code leave the server.
+
+**The unit is a per-instrument setting.** The endpoint quotes bonds in percent of nominal. Whether `86.125` means 86.125 EUR
+per unit or 0.86125 per EUR of nominal depends on how *you* hold the position, so it is `instrument.quote_scale` (default 1,
+as quoted). The stored row is the raw quote; the scale is applied when prices are read, to `*_latest` rows only (manual,
+provider and CSV rows are never scaled), so fixing a wrong scale needs no data repair:
+
+```
+# a bond held as EUR nominal (1 unit = 1 EUR face, price as a fraction): percent -> fraction
+python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value percent
+# a fund or an ETF, or a bond held in units priced in percent: as quoted (the default)
+python -m finance_agent.native.portfolio.cli instrument scale --person NAME --instrument ID --value raw
+python -m finance_agent.native.portfolio.cli recompute --person NAME
+```
+
+A wrong choice is a 100x error, so check the first valuation against a figure you know (same rule as `bf-isin` and
+`bf-isin-frac` in Wealthfolio). Migration: `native/schema_portfolio_scale.sql` adds `quote_scale numeric(20,8) NOT NULL
+DEFAULT 1` to `finance.instrument` (idempotent, applied with the portfolio schema); rollback `schema_portfolio_scale_rollback.sql`
+(roll the code back first). Preview what a run would ask, without a call:
+`python -m finance_agent.native.portfolio.cli sync --person NAME --dry-run` lists `plan latest ...` lines.
+
+### One-time backfill from a CSV (no provider, no Wealthfolio)
+
+The accumulation starts on the day you switch it on. The days between the purchase and that day are filled once from a file
+you write (or export from your own notes): header `date,isin_or_symbol,price,currency`, ISO dates, a dot as the decimal
+separator, `currency` may be empty (the instrument's). Each row must match an instrument you already have, by ISIN or ticker.
+
+```
+date,isin_or_symbol,price,currency
+2026-11-20,XX0000000000,0.9931,EUR
+```
+
+(The ISIN above is a placeholder: use your own.) The price is stored **as given**: write fractions for a bond held as
+nominal, or pass `--factor 0.01` with a percent file. Preview first, then commit; both print counts and line numbers only:
+
+```
+python -m finance_agent.native.portfolio.cli quotes preview --person NAME --file /path/quotes.csv [--factor 0.01]
+python -m finance_agent.native.portfolio.cli quotes commit  --person NAME --file /path/quotes.csv [--factor 0.01]
+python -m finance_agent.native.portfolio.cli recompute --person NAME
+```
+
+Rows become **manual quotes owned by you** (they win over any provider close of the same day and change nobody else's
+valuation); `--kind derived` stores them as derived closes instead. A line that is not a valid quote (bad date, non-positive
+price, a future day) or names no instrument of yours is listed by line number (header = line 1) and skipped; the exit code is 1
+then. Running the same file again rewrites the same rows. The command never reads or writes Wealthfolio: if its manual quotes are
+what you want, export them from Wealthfolio yourself into this CSV layout.
 
 ## Privacy: what leaves the process
 
@@ -98,7 +185,7 @@ questions do not repeat requests. A test fails if a request carries a Wealthfoli
    `www.justetf.com`, `api.openfigi.com`, `data.sec.gov`, `www.sec.gov`, `api.stlouisfed.org`, `finnhub.io`.
    The opt-in providers of the registry (section above) add theirs only when you switch them on:
    `www.alphavantage.co`, `api.marketdata.app`, `api.metalpriceapi.com` (or `api-eu.metalpriceapi.com`),
-   `home.treasury.gov`, plus the hosts you list yourself for the Boerse Frankfurt endpoint and your own sources.
+   `home.treasury.gov`, plus the hosts you list yourself for the Boerse Frankfurt endpoints (history and latest) and your own sources.
 2. **Image**: deploy the `finance-agent` image built from this PR (it contains the new module).
 3. **Keys (optional)**, in the folder you already mount for the other finance secrets (mode 0600, readable by the
    container user), one value per file, then in the `finance-agent` service of your compose project:

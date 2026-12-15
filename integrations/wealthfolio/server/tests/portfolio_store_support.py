@@ -43,6 +43,9 @@ class _Cur:
                 self.rows, self.rowcount = [], 0
                 self.db.schema_runs += 1
                 return
+            if sql == PS.SCHEMA_SCALE_FILE.read_text(encoding="utf-8"):          # the additive column that follows the base schema
+                self.rows, self.rowcount = [], 0
+                return
             raise AssertionError("statement without a handler: " + sql[:80])
         res = h(params or {})
         self.rows, self.rowcount = res if isinstance(res, tuple) else (res, len(res))

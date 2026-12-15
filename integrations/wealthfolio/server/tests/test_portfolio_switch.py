@@ -323,7 +323,7 @@ class _Rec:
 
 
 def test_ensure_schema_applies_the_portfolio_schema_only_with_the_flag_and_flag_off_runs_what_it_always_ran(monkeypatch):
-    from finance_agent.native.portfolio.store import SCHEMA_PORTFOLIO_FILE
+    from finance_agent.native.portfolio.store import SCHEMA_PORTFOLIO_FILE, SCHEMA_SCALE_FILE
     base = NS.SCHEMA_FILE.read_text(encoding="utf-8")
     for k in ("FINANCE_NATIVE_ENABLED", "FINANCE_PORTFOLIO_ENABLED"):
         monkeypatch.delenv(k, raising=False)
@@ -339,7 +339,7 @@ def test_ensure_schema_applies_the_portfolio_schema_only_with_the_flag_and_flag_
     rec.sql.clear()
     run(NS.PgStore("postgresql://fake").ensure_schema())
     run(NS.PgStore("postgresql://fake").ensure_schema())                               # twice: the same statements, each IF NOT EXISTS
-    one = [base, SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"), SW.SCHEMA_SWITCH_FILE.read_text(encoding="utf-8")]
+    one = [base, SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"), SCHEMA_SCALE_FILE.read_text(encoding="utf-8"), SW.SCHEMA_SWITCH_FILE.read_text(encoding="utf-8")]
     assert rec.sql == one + one                                                        # the base schema first: the portfolio one references it
 
 

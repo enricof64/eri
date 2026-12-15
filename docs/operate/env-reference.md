@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1795 names: A=670, B=254, C=810, D=14, E=47 (class E is not listed below).
+1796 names: A=671, B=254, C=810, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -310,6 +310,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_PORTFOLIO_PARITY_STATE_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_POWENS_CLIENT_SECRET_FILE` | (tests only) |  | - |  |
 | `FINANCE_PRICE_ALPHAVANTAGE_KEY_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_BOERSE_FRANKFURT_LATEST_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRICE_BOERSE_FRANKFURT_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRICE_CUSTOM_CONFIG_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRICE_MARKETDATA_KEY_FILE` | integrations/wealthfolio |  | - |  |

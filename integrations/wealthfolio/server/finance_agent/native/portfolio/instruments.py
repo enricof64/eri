@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from decimal import Decimal, InvalidOperation
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence
 
@@ -241,3 +242,33 @@ class MarketListingResolver:
 
 __all__ = ["Candidate", "ListingResolver", "Resolution", "resolve", "confirm", "create_instrument", "map_identifier",
            "instrument_id", "detect_scheme", "MarketListingResolver", "SCHEMES"]
+
+
+def parse_scale(text: str) -> Decimal:
+    """`percent` (a percent-quoted bond held as nominal: x0.01), `raw` (as quoted) or a plain positive decimal."""
+    t = (text or "").strip().lower()
+    if t in ("percent", "pct", "percent_of_nominal_to_fraction"):
+        return Decimal("0.01")
+    if t in ("raw", "as_quoted", ""):
+        return Decimal(1)
+    try:
+        v = Decimal(t)
+    except InvalidOperation:
+        raise PortfolioError("the scale is `percent`, `raw` or a positive number") from None
+    if not v.is_finite() or v <= 0 or v > 1000:
+        raise PortfolioError("the scale must be a positive number up to 1000")
+    return v
+
+
+async def set_quote_scale(store: PortfolioStore, person: str, instrument_id: str, scale: Decimal) -> Instrument:
+    """The unit of the instrument's LATEST-quote source (see `pricesync`): 0.01 for a percent-quoted bond held as nominal, 1 as
+    quoted. Read-time only: no stored price changes; the accounts holding it are marked dirty (whole history) so the next
+    recompute re-reads."""
+    inst = await store.instrument(person, instrument_id)
+    if inst is None:
+        raise PortfolioError("unknown instrument")
+    inst = replace(inst, quote_scale=scale)
+    await store.save_instrument(inst)
+    for acct in {a.account_id for a in await store.activities(person) if a.instrument == instrument_id}:
+        await store.mark_dirty(person, acct, None)
+    return inst

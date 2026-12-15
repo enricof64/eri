@@ -110,7 +110,8 @@ async def build_package(store: PortfolioStore, person: str, *, include_provider_
         inst_lines.append(_line({"id": i.id, "kind": i.kind, "name": i.name, "currency": i.currency, "isin": i.isin, "ticker": i.ticker,
                                  "exchange_mic": i.exchange_mic, "figi": i.figi, "listing": i.listing,
                                  "provider_symbols": dict(sorted(dict(i.provider_symbols).items())), "asset_class": i.asset_class,
-                                 "quote_mode": i.quote_mode, "country": i.country, "aliases": sorted(al, key=lambda r: (r["scheme"], r["value"], r["exchange_mic"]))}))
+                                 "quote_mode": i.quote_mode, "country": i.country, "aliases": sorted(al, key=lambda r: (r["scheme"], r["value"], r["exchange_mic"])),
+                                 **({"quote_scale": _s(i.quote_scale)} if i.quote_scale != 1 else {})}))     # only when set: older packages stay identical
     split_lines = [_line({"instrument": s.instrument, "day": s.day.isoformat(), "ratio": _s(s.ratio), "source": s.source})
                    for s in sorted(splits, key=lambda s: (s.instrument, s.day))]
     act_lines = [_line(_activity(a)) for a in sorted(acts, key=lambda a: (a.account_id, a.day, a.seq, a.id))]
@@ -276,7 +277,10 @@ def validate(files: Mapping[str, bytes], person: str) -> Parsed:
     inst_ids = set()
     for k, r in enumerate(_ndjson("instruments.ndjson", files["instruments.ndjson"]), 1):
         w = f"instruments.ndjson line {k}"
-        _only(r, INSTRUMENT_KEYS, w)
+        _only({k: v for k, v in r.items() if k != "quote_scale"}, INSTRUMENT_KEYS, w)       # `quote_scale` is optional (absent = 1)
+        scale = _dec(r["quote_scale"], w) if "quote_scale" in r else Decimal(1)
+        if scale is None or scale <= 0:
+            raise ExportError(f"{w}: quote_scale is not valid")
         iid = _str(r["id"], w, 80)
         if not iid or iid in inst_ids:
             raise ExportError(f"{w}: empty or repeated instrument id")
@@ -300,7 +304,7 @@ def validate(files: Mapping[str, bytes], person: str) -> Parsed:
                                            ticker=_str(r["ticker"], w, 40) or "", exchange_mic=_str(r["exchange_mic"], w, 10) or "",
                                            figi=_str(r["figi"], w, 20) or "", listing=_str(r["listing"], w, 120) or "",
                                            provider_symbols=dict(ps), asset_class=_str(r["asset_class"], w, 40) or "",
-                                           quote_mode=r["quote_mode"], country=_str(r["country"], w, 2) or ""), aliases))
+                                           quote_mode=r["quote_mode"], country=_str(r["country"], w, 2) or "", quote_scale=scale), aliases))
     for k, r in enumerate(_ndjson("splits.ndjson", files["splits.ndjson"]), 1):
         w = f"splits.ndjson line {k}"
         _only(r, ("instrument", "day", "ratio", "source"), w)

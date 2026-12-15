@@ -292,9 +292,9 @@ def portfolio_schema_files(env: Optional[Dict[str, str]] = None) -> List[Path]:
     """The portfolio schema files (SPEC 942, applied in this order, each idempotent), or none while `FINANCE_PORTFOLIO_ENABLED` (which
     needs `FINANCE_NATIVE_ENABLED`) is off: with the flag off `ensure_schema` runs exactly the statements it always ran. Imported here
     because the portfolio package imports this module."""
-    from .portfolio.store import SCHEMA_PORTFOLIO_FILE, portfolio_enabled
+    from .portfolio.store import SCHEMA_PORTFOLIO_FILE, SCHEMA_SCALE_FILE, portfolio_enabled
     from .portfolio.switch import SCHEMA_SWITCH_FILE
-    return [SCHEMA_PORTFOLIO_FILE, SCHEMA_SWITCH_FILE] if portfolio_enabled(env) else []
+    return [SCHEMA_PORTFOLIO_FILE, SCHEMA_SCALE_FILE, SCHEMA_SWITCH_FILE] if portfolio_enabled(env) else []
 
 
 CONN_OPTIONS = "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=30000"

@@ -37,6 +37,8 @@ from .types import (Activity, ActivityType, CostMethod, Disposal, DisposalKind, 
 
 SCHEMA_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio.sql"
 ROLLBACK_PORTFOLIO_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_rollback.sql"
+SCHEMA_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale.sql"
+ROLLBACK_SCALE_FILE = Path(__file__).resolve().parent.parent / "schema_portfolio_scale_rollback.sql"
 
 KINDS = ("equity", "etf", "fund", "bond", "cash_equivalent", "crypto", "metal", "manual")
 TRACKING = ("activities", "holdings")
@@ -89,6 +91,7 @@ class Instrument:
     asset_class: str = ""
     quote_mode: str = "provider"            # provider | manual (a manual instrument never reaches a provider)
     country: str = ""
+    quote_scale: Decimal = Decimal(1)       # unit of the LATEST-quote source: 0.01 = percent of nominal to a fraction, 1 = as quoted
 
 
 def listing_key(i: Instrument) -> str:
@@ -190,7 +193,7 @@ def instrument_row(i: Instrument) -> Dict[str, Any]:
     return {"id": i.id, "person": i.person, "kind": i.kind, "name": i.name, "currency": i.currency.upper(), "isin": i.isin.upper(),
             "ticker": i.ticker, "exchange_mic": i.exchange_mic.upper(), "figi": i.figi,
             "listing": i.listing or listing_key(i), "provider_symbols": json.dumps(dict(i.provider_symbols), sort_keys=True),
-            "asset_class": i.asset_class, "quote_mode": i.quote_mode, "country": i.country}
+            "asset_class": i.asset_class, "quote_mode": i.quote_mode, "country": i.country, "quote_scale": i.quote_scale}
 
 
 def row_instrument(r: Mapping[str, Any]) -> Instrument:
@@ -198,7 +201,8 @@ def row_instrument(r: Mapping[str, Any]) -> Instrument:
     return Instrument(id=r["id"], person=r["person"], currency=str(r["currency"]).strip(), kind=r["kind"], name=r["name"],
                       isin=r["isin"], ticker=r["ticker"], exchange_mic=r["exchange_mic"], figi=r["figi"], listing=r["listing"],
                       provider_symbols=json.loads(ps) if isinstance(ps, str) else dict(ps), asset_class=r["asset_class"],
-                      quote_mode=r["quote_mode"], country=r["country"])
+                      quote_mode=r["quote_mode"], country=r["country"],
+                      quote_scale=_d(r.get("quote_scale")) or Decimal(1))
 
 
 def lot_row(account_id: str, l: Lot) -> Dict[str, Any]:
@@ -701,15 +705,15 @@ SQL_CLEAR_DIRTY = ("UPDATE finance.portfolio_account SET dirty_from = NULL WHERE
                    "AND person = %(person)s")
 SQL_SAVE_INSTRUMENT = (
     "INSERT INTO finance.instrument (id, person, kind, name, currency, isin, ticker, exchange_mic, figi, listing, "
-    "provider_symbols, asset_class, quote_mode, country) VALUES (%(id)s, %(person)s, %(kind)s, %(name)s, %(currency)s, "
+    "provider_symbols, asset_class, quote_mode, country, quote_scale) VALUES (%(id)s, %(person)s, %(kind)s, %(name)s, %(currency)s, "
     "%(isin)s, %(ticker)s, %(exchange_mic)s, %(figi)s, %(listing)s, %(provider_symbols)s::jsonb, %(asset_class)s, "
-    "%(quote_mode)s, %(country)s) ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, "
+    "%(quote_mode)s, %(country)s, %(quote_scale)s) ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name, "
     "currency = EXCLUDED.currency, isin = EXCLUDED.isin, ticker = EXCLUDED.ticker, exchange_mic = EXCLUDED.exchange_mic, "
     "figi = EXCLUDED.figi, listing = EXCLUDED.listing, provider_symbols = EXCLUDED.provider_symbols, "
-    "asset_class = EXCLUDED.asset_class, quote_mode = EXCLUDED.quote_mode, country = EXCLUDED.country "
-    "WHERE finance.instrument.person = %(person)s RETURNING id")
+    "asset_class = EXCLUDED.asset_class, quote_mode = EXCLUDED.quote_mode, country = EXCLUDED.country, "
+    "quote_scale = EXCLUDED.quote_scale WHERE finance.instrument.person = %(person)s RETURNING id")
 SQL_INSTRUMENTS = ("SELECT id, person, kind, name, currency, isin, ticker, exchange_mic, figi, listing, provider_symbols, "
-                   "asset_class, quote_mode, country FROM finance.instrument WHERE person = %(person)s "
+                   "asset_class, quote_mode, country, quote_scale FROM finance.instrument WHERE person = %(person)s "
                    "AND (%(id)s::text IS NULL OR id = %(id)s) ORDER BY id")
 SQL_ADD_ALIAS = ("INSERT INTO finance.instrument_alias (person, instrument_id, scheme, value, exchange_mic) "
                  "SELECT %(person)s, %(instrument_id)s, %(scheme)s, %(value)s, %(exchange_mic)s WHERE EXISTS "
@@ -892,6 +896,7 @@ class PgPortfolioStore(PortfolioStore):
         try:
             async with conn.cursor() as cur:
                 await cur.execute(SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"))
+                await cur.execute(SCHEMA_SCALE_FILE.read_text(encoding="utf-8"))          # additive column of existing installs
             await conn.commit()
         except Exception as e:  # noqa: BLE001
             await conn.rollback()

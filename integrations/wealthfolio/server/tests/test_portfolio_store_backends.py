@@ -250,7 +250,8 @@ def test_the_schema_is_applied_by_the_owner_and_the_memory_twin_counts_it(be):
     if be.name == "memory":
         assert be.store.schema_ensured == 2
     else:
-        assert be.pg.schema_runs == 2 and all(sql == PS.SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8") for sql, _ in be.pg.executed[-2:])
+        assert be.pg.schema_runs == 2 and [sql for sql, _ in be.pg.executed[-4:]] == [
+            PS.SCHEMA_PORTFOLIO_FILE.read_text(encoding="utf-8"), PS.SCHEMA_SCALE_FILE.read_text(encoding="utf-8")] * 2
 
 
 def test_cost_method_is_kept_on_the_account(be):

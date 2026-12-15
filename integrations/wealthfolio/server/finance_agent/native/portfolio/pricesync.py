@@ -27,6 +27,15 @@ basis and across any recorded split, is **kept and flagged `suspect`**, never us
 trip it, an unrecorded one does. The flag is computed AT READ TIME from the reader's own split history (the stored rows are shared
 market data: a flag written by whoever ran the sync would be wrong for everybody who recorded a different split history).
 
+**Latest quote, accumulated daily (opt-in).** A provider that declares `accumulate_latest` and is switched on (today only Boerse
+Frankfurt with its LATEST url) is asked, once per run, for the latest price of every instrument that is still held, has no official
+close in the last `LATEST_LOOKBACK_DAYS` (a manual or imported row does not count, except a manual quote for today), and is not `quote_mode = manual`. The answer is stored as that
+EXCHANGE-LOCAL day's close, kind `derived`, source `<provider>_latest` (never `provider`): one row per (listing, day), so a second
+run of the same day refreshes the same row, and a day that already has a manual or provider close is left alone. The row is stored AS
+RECEIVED (a bond's percent price stays a percent); the instrument's `quote_scale` (0.01 = percent of nominal to a fraction, 1 = as
+quoted) is applied when the book is read, to the `*_latest` rows only, so correcting a wrong scale needs no data repair and the shared
+market row never depends on how one person holds the position. The engine's carried-forward rule is untouched.
+
 Only identifiers, currency codes and date ranges leave the server (SPEC 942.12): a request is built from a `Listing` and two dates.
 """
 from __future__ import annotations
@@ -51,6 +60,8 @@ log = logging.getLogger("finance-agent.portfolio.pricesync")
 
 SUSPECT_PCT_ENV = "FINANCE_PORTFOLIO_SUSPECT_PCT"
 DEFAULT_SUSPECT_PCT = Decimal(40)
+LATEST_SUFFIX = "_latest"           # source of a stored latest quote: `<provider id>_latest`, kind derived
+LATEST_LOOKBACK_DAYS = 7            # a provider close this recent means the latest endpoint is not needed
 LEAD_DAYS = 7                       # the first request starts a week before the first activity (prices of the day before)
 _KIND = {"equity": EQUITY, "etf": ETF, "fund": FUND, "bond": BOND, "crypto": CRYPTO, "metal": METAL, "cash_equivalent": FUND}
 
@@ -205,6 +216,17 @@ def flag_suspect(rows: Sequence[StoredPrice], splits: Sequence[Tuple[date, Decim
     return out
 
 
+def is_latest_row(p: StoredPrice) -> bool:
+    return p.point.kind == PriceKind.DERIVED and p.point.source.endswith(LATEST_SUFFIX)
+
+
+def scaled(p: StoredPrice, scale: Decimal) -> StoredPrice:
+    """A latest-quote row in the instrument's unit (`quote_scale`); every other row, and scale 1, is returned unchanged."""
+    if scale == ONE or not is_latest_row(p):
+        return p
+    return replace(p, point=replace(p.point, close=(p.point.close * scale).quantize(Decimal("1e-8"))))
+
+
 # ── the books the engine reads (synchronous, preloaded) ──────────────────────
 
 @dataclass
@@ -234,6 +256,7 @@ async def load_book(store: PortfolioStore, person: str, instruments: Optional[Se
         before = await store.last_price_before(i.listing, start, person) if start > date(1990, 1, 1) else None
         if before is not None:
             rows = [before, *rows]
+        rows = [scaled(r, i.quote_scale) for r in rows]
         if not rows:
             no_price.append(i.id)
             continue
@@ -376,6 +399,48 @@ class PriceSync:
         out.sort(key=lambda pl: (last[pl.key], pl.key))
         return out
 
+    async def _open_instruments(self, person: str) -> set:
+        """Ids of the instruments still held: the net of their BUY/TRANSFER_IN and SELL/TRANSFER_OUT quantities is not zero (a split
+        changes the unit, not whether something is held, so it is ignored here). A sold-out or matured position is not polled forever."""
+        from .lots import effective
+        net: Dict[str, Decimal] = {}
+        for a in effective(await self.store.activities(person)):
+            if not a.instrument:
+                continue
+            if a.type in (ActivityType.BUY, ActivityType.TRANSFER_IN):
+                net[a.instrument] = net.get(a.instrument, Decimal(0)) + a.quantity
+            elif a.type in (ActivityType.SELL, ActivityType.TRANSFER_OUT):
+                net[a.instrument] = net.get(a.instrument, Decimal(0)) - a.quantity
+        return {k for k, v in net.items() if v != 0}
+
+    @staticmethod
+    def _accumulating(p: QuoteProvider) -> bool:
+        return bool(getattr(p, "accumulate_latest", False))
+
+    async def plan_latest(self, person: str, today: Optional[date] = None) -> List[Tuple[Instrument, Planned]]:
+        """The latest-quote requests a run would make (no call, no ledger write). Empty unless an accumulating provider is on."""
+        today = today or self.clock().date()
+        held = await self._open_instruments(person)
+        out: List[Tuple[Instrument, Planned]] = []
+        seen: set = set()
+        for i in await self.store.instruments(person):
+            if i.quote_mode == "manual" or i.id not in held or i.listing in seen:
+                continue
+            lst = self.listing_of(i)
+            provs = tuple(p.id for p in self.registry.candidates(lst, historical=False) if self._accumulating(p))
+            if not provs:
+                continue
+            recent = await self.store.prices(i.listing, today - timedelta(days=LATEST_LOOKBACK_DAYS), today, person)
+            # a PROVIDER close in the look-back means a real history source feeds the listing: nothing to accumulate. Manual and
+            # imported rows do NOT block it (a CSV backfill up to yesterday is exactly when accumulation must start); only a
+            # manual quote for today itself does (the write guard of `_settle_latest` protects the other days)
+            if any(r.point.kind == PriceKind.PROVIDER or (r.point.kind == PriceKind.MANUAL and r.point.day == today) for r in recent):
+                continue
+            seen.add(i.listing)
+            out.append((i, Planned(i.listing, "latest", today, today, provs)))
+        out.sort(key=lambda t: t[1].key)
+        return out
+
     async def _gap(self, key: str, start: date, end: date) -> Optional[Tuple[date, date]]:
         """The bounding span of what the coverage rows do not hold: ONE request per listing, never one per day."""
         gaps = _sub(start, end, merge_coverage(await self.store.coverage(key)))
@@ -389,7 +454,9 @@ class PriceSync:
         today = today or self.clock().date()
         rep = SyncReport(dry_run=dry_run)
         rep.planned = await self.plan(person, today)
+        latest = await self.plan_latest(person, today)
         if dry_run:
+            rep.planned.extend(pl for _, pl in latest)
             return rep
         try:
             self.registry.ledger.count("probe", today.isoformat())            # fail closed BEFORE any request
@@ -414,7 +481,43 @@ class PriceSync:
             rep.requests += len(wire)
             out = await self._settle(pl, res, today)
             rep.outcomes.append(out)
+        for inst, pl in latest:
+            if max_requests is not None and rep.requests >= max_requests:
+                rep.outcomes.append(Outcome(pl.key, "deferred", detail="run limit"))
+                continue
+            res = await self.registry.latest(self.listing_of(inst), only=self._accumulating)
+            if res.status == "ledger_unavailable":
+                rep.aborted = "ledger_unavailable"
+                return rep
+            rep.requests += len([a for a in res.attempts if a.outcome not in ("cap_reached", "breaker_open", "no_symbol", "blocked")])
+            rep.outcomes.append(await self._settle_latest(person, inst, res))
         return rep
+
+    async def _settle_latest(self, person: str, inst: Instrument, res) -> Outcome:
+        """Store the answer as ONE derived row of the exchange-local day it is dated; never over an official or manual close."""
+        key = inst.listing
+        outcomes = {a.outcome for a in res.attempts}
+        if res.points and res.status == "ok":
+            p = res.points[0]
+            src = (p.source or res.provider) + ("" if (p.source or res.provider).endswith(LATEST_SUFFIX) else LATEST_SUFFIX)
+            if any(not is_latest_row(r) for r in await self.store.prices(key, p.day, p.day, person)):
+                return Outcome(key, "skipped", provider=res.provider, detail="an official or manual close exists for that day")
+            now = self.clock()
+            await self.store.put_prices([StoredPrice(PricePoint(key, p.day, p.close, p.currency, False, src, PriceKind.DERIVED), now)])
+            from .entry import touch_instrument            # lazy: entry imports the store layer, not the other way round
+            await touch_instrument(self.store, person, inst.id, p.day)
+            return Outcome(key, "ok", 1, res.provider)
+        if res.points:
+            return Outcome(key, "stale", len(res.points), res.provider, "served from a stale cache: asked again next run")
+        if not res.attempts:
+            return Outcome(key, "no_provider", detail="no accumulating provider is enabled for this listing")
+        if outcomes <= {"empty", "ok"}:
+            return Outcome(key, "no_data")
+        if outcomes <= {"cap_reached", "breaker_open", "blocked", "rate_limited"}:
+            return Outcome(key, "deferred", detail=",".join(sorted(outcomes)))
+        if outcomes <= {"no_symbol", "unsupported"}:
+            return Outcome(key, "unsupported", detail=",".join(sorted(outcomes)))
+        return Outcome(key, "failed", detail=",".join(sorted(outcomes)))
 
     async def _settle(self, pl: Planned, res, today: date) -> Outcome:
         now = self.clock()
@@ -446,4 +549,4 @@ class PriceSync:
 
 
 __all__ = ["ECBProvider", "build_pricing_registry", "split_history", "unadjust", "flag_suspect", "load_book", "Book", "PriceSync",
-           "SyncReport", "Outcome", "Planned", "suspect_threshold", "DEFAULT_SUSPECT_PCT"]
+           "SyncReport", "Outcome", "Planned", "scaled", "is_latest_row", "LATEST_SUFFIX", "suspect_threshold", "DEFAULT_SUSPECT_PCT"]

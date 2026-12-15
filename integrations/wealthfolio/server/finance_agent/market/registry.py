@@ -171,6 +171,7 @@ class QuoteProvider:
     enable_env: str = ""                       # FINANCE_PRICE_<ID>_ENABLED for a keyless opt-in provider
     hosts: Tuple[str, ...] = ()
     explicit_only: bool = False                # asked only when the installer chose it for the instrument or its kind
+    accumulate_latest: bool = False            # its latest quote is stored once a day as a derived close by the price sync
     http_name: str = ""                        # the name this provider passes to MarketHttp.fetch ("" = its id)
 
     def key(self) -> str:
@@ -440,8 +441,10 @@ class Registry:
             return None
         return Listing(key=f"fx:{b}{q}", symbol=f"{b}/{q}", kind=FX, currency=q)
 
-    async def latest(self, listing: Listing) -> Lookup:
-        return await self._run(listing, historical=False, call=lambda p, l: p.quote_latest(l))
+    async def latest(self, listing: Listing, only: Optional[Callable[[QuoteProvider], bool]] = None) -> Lookup:
+        """The latest quote. `only` restricts the providers asked (the price sync's daily accumulation asks only the providers
+        that declare `accumulate_latest`, so a keyless default such as Yahoo is never called for it)."""
+        return await self._run(listing, historical=False, call=lambda p, l: p.quote_latest(l), only=only)
 
     async def range(self, listing: Listing, start: date, end: date) -> Lookup:
         res = await self._run(listing, historical=True, call=lambda p, l: p.quote_range(l, start, end))
@@ -450,11 +453,13 @@ class Registry:
             res.status = "missing"
         return res
 
-    async def _run(self, listing: Listing, *, historical: bool, call) -> Lookup:
+    async def _run(self, listing: Listing, *, historical: bool, call, only: Optional[Callable[[QuoteProvider], bool]] = None) -> Lookup:
         res = Lookup([], attempts=[])
         stale_hold: Optional[Tuple[str, List[PricePoint]]] = None
         today = datetime.fromtimestamp(self.clock(), tz=timezone.utc).date().isoformat()
         for p in self.candidates(listing, historical=historical):
+            if only is not None and not only(p):
+                continue
             pid = p.id
             try:
                 state = self._state(pid)
