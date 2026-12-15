@@ -113,6 +113,13 @@ only the tip: `gitleaks detect --log-opts="--all"` for secrets, plus
 privacy gate (`docs/dev/privacy-guard.md`) for personal data. Fix by rewriting
 only if something real turns up; rotate any credential that ever appeared.
 
+**Commit identities (runbook D1).** `scripts/privacy-guard/commit-metadata.py` checks author and
+committer of the whole graph. The project's public role address is on the explicit accept list
+(env `COMMIT_METADATA_ACCEPT` or `--accept-email`, supplied at run time; file `scripts/privacy-guard/accepted-identities.txt` for non-blocklisted ones; exempt from the e-mail rules only, counted as
+`accepted N commits`, name still checked). The owner decided on 2026-12-15 that `refs/pull/*` and
+the 96 historical commits with the owner's former personal address are an accepted, documented
+exposure: no rewrite, no purge. The check must be clean on the main graph.
+
 ## 9. Flip visibility
 
 Only after 1 to 8: Settings, General, Danger zone, Change visibility, then the

@@ -332,7 +332,11 @@ reachable from any ref (`--all`: fetch the pull refs first with
 form, the generic e-mail rule, and the personal blocklist (name or address). It prints counts per rule and per role and the
 **names of the refs** that contain a flagged commit (a commit reachable only from `refs/pull/*` cannot be rewritten, so the
 ref names decide what is possible), never a name or an address. Exit 0 clean, 1 flagged, 2 error;
-`--require-fingerprints` makes a missing blocklist an error. Tests: `tests/test_commit_metadata.py`.
+`--require-fingerprints` makes a missing blocklist an error. **Accept list:** an explicit, narrow list of deliberate public
+addresses (`scripts/privacy-guard/accepted-identities.txt`, one per line, only for addresses not on the blocklist; `--accept-email ADDR`, repeatable; env
+`COMMIT_METADATA_ACCEPT`, comma list) is exempt from `email-not-noreply` and `email-generic` only (the name is still checked),
+and is reported as `accepted N commits`, never by address. Accepted wins over the owner's blocklist unless `--strict-accept`;
+`prepublish.py audit` reads the same list (accepted wins there). Tests: `tests/test_commit_metadata.py`.
 
 Fixing an `identity` or `history` blocker means rewriting history (`git filter-repo --mailmap FILE` for
 identities), which changes every hash from the first touched commit on: tags, release assets and images named

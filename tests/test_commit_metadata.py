@@ -96,3 +96,65 @@ def test_blocklist_hit_on_a_name_is_reported_by_category(repo, tmp_path, capsys)
 
 def test_require_fingerprints_fails_without_a_blocklist(repo, capsys):
     assert cm.main(["--repo", str(repo), "--require-fingerprints"]) == 2
+
+
+ROLE = "team-role" + "@" + "acme-widgets" + ".io"            # invented public role address
+
+
+def _owner_blocklist(tmp_path, text):
+    fp = tmp_path / "fp.txt"
+    entries, _, _ = bf.fingerprint(SALT, (("contact", text),))
+    bf.write_out(str(fp), entries, pg.salt_check(SALT))
+    (tmp_path / "salt").write_text(SALT.decode() + "\n")
+    return ["--fingerprints", str(fp), "--salt-file", str(tmp_path / "salt")]
+
+
+def test_accept_email_exempts_and_counts_without_printing(repo, capsys, monkeypatch):
+    monkeypatch.setattr(cm.pp, "ACCEPT_FILE", "/nonexistent")
+    commit(repo, "Octo", ROLE, cname="GitHub", cemail=ROLE)
+    assert cm.main(["--repo", str(repo)]) == 1                      # not accepted yet
+    capsys.readouterr()
+    assert cm.main(["--repo", str(repo), "--accept-email", ROLE.upper()]) == 0
+    out = capsys.readouterr().out
+    assert "accepted 1 commits" in out and ROLE not in out and "acme" not in out
+
+
+def test_accept_via_env_and_file(repo, tmp_path, monkeypatch, capsys):
+    f = tmp_path / "acc.txt"
+    f.write_text(f"# comment\n\n{ROLE}  # role\n")
+    commit(repo, "Octo", ROLE)
+    monkeypatch.setenv("COMMIT_METADATA_ACCEPT", "other" + "@" + "acme-widgets.io")
+    assert cm.pp.load_accepted(path=str(f)) == {ROLE, "other" + "@" + "acme-widgets.io"}
+    monkeypatch.setattr(cm.pp, "ACCEPT_FILE", str(f))
+    monkeypatch.delenv("COMMIT_METADATA_ACCEPT")
+    assert cm.main(["--repo", str(repo)]) == 0
+    assert "accepted 1 commits" in capsys.readouterr().out
+
+
+def test_accept_is_narrow_other_address_still_flagged(repo, monkeypatch, capsys):
+    monkeypatch.setattr(cm.pp, "ACCEPT_FILE", "/nonexistent")
+    commit(repo, "Octo", ROLE)
+    commit(repo, "Jane R", REAL_MAIL)
+    assert cm.main(["--repo", str(repo), "--accept-email", ROLE]) == 1
+    out = capsys.readouterr().out
+    assert "email-not-noreply" in out and "commits with a flagged identity: 1" in out
+
+
+def test_accepted_address_name_is_still_checked(repo, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cm.pp, "ACCEPT_FILE", "/nonexistent")
+    bl = _owner_blocklist(tmp_path, OWNER)
+    commit(repo, OWNER, ROLE)
+    assert cm.main(["--repo", str(repo), "--accept-email", ROLE, *bl]) == 1
+    out = capsys.readouterr().out
+    assert "fingerprint:contact" in out and "Quartermaine" not in out
+
+
+def test_blocklisted_address_accepted_wins_unless_strict(repo, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cm.pp, "ACCEPT_FILE", "/nonexistent")
+    bl = _owner_blocklist(tmp_path, ROLE)
+    commit(repo, "Octo", ROLE)
+    assert cm.main(["--repo", str(repo), "--accept-email", ROLE, *bl]) == 0
+    capsys.readouterr()
+    assert cm.main(["--repo", str(repo), "--accept-email", ROLE, "--strict-accept", *bl]) == 1
+    out = capsys.readouterr().out
+    assert "fingerprint:contact" in out and "email-not-noreply" not in out and ROLE not in out

@@ -1,0 +1,6 @@
+# Commit e-mail addresses that are a deliberate PUBLIC identity, exempt from the two e-mail rules
+# of commit-metadata.py / prepublish.py audit (the name is still checked). One per line.
+# Keep this list to project role addresses created to be public; never a personal address.
+# The project role address is NOT written here: the privacy guard's personal blocklist matches it,
+# and a blocklist hit cannot be allowed from the repository. Supply it at run time instead:
+#   COMMIT_METADATA_ACCEPT=<role address> python3 scripts/privacy-guard/commit-metadata.py ...

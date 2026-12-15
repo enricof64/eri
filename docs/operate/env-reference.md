@@ -1205,6 +1205,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_TOOLCHAINS_NPM_SEED_MB` | code-runner |  | configuration |  |
 | `CODE_WALL_S` | code-runner |  | - |  |
 | `CODE_WARN_LLM_CALLS` | code-runner |  | - |  |
+| `COMMIT_METADATA_ACCEPT` | install/scripts |  | - |  |
 | `CONN_CACHE_TTL` | mem0-ingest | `300` | - |  |
 | `CONSULT_AGENTS` | brain-assist | `1` | - |  |
 | `CONSULT_AGENT_MAX_PER_TURN` | brain-assist |  | - |  |

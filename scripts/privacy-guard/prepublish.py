@@ -44,7 +44,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -108,6 +108,32 @@ def _identity_ok(name: str, email: str) -> bool:
     return _safe_email(email) or bool(_BOT.search(name.strip()))
 
 
+ACCEPT_ENV = "COMMIT_METADATA_ACCEPT"
+ACCEPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "accepted-identities.txt")
+
+
+def _norm_addr(a: str) -> str:
+    return a.strip().strip("<>").lower()
+
+
+def load_accepted(cli: Sequence[str] = (), env: Optional[str] = None, path: Optional[str] = None) -> Set[str]:
+    """The explicit, narrow list of e-mail addresses that are a deliberate public identity: the
+    repo file (one per line, `#` comments), the env var (comma list) and the CLI values, merged."""
+    out: Set[str] = set()
+    path = path or ACCEPT_FILE
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            for ln in fh:
+                ln = ln.split("#", 1)[0].strip()
+                if ln:
+                    out.add(_norm_addr(ln))
+    for v in (env if env is not None else os.environ.get(ACCEPT_ENV, "")).split(","):
+        if v.strip():
+            out.add(_norm_addr(v))
+    out.update(_norm_addr(v) for v in cli if v.strip())
+    return out
+
+
 def identities(repo: str, revs: Sequence[str]) -> Dict[Tuple[str, str], Dict[str, object]]:
     """(name, email) -> {count, first, last, roles} over the commits and annotated tags of `revs`."""
     out: Dict[Tuple[str, str], Dict[str, object]] = {}
@@ -150,12 +176,14 @@ def run_audit(repo: str, revs: Sequence[str], *, max_branches: int = 50, max_blo
 
     # ── identity ──────────────────────────────────────────────────────────
     ids = identities(repo, revs)
+    accepted = load_accepted()   # same list as commit-metadata.py; accepted wins (no strict mode here)
     c = Check("identity", BLOCKER, "Author, committer and tagger identities")
     for i, ((name, email), d) in enumerate(sorted(ids.items(), key=lambda kv: -int(kv[1]["count"])), 1):
         why = []
-        if not _identity_ok(name, email):
+        acc = _norm_addr(email) in accepted
+        if not acc and not _identity_ok(name, email):
             why.append("e-mail is not a noreply/example address")
-        hits = pg.scan_text("identity", f"{name} <{email}>", cfg, bl)
+        hits = pg.scan_text("identity", f"{name} <{'' if acc else email}>", cfg, bl)
         why += [h.rule for h in hits if h.rule.startswith("fingerprint:")]
         if why:
             c.ok = False
