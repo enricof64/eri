@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1750 names: A=655, B=248, C=786, D=14, E=47 (class E is not listed below).
+1753 names: A=657, B=248, C=787, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -292,6 +292,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_API_KEY_FILE` | (compose only) |  | - |  |
 | `FINANCE_BROKER_JWKS` | integrations/wealthfolio | `http://brain-assist:8000/v1/broker/jwks` | - |  |
 | `FINANCE_CATEGORIES_FILE` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_EB_KEY_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FEED_WF_PASSWORD_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FEED_WF_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FINNHUB_KEY` | integrations/wealthfolio |  | configuration |  |
@@ -301,6 +302,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_LINK_REDIRECT_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_LINK_RULES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PG_DSN_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_POWENS_CLIENT_SECRET_FILE` | (tests only) |  | - |  |
 | `FINANCE_PRIMARY_USER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SECRETS_DIR` | (compose only) | `./secrets/finance` | - |  |
@@ -1280,6 +1282,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
 | `FINANCE_DEFAULT_BENCHMARK` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_EB_APP_ID` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FIRE_NOTE` | integrations/wealthfolio | `Also consider your future public pension and how withdrawals` | configuration |  |
 | `FINANCE_JUSTETF` | integrations/wealthfolio | `1` | configuration |  |
 | `FINANCE_LEGACY_FEED` | integrations/wealthfolio |  | - |  |

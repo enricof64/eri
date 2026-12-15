@@ -136,19 +136,24 @@ def test_advisor_token_can_draft_but_has_no_commit(client, fake, env):
 
 # SPEC §879: the preset also offers the generic native writes. Each one is a pair: the preview runs at once, the commit
 # asks on the phone. These are the previews each commit of the preset needs next to it.
+RESERVED_NATIVE_READS = 3        # native_status, native_institutions, native_parity: the three GETs of SPEC §936 that `oapi__finance__native_*` admits
 PARTNER = {"commit_asset_classification_draft": "prepare_asset_classification",
            "commit_categorization_rule": "create_categorization_rule",
            "commit_transaction_categories": "propose_transaction_categories"}
 
 
 def preset_native():
-    return [t[len(NATIVE):] for t in PRESET["tools"] if t.startswith(NATIVE)]
+    """The native tools the preset allows: its names and the `*_family` globs of the prepare/commit pairs (SPEC §937 made room
+    for the native finance tools), expanded against the verified catalogue."""
+    pats = [t[len(NATIVE):] for t in PRESET["tools"] if t.startswith(NATIVE)]
+    return sorted(n for n in BY if any(fnmatch.fnmatchcase(n, p) for p in pats))
 
 
 def preset_oapi():
-    """The finance operations the preset allows (it names them and three globs: simula_*, *_calendar, spese_*), as op names."""
-    pats = [t for t in PRESET["tools"] if t.startswith("oapi__finance__")]
-    ops = [op["name"] for op in openapi.operations(lean_openapi())]
+    """The finance operations the preset allows (it names them and three globs: simula_*, *_calendar, spese_*), as op names.
+    The `native_*` reads (SPEC §936/§937, the native status of the bank feed) are counted apart, see RESERVED_NATIVE_READS."""
+    pats = [t for t in PRESET["tools"] if t.startswith("oapi__finance__") and t != "oapi__finance__native_*"]
+    ops = [op["name"] for op in openapi.operations(lean_openapi()) if not op["name"].startswith("native_")]
     return sorted(o for o in ops if any(fnmatch.fnmatchcase("oapi__finance__" + o, p) for p in pats))
 
 
@@ -182,7 +187,7 @@ def test_preset_instructions_fit_say_which_to_use_and_route_the_native_edits():
         stems = re.findall(r"\*_([a-z_]+)", ins)
         for n in preset_native():
             assert n in ins or any(st in n for st in stems), n
-    assert PRESET["version"] == "2.4.0"
+    assert PRESET["version"] == "2.5.0"
 
 
 # The two reads of the native surface (SPEC §936) are the agent's own tools, not Wealthfolio operations:
@@ -203,7 +208,11 @@ def test_tool_budget_fits_the_production_cap_of_100():
     """MCP_MAX_TOOLS counts every MCP tool of the turn, `finance` before `wealthfolio`: 44 + 54 = 98. An agent's list is
     capped at 100 NAMES (agents.service.MAX_TOOLS), so three globs stand for seven read-only finance operations."""
     assert len(preset_oapi()) + len(preset_native()) == 98 <= 100
-    assert len(PRESET["tools"]) <= 100 and sum(t.startswith("oapi__finance__") and "*" in t for t in PRESET["tools"]) == 3
+    # with the three native reads of SPEC §936 the production MCP_MAX_TOOLS must be 101 (it is 100 today): a host setting, in the
+    # PR of SPEC §937 and docs/operate/finance-native.md, so the cap never silently drops a Wealthfolio tool
+    assert 98 + RESERVED_NATIVE_READS == 101
+    assert len(PRESET["tools"]) <= 100 and sum(t.startswith("oapi__finance__") and "*" in t and "native" not in t for t in PRESET["tools"]) == 3
+    assert "oapi__finance__native_*" in PRESET["tools"] and "finance_*" in PRESET["tools"]          # the native tools of SPEC §936/§937
 
 
 def test_preset_exposes_exactly_its_tools_even_with_a_full_token(client, fake, env, monkeypatch):
@@ -455,7 +464,7 @@ def test_both_servers_fit_the_per_turn_cap_only_when_it_is_raised(client, fake, 
     sid = client.post("/v1/mcp/servers", json=body, headers=H).json()["id"]          # 46 tools, sorts before wealthfolio
     asyncio.run(registry.refresh(sid))
     agent = ["mcp__finance__*"] + [t for t in PRESET["tools"] if t.startswith(NATIVE)]
-    want = {t for t in PRESET["tools"] if t.startswith(NATIVE)}
+    want = {NATIVE + n for n in preset_native()}
     monkeypatch.setenv("MCP_MAX_TOOLS", "100")
     assert want <= {t.name for t in registry.tools_for(P, agent=agent)}               # 46 stand-in + 54 = 100: exactly the cap
     monkeypatch.setenv("MCP_MAX_TOOLS", "40")

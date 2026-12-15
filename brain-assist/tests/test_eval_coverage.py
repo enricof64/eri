@@ -22,6 +22,8 @@ EXCEPTIONS = {
     "request_connector_setup": "a secure setup card (flag SECRET_CARD, a client that declared cards): an eval turn draws no card and writes nothing",
     "setup_status": "read-only catalogue of connectors, offered only in the Settings chat (a temporary chat): an eval turn never opens one",
     "setup_discovery": "reads the person's own loaded discovery file, offered only in the Settings chat once one is loaded: an eval turn never has one",
+    **{t: "read-only ERI Finance checklist and guide (SPEC §937), offered only in the Settings chat once the finance screens are on: an eval turn never opens one"
+       for t in ("setup_finance_status", "setup_finance_guide")},
     "propose_host_change": "proposes a typed host change to an administrator in the Settings chat (Level 3); an eval turn has no discovery file and no admin approval",
     "confirm_action": "runs only after a person's yes on a card: an eval turn refuses writes before any card",
     "generate_image": "a paid/GPU image job: not run by an eval, no fixture for its result yet",

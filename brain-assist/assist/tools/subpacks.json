@@ -511,6 +511,25 @@
       "pensione",
       "indipendenza finanziaria"
      ]
+    },
+    {
+     "id": "native",
+     "index": "ERI's own bank feed (native mode): linked banks, consent end, call budget, banks available, parity with the old feed",
+     "tools": [
+      "native_status",
+      "native_institutions",
+      "native_parity"
+     ],
+     "words": [
+      "collega",
+      "consenso",
+      "sincroniz",
+      "estratto conto",
+      "conto (?:è )?fermo",
+      "bank (?:link|statement|connection)",
+      "link my bank",
+      "native"
+     ]
     }
    ]
   },

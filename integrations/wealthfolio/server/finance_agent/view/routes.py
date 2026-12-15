@@ -397,11 +397,12 @@ async def household_consent(body: _Consent, request: Request, who: Caller = Depe
 
 
 def install(app: Any) -> None:
-    from . import split_routes, status_routes, sync_routes, writes         # SPEC §919, §920, §936: imported here, they import this module
+    from . import setup_routes, split_routes, status_routes, sync_routes, writes   # SPEC §919, §920, §936, §937: imported here, they import this module
     app.include_router(router)
     app.include_router(writes.router)
     app.include_router(split_routes.router)
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
+    app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
 
     @app.exception_handler(StoreError)

@@ -71,3 +71,18 @@ apart from them: **without this exact file the stored payloads cannot be read** 
 - **Schema and rollback.** finance-agent creates the tables itself when both flags are on (`finance_agent/native/schema_raw.sql`, idempotent, owner role
   of the `finance` schema, nothing of the existing tables is touched). The normal rollback is to turn the flag off. To remove the empty ledger
   completely, take a dump and run `schema_raw_rollback.sql` as the owner role: it drops every `raw_*` table, the guard function and the version row.
+
+## Setting it up with the configuring agent, and choosing the source per person (SPEC §937)
+
+- **The Settings chat can check the setup, never do it for you.** With `SECRET_CARD` and `FINANCE_VIEW_ENABLED` on, the chat has two read-only tools,
+  `setup_finance_status` and `setup_finance_guide`. For an administrator the status lists, per bank provider, which variables or files are missing,
+  unreadable or open to other users (names only), plus the history-boundary file, the raw-ledger key file and the feed flags; a member sees only their
+  own banks, consent end and call budget. A provider's reachability is checked only when the person asks (`probe`, one call to its bank list, cached 10 minutes).
+  **Provider credentials stay host files** (the secure card is not used: the cron sync cannot read its rows). A key is never typed in a chat.
+- **Per-person source.** `finance.person_setting` (applied by the switch itself, `native/schema_setting.sql`, rollback `schema_setting_rollback.sql`) stores
+  `wrapper` or `native` per person. It beats `FINANCE_NATIVE_USERS` (which now only seeds people without a stored choice); `FINANCE_NATIVE_ENABLED` still beats all.
+  The person switches from the Finance screen through `POST /v1/finance/source`, which asks a phone card (`finance_source_switch`); no agent can. A switch flips one row:
+  nothing is copied or deleted and the same card switches back. Native is refused until the person has a native account; wrapper until a portfolio connector is linked.
+  Rollback of the whole feature: delete the rows (or drop the table); people fall back to the bootstrap rule.
+- **Tool budget.** The Finance agent's tool list is capped at 100 names, and `MCP_MAX_TOOLS` counts every MCP tool of the turn: with the three native reads of SPEC §936
+  it must be **101** (`MCP_MAX_TOOLS=101` in the brain-assist environment) before they ship.

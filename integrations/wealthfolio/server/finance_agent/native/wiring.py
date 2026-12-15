@@ -25,10 +25,15 @@ def native_users(env: Optional[Dict[str, str]] = None) -> set:
 
 def mode_for(user: str, wealthfolio_linked: bool, env: Optional[Dict[str, str]] = None) -> str:
     """`native` when the flag is on and the person is listed in FINANCE_NATIVE_USERS (`*` = everybody) or has no
-    Wealthfolio to read; `wrapper` otherwise. With the flag off it is always the wrapper."""
+    Wealthfolio to read; `wrapper` otherwise. With the flag off it is always the wrapper. A stored choice of the person
+    (SPEC §937, `person_setting`, read from a per-request cache: no I/O here) beats that bootstrap rule."""
     env = os.environ if env is None else env
     if (env.get("FINANCE_NATIVE_ENABLED") or "").strip().lower() not in ("1", "true", "yes", "on"):
         return "wrapper"
+    from . import person_setting
+    chosen = person_setting.peek(user)
+    if chosen:
+        return chosen
     users = native_users(env)
     if "*" in users or (user or "").strip().lower() in users or not wealthfolio_linked:
         return "native"
@@ -151,4 +156,23 @@ def get_store(request: Any) -> Optional[NativeStore]:
     if st is None:
         st = store_from_env()
         request.app.state.native_store = st
+    return st
+
+
+async def bind_source_choice(request: Any) -> None:
+    """App-level dependency (SPEC §937): load the stored per-person source into the 10 s cache that `mode_for` reads. Does nothing
+    with the native mode off; a store that is down keeps the last rows (or the bootstrap rule), it never fails the request."""
+    if not enabled():
+        return
+    from . import person_setting
+    await person_setting.warm(setting_store(request))
+
+
+def setting_store(request: Any):
+    """The setting store of this process. Tests put one on `app.state.setting_store`."""
+    from . import person_setting
+    st = getattr(request.app.state, "setting_store", None)
+    if st is None:
+        st = person_setting.setting_store_from_env()
+        request.app.state.setting_store = st
     return st

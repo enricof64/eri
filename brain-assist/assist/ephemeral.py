@@ -43,6 +43,7 @@ READ_ONLY = frozenset(eval_policy.READ_ONLY - {
     "deep_research",
     # the secure setup card (SPEC §838): its row lives in memory for a temporary chat, and the Settings chat's read of the catalogue
     "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",
+    "setup_finance_status", "setup_finance_guide",          # SPEC §937: read-only ERI Finance checklist and guide
 }
 
 DENIED = ("{name}: not executed - this is a TEMPORARY chat: nothing in it is saved and it cannot change anything "

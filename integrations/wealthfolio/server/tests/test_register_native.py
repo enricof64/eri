@@ -99,7 +99,8 @@ def test_with_the_native_connector_the_agent_keeps_its_native_names_and_prunes_t
     monkeypatch.setattr("sys.argv", ["register.py", "--commit"])
     mod.main()
     tools = agent_posted(calls)["tools"]
-    assert "mcp__wealthfolio__commit_account_change" in tools and "mcp__wealthfolio__get_net_worth" in tools
+    # the writes are named by family pattern (`*_account_change` = prepare + commit), which keeps the allowlist inside the 100-name cap
+    assert "mcp__wealthfolio__*_account_change" in tools and "mcp__wealthfolio__get_net_worth" in tools
     assert not [t for t in tools if t.endswith(("storico_patrimonio", "obiettivi", "cerca_operazioni"))]
     assert len(tools) <= 100
 

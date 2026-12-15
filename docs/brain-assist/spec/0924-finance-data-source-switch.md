@@ -1,6 +1,6 @@
 ## 924. ERI Finance: choosing the data source, wrapper or native, per person (2026-12-13, branch `docs/finance-raw-ledger`)
 
-Specification of the design `docs/design/2026-12-finance-raw-ledger.md` sections 3-5. Replaces the operator variable `FINANCE_NATIVE_USERS` (§904, the «not done» of §919) with a stored per-person choice. **Documentation only.** `FINANCE_NATIVE_ENABLED` stays the master switch.
+Specification of the design `docs/design/2026-12-finance-raw-ledger.md` sections 3-5. Replaces the operator variable `FINANCE_NATIVE_USERS` (§904, the «not done» of §919) with a stored per-person choice. **Documentation only; R6 (the stored setting, the cached `mode_for` resolution) and the approved write `finance_source_switch` are built by §937, the copy-verify-flip and the package are not.** `FINANCE_NATIVE_ENABLED` stays the master switch.
 
 ### 924.1 Contract
 

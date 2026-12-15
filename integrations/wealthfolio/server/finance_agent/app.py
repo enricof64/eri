@@ -54,6 +54,7 @@ log = logging.getLogger("finance-agent")
 async def _bind_scopes(request: Request) -> None:
     from .native import wiring as native_wiring
     await native_wiring.bind_scopes(request)
+    await native_wiring.bind_source_choice(request)         # SPEC §937: the stored per-person source, once per request
 
 
 app = FastAPI(title="ERI Finance", version="1.0.0", dependencies=[Depends(_bind_scopes)],

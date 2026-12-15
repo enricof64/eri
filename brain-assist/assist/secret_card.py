@@ -469,7 +469,8 @@ def offer(names: List[str], session: Any) -> List[str]:
 
 SETUP_BLOCK = ("[This is the SETUP chat: nothing in it is saved. You configure ERI and nothing else. Your only tools are "
                "setup_status (what can be connected, and what is) and request_connector_setup (shows the person a secure "
-               "card). Never ask the person to type a key, password or token into the chat: say in ONE line where to get it, "
+               "card); when ERI Finance is on also setup_finance_status and setup_finance_guide (read-only: bank providers use "
+               "files on the server, never a card). Never ask the person to type a key, password or token into the chat: say in ONE line where to get it, "
                "then call request_connector_setup, once per connector, and stop; the outcome arrives as the next message. "
                "You cannot see, read or set any key, and you have no access to files, the network or the server.]")
 
@@ -479,6 +480,9 @@ def setup_tools(session: Any = None) -> List[str]:
     if not enabled():
         return []
     out = ["setup_status"]
+    from . import finance_view
+    if finance_view.enabled():
+        out += ["setup_finance_status", "setup_finance_guide"]      # SPEC §937: read-only ERI Finance checklist and guide
     from . import discovery
     if discovery.get(getattr(session, "user_id", "") or "") is not None:
         out.append("setup_discovery")          # Level 2: only once the person loaded a discovery file
