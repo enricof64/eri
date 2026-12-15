@@ -36,6 +36,7 @@ REQUIRED_CHECKS=("Checks result" "Privacy guard")
 # Third-party actions the workflows use (all pinned by commit SHA).
 ALLOWED_ACTIONS=("gradle/actions/*" "docker/*" "android-actions/setup-android@*" "renovatebot/github-action@*" "astral-sh/setup-uv@*")
 RUNNERS=(eri-1 eri-2 eri-3)
+RUNNER_VARS=(CI_RUNNER CI_RUNNER_TESTS ARM64_RUNNER)   # every repository variable that can name a self-hosted runner
 
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while [ $# -gt 0 ]; do
@@ -153,22 +154,31 @@ if want ruleset; then
   upsert_ruleset "release tags"
 fi
 
-# ── runners and the CI_RUNNER variable ──────────────────────────────────────
-# Without CI_RUNNER every job falls back to GitHub's ubuntu-24.04 (free minutes
-# on a public repository). The containers behind eri-1..3 are stopped on the
-# server by hand: this only removes their registration.
+# ── runners and the runner variables ───────────────────────────────────────
+# Without them every job falls back to GitHub's ubuntu-24.04 (free minutes on a
+# public repository). CI_RUNNER and CI_RUNNER_TESTS (tests.yml reads it first)
+# both point at the self-hosted runners; ARM64_RUNNER (images-arm64.yml) can too.
+# ALL of them go, otherwise a job queues forever on a runner that no longer
+# exists. The containers behind eri-1..3 are stopped on the server by hand:
+# this only removes their registration.
 if want runners; then
   say "runners"
-  # keep the value (a JSON label list, not a secret): going back to private needs it
-  if [ "$APPLY" = 1 ]; then
-    # Outside the checkout on purpose: a `public-launch-backup/` in the working tree is one
-    # `git add -A` away from the public repository.
-    BACKUP_DIR="${PUBLIC_LAUNCH_BACKUP_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/eri/public-launch-backup}"
-    ( umask 077; mkdir -p "$BACKUP_DIR" )
-    ( umask 077; "${API[@]}" "repos/$REPO/actions/variables/CI_RUNNER" --jq .value > "$BACKUP_DIR/CI_RUNNER.value" 2>/dev/null ) \
-      && echo "  - CI_RUNNER value saved in $BACKUP_DIR/CI_RUNNER.value (going back to private needs it)" || true
-  fi
-  run "delete the CI_RUNNER variable (jobs go back to ubuntu-24.04)" -- "${API[@]}" -X DELETE "repos/$REPO/actions/variables/CI_RUNNER"
+  # Outside the checkout on purpose: a `public-launch-backup/` in the working tree is one
+  # `git add -A` away from the public repository.
+  BACKUP_DIR="${PUBLIC_LAUNCH_BACKUP_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/eri/public-launch-backup}"
+  [ "$APPLY" = 1 ] && ( umask 077; mkdir -p "$BACKUP_DIR" )
+  for v in "${RUNNER_VARS[@]}"; do
+    present=true
+    if [ "$APPLY" = 1 ]; then
+      # keep the value first (a JSON label list, not a secret): going back to private needs it
+      if ( umask 077; "${API[@]}" "repos/$REPO/actions/variables/$v" --jq .value > "$BACKUP_DIR/$v.value" 2>/dev/null ); then
+        echo "  - $v value saved in $BACKUP_DIR/$v.value (going back to private needs it)"
+      else
+        rm -f "$BACKUP_DIR/$v.value"; present=false; echo "  - $v: not set, skipped"
+      fi
+    else echo "  - $v: value would be saved in \$PUBLIC_LAUNCH_BACKUP_DIR/$v.value first"; fi
+    [ "$present" = true ] && run "delete the $v variable (jobs go back to ubuntu-24.04)" -- "${API[@]}" -X DELETE "repos/$REPO/actions/variables/$v"
+  done
   for r in "${RUNNERS[@]}"; do
     if [ "$APPLY" = 1 ]; then
       id=$("${API[@]}" "repos/$REPO/actions/runners" --jq ".runners[]|select(.name==\"$r\")|.id")
@@ -188,6 +198,8 @@ if want verify; then
     "${API[@]}" "repos/$REPO/rulesets" --jq '.[]|"ruleset \(.name) \(.enforcement)"'
     "${API[@]}" "repos/$REPO/actions/variables" --jq '"variables: \([.variables[].name]|join(","))"'
     "${API[@]}" "repos/$REPO/actions/runners" --jq '"self-hosted runners left: \(.total_count)"'
+    left=$("${API[@]}" "repos/$REPO/actions/variables" --jq '[.variables[].name|select(test("^(CI_RUNNER|ARM64_RUNNER)"))]|join(",")')
+    [ -z "$left" ] && echo "runner variables left: none" || echo "WARNING runner variables left: $left (D6 wants none)"
   else
     echo "  (would read back: repo flags, private reporting, fork approval, rulesets, variables, runners)"
   fi
@@ -197,7 +209,8 @@ cat <<'EOF'
 
 NOT doable through the API (do by hand, docs/dev/going-public.md):
   - GHCR packages: Package settings -> Change visibility -> Public, for every
-    image the installer pulls (everything in .github/images.json except the one
-    marked "privata"); link each to the repository.
+    image the installer pulls (everything in .github/images.json: none is marked
+    private; code-sandbox only if built after the agentmemory removal, see
+    T-minus 8); link each to the repository.
   - Pages / social preview image (optional).
 EOF

@@ -22,7 +22,7 @@ differently.
 1. **Every action on GitHub happens only on the day the repository becomes
    public.** That covers: the corrected PR and release texts (edited
    with `scripts/public-launch-redact-texts.py`, already prepared), turning off
-   the self-hosted runners and deleting `CI_RUNNER`, making the GHCR packages
+   the self-hosted runners and deleting the runner variables (`CI_RUNNER`, `CI_RUNNER_TESTS`, `ARM64_RUNNER`), making the GHCR packages
    public, applying `scripts/public-launch.sh`, and the runbook steps D1 to D10.
    Before the day nothing is changed on GitHub; everything that can be prepared
    in the repository (documents, scripts, `CODEOWNERS`, the Go module path) is
@@ -50,7 +50,7 @@ differently.
 |---|---|
 | All commits reachable from any ref, **including the 1,500+ commits that only live in `pull/*` refs** (a force-push or a branch delete does not remove them; only GitHub Support can) | Repository **secrets** (names are visible to admins only; values never) |
 | Every PR title, body and comment; every release note and asset | Repository **variables** (admins only) |
-| The 119 releases and their APK/installer assets | The owner's machine, `.git/config` remotes, the personal blocklist of the privacy guard |
+| The 43 releases (`gh release list --limit 200 | wc -l` to recount) and their APK/installer assets | The owner's machine, `.git/config` remotes, the personal blocklist of the privacy guard |
 | Issue and PR templates, workflows and their logs | Container images **until their package is made public** (see step D5) |
 
 Accepting this is decision A: *publish as is*. The alternative (a fresh copy
@@ -73,6 +73,8 @@ Do these in this order. Each must be green before the day.
      accepted (the licence holder's name in `NOTICE`, example
      address ranges in the privacy-guard doc and source). Anything else:
      stop and decide.
+   - **Commit metadata** (author and committer name and e-mail, which the two
+     scans above do not read, they read added lines): see D1.
 3. **Texts.** `scripts/public-launch-redact-texts.py scan` (needs the
    blocklist for the personal-data layer). Fix what it lists with
    `fix --pr N ... [--apply]`; PR/release body edits are external actions and
@@ -95,8 +97,15 @@ Do these in this order. Each must be green before the day.
    every command once. Required check names must match what a recent PR head
    shows (`gh api repos/enricof64/eri/commits/<sha>/check-runs`).
 8. **Packages.** Confirm which images the installer pulls
-   (`.github/images.json`; the entry marked `privata` stays private). The
-   owner makes them public in step D5.
+   (`.github/images.json`). No entry is marked private any more (the
+   `"privata"` mechanism in `images.yml` exists but nothing uses it, and the
+   `PRIVATE_IMAGES` variable is empty), so every package of the catalogue can
+   become public. What is **not** public-safe is an *old* `code-sandbox` package
+   built before agentmemory was removed: it contains a proprietary SDK
+   (`THIRD_PARTY_NOTICES.md` 2.1). Only make `code-sandbox` public after a
+   package built from a commit that has the removal exists, and check its
+   `package-lock.json` has no `@anthropic-ai/claude-agent-sdk`. The owner makes
+   the packages public in step D5.
 
 ## The day, in order
 
@@ -108,16 +117,16 @@ pushes.
 
 | # | Step | Command / where | Check |
 |---|---|---|---|
-| D1 | **Last scan = go/no-go.** Repeat gitleaks, the privacy-guard history scan and the texts scan. Any new finding: stop. | as in T-minus 2 and 3 | all clean |
+| D1 | **Last scan = go/no-go.** Repeat gitleaks, the privacy-guard history scan and the texts scan, **and the commit-metadata check** (every commit of the whole graph, pull refs included: `git fetch origin '+refs/pull/*:refs/remotes/origin/pr/*'` first). Any new finding: stop. | as in T-minus 2 and 3, plus `python3 scripts/privacy-guard/commit-metadata.py --require-fingerprints` (author and committer name and e-mail checked against the owner's blocklist and against the generic personal-address rule; prints only counts and the names of the refs that hold a flagged commit, never a value). `python3 scripts/privacy-guard/prepublish.py audit` includes the same identity check as one of its blockers (it does not name refs) | all clean, exit 0. A flagged commit that lives only in `refs/pull/*` cannot be rewritten (decision for the owner: accept, GitHub Support purge, or stay private) |
 | D2 | **Switch to public.** | `gh repo edit enricof64/eri --visibility public --accept-visibility-change-consequences` (or Settings, Danger zone) | `gh repo view --json visibility` says `PUBLIC` |
 | D3 | **Lock down Actions first.** Outside contributors' workflows wait for approval, the token is read-only, only the listed actions are allowed. | `scripts/public-launch.sh --apply --only actions` | no workflow is queued from a fork |
 | D4 | **Security and rules.** Secret scanning, push protection, private vulnerability reporting, the `main` ruleset (PR required, required checks `Checks result` + `Privacy guard` only, no force push, no deletion), release-tag protection, description, topics, Discussions off. | `scripts/public-launch.sh --apply --only security --only ruleset --only repo` | `--only verify` |
-| D4b | **Release environment reviewer.** The `release` environment already holds the `BRAIN_RELEASE_*` secrets and `android-release.yml` uses it; now that the repository is public, add the owner as Required reviewer (Settings, Environments, `release`) and restrict deployment tags to `v*`. | Settings, Environments | an Android release waits for approval |
-| D5 | **Images public.** For each package in `.github/images.json` except the private one: GitHub profile, Packages, the package, Package settings, Change visibility, Public (no API for this). Do not touch the legacy `second-brain/*` and `jarvis-*` packages. | web UI | from a machine **logged out of ghcr.io**: `docker pull ghcr.io/enricof64/eri/mem0-api:latest` works |
-| D6 | **Self-hosted runners off.** Stop the three runner containers on the server first (a job that starts on a runner while it is being removed fails), then run the script step. | server: stop the containers; then `scripts/public-launch.sh --apply --only runners` | `gh api repos/enricof64/eri/actions/runners` shows 0; `gh variable list` has no `CI_RUNNER` |
+| D4b | **Release environment reviewer (mandatory).** The `release` environment holds the `BRAIN_RELEASE_*` secrets and `android-release.yml` uses it, and **today it has no required reviewer and no deployment-branch/tag policy**: until D4b is done, anyone who can push a tag on the public repository can run a release job with those secrets. Add the owner as Required reviewer (Settings, Environments, `release`) and restrict deployment tags to `v*`. | Settings, Environments | an Android release waits for approval |
+| D5 | **Images public.** For each package in `.github/images.json` (none is marked private; for `code-sandbox` see T-minus 8: only a package built after the agentmemory removal): GitHub profile, Packages, the package, Package settings, Change visibility, Public (no API for this). Do not touch the legacy `second-brain/*` and `jarvis-*` packages. | web UI | from a machine **logged out of ghcr.io**: `docker pull ghcr.io/enricof64/eri/mem0-api:latest` works |
+| D6 | **Self-hosted runners off.** Stop the three runner containers on the server first (a job that starts on a runner while it is being removed fails), then run the script step. It saves each variable's value in the backup directory first, then deletes `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER` (`tests.yml` reads `CI_RUNNER_TESTS` before `CI_RUNNER`: leaving it would queue the tests forever). | server: stop the containers; then `scripts/public-launch.sh --apply --only runners` | `gh api repos/enricof64/eri/actions/runners` shows 0; `gh variable list` has **no `CI_RUNNER*` variable** (`CI_RUNNER`, `CI_RUNNER_TESTS`) and no `ARM64_RUNNER`: `gh variable list --json name --jq '[.[].name|select(test("^(CI_RUNNER|ARM64_RUNNER)"))]|length'` prints `0`, and so does the `runner variables left:` line of `--only verify` |
 | D7 | **Prove the walls hold.** Open a throwaway PR from a second account's fork: its workflows must wait for approval; after approving, check that the jobs run on `ubuntu-24.04`, see no secret, and that `Checks result` and `Privacy guard` can turn green (the ruleset needs nothing else from a fork). Close it. | web UI | PR shows "workflows awaiting approval" |
 | D8 | **Prove the pipelines.** Anonymous `git clone`, anonymous download of a release APK (the Obtainium URL), a normal PR with `ci:full` (jobs now on GitHub-hosted runners), and that the fork PR of D7 can reach a green `Checks result` + `Privacy guard` (its `Full CI` stays pending: expected), and the desktop installers: `gh workflow run desktop-release.yml -f tag=desktop-v0.2.2` (the 0.2.2 run failed only because the private account's billing; see "What changes with a public repository"). | | all green |
-| D9 | **Follow-ups in the repo (PRs).** `docs/dev/ci-policy.md` ("the repository is private on the free plan: branch protection is not available") and the header of `ios-build.yml` and spec 774 are now wrong: update them. Comments in workflows that mention `CI_RUNNER` as the normal case. | PR | |
+| D9 | **Follow-ups in the repo (PRs).** The header of `ios-build.yml` and spec 774 may now be wrong: update them. `docs/dev/ci-policy.md` already describes the `main` ruleset (the old "branch protection is not available" claim is gone), but its "One runner" line stays true only until D6. Comments in workflows that mention `CI_RUNNER` as the normal case. | PR | |
 | D10 | **Announce** only after D7 and D8 are green. | | |
 
 ### Rollback
@@ -131,7 +140,7 @@ is why D1 is a hard go/no-go and the whole day is meant to be short.
 
 After a rollback:
 
-1. Re-create the `CI_RUNNER` variable from `~/.local/state/eri/public-launch-backup/CI_RUNNER.value` (written by `scripts/public-launch.sh --apply`, outside the checkout; `PUBLIC_LAUNCH_BACKUP_DIR` changes it)
+1. Re-create the runner variables (`CI_RUNNER`, `CI_RUNNER_TESTS`, `ARM64_RUNNER`, those that existed) from `~/.local/state/eri/public-launch-backup/<NAME>.value` (one file per variable, written by `scripts/public-launch.sh --apply`, outside the checkout; `PUBLIC_LAUNCH_BACKUP_DIR` changes it; `gh variable set <NAME> --body "$(cat <file>)"`)
    and register the runners again (new registration tokens:
    `gh api -X POST repos/enricof64/eri/actions/runners/registration-token`).
 2. Set the images that were made public back to private (UI).
@@ -146,9 +155,9 @@ After a rollback:
 ## What changes with a public repository
 
 - **Minutes are free.** Standard GitHub-hosted runners (Linux, Windows and
-  macOS) cost nothing on a public repository. Deleting `CI_RUNNER` is enough
+  macOS) cost nothing on a public repository. Deleting `CI_RUNNER` **and** `CI_RUNNER_TESTS` (and `ARM64_RUNNER`) is enough
   for every job to move to `ubuntu-24.04` (each `runs-on` reads
-  `vars.CI_RUNNER` and falls back to it). The self-hosted runners must go:
+  `vars.CI_RUNNER`, `tests.yml` reads `vars.CI_RUNNER_TESTS` first, and both fall back to it). The self-hosted runners must go:
   on a public repository they are an invitation to run strangers' code on the
   home server, and the workflows' "same repository only" guard is a second
   line, not the first.

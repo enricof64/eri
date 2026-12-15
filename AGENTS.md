@@ -196,7 +196,7 @@ This repository is public. **No real personal data, ever** — not as an "exampl
   - `versionCode = git rev-list --count HEAD`, `versionName = 0.1.<code>`.
   - All apps are signed with one key, taken from a CI secret.
   - A PR's APK is promoted on merge if the app files did not change.
-- **Runners.** They come from the `CI_RUNNER` variable (default `ubuntu-24.04`). Every `runs-on` carries a fork guard (fork PRs fall back to `ubuntu-24.04`; gate `runner-guard-check.py`): copy it into new jobs, never use `pull_request_target`. Still avoid self-hosted runners on a public repo.
+- **Runners.** They come from the `CI_RUNNER` variable (default `ubuntu-24.04`; `tests.yml` reads `CI_RUNNER_TESTS` first). Every `runs-on` carries a fork guard (fork PRs fall back to `ubuntu-24.04`; gate `runner-guard-check.py`): copy it into new jobs, never use `pull_request_target`. Still avoid self-hosted runners on a public repo.
 
 ## Definition of done
 

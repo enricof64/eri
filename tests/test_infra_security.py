@@ -389,6 +389,14 @@ def test_launch_rejects_a_malformed_repo(launch, repo):
     assert p.returncode == 2 and "owner/name" in p.stderr
 
 
+def test_launch_removes_every_runner_variable(launch):
+    tmp, env = launch
+    p = run(LAUNCH, env, "--only", "runners", "--repo", "someone/throwaway", cwd=tmp)
+    assert p.returncode == 0
+    for v in ("CI_RUNNER", "CI_RUNNER_TESTS", "ARM64_RUNNER"):
+        assert f"actions/variables/{v}" in p.stdout and f"{v}.value" in p.stdout
+
+
 def test_launch_saves_the_runner_label_outside_the_checkout(launch):
     tmp, env = launch
     work = tmp / "checkout"

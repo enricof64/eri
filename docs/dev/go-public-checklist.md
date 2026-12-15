@@ -59,8 +59,11 @@ The first run should be a `workflow_dispatch` with `upload` off: it stops after
 
 ## 3. Runners
 
-- Set the repository variable `CI_RUNNER` to `"ubuntu-24.04"` (a JSON string),
-  or delete it: the default is the same.
+- Delete the repository variables `CI_RUNNER`, `CI_RUNNER_TESTS` and
+  `ARM64_RUNNER` (`scripts/public-launch.sh --apply --only runners` does it and
+  keeps their values). Leaving `CI_RUNNER_TESTS` makes `tests.yml` queue forever
+  on a runner that no longer exists. Setting `CI_RUNNER` to `"ubuntu-24.04"`
+  is equivalent to deleting it, but `CI_RUNNER_TESTS` has to go either way.
 - **Deregister the self-hosted runners `eri-1` to `eri-3`** (Settings, Actions,
   Runners) and stop their containers. This is the real protection of the home
   network; the label guard in the workflows is not (see `testing-and-ci.md`).

@@ -40,8 +40,8 @@ switch to MPL-2.0 (MPL-2.0 is weaker copyleft, so every AGPL-era conclusion hold
 
 | Class | Item | Why it is not a blocker |
 |---|---|---|
-| Needs a look | `@anthropic-ai/claude-agent-sdk` (proprietary, "all rights reserved") inside the `code-sandbox` image, pulled in transitively by agentmemory | A separate third-party Node package run by agentmemory's MCP process, not imported by ERI code: aggregation. It is a redistribution question for the *image* that exists with MIT too. Decision stays as already recorded (install it at run time or keep the image private) |
-| Needs a look | `iii` engine, Elastic-2.0 (`agentmemory` image) | Never published; a separate service reached over HTTP |
+| Resolved | `@anthropic-ai/claude-agent-sdk` (proprietary, "all rights reserved") used to be baked into the `code-sandbox` image, pulled in transitively by agentmemory | Decided: removed. `@agentmemory/mcp` is no longer in `code-sandbox/tools`, so the lock no longer contains the SDK. Images built before the removal still carry it and must not be made public |
+| Resolved | `iii` engine, Elastic-2.0 (former `agentmemory` image) | agentmemory was retired (SPEC §810); nothing of it is built or published |
 | Needs a look | Gemma 4 on-device models: the notices said "Gemma Terms of Use"; the page the app links served the Apache-2.0 text | Models are downloaded by the user at run time, never shipped. Row corrected in the notices; re-read the model card of the exact file before each release |
 | Needs a look | `elkjs` (EPL-2.0) in the Floorplan skill, `tiny-segmenter` (npm field `SEE LICENSE IN` a URL) | Separate tools in `code-sandbox`; not linked into ERI. `tiny-segmenter` 0.2.0 verified 2026-11-16: the tarball's `LICENSE` is MIT (wrapper) and the linked page is the BSD-3-Clause text of Taku Kudo (2008): both compatible |
 | Needs a look | Gradle transitive closure of the Android apps: the direct dependencies are all Apache-2.0/MIT, a full `releaseRuntimeClasspath` report was **not** run | Run it once before the first store release (follow-up) |
@@ -117,10 +117,10 @@ Three items the audit left open. None is a legal opinion; each needs the owner's
 1. **Source link in the web UI.** The dashboard shows a "Source code · MPL-2.0" link to the repository (sidebar on
    desktop, the "More" sheet on mobile). It was added for AGPL-3.0 section 13; MPL-2.0 has no network clause, so it is
    now a courtesy and may be kept or removed freely.
-2. **`@anthropic-ai/claude-agent-sdk` inside `code-sandbox`.** Proprietary, pulled in by `@agentmemory/mcp`, unused by
-   ERI. A public `code-sandbox` image redistributes it. The options (install at run time, ask upstream to make it optional,
-   or publish the image only privately) are in `THIRD_PARTY_NOTICES.md`; until one is chosen treat the image as not
-   redistributable.
+2. **`@anthropic-ai/claude-agent-sdk` inside `code-sandbox`: removed.** It was proprietary, pulled in by
+   `@agentmemory/mcp` and unused by ERI. The owner decided agentmemory is gone; the dependency, the lock entries and
+   the engine code that launched the MCP server are deleted. Only images built before the removal contain the SDK:
+   do not make an old `code-sandbox` package public (see `docs/dev/going-public.md`, D5).
 3. **Model licences.** Models are never shipped in the repository, only named. The table below is what the install
    docs rely on; re-read the model card of the exact file before relying on a row.
 

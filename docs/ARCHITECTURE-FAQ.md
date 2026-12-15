@@ -804,7 +804,7 @@ repository does not claim that closes the gap. The single maintainer is also the
 **Why.** The heavy CI queues on a single machine ([`dev/ci-policy.md`](dev/ci-policy.md)); each `runs-on`
 reads the `CI_RUNNER` variable and falls back to a GitHub-hosted runner. For a public repository the
 runbook says the self-hosted runners "must go: on a public repository they are an invitation to run
-strangers' code on the home server"; deleting `CI_RUNNER` moves every job to `ubuntu-24.04`, and
+strangers' code on the home server"; deleting `CI_RUNNER` and `CI_RUNNER_TESTS` moves every job to `ubuntu-24.04`, and
 standard hosted minutes are free on a public repository
 ([`dev/going-public.md`](dev/going-public.md), "What changes with a public repository"). Until then
 `runner-guard-check.py` forbids `pull_request_target` and a literal `self-hosted` label, and makes fork PRs

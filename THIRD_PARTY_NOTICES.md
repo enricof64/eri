@@ -154,12 +154,11 @@ network). See
 
 | Dependency | Licence | Image | Used for | Way out |
 |---|---|---|---|---|
-| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole (the Go sources in `wa-bridge/` are the author's, MPL-2.0, and the combined binary is distributed under GPL-3.0). State it in `wa-bridge/` and in the image labels |
-| `iii` engine (`iiidev/iii:0.22.1`, copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | `agentmemory` (**not published**) | runtime of agentmemory | Decided: agentmemory is a *side dependency*, not one of the published images. CI builds that image only when the repository variable `PRIVATE_IMAGES` lists it (the author's private GHCR package), never for forks; everybody else builds it from upstream with [`docs/agentmemory.md`](docs/agentmemory.md) |
-
-| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` are the author's, MPL-2.0). State it in the image labels, or stop publishing the image and let people build it |
+| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole (the Go sources in `wa-bridge/` are the author's, MPL-2.0, and the combined binary is distributed under GPL-3.0). The image carries `org.opencontainers.image.licenses=GPL-3.0-only` (Dockerfile `LABEL`) |
+| `iii` engine (formerly copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | none (retired 2026-12-01, SPEC §810) | runtime of the retired agentmemory | Decided: agentmemory was a *side dependency* and has been removed from the repository; nothing of it is built or published (history: [`docs/agentmemory.md`](docs/agentmemory.md)) |
+| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` are the author's, MPL-2.0). The image carries `org.opencontainers.image.licenses=GPL-3.0-only` (Dockerfile `LABEL`) |
 | `radicale` | **GPL-3.0-or-later** | none (CI only, `.github/requirements-providers.txt`) | the CardDAV/CalDAV server that `providers.yml` runs ERI's code against (SPEC §784.3) | not distributed and not linked: ERI only talks to it over the network, in a CI job; the `calendar` profile's Radicale image is a separate, already documented service |
-| `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by ERI | **needs a decision** (still open 2026-12-04; verified in `code-sandbox/tools/package-lock.json`: `claude-agent-sdk` 0.3.302 and its per-platform binaries are baked in by `npm ci`, and nothing in ERI imports them): a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
+| `@anthropic-ai/claude-agent-sdk` (formerly via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | none (formerly `code-sandbox`) | was pulled in by agentmemory, never used by ERI | **Decided: removed.** `@agentmemory/mcp` is no longer a dependency of `code-sandbox/tools` (`package.json` and `package-lock.json`), so `npm ci` no longer installs `claude-agent-sdk` 0.3.302 or its per-platform binaries, and the engine config no longer launches the agentmemory MCP. Images built before this change contained it; they must not be made public |
 
 **Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `mem0-ingest` and an
 unused requirement of `eri-rag-api`), `ebooklib` (AGPL-3.0, EPUB) and
@@ -183,8 +182,6 @@ with ERI code in a way that conflicts):
   and bash on Debian) are separate programs in the same image: aggregation.
 - `elkjs` (EPL-2.0) inside the Floorplan skill folder of `code-sandbox`: a
   separate tool run by the runner, never linked into ERI code.
-- `tiny-segmenter` (MIT wrapper around the BSD-3-Clause TinySegmenter of Taku Kudo, verified 2026-11-16; the npm field only holds a URL) in
-  `code-sandbox/tools`: pulled in by agentmemory, separate process.
 
 - `caldav`, and its dependency `icalendar-searcher`: GPL-3.0-or-later **or**
   Apache-2.0; used under Apache-2.0.
@@ -192,9 +189,6 @@ with ERI code in a way that conflicts):
   `mem0-api`): LGPL-3.0-or-later; unmodified Python libraries.
 - `certifi` (pulled in by `httpx` and `requests` almost everywhere): MPL-2.0,
   unmodified; its source is on PyPI.
-- `@img/sharp-libvips-*` in `code-sandbox` (native libvips of `sharp`, pulled in
-  by agentmemory through `@huggingface/transformers`): LGPL-3.0-or-later,
-  dynamically loaded, unmodified.
 - `psycopg`, `psycopg2-binary`: LGPL-3.0 / LGPL with exceptions; used as
   unmodified, dynamically loaded libraries.
 - `go.mau.fi/whatsmeow`, `go.mau.fi/util`: MPL-2.0 (file-level copyleft): their
@@ -333,8 +327,6 @@ build tools only, not shipped.
 
 | Package | Image | Licence |
 |---|---|---|
-| `@agentmemory/agentmemory` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `agentmemory` (not published, §2.1) | Apache-2.0 |
-| `@agentmemory/mcp` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `code-sandbox` (MCP server, pinned) | Apache-2.0 |
 | `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
 | `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
@@ -374,6 +366,8 @@ licences bind whoever deploys them; read them before you do.
 | [speaches](https://github.com/speaches-ai/speaches) with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | The optional `voice` compose profile: speech-to-text only | MIT / MIT (the `Systran/faster-whisper-*` weights: MIT) |
 | Kokoro-82M, Whisper, Parakeet | STT/TTS endpoints in the evaluation scripts | Apache-2.0 / MIT / CC-BY-4.0 |
 | [agentmemory](https://github.com/rohitg00/agentmemory) with the [iii](https://github.com/iii-hq/iii) engine | **Retired 2026-12-01 (SPEC §810)**: it was the agent memory of coding agents, behind `agentmemory-gateway`; coding sessions are now captured natively and nothing of it is built or shipped. History: [`docs/agentmemory.md`](docs/agentmemory.md) | Apache-2.0 (agentmemory); iii is Apache-2.0 AND **Elastic-2.0** (no offering it as a managed service) |
+| [Crawl4AI](https://github.com/unclecode/crawl4ai) (`crawl4ai_url`, SPEC §929) | Optional second page reader of brain-assist, a service **you** run yourself; ERI only calls its HTTP API (`/md`). Not in this repository, not in any image, not linked, no code or text copied | Apache-2.0 **with an attribution clause** (upstream asks that products built on it show a "Powered by Crawl4AI" badge or a text credit). That clause applies to whoever redistributes or builds on Crawl4AI; ERI only talks to it over the network and ships none of it. It is credited here for the same reason |
+| [Firecrawl](https://github.com/mendableai/firecrawl) (`firecrawl_url`) | Optional page reader and search fallback of brain-assist for deliberate multi-source research, a service **you** run yourself; ERI only calls its HTTP API. Not in this repository, not in any image, not linked, no code copied | **AGPL-3.0**. Running it unmodified for yourself puts no obligation on ERI's code, which stays a separate program reached over the network. Anyone who modifies Firecrawl and offers it to others owes those users its source (AGPL section 13); that is the deployer's duty, not ERI's |
 | [ClamAV](https://www.clamav.net) (`clamav/clamav`, pinned by digest) | The optional `attachments` compose profile: antivirus daemon (`clamd`) and signature updater (`freshclam`) for inbound e-mail attachments, run as separate containers talking over a socket; pulled from upstream at `up`, never modified, rebuilt or redistributed here. The signatures are downloaded at runtime from the ClamAV mirrors | GPL-2.0-only (separate process, no linking: no effect on ERI's licence) |
 | `pgvector/pgvector:pg16` | Database | PostgreSQL Licence |
 | `quay.io/oauth2-proxy/oauth2-proxy` | Authentication proxy | MIT |

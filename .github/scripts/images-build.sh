@@ -39,7 +39,15 @@ tags_of() { local t; for t in "${TAG_T[@]}"; do echo "${t//@@img@@/$PREFIX/$1}";
 build() {
   local s=$1 args=() t l start=$SECONDS
   for t in $(tags_of "$s"); do args+=(-t "$t"); done
-  for l in "${LABEL_L[@]}"; do args+=(--label "$l"); done
+  # A build-time --label wins over the Dockerfile's LABEL: when the Dockerfile
+  # states its own licence (wa-bridge and vdirsyncer are GPL-3.0 as a whole,
+  # NOTICE), the metadata-action's repository licence must not replace it.
+  local own_licence=false
+  grep -q '^LABEL org.opencontainers.image.licenses=' "$(dockerfile_of "$s")" && own_licence=true
+  for l in "${LABEL_L[@]}"; do
+    [ "$own_licence" = true ] && [[ "$l" == org.opencontainers.image.licenses=* ]] && continue
+    args+=(--label "$l")
+  done
   if [ "$CACHE" = gha ]; then
     args+=(--cache-from "type=gha,scope=$s" --cache-to "type=gha,mode=max,scope=$s")
   fi

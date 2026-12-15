@@ -43,11 +43,6 @@ def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[
     # local, version-pinned servers (locked in code-sandbox/tools and installed
     # at image build): a lazy MCP start must never `npx -y` an unpinned package
     # inside the session sandbox (SPEC §83)
-    if s.mcp_agentmemory_url:
-        servers["agentmemory"] = {"command": "node",
-                                  "args": ["/opt/eri/tools/node_modules/@agentmemory/mcp/bin.mjs"],
-                                  "env": {"AGENTMEMORY_URL": s.mcp_agentmemory_url},
-                                  "lifecycle": "lazy", "directTools": True}
     servers["context7"] = {"command": "node",
                            "args": ["/opt/eri/tools/node_modules/@upstash/context7-mcp/dist/index.js"],
                            "lifecycle": "lazy"}

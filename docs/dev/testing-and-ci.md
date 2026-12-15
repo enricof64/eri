@@ -136,7 +136,8 @@ The shared logic is in `.github/actions/build-una-volta` and
 ### Runners
 
 Every job reads `runs-on` from the repository variable `CI_RUNNER`, a JSON
-label list. When it is unset, jobs run on `ubuntu-24.04`.
+label list (the test jobs of `tests.yml` read `CI_RUNNER_TESTS` first, then
+`CI_RUNNER`). When it is unset, jobs run on `ubuntu-24.04`.
 
 **Fork guard.** Repository variables are visible to pull requests from forks, so
 every `runs-on` is wrapped: for a `pull_request` whose head repository is not
@@ -153,8 +154,8 @@ run on it (after the approval GitHub asks for, see below), on GitHub-hosted
 runners, with a read-only token and no secrets. What a fork PR never gets is the
 heavy part, which needs the `ci:full` label a maintainer adds. The runner-label
 guard above is **not** the protection to rely on: the protection is that, before
-the repository goes public, `CI_RUNNER` is set to `ubuntu-24.04` and the
-self-hosted runners are deregistered, so no workflow, whoever triggers it, can
+the repository goes public, `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER`
+are deleted (or set to `ubuntu-24.04`) and the self-hosted runners are deregistered, so no workflow, whoever triggers it, can
 land on a home machine. The guard only keeps a fork PR off a self-hosted label
 while the runners still exist. Same for the secrets: signing material lives in
 the `release` and `testflight` environments with a required reviewer, and the

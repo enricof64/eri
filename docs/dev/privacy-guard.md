@@ -315,7 +315,7 @@ python3 scripts/privacy-guard/prepublish.py audit --json         # for a script
 
 | check | looks at | result |
 |---|---|---|
-| `identity` | author, committer and tagger name and e-mail of every commit and tag | **blocker** on any address that is not noreply or an example name, and on any personal-blocklist hit |
+| `identity` | author, committer and tagger name and e-mail of every commit and tag (default revs `--branches --tags --remotes`; pull refs only if fetched into `refs/remotes/`; `commit-metadata.py` below names the refs) | **blocker** on any address that is not noreply or an example name, and on any personal-blocklist hit |
 | `history` | every line, file name and commit message ever added (the generic rules and the blocklist) | **blocker**: a value removed later is still in the history |
 | `secrets` | gitleaks over the whole history | **blocker**; a warning when gitleaks is missing, a blocker with `--require-gitleaks` |
 | `refs` | branch and tag names, annotated tag messages; how many branches would be published | blocker on a hit; a warning above `--max-branches` (50) |
@@ -325,6 +325,14 @@ python3 scripts/privacy-guard/prepublish.py audit --json         # for a script
 The report ends with `GO` or `NO-GO` and the exit code says the same (0 / 1; 2 is a usage error). A
 missing personal blocklist is reported as a warning: without it the audit checks the generic rules only,
 so run it on the machine that has the blocklist.
+
+**Commit metadata over the whole graph.** `scripts/privacy-guard/commit-metadata.py` checks `%an %ae %cn %ce` of every commit
+reachable from any ref (`--all`: fetch the pull refs first with
+`git fetch origin '+refs/pull/*:refs/remotes/origin/pr/*'`) with the same engine: an address that is not a noreply/example
+form, the generic e-mail rule, and the personal blocklist (name or address). It prints counts per rule and per role and the
+**names of the refs** that contain a flagged commit (a commit reachable only from `refs/pull/*` cannot be rewritten, so the
+ref names decide what is possible), never a name or an address. Exit 0 clean, 1 flagged, 2 error;
+`--require-fingerprints` makes a missing blocklist an error. Tests: `tests/test_commit_metadata.py`.
 
 Fixing an `identity` or `history` blocker means rewriting history (`git filter-repo --mailmap FILE` for
 identities), which changes every hash from the first touched commit on: tags, release assets and images named

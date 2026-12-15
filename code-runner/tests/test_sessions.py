@@ -635,8 +635,7 @@ def test_context_of_a_later_message_is_ignored(env):
 def test_mcp_config():
     from code_runner import sessions as S
     s = config.Settings(mcp_brain_url="http://b:8767/mcp",
-                        mcp_coding_url="http://c:8768/mcp",
-                        mcp_agentmemory_url="http://am:3111")
+                        mcp_coding_url="http://c:8768/mcp")
     m = S._mcp_config(s, "http://code-egress:8080/v1", "ecs1.sess.tok")
     # remote servers: through the egress proxy, with the SESSION token only
     # (the proxy adds the real MCP bearer, SPEC §83.3)
@@ -644,7 +643,7 @@ def test_mcp_config():
     assert m["mcpServers"]["eri-brain"]["headers"]["Authorization"] == "Bearer ecs1.sess.tok"
     assert m["mcpServers"]["eri-coding"]["url"] == "http://code-egress:8080/mcp/eri-coding"
     assert "8767" not in json.dumps(m) and "8768" not in json.dumps(m)
-    assert m["mcpServers"]["agentmemory"]["env"]["AGENTMEMORY_URL"] == "http://am:3111"
+    assert "agentmemory" not in m["mcpServers"]
     assert "context7" in m["mcpServers"]
     # codegraph: local stdio server of the sandbox image (same package as the host)
     cg = m["mcpServers"]["codegraph"]

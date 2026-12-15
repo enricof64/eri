@@ -30,6 +30,7 @@ Some published container images include components under other copyleft or
 source-available terms: wa-bridge links go.mau.fi/libsignal (GPL-3.0) and
 vdirsyncer's image includes aiostream (GPL-3.0-or-later), so those two images
 are distributed as a whole under GPL-3.0 (their sources are in this repository
-and upstream); agentmemory (Elastic License 2.0 via the iii engine) is never
-published; code-sandbox contains a proprietary SDK pulled in by agentmemory,
-decision pending. See section 2.1 of THIRD_PARTY_NOTICES.md.
+and upstream); agentmemory (Elastic License 2.0 via the iii engine) was retired and is no
+longer in the repository; code-sandbox used to contain a proprietary SDK pulled
+in by agentmemory (decided: removed, it is no longer installed in the image).
+See section 2.1 of THIRD_PARTY_NOTICES.md.

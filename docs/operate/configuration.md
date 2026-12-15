@@ -406,7 +406,6 @@ Run the mirror from the host cron like the other jobs: `run-job.sh notes-mirror`
 | `CODE_GITHUB_USER_EMAIL` | no | (empty) | Git author e-mail for those commits |
 | `CODE_MCP_BRAIN_URL` | no | (empty) | Brain MCP upstream as seen by code-egress |
 | `CODE_MCP_CODING_URL` | no | (empty) | Coding MCP upstream as seen by code-egress |
-| `CODE_MCP_AGENTMEMORY_URL` | no | (empty) | agentmemory gateway URL reached by the sandbox |
 | `CODE_PI_EXTRA_DIR` | no | (empty) | Host directory of extra context files copied into the sandbox agent |
 | `CODE_FORKS_EXTRA_REPOS` | no | (empty) | Main repos outside the projects root whose forks live inside it (absolute paths) |
 | `CODE_FORKS_STALE_DAYS` | no | `30` | Days without activity before a fork is marked abandoned |

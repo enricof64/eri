@@ -9,7 +9,9 @@
   (or the draft is marked ready); the heavy set (tests, images, Android) then
   runs. Merge only when `Full CI` is green.
 - **One runner.** The heavy jobs queue on a single machine, which is why a push
-  must not trigger them and why nobody adds the label twice.
+  must not trigger them and why nobody adds the label twice. (Until the
+  repository goes public: after `docs/dev/going-public.md` D6 the runner
+  variables are gone and the jobs run on GitHub-hosted runners, in parallel.)
 - **Pull requests from forks never enter the heavy CI automatically.** They run
   the light checks (after GitHub's approval for outside collaborators) on
   GitHub-hosted runners with a read-only token and no secrets. A maintainer

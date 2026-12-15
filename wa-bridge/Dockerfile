@@ -21,6 +21,11 @@ FROM alpine:3.24.2@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4c
 RUN apk add --no-cache ffmpeg ca-certificates tzdata \
  && adduser -D -u 10001 wa && mkdir -p /data && chown wa /data
 COPY --from=build /wa-bridge /usr/local/bin/wa-bridge
+# The binary links go.mau.fi/libsignal (GPL-3.0): the image is distributed as a
+# whole under GPL-3.0 (NOTICE, THIRD_PARTY_NOTICES.md section 2.1). The Go
+# sources in wa-bridge/ are MPL-2.0, which allows this (MPL-2.0 section 3.3).
+# images-build.sh keeps this label instead of the repository-wide one.
+LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 USER wa
 VOLUME /data
 EXPOSE 3000
