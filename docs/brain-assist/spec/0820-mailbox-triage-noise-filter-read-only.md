@@ -62,6 +62,8 @@ Cascade, cheapest first (the order is a decision from the earlier data plus the 
 
 ### 820.5 Path to an ERI mail client (not built now), in the phases of the plan `valutazione-email-20261130`
 
+*Refined by §941 (ERI Mail): the store, the default window and the phases are specified there and win where they differ.*
+
 Triage metadata is the foundation for the plan's `MailBackend` (JMAP adapter for Stalwart, IMAP adapter for Gmail and others): **smart views** (People / Transactional / Notifications / Newsletters / Promo / Spam / Unknown), **thread summaries**, **needs-reply detection** (a `people` thread whose last message is not the owner's), **Monica facts** from `people` threads with a known contact (proposals, never silent writes), and the **composer card** (§263/§281) for replies. Stored as metadata in ERI (label, confidence, reason, thread id, relationship), never as mailbox writes.
 
 - **Phase 0 (operational, plan §E):** nothing in ERI. Whichever way decision 1 goes, triage runs on the connector's read-only IMAP today.
