@@ -97,7 +97,7 @@ def _forbid_manage(conv: Dict[str, Any], acc: svc.Access) -> None:
 
 async def _brain_project(p: Principal, acc: svc.Access, brain_project_id: str) -> Dict[str, Any]:
     """A first-class project of the request's space that the person may reach
-    (SPEC §54.3), asked to mem0-api as the person; 404 otherwise."""
+    (SPEC §54.3), asked to eri-brain-api as the person; 404 otherwise."""
     from .. import brain, spaces
     if not spaces.enabled():
         raise ApiError(404, "history.project_not_found", "project not found")
@@ -163,7 +163,7 @@ class ProjectIn(BaseModel):
     knowledge_folders: Optional[List[Any]] = Field(None, max_length=20)
     # agent new chats of the project start with (SPEC §17); null = plain assistant
     default_agent_id: Optional[str] = Field(None, max_length=64)
-    # SPEC §54.3: the first-class project (mem0-api) this folder is the chat
+    # SPEC §54.3: the first-class project (eri-brain-api) this folder is the chat
     # folder of; required in a work space
     brain_project_id: Optional[str] = Field(None, max_length=64)
 
@@ -1084,7 +1084,7 @@ async def _reaches(p: Principal) -> List[Tuple[Optional[Dict[str, str]], svc.Acc
             continue
         seen.add(sid)
         try:
-            wp = await spaces.apply(p, sid)     # mem0-api: is the person a member now?
+            wp = await spaces.apply(p, sid)     # eri-brain-api: is the person a member now?
         except ApiError:
             continue                            # not a member: never listed, never named
         sp = getattr(wp, "space", None)

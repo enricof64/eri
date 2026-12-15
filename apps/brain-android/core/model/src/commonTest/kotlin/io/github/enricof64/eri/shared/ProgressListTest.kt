@@ -12,7 +12,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC §312.5b: the web's vectors (mem0-dashboard/tests/progress.test.mjs). Fictional data. */
+/** SPEC §312.5b: the web's vectors (eri-brain-dashboard/tests/progress.test.mjs). Fictional data. */
 class ProgressListTest {
     private fun list(vararg specs: Triple<String, String, Double?>): ProgressList {
         val items = specs.mapIndexed { i, (id, st, pr) ->

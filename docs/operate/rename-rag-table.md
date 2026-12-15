@@ -12,7 +12,7 @@ function that mentions the old name, and `schema_migrations` holds every migrati
 
 ## Rollout (the order matters)
 1. `bash scripts/backup-db.sh` (or the compose `pg_dump`) and keep the dump.
-2. Stop the writers: `docker stop mem0-ingest eri-rag-api` (and anything that writes
+2. Stop the writers: `docker stop eri-brain-ingest eri-rag-api` (and anything that writes
    documents through the API: nothing else touches the table directly).
 3. `python3 packages/brain_core/db/migrate.py --dry-run` must list only `0026_rename_rag_table`
    as pending; then run it without `--dry-run`. Nothing applies it at container start:
@@ -20,7 +20,7 @@ function that mentions the old name, and `schema_migrations` holds every migrati
    missing (a deliberate choice: the alternative is an empty second table hiding every document).
 4. Check: `SELECT count(*) FROM eri_rag;` equals the count before; `\d eri_rag` shows
    `eri_rag_*` index names and no old name; `to_regclass('public.jarvis_rag')` is NULL.
-5. Start the new images: `eri-rag-api` first, then `mem0-ingest`, `mem0-api`, `brain-assist`.
+5. Start the new images: `eri-rag-api` first, then `eri-brain-ingest`, `eri-brain-api`, `brain-assist`.
 6. Apply the host edits below **before** the next cron run of each script.
 7. Wake word (separate, no ordering with the table): ship the app with or before `brain-assist`;
    an app that has not updated and pushes the retired wake phrase gets a 422 on that one field.

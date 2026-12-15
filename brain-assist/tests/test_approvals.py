@@ -131,7 +131,7 @@ def test_last_in_canonical_and_in_ops_group():
         "camera_privacy",   # camera privacy mode: §187
         "generate_image",   # picture generation: §711
         "hub_search", "hub_describe", "hub_propose_install"]   # the public Hub: §852
-    assert "ops" in route("riavvia il container mem0-api").groups
+    assert "ops" in route("riavvia il container eri-brain-api").groups
 
 
 def test_key_must_be_600_regular_file(env, tmp_path):
@@ -217,8 +217,8 @@ def test_duplicate_and_too_many(env):
     text, _ = tool({"verbo": "restart", "argomento": "llama-swap"})
     assert "already pending" in text and len(env["notify"].sent) == 1
     tool({"verbo": "restart", "argomento": "litellm"})
-    tool({"verbo": "restart", "argomento": "mem0-api"})
-    text, _ = tool({"verbo": "restart", "argomento": "mem0-ingest"})
+    tool({"verbo": "restart", "argomento": "eri-brain-api"})
+    text, _ = tool({"verbo": "restart", "argomento": "eri-brain-ingest"})
     assert "too many requests" in text and len(env["notify"].sent) == 3
 
 

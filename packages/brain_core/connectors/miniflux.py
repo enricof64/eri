@@ -148,7 +148,7 @@ class Miniflux(Connector):
               help="Narrows the import to what you flagged as worth keeping."),
     ]
     env = {}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     async def list(self, conn: Connection) -> list:
         """Entries published inside the window, newest first.

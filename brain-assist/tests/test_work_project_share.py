@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """Sharing ONE work project with a person (chat, ERI Work, web): the shared-folder routes of
-`/v1/history/projects/{id}/shares` delegate to mem0-api's project members (`brain_project_members`),
+`/v1/history/projects/{id}/shares` delegate to eri-brain-api's project members (`brain_project_members`),
 the single source of truth of the ERI Work «Membri». The invitee joins the space as a project-scoped
 member and sees that project's folder and chats, and nothing else of the space. Fictional people:
 alice (owner of the space), dave (the person invited), bob (a whole-space member), carol (P1 only)."""
@@ -44,7 +44,7 @@ def mem(world, fake, monkeypatch):
             body = json.loads(req.content)
             calls.append(("PUT", pid, uid, body))
             roles.setdefault(pid, {})[uid] = body["role"]
-            MEMBERS[uid] = ("member", "selected", [pid])  # what mem0-api does with join=true
+            MEMBERS[uid] = ("member", "selected", [pid])  # what eri-brain-api does with join=true
             return httpx.Response(200, json={"status": "set", "joined": True})
         return f
 
@@ -80,7 +80,7 @@ def test_owner_sees_share_sheet_data_and_dave_gets_only_that_project(client, fak
     # before: dave sees nothing of the space
     assert [f for f in _ok(client.get("/v1/history/spaces/projects", headers=personal("dave")))["results"]
             if f.get("space")] == []
-    # the owner (the reconciled identity: the work scope owns the folder, isOwner comes from mem0-api)
+    # the owner (the reconciled identity: the work scope owns the folder, isOwner comes from eri-brain-api)
     d = _ok(client.get(f"/v1/history/projects/{f1['id']}/shares", headers=personal("alice")))
     assert d["role"] == "owner" and d["owner"]["user_id"] == "alice" and d["members"] == []
     # a whole-space member who cannot manage is not owner
@@ -210,7 +210,7 @@ def test_pending_role_change_and_only_a_manager_revokes(client, fake, world, mem
 
 
 def test_a_manager_can_be_anyone_not_just_the_owner(client, fake, world, mem):
-    """«whoever can manage the project's members» (mem0-api can_manage): no name is special-cased."""
+    """«whoever can manage the project's members» (eri-brain-api can_manage): no name is special-cased."""
     f1 = _folder(client)
     assert _invite(client, f1, who="carol").status_code == 403          # carol manages nothing here
     assert mem == []

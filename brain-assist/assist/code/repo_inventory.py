@@ -26,7 +26,7 @@ changes it would make (``actions``): set a role on an existing repo link, or
 add the missing primary (typically the GitHub repo a registry entry only knew
 by its Forgejo mirror). A row id is a hash of that content: confirming a row
 whose situation changed in the meantime is refused as ``stale``. Applying
-goes through mem0-api (``/v1/internal/spaces/…/links``, as the person), so the
+goes through eri-brain-api (``/v1/internal/spaces/…/links``, as the person), so the
 same membership rules and the legacy dual write apply.
 
 Owner only (CODE_OWNERS, the owner's own clients), like the rest of ERI Code.

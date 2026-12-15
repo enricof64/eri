@@ -4,7 +4,7 @@
 Offered only in a WORK space (never in the personal tool block: the personal
 prompt stays byte-identical), after the role's built-in and device tools, so
 the prefix shared with the personal block stays cached. Everything goes to
-mem0-api AS the person speaking (``spaces.person``): their membership, project
+eri-brain-api AS the person speaking (``spaces.person``): their membership, project
 scope and capabilities decide, not the space's scope.
 
 Writes are two-step like the calendar writes (SPEC §35, §47): the first call

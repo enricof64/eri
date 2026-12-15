@@ -2,10 +2,10 @@
 """`POST /v1/app/pair`: a phone exchanges a «Collega l'app» QR code for its token.
 
 Multi-user audit 2026-10-11, finding 21. The QR no longer carries the token:
-it carries a one-time code (5 minutes, single use) that mem0-api minted with
-the token (mem0-api/app_pairing.py). The phone knows only this server, so
+it carries a one-time code (5 minutes, single use) that eri-brain-api minted with
+the token (eri-brain-api/app_pairing.py). The phone knows only this server, so
 the exchange goes through here: no bearer (the phone has no token yet), the
-code is the credential. This route only forwards it to mem0-api with the
+code is the credential. This route only forwards it to eri-brain-api with the
 service token and returns what comes back — it stores nothing.
 
 Unauthenticated, so: strict format check before any upstream call, a small
@@ -76,7 +76,7 @@ async def app_pair(body: PairIn, request: Request):
         if e.status_code in (404, 410):
             raise ApiError(404, *_INVALID)
         if e.status_code in (401, 403):
-            # mem0-api refused OUR service token: a configuration problem, not the phone's.
+            # eri-brain-api refused OUR service token: a configuration problem, not the phone's.
             raise ApiError(502, "pairing.unavailable", "the server cannot redeem pairing codes right now")
         raise
     token = (d or {}).get("token") if isinstance(d, dict) else None

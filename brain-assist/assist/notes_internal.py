@@ -2,11 +2,11 @@
 """`/v1/notes/*` on ERI's own store (SPEC §243): the other half of `notes.py`.
 
 `notes.py` serves Nextcloud (unchanged); for a person on the internal store each
-route there hands over to a function here, which asks mem0-api
+route there hands over to a function here, which asks eri-brain-api
 (`/v1/internal/notes/*`, the service credential, always with the person's
 `user_id`) and answers in exactly the same shape: same fields, same headers
 (`ETag`, `X-Notes-LastModified`, 304), same status codes and error codes, the
-same 412 body carrying the current note. mem0-api owns the rules (validation,
+same 412 body carrying the current note. eri-brain-api owns the rules (validation,
 versions, the trash, quotas, sniffing); this module only translates.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ def _quoted(etag: str) -> str:
 
 async def call(method: str, path: str, user: str, *, params: Optional[dict] = None, json: Any = None,
                content: Optional[bytes] = None, timeout: float = TIMEOUT_S) -> httpx.Response:
-    """One call to mem0-api for `user`. Transport and server failures are 502/504 `notes.provider_error`."""
+    """One call to eri-brain-api for `user`. Transport and server failures are 502/504 `notes.provider_error`."""
     try:
         return await http.client().request(
             method, brain._m(f"/v1/internal/notes{path}"), params={**(params or {}), "user_id": user},
@@ -42,7 +42,7 @@ async def call(method: str, path: str, user: str, *, params: Optional[dict] = No
 
 
 def _fail(r: httpx.Response) -> Response:
-    """mem0-api's own `{error:{code,message}, …}` answer, verbatim: it already speaks the public shape."""
+    """eri-brain-api's own `{error:{code,message}, …}` answer, verbatim: it already speaks the public shape."""
     try:
         d = r.json()
     except ValueError:

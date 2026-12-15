@@ -135,7 +135,7 @@ def route(method: str, target: str, cfg: Config) -> Route:
         if name is not None and not _NAME.match(name):
             raise Denied("invalid container name")
         # A container name is also its DNS name on the shared sandbox network:
-        # `code-egress` / `mem0-api` must never be claimable by a create.
+        # `code-egress` / `eri-brain-api` must never be claimable by a create.
         if name is not None and cfg.name_prefixes and not any(
                 name.lstrip("/").startswith(pfx) and len(name.lstrip("/")) > len(pfx)
                 for pfx in cfg.name_prefixes):

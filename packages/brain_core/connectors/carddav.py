@@ -32,7 +32,7 @@ class CardDAV(Connector):
     unlocks = "Contacts: your address book and Monica stay in step, in People and in chat."
     order = 11
     testable = True
-    consumers = ["mem0-api", "vdirsyncer"]
+    consumers = ["eri-brain-api", "vdirsyncer"]
 
     fields = [
         field("url", "Indirizzo CardDAV", "url", required=True, placeholder="https://dav.example.org",

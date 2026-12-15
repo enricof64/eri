@@ -19,7 +19,7 @@ repository itself records. Rules for this page:
 
 - **Origin and scope:** Q1 where ERI comes from · Q2 what ERI is not · Q3 many containers · Q4 Compose, not Kubernetes ·
   Q5 one repository · Q6 Unraid
-- **Services:** Q7 `mem0-api` as the hub · Q8 `eri-rag-api` · Q9 `mem0-ingest` · Q10 dashboard ports ·
+- **Services:** Q7 `eri-brain-api` as the hub · Q8 `eri-rag-api` · Q9 `eri-brain-ingest` · Q10 dashboard ports ·
   Q11 the browser
 - **MCP:** Q12 two MCP servers · Q13 four MCP containers and how to publish them
 - **Storage and search:** Q14 PostgreSQL only? · Q15 the mem0 library · Q16 Kuzu · Q17 hybrid search
@@ -48,13 +48,13 @@ unless you change them; "none" means nothing is published on the host.
 | Service | Port | Role | Why it is separate (see the question) |
 |---|---|---|---|
 | `postgres` (pgvector) | none | The main database: memories, documents, people, tokens, scopes | Only stateful part that matters (Q14) |
-| `mem0-api` | 8050 | People, tokens, scopes, memories, journal, `/v1/ask` | Hub every other service depends on (Q7) |
+| `eri-brain-api` | 8050 | People, tokens, scopes, memories, journal, `/v1/ask` | Hub every other service depends on (Q7) |
 | `eri-rag-api` | none | Chunks, hybrid search, rerank | Split not recorded (Q8) |
-| `mem0-ingest` | none | Scheduled connector import | Background job (Q9) |
-| `mem0-mcp` | 8767 | MCP server: personal memory, bearer tokens | Entry point for outside AI clients (Q12, Q13) |
+| `eri-brain-ingest` | none | Scheduled connector import | Background job (Q9) |
+| `eri-brain-mcp` | 8767 | MCP server: personal memory, bearer tokens | Entry point for outside AI clients (Q12, Q13) |
 | `eri-coding-mcp` | 8768 | MCP server: coding sessions and code graph, bearer tokens | Owner-only, other tools (Q12, Q13) |
 | `brain-assist` | 8790 | The assistant and the gateway the apps talk to | Single harness (Q21) |
-| `mem0-dashboard` | 8769 (8770 internal) | Web UI and nginx reverse proxy | Identity by listening port (Q10) |
+| `eri-brain-dashboard` | 8769 (8770 internal) | Web UI and nginx reverse proxy | Identity by listening port (Q10) |
 | `wa-bridge` (profile `whatsapp`) | none | WhatsApp linked device, Go | Own lifecycle (Q24) |
 | `browser-agent` + `browser-egress` (profile `browser`) | none | Headless browser and its vetting proxy | Keeps a browser out of the process holding tokens (Q11) |
 | `brain-auth`, `brain-mcp-oauth`, `coding-mcp-oauth` (profile `auth`) | 4180, 8777, 8778 | OIDC login; the same two MCP servers started in OAuth mode | One process has one auth mode (Q13) |
@@ -188,13 +188,13 @@ runs on a clean Docker, not on every platform ([`how-this-is-built.md`](how-this
 
 ## Services
 
-### Q7. Why does everything go through `mem0-api`, and why does `brain-assist` call it over REST and not MCP?
+### Q7. Why does everything go through `eri-brain-api`, and why does `brain-assist` call it over REST and not MCP?
 
-**Why.** `mem0-api` owns people, tokens, scopes, connector credentials and the
+**Why.** `eri-brain-api` owns people, tokens, scopes, connector credentials and the
 memory and journal layers; it is "the service everything else depends on"
-([`../docker-compose.yml`](../docker-compose.yml), mem0-api block;
+([`../docker-compose.yml`](../docker-compose.yml), eri-brain-api block;
 [`dev/architecture.md`](dev/architecture.md)). The rule "brain-assist talks to
-mem0-api over REST with a service token, never over MCP; MCP is for outside AI
+eri-brain-api over REST with a service token, never over MCP; MCP is for outside AI
 clients" is stated in [`ARCHITECTURE.md`](ARCHITECTURE.md) and recorded as a
 decision in [SPEC 0](brain-assist/spec/0000-decisioni-gia-prese-non-riaprire-senza-motivo.md).
 **Trade-off.** Two doors to the same data (REST for ERI's own services, MCP for
@@ -204,7 +204,7 @@ everything (the MCP servers refuse every handshake when it is down).
 decision is written.
 **See** [`dev/architecture.md`](dev/architecture.md), [SPEC 1](brain-assist/spec/0001-server-brain-assist.md).
 
-### Q8. Why are `eri-rag-api` and `mem0-api` two services?
+### Q8. Why are `eri-rag-api` and `eri-brain-api` two services?
 
 **Why.** **Not recorded.** What the files do say: `eri-rag-api` creates the
 pgvector extension and the document tables and owns chunking, hybrid search and
@@ -216,10 +216,10 @@ documents end up "in two different vector spaces and search returns plausible bu
 wrong results, with no error" (compose comment on `eri-rag-api`).
 **See** [`../docker-compose.yml`](../docker-compose.yml), [`install/embeddings.md`](install/embeddings.md).
 
-### Q9. Why is `mem0-ingest` its own container?
+### Q9. Why is `eri-brain-ingest` its own container?
 
 **Why.** It is the scheduled puller: it reads each person's connector credentials
-from mem0-api and writes chunks through eri-rag-api
+from eri-brain-api and writes chunks through eri-rag-api
 ([`dev/architecture.md`](dev/architecture.md), [`dev/connectors.md`](dev/connectors.md)).
 The compose header notes that its image installs libreoffice and ffmpeg and takes
 minutes to build, which is a fact about the image, not a stated design reason.
@@ -261,7 +261,7 @@ image (about 1 GB). Steps that are hard to undo (payments, sends) need a phone a
 
 **Scope of the question.** This is about the two MCP servers ERI itself provides, not about MCP servers
 in general. They are:
-- the **memory server** (`mem0-mcp`, "MCP server of the personal world": memories, documents, journal,
+- the **memory server** (`eri-brain-mcp`, "MCP server of the personal world": memories, documents, journal,
   tasks, contacts);
 - the **code server** (`eri-coding-mcp`: coding sessions, the code graph and work tickets).
 
@@ -273,7 +273,7 @@ of the memory server are owner-only (`BRAIN_MCP_OWNERS`), while the whole code s
 **Trade-off.** A client configures two endpoints and two tokens. A single server with per-tool permissions
 would be simpler for the client.
 **Not recorded:** an explicit statement that access, volumes or something else is why they were split.
-**See** the `mem0-mcp` and `eri-coding-mcp` blocks of [`../docker-compose.yml`](../docker-compose.yml).
+**See** the `eri-brain-mcp` and `eri-coding-mcp` blocks of [`../docker-compose.yml`](../docker-compose.yml).
 
 ### Q13. Why are there four MCP containers, and how do I publish the servers?
 
@@ -281,8 +281,8 @@ would be simpler for the client.
 
 | Server | Container (profile) | Image | Auth mode | Host port (default `127.0.0.1`) |
 |---|---|---|---|---|
-| Memory | `mem0-mcp` (no profile) | `mem0-mcp` | `bearer` | 8767 |
-| Memory | `brain-mcp-oauth` (`auth`) | the same `mem0-mcp` image | OIDC OAuth | 8777 |
+| Memory | `eri-brain-mcp` (no profile) | `eri-brain-mcp` | `bearer` | 8767 |
+| Memory | `brain-mcp-oauth` (`auth`) | the same `eri-brain-mcp` image | OIDC OAuth | 8777 |
 | Code | `eri-coding-mcp` (no profile) | `eri-coding-mcp` | `bearer` | 8768 |
 | Code | `coding-mcp-oauth` (`auth`) | the same `eri-coding-mcp` image | OIDC OAuth | 8778 |
 
@@ -294,7 +294,7 @@ for them (compose comment).
 
 **Authentication, as documented.**
 1. Bearer mode: the client sends `Authorization: Bearer sbmcp_...`; the server verifies it by calling
-   `POST /v1/mcp-tokens/verify` on mem0-api, and if verification fails the answer is 503, never a pass
+   `POST /v1/mcp-tokens/verify` on eri-brain-api, and if verification fails the answer is 503, never a pass
    ([`../packages/brain_core/auth/README.md`](../packages/brain_core/auth/README.md)).
 2. The token is shown once and only its hash is stored; it expires after 90 days unless you chose
    otherwise and carries the owner's scope (`all` only for an administrator). An MCP token never makes
@@ -342,14 +342,14 @@ container plus the core services (Q44).
 ### Q15. Why depend on the mem0 library, and what is still mem0?
 
 **Why.** The credits page says the memory layer "started as a thin service around the `mem0ai` library, and
-it still shows in the names" (`mem0-api`, `mem0-ingest`, `mem0-mcp`, `mem0-dashboard`), and that the idea
+it still shows in the names" (`eri-brain-api`, `eri-brain-ingest`, `eri-brain-mcp`, `eri-brain-dashboard`), and that the idea
 of memory as facts distilled from conversations and updated instead of appended comes from there
 ([`../CREDITS.md`](../CREDITS.md)). That is the recorded origin; no document argues for keeping it.
-**What is used today (read from the code).** `mem0-api/mem0api/store.py` builds a `mem0.Memory` configured
+**What is used today (read from the code).** `eri-brain-api/brain_api/store.py` builds a `mem0.Memory` configured
 with the pgvector store and OpenAI-compatible LLM and embedder clients; about ten modules call
 `memory.add`, `search`, `get_all` and `update` (memory, journal, capture, graph, review and retention
 jobs). The library's table `mem0_memories` holds the memories, and other code reads and writes it directly
-(for example agent notes). The version is pinned in `mem0-api/requirements.lock` (2.2.1).
+(for example agent notes). The version is pinned in `eri-brain-api/requirements.lock` (2.2.1).
 **What is not mem0.** Document RAG and hybrid search (`eri-rag-api`), people, tokens and scopes, the
 journal analysis, single-valued facts and supersession (`packages/brain_core/facts`), the knowledge graph
 and the whole assistant. The docs do not map "mem0 parts versus ours" in one place; this answer is read from
@@ -364,7 +364,7 @@ that others do not). Replacing the library would touch many call sites.
 
 ### Q16. Why a Kuzu graph next to PostgreSQL?
 
-**Why.** The semantic graph of mem0-api lives in a `kuzu` volume that "can be
+**Why.** The semantic graph of eri-brain-api lives in a `kuzu` volume that "can be
 regenerated, but the rebuild is expensive; losing it gives no error, the service
 restarts healthy on an empty graph" (compose comments). SPEC 808 calls Kuzu "our
 storage engine", not a viewer.
@@ -837,8 +837,8 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 
 ### Q44. How do I run it with fewer services?
 
-**Answer.** The default install is the essential profile: `postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`,
-`brain-assist`, `mem0-dashboard`, `mem0-ingest`. It needs only Docker and an OpenAI-compatible endpoint;
+**Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`,
+`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`. It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
 (`POSTGRES_PASSWORD`, `BRAIN_ADMIN_TOKEN`, `BRAIN_REST_TOKEN`, `LLM_BASE_URL`, `LLM_MODEL`, `EMBED_MODEL`).
 Start from [`../.env.essential`](../.env.essential) and `./install.sh`. Add pieces with profiles
@@ -846,8 +846,8 @@ Start from [`../.env.essential`](../.env.essential) and `./install.sh`. Add piec
 ([`install/quickstart.md`](install/quickstart.md)).
 **Trade-off.** The core has no web search, calendar or tasks store; the reranker is off, so the final
 order of results is worse. There is no database-free or single-container mode (Q14).
-**Not recorded:** whether any single core service (for example `mem0-mcp` or `mem0-ingest`) can be
-removed from the core; the compose file wires `mem0-ingest` and the MCP servers to `mem0-api` with health
+**Not recorded:** whether any single core service (for example `eri-brain-mcp` or `eri-brain-ingest`) can be
+removed from the core; the compose file wires `eri-brain-ingest` and the MCP servers to `eri-brain-api` with health
 dependencies, and no supported "core minus one" is documented.
 **See** [`self-hosting.md`](self-hosting.md), [`install/models.md`](install/models.md).
 

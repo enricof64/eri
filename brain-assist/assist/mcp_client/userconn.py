@@ -14,9 +14,9 @@ of that connector:
 - `X-Connector-Token: <token>` — that person's token of the connector;
 - `X-Connector-Url: <url>` — that person's instance URL, only if they set one.
 
-Credentials come from mem0-api's connector registry
+Credentials come from eri-brain-api's connector registry
 (`GET /v1/internal/connections/<connector>`, service token): the person's row
-first; the legacy environment variable only for the primary user (mem0-api's
+first; the legacy environment variable only for the primary user (eri-brain-api's
 rule, the same for every per-user connector). A person without the connector
 gets a clear tool error and the server is NOT called.
 
@@ -100,7 +100,7 @@ class MissingConnection(Exception):
 
 
 class Unavailable(Exception):
-    """The registry could not be read (mem0-api down): nothing is called."""
+    """The registry could not be read (eri-brain-api down): nothing is called."""
 
 
 def reset() -> None:
@@ -212,7 +212,7 @@ async def _users(connector: str) -> Dict[str, Any]:
 
 
 async def connections(connector: str) -> Dict[str, Dict[str, Any]]:
-    """{user_id: config in clear} of one per-user connector, from mem0-api's
+    """{user_id: config in clear} of one per-user connector, from eri-brain-api's
     registry (60 s cache). Raises Unavailable. Also used by brain-assist's own
     tools that act as the caller (home_state/home_control/camera_look, and the
     mail tools: assist/mailboxes.py). For a multi-account connector the value

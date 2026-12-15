@@ -114,7 +114,7 @@ class Mem0Spaces:
 
 @pytest.fixture
 def world(fake, monkeypatch, tmp_path):
-    """Setup with history store, spaces enabled, fake mem0-api."""
+    """Setup with history store, spaces enabled, fake eri-brain-api."""
     for k, f in (("SCHEDULES_STORE", "schedules"), ("FOLLOWUPS_STORE", "followups"),
                  ("OPS_APPROVALS_STORE", "approvals"), ("ARTIFACTS_STORE", "artifacts"),
                  ("CODE_STORE", "code"), ("PROJECT_MOVES_STORE", "moves")):

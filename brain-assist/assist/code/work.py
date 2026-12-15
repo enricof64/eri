@@ -7,7 +7,7 @@ In a work space it opens by SPACE ROLE (owners and admins, a member with the
 `code` flag; a project-scoped member only in the projects where they have
 it) and only on a project's **primary** repository:
 
-* the projects come from mem0-api AS the person (`brain.space_projects`), so
+* the projects come from eri-brain-api AS the person (`brain.space_projects`), so
   the project rules of §51 decide what they see;
 * a project's codebase is its `repo` link with `role: primary` (a single repo
   link not yet classified by the inventory counts as primary; a `mirror` is

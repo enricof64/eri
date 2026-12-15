@@ -5,7 +5,7 @@
 Claude Code, ERI Code or another automation reaches the tickets of a work
 space through ``/v1/work/agent/*`` with an MCP token **bound to that space**
 (SPEC §50.4), optionally to one project and to capabilities (§65). The token's
-person is who acts: every call goes to mem0-api AS that person
+person is who acts: every call goes to eri-brain-api AS that person
 (``/v1/internal/…?as_user=&via=mcp:<token>``), so membership, project scope and
 capabilities are theirs — the gateway only adds the token's own limits and
 the space's policy:
@@ -180,7 +180,7 @@ _cache: Dict[str, Tuple[float, Optional[Agent]]] = {}
 
 
 async def agent_caller(request: Request) -> Agent:
-    """The space-bound MCP token of the request, verified by mem0-api (60 s
+    """The space-bound MCP token of the request, verified by eri-brain-api (60 s
     cache, fail-closed). A personal token is refused: an agent works in ONE
     space."""
     auth = request.headers.get("authorization") or ""
@@ -249,7 +249,7 @@ def decide(policy: Dict[str, Any], ops: List[str], burst: bool) -> str:
     return worst
 
 
-# ── calls to mem0-api, as the person ──────────────────────────────────────────
+# ── calls to eri-brain-api, as the person ──────────────────────────────────────────
 
 async def _call(agent: Agent, method: str, path: str, **kw) -> Any:
     return await client.call(method, path, as_user=agent.person, via=agent.via, **kw)
@@ -313,7 +313,7 @@ async def _write(agent: Agent, ops: List[str], method: str, path: str, *, json_b
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     """Executor of approval kind `tickets`: the FROZEN operation, as the person,
-    only while they still belong to the space (version checks stay mem0-api's)."""
+    only while they still belong to the space (version checks stay eri-brain-api's)."""
     p = json.loads(row.get("payload") or "{}")
     label = row.get("label") or row.get("arg") or "ticket"
     try:
@@ -512,7 +512,7 @@ async def agent_link(ref: str, body: Dict[str, Any] = Body(...), agent: Agent = 
 
 # ── hand-off records (SPEC §427): new routes only, all 404 while AGENT_HANDOFF_RECORD is off ───────────────────
 # An agent hands a ticket step to another agent it may consult; the record, its events and the assignee's reports
-# live in mem0-api. A report never touches the ticket: a person closes it (SPEC §423).
+# live in eri-brain-api. A report never touches the ticket: a person closes it (SPEC §423).
 
 async def _speaker(agent: Agent) -> Dict[str, Any]:
     """The stored agent this token speaks for (its identity on the record), else 403."""
@@ -598,7 +598,7 @@ async def _push_handoff_problem(agent: Agent, a: Dict[str, Any], status: str, re
 @router.post("/v1/work/agent/assignments/{aid}/report")
 async def agent_report(aid: str, body: Dict[str, Any] = Body(...), agent: Agent = Depends(agent_caller)):
     """The assignee reports on ITS OWN hand-off: running, done (with a result), blocked (with a reason: it posts
-    a card — a comment on the ticket and a push), failed. mem0-api refuses anyone else's."""
+    a card — a comment on the ticket and a push), failed. eri-brain-api refuses anyone else's."""
     handoff.need()
     _need(agent, "tickets.write")
     me = await _speaker(agent)

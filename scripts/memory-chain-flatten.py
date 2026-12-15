@@ -18,8 +18,10 @@ terminal is reported and NEVER re-pointed. A second run finds nothing to do.
 Exit code 0 always when the API answers: the report is information, not an alarm.
 """
 import argparse, json, os, sys, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packages"))
+from brain_core import compat_env  # noqa: E402
 
-MEM0_API = os.getenv("MEM0_API", "http://localhost:8050")
+ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://localhost:8050")  # compat:old-name
 
 
 def _token() -> str:
@@ -36,7 +38,7 @@ def _token() -> str:
 
 
 def api_post(path: str) -> dict:
-    req = urllib.request.Request(f"{MEM0_API}{path}", method="POST", data=b"",
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}", method="POST", data=b"",
                                  headers={"Content-Type": "application/json"})
     if _token():
         req.add_header("Authorization", f"Bearer {_token()}")

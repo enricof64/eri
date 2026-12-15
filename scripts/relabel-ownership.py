@@ -39,7 +39,7 @@ SICUREZZA
 DRY RUN per default: legge e stampa il piano, non scrive niente. --commit
 esegue tutte le scritture in UNA transazione. Postgres via `docker exec psql`
 (pattern di casa: il database mem0 non pubblica porte sull'host). I box dei
-documenti SiYuan si leggono DENTRO mem0-api, che ha gia' URL e token: lo
+documenti SiYuan si leggono DENTRO eri-brain-api, che ha gia' URL e token: lo
 script non vede e non stampa nessun segreto.
 
     python3 scripts/relabel-ownership.py                 # piano
@@ -60,12 +60,15 @@ from typing import Dict, Iterable, List, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "packages"))
+from brain_core import compat_env  # noqa: E402
 from brain_core.scopes.labels import notebook_owner  # noqa: E402
 
-# MEM0_PG_CONTAINER (older name) or PG_CONTAINER; default: the repo compose name
-PG_CONTAINER = (os.getenv("MEM0_PG_CONTAINER") or os.getenv("PG_CONTAINER")
+# ERI_POSTGRES_CONTAINER (old: MEM0_PG_CONTAINER) or PG_CONTAINER; default: the repo compose name  # compat:old-name
+PG_CONTAINER = (compat_env.get("ERI_POSTGRES_CONTAINER", "MEM0_PG_CONTAINER")  # compat:old-name
+                or os.getenv("PG_CONTAINER")
                 or "second_brain-postgres-1")
-API_CONTAINER = os.getenv("MEM0_API_CONTAINER", "mem0-api")
+# An install whose container still has the old name sets MEM0_API_CONTAINER (docker exec ignores network aliases).  # compat:old-name
+API_CONTAINER = compat_env.get("ERI_BRAIN_API_CONTAINER", "MEM0_API_CONTAINER", default="eri-brain-api")  # compat:old-name
 
 
 # ── piano (puro, testato in tests/test_relabel_ownership.py) ───────────────
@@ -264,7 +267,7 @@ def main() -> int:
     sql("BEGIN;\n" + "\n".join(stmts) + "\nCOMMIT;\n")
     print(f"\nFATTO: {len(stmts)} istruzioni in una transazione.")
     print("Poi: ricostruire i grafi per utente — "
-          "POST /v1/graph/rebuild?user_id=<utente> su mem0-api (ogni utente del registro)")
+          "POST /v1/graph/rebuild?user_id=<utente> su eri-brain-api (ogni utente del registro)")
     return 0
 
 

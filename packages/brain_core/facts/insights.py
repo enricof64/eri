@@ -2,7 +2,7 @@
 """Identità e deduplica degli insight: la chiave stabile derivata dal contenuto.
 
 Vive qui, accanto a `supersede.py`, per la stessa ragione di quello: dentro
-`mem0-api/server.py` non sarebbe collaudabile (importarlo tira su FastAPI, mem0
+`eri-brain-api/server.py` non sarebbe collaudabile (importarlo tira su FastAPI, mem0
 e psycopg2), e dentro `scripts/insights.py` sarebbe collaudabile solo con un LLM
 e un database a portata di mano. Sono invece le regole che sbagliano in
 silenzio: un errore qui non si vede il giorno del rilascio, si vede fra tre
@@ -62,9 +62,9 @@ INSIGHT_TYPES = ("contradiction", "novelty", "suggestion")
 # davvero eseguirlo, non prima.
 ACTION_KINDS = ("open_memory",)
 
-# La normalizzazione è quella che `mem0-ingest/ingest.py` applica alla
+# La normalizzazione è quella che `eri-brain-ingest/ingest.py` applica alla
 # `fact_key` che il modello restituisce (`re.sub(r"[^a-z0-9_]", "", …)`), e il
-# risultato rispetta il validatore di `mem0-api/server.py`
+# risultato rispetta il validatore di `eri-brain-api/server.py`
 # (`[a-z0-9][a-z0-9._-]{0,63}`). Stessa regola, scritta una volta sola in un
 # posto che ha dei test: le due copie in linea in quei file restano dove sono
 # finché qualcuno non le unifica — non è questo il cambiamento che deve toccare

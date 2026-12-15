@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
 """Calendar profile: link each person to the bundled CalDAV server.
 
-Run INSIDE mem0-api by install.sh (the script is passed with -c, so stdin stays
+Run INSIDE eri-brain-api by install.sh (the script is passed with -c, so stdin stays
 free for the password):
 
-    docker compose exec -T mem0-api python -c "$(cat install/calendar_provision.py)" pending
+    docker compose exec -T eri-brain-api python -c "$(cat install/calendar_provision.py)" pending
     printf '%s' "$password" | \
-      docker compose exec -T mem0-api python -c "$(cat install/calendar_provision.py)" link alice
+      docker compose exec -T eri-brain-api python -c "$(cat install/calendar_provision.py)" link alice
 
 `pending`  prints the ids of the people who have no calendar yet (active humans
            with neither a `caldav` nor a `nextcloud` connection).

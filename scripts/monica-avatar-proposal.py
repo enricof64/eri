@@ -99,8 +99,8 @@ def verify_thumbnail(api_key: str, person_id: str) -> bool:
 
 
 def main() -> int:
-    immich_key = container_env("mem0-ingest", "IMMICH_API_KEY")
-    monica_token = container_env("mem0-api", "MONICA_TOKEN")
+    immich_key = container_env("eri-brain-ingest", "IMMICH_API_KEY")
+    monica_token = container_env("eri-brain-api", "MONICA_TOKEN")
 
     people = fetch_immich_people(immich_key)
     contacts = fetch_monica_contacts(monica_token)
@@ -143,7 +143,7 @@ def main() -> int:
         "",
         "## Come verrebbe applicato (endpoint verificati su Monica, non eseguiti)",
         "",
-        "Per ogni abbinamento, due chiamate (token: `docker exec mem0-api printenv MONICA_TOKEN`):",
+        "Per ogni abbinamento, due chiamate (token: `docker exec eri-brain-api printenv MONICA_TOKEN`):",
         "",
         "```",
         "# 1. scarica il volto da Immich",

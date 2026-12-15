@@ -172,7 +172,7 @@ def test_ci_sono_tutte_le_collezioni_e_la_home_non_e_una_di_loro():
 
 def test_le_collezioni_senza_nome_tornano_col_nome_vuoto():
     """inbox/outbox/trashbin have no display name. The parser does not discard
-    them: mem0-api excludes them (they can be neither shown nor selected by
+    them: eri-brain-api excludes them (they can be neither shown nor selected by
     name), the ingest keeps them because that is what it has always done. The
     decision belongs to the caller, and must be seen in the caller."""
     per_href = {h: n for h, n, _c in parse_collections(PROPFIND_REALE, HOME)}

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """One fact = one Monica note, with a stable header (SPEC §190.4).
 
-Shared by brain-assist (the writer and the exposure guard), mem0-api (the
-default-deny filter and the note PATCH) and mem0-ingest (never copies a
+Shared by brain-assist (the writer and the exposure guard), eri-brain-api (the
+default-deny filter and the note PATCH) and eri-brain-ingest (never copies a
 sensitive note into RAG). Only the Python standard library: brain-assist
 copies this file alone into its image (Dockerfile), so it must stay self-contained.
 

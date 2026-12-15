@@ -22,7 +22,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(here), os.path.join(os.path.dirname(os.path.dirname(here)), "packages")]
 tmp = tempfile.mkdtemp(prefix="architect-eval-")
 os.environ.update({"AGENTS_STORE": tmp + "/agents.sqlite", "MCP_STORE": tmp + "/mcp.sqlite", "BUILDER_STORE": tmp + "/b.sqlite",
-                   "MEM0_API": "http://127.0.0.1:9", "ARCHITECT_ENABLED": "1", "MCP_OWNERS": "alice",
+                   "ERI_BRAIN_API_URL": "http://127.0.0.1:9", "ARCHITECT_ENABLED": "1", "MCP_OWNERS": "alice",
                    "INSTANCE_SETTINGS_SYNC": "0"})
 
 import assist.tools  # noqa: E402,F401  (first: the tools package imports the architect module)

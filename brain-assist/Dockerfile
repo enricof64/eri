@@ -1,6 +1,6 @@
 # Contesto di build: la RADICE del repository.
 #   docker build -f brain-assist/Dockerfile .
-# Nessuna dipendenza da shared/ o packages/: brain-assist parla con mem0-api
+# Nessuna dipendenza da shared/ o packages/: brain-assist parla con eri-brain-api
 # solo via HTTP (SPEC: "il Second Brain e' l'harness", niente import diretti).
 # Unica eccezione, un file di sole regole (stdlib): le impostazioni d'istanza,
 # packages/brain_core/instance.py, copiato sotto /app/brain_core/.
@@ -68,7 +68,9 @@ COPY brain-assist/presets /app/presets
 COPY integrations/mealie/agent/eri-chef.json integrations/wealthfolio/agent/eri-finance.json integrations/open-wearables/agent/eri-health.json /app/presets/
 # The model-role resolver (SPEC 826.6): its own line, so the COPY line above stays free for the other brain_core files.
 COPY packages/brain_core/model_roles.py /app/brain_core/
-# The list of background jobs (SPEC 840): the catalogue shared with mem0-api and mem0-ingest; stdlib only.
+# Old env names still read for one release (SPEC 947.2.1): stdlib only.
+COPY packages/brain_core/compat_env.py /app/brain_core/
+# The list of background jobs (SPEC 840): the catalogue shared with eri-brain-api and eri-brain-ingest; stdlib only.
 COPY packages/brain_core/job_models.py /app/brain_core/
 # The one reading of a completion's answer (never the thought): stdlib only.
 COPY packages/brain_core/llm_text.py /app/brain_core/

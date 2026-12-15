@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0010_ticket_sync (SPEC §68): new tables only,
 idempotent, rollback exact. Executed for real by
-mem0-api/tests/pg_sync_check.py (scripts/db-migration-rehearsal.sh)."""
+eri-brain-api/tests/pg_sync_check.py (scripts/db-migration-rehearsal.sh)."""
 from __future__ import annotations
 
 import re

@@ -34,7 +34,7 @@ class FakeSession:
 
 
 def make(session):
-    return BrainClient("http://mem0-api:8050", "tok", timeout=1.0, session=session)
+    return BrainClient("http://eri-brain-api:8050", "tok", timeout=1.0, session=session)
 
 
 def test_list_memories_passa_user_id_e_category():
@@ -148,7 +148,7 @@ def test_status_4xx_non_apre_il_circuito():
 # -- ask(): forma REALE della risposta di /v1/ask -----------------------------
 # Questi test mancavano, ed e' per questo che il difetto e' passato: ask()
 # cercava un campo "answer" che il brain non restituisce. Forma verificata
-# contro mem0-api reale: {query, user_id, results: [...], timings: {...}}.
+# contro eri-brain-api reale: {query, user_id, results: [...], timings: {...}}.
 
 ASK_REALE = {
     "query": "dove abita l'utente?",

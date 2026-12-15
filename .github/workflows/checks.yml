@@ -118,8 +118,8 @@ jobs:
       # The files inside apps/ (excluded above: Kotlin, Swift, Rust, which the Python/JS tests do not run) that a
       # test nevertheless READS as text. If one changes, lint and tests start. Update the list if a test reads another:
       #   - TierRouter.kt: brain-assist/tests/test_routing_help_sync.py ("ragiona" phrases identical to router.py)
-      #   - NoteTitles.kt: mem0-dashboard/tests/note-format.test.mjs (title derivation)
-      #   - pill.rs: mem0-dashboard/tests/chat-quick.test.mjs
+      #   - NoteTitles.kt: eri-brain-dashboard/tests/note-format.test.mjs (title derivation)
+      #   - pill.rs: eri-brain-dashboard/tests/chat-quick.test.mjs
       - name: Lint and tests - apps/ files read by tests, changed? already green on the PR?
         id: letti
         uses: ./.github/actions/build-una-volta
@@ -140,8 +140,8 @@ jobs:
           percorsi: |
             eri-pi
             .github/workflows/checks.yml
-            mem0-dashboard/js/chat/queri.js
-            mem0-dashboard/locales
+            eri-brain-dashboard/js/chat/queri.js
+            eri-brain-dashboard/locales
             apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt
             code-runner/code_runner/engine.py
             code-runner/code_runner/policy.py
@@ -340,6 +340,11 @@ jobs:
       - name: word-guard
         run: python3 scripts/word-guard.py --base "origin/${{ github.base_ref || 'main' }}"
 
+      # The mem0-* service names must not come back (SPEC 947.7): the same test the pytest job runs,
+      # here in the fast gate (standard library only).
+      - name: old-service-names
+        run: python3 tests/test_old_service_names.py
+
       # Decrement-only: Italian literals in the server and `it` language defaults (SPEC §421).
       - name: server-texts-check
         run: python3 .github/scripts/server-texts-check.py
@@ -397,7 +402,7 @@ jobs:
       # and streaming/wire helpers). node:test, zero dependencies, like the two
       # linters above.
       - name: dashboard JS tests
-        run: node --test mem0-dashboard/tests/*.test.mjs
+        run: node --test eri-brain-dashboard/tests/*.test.mjs
 
       - name: Explain the failure
         if: failure()

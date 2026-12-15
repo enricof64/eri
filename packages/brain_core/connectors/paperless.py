@@ -25,7 +25,7 @@ class Paperless(Connector):
     routing = {"kind": "tag", "env": "PAPERLESS_TAG_USERS",
                "label": "Paperless tag",
                "help": "A document tagged «maria» goes to the user maria."}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
     testable = True
 
     def probe(self, cfg: dict):
@@ -43,10 +43,10 @@ class Paperless(Connector):
     # `/api/documents/` paginated with `modified` as the version; `fetch()` = text
     # already extracted by Paperless (`content`), no OCR of our own.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("paperless.list: vedi ingest_paperless in mem0-ingest/ingest.py")
+        raise NotImplementedError("paperless.list: vedi ingest_paperless in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("paperless.fetch: vedi ingest_paperless in mem0-ingest/ingest.py")
+        raise NotImplementedError("paperless.fetch: vedi ingest_paperless in eri-brain-ingest/ingest.py")
 
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the document tags.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The secure setup card (docs/design/2026-11-17-conversational-setup.md §9-§14).
 
-A CANARY (a random-looking key the test types into the card) must reach mem0-api's connect route and NOWHERE else:
+A CANARY (a random-looking key the test types into the card) must reach eri-brain-api's connect route and NOWHERE else:
 not a prompt sent to the model, not a tool call or result, not a WebSocket frame, not the history, not the card
 store, not a log line. Every test of the T-series that can run offline is here (T1-T3, T5, T7-T10, T12, T13).
 """

@@ -35,13 +35,13 @@ is public, anonymous `docker pull` fails and every installer falls back to the l
 Visibility is a deliberate owner action (nothing in the workflows changes it):
 
 1. GitHub → your profile or organisation → **Packages**.
-2. Open a package (`eri/mem0-api`, `eri/eri-rag-api`, `eri/mem0-mcp`, `eri/brain-assist`,
-   `eri/mem0-dashboard`, `eri/mem0-ingest`, and any optional service you publish).
+2. Open a package (`eri/eri-brain-api`, `eri/eri-rag-api`, `eri/eri-brain-mcp`, `eri/brain-assist`,
+   `eri/eri-brain-dashboard`, `eri/eri-brain-ingest`, and any optional service you publish).
 3. **Package settings** (right-hand side) → **Danger Zone** → **Change visibility** →
    **Public** → type the package name to confirm. This cannot be undone for a package that
    has been public.
 4. Repeat for every package, then check from a machine that is not logged in:
-   `docker logout ghcr.io; docker manifest inspect ghcr.io/enricof64/eri/mem0-api:latest`.
+   `docker logout ghcr.io; docker manifest inspect ghcr.io/enricof64/eri/eri-brain-api:latest`.
 
 Check every package once: changing the visibility of the repository does not change the
 visibility of the packages it already published.

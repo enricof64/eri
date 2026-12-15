@@ -19,7 +19,7 @@ Sets live in `brain-assist/assist/eval/sets/<name>.json`. The schema is document
  "repeat": 5, "pass_at": 5}
 ```
 
-- **fixtures** (SPEC §735): `memories` (what the prefetch finds, with the provenance fields mem0-api
+- **fixtures** (SPEC §735): `memories` (what the prefetch finds, with the provenance fields eri-brain-api
   returns), and a result for any server tool: a text, `{"error": "…"}`, a list (one per call). A case
   with memories never reads the real Brain. Use them for injection, failing tools and unconfirmed facts.
 - **Writes** are refused in an eval turn before their handler, but recorded: `expect.denied: [tool]`

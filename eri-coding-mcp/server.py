@@ -17,10 +17,11 @@ from brain_oauth import build_auth, register_oauth_routes
 # caricano server.py per percorso, quindi la cartella va nel path.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import architecture  # noqa: E402
+import compat_env  # noqa: E402
 import kiwix  # noqa: E402
 import docs_tools  # noqa: E402
 
-MEM0_API   = os.getenv("MEM0_API_URL", "http://mem0-api:8050")
+ERI_BRAIN_API_URL   = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050") # compat:old-name
 # SPEC §67: the agents' door to work tickets (brain-assist, §66)
 ASSIST_URL = os.getenv("ASSIST_URL", "http://brain-assist:8000").rstrip("/")
 GRAPHS_DIR = os.getenv("GRAPHS_DIR", "/graphs")
@@ -30,7 +31,7 @@ KIWIX_URL = (os.getenv("KIWIX_URL") or "").strip().rstrip("/")  # optional add-o
 DOCS_INDEX_URL = (os.getenv("DOCS_INDEX_URL") or "").strip().rstrip("/")
 DOCS_INDEX_TOKEN = os.getenv("DOCS_INDEX_TOKEN", "")
 
-# Internal service token for the REST APIs (REST_AUTH_MODE on mem0-api/rag-api)
+# Internal service token for the REST APIs (REST_AUTH_MODE on eri-brain-api/rag-api)
 _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
            if os.getenv("BRAIN_REST_TOKEN") else {})
 
@@ -100,7 +101,7 @@ _ACCESS: dict = {}
 
 async def _space_access(claims: dict) -> dict:
     """{scope, space_id, projects: {slug: {id, repos}}} the person may code in
-    (60 s cache). Asked to mem0-api as the person, with the service token."""
+    (60 s cache). Asked to eri-brain-api as the person, with the service token."""
     sid, who = str(claims["space_id"]), str(claims["created_by"]).lower()
     pid = str(claims.get("project_id") or "")
     key = (sid, who, pid)
@@ -109,8 +110,8 @@ async def _space_access(claims: dict) -> dict:
     if hit and hit[0] > _t.time():
         return hit[1]
     async with httpx.AsyncClient(headers=_REST_H, timeout=15) as c:
-        rc = await c.get(f"{MEM0_API}/v1/internal/spaces/{sid}/context", params={"as_user": who})
-        rp = await c.get(f"{MEM0_API}/v1/internal/spaces/{sid}/projects", params={"as_user": who})
+        rc = await c.get(f"{ERI_BRAIN_API_URL}/v1/internal/spaces/{sid}/context", params={"as_user": who})
+        rp = await c.get(f"{ERI_BRAIN_API_URL}/v1/internal/spaces/{sid}/projects", params={"as_user": who})
     if rc.status_code != 200 or rp.status_code != 200:
         raise PermissionError("not a member of this token's space any more")
     ctx = rc.json()
@@ -171,7 +172,7 @@ def _space_headers(acc: Optional[dict]) -> dict:
 
 
 # Repo slugs end up in filesystem paths (GRAPHS_DIR/<repo>.json,
-# REPOS_DIR/<repo>/graphify-out/...) and in a mem0-api URL path: plain slugs
+# REPOS_DIR/<repo>/graphify-out/...) and in a eri-brain-api URL path: plain slugs
 # only, no separators, no `..`, no leading dot.
 _REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
@@ -448,7 +449,7 @@ async def architecture_diagram(repo: str, level: str = "services", format: str =
 # contesto a ogni avvio di sessione di codice, e in crescita.
 #
 # Il campo giusto sarebbe un `session_type`. Il plugin lo manda davvero
-# (`session_type: "hermes_chat"`), ma `SessionRequest` su mem0-api non lo
+# (`session_type: "hermes_chat"`), ma `SessionRequest` su eri-brain-api non lo
 # dichiara e `add_session` non lo scrive nei metadata: pydantic lo scarta in
 # silenzio e in archivio non esiste. Finche' non c'e', qui si filtra su cio' che
 # i metadata contengono per davvero.
@@ -474,7 +475,7 @@ NON_CODING_PROJECTS   = _env_set("NON_CODING_PROJECTS", "hermes_chat")
 def _is_coding_session(meta: dict) -> bool:
     """Falso per le sessioni che sono conversazioni e non sviluppo."""
     meta = meta or {}
-    # Se un giorno mem0-api iniziera' a salvare `session_type`, quello e' il
+    # Se un giorno eri-brain-api iniziera' a salvare `session_type`, quello e' il
     # campo autorevole e vince sull'euristica: qualunque tipo esplicito diverso
     # da 'coding_session' e' per definizione un'altra cosa.
     stype = (meta.get("session_type") or "").strip().lower()
@@ -501,7 +502,7 @@ async def log_coding_session(project: str, summary: str,
     acc = await _require_coding(project=project)
     uid = acc["scope"] if acc else effective_user(user_id)      # a space's journal is the space's
     async with httpx.AsyncClient(headers=_space_headers(acc), timeout=60) as c:
-        r = await c.post(f"{MEM0_API}/v1/sessions/", json={
+        r = await c.post(f"{ERI_BRAIN_API_URL}/v1/sessions/", json={
             "project": project, "summary": summary,
             "decisions": decisions or [], "files_changed": files_changed or [],
             "next_steps": next_steps or [], "tags": tags or [],
@@ -529,7 +530,7 @@ async def recall_coding_sessions(project: str = "", user_id: str = DEFAULT_USER,
     if project:
         params["project"] = project
     async with httpx.AsyncClient(headers=_space_headers(acc), timeout=30) as c:
-        r = await c.get(f"{MEM0_API}/v1/sessions/", params=params)
+        r = await c.get(f"{ERI_BRAIN_API_URL}/v1/sessions/", params=params)
         r.raise_for_status()
         results = [s for s in r.json().get("results", [])
                    if _is_coding_session(s.get("metadata"))][:limit]
@@ -559,11 +560,11 @@ async def search_coding_sessions(query: str, project: str = "",
     # 2026-08-01 che anche la ricerca le restituisce. Query 'dove comprare' →
     # unico risultato la trascrizione da 5.670 caratteri sul limoncello,
     # 'limoncello' e 'patente cocktail' → solo hermes_chat. Il tipo
-    # `coding_session` filtrato lato mem0-api non discrimina, perche' e' proprio
+    # `coding_session` filtrato lato eri-brain-api non discrimina, perche' e' proprio
     # il tipo con cui il plugin di Hermes scrive.
     fetch = max(limit * 4, 20)
     async with httpx.AsyncClient(headers=_space_headers(acc), timeout=60) as c:
-        r = await c.post(f"{MEM0_API}/v1/memories/search/",
+        r = await c.post(f"{ERI_BRAIN_API_URL}/v1/memories/search/",
             json={"query": query, "user_id": acc["scope"] if acc else effective_user(user_id),
                   "limit": fetch,
                   "type": "coding_session", "project": project or None})
@@ -596,7 +597,7 @@ async def get_project_doc(repo: str) -> str:
     on the brain MCP). Returns clean markdown."""
     _personal_only()
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
-        r = await c.get(f"{MEM0_API}/v1/knowledge/project-doc/{_safe_repo(repo)}")
+        r = await c.get(f"{ERI_BRAIN_API_URL}/v1/knowledge/project-doc/{_safe_repo(repo)}")
         if r.status_code == 404:
             return f"No project doc yet for '{repo}'. Use save_project_doc to create one."
         r.raise_for_status()
@@ -614,7 +615,7 @@ async def save_project_doc(repo: str, markdown: str) -> str:
     and the code graph (which shows how code is structured)."""
     _personal_only()
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
-        r = await c.post(f"{MEM0_API}/v1/knowledge/project-doc/{_safe_repo(repo)}",
+        r = await c.post(f"{ERI_BRAIN_API_URL}/v1/knowledge/project-doc/{_safe_repo(repo)}",
             json={"markdown": markdown})
         r.raise_for_status()
         return f"Project doc updated for '{repo}' ({r.json().get('status')})."

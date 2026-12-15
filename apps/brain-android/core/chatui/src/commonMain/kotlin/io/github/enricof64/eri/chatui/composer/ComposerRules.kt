@@ -7,7 +7,7 @@ import io.github.enricof64.eri.shared.history.PaidAmount
 
 /**
  * The pure rules of the composer's model picker, thinking selector and cost line on iOS (SPEC §37.3.1, §123, §197).
- * Same semantics as the web's `mem0-dashboard/js/chat/reasoning.js` and Android's `ChatModels`, with the web's two
+ * Same semantics as the web's `eri-brain-dashboard/js/chat/reasoning.js` and Android's `ChatModels`, with the web's two
  * refinements: switching to a model that lacks the chosen level picks the model's DEFAULT level (never silently «off»),
  * and the cost hint of the higher levels on API models.
  */

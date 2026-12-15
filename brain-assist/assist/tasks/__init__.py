@@ -16,6 +16,6 @@ their own connectors (`resolve.py`); nothing here names a person.
     nlparse.py  «pagare bolletta venerdì alle 18 #casa» via the LLM (fallback)
     shared.py   shared lists of a household: members, pending shares, notifications (§36.9)
     shopping.py /v1/tasks/shopping/*: the Mealie shopping list via ERI Chef, as the caller (§36.10)
-    internal_api.py /v1/internal/tasks/*: a person's tasks for mem0-api (§36.11)
+    internal_api.py /v1/internal/tasks/*: a person's tasks for eri-brain-api (§36.11)
     migrate.py  one-shot copy Vikunja → CalDAV (§36.7)
 """

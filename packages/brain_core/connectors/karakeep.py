@@ -117,7 +117,7 @@ class Karakeep(Connector):
               help="Costs one extra request per changed bookmark."),
     ]
     env = {}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     async def list(self, conn: Connection) -> list:
         """Every bookmark, cursor-paginated, one DocRef each.

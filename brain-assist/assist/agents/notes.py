@@ -2,9 +2,9 @@
 """Per-agent scratchpad notes (SPEC §422, docs/design/2026-11-19-agents-proactive-contracts.md §3).
 
 An agent keeps a few durable notes of its own (the numbers of its last report, an idea left open, what to check
-next time). They are NOT a fifth memory layer: rows of the person's memory scope that mem0-api hides from every
-general read (`mem0api/agent_notes.py`) and serves only to this module, over the service token. This module owns
-what mem0-api deliberately does not: who may read or change them, the budget, the redaction, the always-loaded
+next time). They are NOT a fifth memory layer: rows of the person's memory scope that eri-brain-api hides from every
+general read (`brain_api/agent_notes.py`) and serves only to this module, over the service token. This module owns
+what eri-brain-api deliberately does not: who may read or change them, the budget, the redaction, the always-loaded
 block and the one tool.
 
 Rules that matter more than the feature:
@@ -16,7 +16,7 @@ Rules that matter more than the feature:
   only with the notes on, never in a consult sub-turn, a Studio test chat or for plain ERI. No model-callable
   writer changes the switch or the budget (they are `PATCH /v1/agents/{id}` by a person and the environment).
 * **Rewrite, not append; archive before removal.** The agent sends the whole list; lines over the budget (the
-  oldest first) go to an archive row written BEFORE the active note is shortened (mem0-api aborts the rewrite
+  oldest first) go to an archive row written BEFORE the active note is shortened (eri-brain-api aborts the rewrite
   if that write fails); the previous full text is kept for one-click undo.
 * **Redaction before writing**: credential-looking strings become `«redacted N chars»`.
 
@@ -185,7 +185,7 @@ def gauge(lines: List[str]) -> Dict[str, int]:
             "max_bytes": max_bytes(), "not_loaded": len(lines) - len(kept)}
 
 
-# ── the service (mem0-api's primitive) ──────────────────────────────────────────────────────────────────────
+# ── the service (eri-brain-api's primitive) ──────────────────────────────────────────────────────────────────────
 
 _PATH = "/v1/internal/agent-notes/"
 

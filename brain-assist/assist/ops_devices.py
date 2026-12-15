@@ -21,10 +21,10 @@ Who can change the store, and why it is narrow:
   promote ITSELF to approver — that would turn the phone approval into a
   formality. Token names cannot contain ':', so `web:` cannot be forged.
 - a person changes only THEIR OWN tokens: the token must belong to them in
-  mem0-api (`GET /v1/mcp-tokens/owned/{user}`: created by them, or an
+  eri-brain-api (`GET /v1/mcp-tokens/owned/{user}`: created by them, or an
   `app-<user>-…` token scoped to them). An administrator of the registry may
   change anyone's.
-- each row records its owner and the mem0-api token id: the checks also
+- each row records its owner and the eri-brain-api token id: the checks also
   compare the owner with the caller's profile, so a token of another person
   with the same name never inherits the role; a revoked token is pruned when
   the list is read (and the dashboard removes it right after revoking).
@@ -159,7 +159,7 @@ async def _target(p: Principal, user_id: Optional[str]) -> str:
 
 
 async def owned_tokens(uid: str) -> Dict[str, Dict[str, Any]]:
-    """The person's tokens in mem0-api, by name (no secrets: names and ids)."""
+    """The person's tokens in eri-brain-api, by name (no secrets: names and ids)."""
     d = await brain._req("GET", brain._m(f"/v1/mcp-tokens/owned/{uid}"), timeout=5)
     out: Dict[str, Dict[str, Any]] = {}
     for t in (d or {}).get("tokens") or []:
@@ -353,7 +353,7 @@ async def put_device(name: str, req: DeviceIn, user_id: Optional[str] = Query(No
 @router.delete("/{name}")
 async def delete_device(name: str, user_id: Optional[str] = Query(None),
                         p: Principal = Depends(require_principal)):
-    """Called by the dashboard right after revoking the token in mem0-api.
+    """Called by the dashboard right after revoking the token in eri-brain-api.
     Removes only the stored roles; env entries stay (configuration)."""
     uid = await _target(p, user_id)
     name = (name or "").strip().lower()

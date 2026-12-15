@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Il calendario di un utente non deve essere letto con le credenziali di un altro.
 
-Questo file controlla il codice di mem0-api (server.py e mem0api/) come TESTO, non
+Questo file controlla il codice di eri-brain-api (server.py e brain_api/) come TESTO, non
 importandolo, e la ragione è che importarlo non si può: tira dentro FastAPI,
 mem0, psycopg2 e un server CalDAV. Il difetto però esiste lì e in nessun altro
 posto, ed è muto — fino al 2026-09-03 `/v1/calendar/*`, `/v1/today` e

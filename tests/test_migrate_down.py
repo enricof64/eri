@@ -72,7 +72,7 @@ def test_it_stops_mem0_api_then_undoes_in_order(tmp_path):
     r, log = run(tmp_path, "-n", "2", "--backup-file", backup(tmp_path))
     assert r.returncode == 0, r.stderr
     calls = log.splitlines()
-    stop = next(i for i, c in enumerate(calls) if "stop mem0-api" in c)
+    stop = next(i for i, c in enumerate(calls) if "stop eri-brain-api" in c)
     downs = [i for i, c in enumerate(calls) if "--single-transaction" in c]
     assert len(downs) == 2 and stop < downs[0]
-    assert "mem0-api is STOPPED on purpose" in r.stdout
+    assert "eri-brain-api is STOPPED on purpose" in r.stdout

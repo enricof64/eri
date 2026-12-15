@@ -10,7 +10,7 @@ union of the three, de-duplicated by key.
 
 Pure library, like the rest of ``brain_core.scopes``: no database, no clock (the
 anchor date is passed in), no network. Applying a plan to the database is the job
-of mem0-api; ``unapplied`` makes that idempotent (a template is applied once per
+of eri-brain-api; ``unapplied`` makes that idempotent (a template is applied once per
 project, tracked in ``brain_project_template_runs``).
 
 Text fields are *English defaults* with a stable ``key``; clients translate by key.
@@ -36,7 +36,7 @@ MAX_PINS = 8
 
 
 class FaceError(ValueError):
-    """An invalid face set. ``code`` maps to ``project.bad_face`` (422) in mem0-api."""
+    """An invalid face set. ``code`` maps to ``project.bad_face`` (422) in eri-brain-api."""
 
     code = "project.bad_face"
 

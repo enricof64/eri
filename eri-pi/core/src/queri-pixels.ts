@@ -2,7 +2,7 @@
 /**
  * QuERI, the ERI Code mascot (SPEC §90.3): the owner-approved 25×25 pixel duck,
  * cell by cell (RRGGBB per pixel, `------` = transparent). The same rows as
- * mem0-dashboard/js/chat/queri.js and the Android QueriPixels.kt: a test keeps
+ * eri-brain-dashboard/js/chat/queri.js and the Android QueriPixels.kt: a test keeps
  * the three copies identical. Data only.
  */
 export const QUERI_SIZE = 25;

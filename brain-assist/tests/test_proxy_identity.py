@@ -60,7 +60,7 @@ def test_proxy_identity_resolves_user_and_scope(client, proxied):
     assert d["scope"] == ["alice", "home", "helper"]
     assert d["declared_scope"] == "alice+home"          # agents are not "declared"
     assert d["token_name"] == "web:alice"
-    # service token towards mem0-api, never the e-mail as a credential
+    # service token towards eri-brain-api, never the e-mail as a credential
     call = proxied.by_email_calls[0]
     assert call.headers["authorization"] == "Bearer svc"
     # cached: a second request does not ask the registry again

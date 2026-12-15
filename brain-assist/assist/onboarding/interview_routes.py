@@ -13,7 +13,7 @@ Voice: the client sends the transcribed text and `mode: voice`; the reply carrie
 sentence by sentence, names spelled). No new transport.
 
 Same door as the import: the model's output is validated by `importer`, dedup and key collisions by
-`routes.annotate`, the write is mem0-api's `infer=false` path. Provenance is `stated` (what the person
+`routes.annotate`, the write is eri-brain-api's `infer=false` path. Provenance is `stated` (what the person
 said) or `derived` (an inference, which waits in «Da rivedere»); a `fact_key` never supersedes by itself.
 """
 from __future__ import annotations

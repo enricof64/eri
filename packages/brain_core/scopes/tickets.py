@@ -3,7 +3,7 @@
 
 Design: ``docs/design/work-phase2.md`` §2 (model), §5 (permissions); decision
 record ``docs/adr/0003-work-tickets-in-postgres-and-sync.md``. Storage and
-routes live in mem0-api (``tickets.py``); brain-assist reuses the key parser
+routes live in eri-brain-api (``tickets.py``); brain-assist reuses the key parser
 and the workflow rules for ERI's tools.
 
 No I/O here: ids, keys, the default workflow and its validation, field

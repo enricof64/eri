@@ -123,9 +123,9 @@ async def _propose_host(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 HOST = register(ServerTool(
     name="propose_host_change",
-    description=("Propose ONE typed change to this server (Level 3). `kind`: add_bind_mount {service: mem0-ingest, source, name} (read-only "
+    description=("Propose ONE typed change to this server (Level 3). `kind`: add_bind_mount {service: eri-brain-ingest, source, name} (read-only "
                  "folder inside the discovery root), attach_network {service, network}, set_env_nonsecret {service, key, value}, publish_port "
-                 "{service: mem0-dashboard, host_port, container_port, lan?}, enable_profile {profile}, create_path {path}, recreate_service "
+                 "{service: eri-brain-dashboard, host_port, container_port, lan?}, enable_profile {profile}, create_path {path}, recreate_service "
                  "{service}, pull_image {service}. Never a command, never a secret. The administrator sees the exact lines and approves; you "
                  "cannot apply anything."),
     parameters={"type": "object", "properties": {"kind": {"type": "string"}, "params": {"type": "object"}}, "required": ["kind", "params"]},

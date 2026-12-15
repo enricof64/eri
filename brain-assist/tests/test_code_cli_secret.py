@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC §838.6: the CLI's secure setup card. A CLI token mints a card, the terminal posts the typed values, the model's tool
-gets only the closed outcome. Canary typed in: it reaches the mem0-api connect call and nothing else."""
+gets only the closed outcome. Canary typed in: it reaches the eri-brain-api connect call and nothing else."""
 import json
 import logging
 

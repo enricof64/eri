@@ -169,7 +169,7 @@ GONE = ("space.member_gone", "code.permission_gone")
 async def acting(r: Dict[str, Any]) -> Principal:
     """The principal later work of the session runs as. Personal: the stored
     one. Work space: the person who drove the latest run, in the space, with
-    the membership asked to mem0-api NOW (SPEC §55): `space.member_gone` once
+    the membership asked to eri-brain-api NOW (SPEC §55): `space.member_gone` once
     they left, `code.permission_gone` once they cannot use ERI Code in the
     project any more."""
     from .. import spaces

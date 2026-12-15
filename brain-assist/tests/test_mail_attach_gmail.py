@@ -23,7 +23,7 @@ def run(c):
 @pytest.fixture
 def gmail_env(world, gm, fake, monkeypatch):  # noqa: F811
     dav, scanner = WebDav(), FakeScanner()
-    # one transport: Nextcloud's WebDAV for its host, the conftest fake (mem0-api registry) for the rest
+    # one transport: Nextcloud's WebDAV for its host, the conftest fake (eri-brain-api registry) for the rest
     http.reset(httpx.MockTransport(lambda r: dav.handle(r) if r.url.host == "nc.example" else fake.handler(r)))
     docstores.reset_cache()
     ftools.DRAFTS.clear()

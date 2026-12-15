@@ -3,7 +3,7 @@
 notifications, maintenance, paid API models (Code + chat).
 
 Fictional data only (owner `erin` as in the other Code tests, `cleo` as
-the non-owner). The runner, mem0-api, agentmemory, the providers and LiteLLM
+the non-owner). The runner, eri-brain-api, agentmemory, the providers and LiteLLM
 are httpx MockTransport routes; no real key, no spend.
 """
 import asyncio

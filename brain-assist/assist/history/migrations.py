@@ -228,7 +228,7 @@ ALTER TABLE conversation_context ADD COLUMN condense_retry_at REAL;
 -- columns only: NULL = the personal space of the row's owner, exactly as
 -- before, so an older image keeps working on this schema.
 --   projects.space_id / brain_project_id: a chat folder of a WORK space is
---   the chat folder of one first-class project (mem0-api `brain_projects`);
+--   the chat folder of one first-class project (eri-brain-api `brain_projects`);
 --   a personal folder may be linked to a project of the personal space.
 --   conversations.space_id: the work space; `author`: the person who started
 --   it (the owner stays the work scope, like a shared account's chat);
@@ -313,7 +313,7 @@ CREATE TABLE project_user_state (
 """),
     (16, "work_project_invites", """
 -- Invitations to share ONE work project (the project members themselves live in
--- mem0-api: a row here is only the pending step). Kept apart from
+-- eri-brain-api: a row here is only the pending step). Kept apart from
 -- `shared_folder_members` on purpose: a pending work invitation must not make the
 -- owner's folder count as a shared folder (tool allow-list, visibility).
 -- status: invited | accepted | declined | revoked

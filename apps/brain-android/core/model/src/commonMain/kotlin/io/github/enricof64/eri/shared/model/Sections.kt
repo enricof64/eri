@@ -65,7 +65,7 @@ data class MemoryConflict(
 )
 
 /**
- * SPEC §166: `provenance` as mem0-api attaches it to every memory. `kind`:
+ * SPEC §166: `provenance` as eri-brain-api attaches it to every memory. `kind`:
  * stated, document, conversation, imported, derived, scenario, unknown.
  */
 @Serializable

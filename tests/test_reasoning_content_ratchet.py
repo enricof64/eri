@@ -19,12 +19,12 @@ SKIP_DIRS = {"tests", "node_modules", ".git", "vendor", "static"}
 # Legacy sites. Standalone code cannot import brain_core (hermes plugin, installer, host scripts); the eval
 # harnesses are run by hand. Migrate an entry to completion_text() when its file is next touched, then delete it.
 BASELINE = {
-    "mem0-api/mem0api/store.py": 1,                   # mem0 monkeypatch parser, loaded by AST in tests/ with a bare namespace
-    "mem0-api/eval/graph_eval.py": 1,                 # offline eval harnesses, run by hand
-    "mem0-ingest/eval/autotag_eval.py": 1,
-    "mem0-ingest/eval/classify_eval.py": 1,
-    "mem0-ingest/eval/distill_eval.py": 1,
-    "mem0-ingest/eval/run_eval.py": 1,
+    "eri-brain-api/brain_api/store.py": 1,                   # mem0 monkeypatch parser, loaded by AST in tests/ with a bare namespace
+    "eri-brain-api/eval/graph_eval.py": 1,                 # offline eval harnesses, run by hand
+    "eri-brain-ingest/eval/autotag_eval.py": 1,
+    "eri-brain-ingest/eval/classify_eval.py": 1,
+    "eri-brain-ingest/eval/distill_eval.py": 1,
+    "eri-brain-ingest/eval/run_eval.py": 1,
     "integrations/hermes/second-brain/distill.py": 1,  # the Hermes plugin ships alone, without brain_core
     "install/smoke.py": 1,                            # installer smoke test, stdlib only
     "brain-assist/assist/code/local_llm.py": 1,        # counts streamed characters of any delta kind (usage), not an answer

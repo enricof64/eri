@@ -241,7 +241,7 @@ def owners_for(p: Principal) -> List[str]:
     """The principal's own servers plus those of the shared accounts it is a
     member of (registry memberships ∩ token scope, as for the history).
 
-    mem0-api only returns `memberships` for the caller's own row, so for anyone
+    eri-brain-api only returns `memberships` for the caller's own row, so for anyone
     but the service-token user the registry has none: the shared groups the
     token already expanded into `p.scopes` (kind `shared` in the registry) count
     too (SPEC §446). A group never in the scopes never shows up."""

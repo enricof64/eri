@@ -63,7 +63,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     environment:
-      MEM0_API_URL: http://mem0-api:8050          # Open Wearables credentials from the «wearables» connector
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050          # Open Wearables credentials from the «wearables» connector
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN}
       # Only allowed destination: each user's «wearables» connector URL must
       # have this scheme/host/port, otherwise that user is skipped.
@@ -76,7 +76,7 @@ services:
       - noop-alice:/noop/alice                    # folder = Brain user
       - noop-bob:/noop/bob
       - noop-bridge-state:/state
-    # Must reach mem0-api and Open Wearables: same network as the Brain.
+    # Must reach eri-brain-api and Open Wearables: same network as the Brain.
     networks: [default]
 
 volumes:

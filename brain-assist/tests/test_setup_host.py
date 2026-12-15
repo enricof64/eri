@@ -48,12 +48,12 @@ def test_not_offered_without_flag_admin_or_discovery(adm, monkeypatch):
     monkeypatch.setenv("SETUP_HOST_CHANGES", "1")
     discovery.load("frank", DOC)
     assert "propose_host_change" not in secret_card.setup_tools(_ctx("frank").session)    # a member is not an administrator
-    assert "Not proposed (level3.off)" in _tool(_ctx("frank"), kind="attach_network", params={"service": "mem0-api", "network": "eri-ai"})
+    assert "Not proposed (level3.off)" in _tool(_ctx("frank"), kind="attach_network", params={"service": "eri-brain-api", "network": "eri-ai"})
 
 
 def test_proposal_approval_and_export_flow(adm, client):
     discovery.load("erin", DOC)
-    out = _tool(_ctx(), kind="attach_network", params={"service": "mem0-api", "network": "eri-ai"})
+    out = _tool(_ctx(), kind="attach_network", params={"service": "eri-brain-api", "network": "eri-ai"})
     assert out.startswith("Proposal ") and "cannot apply" in out and "$" not in out
     h = bearer("sbmcp_erin")
     v = client.get("/v1/setup/host-changes", headers=h).json()
@@ -63,7 +63,7 @@ def test_proposal_approval_and_export_flow(adm, client):
     assert client.post(f"/v1/setup/host-changes/{p['id']}/approve", headers=h).json()["proposals"][0]["state"] == "approved"
     assert client.post(f"/v1/setup/host-changes/{p['id']}/approve", headers=h).status_code == 409   # once
     cs = client.get("/v1/setup/host-changes/changeset", headers=h).json()
-    assert cs["v"] == 1 and cs["proposals"] == [{"kind": "attach_network", "params": {"service": "mem0-api", "network": "eri-ai"}}]
+    assert cs["v"] == 1 and cs["proposals"] == [{"kind": "attach_network", "params": {"service": "eri-brain-api", "network": "eri-ai"}}]
     assert client.get("/v1/setup/host-changes/changeset", headers=h).status_code == 409            # exported once; ask again to re-propose
     # the same change set re-validates on the host
     assert hostchanges.apply_changeset(cs, "/nonexistent-dir-for-dry-run", ["eri-ai"], ["/srv/data"], dry=True)[0]["status"] in ("applied", "refused")
@@ -71,10 +71,10 @@ def test_proposal_approval_and_export_flow(adm, client):
 
 def test_networks_and_folders_come_only_from_the_discovery_file(adm):
     discovery.load("erin", DOC)
-    assert "level3" not in _tool(_ctx(), kind="attach_network", params={"service": "mem0-api", "network": "other-net"})
-    assert "network.unknown" in _tool(_ctx(), kind="attach_network", params={"service": "mem0-api", "network": "other-net"})
-    assert "path.outside_root" in _tool(_ctx(), kind="add_bind_mount", params={"service": "mem0-ingest", "source": "/home/x", "name": "v"})
-    assert "Proposal " in _tool(_ctx(), kind="add_bind_mount", params={"service": "mem0-ingest", "source": "/srv/data/notes", "name": "v"})
+    assert "level3" not in _tool(_ctx(), kind="attach_network", params={"service": "eri-brain-api", "network": "other-net"})
+    assert "network.unknown" in _tool(_ctx(), kind="attach_network", params={"service": "eri-brain-api", "network": "other-net"})
+    assert "path.outside_root" in _tool(_ctx(), kind="add_bind_mount", params={"service": "eri-brain-ingest", "source": "/home/x", "name": "v"})
+    assert "Proposal " in _tool(_ctx(), kind="add_bind_mount", params={"service": "eri-brain-ingest", "source": "/srv/data/notes", "name": "v"})
     assert "kind.unknown" in _tool(_ctx(), kind="shell", params={"cmd": "id"})
 
 

@@ -69,7 +69,7 @@ def test_flag_off_every_handoff_route_is_404(client, fake, world, roster):
                                ("POST", f"/v1/work/agent/assignments/{AS}/report", {"status": "running"})):
         r = client.request(method, path, headers=h, **({"json": body} if body else {}))
         assert r.status_code == 404 and r.json()["error"]["code"] == "tickets.handoff_off", path
-    assert not [c for c in world["calls"] if "assignments" in c[1]]            # nothing reached mem0-api
+    assert not [c for c in world["calls"] if "assignments" in c[1]]            # nothing reached eri-brain-api
     # the ordinary ticket tools are exactly as before
     assert client.get("/v1/work/agent/tickets/ACME-1", headers=h).status_code == 200
     assert client.post("/v1/work/agent/tickets/ACME-1/comments", headers=h, json={"body": "ok"}).status_code == 201
@@ -84,7 +84,7 @@ def test_handoff_to_a_callable_agent(client, fake, world, on, roster):
     assert r.status_code == 201, r.text
     assert r.json()["assignment"]["assignee"] == WRITER["id"] and r.json()["woken"] is False   # no runner registered
     post = [c for c in world["calls"] if c[0] == "POST" and c[1].endswith("/assignments")][0]
-    # mem0-api sees the caller as its stored agent, the target as the stored agent id
+    # eri-brain-api sees the caller as its stored agent, the target as the stored agent id
     assert post[2]["via"] == f"eri:{SEO['id']}" and post[3]["to"] == WRITER["id"]
     assert post[3]["done_when"] == "3 titles proposed"
     comment = [c for c in world["calls"] if c[0] == "POST" and c[1].endswith(f"/tickets/{TID}/comments")]
@@ -153,7 +153,7 @@ def test_no_model_tool_writes_the_record():
 # ── the wake lane and the restart rule ────────────────────────────────────────────────
 
 class Mem:
-    """What mem0-api would say, minimal: the §427 restart rule on one assignment."""
+    """What eri-brain-api would say, minimal: the §427 restart rule on one assignment."""
 
     def __init__(self):
         self.a = {"id": AS, "space_id": WS, "ticket": "ACME-1", "person": "alice", "assignee": WRITER["id"],

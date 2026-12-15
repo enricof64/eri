@@ -23,7 +23,7 @@ standalone, why one harness) read the [Architecture FAQ](ARCHITECTURE-FAQ.md).
 ```mermaid
 flowchart TB
     subgraph clients["Clients"]
-        WEB["Browser<br/>mem0-dashboard"]
+        WEB["Browser<br/>eri-brain-dashboard"]
         APPS["Android / iOS apps<br/>apps/brain-android, apps/brain-ios"]
         DESK["Desktop shell<br/>apps/eri-desktop (Tauri)"]
         CLI["eri CLI / QuERI<br/>eri-pi"]
@@ -37,10 +37,10 @@ flowchart TB
 
     subgraph core["Core services (docker-compose.yml)"]
         ASSIST["brain-assist<br/>the assistant: turns, tools, agents,<br/>approvals, history, tasks, ERI Code API"]
-        API["mem0-api<br/>people, tokens, scopes, memories,<br/>journal, /v1/ask, notes, tickets"]
+        API["eri-brain-api<br/>people, tokens, scopes, memories,<br/>journal, /v1/ask, notes, tickets"]
         RAG["eri-rag-api<br/>chunks, hybrid search, rerank"]
-        MCP["mem0-mcp / eri-coding-mcp<br/>MCP servers"]
-        ING["mem0-ingest<br/>scheduled connector ingest"]
+        MCP["eri-brain-mcp / eri-coding-mcp<br/>MCP servers"]
+        ING["eri-brain-ingest<br/>scheduled connector ingest"]
         WAB["wa-bridge (Go)"]
     end
 
@@ -85,14 +85,14 @@ flowchart TB
 
 Sources: `docker-compose.yml` (services and profiles),
 `docker-compose.code.yml` (header comment lists the five ERI Code pieces),
-`brain-assist/assist/main.py` (routes), `mem0-dashboard/nginx.conf` (`/api`,
+`brain-assist/assist/main.py` (routes), `eri-brain-dashboard/nginx.conf` (`/api`,
 `/rag`, `/assist`).
 
 Two things the diagram cannot show:
 
 - **brain-assist is the only thing the apps talk to.** The Android apps call
   brain-assist (`/v1/assist`, `/v1/assist/ws`, `/v1/app/*`, `/v1/history`...).
-  brain-assist calls mem0-api over REST with a service token, **never over
+  brain-assist calls eri-brain-api over REST with a service token, **never over
   MCP**. MCP is for outside AI clients.
 - **LiteLLM is not shipped.** `LLM_BASE_URL` in `.env` points at any
   OpenAI-compatible endpoint; the example value names a service called
@@ -102,16 +102,16 @@ Two things the diagram cannot show:
 
 | From → to | Protocol | Auth | Where to read |
 |---|---|---|---|
-| Browser → dashboard | HTTP; port 8769 has no per-person identity, 8770 is behind oauth2-proxy and trusts `X-Forwarded-Email` | OIDC or none (LAN/admin) | `mem0-dashboard/nginx.conf`, `docs/deploy/reverse-proxy.md` |
-| Dashboard nginx → services | reverse proxy: `/api` → mem0-api, `/rag` → eri-rag-api, `/assist` → brain-assist. The `/assist` location is an **explicit allowlist regex**: a new endpoint the browser calls must be added there | proxy secret + e-mail header | `nginx.conf`, `docs/dev/dashboard.md` |
-| App → brain-assist | REST under `/v1/*`; **WebSocket** `GET /v1/assist/ws` for voice and streaming text (`add_api_websocket_route` in `main.py`, handler `assist/ws.py`); **SSE** for OpenAI-compatible chat (`POST /v1/chat/completions`, `assist/openai_compat.py`), the live brain view (`GET /v1/brain/live`, `assist/live_routes.py`) and ERI Code session events | `Bearer sbmcp_...` token (verified by mem0-api), minted by QR pairing (`assist/pairing.py`) | SPEC §1, `docs/brain-assist/spec/0001-server-brain-assist.md` |
-| brain-assist → mem0-api / eri-rag-api | REST | service token | `assist/brain.py` |
+| Browser → dashboard | HTTP; port 8769 has no per-person identity, 8770 is behind oauth2-proxy and trusts `X-Forwarded-Email` | OIDC or none (LAN/admin) | `eri-brain-dashboard/nginx.conf`, `docs/deploy/reverse-proxy.md` |
+| Dashboard nginx → services | reverse proxy: `/api` → eri-brain-api, `/rag` → eri-rag-api, `/assist` → brain-assist. The `/assist` location is an **explicit allowlist regex**: a new endpoint the browser calls must be added there | proxy secret + e-mail header | `nginx.conf`, `docs/dev/dashboard.md` |
+| App → brain-assist | REST under `/v1/*`; **WebSocket** `GET /v1/assist/ws` for voice and streaming text (`add_api_websocket_route` in `main.py`, handler `assist/ws.py`); **SSE** for OpenAI-compatible chat (`POST /v1/chat/completions`, `assist/openai_compat.py`), the live brain view (`GET /v1/brain/live`, `assist/live_routes.py`) and ERI Code session events | `Bearer sbmcp_...` token (verified by eri-brain-api), minted by QR pairing (`assist/pairing.py`) | SPEC §1, `docs/brain-assist/spec/0001-server-brain-assist.md` |
+| brain-assist → eri-brain-api / eri-rag-api | REST | service token | `assist/brain.py` |
 | brain-assist → LLM | `chat/completions` (streamed) | `LITELLM_KEY`; base from `LITELLM_BASE` (`assist/config.py`, `assist/llm.py`) | |
 | brain-assist → tool server | HTTP described by OpenAPI; each operation becomes a tool `oapi__<slug>__<operation_id>` | `X-Brain-Identity`: Ed25519 JWS signed by brain-assist, public keys at `/v1/broker/jwks`; the caller's own connector config goes only to servers the operator trusts | `assist/mcp_client/broker.py`, `packages/brain_core/broker.py`, SPEC §32, `docs/dev/tool-servers.md` |
 | brain-assist → code-runner | HTTP, internal only; SSE for `GET /sessions/{id}/events` | `CODE_RUNNER_TOKEN` | docstring of `code-runner/code_runner/api.py` |
 | code-runner → host | unix socket to `code-hostd`, one JSON request per connection | every mutating call needs a phone-approval id | docstring of `code-runner/code_runner/hostd.py` |
-| MCP client → mem0-mcp / eri-coding-mcp | MCP streamable-http | `Bearer sbmcp_...` or OAuth (`brain-mcp-oauth`, `coding-mcp-oauth` profiles) | `docs/guide/modules/` |
-| mem0-ingest → mem0-api | REST; reads each person's connector credentials from `/v1/internal/connections/{service}` | service token | `docs/dev/connectors.md` |
+| MCP client → eri-brain-mcp / eri-coding-mcp | MCP streamable-http | `Bearer sbmcp_...` or OAuth (`brain-mcp-oauth`, `coding-mcp-oauth` profiles) | `docs/guide/modules/` |
+| eri-brain-ingest → eri-brain-api | REST; reads each person's connector credentials from `/v1/internal/connections/{service}` | service token | `docs/dev/connectors.md` |
 
 Identity is resolved by `brain_core.auth` (`packages/brain_core/auth/`): OIDC
 header only when `BRAIN_TRUST_IDENTITY_HEADER=1`, then admin token, then an
@@ -131,10 +131,10 @@ Discussions are off at the start.
 | Path | What it contains | Contract / guide |
 |---|---|---|
 | `brain-assist/` | The assistant server (FastAPI, **one uvicorn worker** because sessions live in memory). `assist/main.py` registers ~100 routers; `assist/orchestrator.py` + `assist/orchestration/` run a turn; `assist/tools/` are built-in tools; `assist/agents/`, `presets/` are agents; `assist/mcp_client/` talks to MCP/OpenAPI tool servers; `assist/tasks/` and `assist/notes_backend.py` are the provider seams (section 4); `assist/code/` is the ERI Code API; `assist/history/`, `approvals*`, `ws.py`, `openai_compat.py` | `docs/brain-assist/SPEC.md`, `docs/dev/brain-assist-tools-and-agents.md` |
-| `mem0-api/` | Main REST API: people, tokens, scopes, memories, journal, `/v1/ask`, notes store (`notes_store.py`), project registry, tickets | `docs/dev/architecture.md` |
-| `mem0-ingest/` | Scheduled import of every connector into RAG and memories (`ingest.py`, `ingest_core/sources/`) | `docs/dev/connectors.md` |
+| `eri-brain-api/` | Main REST API: people, tokens, scopes, memories, journal, `/v1/ask`, notes store (`notes_store.py`), project registry, tickets | `docs/dev/architecture.md` |
+| `eri-brain-ingest/` | Scheduled import of every connector into RAG and memories (`ingest.py`, `ingest_core/sources/`) | `docs/dev/connectors.md` |
 | `eri-rag-api/` | Document search: chunking, pgvector + full-text, Reciprocal Rank Fusion, reranker | |
-| `mem0-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory, and for coding sessions + the code graph | |
+| `eri-brain-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory, and for coding sessions + the code graph | |
 | `packages/brain_core/` | Shared library: `auth/`, `scopes/`, `connectors/` (one file per service, no registry to edit), `broker.py`, `connector_crypto.py`, `db/migrations/` (+ `rollback/`), `retrieval/`, `facts/`. **Libraries must not import services** | `packages/README.md`, `connectors/CONTRIBUTING.md` |
 | `shared/` | Modules copied into several images (`rest_auth.py`, `brain_auth.py`, `brain_oauth.py`) and `board-golden/` (a fixture read by Python, JS and Kotlin) | |
 | `integrations/{mealie,wealthfolio,open-wearables}/` | OpenAPI **tool servers** (`server/`) behind the specialised agents (experimental) | `docs/dev/tool-servers.md` |
@@ -149,7 +149,7 @@ Discussions are off at the start.
 
 | Path | What it contains | Guide |
 |---|---|---|
-| `mem0-dashboard/` | Web UI: static ES modules, **no build step, no bundler, no CDN**; also the nginx reverse proxy. Tabs in `js/tabs/`, chat in `js/chat/`, strings in `locales/*.json` | `docs/dev/dashboard.md` |
+| `eri-brain-dashboard/` | Web UI: static ES modules, **no build step, no bundler, no CDN**; also the nginx reverse proxy. Tabs in `js/tabs/`, chat in `js/chat/`, strings in `locales/*.json` | `docs/dev/dashboard.md` |
 | `apps/brain-android/` | One Gradle build, Kotlin Multiplatform: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, `app-messaggi` (ERI Message), `app-phone`, iOS entry points `app-ios-*`, and `core/*` libraries | `docs/dev/android.md`, `apps/brain-android/README.md` |
 | `apps/brain-ios/` | Swift/Xcode shells around the shared Kotlin core; the Xcode project is **generated** (`generate-xcodeproj.rb`) | `docs/dev/ios-build-ci.md`, `ios-mac-verification.md` |
 | `apps/eri-desktop/` | Tauri v2 (Rust) shells that load the pages the server already serves | `apps/eri-desktop/README.md` |
@@ -176,8 +176,8 @@ person uses. Adding a provider means adding a class, not touching the callers.
 | Seam | Interface | Implementations today | Notes |
 |---|---|---|---|
 | Tasks | `TaskBackend` protocol, `brain-assist/assist/tasks/backend.py`; the capability flags and the error contract (`tasks.not_found`, `tasks.conflict` ...) are in that file | `tasks/caldav.py` (default), `tasks/vikunja.py` (optional, per person) | ADR 0001, SPEC §36; credential lookup in `tasks/resolve.py` |
-| Notes | Selector `brain-assist/assist/notes_backend.py`; routes `assist/notes.py` | Nextcloud Notes, or ERI's own store (`mem0-api/notes_store.py`, `assist/notes_internal.py`) | The choice is **written once per person**, never derived per request (SPEC §246); one contract suite runs against both backends (`tests/test_notes_contract.py`) |
-| Connectors (ingest) | `Connector` base class, `packages/brain_core/connectors/base.py` | one file per service, discovered automatically | several files still carry `TODO(migration)` stubs: the live logic is still in `mem0-ingest` |
+| Notes | Selector `brain-assist/assist/notes_backend.py`; routes `assist/notes.py` | Nextcloud Notes, or ERI's own store (`eri-brain-api/notes_store.py`, `assist/notes_internal.py`) | The choice is **written once per person**, never derived per request (SPEC §246); one contract suite runs against both backends (`tests/test_notes_contract.py`) |
+| Connectors (ingest) | `Connector` base class, `packages/brain_core/connectors/base.py` | one file per service, discovered automatically | several files still carry `TODO(migration)` stubs: the live logic is still in `eri-brain-ingest` |
 | Standard providers | CalDAV, CardDAV, WebDAV, IMAP/SMTP, S3 | CalDAV for tasks/calendar and IMAP/SMTP for mail are free of any product; files, contacts and agent backups are still tied to Nextcloud or Monica | **Design only**: SPEC §784 has the honest map of what is free and what is tied. Read it before proposing a new provider |
 | Models | any OpenAI-compatible endpoint | LiteLLM, llama.cpp, a cloud API | `assist/model_registry.py`, `brain-assist/model-registry.example.json` |
 | Tool servers | OpenAPI + signed identity | `chef-agent`, `finance-agent`, `health-agent`, `integrations/broker-example/` | `docs/dev/tool-servers.md` |
@@ -195,9 +195,9 @@ phone approval. Device tools (a timer on the phone) suspend the turn until the
 app sends `action_result`. The turn is persisted in history. Step by step:
 [`dev/architecture.md`](dev/architecture.md#one-chat-turn-through-brain-assist).
 
-**Memory and RAG.** `mem0-ingest` pulls each person's connectors every few
+**Memory and RAG.** `eri-brain-ingest` pulls each person's connectors every few
 hours and writes chunks through eri-rag-api into pgvector. `POST /v1/ask` on
-mem0-api fans one query across memories, documents, coding sessions and
+eri-brain-api fans one query across memories, documents, coding sessions and
 journal; documents use pgvector cosine plus Postgres full-text merged with RRF,
 then a cross-encoder reranker. Embeddings must be 1024-dimensional (bge-m3 is
 the reference).
@@ -246,7 +246,7 @@ How that shows up in the code (check each before relying on it):
 |---|---|---|
 | Specs | `docs/brain-assist/spec/NNNN-slug.md`; numbering and links checked by `scripts/spec-sections.py`; new sections via `scripts/spec-new.py` (reserves the number on the remote) | `python3 scripts/spec-sections.py` |
 | Python tests | `<service>/tests/`, offline by rule; CI file `.github/workflows/tests.yml` | see [getting-started](dev/getting-started.md) |
-| Dashboard tests | `mem0-dashboard/tests/*.test.mjs` | `node --test mem0-dashboard/tests/*.test.mjs` |
+| Dashboard tests | `eri-brain-dashboard/tests/*.test.mjs` | `node --test eri-brain-dashboard/tests/*.test.mjs` |
 | Gates (fast CI) | `.github/workflows/checks.yml`: gitleaks, licences, pins (`pin-check.py`), commit hygiene (`commit-check.py`), SPEC folder, runner guard, prompt-language check, migrations gate | `scripts/precheck.sh` |
 | Ratchets (counts that may only go down) | `scripts/ui-lint-baseline.json` (dashboard), `i18n/baseline.json`, the Android `NoHardCodedStringsTest` | `node scripts/ui-lint.mjs`, `node scripts/i18n-check.mjs` |
 | privacy-guard | `scripts/privacy-guard/`, `.privacy-guard.json`, `.github/workflows/privacy.yml` | in `precheck.sh` |
@@ -265,8 +265,8 @@ rebase often.
 |---|---|
 | `brain-assist/assist/main.py` | Registers every router and feature; each new endpoint adds a line |
 | `brain-assist/assist/orchestrator.py` | The turn loop (part of it now in `orchestration/`); prompts, tools, streaming |
-| `mem0-dashboard/nginx.conf` | The `/assist` allowlist regex: every browser-visible endpoint is added here |
-| `mem0-dashboard/js/tabs/chat.js` | The web chat entry point |
+| `eri-brain-dashboard/nginx.conf` | The `/assist` allowlist regex: every browser-visible endpoint is added here |
+| `eri-brain-dashboard/js/tabs/chat.js` | The web chat entry point |
 | `.env.example` | Every new setting is documented here (an env var that is not in it is a missing step); `docker-compose.yml` changes with it, less often |
 | `eri-pi/cli/src/run.ts` | The `eri` command: Pi's own `main()` with the ERI layer loaded in-process |
 | `brain-assist/assist/tools/__init__.py` | The built-in tool registry (`CANONICAL`) |
@@ -296,7 +296,7 @@ hosts, secrets, SSRF, write approval, offline tests, no personal data) are in
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/architecture-requests-dark.svg">
-  <img src="img/architecture-requests-light.svg" alt="Architecture: how clients reach ERI Brain — browser and Android apps through your reverse proxy to the dashboard and brain-assist, WhatsApp through wa-bridge, AI clients through the MCP servers; all of them end at mem0-api and eri-rag-api on PostgreSQL with pgvector">
+  <img src="img/architecture-requests-light.svg" alt="Architecture: how clients reach ERI Brain — browser and Android apps through your reverse proxy to the dashboard and brain-assist, WhatsApp through wa-bridge, AI clients through the MCP servers; all of them end at eri-brain-api and eri-rag-api on PostgreSQL with pgvector">
 </picture>
 
 <details>
@@ -319,10 +319,10 @@ flowchart TB
 
     subgraph sb["ERI Brain"]
         WAB["wa-bridge"]
-        DASH["mem0-dashboard<br/>web UI · nginx"]
+        DASH["eri-brain-dashboard<br/>web UI · nginx"]
         ASSIST["brain-assist<br/>assistant runtime"]
-        MCP["mem0-mcp<br/>eri-coding-mcp"]
-        API["mem0-api<br/>memories · /v1/ask"]
+        MCP["eri-brain-mcp<br/>eri-coding-mcp"]
+        API["eri-brain-api<br/>memories · /v1/ask"]
         RAG["eri-rag-api<br/>with reranker"]
     end
 
@@ -347,7 +347,7 @@ Behind the APIs: what ERI Brain itself talks to.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/architecture-backends-dark.svg">
-  <img src="img/architecture-backends-light.svg" alt="Architecture: what ERI Brain calls — mem0-ingest pulls your services and feeds eri-rag-api, brain-assist calls agent tool servers with your credentials and ERI Code, and every service uses your OpenAI-compatible model endpoint">
+  <img src="img/architecture-backends-light.svg" alt="Architecture: what ERI Brain calls — eri-brain-ingest pulls your services and feeds eri-rag-api, brain-assist calls agent tool servers with your credentials and ERI Code, and every service uses your OpenAI-compatible model endpoint">
 </picture>
 
 <details>
@@ -359,9 +359,9 @@ Source: [`docs/img/architecture-backends.mmd`](img/architecture-backends.mmd) �
 ```mermaid
 flowchart LR
     ASSIST["brain-assist"]
-    ING["mem0-ingest"]
+    ING["eri-brain-ingest"]
     RAG["eri-rag-api"]
-    API["mem0-api"]
+    API["eri-brain-api"]
 
     CODE["ERI Code<br/>code-runner · sandbox"]
     AG["Agent tool servers<br/>chef · finance · health<br/>your MCP / OpenAPI"]
@@ -378,7 +378,7 @@ flowchart LR
 
 </details>
 
-`mem0-api` and `eri-rag-api` are the memory: they own the data and the
+`eri-brain-api` and `eri-rag-api` are the memory: they own the data and the
 search. Everything else is a way in. The dashboard is the web UI and the
 reverse proxy in front of the APIs; **brain-assist** is the assistant — it
 holds the conversation, picks the tools, asks for approvals, and is the only
@@ -387,13 +387,13 @@ component that talks to agent tool servers on a person's behalf.
 | Service | Role |
 |---|---|
 | `postgres` (pgvector) | The only stateful component that really matters: memories, chunks, users, tokens, chat history |
-| `mem0-api` | Memories, journal, coding sessions, unified retrieval (`/v1/ask`), user registry and grants, connector registry |
+| `eri-brain-api` | Memories, journal, coding sessions, unified retrieval (`/v1/ask`), user registry and grants, connector registry |
 | `eri-rag-api` | Document chunks, embeddings, hybrid search |
 | `reranker` | Cross-encoder scoring for the RAG; runs fine on CPU |
-| `mem0-ingest` | Pulls every connector on a schedule, writes chunks and a plain-Markdown mirror |
-| `mem0-dashboard` | Web UI — plain ES modules, no build step — and the nginx in front of the APIs and of brain-assist |
+| `eri-brain-ingest` | Pulls every connector on a schedule, writes chunks and a plain-Markdown mirror |
+| `eri-brain-dashboard` | Web UI — plain ES modules, no build step — and the nginx in front of the APIs and of brain-assist |
 | `brain-assist` | The assistant runtime: chat over WebSocket/REST, agents, tools, approvals, voice, history, schedules, notifications. Contract: [`docs/brain-assist/SPEC.md`](brain-assist/SPEC.md) |
-| `mem0-mcp` | MCP server for the personal world (memories, journal, documents, contacts, tasks) |
+| `eri-brain-mcp` | MCP server for the personal world (memories, journal, documents, contacts, tasks) |
 | `eri-coding-mcp` | MCP server for the code world (coding sessions, code graph) |
 | `brain-auth` *(profile `auth`)* | [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy): OIDC login in front of the dashboard |
 | `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |

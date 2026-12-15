@@ -17,8 +17,8 @@ You almost never need everything. Pick your row.
 | You want to change | Install | You do **not** need |
 |---|---|---|
 | Documentation, spec sections, translations | `git`, Python 3 (for the spec scripts), Node 22 (for the i18n scripts) | Docker, a model, a GPU |
-| The Python server (brain-assist, mem0-api, eri-rag-api, tools servers, `brain_core`) | `git`, **Python 3.14**, pip | Docker, PostgreSQL, a model: tests are offline |
-| The web dashboard (`mem0-dashboard/`) | `git`, **Node 22** | `npm install`: there is no `package.json` there |
+| The Python server (brain-assist, eri-brain-api, eri-rag-api, tools servers, `brain_core`) | `git`, **Python 3.14**, pip | Docker, PostgreSQL, a model: tests are offline |
+| The web dashboard (`eri-brain-dashboard/`) | `git`, **Node 22** | `npm install`: there is no `package.json` there |
 | The `eri` CLI / QuERI (`eri-pi/`) | `git`, **Node >= 22.19** and npm | Docker, a server |
 | The Android apps | `git`, **JDK 17**, Android SDK with `platforms;android-36` and `build-tools;36.0.0`, a lot of RAM and disk | Android Studio is optional |
 | The iOS apps | a Mac, **Xcode 26**, JDK 17, Ruby (project generation), plus everything for Android's shared `core` | an Apple Developer account for compile-only work |
@@ -64,16 +64,16 @@ the code. Each Python suite runs **from its own directory**.
 ```bash
 (cd packages && python -m pytest brain_core -q)                       # shared library
 (cd tests && PYTHONPATH=$PWD/../shared python -m pytest . -q)         # repo-level rules, shared/
-(cd mem0-ingest && python -m pytest . -q)
+(cd eri-brain-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
 (cd brain-assist && python -m pytest tests -q)                        # the big one: thousands of tests
-(cd mem0-api && python -m pytest tests -q)
+(cd eri-brain-api && python -m pytest tests -q)
 (cd code-runner && python -m pytest tests -q)
 ```
 
 Same shape for `code-docker-proxy`, `chef-agent`, `finance-agent`,
 `health-agent`, `noop-bridge`, `browser-agent`,
-`mem0-mcp`, `eri-coding-mcp`: `cd <dir> && python -m pytest tests -q`.
+`eri-brain-mcp`, `eri-coding-mcp`: `cd <dir> && python -m pytest tests -q`.
 Run one file or one test while you work: `python -m pytest tests/test_x.py -q -k name`.
 
 Lint (what CI runs):
@@ -92,7 +92,7 @@ No build, no install:
 ```bash
 node scripts/i18n-lint.mjs
 node scripts/ui-lint.mjs                       # ratchets: counts may only go down
-TZ=UTC node --test mem0-dashboard/tests/*.test.mjs
+TZ=UTC node --test eri-brain-dashboard/tests/*.test.mjs
 ```
 
 To see your change in a browser you need the stack running (section 6); the

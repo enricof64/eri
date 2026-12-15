@@ -6,7 +6,7 @@ plus their X-Forwarded-Email; before this suite rag-api looked only at the
 token, so /rag/sources?user_id=alice answered anyone, and the job queue
 (full document text of every user) accepted any valid token.
 
-Same callers as mem0-api/tests: bob/alice scoped tokens, the service
+Same callers as eri-brain-api/tests: bob/alice scoped tokens, the service
 token, a personal 'all' token, OIDC identities through the trusted header,
 no token, an empty-scope token. Offline: Postgres, embeddings and the
 registry are doubles; the middlewares and the resolver are the real ones.
@@ -326,7 +326,7 @@ def test_norm_user_outside_request_is_denied():
 
 def test_local_mcp_verifier_expands_like_mem0_api(monkeypatch):
     """The rag-api verifier reads mcp_tokens itself and expands the scope with
-    the grants, exactly like mem0-api's /v1/mcp-tokens/verify."""
+    the grants, exactly like eri-brain-api's /v1/mcp-tokens/verify."""
     monkeypatch.setattr(srv, "_REG", dict(REGISTRY))
     srv._scope_resolver.invalidate()
     rows = {"good": ("app-alice", "alice+family"), "empty": ("broken", ""), "none": None}

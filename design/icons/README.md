@@ -64,7 +64,7 @@ changing the artwork).
 
 It also regenerates `<app>/playstore-512.png` (full tile) and
 `<app>/ic_launcher-512.png` (rounded), the dashboard
-favicon/PWA icons in `mem0-dashboard/icons/` (from ERI Brain) and
+favicon/PWA icons in `eri-brain-dashboard/icons/` (from ERI Brain) and
 `eri-chat/web/`, plus previews in `--previews` (every launcher mask and the
 themed icon, light and dark). `previews/` keeps an emulator screenshot (Android 15 launcher); the generated renders are not committed.
 

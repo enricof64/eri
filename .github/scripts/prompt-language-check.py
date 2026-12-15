@@ -8,14 +8,14 @@ the model still replies in the user's language (Italian by default, see
 openings that Italian system prompts had («Sei ERI…», «Sei un assistente…»,
 «Sei l'assistente…») in the Python and JSON sources of brain-assist and of
 the packaged agents (`integrations/*/agent/*.json`), and in the dashboard's JS
-(`mem0-dashboard/js`: «Sei …», «Rispondi in italiano»). It also reads the
+(`eri-brain-dashboard/js`: «Sei …», «Rispondi in italiano»). It also reads the
 descriptions the model sees as tool descriptions: the `summary=` and
 `description=` of the routes and fields of the domain agents (`integrations/*/server/**/*.py`,
 FastAPI/OpenAPI) and the docstrings of their routes. Those must be English.
 Tests are not scanned: a test may quote an old prompt on purpose.
 
-Second pass (2026-12-02): the services that call a model OUTSIDE brain-assist, namely mem0-api,
-mem0-ingest, eri-rag-api, packages/brain_core and scripts/. In every non-test file that contains an LLM
+Second pass (2026-12-02): the services that call a model OUTSIDE brain-assist, namely eri-brain-api,
+eri-brain-ingest, eri-rag-api, packages/brain_core and scripts/. In every non-test file that contains an LLM
 call, a string constant (not a docstring) fails when it
   * looks Italian or French (function-word heuristic, >= 40 chars), or
   * names Italian/French as the OUTPUT language of the model («Italian, concise», «Write in Italian»,
@@ -41,7 +41,7 @@ JS_PATTERN = re.compile(r"\b(Sei (ERI|un |l['’]assistente|\$\{)|Rispondi (in i
 ALLOW = "prompt-lang:allow"
 BASELINE = ROOT / ".github" / "scripts" / "prompt-language-baseline.txt"
 # Service code that may call a model but is not brain-assist (covered by the first pass).
-SERVICE_DIRS = ("mem0-api", "mem0-ingest", "eri-rag-api", "packages/brain_core", "scripts")
+SERVICE_DIRS = ("eri-brain-api", "eri-brain-ingest", "eri-rag-api", "packages/brain_core", "scripts")
 SKIP_PARTS = {"connectors", "tests", "test", "eval", "evals", "fixtures", "node_modules", "__pycache__"}
 LLM_CALL = re.compile(r"chat/completions|\"role\"\s*:\s*\"(system|user)\"|llm_conf\(|_llm\(|\.chat\(|\bmessages\s*=")
 FIXED_LANG = re.compile(
@@ -133,7 +133,7 @@ def service_findings(path: Path, strict: bool = True):
 # `model-name:allow` lines (a built-in default VALUE of a setting, a registry of known models); old ones are in the baseline.
 MODEL_NAME = re.compile(r"^(?:(?:eri|jar" r"vis|local|locale)-[a-z0-9][\w.-]*|(?:qwen|gemma|gpt|claude|llama|mistral)[\w.-]*\d[\w.-]*)$")
 MODEL_ALLOW = "model-name:allow"
-MODEL_DIRS = ("brain-assist/assist", "mem0-api", "mem0-ingest", "eri-rag-api", "packages", "scripts", "code-runner", "integrations")
+MODEL_DIRS = ("brain-assist/assist", "eri-brain-api", "eri-brain-ingest", "eri-rag-api", "packages", "scripts", "code-runner", "integrations")
 
 
 def _in_model_context(node: ast.AST, parents: dict) -> bool:
@@ -229,7 +229,7 @@ def agent_files():
 
 def main() -> int:
     bad = []
-    for path in sorted((ROOT / "mem0-dashboard" / "js").rglob("*.js")):
+    for path in sorted((ROOT / "eri-brain-dashboard" / "js").rglob("*.js")):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if JS_PATTERN.search(line) and ALLOW not in line:
                 bad.append(f"{path.relative_to(ROOT)}:{n}: {JS_PATTERN.search(line).group(0)!r}")

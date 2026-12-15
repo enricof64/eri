@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The project hub (SPEC §809): ONE identifier, no copies, and the rows «Chat · N» and «Wiki · N» of every project page.
 
-A project is the first-class `pr_<ulid>` of mem0-api. Chat keeps it as `projects.brain_project_id`, the wiki as
+A project is the first-class `pr_<ulid>` of eri-brain-api. Chat keeps it as `projects.brain_project_id`, the wiki as
 `project:` front matter, memories as the legacy slug (read side only). This module only **maps and counts**:
 
 - `GET  /v1/app/projects/resolve?chat_folder=<id> | legacy_slug=<slug> | wiki=<page id> | project=<pr_id>` →

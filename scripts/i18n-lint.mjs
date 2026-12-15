@@ -30,7 +30,7 @@ import { join, dirname, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DASH = join(ROOT, 'mem0-dashboard');
+const DASH = join(ROOT, 'eri-brain-dashboard');
 const LOCALES = join(DASH, 'locales');
 const REFERENCE = 'en';
 

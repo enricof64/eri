@@ -75,16 +75,16 @@ jobs:
       # root). If a Dockerfile starts copying something else, it must be added HERE,
       # or a change to that file will not rebuild the image.
       # Verified on 2026-10-06 line by line against the COPYs:
-      #   mem0-api       → packages/, shared/rest_auth.py
-      #   mem0-ingest    → packages/, scripts/, mem0-ingest/extractors/
-      #   mem0-mcp, eri-coding-mcp → shared/brain_auth.py, shared/brain_oauth.py
+      #   eri-brain-api       → packages/, shared/rest_auth.py
+      #   eri-brain-ingest    → packages/, scripts/, eri-brain-ingest/extractors/
+      #   eri-brain-mcp, eri-coding-mcp → shared/brain_auth.py, shared/brain_oauth.py
       #   eri-rag-api → shared/rest_auth.py
       #   code-runner    → code-runner/code_runner (+ its requirements)
       #   code-sandbox   → code-sandbox/ + the requirements it preinstalls
       #                    (brain-assist/, code-runner/ requirements.txt)
       #   code-docker-proxy → code-docker-proxy/docker_proxy (stdlib only)
       #   noop-bridge    → noop-bridge/noop_bridge (stdlib + tzdata)
-      # Tests that live next to the code (mem0-ingest/test_*.py,
+      # Tests that live next to the code (eri-brain-ingest/test_*.py,
       # brain-assist/tests/) do NOT enter the image and do not rebuild it.
       - name: Decide what to build and what to promote
         id: piano
@@ -299,7 +299,7 @@ jobs:
             echo
             echo "1. **Smoke: \`MISSING from the image\` / \`ModuleNotFoundError\`.**"
             echo "   The code imports a file the Dockerfile does not copy (on"
-            echo "   2026-10-20 mem0-api/app_login.py). The tests run on the sources"
+            echo "   2026-10-20 eri-brain-api/app_login.py). The tests run on the sources"
             echo "   and do not notice: add it to the COPY."
             echo "2. **A COPY points to a file that is not in the repository.** Locally"
             echo "   the build passes because the file is on disk; CI"

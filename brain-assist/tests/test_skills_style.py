@@ -114,7 +114,7 @@ def test_worker_pins_active_people_from_the_registry_and_retries_when_it_is_down
     async def down():
         return {"users": {}, "primary": ""}
     monkeypatch.setattr(brain, "registry", down)
-    assert asyncio.run(style_pin.run_once()) is None and skills.style_pin_pending()       # mem0-api not up: try again
+    assert asyncio.run(style_pin.run_once()) is None and skills.style_pin_pending()       # eri-brain-api not up: try again
 
     async def up():
         return {"users": {"alice": {"kind": "human", "active": True}, "bob": {"kind": "human", "active": False},

@@ -8,7 +8,7 @@ what provenance. The person's answer is data (`wrap_untrusted`), the model has n
 reply that does not fit the schema is dropped item by item and counted.
 
 This module is the pure/engine half: state transitions, the extraction prompt and its strict
-parser. I/O (the model call, mem0-api) is in `interview_routes.py`.
+parser. I/O (the model call, eri-brain-api) is in `interview_routes.py`.
 """
 from __future__ import annotations
 

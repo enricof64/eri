@@ -333,8 +333,8 @@ def test_user_id_cannot_escape_the_sync_path():
     ("HTTP://OW:8000", True),
     ("http://ow:8001", False),                       # altra porta
     ("https://ow:8000", False),                      # altro schema
-    ("http://mem0-api:8050", False),                 # altro host
-    ("http://ow:8000@mem0-api:8050", False),         # userinfo che maschera l'host
+    ("http://eri-brain-api:8050", False),                 # altro host
+    ("http://ow:8000@eri-brain-api:8050", False),         # userinfo che maschera l'host
     ("http://user@ow:8000", False),
     ("file:///etc/passwd", False),
     ("", False),
@@ -362,7 +362,7 @@ def test_run_once_refuses_connector_url_outside_base(env, monkeypatch):
     s.brain_token = "service-token"
     posted = []
     monkeypatch.setattr(bridge.OpenWearables, "post", lambda self, p: posted.append(self.endpoint))
-    fetch = lambda *a: {"users": {"alice": {"url": "http://mem0-api:8050", "token": "k", "user_id": "u"}}}
+    fetch = lambda *a: {"users": {"alice": {"url": "http://eri-brain-api:8050", "token": "k", "user_id": "u"}}}
     out = bridge.run_once(s, state, fetch=fetch)
     assert "error" in out["alice"] and posted == []
 

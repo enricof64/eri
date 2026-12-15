@@ -215,7 +215,7 @@ def collect_merge(folder: Dict[str, Any], dest: Dict[str, Any], project: Dict[st
     return rows, counts, blockers
 
 
-INSTRUCTIONS_MAX = 8000                 # mem0-api's limit on a project's instructions
+INSTRUCTIONS_MAX = 8000                 # eri-brain-api's limit on a project's instructions
 
 
 def instructions_block(folder: Dict[str, Any]) -> str:

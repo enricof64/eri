@@ -14,11 +14,11 @@ One spec, three layers, resolved per service:
 * The **environment wins**: an operator who pins a value in compose keeps it,
   and an existing deployment behaves exactly as before. The dashboard shows
   such a field as locked and names the variable to remove to manage it there.
-* The **saved value** lives in mem0-api (`brain_settings`, key `instance`) and
+* The **saved value** lives in eri-brain-api (`brain_settings`, key `instance`) and
   is edited by admins in Sistema → Istanza.
 * The **default** is neutral: nothing here names a person, a host or a domain.
 
-Each service resolves with its OWN environment (brain-assist and mem0-api do
+Each service resolves with its OWN environment (brain-assist and eri-brain-api do
 not share one), which is why this module is pure: callers pass `env` and the
 stored mapping, and get back values plus where each came from.
 
@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-#: brain_settings key under which mem0-api stores the saved values.
+#: brain_settings key under which eri-brain-api stores the saved values.
 STORE_KEY = "instance"
 
 SOURCE_ENV = "env"
@@ -291,7 +291,7 @@ def seed_values(env: Optional[Mapping[str, str]] = None,
 def household_names(registry: Mapping[str, Any]) -> List[str]:
     """Display names of the active people of the install, primary first.
 
-    `registry` has the shape of mem0-api registry() / brain-assist
+    `registry` has the shape of eri-brain-api registry() / brain-assist
     brain.registry(): {"users": {uid: {display_name, kind, active, …}},
     "primary": uid}. Shared scopes and agents are not people."""
     users = (registry or {}).get("users") or {}

@@ -9,7 +9,7 @@ leaves "never write it again"):
 2. the Monica note (a note already gone is fine);
 3. the RAG document of that contact (`source=monica`: chunks + embeddings). The next
    ingest cycle rebuilds it from the notes Monica still has, so the fact cannot come
-   back; a `sensibile` note is never ingested at all (mem0-ingest);
+   back; a `sensibile` note is never ingested at all (eri-brain-ingest);
 4. mem0 memories LINKED to the fact (`metadata.provenance.fact_id`), plus the memories
    the owner explicitly picked among the candidates found by exact text. A text match
    without a link is shown to the owner, never deleted on a guess;

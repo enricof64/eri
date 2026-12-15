@@ -16,7 +16,7 @@ calls and the final state, not the prose).
 
 `scripts/eval/cases/<area>.json`, tools in `scripts/eval/tools.json` (16 invented tools, nothing real
 is ever called: the case supplies each tool's canned result). `search_memories` and `search_documents` carry
-the SAME description as the Brain MCP (`mem0-mcp/server.py`, first paragraph of the docstring) and, without a
+the SAME description as the Brain MCP (`eri-brain-mcp/server.py`, first paragraph of the docstring) and, without a
 canned result, answer with its empty-search text; `tests/test_eval_ab.py` fails if they drift. The run loop uses
 the production loop guard (`brain-assist/assist/steps.py`): a repeated search is stopped and the model gets one
 last step without tools (`loop_stopped` in the result; `meta.loop_guard` says whether it was active).

@@ -20,7 +20,7 @@ def test_the_list_is_well_formed():
     ids = [j.id for j in jm.JOBS]
     assert len(ids) == len(set(ids)) and jm.BY_ID.keys() == set(ids)
     assert {j.data for j in jm.JOBS} <= {"private", "public"}
-    assert {j.service for j in jm.JOBS} <= {"brain-assist", "mem0-api", "mem0-ingest"}
+    assert {j.service for j in jm.JOBS} <= {"brain-assist", "eri-brain-api", "eri-brain-ingest"}
 
 
 def test_env_pin_is_the_first_variable_set():

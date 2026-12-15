@@ -59,7 +59,7 @@ class Embeddings(Connector):
     env = {"base_url": "EMBED_BASE_URL", "api_key": "EMBED_API_KEY",
            "model": "EMBED_MODEL", "dims": "EMBED_DIMS"}
 
-    consumers = ["mem0-api", "mem0-ingest", "eri-rag-api"]
+    consumers = ["eri-brain-api", "eri-brain-ingest", "eri-rag-api"]
 
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("embeddings non è una sorgente documentale")

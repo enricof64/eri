@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tracker sync, inbound (SPEC §68, design work-phase2 §6).
 
-brain-assist holds the forge credentials (§54.7), mem0-api the data. For each
+brain-assist holds the forge credentials (§54.7), eri-brain-api the data. For each
 tracker link of an active work space this engine reads what changed on the
 tracker since its cursor and hands every remote issue (with its comments) to
-mem0-api's ``/v1/internal/tickets/sync/apply``, one transaction per issue: a
+eri-brain-api's ``/v1/internal/tickets/sync/apply``, one transaction per issue: a
 crash replays at most one issue, and a replay changes nothing.
 
 Rules enforced here, before any network call:
@@ -81,7 +81,7 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# ── mem0-api (service credential) ────────────────────────────────────────────
+# ── eri-brain-api (service credential) ────────────────────────────────────────────
 
 async def mem0(method: str, path: str, *, json: Any = None, params: Optional[Dict[str, Any]] = None,
                timeout: float = 30.0) -> Any:
@@ -326,7 +326,7 @@ def _backoff(tid: str, now: float, floor: float = 0.0) -> float:
 async def run_tracker(tr: Dict[str, Any], *, now: Optional[float] = None,
                       force: bool = False) -> Dict[str, Any]:
     """Run one tracker if it is due. Never raises: the outcome is returned
-    and its state written to mem0-api."""
+    and its state written to eri-brain-api."""
     t = time.time() if now is None else now
     tid = tracker_id(tr)
     st = tr.get("state") or {}
@@ -382,7 +382,7 @@ async def run_tracker(tr: Dict[str, Any], *, now: Optional[float] = None,
 async def _record(tr: Dict[str, Any], **fields: Any) -> None:
     try:
         await put_state(tr, **fields)
-    except Exception:  # noqa: BLE001 — mem0-api down: the next run retries
+    except Exception:  # noqa: BLE001 — eri-brain-api down: the next run retries
         log.warning("tickets sync: state not recorded")
 
 
@@ -398,7 +398,7 @@ async def run_all(*, now: Optional[float] = None, outbound: bool = True) -> Dict
 
 
 # ── outbound (PR 10, design §6.4–§6.8) ───────────────────────────────────────
-# mem0-api queues a row in the transaction of every local change of a synced
+# eri-brain-api queues a row in the transaction of every local change of a synced
 # ticket; this drains the queue after the inbound pass (so the tracker's own
 # changes are merged first), serially per connection, ≥ MIN_GAP_S apart, within
 # TICKETS_SYNC_MAX_WRITES_H per connection per hour.
@@ -499,7 +499,7 @@ def _comment_body(row: Dict[str, Any], prov_key: str, cred: Credential) -> str:
 
 async def send_row(row: Dict[str, Any], trs: List[Dict[str, Any]], *, now: Optional[float] = None
                    ) -> Dict[str, Any]:
-    """Send one claimed outbox row; report done/fail to mem0-api. Never raises
+    """Send one claimed outbox row; report done/fail to eri-brain-api. Never raises
     a provider error."""
     t_now = time.time() if now is None else now
     t, op, f = row.get("ticket"), row["op"], row.get("fields") or {}
@@ -584,6 +584,6 @@ async def run_outbox(trs: Optional[List[Dict[str, Any]]] = None, *, now: Optiona
     for row in sorted(rows, key=lambda r: int(r["id"])):
         try:
             out.append(await send_row(row, trs, now=now))
-        except ApiError as e:                                  # mem0-api down: the lease expires
+        except ApiError as e:                                  # eri-brain-api down: the lease expires
             out.append({"id": row.get("id"), "error": e.code})
     return out

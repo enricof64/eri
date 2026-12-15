@@ -81,7 +81,7 @@ and are exported as environment variables only while running the example script.
   export step. Decide on the first component.
 - **Generated catalogs.** After phase 1 the web locales are generated from
   `i18n/src`: the Weblate PR must also carry the regenerated
-  `mem0-dashboard/locales/<lang>.json`. Options: a workflow that regenerates and
+  `eri-brain-dashboard/locales/<lang>.json`. Options: a workflow that regenerates and
   pushes to the PR branch, or the maintainer runs `node scripts/i18n-generate.mjs`.
   Until then, the web catalogs are still edited by hand.
 - **Sign-off.** Weblate commits carry the translator as author with no

@@ -51,7 +51,7 @@ def ensure_vector_extension():
     register_vector() needs the `vector` type to exist already. On a fresh
     database (a new install, #377) the lifespan used to call get_conn() first
     and crash with "vector type not found in the database", then crash-loop
-    until mem0-api happened to create the extension: `docker compose up`
+    until eri-brain-api happened to create the extension: `docker compose up`
     reported the service unhealthy on every first start."""
     conn = psycopg2.connect(**DB, connect_timeout=PG_CONNECT_TIMEOUT_S)
     try:
@@ -67,11 +67,11 @@ def ensure_vector_extension():
 # servizio ('all') per CHIUNQUE abbia fatto login: /rag/sources?user_id=alice
 # restituiva l'archivio di Alice a ogni persona autenticata, e
 # DELETE /rag/source/... cancellava. Ora decide l'attore — lo stesso
-# risolutore di mem0-api (brain_core.auth): identità OIDC dalla porta interna
+# risolutore di eri-brain-api (brain_core.auth): identità OIDC dalla porta interna
 # della dashboard, token MCP con il suo scope, token di servizio.
 #
 # Il registro e i token si leggono dallo stesso Postgres (le tabelle sono di
-# mem0-api), con una cache di 60 s come registry() e rest_auth.
+# eri-brain-api), con una cache di 60 s come registry() e rest_auth.
 for _p in ("/app/packages", str(Path(__file__).resolve().parent.parent / "packages")):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
@@ -88,7 +88,7 @@ _REG: dict = {"exp": 0.0, "users": {}, "groups": {}, "grants": [], "primary": ""
 
 
 def registry(force: bool = False) -> dict:
-    """Snapshot of the user registry (same shape as mem0-api.registry())."""
+    """Snapshot of the user registry (same shape as eri-brain-api.registry())."""
     if not force and time.time() < _REG["exp"]:
         return _REG
     conn = None
@@ -148,7 +148,7 @@ _scope_resolver = ScopeResolver(registry, lambda: registry().get("grants") or []
 
 
 def _token_scopes(part: str) -> List[str]:
-    """Same expansion as mem0-api's: the scope itself + its member groups +
+    """Same expansion as eri-brain-api's: the scope itself + its member groups +
     its reader grants. Never the administrator shortcut (a token carries a
     person's data, not their powers)."""
     out: List[str] = []
@@ -195,10 +195,10 @@ def _verify_mcp(token: str) -> Optional[dict]:
     space_id = ((row[2] if row and len(row) > 2 else "") or "").strip()
     if row and scope and space_id:
         # Token legato a uno spazio: scope dall'appartenenza attuale di chi
-        # l'ha emesso, come mem0-api (SPEC §50).
+        # l'ha emesso, come eri-brain-api (SPEC §50).
         owner = ((row[3] if len(row) > 3 else "") or "").strip().lower()
         # SPEC §65: a space token may be narrowed to one project and to some
-        # capabilities — same verdict as mem0-api's /v1/mcp-tokens/verify.
+        # capabilities — same verdict as eri-brain-api's /v1/mcp-tokens/verify.
         project_id = ((row[4] if len(row) > 4 else "") or "").strip()
         caps = list(row[5]) if len(row) > 5 and row[5] is not None else None
         try:
@@ -216,7 +216,7 @@ def _verify_mcp(token: str) -> Optional[dict]:
                        "writable_scopes": [w for w in active.writable if w in active.readable],
                        "primary": owner, "person": owner}
     elif row and scope and "code.capture" in (list(row[5]) if len(row) > 5 and row[5] is not None else []):
-        # SPEC §810: a personal capture token is its own person and nothing else (same verdict as mem0-api's verify);
+        # SPEC §810: a personal capture token is its own person and nothing else (same verdict as eri-brain-api's verify);
         # the capabilities travel with it so every consumer of this verdict can confine it
         one = [x.strip() for x in scope.split("+") if x.strip()][:1]
         if one and scope != "all" and _own.is_active(registry(), one[0]):     # a deactivated person has no token
@@ -241,7 +241,7 @@ def _verify_mcp(token: str) -> Optional[dict]:
         verdict = {"valid": True, "name": row[0], "user_scope": scope,
                    "allowed_scopes": allowed, "primary": registry().get("primary") or ""}
         if scope != "all":
-            # who the token IS, not the installation owner (mem0-api's verify says the same)
+            # who the token IS, not the installation owner (eri-brain-api's verify says the same)
             verdict["primary"] = verdict["person"] = _own.token_person(
                 registry(), next((x.strip() for x in scope.split("+") if x.strip()), ""))
             verdict["writable_scopes"] = [w for w in writable if w in allowed]
@@ -254,7 +254,7 @@ def _verify_mcp(token: str) -> Optional[dict]:
 
 
 def _verify_imp(token: str, admin: str):
-    """«Configura come» session of `admin` (table owned by mem0-api, read here)."""
+    """«Configura come» session of `admin` (table owned by eri-brain-api, read here)."""
     from brain_core.auth.impersonation import verify_session
     conn = get_conn()
     try:
@@ -305,10 +305,10 @@ def norm_user(user_id: str, *, project_filtered: bool = False) -> str:
         raise HTTPException(403, "project-scoped members cannot use this route",
                             headers={"X-Error-Code": "space.project_scoped"})
     act.ensure_scope(user)
-    # Same rule as mem0-api's norm_user: with an MCP token the actor IS the bearer, already
+    # Same rule as eri-brain-api's norm_user: with an MCP token the actor IS the bearer, already
     # expanded by the verifier (groups, owned agents, `reader` grants, a later membership);
     # the raw check on the token's user_scope parts alone would deny precisely that
-    # expansion, so a grant that works on mem0-api failed here.
+    # expansion, so a grant that works on eri-brain-api failed here.
     if act.via != "mcp-token" and not rest_auth.allowed_user(user):
         raise HTTPException(403, "token is not authorized for this user")
     return user
@@ -438,7 +438,7 @@ def embed_header(title, source, doc_date) -> str:
     bits = [str(x).strip()[:120] for x in (title, source, doc_date) if x and str(x).strip()]
     return (" | ".join(bits) + "\n") if bits else ""
 # Spazio riservato agli indici di chunk di una singola parte. Una parte e'
-# limitata da RAG_PART_MAX_CHARS in mem0-ingest (400k) e dal tetto di 2M
+# limitata da RAG_PART_MAX_CHARS in eri-brain-ingest (400k) e dal tetto di 2M
 # caratteri del modello qui sotto: 2M / CHUNK_MIN = 50.000 chunk nel caso
 # assurdo, quindi 100.000 non puo' essere superato e le parti non si
 # accavallano mai negli indici.
@@ -648,11 +648,11 @@ class IngestRequest(BaseModel):
     # Il tetto resta 2M ed e' voluto: da qui in avanti e' il tetto di una PARTE,
     # non di un documento. Alzarlo non avrebbe risolto niente, avrebbe solo
     # spostato il muro e sostituito un 422 pulito con un guasto peggiore — il
-    # worker di mem0-ingest chiama /v1/ingest con timeout 180 s, e l'embedding
+    # worker di eri-brain-ingest chiama /v1/ingest con timeout 180 s, e l'embedding
     # misurato costa ~38 s ogni 2M caratteri (2856 chunk), quindi oltre ~9M
     # caratteri il client stacca mentre il server sta ancora lavorando: job
     # marcato fallito, ritentato otto volte, GPU sprecata e nessun errore
-    # comprensibile. mem0-ingest spezza a monte (RAG_PART_MAX_CHARS).
+    # comprensibile. eri-brain-ingest spezza a monte (RAG_PART_MAX_CHARS).
     text: str = Field(min_length=1, max_length=2_000_000)
     source: str = Field(min_length=1, max_length=80)
     title: str = Field(default="", max_length=500)
@@ -665,11 +665,11 @@ class IngestRequest(BaseModel):
     tags: Optional[list[str]] = Field(default=None, max_length=50)
     category: Optional[str] = Field(default=None, max_length=100)
     ocr_metadata: Optional[dict] = None
-    # Un libro da 800 pagine non entra in una richiesta sola: mem0-ingest lo
+    # Un libro da 800 pagine non entra in una richiesta sola: eri-brain-ingest lo
     # spezza e ogni parte diventa un job indipendente, ritentabile da solo.
     # Tutte le parti conservano pero' lo STESSO doc_id, perche' quello e' la
     # chiave su cui poggiano quattro cose che nessuno tocca qui: lo spazzino
-    # degli obsoleti in mem0-ingest (`stale = set(known) - live_ids`), il
+    # degli obsoleti in eri-brain-ingest (`stale = set(known) - live_ids`), il
     # mirror markdown, GET /v1/document e la coda di distillazione. Un doc_id
     # con suffisso (#p2, #p3) le avrebbe rotte tutte e quattro — la prima in
     # modo silenzioso e distruttivo, perche' il listato WebDAV non contiene i
@@ -800,7 +800,7 @@ def _distinct_sources():
 
 def _caller_proved_identity() -> bool:
     """True only for a caller that PRESENTED a credential. /v1/about is a public route: the anonymous LAN fallback
-    does not count (same rule as mem0-api's /v1/about, SPEC 788)."""
+    does not count (same rule as eri-brain-api's /v1/about, SPEC 788)."""
     try:
         return _actor().via != VIA_LAN
     except Exception:  # noqa: BLE001 - no actor context / refused: anonymous
@@ -838,7 +838,7 @@ def about():
 
 @app.post("/v1/ingest")
 def ingest(req: IngestRequest, act = Depends(require_service)):
-    # service-only (V5-M1): the only caller is the mem0-ingest queue worker. A person's token could otherwise push 2 MB blocks
+    # service-only (V5-M1): the only caller is the eri-brain-ingest queue worker. A person's token could otherwise push 2 MB blocks
     # straight to the embedder and write arbitrary source/meta/ocr_metadata or clear tombstones.
     user = _explicit_user(req.user_id)
     part = f" parte {req.part_index + 1}/{req.part_total}" if req.part_total > 1 else ""
@@ -1440,7 +1440,7 @@ def patch_documents_meta(req: DocMetaRequest, act = Depends(require_service)):
     """Backfill of doc_date/meta on documents already indexed (SPEC §119.3).
 
     The normal ingest skips unchanged documents before they reach this
-    service (`is_known_unchanged` in mem0-ingest), so they would never get a
+    service (`is_known_unchanged` in eri-brain-ingest), so they would never get a
     date: this route writes it without touching text or embeddings. Service
     credential only (it is a pipeline route); each item's owner must still be
     writable by the caller. One transaction per call: at most 200 documents,
@@ -1854,7 +1854,7 @@ class EraseScopeRequest(BaseModel):
 @app.post("/v1/admin/erase-scope")
 def erase_scope(req: EraseScopeRequest, act = Depends(require_service)):
     """Remove EVERYTHING indexed for one scope: chunks, vectors, the full text of queued ingest jobs, distillation
-    candidates and the tombstones (GDPR art. 17; called by mem0-api's `/v1/admin/erase`, never by a person).
+    candidates and the tombstones (GDPR art. 17; called by eri-brain-api's `/v1/admin/erase`, never by a person).
     `dry_run` (the default) only counts. With `project`, only that project's chunks of the scope go.
     Idempotent. The response carries counts, never a title or an id."""
     user = (req.user_id or "").strip().lower()
@@ -1898,7 +1898,7 @@ class ExportScopeRequest(BaseModel):
 @app.post("/v1/admin/export-scope")
 def export_scope(req: ExportScopeRequest, act = Depends(require_service)):
     """One page of the chunks indexed for a scope, payload only (the embedding is derived data and is left out),
-    for a person's data export (GDPR art. 15/20; called by mem0-api's export, never by a person). Stable order."""
+    for a person's data export (GDPR art. 15/20; called by eri-brain-api's export, never by a person). Stable order."""
     user = (req.user_id or "").strip().lower()
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", user):
         raise HTTPException(422, "user_id is not a plain identifier")

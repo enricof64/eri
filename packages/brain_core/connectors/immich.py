@@ -16,7 +16,7 @@ class Immich(Connector):
     docs = "https://immich.app/"
     unlocks = "Places, people and captions of your photos in search and the journal."
     order = 30
-    provided_by = "mem0-ingest"
+    provided_by = "eri-brain-ingest"
 
     fields = [
         field("url", "URL istanza", "url", required=True, placeholder="http://192.0.2.10:2283"),
@@ -25,13 +25,13 @@ class Immich(Connector):
         field("days", "Giorni da importare", "int", default="45"),
     ]
     env = {"url": "IMMICH_URL", "token": "IMMICH_API_KEY", "days": "IMMICH_DAYS"}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     # TODO(migration): port `_ingest_immich_one` here. Careful:
     # `/api/search/metadata` omits exif and people unless `withExif`/`withPeople`
     # is passed, and it is paginated at 1000.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("immich.list: vedi _ingest_immich_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("immich.list: vedi _ingest_immich_one in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("immich.fetch: vedi _ingest_immich_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("immich.fetch: vedi _ingest_immich_one in eri-brain-ingest/ingest.py")

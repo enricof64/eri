@@ -97,7 +97,7 @@ def _check_movable(conv: Dict[str, Any], acc: svc.Access) -> None:
 
 
 async def _member_context(sid: str, person: str) -> Dict[str, Any]:
-    """mem0-api's view of `person` in work space `sid`; 403 when they are not in it."""
+    """eri-brain-api's view of `person` in work space `sid`; 403 when they are not in it."""
     from .. import spaces
     try:
         return await spaces.context_of(sid, person)

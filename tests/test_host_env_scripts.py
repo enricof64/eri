@@ -27,7 +27,7 @@ for p in (SCRIPTS, ROOT / "packages", ROOT / "tests"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from test_nightly_spaces import world, _run  # noqa: E402,F401  (fake mem0-api + fake LLM)
+from test_nightly_spaces import world, _run  # noqa: E402,F401  (fake eri-brain-api + fake LLM)
 
 FAKE = {
     "model": "fake-model",
@@ -70,7 +70,7 @@ def host(tmp_path, monkeypatch):
     `_secrets` (the module reads the file once, at import)."""
     env = dict(os.environ)
     for k in list(env):
-        if re.match(r"(BRAIN_|LLM_|LITELLM_|SB_|CRON_|PG_CONTAINER|MEM0_PG|WEALTHFOLIO|WEARABLES|ERI_PUSH|HERMES_PUSH|"
+        if re.match(r"(BRAIN_|LLM_|LITELLM_|SB_|CRON_|PG_CONTAINER|ERI_POSTGRES|MEM0_PG|WEALTHFOLIO|WEARABLES|ERI_PUSH|HERMES_PUSH|"  # compat:old-name
                     r"SECOND_BRAIN_ENV)", k):
             del env[k]
     monkeypatch.setattr(os, "environ", env)
@@ -118,7 +118,7 @@ def test_host_file_syntax(host, monkeypatch):
         "quoted value", "spaced", "eq=inside")
 
 
-# ── the LLM jobs, run against the fake mem0-api / fake LLM ────────────────────
+# ── the LLM jobs, run against the fake eri-brain-api / fake LLM ────────────────────
 
 class Spy:
     """Wraps urlopen: records LLM bodies and pushgateway posts."""

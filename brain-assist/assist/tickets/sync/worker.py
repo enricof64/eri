@@ -30,7 +30,7 @@ async def _loop() -> None:
         workers.beat("tickets_sync")
         try:
             await engine.run_all()
-        except Exception:  # noqa: BLE001 — the loop must not die (mem0-api down, say)
+        except Exception:  # noqa: BLE001 — the loop must not die (eri-brain-api down, say)
             log.warning("tickets sync: pass failed")
         try:
             await asyncio.wait_for(_KICK.wait(), timeout=engine.poll_seconds())

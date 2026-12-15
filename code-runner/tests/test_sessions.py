@@ -796,7 +796,7 @@ def full_env(env, tmp_path, monkeypatch):
     (sec / "mcp").write_text(MCP_SECRET)
     for k, v in {"CODE_FULL_ACCESS": "1", "CODE_GITHUB_TOKEN_FILE": str(sec / "gh"),
                  "CODE_MCP_TOKEN_FILE": str(sec / "mcp"),
-                 "CODE_MCP_BRAIN_URL": "http://mem0-mcp:8767/mcp",
+                 "CODE_MCP_BRAIN_URL": "http://eri-brain-mcp:8767/mcp",
                  "CODE_MCP_CODING_URL": "http://eri-coding:8768/mcp",
                  "CODE_GITHUB_USER_NAME": "Alice", "CODE_GITHUB_USER_EMAIL": "e@x"}.items():
         monkeypatch.setenv(k, v)

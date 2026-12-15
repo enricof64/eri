@@ -23,8 +23,8 @@ folders next to `docker-compose.yml`:
 
 | Variable | Mounted into | Example |
 |---|---|---|
-| `SB_UPDATES_DIR` | `mem0-api` (read-only): the container-updates snapshot for *System → Updates* | `/srv/eri/updates` |
-| `CONNECTOR_SECRETS_DIR` | `mem0-api` (read-only): the key that encrypts connector credentials | `/srv/eri/secrets/connectors` |
+| `SB_UPDATES_DIR` | `eri-brain-api` (read-only): the container-updates snapshot for *System → Updates* | `/srv/eri/updates` |
+| `CONNECTOR_SECRETS_DIR` | `eri-brain-api` (read-only): the key that encrypts connector credentials | `/srv/eri/secrets/connectors` |
 | `FINANCE_SECRETS_DIR` | `finance-agent` (read-only, `finance` profile) | `/srv/eri/secrets/finance` |
 | `HEALTH_SECRETS_DIR` | `health-agent` (read-only, `health` profile) | `/srv/eri/secrets/health` |
 | `HEALTH_NOOP_DIR` | `health-agent` (`health` profile) | `/srv/eri/noop` |

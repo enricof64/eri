@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
 """App authentication: Second Brain `sbmcp_*` token (SPEC 1.1).
 
-The token is verified by sending mem0-api only its SHA-256
+The token is verified by sending eri-brain-api only its SHA-256
 (`POST /v1/mcp-tokens/verify`, public route): the plaintext never leaves
 this process. The verdict is cached for 60 s, as rest_auth.py does:
 a revoked token stops working within a minute.
 
-The scope that matters is the verify's `allowed_scopes`, already expanded by mem0-api
+The scope that matters is the verify's `allowed_scopes`, already expanded by eri-brain-api
 with the shared groups (alice+family -> alice, family, assistant). The first
 user of the declared scope is the profile's "principal".
 """
@@ -132,7 +132,7 @@ class Principal:
         return bool(u) and (self.unrestricted or u in self.scopes)
 
     def ensure(self, user_id: Optional[str]) -> str:
-        """Returns the user_id to use towards mem0-api, or 403.
+        """Returns the user_id to use towards eri-brain-api, or 403.
 
         Empty = the profile's primary user. Never a silent fallback to
         another user: out of scope is an error, not an 'almost'."""
@@ -193,7 +193,7 @@ def writable_scopes(user_id: str, scopes, reg: Dict) -> Tuple[str, ...]:
     (registry `memberships`) + the agent scopes the user OWNS (`owner_id`),
     intersected with what the token can read. Other people and other people's
     agents never: a reader grant is read-only. Without the registry (cold
-    cache, mem0-api down) only self: fail-closed."""
+    cache, eri-brain-api down) only self: fail-closed."""
     users = (reg or {}).get("users") or {}
     me = users.get(user_id) or {}
     members = {str(g or "").strip().lower() for g in me.get("memberships") or []}
@@ -269,7 +269,7 @@ async def verify_token(token: str, throttle: bool = True) -> Principal:
         raise ApiError(401, "auth.invalid", "token invalid, expired or revoked")
     peer = _peer_var.get() or "?"
     if throttle and h not in _good_seen and _fail_window.tripped(peer, now):
-        # unknown tokens from this peer are answered WITHOUT a mem0-api call; cached grants keep working
+        # unknown tokens from this peer are answered WITHOUT a eri-brain-api call; cached grants keep working
         log.warning("auth: too many invalid tokens from %s, refused without verification", peer)
         raise ApiError(429, "auth.throttled", "too many invalid tokens, try again in a minute")
     try:
@@ -278,7 +278,7 @@ async def verify_token(token: str, throttle: bool = True) -> Principal:
         r.raise_for_status()
         data = r.json()
     except (httpx.HTTPError, ValueError):
-        # Fail-closed: a mem0-api failure must not let a revoked token
+        # Fail-closed: a eri-brain-api failure must not let a revoked token
         # through. It is not cached: the next attempt retries.
         raise ApiError(503, "auth.unavailable", "token verification unavailable")
     if not data.get("valid"):
@@ -363,7 +363,7 @@ def reset_cache() -> None:
 # Without a matching secret the e-mail header is ignored entirely: the same
 # header from anywhere else is just a header. The feature is OFF unless the
 # secret is configured (and at least 32 characters long). The e-mail resolves
-# to a user through mem0-api's registry (`/v1/users/by-email`, service token),
+# to a user through eri-brain-api's registry (`/v1/users/by-email`, service token),
 # with the same scope a QR token of that user would carry (self + shared
 # groups), cached like a token verdict. Where the registry refuses that lookup
 # (a BRAIN_REST_TOKEN that is not a service token), ASSIST_PROXY_IDENTITIES

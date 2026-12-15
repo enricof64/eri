@@ -149,7 +149,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _server_doc_and_consts():
     import ast
-    tree = ast.parse((ROOT / "mem0-mcp" / "server.py").read_text())
+    tree = ast.parse((ROOT / "eri-brain-mcp" / "server.py").read_text())
     docs = {n.name: ast.get_docstring(n) for n in tree.body if isinstance(n, ast.AsyncFunctionDef)}
     consts = {t.id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
               for t in n.targets if isinstance(t, ast.Name) and t.id in ("NO_MEMORIES", "NO_DOCUMENTS")}
@@ -161,7 +161,7 @@ def test_eval_search_tools_match_production_descriptions_and_empty_results():
     tools = E.load_tools()
     for name in ("search_memories", "search_documents"):
         prod = " ".join(docs[name].split("\n\n")[0].split())
-        assert tools[name]["function"]["description"] == prod, f"{name}: eval description drifted from mem0-mcp"
+        assert tools[name]["function"]["description"] == prod, f"{name}: eval description drifted from eri-brain-mcp"
     assert E.EMPTY_SEARCH["search_memories"] == consts["NO_MEMORIES"]
     assert E.EMPTY_SEARCH["search_documents"] == consts["NO_DOCUMENTS"]
 

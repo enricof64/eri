@@ -185,7 +185,7 @@ async def free_busy(uid: str, start: datetime, end: datetime,
     person's readable calendars (own AND borrowed family ones) is busy unless it is marked free
     (TRANSP:TRANSPARENT / «Mostra come: Libero»); all-day events are information only. `local_busy`
     are the busy INTERVALS the phone read from its own (work) calendar: no title ever reaches the server.
-    The query is day-1..day+2 with naive dates (mem0-api re-stamps offsets), the overlap and the
+    The query is day-1..day+2 with naive dates (eri-brain-api re-stamps offsets), the overlap and the
     «same day» test are computed here, in the home timezone."""
     tz = start.tzinfo
     day = start.date()
@@ -288,7 +288,7 @@ def key_for(room_id: str, start: datetime) -> str:
 
 async def calendar_options(uid: str) -> List[Dict[str, Any]]:
     """Every calendar the person OWNS (never a «Google – …» mirror, never a borrowed shared one) with whether an event can
-    be written to it: `{name, writable, reason}`, `reason` = `subscribed` (an ICS feed) | `read_only` | empty. mem0-api
+    be written to it: `{name, writable, reason}`, `reason` = `subscribed` (an ICS feed) | `read_only` | empty. eri-brain-api
     reports `writable: null` when the server did not say: that is treated as writable (fail open, as before)."""
     try:
         d = await brain.calendar_calendars(uid)

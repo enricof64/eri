@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0014_notes (SPEC §243): new tables only, idempotent,
-rollback exact. Executed for real by mem0-api/tests/pg_notes_check.py
+rollback exact. Executed for real by eri-brain-api/tests/pg_notes_check.py
 (scripts/db-migration-rehearsal.sh)."""
 from __future__ import annotations
 

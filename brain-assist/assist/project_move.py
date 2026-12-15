@@ -7,13 +7,13 @@ owner decision 11).
          {target_space_id, dry_run = true, share_chats = false, plan_id?}
 
 The person moves a project of `space_id` into `target_space_id`. They must be
-an owner or admin of BOTH spaces (mem0-api decides, as the person). A dry run
+an owner or admin of BOTH spaces (eri-brain-api decides, as the person). A dry run
 answers what would move, per kind, and what blocks the move; the real run
 needs the dry run's `plan_id`, so what is moved is what the person saw.
 
 What moves:
 
-* Postgres (mem0-api, ``project_move.py``): the project row (its links ride
+* Postgres (eri-brain-api, ``project_move.py``): the project row (its links ride
   along), its memories, journal and coding-journal entries and «labels» (the
   slug among the tags) of the source space's scope, the graph cache, the
   project members of a work source; the move record; an audit row in both
@@ -47,7 +47,7 @@ Fail-closed (``409 move.blocked``, with the counts):
 Personal chats moved into a work space become **private to their author**
 unless `share_chats` is set: they were written for one person.
 
-Resumable: mem0-api keeps the move record (``started`` → ``pg_done`` →
+Resumable: eri-brain-api keeps the move record (``started`` → ``pg_done`` →
 ``done``); the rows planned here are saved under the move id BEFORE anything
 is applied (``PROJECT_MOVES_STORE``). Running the same move again after a
 crash finishes it; every update sets fixed values on fixed ids.
@@ -481,7 +481,7 @@ async def agent_sessions(pl: Dict[str, Any], person: str) -> Optional[int]:
                in names)
 
 
-# ── mem0-api, as the person (error codes preserved) ─────────────────────────
+# ── eri-brain-api, as the person (error codes preserved) ─────────────────────────
 
 class _Upstream(Exception):
     def __init__(self, status: int, code: str, message: str):
@@ -497,7 +497,7 @@ async def _mem0(space_id: str, project_id: str, person: str, payload: Dict[str, 
         r = await http.client().post(url, params={"as_user": person}, json=payload,
                                      headers=brain._h(), timeout=60)
     except httpx.TimeoutException:
-        raise _Upstream(504, "upstream.timeout", "timeout calling mem0-api")
+        raise _Upstream(504, "upstream.timeout", "timeout calling eri-brain-api")
     except httpx.HTTPError as e:
         raise _Upstream(502, "upstream.unreachable", type(e).__name__)
     if r.status_code >= 400:

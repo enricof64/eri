@@ -88,7 +88,7 @@ weak_secret() {
 
 # check_weak_secrets ENV_FILE FIRST_DB -> dies on a weak internal secret, with the rotation steps.
 # POSTGRES_PASSWORD of an EXISTING database is only a warning: changing .env alone would lock
-# mem0-api out of it, so the person has to rotate it deliberately.
+# eri-brain-api out of it, so the person has to rotate it deliberately.
 # ERI_ALLOW_WEAK_SECRETS=1 downgrades everything to a warning (throw-away test stacks).
 check_weak_secrets() {
   _env="$1"; _first="$2"; _bad=0

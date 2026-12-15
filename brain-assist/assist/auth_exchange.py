@@ -8,7 +8,7 @@
 The device signs in at the provider (device grant in the CLI, authorization
 code + PKCE in the apps) and sends the `id_token` here ONCE. It is verified
 and mapped to one ERI user by assist/auth_providers.py (fail closed), then
-mem0-api mints the same token «Collega l'app» gives (scope @me, 365 days,
+eri-brain-api mints the same token «Collega l'app» gives (scope @me, 365 days,
 `app-<user>-<device>`), so it shows up in the person's «Telefoni collegati».
 Nothing of the provider is stored; no token is logged.
 
@@ -131,7 +131,7 @@ async def exchange(body: ExchangeIn, request: Request):
             "label": device[:60]})
     except ApiError as e:
         if e.status_code in (403, 404, 422) and e.code != "upstream.unreachable":
-            # mem0-api: not a registered, active, human user (or our service
+            # eri-brain-api: not a registered, active, human user (or our service
             # credential is refused): nothing minted, the same answer.
             log.warning("auth.exchange mint refused provider=%s sub=%s user=%s http=%s",
                         p.id, tag, uid, e.status_code)

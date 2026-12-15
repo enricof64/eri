@@ -30,7 +30,7 @@
 #  Every service in the project has BOTH `image:` (the image published on GHCR)
 #  AND `build:`. The default is the image: `pull_policy: missing` tells Compose
 #  to pull it instead of building it, otherwise an `up` on a clean machine
-#  would build six images from scratch (mem0-ingest installs libreoffice and
+#  would build six images from scratch (eri-brain-ingest installs libreoffice and
 #  ffmpeg: several minutes) instead of downloading them.
 #
 #      docker compose up -d           -> uses the published images
@@ -141,23 +141,27 @@ services:
     # To inspect it: `docker compose exec postgres psql -U mem0`.
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  mem0-api — memories, journal, sessions, /v1/ask, user registry
+  #  eri-brain-api — memories, journal, sessions, /v1/ask, user registry
   #  It is the service everything else depends on.
   # ───────────────────────────────────────────────────────────────────────────
-  mem0-api:
+  eri-brain-api:
+    # Old hostname still resolves for one release (SPEC 947.3.1); S6 removes this block.
+    networks:
+      default:
+        aliases: [mem0-api]  # compat:old-name
     logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-api:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: mem0-api/Dockerfile
+      dockerfile: eri-brain-api/Dockerfile
     restart: unless-stopped
     # #380: no setuid escalation inside our images; non-root agents also drop every capability.
     security_opt:
       - no-new-privileges:true
     depends_on:
       postgres:
-        # `service_healthy` and not `service_started`: mem0-api opens the
+        # `service_healthy` and not `service_started`: eri-brain-api opens the
         # connection to pgvector during the module IMPORT (Memory.from_config
         # is at file level). With a database that is not ready yet it does not retry:
         # it dies, and with `restart: unless-stopped` it enters a restart loop
@@ -210,7 +214,7 @@ services:
       EMBED_BASE_URL: ${EMBED_BASE_URL:-${LLM_BASE_URL}}
       EMBED_API_KEY: ${EMBED_API_KEY:-${LLM_API_KEY:-none}}
       # WARNING: the vector column is declared `vector(1024)` in the code
-      # (eri-rag-api) and `embedding_model_dims: 1024` in mem0-api. An embedding
+      # (eri-rag-api) and `embedding_model_dims: 1024` in eri-brain-api. An embedding
       # model of a different width does not fit in the column, and at equal
       # width the coordinates mean something else: it is chosen once,
       # at installation. bge-m3 = 1024.
@@ -236,7 +240,7 @@ services:
       # `log` checks the bearer token and lets the request through, writing a warning;
       # `enforce` (the default) answers 401. The valid tokens are the rows of the
       # mcp_tokens table, created from the dashboard. The stack's own bearer,
-      # BRAIN_REST_TOKEN, needs no manual step: in `enforce` mem0-api registers
+      # BRAIN_REST_TOKEN, needs no manual step: in `enforce` eri-brain-api registers
       # it at start-up as the token `internal-services` (SPEC §788), so the traffic
       # between containers keeps passing. Only a hand-made `internal-services` token
       # that differs from BRAIN_REST_TOKEN is left alone (logged as `name-taken`):
@@ -246,7 +250,7 @@ services:
       # (the `auth` profile below). On an open network anyone can write it themselves.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
       # The proxy proves it wrote the header by adding this secret (X-Brain-Proxy-Secret,
-      # >= 32 chars, same value in mem0-api, eri-rag-api and the dashboard). Without it the
+      # >= 32 chars, same value in eri-brain-api, eri-rag-api and the dashboard). Without it the
       # header is IGNORED even with TRUST=1 (any token holder could forge an admin's address).
       # Falls back to ASSIST_PROXY_SECRET, which install.sh already generates.
       BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
@@ -294,10 +298,10 @@ services:
       # (never those of another user).
       ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
       ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
-      # Here too the fallback is BRAIN_DEFAULT_USER (see mem0-ingest for the long
+      # Here too the fallback is BRAIN_DEFAULT_USER (see eri-brain-ingest for the long
       # explanation): it must point to a user that exists in the registry.
       WEARABLES_OWNER: ${WEARABLES_OWNER:-${BRAIN_DEFAULT_USER:-owner}}
-      # MUST be exactly equal to mem0-ingest's CALDAV_OWNER: in both it names the
+      # MUST be exactly equal to eri-brain-ingest's CALDAV_OWNER: in both it names the
       # user the compose's NEXTCLOUD_* credentials belong to, i.e. the only one
       # that falls back on them when it has no `caldav` (or `nextcloud`)
       # connection of its own in the registry. There it decides under which
@@ -310,9 +314,9 @@ services:
       # Collections of CALDAV_OWNER's calendar that count as shared
       # (name or URI segment, comma-separated). Empty = none: the shared
       # scope does not see the owner's calendar. MUST match
-      # mem0-ingest.
+      # eri-brain-ingest.
       CALDAV_FAMILY_CALENDARS: ${CALDAV_FAMILY_CALENDARS:-}
-      # Unmapped SiYuan notebooks: those of the primary user (as in mem0-ingest).
+      # Unmapped SiYuan notebooks: those of the primary user (as in eri-brain-ingest).
       SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
       # Native wiki (SPEC §806): off by default; the same value as brain-assist.
       WIKI_ENABLED: ${WIKI_ENABLED:-0}
@@ -323,7 +327,7 @@ services:
       GRAPH_WIKI_SOURCE: ${GRAPH_WIKI_SOURCE:-off}
       WIKI_ROOT: /data/wiki
     volumes:
-      # Kuzu graph: the ONLY writable mount of mem0-api. It can be regenerated, but the
+      # Kuzu graph: the ONLY writable mount of eri-brain-api. It can be regenerated, but the
       # rebuild is expensive; losing it gives no error, the service restarts
       # healthy on an empty graph.
       - kuzu:/data/kuzu
@@ -333,7 +337,7 @@ services:
       - wiki:/data/wiki
       # System → Updates (optional): the snapshot that
       # scripts/container_updates.py writes ON THE HOST, which has Docker. Read-only
-      # here: mem0-api never touches the Docker socket. Without this mount the
+      # here: eri-brain-api never touches the Docker socket. Without this mount the
       # section shows «snapshot not yet available», not an error.
       # - ${SB_UPDATES_DIR:-./updates}:/data/updates:ro
       # Key that encrypts connector secrets at rest (tokens, passwords,
@@ -342,7 +346,7 @@ services:
       # ./secrets/connectors/connector.key and writes into .env
       # CONNECTOR_KEY_FILE=/run/secrets/connectors/connector.key (with
       # CONNECTOR_ENCRYPTION=required on new installations: without a key
-      # mem0-api does NOT start, it does not store in clear text). The mount is always on: the
+      # eri-brain-api does NOT start, it does not store in clear text). The mount is always on: the
       # directory is in the repository (only a .gitignore inside), so on
       # an installation that does not have the key yet it is empty and harmless; without
       # CONNECTOR_KEY_FILE in .env secrets stay in clear text as before.
@@ -394,7 +398,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-mem0}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-mem0}
-      # Same reasoning as mem0-api: the two services MUST use the same
+      # Same reasoning as eri-brain-api: the two services MUST use the same
       # embedding model, otherwise questions and documents end up in
       # two different vector spaces and search returns plausible but
       # wrong results, with no error.
@@ -410,22 +414,22 @@ services:
       RERANK_URL: ${RERANK_URL-http://reranker:7997}
       REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
       # Dashboard identity (X-Forwarded-Email from internal port 8770):
-      # same value as mem0-api. With 0 and the header present, rag-api answers
+      # same value as eri-brain-api. With 0 and the header present, rag-api answers
       # 403 instead of falling back on the service token injected by the proxy.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
       # The proxy proves it wrote the header by adding this secret (X-Brain-Proxy-Secret,
-      # >= 32 chars, same value in mem0-api, eri-rag-api and the dashboard). Without it the
+      # >= 32 chars, same value in eri-brain-api, eri-rag-api and the dashboard). Without it the
       # header is IGNORED even with TRUST=1 (any token holder could forge an admin's address).
       # Falls back to ASSIST_PROXY_SECRET, which install.sh already generates.
       BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
-      # The stack's own bearer. Without it a hex BRAIN_REST_TOKEN (what install.sh generates, registered by mem0-api
+      # The stack's own bearer. Without it a hex BRAIN_REST_TOKEN (what install.sh generates, registered by eri-brain-api
       # as the row `internal-services`) passes the token check but this service cannot resolve it to an actor
       # (only `sbmcp_` tokens are looked up in the table): every internal call (ingest jobs, ingest-status, the
       # dashboard's /rag/ routes) answered 403 "not authenticated", and `install.sh` rolled the hardening back.
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # Tokens allowed on the queues (jobs/distill/ingest-status), by name.
       BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
-      # Workspaces (SPEC §50): same value as mem0-api. Off =
+      # Workspaces (SPEC §50): same value as eri-brain-api. Off =
       # X-Brain-Space ignored and no work document reachable.
       SPACES_ENABLED: ${SPACES_ENABLED:-0}
     healthcheck:
@@ -434,7 +438,7 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
-    # No published port: mem0-api, mem0-ingest and the dashboard talk to it
+    # No published port: eri-brain-api, eri-brain-ingest and the dashboard talk to it
     # (the dashboard exposes document search under /rag/).
 
   # ───────────────────────────────────────────────────────────────────────────
@@ -455,7 +459,7 @@ services:
     image: ${SB_RERANKER_IMAGE:-michaelf34/infinity:0.0.77@sha256:11e8b3921b9f1a58965afaad4a844c435c9807cbc82c51e47cb147b7d977fc88}
     pull_policy: missing
     restart: unless-stopped
-    # `--served-model-name reranker` is not cosmetic: it is the name that mem0-api and
+    # `--served-model-name reranker` is not cosmetic: it is the name that eri-brain-api and
     # eri-rag-api put in the `model` field of the request to /rerank
     # (RERANK_MODEL, default "reranker"). If the two names diverge, Infinity
     # answers 404 and the rerank silently turns off.
@@ -474,24 +478,28 @@ services:
     # curl or wget. A healthcheck that invokes a missing binary marks the
     # container `unhealthy` forever, and an `unhealthy` that means
     # nothing is worse than no healthcheck. To really check it:
-    #   docker compose exec mem0-api curl -s http://reranker:7997/health
+    #   docker compose exec eri-brain-api curl -s http://reranker:7997/health
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  mem0-mcp: MCP server of the personal world
+  #  eri-brain-mcp: MCP server of the personal world
   # ───────────────────────────────────────────────────────────────────────────
-  mem0-mcp:
+  eri-brain-mcp:
+    # Old hostname still resolves for one release (SPEC 947.3.1); S6 removes this block.
+    networks:
+      default:
+        aliases: [mem0-mcp]  # compat:old-name
     logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-mcp:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: mem0-mcp/Dockerfile
+      dockerfile: eri-brain-mcp/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     depends_on:
-      mem0-api:
-        # The MCP server verifies every token by calling mem0-api: without it, every
+      eri-brain-api:
+        # The MCP server verifies every token by calling eri-brain-api: without it, every
         # client would have its handshake refused and the cause would not be here.
         condition: service_healthy
     environment:
@@ -524,7 +532,7 @@ services:
     ports:
       # The process listens on 8766 inside the container; 8767 is the historical
       # port on the host, the one written in the README and in the MCP clients.
-      - "${SB_MEM0_MCP_PORT:-127.0.0.1:8767}:8766"
+      - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
     healthcheck:
       # Honesty about what it proves: it opens a socket and sees that someone answers. It does not
       # say that the MCP handshake works (that would need a token). `curl` without
@@ -539,7 +547,7 @@ services:
   # ───────────────────────────────────────────────────────────────────────────
   #  brain-assist: the phone's fast assistant + the app gateway
   # ───────────────────────────────────────────────────────────────────────────
-  #  Contract in docs/brain-assist/SPEC.md. It talks to mem0-api and
+  #  Contract in docs/brain-assist/SPEC.md. It talks to eri-brain-api and
   #  eri-rag-api with the service token and ITSELF applies the scope of the app's
   #  token; to LiteLLM for models, STT and TTS; to Home Assistant and SearXNG
   #  for the tools. It must be exposed only on LAN/Tailscale (Caddy, NOT in the
@@ -567,7 +575,7 @@ services:
     # tells the process what this number is worth: keep them equal.
     stop_grace_period: 45s
     depends_on:
-      mem0-api:
+      eri-brain-api:
         condition: service_healthy
     env_file:
       # LiteLLM is YOUR service (this file does not start it): pin its
@@ -595,12 +603,12 @@ services:
       # The stack's own CalDAV (profile `calendar`) is a private Docker address: allow it by NAME, the
       # outbound guard enforces for CalDAV too (SPEC §784). Your OUTBOUND_/MCP_ALLOWED_HOSTS keep working.
       OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
-      MEM0_API: http://mem0-api:8050
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
       RAG_API_URL: http://eri-rag-api:8771
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # SPEC §217: the stop_grace_period above, in seconds (the shutdown budget).
       STOP_GRACE_S: ${STOP_GRACE_S:-45}
-      # Work spaces (SPEC §53): the SAME value as mem0-api and eri-rag-api.
+      # Work spaces (SPEC §53): the SAME value as eri-brain-api and eri-rag-api.
       # brain-assist does not read the .env (its env_file is brain-assist.env),
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
       # dashboard while the chat silently stayed in the personal space.
@@ -609,23 +617,23 @@ services:
       # SPEC §53.9: read-only personal tools (calendar, contacts, home state, location, mail search) in a project
       # nobody else reads. off (default) = the closed list of work-space tools; read = allow them.
       SPACE_PERSONAL_TOOLS: ${SPACE_PERSONAL_TOOLS:-off}
-      # Native wiki (SPEC §806): the same switch as mem0-api (brain-assist only proxies it and
+      # Native wiki (SPEC §806): the same switch as eri-brain-api (brain-assist only proxies it and
       # tells the apps whether to show the Wiki section).
       WIKI_ENABLED: ${WIKI_ENABLED:-0}
       WIKI_SIYUAN_SOURCE: ${WIKI_SIYUAN_SOURCE:-on}
-      # SPEC §788: the same switch as mem0-api/eri-rag-api (off unless ERI_API_DOCS=1 in .env), and the
+      # SPEC §788: the same switch as eri-brain-api/eri-rag-api (off unless ERI_API_DOCS=1 in .env), and the
       # publish spec of port 8790 so brain-assist can warn at start-up when it is open beyond loopback
       # (a process in a container cannot see the host's bind address). Informational: not used for access.
       ERI_API_DOCS: ${ERI_API_DOCS:-}
       ERI_PUBLISHED: ${SB_BRAIN_ASSIST_PORT:-127.0.0.1:8790}
       # The 30-day trash (SPEC §74): chats and tickets are deleted for good this
-      # many days after «Elimina». mem0-api reads the same value from the .env.
+      # many days after «Elimina». eri-brain-api reads the same value from the .env.
       TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
       # Web chat in the dashboard (SPEC §16, "Web chat"): the secret the
       # dashboard's nginx sends with the OIDC identity. Same value in
-      # mem0-dashboard below; empty = the web chat cannot authenticate (off).
+      # eri-brain-dashboard below; empty = the web chat cannot authenticate (off).
       ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
-      # Only if mem0-api refuses /v1/users/by-email to BRAIN_REST_TOKEN (a token
+      # Only if eri-brain-api refuses /v1/users/by-email to BRAIN_REST_TOKEN (a token
       # that is not the service token): `mail@example.org=alice+home, …`.
       ASSIST_PROXY_IDENTITIES: ${ASSIST_PROXY_IDENTITIES:-}
       # «Accedi con Pocket ID» in the apps and the CLI (SPEC §94, ADR 0007).
@@ -730,7 +738,7 @@ services:
     security_opt:
       - no-new-privileges:true
     depends_on:
-      mem0-api:
+      eri-brain-api:
         condition: service_healthy
     environment:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
@@ -773,15 +781,19 @@ services:
       start_period: 30s
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  mem0-dashboard: web interface and reverse proxy in front of the APIs
+  #  eri-brain-dashboard: web interface and reverse proxy in front of the APIs
   # ───────────────────────────────────────────────────────────────────────────
-  mem0-dashboard:
+  eri-brain-dashboard:
+    # Old hostname still resolves for one release (SPEC 947.3.1); S6 removes this block.
+    networks:
+      default:
+        aliases: [mem0-dashboard]  # compat:old-name
     logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-dashboard:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-dashboard:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: mem0-dashboard/Dockerfile
+      dockerfile: eri-brain-dashboard/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -791,7 +803,7 @@ services:
       # with the APIs still cold. And if the APIs do not come up, the dashboard is the
       # place to diagnose from: tying it to their health would mean
       # losing the only tool exactly when it is needed.
-      mem0-api:
+      eri-brain-api:
         condition: service_started
       eri-rag-api:
         condition: service_started
@@ -851,7 +863,7 @@ services:
       # WARNING: this port has NO LOGIN. It is a deliberate choice (it is the
       # emergency access route when OIDC is down): nginx injects the admin and the
       # service token on all the traffic entering from here, and no identity header
-      # is believed. mem0-api and eri-rag-api narrow that credential to the primary
+      # is believed. eri-brain-api and eri-rag-api narrow that credential to the primary
       # person (BRAIN_LAN_NARROW=1, the default; SPEC §321): whoever reaches the port
       # reads and writes that person's data, but is NOT an administrator. With
       # BRAIN_LAN_NARROW=0 the port is a full administrator again. Keep it on a
@@ -873,25 +885,29 @@ services:
       start_period: 15s
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  mem0-ingest: pulls the connectors in a cycle, writes chunks and Markdown mirror
+  #  eri-brain-ingest: pulls the connectors in a cycle, writes chunks and Markdown mirror
   # ───────────────────────────────────────────────────────────────────────────
-  mem0-ingest:
+  eri-brain-ingest:
+    # Old hostname still resolves for one release (SPEC 947.3.1); S6 removes this block.
+    networks:
+      default:
+        aliases: [mem0-ingest]  # compat:old-name
     logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-ingest:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-ingest:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: mem0-ingest/Dockerfile
+      dockerfile: eri-brain-ingest/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     depends_on:
-      mem0-api:
+      eri-brain-api:
         condition: service_healthy
       eri-rag-api:
         condition: service_healthy
     env_file:
-      # Same as mem0-api: all connector credentials come through here,
+      # Same as eri-brain-api: all connector credentials come through here,
       # so adding a connector stays "one file and done".
       - .env
     environment:
@@ -913,7 +929,7 @@ services:
       BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
 
       # Owner of the documents coming from single-user connectors.
-      # Must match BRAIN_PRIMARY_USER of mem0-api (see there).
+      # Must match BRAIN_PRIMARY_USER of eri-brain-api (see there).
       INGEST_USER: ${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}
 
       # ── Personal defaults of the code, neutralised ────────────────────────
@@ -982,7 +998,7 @@ services:
       # A path (/srv/notes) becomes a bind; a name without slashes stays the
       # empty volume declared at the bottom.
       - ${ERI_FOLDERS_DIR:-eri-folders-empty}:/data/folders:ro
-    # Healthcheck: the image's own (HEALTHCHECK in mem0-ingest/Dockerfile),
+    # Healthcheck: the image's own (HEALTHCHECK in eri-brain-ingest/Dockerfile),
     # i.e. "the process, the scheduler and the queue worker are alive". NOT
     # "the nightly cycle ran": that is told by the Healthchecks ping
     # (HC_PING_URL_INGEST, above) and an hourly WARNING in the logs. Do not
@@ -1004,7 +1020,7 @@ services:
   #  talks to the dashboard's port 8770 — not published on the host. It is the only
   #  port on which nginx trusts an identity header, and the reason is that the
   #  incoming socket is the only thing a client cannot forge
-  #  (details at the top of mem0-dashboard/nginx.conf).
+  #  (details at the top of eri-brain-dashboard/nginx.conf).
   #
   #  To do together, otherwise you can log in but stay anonymous:
   #    BRAIN_TRUST_IDENTITY_HEADER=1  in .env
@@ -1019,7 +1035,7 @@ services:
     pull_policy: missing
     restart: unless-stopped
     depends_on:
-      mem0-dashboard:
+      eri-brain-dashboard:
         condition: service_started
     environment:
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -1039,7 +1055,7 @@ services:
       # e.g. https://brain.example.org/oauth2/callback
       OAUTH2_PROXY_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
       # 8770, not 8769: that is the whole identity scheme in one line.
-      OAUTH2_PROXY_UPSTREAMS: http://mem0-dashboard:8770
+      OAUTH2_PROXY_UPSTREAMS: http://eri-brain-dashboard:8770
       # SPEC §788: no `*` default. Unset = a domain nobody has (nobody signs in, the logs say why);
       # `*` must be written on purpose. docs/operate/hardening.md.
       OAUTH2_PROXY_EMAIL_DOMAINS: ${OIDC_EMAIL_DOMAINS:-unset.invalid}
@@ -1065,7 +1081,7 @@ services:
   #  `auth` PROFILE — the two MCP servers exposed over OAuth
   #
   #  Why there are two extra containers instead of a switch on
-  #  mem0-mcp: a remote MCP client (Claude.ai's custom connector,
+  #  eri-brain-mcp: a remote MCP client (Claude.ai's custom connector,
   #  for example) cannot use a hand-pasted token, it wants to do OAuth with
   #  Dynamic Client Registration. Local clients (Claude Code, scripts) want
   #  the opposite: a bearer and nothing else. A single process cannot serve
@@ -1073,7 +1089,7 @@ services:
   #  SAME image is started twice with two configurations.
   #
   #  Consequence to remember: the two pairs must be updated TOGETHER. They run
-  #  the same code against the same mem0-api; leaving one behind
+  #  the same code against the same eri-brain-api; leaving one behind
   #  means two diverging versions of the same server.
   #
   #  They go behind YOUR public reverse proxy with TLS: PUBLIC_BASE_URL
@@ -1083,16 +1099,16 @@ services:
   brain-mcp-oauth:
     logging: *default-logging
     profiles: ["auth"]
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-mcp:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-mcp:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: mem0-mcp/Dockerfile
+      dockerfile: eri-brain-mcp/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
     depends_on:
-      mem0-api:
+      eri-brain-api:
         condition: service_healthy
     environment:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
@@ -1116,7 +1132,7 @@ services:
       OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
       BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
     ports:
-      - "${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}:8766"
+      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8766"  # compat:old-name
 
   coding-mcp-oauth:
     logging: *default-logging
@@ -1130,7 +1146,7 @@ services:
     security_opt:
       - no-new-privileges:true
     depends_on:
-      mem0-api:
+      eri-brain-api:
         condition: service_healthy
     environment:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
@@ -1198,7 +1214,7 @@ services:
   #  Settings → Linked modules → Mealie, and brain-assist passes it on every
   #  call if its env has MCP_USER_CONNECTORS=mealie=http://chef-agent:8000.
   #  The old MEALIE_TOKEN counts as a fallback ONLY for the primary user, and only
-  #  in mem0-api's environment.
+  #  in eri-brain-api's environment.
   # ───────────────────────────────────────────────────────────────────────────
   chef-agent:
     logging: *default-logging
@@ -1882,7 +1898,7 @@ volumes:
   postgres-data:   # the database: memories, chunks, user registry, tokens
   eri-folders-empty:   # empty placeholder for ERI_FOLDERS_DIR: no folder mounted
   wiki:            # the wiki vault: Markdown files (NOT rebuildable; the Postgres index is)
-  kuzu:            # semantic graph of mem0-api (rebuildable, but not free)
+  kuzu:            # semantic graph of eri-brain-api (rebuildable, but not free)
   markdown:        # Markdown mirror of the documents (NOT fully rebuildable)
   hf-cache:        # cross-encoder weights, ~2 GB downloaded once
   repos:           # code clones to analyse (empty: you fill it)

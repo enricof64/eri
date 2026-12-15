@@ -9,6 +9,7 @@ COPY noop-bridge/requirements.lock .
 # when the lock changes only the changed wheels are downloaded again.
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock
 COPY noop-bridge/noop_bridge /app/noop_bridge
+COPY shared/compat_env.py /app/compat_env.py
 # Stesso UID di noop_sync (10001): il database del ricevitore è in WAL e anche
 # un lettore deve poter aprire il file -shm accanto. Il ponte lo apre comunque
 # in sola lettura (mode=ro, PRAGMA query_only).

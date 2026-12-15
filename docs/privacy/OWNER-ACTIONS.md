@@ -5,15 +5,15 @@ Items are ordered by value.
 
 ## Deploy and verify (host)
 
-1. **Deploy** the images of this change when ready (brain-assist, mem0-api, eri-rag-api, mem0-ingest, mem0-dashboard). The Compose
+1. **Deploy** the images of this change when ready (brain-assist, eri-brain-api, eri-rag-api, eri-brain-ingest, eri-brain-dashboard). The Compose
    files now carry a log-rotation block; `docker compose up -d` recreates the containers to apply it.
-2. **Add `ASSIST_INTERNAL_TOKEN` to mem0-api's environment** if it is not there (the erase and export routes call brain-assist with it) and check
+2. **Add `ASSIST_INTERNAL_TOKEN` to eri-brain-api's environment** if it is not there (the erase and export routes call brain-assist with it) and check
    that `INTERNAL_TOKEN` of brain-assist is the same value.
 3. **Rotate or truncate the existing Docker logs** once: `max-size` applies to new containers; old `*-json.log` files stay large
    until the container is recreated. Check `/var/lib/docker/containers/*/*-json.log` sizes.
 4. **Run the dry run of the erase on a test person** (`POST /v1/admin/erase`, no `confirm`) and read the counts before the first live
    use.
-5. **Switch the retention job to live** (`RETENTION_MODE=live` on brain-assist and mem0-api) after reading a few nights of the
+5. **Switch the retention job to live** (`RETENTION_MODE=live` on brain-assist and eri-brain-api) after reading a few nights of the
    `dry_run` report (`docs/operate/retention.md`). Two classes are new: `feedback` (180 days) and `supersession` (365 days): choose the
    numbers.
 6. **Clean the old change-log lines** that still hold the text of deleted or corrected memories (written before this change): list them

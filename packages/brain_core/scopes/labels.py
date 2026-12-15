@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Who owns an ingested item: the labelling rules shared by mem0-ingest and mem0-api.
+"""Who owns an ingested item: the labelling rules shared by eri-brain-ingest and eri-brain-api.
 
 Every function here answers one question, "which brain user does this belong
 to?", for one source. They live in brain_core and not twice in the services
-because the two consumers must agree: mem0-ingest decides under which user a
-chunk is indexed, mem0-api decides which live data (calendar collections,
+because the two consumers must agree: eri-brain-ingest decides under which user a
+chunk is indexed, eri-brain-api decides which live data (calendar collections,
 SiYuan blocks, Wealthfolio instance) a caller may read. If the two disagree,
 one user's data is shown to another with no error anywhere — the failure mode
 the 2026-10-11 multi-user audit found in five places (findings 8, 9, 13, 15,
@@ -118,7 +118,7 @@ def calendar_label(owner: str, href: str, name: str, *, primary_owner: str,
 def shared_calendar_borrowed(user: str, *, shared_scope: str, allowlist: Iterable[str],
                              shared_has_own: bool) -> bool:
     """True when `user` is the shared scope reading the allowlisted collections
-    of the primary owner's calendar (mem0-api side of `calendar_label`)."""
+    of the primary owner's calendar (eri-brain-api side of `calendar_label`)."""
     return ((user or "").strip().lower() == (shared_scope or "").strip().lower()
             and not shared_has_own
             and any(a and a.strip() for a in (allowlist or ())))

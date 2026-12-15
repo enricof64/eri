@@ -10,10 +10,10 @@ import _secrets
 
 LLM_KEY = _secrets.llm_key()
 
-MEM0_API = "http://localhost:8050"
+ERI_BRAIN_API_URL = "http://localhost:8050"
 
 # Second Brain REST auth: transparently add the bearer token (from
-# cron-tokens.env) to every request aimed at mem0-api. LLM calls keep
+# cron-tokens.env) to every request aimed at eri-brain-api. LLM calls keep
 # their own Authorization header.
 def _load_rest_token():
     try:
@@ -27,7 +27,7 @@ def _load_rest_token():
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
         return req
 urllib.request.install_opener(urllib.request.build_opener(_BrainAuth))
@@ -36,7 +36,7 @@ LLM_URL  = _secrets.llm_chat_url()
 USER     = _secrets.owner()
 
 def api(path):
-    with urllib.request.urlopen(f"{MEM0_API}{path}", timeout=30) as r:
+    with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}{path}", timeout=30) as r:
         return json.load(r)
 
 def llm(prompt, max_tokens=4000):
@@ -74,7 +74,7 @@ def main():
 
     body = json.dumps({"text": f"Weekly digest:\n{digest}", "tags": ["digest"],
                        "user_id": USER, "source_ui": "cron"}).encode()
-    req = urllib.request.Request(f"{MEM0_API}/v1/journal/", method="POST",
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}/v1/journal/", method="POST",
         headers={"Content-Type": "application/json"}, data=body)
     urllib.request.urlopen(req, timeout=30)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
-// Downloads the dashboard's self-hosted fonts into mem0-dashboard/fonts/.
+// Downloads the dashboard's self-hosted fonts into eri-brain-dashboard/fonts/.
 //
 // Run it by hand when the icon list changes, then commit the woff2 files.
 // Nothing fetches fonts at build or run time: the browser only ever loads them
@@ -12,7 +12,7 @@
 // - Geist and Geist Mono: the latin subset of the variable fonts, as Google
 //   Fonts serves them (SIL OFL 1.1).
 // - Material Symbols Rounded: only the icons listed in
-//   mem0-dashboard/fonts/material-symbols.txt (`icon_names=`), variable on
+//   eri-brain-dashboard/fonts/material-symbols.txt (`icon_names=`), variable on
 //   FILL, wght and opsz (Apache-2.0). The full font is ~4 MB; the subset is a
 //   few tens of KB. tests/icons.test.mjs fails when the code uses an icon that
 //   is not in the list — add it there, then run this script.
@@ -21,7 +21,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'mem0-dashboard', 'fonts');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'eri-brain-dashboard', 'fonts');
 // Google Fonts picks the format from the User-Agent: this one gets woff2.
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 

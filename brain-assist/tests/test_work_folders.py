@@ -460,7 +460,7 @@ def test_reconcile_once_writes_its_marker(fake, monkeypatch, tmp_path):
 
 
 def test_reconcile_unreachable_leaves_no_marker(fake, monkeypatch, tmp_path):
-    """mem0-api down: nothing written, no marker (the next start retries)."""
+    """eri-brain-api down: nothing written, no marker (the next start retries)."""
     fake.routes["GET mem0/v1/internal/spaces"] = lambda req: httpx.Response(503, json={})
     brain.reset_cache()
     marker = tmp_path / "m.json"

@@ -19,7 +19,7 @@ Per app it writes into apps/brain-android/<module>/src/main/res/:
   drawable/ic_launcher_monochrome.xml   silhouette for Android 13+ themed icons
   mipmap-anydpi-v26/ic_launcher.xml + ic_launcher_round.xml
 and the 512px kit in design/icons/<app>/, the dashboard favicons/PWA icons
-(mem0-dashboard/icons, from Second Brain) and design/icons/eri-chat/web/.
+(eri-brain-dashboard/icons, from Second Brain) and design/icons/eri-chat/web/.
 """
 import argparse
 import glob
@@ -467,7 +467,7 @@ def build_app(repo, option, variant, glyph, fmt_mode):
     tile1024.resize((512, 512), Image.LANCZOS).convert("RGB").save(f"{repo}/design/icons/{kit}/playstore-512.png", optimize=True)
     rounded(tile1024, 512).save(f"{repo}/design/icons/{kit}/ic_launcher-512.png", optimize=True)
     if glyph == "brain":
-        web_icons(tile1024, f"{repo}/mem0-dashboard/icons")
+        web_icons(tile1024, f"{repo}/eri-brain-dashboard/icons")
     if glyph == "chat":
         web_icons(tile1024, f"{repo}/design/icons/{kit}/web")
     bg_full = render(vd_to_svg(bg_xml), 432)

@@ -194,8 +194,8 @@ def main() -> int:
     args = ap.parse_args()
 
     t0 = time.time()
-    immich_key = container_env("mem0-ingest", "IMMICH_API_KEY")
-    dawarich_token = container_env("mem0-ingest", "DAWARICH_TOKEN")
+    immich_key = container_env("eri-brain-ingest", "IMMICH_API_KEY")
+    dawarich_token = container_env("eri-brain-ingest", "DAWARICH_TOKEN")
 
     points = fetch_dawarich_points(dawarich_token)
     if not points:

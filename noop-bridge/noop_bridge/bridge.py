@@ -6,13 +6,13 @@
                                               ▼
                                          noop-bridge ──SDK sync──▶ Open Wearables
                                                                      ▲
-                                              ERI Health / mem0-ingest ┘
+                                              ERI Health / eri-brain-ingest ┘
 
 Chi viene servito: ogni utente che ha SIA un database noop_sync sotto
 NOOP_BRIDGE_DATA_ROOT/<utente>/ SIA il connettore «wearables» configurato nel
 Brain (URL, API key e user_id di Open Wearables — gli stessi che usa
-mem0-ingest). Nessuna credenziale nuova: il ponte le chiede al Brain con il
-token di servizio, come fa mem0-ingest.
+eri-brain-ingest). Nessuna credenziale nuova: il ponte le chiede al Brain con il
+token di servizio, come fa eri-brain-ingest.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+import compat_env
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -68,7 +70,7 @@ class Settings:
     # Quanto indietro nel tempo spingersi con la frequenza cardiaca (0 = tutto).
     hr_days: int = _env_int("NOOP_BRIDGE_HR_DAYS", 30)
     tz: str = os.getenv("NOOP_BRIDGE_TZ") or os.getenv("TZ") or "Europe/Rome"
-    mem0_api: str = os.getenv("MEM0_API_URL", "http://mem0-api:8050").rstrip("/")
+    mem0_api: str = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050").rstrip("/") # compat:old-name
     brain_token: str = field(default_factory=lambda: os.getenv("BRAIN_REST_TOKEN", ""), repr=False)
     timeout_s: int = _env_int("NOOP_BRIDGE_HTTP_TIMEOUT_S", 60)
     # L'URL del connettore «wearables» è per utente (lo imposta l'utente stesso):
@@ -85,7 +87,7 @@ class DeliveryError(Exception):
 # ── credenziali Open Wearables (dal Brain, con ripiego sull'ambiente) ────────
 
 def wearables_connections(s: Settings, fetch=None) -> dict[str, dict]:
-    """{utente: {url, token, user_id}} — stesso contratto di mem0-ingest.
+    """{utente: {url, token, user_id}} — stesso contratto di eri-brain-ingest.
 
     Il registro del Brain vince campo per campo; WEARABLES_URL/TOKEN/USER_ID
     valgono per WEARABLES_OWNER (installazioni a utente singolo)."""

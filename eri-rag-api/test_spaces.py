@@ -198,7 +198,7 @@ def test_service_token_narrowed_to_a_space(client):
 
 # ── Codex review 2026-10-23 #1: the rag-api verifier dropped a token's
 # project_id and capabilities, so a token narrowed to one project read the
-# whole space here (mem0-api honoured both).
+# whole space here (eri-brain-api honoured both).
 PB = "pr_01JBBBBBBBBBBBBBBBBBBBBBBB"
 REG["projects"][PB] = {"space_id": WS, "slug": "beta"}
 
@@ -295,7 +295,7 @@ def test_a_capture_token_is_one_person_and_keeps_its_capabilities_here(monkeypat
 
 def test_mcp_token_with_a_later_grant_works_here_as_on_mem0_api(client):
     """The verifier already expands the token's scopes (groups, agents, `reader` grants); the raw
-    check on the token's `user_scope` parts denied precisely that expansion (mem0-api skips it
+    check on the token's `user_scope` parts denied precisely that expansion (eri-brain-api skips it
     for an MCP token, this service did not)."""
     _rest_knows(T_READER, "bob+family")
     r, ran = _q(client, ti.bearer(T_READER), {"query": "x", "user_id": "alice"})

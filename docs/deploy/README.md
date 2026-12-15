@@ -21,8 +21,8 @@ before you have data worth restoring.
 
 ## What is in the compose files, and what is optional
 
-`docker-compose.yml` is the core: PostgreSQL, mem0-api, eri-rag-api, mem0-mcp,
-eri-coding-mcp, brain-assist, mem0-dashboard, mem0-ingest. Everything else is
+`docker-compose.yml` is the core: PostgreSQL, eri-brain-api, eri-rag-api, eri-brain-mcp,
+eri-coding-mcp, brain-assist, eri-brain-dashboard, eri-brain-ingest. Everything else is
 off until you ask for it.
 
 | How you turn it on | Services | What for |

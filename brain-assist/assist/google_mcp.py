@@ -11,7 +11,7 @@ Google-connected mailbox) use, with `GOOGLE_ACCESS` choosing the road:
                       and the REST client, so turning it on before the Cloud steps are done costs nothing
     mcp               the MCP server only; a failure is told to the person, there is no REST fallback
 
-What does NOT change: the OAuth token (the same per-person access token the REST clients get from mem0-api, sent only
+What does NOT change: the OAuth token (the same per-person access token the REST clients get from eri-brain-api, sent only
 in the `Authorization` header, never logged, never given to the model), the return SHAPES (MCP results are mapped to
 the dicts / `himalaya.Envelope` / `himalaya.Message` the tools already format, so the text the model sees is the same),
 and the untrusted wrapping (done by the tools, as before).
@@ -23,7 +23,7 @@ the gate is Google's, not ours to route around.
 
 Not routed here, on purpose (they stay REST): attachment bytes (the Gmail MCP has no download tool), `history.list`,
 and the bulk metadata scans of mail triage (one request per message would be thousands of MCP calls); and the
-background Drive indexing of mem0-ingest, which has its own switch (`GOOGLE_INGEST_ACCESS`).
+background Drive indexing of eri-brain-ingest, which has its own switch (`GOOGLE_INGEST_ACCESS`).
 """
 from __future__ import annotations
 

@@ -35,7 +35,7 @@ def clean_spaces(v: Any) -> List[str]:
 
 async def my_work(uid: str, spaces: Iterable[str] = ()) -> Optional[List[Dict[str, Any]]]:
     """The person's work per space (only `spaces` when given), or None when
-    there is no work to ask about (spaces off, mem0-api unreachable)."""
+    there is no work to ask about (spaces off, eri-brain-api unreachable)."""
     try:
         d = await tickets_client.call("GET", "/me/work", as_user=uid, via="eri", timeout=10.0)
     except ApiError as e:
@@ -146,7 +146,7 @@ async def attach_handoffs(items: List[Dict[str, Any]], uid: str) -> List[Dict[st
         try:
             d = await tickets_client.call("GET", tickets_client.space_path(sid, "assignments"), as_user=uid,
                                           via="eri", params={"limit": 300}, timeout=10.0)
-        except Exception:  # noqa: BLE001 - table missing, space off, mem0-api down: no chips for this space
+        except Exception:  # noqa: BLE001 - table missing, space off, eri-brain-api down: no chips for this space
             log.info("hand-off chips: %s unreadable", sid)
             continue
         per: Dict[str, List[Dict[str, Any]]] = {}

@@ -26,11 +26,11 @@ OpenAI-compatible model. The architecture diagram is in
 |---|---|
 | `packages/brain_core/` | Shared Python library: `auth/` (who is calling), `scopes/` (who sees what), `connectors/` (one file per external service), `broker.py` (verifies signed caller identity), `connector_crypto.py`, `db/` migrations, `retrieval/`, `facts/` |
 | `shared/` | Modules copied into service images: `rest_auth.py`, `brain_auth.py`, `brain_oauth.py`. The connector catalog is `packages/brain_core/connectors/`. |
-| `mem0-api/` | Main REST API (port 8050): memories, journal, users, connector registry, MCP tokens, `/v1/ask` |
-| `mem0-ingest/` | Scheduled ingest of every connector into RAG and memories |
+| `eri-brain-api/` | Main REST API (port 8050): memories, journal, users, connector registry, MCP tokens, `/v1/ask` |
+| `eri-brain-ingest/` | Scheduled ingest of every connector into RAG and memories |
 | `eri-rag-api/` | Document search: chunking, hybrid search, RRF, reranking (port 8771) |
-| `mem0-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory and coding sessions |
-| `mem0-dashboard/` | Web UI: static ES modules served by nginx, **no build step**. It is also the reverse proxy (8769 LAN/admin, 8770 behind OIDC). |
+| `eri-brain-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory and coding sessions |
+| `eri-brain-dashboard/` | Web UI: static ES modules served by nginx, **no build step**. It is also the reverse proxy (8769 LAN/admin, 8770 behind OIDC). |
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
 | `integrations/mealie/`, `integrations/wealthfolio/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |
 | `code-runner/`, `code-sandbox/`, `code-docker-proxy/` | ERI Code: runner, per-prompt sandbox image, Docker API allowlist proxy |
@@ -77,18 +77,18 @@ python3 .github/scripts/pin-check.py
 ruff check --config .github/ruff.toml .
 node scripts/i18n-lint.mjs
 node scripts/ui-lint.mjs                       # --update only after a deliberate cleanup
-node --test mem0-dashboard/tests/*.test.mjs
+node --test eri-brain-dashboard/tests/*.test.mjs
 
 # Python suites: each one runs from its own directory
 (cd packages && python -m pytest brain_core -q)
 (cd tests && PYTHONPATH=$PWD/../shared python -m pytest . -q)
 (cd integrations/hermes && python -m pytest tests -q)
-(cd mem0-ingest && python -m pytest . -q)
+(cd eri-brain-ingest && python -m pytest . -q)
 (cd eri-rag-api && python -m pytest . -q)
-for d in mem0-api brain-assist code-runner code-docker-proxy \
+for d in eri-brain-api brain-assist code-runner code-docker-proxy \
          integrations/mealie/server integrations/wealthfolio/server \
          integrations/open-wearables/server noop-bridge browser-agent \
-         mem0-mcp eri-coding-mcp; do
+         eri-brain-mcp eri-coding-mcp; do
   (cd $d && python -m pytest tests -q) || break
 done
 
@@ -126,7 +126,7 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
   - Tools return compact **text** (lines or markdown tables), not raw JSON, under 4000 characters (`tools.clip`).
   - Everything the model reads is English, domain tools included; the reply language comes from the user's locale. Strings shown to a *person* go through translations: the dashboard's `locales/*.json`, or `texts.py` dictionaries in brain-assist.
 - **operation_id.** Every tool-server endpoint sets an explicit `operation_id` in snake_case, as a verb or noun (`cerca_ricette`, `registra_operazione`). It becomes the tool name `oapi__<slug>__<operation_id>`, at most 64 characters, so do not rename it casually: agent presets reference it.
-- **Dashboard.** No bundler, no `package.json`, no CDN; libraries are vendored in `mem0-dashboard/vendor/`.
+- **Dashboard.** No bundler, no `package.json`, no CDN; libraries are vendored in `eri-brain-dashboard/vendor/`.
   - `js/i18n.js` must not import anything.
   - `js/app.js` has no top-level `await`.
   - Every new UI string is a key in `locales/en.json`.
@@ -187,7 +187,7 @@ This repository is public. **No real personal data, ever** — not as an "exampl
 
 - **PR** (`pr.yml`) runs the fast gates in `checks.yml` first (gitleaks, licences, pins always; ruff and the linters only when the PR touches code they read). Only when they are green do `tests.yml`, `images.yml` and the touched Android apps start (`needs:`). Docs-only PRs skip the tests.
 - **Images.** `images.yml` builds only the services whose Dockerfile inputs changed. The catalog in `.github/images.json` maps each service to the paths its `COPY` lines read (`tests/test_image_catalog.py` fails if a `COPY` is missing from it).
-  - One job builds every touched image, then `.github/scripts/image-smoke.sh` starts each one offline (imports resolved inside the image, real import, or the real CMD + health check). Only an image that passes is pushed: tests run the source tree and cannot see a file the Dockerfile forgot (mem0-api/app_login.py, 2026-10-20). A new service needs a case in `image-smoke.sh`.
+  - One job builds every touched image, then `.github/scripts/image-smoke.sh` starts each one offline (imports resolved inside the image, real import, or the real CMD + health check). Only an image that passes is pushed: tests run the source tree and cannot see a file the Dockerfile forgot (eri-brain-api/app_login.py, 2026-10-20). A new service needs a case in `image-smoke.sh`.
   - Same-repo PRs publish to GHCR as `pr-<N>` and `sha-<head>`.
   - The merge to `main` (`publish.yml`) retags the PR image `sha-<main>` and `latest` without rebuilding.
   - A new service, or a new `COPY`, **must be added to the `CATALOGO` (the image catalog in `images.yml`)**.

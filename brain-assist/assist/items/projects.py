@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The projects a person may see, across their spaces (`brain_projects.id`).
 
-Read AS the person from mem0-api, so a project they left is gone at once. Used
+Read AS the person from eri-brain-api, so a project they left is gone at once. Used
 to name the project of an item, to validate `project_id` on a task, and to say
 whether a project has tickets (`capabilities`, the single definition of
 `packages/brain_core/scopes/spaces.py:project_capabilities`, never re-derived)."""
@@ -18,7 +18,7 @@ log = logging.getLogger("brain-assist.items")
 
 
 async def spaces_of(uid: str) -> Optional[List[Dict[str, Any]]]:
-    """The person's spaces (personal + work), or None when mem0-api cannot say."""
+    """The person's spaces (personal + work), or None when eri-brain-api cannot say."""
     try:
         d = await tclient.call("GET", "/spaces", as_user=uid, via="eri", timeout=10.0)
     except ApiError as e:
@@ -70,7 +70,7 @@ async def visible(uid: str, spaces: Optional[List[Dict[str, Any]]] = None
 async def require_visible(uid: str, project_id: str) -> Dict[str, Any]:
     """The project when `uid` may see it, else 422 `tasks.project_not_found`
     (an unknown id and one the person may not see answer the same: no oracle).
-    503 when mem0-api could not be asked at all."""
+    503 when eri-brain-api could not be asked at all."""
     found, failed = await visible(uid)
     p = found.get(project_id)
     if p is not None and p.get("status") != "archived":

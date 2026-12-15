@@ -50,18 +50,18 @@ echo " Second Brain — identity chain — $(date '+%Y-%m-%d %H:%M:%S')"
 echo "==============================================================="
 
 # ── 1. Does nginx propagate or overwrite? ─────────────────────────────────────────
-hdr "1. mem0-dashboard — does nginx propagate the client's X-Forwarded-* headers?"
+hdr "1. eri-brain-dashboard — does nginx propagate the client's X-Forwarded-* headers?"
 NGINX_PROP=unknown
-if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx mem0-dashboard; then
+if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx eri-brain-dashboard; then
   # RENDERED config inside the container: it is the one nginx is really
   # using, not the template on disk (envsubst runs at startup).
-  CONF=$(docker exec mem0-dashboard cat /etc/nginx/nginx.conf 2>/dev/null)
+  CONF=$(docker exec eri-brain-dashboard cat /etc/nginx/nginx.conf 2>/dev/null)
   if [ -z "$CONF" ]; then
     warn "config not readable"
   elif printf '%s' "$CONF" | grep -q 'X-Forwarded-Email[[:space:]]*\$http_x_forwarded_email'; then
     NGINX_PROP=yes
     bad "PROPAGATES: 'proxy_set_header X-Forwarded-Email \$http_x_forwarded_email'"
-    info "the browser's header is copied through to mem0-api"
+    info "the browser's header is copied through to eri-brain-api"
   elif printf '%s' "$CONF" | grep -q 'X-Forwarded-Email[[:space:]]*\$brain_identity_email'; then
     NGINX_PROP=no
     ok "OVERWRITES: identity taken from the \$brain_identity_email map"
@@ -80,23 +80,23 @@ if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/n
   [ "$N" -gt 0 ] && ok "X-Auth-Request-* cleared in $N places" \
                  || warn "X-Auth-Request-* never cleared (nginx forwards them by default)"
 else
-  warn "container mem0-dashboard not reachable via docker — section skipped"
+  warn "container eri-brain-dashboard not reachable via docker — section skipped"
 fi
 
-# ── 2. mem0-api: does it trust the header? ───────────────────────────────────────
-hdr "2. mem0-api — BRAIN_TRUST_IDENTITY_HEADER"
+# ── 2. eri-brain-api: does it trust the header? ───────────────────────────────────────
+hdr "2. eri-brain-api — BRAIN_TRUST_IDENTITY_HEADER"
 TRUST=unknown
-if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx mem0-api; then
-  TRUST=$(docker exec mem0-api printenv BRAIN_TRUST_IDENTITY_HEADER 2>/dev/null)
+if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx eri-brain-api; then
+  TRUST=$(docker exec eri-brain-api printenv BRAIN_TRUST_IDENTITY_HEADER 2>/dev/null)
   TRUST=${TRUST:-0}
-  RMODE=$(docker exec mem0-api printenv REST_AUTH_MODE 2>/dev/null)
+  RMODE=$(docker exec eri-brain-api printenv REST_AUTH_MODE 2>/dev/null)
   case "$(printf '%s' "$TRUST" | tr 'A-Z' 'a-z')" in
     1|true|yes|si|sì|on) ok  "BRAIN_TRUST_IDENTITY_HEADER=$TRUST — identity ACTIVE"; TRUST=1 ;;
     *)                   info "BRAIN_TRUST_IDENTITY_HEADER=$TRUST — identity OFF"; TRUST=0 ;;
   esac
   info "REST_AUTH_MODE=${RMODE:-<not set, default log>}"
 else
-  warn "container mem0-api not reachable via docker"
+  warn "container eri-brain-api not reachable via docker"
 fi
 
 # ── 3. Who the actor is ─────────────────────────────────────────────────
@@ -114,9 +114,9 @@ else
 fi
 CODE_API=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$API/v1/me")
 if [ "$CODE_API" = "401" ] || [ "$CODE_API" = "403" ]; then
-  ok "mem0-api direct ($API/v1/me) -> HTTP $CODE_API (bearer required)"
+  ok "eri-brain-api direct ($API/v1/me) -> HTTP $CODE_API (bearer required)"
 else
-  bad "mem0-api direct -> HTTP $CODE_API: reachable without a token from the LAN"
+  bad "eri-brain-api direct -> HTTP $CODE_API: reachable without a token from the LAN"
   info "with identity on, this path bypasses nginx entirely"
 fi
 
@@ -140,7 +140,7 @@ elif [ "$C_OTHER" = "403" ] && [ "$TRUST" = "1" ]; then
 elif [ "$TRUST" = "1" ]; then
   ok "REJECTED: forgery does not change the actor"
 elif [ "$NGINX_PROP" = "yes" ]; then
-  warn "INCONCLUSIVE: with BRAIN_TRUST_IDENTITY_HEADER=0 mem0-api does not read"
+  warn "INCONCLUSIVE: with BRAIN_TRUST_IDENTITY_HEADER=0 eri-brain-api does not read"
   info "the header either, so the 'via=admin-token' outcome does not prove nginx"
   info "blocks it — and indeed section 1 says it propagates it. This test"
   info "becomes meaningful only with BRAIN_TRUST_IDENTITY_HEADER=1 (docs/deploy/oidc.md §5)."
@@ -158,7 +158,7 @@ info "image: ${VER:-unknown}"
 SKIP=$(docker inspect brain-auth --format '{{json .Config.Cmd}}' 2>/dev/null | grep -c 'skip-auth-route')
 UPS=$(docker inspect brain-auth --format '{{json .Config.Cmd}}' 2>/dev/null \
       | tr ',' '\n' | sed -n 's/.*--upstream=\([^"]*\).*/\1/p')
-info "upstream: ${UPS:-unknown}   (expected after step 4: mem0-dashboard:8770)"
+info "upstream: ${UPS:-unknown}   (expected after step 4: eri-brain-dashboard:8770)"
 [ "$SKIP" -gt 0 ] && info "--skip-auth-route present: advisory precondition met"
 SMUG=no
 for TARGET in "$AUTH" "$PUB"; do

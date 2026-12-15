@@ -12,7 +12,7 @@ scope: a viewer sees nothing of the owner's personal memories, ever.
   PATCH  /v1/history/projects/{id}/memories/{mid}      writer, owner
   DELETE /v1/history/projects/{id}/memories/{mid}      writer, owner
 
-`{id}` is the chat folder id or the Brain project id (`pr_…`). Who is who comes from mem0-api's project
+`{id}` is the chat folder id or the Brain project id (`pr_…`). Who is who comes from eri-brain-api's project
 members (`can_manage`, `project_role`), the same source as the share sheet; nobody is named here.
 """
 from __future__ import annotations

@@ -28,16 +28,16 @@ class SiYuan(Connector):
     routing = {"kind": "notebook", "label": "Taccuino",
                "help": "Si configura taccuino per taccuino, con la possibilità "
                        "di attivare la distillazione in memorie."}
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # TODO(migration): port `ingest_siyuan` here. `list()` = SQL query on
     # `/api/query/sql` for the documents of the enabled notebooks, with `updated`
     # as the version; `fetch()` = markdown export of the block.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("siyuan.list: vedi ingest_siyuan in mem0-ingest/ingest.py")
+        raise NotImplementedError("siyuan.list: vedi ingest_siyuan in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("siyuan.fetch: vedi ingest_siyuan in mem0-ingest/ingest.py")
+        raise NotImplementedError("siyuan.fetch: vedi ingest_siyuan in eri-brain-ingest/ingest.py")
 
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the notebook the document lives in.

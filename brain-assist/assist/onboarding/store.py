@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Working state of the interview (SPEC §233): mem0-api's `brain_settings`.
+"""Working state of the interview (SPEC §233): eri-brain-api's `brain_settings`.
 
 The interview's position, its slots and the facts waiting for the person's «right» are one small
-document (64 KB at most), `onboarding-interview:<user_id>`, kept by mem0-api through a SERVICE-ONLY
+document (64 KB at most), `onboarding-interview:<user_id>`, kept by eri-brain-api through a SERVICE-ONLY
 route. Every write also updates the content-free summary row `onboarding:<user_id>` (`status` +
 `interview {phase, asked, total, block}`), so every client (the dashboard's Oggi card, a phone app)
 sees the same truth without mirroring anything itself. The raw answers are never part of it.
 
-An interview untouched for `TTL_DAYS` is dropped here and its summary reset (mem0-api also stops
+An interview untouched for `TTL_DAYS` is dropped here and its summary reset (eri-brain-api also stops
 reporting it after the same age).
 """
 from __future__ import annotations

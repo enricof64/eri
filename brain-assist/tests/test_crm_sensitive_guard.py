@@ -86,7 +86,7 @@ def test_contact_info_tool_opt_in_depends_on_the_chat(fake, monkeypatch):
 
 def test_other_default_readers_never_opt_in():
     """Birthday job, caller card, messaging, mcp: they call `brain.contact(uid, id)`
-    with no flag, so mem0-api strips the sensitive notes."""
+    with no flag, so eri-brain-api strips the sensitive notes."""
     import inspect, re
     from assist import calls, jobs, messaging
     for mod in (calls, jobs, messaging):

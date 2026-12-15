@@ -15,8 +15,9 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r r
 
 COPY shared/brain_auth.py /app/brain_auth.py
 COPY shared/brain_oauth.py /app/brain_oauth.py
+COPY shared/compat_env.py /app/compat_env.py
 # The whole service directory, not file by file: on 2026-10-20 a new module
-# (mem0-api/app_login.py) was missing from a file-by-file list and the image
+# (eri-brain-api/app_login.py) was missing from a file-by-file list and the image
 # crash-looped. Tests and fixtures are left out by .dockerignore.
 COPY eri-coding-mcp/ /app/
 

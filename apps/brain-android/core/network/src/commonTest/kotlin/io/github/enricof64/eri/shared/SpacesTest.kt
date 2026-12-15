@@ -244,7 +244,7 @@ class SpacesTest {
 
     /**
      * Sistema → Spazi showed no «Crea» with spaces on (2026-10-15): the data path
-     * is right — this is the real `/v1/spaces` body of mem0-api (nulls, extra
+     * is right — this is the real `/v1/spaces` body of eri-brain-api (nulls, extra
      * keys, `admin_read_all`) and a refresh after the flip replaces the snapshot
      * read before it. What was stale was the screen's activity-scoped
      * ViewModel, which loaded once; it now mirrors this snapshot and reloads on

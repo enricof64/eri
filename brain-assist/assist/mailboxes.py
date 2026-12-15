@@ -2,7 +2,7 @@
 """Whose mailboxes a mail tool may touch (SPEC §32.4).
 
 Every person links their own mailboxes in Settings → Connected modules →
-E-mail (the multi-account `email` connector of mem0-api's registry). The mail
+E-mail (the multi-account `email` connector of eri-brain-api's registry). The mail
 tools work on the CALLER's mailboxes only:
 
 - `connector` mailboxes: the caller's own, read from
@@ -95,8 +95,8 @@ async def _connector_rows(user: str) -> Dict[str, Dict[str, Any]]:
 # ── the caller's Gmail (SPEC §824): the Google connection, READ ONLY ────────
 
 async def _google_rows(user: str) -> List[Dict[str, Any]]:
-    """[{id, email, needs_reauth}] of `user`'s Google accounts with «Read my Gmail» on (no token: mem0-api
-    keeps it and hands out an access token per call). [] if none or mem0-api does not answer."""
+    """[{id, email, needs_reauth}] of `user`'s Google accounts with «Read my Gmail» on (no token: eri-brain-api
+    keeps it and hands out an access token per call). [] if none or eri-brain-api does not answer."""
     from . import brain
     from .errors import ApiError
     if time.time() - float(_G["at"]) > G_TTL_S:

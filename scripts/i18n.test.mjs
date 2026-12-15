@@ -69,7 +69,7 @@ test('generate reproduces arbitrary top-level interleaving between domains', () 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('committed i18n/src regenerates mem0-dashboard/locales byte for byte', () => {
+test('committed i18n/src regenerates eri-brain-dashboard/locales byte for byte', () => {
   const order = readJson(ORDER_FILE);
   const src = loadSrc();
   const out = generateLocales(src, order, Object.keys(src));

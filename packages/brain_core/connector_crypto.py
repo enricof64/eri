@@ -34,7 +34,7 @@ the active one (encrypts); every key listed decrypts. Generate one with
 - `off`      no startup check; values already encrypted still decrypt, new
              writes are encrypted if a key exists.
 - `warn`     startup logs how many secrets are still in clear / unreadable.
-- `required` mem0-api refuses to start without a usable key, with secrets
+- `required` eri-brain-api refuses to start without a usable key, with secrets
              still in clear, or with ciphertexts it cannot open.
 
 Without any key configured (and not `required`) writes stay in clear, exactly
@@ -43,7 +43,7 @@ set but unusable (missing file, bad line) is a misconfiguration, never a
 silent fallback to plaintext: secret writes are refused.
 
 The module is a library (no database, no network) plus a small CLI that runs
-inside the mem0-api container (it has psycopg2 and the POSTGRES_* env):
+inside the eri-brain-api container (it has psycopg2 and the POSTGRES_* env):
 
     python -m brain_core.connector_crypto status
     python -m brain_core.connector_crypto migrate            # dry run, counts only
@@ -449,7 +449,7 @@ def status(conn, ring: Optional[Keyring]) -> Report:
 
 
 def startup_check(conn, env=None, log=print) -> Optional[Report]:
-    """Run at mem0-api startup. Returns the report (None in mode off).
+    """Run at eri-brain-api startup. Returns the report (None in mode off).
 
     `required` raises ConnectorCryptoError (the service must not start) when:
     no usable key, plaintext secrets remain, or ciphertexts do not decrypt.

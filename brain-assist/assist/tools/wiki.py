@@ -2,7 +2,7 @@
 """The native wiki's tools (SPEC §806.10): wiki_search, wiki_read, wiki_list, wiki_link_suggest, wiki_create, wiki_update.
 
 They live in the `wiki` pack (SPEC §180), never in CANONICAL: plain chat pays nothing for them. All of them call
-mem0-api's internal wiki routes AS the person (`as_user`), so the server's access rules decide what exists for
+eri-brain-api's internal wiki routes AS the person (`as_user`), so the server's access rules decide what exists for
 this person; nothing here grants anything.
 
 Approval rules (SPEC §806.10), enforced here and not left to the prompt:
@@ -77,7 +77,7 @@ def _take(ctx: ToolContext, tool: str, cid: str) -> Any:
 
 
 async def call(method: str, path: str, user: str, *, params: Optional[dict] = None, json: Any = None) -> Tuple[int, Any]:
-    """One call to mem0-api's internal wiki routes as `user`. Returns (status, json)."""
+    """One call to eri-brain-api's internal wiki routes as `user`. Returns (status, json)."""
     try:
         r = await http.client().request(method, brain._m(f"/v1/internal/wiki{path}"), headers=brain._h(), json=json,
                                         params={**(params or {}), "as_user": user, "via": "eri"}, timeout=30.0)

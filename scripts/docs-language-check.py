@@ -6,7 +6,7 @@ Everything on GitHub is in English: no Italian twins (``*.it.md``) exist any mor
 Four checks; the first two and the fourth use a baseline that may only shrink (a ratchet):
 
 1. Markdown: no tracked ``.md`` file may be mostly Italian, outside the allow-list.
-2. Catalogues: a value of an English catalogue (``mem0-dashboard/locales/en.json``,
+2. Catalogues: a value of an English catalogue (``eri-brain-dashboard/locales/en.json``,
    ``i18n/src/en/**/*.json``) that reads as Italian is a user string in the
    wrong language. Same baseline file, entries ``string <file>::<key>``.
 3. Any tracked ``*.it.md`` fails outright (not baselinable): translate or delete it.
@@ -112,7 +112,7 @@ def flatten(obj, prefix=""):
 
 def string_offenders() -> set[str]:
     bad = set()
-    files = ["mem0-dashboard/locales/en.json"] + [p for p in tracked("i18n/src/en/*.json", "i18n/src/en/**/*.json")]
+    files = ["eri-brain-dashboard/locales/en.json"] + [p for p in tracked("i18n/src/en/*.json", "i18n/src/en/**/*.json")]
     for p in files:
         f = ROOT / p
         if not f.is_file():

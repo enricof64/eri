@@ -12,7 +12,7 @@ Run `python tests/test_import_cycles_ratchet.py -v` to list the members.
 ## God functions
 
 `orchestration/loop.py:_run` (the agent loop, 369 lines), `ws.py:dispatch` (260 lines), `eval/cases.py:score`,
-`code-runner/session_pump.py:_pump`, `mem0api/graph.py:_build_graph` are far above any sensible size. They were **not** touched: they are the
+`code-runner/session_pump.py:_pump`, `brain_api/graph.py:_build_graph` are far above any sensible size. They were **not** touched: they are the
 hot path, every branch has behaviour a test or a client depends on, and a rewrite without a full-suite run on the target runtime is a risk
 for no user-visible gain. When one is next changed, turn it into a table of phase functions with a shared state dataclass, and keep the
 existing tests as the net.
@@ -21,9 +21,9 @@ existing tests as the net.
 
 About 155 sites return a failure as a 200 body: `code-runner` `session_forge` 40, `hostops` 34, `session_host` 16,
 `session_secrets` 12, `hostd` 5, `workspace` 4, `pyexec` 4; `brain-assist` `work_hub` 9, `notify` 7, `apns` 7, `checkins` 4,
-`webpush` 3; `mem0-api` `services` 6. Some are not HTTP endpoints at all (functions in `notify.py` and `hostops.py` that return a result
+`webpush` 3; `eri-brain-api` `services` 6. Some are not HTTP endpoints at all (functions in `notify.py` and `hostops.py` that return a result
 dict to a caller), or are *probe results* where "the check failed" is the answer, not an error (connection tests in
-`mem0api/services.py`). The clients do read the field: `"ok"` appears in about 230 non-test places under `apps/` (Android, shared
+`brain_api/services.py`). The clients do read the field: `"ok"` appears in about 230 non-test places under `apps/` (Android, shared
 Kotlin, iOS hosts) and in the dashboard, so changing a route to 4xx/5xx would break Ktor clients configured with `expectSuccess` and the
 web UI that read the body. A per-route client audit is needed first, so **none were changed**. Rule for new code: a failure is a 4xx/5xx
 with the standard error body; `ok: false` is only for a result *inside* a successful response (a batch, a probe).

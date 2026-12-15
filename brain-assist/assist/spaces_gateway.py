@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The apps' door to the spaces API of mem0-api (SPEC §56.4, /v1/app/spaces*).
+"""The apps' door to the spaces API of eri-brain-api (SPEC §56.4, /v1/app/spaces*).
 
 The Android apps speak only to brain-assist. Spaces, members, projects and the
-install setting live in mem0-api (SPEC §49, §51), so these routes forward them
+install setting live in eri-brain-api (SPEC §49, §51), so these routes forward them
 **as the calling person**: the request goes upstream with the app's OWN bearer
-token, which mem0-api verifies and resolves to the same person with the same
+token, which eri-brain-api verifies and resolves to the same person with the same
 rights. Never with the service token (it reads every scope, and `as_user` would
 make brain-assist the one deciding who may do what), never with the person's
 `X-Brain-Space` (the spaces routes address a space by its id in the path, and
 the install setting must be reached outside every work space, SPEC §50.2).
 
 A request without a bearer token (the dashboard's proxied identity) is refused:
-the dashboard calls mem0-api directly through its own `/api/` route.
+the dashboard calls eri-brain-api directly through its own `/api/` route.
 
-Errors pass through with mem0-api's status and code: `{"error": {code,
+Errors pass through with eri-brain-api's status and code: `{"error": {code,
 message}}` like every brain-assist error, plus the `X-Error-Code` header.
 """
 from __future__ import annotations
@@ -300,7 +300,7 @@ async def app_trash_empty(space_id: str, request: Request, _p: Principal = Depen
 # ── tickets, «my work», documents and links (SPEC §77: the Lavoro shell) ────
 # The same door, as the person, for the work data the apps show: tickets
 # (SPEC §58), «my work» (§59.2), decisions and documents (§61.1) and the
-# project links (§51.2, §62). The space is in the path; mem0-api decides.
+# project links (§51.2, §62). The space is in the path; eri-brain-api decides.
 
 _TICKET_FILTERS = ("project", "status", "category", "assignee", "label", "type", "q", "open",
                    "updated_since", "limit", "cursor")
@@ -494,7 +494,7 @@ async def app_admin_settings_patch(request: Request, _p: Principal = Depends(req
 
 # ── the person's account pages, read-only in the apps (SPEC §188.3) ─────────
 # «Accessi alle memorie» and «Collega l'app» are edited on the web; the apps
-# show them. As the person, like everything above: mem0-api decides.
+# show them. As the person, like everything above: eri-brain-api decides.
 
 @router.get("/memory-access")
 async def app_memory_access(request: Request, _p: Principal = Depends(require_principal)):

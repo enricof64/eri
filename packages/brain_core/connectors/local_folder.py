@@ -16,7 +16,7 @@ contains what the operator chose to mount.
     owner()  the person who configured the connection (default)
 
 Binary formats are NOT parsed here. The PDF text layer, the OCR fallback and DOCX
-already live in `mem0-ingest` (the same path Nextcloud files take); a library
+already live in `eri-brain-ingest` (the same path Nextcloud files take); a library
 cannot import them, so `fetch()` hands back `needs_extraction` and the ingest
 source reads the bytes through `read_bytes()` and runs its own extractors.
 """
@@ -392,7 +392,7 @@ class LocalFolder(Connector):
     # New, with no historical variables for the fields: the root belongs to the
     # operator (ERI_LOCAL_FOLDERS_ROOT), not to the person.
     env = {}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     def problems(self, cfg: dict) -> list:
         """Reject what can never work or never be safe, as the person types it."""

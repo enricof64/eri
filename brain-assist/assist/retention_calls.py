@@ -6,8 +6,8 @@ the diary entry and the facts made from the call. A call is DISTILLED when its s
 was nothing to distil: the contact is excluded, or the recording was empty). An old call that is not distilled
 is reported and, if it failed, put back in the queue; its audio and transcript are never touched.
 
-The job reads everybody's days from mem0-api (one place for the settings), runs this class here and asks
-mem0-api to run the classes it owns. `live` needs RETENTION_MODE=live on BOTH containers.
+The job reads everybody's days from eri-brain-api (one place for the settings), runs this class here and asks
+eri-brain-api to run the classes it owns. `live` needs RETENTION_MODE=live on BOTH containers.
 """
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ async def job(params: Dict[str, Any]) -> Dict[str, Any]:
                                   timeout=600)
         reports += remote.get("classes") or []
     except Exception as e:  # noqa: BLE001
-        reports.append({"class": "mem0-api", "mode": mode_, "error": type(e).__name__})
+        reports.append({"class": "eri-brain-api", "mode": mode_, "error": type(e).__name__})
     undist = sum(int(r.get("undistilled") or 0) for r in reports)
     errs = [r["class"] for r in reports if r.get("error") or r.get("failed")]
     detail = (f"mode={mode_} " + " ".join(f"{r['class']}:{r.get('purged', 0)}/{r.get('eligible', 0)}" for r in reports)

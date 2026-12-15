@@ -68,13 +68,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "packages"))
+from brain_core import compat_env  # noqa: E402
 from brain_core.facts.insights import from_llm_items  # noqa: E402
 from brain_core.facts import beliefs as _beliefs  # noqa: E402
 
 import _secrets  # noqa: E402
 import _spaces  # noqa: E402
 
-MEM0_API = os.getenv("MEM0_API", "http://localhost:8050")
+ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://localhost:8050")  # compat:old-name
 LLM_URL = _secrets.llm_chat_url()
 LLM_MODEL = _secrets.llm_model()
 LLM_KEY = _secrets.get("LITELLM_KEY", "LLM_API_KEY", "GRAPHIFY_LLM_KEY")
@@ -111,7 +112,7 @@ SKIP_TAGS = {"l2-scenario", "l3-persona", "digest", "journal-digest", "hygiene",
              "audio-diary"}
 
 
-# ── REST verso mem0-api (stesso token di servizio degli altri job) ───────────
+# ── REST verso eri-brain-api (stesso token di servizio degli altri job) ───────────
 def _load_rest_token():
     return _secrets.get("BRAIN_REST_TOKEN")
 
@@ -120,9 +121,9 @@ class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
 
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
-        if req.full_url.startswith(MEM0_API):
+        if req.full_url.startswith(ERI_BRAIN_API_URL):
             # SPEC §60: inside _spaces.acting_in(<work scope>) the space's header
             for k, v in _spaces.header().items():
                 req.add_header(k, v)
@@ -133,7 +134,7 @@ urllib.request.install_opener(urllib.request.build_opener(_BrainAuth))
 
 
 def api_get(path, timeout=30):
-    with urllib.request.urlopen(f"{MEM0_API}{path}", timeout=timeout) as r:
+    with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}{path}", timeout=timeout) as r:
         return json.load(r)
 
 
@@ -264,8 +265,8 @@ def fetch_users():
         rows = api_get("/v1/users/?active=true").get("results", [])
         users = [u["user_id"] for u in rows if u.get("kind") in ("human", "shared")]
         # SPEC §60: the work spaces too. Their insights are read in the space
-        # by each member whose projects cover all the evidence (mem0-api).
-        _spaces.load(MEM0_API)
+        # by each member whose projects cover all the evidence (eri-brain-api).
+        _spaces.load(ERI_BRAIN_API_URL)
         return users + [u["user_id"] for u in _spaces.work_users()]
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
         # Nessun ripiego cablato su nomi di persone: sarebbe la stessa identità
@@ -360,7 +361,7 @@ MEMORIES:
 
 
 def api_send(method, path, body=None, timeout=60):
-    req = urllib.request.Request(f"{MEM0_API}{path}", method=method, headers={"Content-Type": "application/json"},
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}", method=method, headers={"Content-Type": "application/json"},
                                  data=json.dumps(body).encode() if body is not None else None)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
@@ -458,7 +459,7 @@ def main():
             with _spaces.acting_in(user):          # SPEC §60: a work scope inside its space
                 insights = run_user(user, now)
         except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
-            # Il caso da non trattare come un errore fatale: LLM giù, mem0-api
+            # Il caso da non trattare come un errore fatale: LLM giù, eri-brain-api
             # in riavvio, timeout. L'utente si salta, le sue segnalazioni di ieri
             # restano dove sono, e il giro di domani riproverà.
             print(f"  {user}: saltato — {type(e).__name__}: {e}")

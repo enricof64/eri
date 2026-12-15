@@ -35,7 +35,7 @@ Pick one path **before** the first document is indexed.
 - `off`: never sends it, never cuts: the model must answer 1024 numbers itself.
 
 A vector that still is not 1024 numbers is **refused** with the fix in the message, both
-by the installer's smoke test and by `eri-rag-api` / `mem0-api` at run time, instead of
+by the installer's smoke test and by `eri-rag-api` / `eri-brain-api` at run time, instead of
 reaching the database as an obscure error. A narrower vector is never padded.
 
 `EMBED_DIMENSIONS` exists for completeness and must be `1024` (or unset): the database

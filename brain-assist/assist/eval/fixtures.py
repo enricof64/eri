@@ -14,7 +14,7 @@ A case carries::
                                  "provenance": {"label": "..."}}]}
     }
 
-`memories` use the fields mem0-api returns and `brain_tools.fmt_memories` /
+`memories` use the fields eri-brain-api returns and `brain_tools.fmt_memories` /
 `mem_tag` / `unverified` read: `memory`, `_user`, `metadata.valid_from`,
 `provenance.{kind, label, confirmed_at, said_by}`. They feed the prefetch
 (`fast_lane`) and, when the case gives no `ask_brain` fixture, `ask_brain`

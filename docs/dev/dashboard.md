@@ -1,6 +1,6 @@
 # Dashboard (web UI) development
 
-`mem0-dashboard/` is the web UI and the edge reverse proxy. It is plain HTML,
+`eri-brain-dashboard/` is the web UI and the edge reverse proxy. It is plain HTML,
 CSS and **native ES modules**, served by nginx. There is **no build step**: no
 `package.json`, no bundler, no `node_modules`, no CDN. What is in the repo is
 what the browser loads.
@@ -8,11 +8,11 @@ what the browser loads.
 ## Layout
 
 ```
-mem0-dashboard/
+eri-brain-dashboard/
 ├── index.html
 ├── js/
 │   ├── app.js          # shell: NAV, routing, lazy tab loading (NO top-level await)
-│   ├── api.js          # api(path, {method, body}) → mem0-api via /api, RAG via /rag
+│   ├── api.js          # api(path, {method, body}) → eri-brain-api via /api, RAG via /rag
 │   ├── ui.js           # escHtml(), empty(), small helpers
 │   ├── i18n.js         # t(), n(), d(), setLang() — a leaf module: imports NOTHING
 │   ├── tabs/<id>.js    # one module per tab: export init(el), refresh()
@@ -28,7 +28,7 @@ nginx listens on **8769**, the LAN port with no per-person identity (it acts as 
 **8770**, which is reachable only through oauth2-proxy and believes
 `X-Forwarded-Email`. It proxies:
 
-- `/api/` to mem0-api;
+- `/api/` to eri-brain-api;
 - `/rag/` to eri-rag-api;
 - `/assist/` to brain-assist.
 
@@ -126,7 +126,7 @@ The full rules are in [`docs/i18n.md`](../i18n.md). The essentials:
 node scripts/i18n-lint.mjs                 # errors: key used in code but missing from en.json, bad JSON,
                                            # placeholder mismatch, incomplete plurals; --strict for warnings
 node scripts/ui-lint.mjs                   # see below
-node --test mem0-dashboard/tests/*.test.mjs
+node --test eri-brain-dashboard/tests/*.test.mjs
 ```
 
 These need Node ≥ 22: the tests import `.js` ES modules without a
@@ -152,12 +152,12 @@ effect.
 
 - **Fastest.** Serve the static files against a running instance. The page
   needs the nginx proxy paths (`/api`, `/rag`, `/assist`), so the simplest
-  setup is to run the `mem0-dashboard` container itself.
+  setup is to run the `eri-brain-dashboard` container itself.
 - **`docker-compose.dev.yml`** is an overlay that bind-mounts code over the
   published images:
 
   ```bash
-  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mem0-dashboard
+  docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d eri-brain-dashboard
   ```
 
   As committed, its paths are absolute and point to the original author's
@@ -169,7 +169,7 @@ effect.
 - **Production.** The production image copies `index.html`, `js`, `css`,
   `icons`, `locales`, `vendor` and `fonts`. A new top-level folder must be
   added to the `Dockerfile`. The `CATALOGO` entry in `images.yml` already
-  watches the whole `mem0-dashboard` directory.
+  watches the whole `eri-brain-dashboard` directory.
 
 ## Security notes specific to the UI
 

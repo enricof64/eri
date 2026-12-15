@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Shared AUTH_MODE selection + OAuth passthrough routes for the Second Brain
-MCP servers (mem0-mcp, eri-coding-mcp).
+MCP servers (eri-brain-mcp, eri-coding-mcp).
 
 AUTH_MODE=bearer (default): sbmcp_ show-once tokens (Hermes, Claude Code, Pi).
 AUTH_MODE=oidc: OAuth front for DCR-only clients (Claude.ai/desktop/mobile

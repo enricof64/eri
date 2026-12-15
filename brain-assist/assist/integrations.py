@@ -2,9 +2,9 @@
 """One status list for every integration of a person (SPEC §107).
 
 Before this, each screen derived «connected» from a different source (the
-ingest status row, mem0-api's own environment, the MCP `template` column, the
+ingest status row, eri-brain-api's own environment, the MCP `template` column, the
 GitHub App) and the states lied (plan B4/B5/B6/B8). Here the server decides,
-once, from every source: the connector registry (mem0-api, values never
+once, from every source: the connector registry (eri-brain-api, values never
 leave it), the ingest runs, brain-assist's own environment, the forge tokens,
 the GitHub App, the tool servers and the add-ons switched on by env. Clients
 render `state`/`message` and link `configure_at`; they never compute state.
@@ -72,7 +72,7 @@ def _item(id: str, name: str, kind: str, st: Tuple[str, str, str], route: str, *
             "template": template or None}
 
 
-# ── A. connectors of the catalog (mem0-api /v1/internal/integrations) ───────
+# ── A. connectors of the catalog (eri-brain-api /v1/internal/integrations) ───────
 def _connector_state(c: Dict[str, Any], is_primary: bool,
                      by_key: Dict[str, Dict[str, Any]]) -> Tuple[Tuple[str, str, str], str, bool]:
     """(state, provided_by, verified) of one catalog connector, first rule wins."""
@@ -80,14 +80,14 @@ def _connector_state(c: Dict[str, Any], is_primary: bool,
     failed = bool(ing and ing.get("error"))
     shared = c.get("scope") == "shared"
     if c.get("row") or (c.get("env") and (shared or is_primary)):
-        src = "registry" if c.get("row") else "server:mem0-api"
+        src = "registry" if c.get("row") else "server:eri-brain-api"
         if c.get("missing"):
             return ("needs_action", "missing_fields", "Mancano: " + ", ".join(c["missing"])), src, True
         if failed:
             return INGEST_FAILED, src, True
         if c.get("row"):
             return ("connected", "registry", "Collegato"), src, True
-        return ("provided_by_server", "server_env", "Fornito dal server (mem0-api)"), src, True
+        return ("provided_by_server", "server_env", "Fornito dal server (eri-brain-api)"), src, True
     other = by_key.get(c.get("reuses") or "")
     if other and is_primary and (other.get("row") or other.get("env")):
         st = INGEST_FAILED if failed else (
@@ -101,12 +101,12 @@ def _connector_state(c: Dict[str, Any], is_primary: bool,
         if ok:
             return ("provided_by_server", "server_env", "Fornito dal server (brain-assist)"), \
                    "server:brain-assist", True
-    elif is_primary and svc and svc != "mem0-ingest":
+    elif is_primary and svc and svc != "eri-brain-ingest":
         # media-agent's environment is not readable from here: a declaration
         return ("provided_by_server", "server_declared", f"Fornito dal server ({svc})"), \
                f"server:{svc}", False
     if is_primary and ing:      # the ingest ran with credentials held elsewhere
-        who = svc or "mem0-ingest"
+        who = svc or "eri-brain-ingest"
         if failed:
             return INGEST_FAILED, f"server:{who}", True
         return ("provided_by_server", "ingest_ran", f"Fornito dal server ({who})"), f"server:{who}", True
@@ -157,7 +157,7 @@ def _github(uid: str) -> List[Dict[str, Any]]:
     return [app, me]
 
 
-# ── B2. Google calendars (SPEC §310): counts from mem0-api, never an account ─
+# ── B2. Google calendars (SPEC §310): counts from eri-brain-api, never an account ─
 def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     g = (data or {}).get("google") or {}
     if not g.get("available"):
@@ -171,7 +171,7 @@ def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     else:
         st = OFF
     return [_item("google", "Calendari Google", "personal", st, "settings.links", focus="google",
-                  provided_by="registry", used_by=("mem0-api",))]
+                  provided_by="registry", used_by=("eri-brain-api",))]
 
 
 # ── C. forge tokens (ERI Code, Lavoro) ──────────────────────────────────────
@@ -326,7 +326,7 @@ PROMPT_STATES = ("connected", "provided_by_server")
 
 
 def _feeds_brain(it: Dict[str, Any]) -> bool:
-    return "mem0-ingest" in (it.get("used_by") or []) and (
+    return "eri-brain-ingest" in (it.get("used_by") or []) and (
         it["state"] in PROMPT_STATES or it["reason"] == INGEST_FAILED[1])
 
 

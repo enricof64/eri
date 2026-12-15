@@ -20,7 +20,7 @@ shortcut that adds every piece needing nothing of yours.
 
 | | Services | What it gives |
 |---|---|---|
-| **core** (default) | `postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`, `brain-assist`, `mem0-dashboard`, `mem0-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
+| **core** (default) | `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`, `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
 | **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
 | **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`: image ~5 GB, amd64 only, plus ~2 GB of model weights at first start). |
 
@@ -82,12 +82,12 @@ The services of the minimal profile:
 
 | Service | What it does |
 |---|---|
-| `mem0-dashboard` | The web interface (http://localhost:8769), with the **Chat** tab |
+| `eri-brain-dashboard` | The web interface (http://localhost:8769), with the **Chat** tab |
 | `brain-assist` | The assistant (ERI): chat, tools, tasks, reminders, agents |
-| `mem0-api` | Memories, journal, users, `/v1/ask` |
+| `eri-brain-api` | Memories, journal, users, `/v1/ask` |
 | `eri-rag-api` | Document search |
-| `mem0-ingest` | Pulls your connected services (calendar, files…) on a schedule |
-| `mem0-mcp` | MCP server, to use your memories from Claude, Cursor… |
+| `eri-brain-ingest` | Pulls your connected services (calendar, files…) on a schedule |
+| `eri-brain-mcp` | MCP server, to use your memories from Claude, Cursor… |
 | `postgres` | The database (pgvector) |
 
 Not in the minimal profile, and how to add them later: web search
@@ -175,7 +175,7 @@ Then it:
    - a memory is written, found and deleted;
 5. **hardens** the fresh install (default, `--no-harden` skips the second part):
    - generates the **connector key** in `secrets/connectors/connector.key`
-     (mode 600) and makes mem0-api refuse to start without it
+     (mode 600) and makes eri-brain-api refuse to start without it
      (`CONNECTOR_ENCRYPTION=required`);
    - registers the internal service token, switches REST auth from `log` to
      `enforce` (a request without a valid token gets 401), probes it with real
@@ -218,7 +218,7 @@ Every published port is `127.0.0.1:<port>` (this machine only) and can be moved 
 | `SB_DASHBOARD_PORT` | `127.0.0.1:8769` | `ip:port` |
 | `SB_BRAIN_ASSIST_PORT` | `127.0.0.1:8790` | `ip:port` |
 | `SB_HOOKS_PUBLISH` | `127.0.0.1:8791` | `ip:port` (brain-assist's webhook port: if something already uses 8791, brain-assist does not start) |
-| `SB_MEM0_MCP_PORT` / `SB_CODING_MCP_PORT` | `127.0.0.1:8767` / `127.0.0.1:8768` | `ip:port` |
+| `SB_BRAIN_MCP_PORT` / `SB_CODING_MCP_PORT` | `127.0.0.1:8767` / `127.0.0.1:8768` | `ip:port` |
 | `SB_API_PORT` | `8050` | **bare port** (the compose file fixes `127.0.0.1:`; a value with an address is wrong) |
 
 A second stack on the same machine, or a clash: copy the folder (or run from another clone), set a different
@@ -330,7 +330,7 @@ work on it with nothing else installed.
   Other → CalDAV* on iOS. Server `http://<this machine>:5233/dav/<your id>/`,
   your id and password. The same calendar then shows on the phone and in ERI.
 - **What it is.** Radicale (GPL-3.0, separate container, official image), behind a
-  small Caddy that serves it under `/dav/`; `mem0-api`'s CalDAV code reads that
+  small Caddy that serves it under `/dav/`; `eri-brain-api`'s CalDAV code reads that
   URL unchanged. Data lives in the `radicale-data` volume: include it in your
   backups. Memory limits: 256 MB and 128 MB (actual use not measured here).
 - **What it is not.** No sharing between people, no web calendar, no
@@ -347,11 +347,11 @@ and nothing leaves your machine except what the model you configured already see
 1. Set the folder in `.env`, as an **absolute path on the host** that already exists:
    `ERI_FOLDERS_DIR=/srv/notes`. A NAS share works once the host has mounted it
    (NFS or SMB) at that path. Then run `docker compose up -d` (or `./install.sh`).
-   Docker mounts it read-only inside `mem0-ingest` as `/data/folders`.
+   Docker mounts it read-only inside `eri-brain-ingest` as `/data/folders`.
 2. Open *Settings → Connected modules → Folder of notes* and type the **sub-folder
    inside it** (for example `my-vault`; `.` means the whole folder). Save.
 3. The next ingest cycle (every 6 hours) indexes it. To run it now:
-   `docker compose restart mem0-ingest`. Then ask a question about a note.
+   `docker compose restart eri-brain-ingest`. Then ask a question about a note.
 
 What it does:
 
@@ -373,7 +373,7 @@ What it does:
   named like secrets (`.env`, `*.pem`, `credentials*`, `*password*`...) are never
   indexed. The container runs as root, so it reads whatever the mount shows (files it
   cannot read, for example under NFS root-squash, are skipped with a warning in
-  `docker compose logs mem0-ingest`). **Who may use it:** by default only the primary
+  `docker compose logs eri-brain-ingest`). **Who may use it:** by default only the primary
   user (`INGEST_USER`); set `ERI_LOCAL_FOLDERS_USERS=alice,bob`, or `*` for everybody
   with an account. Those people can point at *any* sub-folder of what you mounted, so
   mount only what they may all read.
@@ -454,7 +454,7 @@ Re-running `./install.sh` is always safe:
 | `FAIL chat … URLError` / `ConnectError` | The containers cannot reach the endpoint. Check the URL from the Mac, use `host.docker.internal` for a server on the Mac, and check that a VPN or firewall is not in the way. |
 | `FAIL embeddings … answers N dimensions, ERI stores 1024` | The message names the setting: [embeddings.md](embeddings.md). Fix it **before** indexing anything. |
 | `FAIL embeddings … HTTP 404` | The endpoint has no such model (OpenAI has no bge-m3): pick the model or `--with-embeddings`, see above. |
-| `not healthy: mem0-api …` | The installer prints the last log lines. `docker compose logs mem0-api` shows the rest. |
+| `not healthy: eri-brain-api …` | The installer prints the last log lines. `docker compose logs eri-brain-api` shows the rest. |
 | `a postgres-data volume already exists` | You deleted `.env` but not the database. Restore the old `.env`, or start over (`docker compose down -v`). |
 | port already in use | Change `SB_DASHBOARD_PORT` (e.g. `127.0.0.1:8780`) in `.env`, and `CORS_ORIGINS` with it. brain-assist also publishes `SB_HOOKS_PUBLISH` (8791): see [Ports and project name](#ports-and-project-name). |
 | `brain-assist cannot reach the model endpoint` | The services run but the chat cannot reach the LLM from inside the container (wrong URL, or a half-started brain-assist). Fix the port clash or URL, then `docker compose up -d --force-recreate brain-assist`. |

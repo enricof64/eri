@@ -4,7 +4,7 @@
 # human-edited requirements.txt, with exact versions and sha256 hashes.
 #
 #   ./scripts/lock-requirements.sh                  # every lock, keep current pins
-#   ./scripts/lock-requirements.sh mem0-api         # one lock (the lock's directory)
+#   ./scripts/lock-requirements.sh eri-brain-api         # one lock (the lock's directory)
 #   ./scripts/lock-requirements.sh integrations/mealie/server
 #   UPGRADE=fastapi ./scripts/lock-requirements.sh  # bump one package everywhere
 #   UPGRADE=all ./scripts/lock-requirements.sh      # re-resolve to the newest allowed
@@ -29,9 +29,9 @@ cd "$ROOT"
 # lock file | Python of the base image (FROM, exact patch: requires-python
 # markers like ">=3.11.5" depend on it) | libc of the image | requirements files
 TARGETS=(
-  "mem0-api/requirements.lock            3.14.8  gnu  mem0-api/requirements.txt"
-  "mem0-ingest/requirements.lock         3.14.8  gnu  mem0-ingest/requirements.txt"
-  "mem0-mcp/requirements.lock            3.14.8  gnu  mem0-mcp/requirements.txt"
+  "eri-brain-api/requirements.lock            3.14.8  gnu  eri-brain-api/requirements.txt"
+  "eri-brain-ingest/requirements.lock         3.14.8  gnu  eri-brain-ingest/requirements.txt"
+  "eri-brain-mcp/requirements.lock            3.14.8  gnu  eri-brain-mcp/requirements.txt"
   "eri-rag-api/requirements.lock      3.14.8  gnu  eri-rag-api/requirements.txt"
   "eri-coding-mcp/requirements.lock   3.14.8  gnu  eri-coding-mcp/requirements.txt"
   "docs-index/requirements.lock       3.14.8  gnu  docs-index/requirements.txt"

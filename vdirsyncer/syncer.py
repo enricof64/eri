@@ -6,7 +6,7 @@ Replaces the old `entrypoint.sh` + `config.tmpl` (one global pair, Nextcloud URL
 the second user's block commented out). SPEC §784.2c.
 
 Where the pairs come from, in this order:
-  1. mem0-api `/v1/internal/contacts/sync-plan` (service token): one pair per person who
+  1. eri-brain-api `/v1/internal/contacts/sync-plan` (service token): one pair per person who
      saved a `carddav` connection and has their own Monica. The address is already
      resolved (RFC 6764 discovery) and vetted by the SSRF guard there.
   2. The historical pair from the environment (NEXTCLOUD_URL, NC_DAV_USER,
@@ -29,6 +29,8 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
+
+import compat_env
 
 CONFIG_PATH = "/tmp/config"
 STATUS_PATH = "/data/status/"
@@ -169,7 +171,7 @@ def cycle(pairs: List[Dict[str, Any]], seen: Dict[str, str]) -> None:
 
 
 def main() -> None:
-    api = os.getenv("MEM0_API", "http://mem0-api:8050")
+    api = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050") # compat:old-name
     token = os.getenv("BRAIN_REST_TOKEN", "")
     legacy = legacy_pair(dict(os.environ))
     seen: Dict[str, str] = {}

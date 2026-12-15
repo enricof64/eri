@@ -6,7 +6,7 @@
   POST /v1/app/spaces/{sid}/projects/{pid}/tracker/import     start syncing (owners/admins)
 
 The caller's space comes from their principal (``X-Brain-Space``) and must be
-the one in the path; the project must be one they can read (mem0-api decides,
+the one in the path; the project must be one they can read (eri-brain-api decides,
 as them). Preview and import call the tracker with the SPACE's connection, so
 only the space's owners and admins may run them. ``?ref=`` picks one tracker
 when a project has several.

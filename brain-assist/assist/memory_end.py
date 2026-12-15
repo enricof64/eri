@@ -4,7 +4,7 @@
 When a conversation ends, ERI writes to the Second Brain:
 - ONE journal entry with a short summary (tag `assist-chat`);
 - the DURABLE facts that emerged, with `fact_key` for single-valued ones
-  (address, job, salary...), so that mem0-api's supersession replaces the old
+  (address, job, salary...), so that eri-brain-api's supersession replaces the old
   value instead of accumulating contradictions.
 
 «One channel, one write path»: this module takes the place of the old harness's
@@ -680,7 +680,7 @@ def grounding(fact: Dict[str, Any], turns: List[Dict[str, Any]]) -> Optional[str
 def fact_payload(fact: Dict[str, Any], user_id: str, channel: str,
                  conversation_id: Optional[str] = None, project: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """SAME shape as the optional memory plugin (client.add_memory), so that
-    mem0-api's supersession by fact_key works: `messages` (not `text`),
+    eri-brain-api's supersession by fact_key works: `messages` (not `text`),
     `infer: False` (the fact is already distilled), `fact_key` and `source_ui`
     inside `metadata`. SPEC §166: `provenance` names the conversation; who
     said it is not known here (None), so the fact waits in «Da rivedere»."""

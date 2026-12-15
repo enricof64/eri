@@ -3,7 +3,7 @@
 «Spezza in passi».
 
 - `plan(ctx, …)` orders the caller's tasks of today (overdue first, then due
-  today) around their agenda of today (their own calendar through mem0-api,
+  today) around their agenda of today (their own calendar through eri-brain-api,
   plus the work calendar the phone sent for the brief, §35) and writes a
   short plan. The model only ORDERS: every ref it returns must be one of the
   tasks it was given, a missing one is appended, an invented one dropped. If

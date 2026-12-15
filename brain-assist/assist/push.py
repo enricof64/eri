@@ -323,9 +323,9 @@ def reset_token_cache() -> None:
 async def _token_valid(reg: Dict[str, Any]) -> Optional[bool]:
     """Is the token `reg` was registered with still valid?
 
-    True/False, or None if unknown (mem0-api unreachable, registration
+    True/False, or None if unknown (eri-brain-api unreachable, registration
     made without a token, e.g. from the browser). None does not make a
-    registration stale: a mem0-api outage must not turn notifications off.
+    registration stale: a eri-brain-api outage must not turn notifications off.
     """
     th, name, uid = reg.get("token_hash"), reg.get("token_name"), reg.get("user_id")
     if th:

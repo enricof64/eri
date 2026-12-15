@@ -122,7 +122,7 @@ def test_personal_turn_never_reaches_work_data(client, fake, world, flag):
     _turn(client, fake, H_ALICE, tool_calls=[("ask_brain", {"question": "canary?"})])
     assert W_CANARY not in _sent_to_llm(fake)
     assert SC not in world["mem"] and AG not in world["mem"]
-    assert world["ctx"] == []                       # no space asked: mem0-api not even consulted
+    assert world["ctx"] == []                       # no space asked: eri-brain-api not even consulted
 
 
 def test_space_profile_at_execution(client, fake, world, flag):
@@ -279,7 +279,7 @@ def test_broker_claims_carry_the_space(monkeypatch):
     assert seen["spc"] == WS and seen["srl"] == "member"
 
 
-# ── the space reaches mem0-api / rag-api (SPEC §53, §50.3) ────────────────────
+# ── the space reaches eri-brain-api / rag-api (SPEC §53, §50.3) ────────────────────
 
 def _data_calls(fake, since=0):
     data = ("/v1/memories", "/v1/journal", "/v1/ask", "/v1/search", "/v1/sources", "/v1/document")
@@ -288,7 +288,7 @@ def _data_calls(fake, since=0):
 
 
 def test_work_data_calls_carry_the_space(client, fake, world, flag):
-    """Outside its space mem0-api refuses a work scope to EVERY caller, the
+    """Outside its space eri-brain-api refuses a work scope to EVERY caller, the
     service token included (Actor.deny): each data call of a work turn names
     the space, which narrows the service token to it."""
     _turn(client, fake, H_ALICE_WS, tool_calls=[("ask_brain", {"question": "canary?"})])

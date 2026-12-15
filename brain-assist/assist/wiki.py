@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
-"""`/v1/wiki/*` for the apps and the web client (SPEC §806): a thin proxy to mem0-api.
+"""`/v1/wiki/*` for the apps and the web client (SPEC §806): a thin proxy to eri-brain-api.
 
-The wiki's rules, its vault and its index live in mem0-api (`wikilib`); this module only
+The wiki's rules, its vault and its index live in eri-brain-api (`wikilib`); this module only
 authenticates the caller (`require_principal`, one `sbmcp_` token like every other route here)
 and forwards the call to `/v1/internal/wiki/*` **as that person** (service credential +
-`as_user`). Nothing here decides who may read a page: mem0-api answers 404 for anything the
+`as_user`). Nothing here decides who may read a page: eri-brain-api answers 404 for anything the
 person may not see, and that answer is passed through unchanged, with its `ETag` and its
 `{error:{code,message}}` body (the 412 body carries the current page).
 
-Off until `WIKI_ENABLED=1` (the same switch as mem0-api); then the routes answer 404
+Off until `WIKI_ENABLED=1` (the same switch as eri-brain-api); then the routes answer 404
 `wiki.disabled`.
 """
 from __future__ import annotations

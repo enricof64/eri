@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC §482: the CLI's narrow window on the Second Brain: read-only, bound to the token's person, bounded.
 
-mem0-api is an httpx MockTransport route that RECORDS who was asked about; fictional people (erin, bob)."""
+eri-brain-api is an httpx MockTransport route that RECORDS who was asked about; fictional people (erin, bob)."""
 import json
 
 import httpx

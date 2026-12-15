@@ -32,7 +32,7 @@ class HermesPush(Connector):
     ]
     # Legacy env names HERMES_PUSH_URL / HERMES_PUSH_SECRET are still read (registry.LEGACY_ENV).
     env = {"url": "ERI_PUSH_URL", "secret": "ERI_PUSH_SECRET"}
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # TODO: outbound connector — if a `send()` interface is ever needed, add it
     # to base.Connector as optional, not simulated with list/fetch.

@@ -27,5 +27,5 @@
       "reason": "The guard's own tests: invented values shaped like real ones, by design."
     }
   ],
-  "skip_paths": ["mem0-ingest/fixtures/*"]
+  "skip_paths": ["eri-brain-ingest/fixtures/*"]
 }

@@ -10,15 +10,15 @@ your symptom is not here, read the logs first (below).
 
 ```bash
 docker compose ps                        # state and health of every service
-docker compose logs -f mem0-api          # follow one service; Ctrl+C to stop
+docker compose logs -f eri-brain-api          # follow one service; Ctrl+C to stop
 docker compose logs --tail=200 brain-assist
 ```
 
 Service names are the keys under `services:` in `docker-compose.yml`
-(`postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`, `brain-assist`,
-`mem0-dashboard`, `mem0-ingest`, and the profile services). Healthchecks exist
-for `postgres` (`pg_isready`) and `mem0-api` (`/health` on port 8050). On
-first start `mem0-api` has a 90 s grace period, because it creates its tables
+(`postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`, `brain-assist`,
+`eri-brain-dashboard`, `eri-brain-ingest`, and the profile services). Healthchecks exist
+for `postgres` (`pg_isready`) and `eri-brain-api` (`/health` on port 8050). On
+first start `eri-brain-api` has a 90 s grace period, because it creates its tables
 and warms the embedder.
 
 ## Symptoms
@@ -32,9 +32,9 @@ and warms the embedder.
 | `FAIL chat … HTTP 404` | `LLM_MODEL` is not a model that provider has | Fix `LLM_MODEL`. [quickstart] |
 | `FAIL chat … URLError` / `ConnectError` | The containers cannot reach `LLM_BASE_URL`. Check a VPN or firewall. For a server on the Mac use `host.docker.internal` | Make the URL reachable from inside the containers. [quickstart] |
 | `FAIL embeddings … N dimensions, ERI needs 1024` | `EMBED_MODEL` outputs another size | Use a 1024-dimension model before you use ERI. Changing `EMBED_MODEL` later means re-embedding the whole corpus. [quickstart; `.env.example`, "Modello linguistico"] |
-| `not healthy: mem0-api …` | Startup failed, or the first start is still going | `docker compose logs mem0-api`. [quickstart] |
+| `not healthy: eri-brain-api …` | Startup failed, or the first start is still going | `docker compose logs eri-brain-api`. [quickstart] |
 | `a postgres-data volume already exists` | `.env` was deleted but the database was kept | Restore the old `.env`, or start over with `docker compose down -v` (this deletes all data). [quickstart] |
-| `port already in use` | The dashboard port is taken | Set `SB_DASHBOARD_PORT` (default 8769) in `.env`, and `CORS_ORIGINS` to match. [quickstart; `docker-compose.yml`, `mem0-dashboard`] |
+| `port already in use` | The dashboard port is taken | Set `SB_DASHBOARD_PORT` (default 8769) in `.env`, and `CORS_ORIGINS` to match. [quickstart; `docker-compose.yml`, `eri-brain-dashboard`] |
 | Tasks list is empty; "no task store linked" | No task store is connected | Link Nextcloud, CalDAV or Vikunja under *Connected modules*. [quickstart] |
 | Anyone who reaches the API can claim to be any user | `BRAIN_TRUST_IDENTITY_HEADER=1` with no authenticating proxy in front of the API | Keep it `0` until a proxy really authenticates. [`.env.example`, "Nucleo"; README, Quickstart] |
 | Data is written under a name that is not yours | `BRAIN_DEFAULT_USER` is not your user id | Set it before data is written. Changing it later does not move data already written. [`.env.example`, "Identità"] |

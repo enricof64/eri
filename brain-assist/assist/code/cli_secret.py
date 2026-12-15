@@ -7,7 +7,7 @@
 
 The terminal has no card to draw: the CLI asks the person on the keyboard (masked, read by the CLI itself, never by the
 model) and posts the values here. Same machinery as the web card (`secret_card`): the card row, the nonce, the single use,
-the verify-then-save at mem0-api, the closed outcome. What differs, and why:
+the verify-then-save at eri-brain-api, the closed outcome. What differs, and why:
 
 - the caller is a CLI device token (`require_person` refuses those on purpose: an agent can hold one);
 - **personal connectors only**: a shared (administrator) connector is refused here, use the dashboard;

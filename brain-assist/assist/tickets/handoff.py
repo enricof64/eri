@@ -2,15 +2,15 @@
 """Hand-off records on tickets, brain-assist's half (SPEC §427): who may be handed work, the wake lane that runs
 an assignment, and the restart rule after a crash.
 
-The record itself (tree, events, authorization of who may report) lives in mem0-api (``tickets.py``, migration
+The record itself (tree, events, authorization of who may report) lives in eri-brain-api (``tickets.py``, migration
 0019); the pure rules in ``brain_core.scopes.assignments``. Here:
 
 * the flag ``AGENT_HANDOFF_RECORD`` (off = every route answers 404 and no tool is offered);
 * ``allowed_target``: an agent hands off only to agents it may *consult* (``can_consult`` on the caller,
   ``callable`` on the callee, SPEC §264.5), in the same space and for the same person;
-* the wake lane: ``run_assignment`` reports ``running`` -> ``done|failed`` to mem0-api as the assignee, through a
+* the wake lane: ``run_assignment`` reports ``running`` -> ``done|failed`` to eri-brain-api as the assignee, through a
   runner the host registers (``set_runner``); with no runner an assignment simply stays queued;
-* ``recover``: after a restart, each ``running`` assignment is cut. mem0-api decides atomically: re-run ONCE with
+* ``recover``: after a restart, each ``running`` assignment is cut. eri-brain-api decides atomically: re-run ONCE with
   the note «check what you already did before repeating any step», the second cut marks it failed with the
   warning that some steps may have taken effect, and the requester is pushed. Never a third try.
 
@@ -109,7 +109,7 @@ async def allowed_target(person: str, space_id: str, token_name: str, to: str) -
 
 
 def via_of(agent_id: str) -> str:
-    """The ``via`` mem0-api sees for an agent acting through the server (it is trusted: the service credential
+    """The ``via`` eri-brain-api sees for an agent acting through the server (it is trusted: the service credential
     vouches for it). Agent ids are 32 hex digits."""
     return "eri:" + str(agent_id).lower()[:40]
 
@@ -158,7 +158,7 @@ def wake(a: Dict[str, Any], person: str, note: str = "") -> bool:
 async def _running() -> List[Dict[str, Any]]:
     r = await http.client().get(brain._m("/v1/internal/assignments/running"), headers=brain._h(), timeout=15)
     if r.status_code == 404:
-        return []                                   # the record is off on mem0-api's side
+        return []                                   # the record is off on eri-brain-api's side
     r.raise_for_status()
     return list((r.json() or {}).get("assignments") or [])
 

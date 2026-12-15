@@ -11,10 +11,10 @@ flowchart TB
 
     subgraph sb["Second Brain"]
         WAB["wa-bridge"]
-        DASH["mem0-dashboard<br/>web UI · nginx"]
+        DASH["eri-brain-dashboard<br/>web UI · nginx"]
         ASSIST["brain-assist<br/>assistant runtime"]
-        MCP["mem0-mcp<br/>eri-coding-mcp"]
-        API["mem0-api<br/>memories · /v1/ask"]
+        MCP["eri-brain-mcp<br/>eri-coding-mcp"]
+        API["eri-brain-api<br/>memories · /v1/ask"]
         RAG["eri-rag-api<br/>with reranker"]
     end
 

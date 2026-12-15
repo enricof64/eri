@@ -5,7 +5,7 @@ Multi-user audit 2026-10-11, findings 6 and 7:
   - eri-coding-mcp: every tool is the owner's (repo graphs, coding-session
     journal, SiYuan "Projects" docs). A family member with a valid token or
     OIDC login must be refused; `repo` must not escape GRAPHS_DIR/REPOS_DIR.
-  - mem0-mcp: the non-user-scoped layers (project registry, SiYuan wiki)
+  - eri-brain-mcp: the non-user-scoped layers (project registry, SiYuan wiki)
     run on the owner's global credentials, so they are owner-only; CRM and
     task tools must send the caller's own user_id (Monica and the task store
     are per person, SPEC §36.11).
@@ -43,10 +43,10 @@ def coding():
 
 @pytest.fixture(scope="module")
 def brain():
-    return _load("brain_mcp_server", "mem0-mcp/server.py")
+    return _load("brain_mcp_server", "eri-brain-mcp/server.py")
 
 
-# Token shapes as BrainTokenVerifier builds them from what mem0-api's
+# Token shapes as BrainTokenVerifier builds them from what eri-brain-api's
 # /v1/mcp-tokens/verify REALLY answers (registry-expanded scopes): `primary` is
 # the installation owner on EVERY token, whoever the token belongs to (it used to be written
 # here as the token's own person, which is why the owner gate looked sound).
@@ -204,7 +204,7 @@ def test_repo_slug_accepts_plain_slugs(coding, good):
     assert coding._safe_repo(good) == good
 
 
-# ── mem0-mcp: owner-only global tools ───────────────────────────────────────
+# ── eri-brain-mcp: owner-only global tools ───────────────────────────────────────
 
 BRAIN_OWNER_TOOLS = [
     ("list_projects", {}),
@@ -233,7 +233,7 @@ def test_brain_global_tools_allow_owner(brain, as_caller, http, who, tool, kwarg
     assert len(http) == 1
 
 
-# ── mem0-mcp: CRM sends the caller's identity ───────────────────────────────
+# ── eri-brain-mcp: CRM sends the caller's identity ───────────────────────────────
 
 def _uid(req):
     if req.method == "GET":
@@ -275,7 +275,7 @@ def test_crm_tools_fail_closed_without_auth(brain, as_caller, http):
     assert http == []
 
 
-# ── mem0-mcp: tasks are the caller's own store (SPEC §36.11) ────────────────
+# ── eri-brain-mcp: tasks are the caller's own store (SPEC §36.11) ────────────────
 
 TASK_TOOLS = [
     ("list_task_projects", {}),
@@ -349,7 +349,7 @@ def _verdict(monkeypatch, data, **kw):
 
 
 def test_a_deactivated_person_keeps_no_token_here(monkeypatch):
-    """H1: mem0-api used to answer valid:true with allowed_scopes [] (or just the shared group) for a person
+    """H1: eri-brain-api used to answer valid:true with allowed_scopes [] (or just the shared group) for a person
     deactivated after the token was issued. No consumer may turn that into the declared scope."""
     for allowed in ([], None):
         d = {"valid": True, "name": "app-bob", "user_scope": "bob+family", "primary": "alice"}
@@ -380,7 +380,7 @@ def test_the_verifier_carries_writable_scopes_and_the_person(monkeypatch):
         brain_auth.effective_writer("alice")           # readable through a grant, not writable
 
 
-# ── mem0-mcp: writes follow the WRITABLE scopes (C2) ─────────────────────────
+# ── eri-brain-mcp: writes follow the WRITABLE scopes (C2) ─────────────────────────
 
 WRITE_TOOLS = [
     ("add_memory", {"content": "c"}),
@@ -492,7 +492,7 @@ TRAVERSAL = ["../../v1/users/", "..", "a/../b", "x?y=1", "a b", "", "a\nb", "%2e
 @pytest.mark.parametrize("bad", TRAVERSAL)
 @pytest.mark.parametrize("who", ["all", "alice", "bob"])
 def test_ids_never_reach_a_url_unvalidated(brain, as_caller, http, who, bad):
-    """An id from the model must not steer the service-token call to another mem0-api route."""
+    """An id from the model must not steer the service-token call to another eri-brain-api route."""
     as_caller(who)
     for call in (lambda: brain.update_memory(bad, "x"), lambda: brain.delete_memory(bad),
                  lambda: brain.update_task(bad, done=True)):

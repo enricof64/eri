@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0013_ticket_goals (SPEC §106.1): new table, one nullable
 column on brain_tickets, idempotent, rollback exact. Executed for real by
-mem0-api/tests/pg_spaces_check.py (scripts/db-migration-rehearsal.sh)."""
+eri-brain-api/tests/pg_spaces_check.py (scripts/db-migration-rehearsal.sh)."""
 from __future__ import annotations
 
 import re

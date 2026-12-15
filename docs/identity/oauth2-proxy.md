@@ -7,7 +7,7 @@ Reference configuration of a `brain-auth` instance (invented values), as shown b
 --provider=oidc               --oidc-issuer-url=https://auth.example.org
 --client-id=…                 --client-secret=…
 --redirect-url=https://brain.example.org/oauth2/callback
---upstream=http://mem0-dashboard:8769
+--upstream=http://eri-brain-dashboard:8769
 --email-domain=*              --cookie-secret=…  --cookie-secure=true
 --cookie-expire=720h          --cookie-refresh=30m
 --skip-auth-route=^/sw\.js$   --skip-provider-button=true
@@ -28,9 +28,9 @@ default** and neither is turned off here:
 | `--pass-access-token` | `false` | "pass OAuth access_token to upstream via X-Forwarded-Access-Token header" |
 | `--skip-auth-strip-headers` | `true` | "strips `X-Forwarded-*` style authentication headers & `Authorization` header if they would be set by oauth2-proxy" |
 
-So `X-Forwarded-Email` **already arrives** at mem0-dashboard on every authenticated
+So `X-Forwarded-Email` **already arrives** at eri-brain-dashboard on every authenticated
 request. The missing piece is not oauth2-proxy: it is that nginx copies it
-indiscriminately from anyone (see `mem0-dashboard/nginx.conf`, which currently overwrites it) and that mem0-api has
+indiscriminately from anyone (see `eri-brain-dashboard/nginx.conf`, which currently overwrites it) and that eri-brain-api has
 `BRAIN_TRUST_IDENTITY_HEADER=0`, so `ActorResolver._from_identity()` does not
 even read it.
 
@@ -68,7 +68,7 @@ avoid finding a Pocket ID UUID in the logs.
 ## 3. The change that really matters: the upstream
 
 ```yaml
-      - --upstream=http://mem0-dashboard:8770   # was :8769
+      - --upstream=http://eri-brain-dashboard:8770   # was :8769
 ```
 
 This line is what makes the whole scheme meaningful: 8770 is not published
@@ -150,14 +150,14 @@ the Pocket ID address, the chain is complete. If `via` is `admin-token`
 the header did not arrive (or is not believed).
 
 **b. From the nginx logs, without touching the application.** Add a
-`log_format` that prints the variable and look at `docker logs mem0-dashboard`:
+`log_format` that prints the variable and look at `docker logs eri-brain-dashboard`:
 ```nginx
 log_format ident '$remote_addr $server_port "$request" '
                  'fwd-email="$http_x_forwarded_email" -> "$brain_identity_email"';
 access_log /var/log/nginx/access.log ident;
 ```
 It shows together what came in and what goes out, i.e. exactly the point of the
-overwrite. It requires a `docker restart mem0-dashboard`.
+overwrite. It requires a `docker restart eri-brain-dashboard`.
 
 **c. By mirroring the request.** Temporarily point
 `--upstream=http://<echo>:8080` at a container that mirrors the headers

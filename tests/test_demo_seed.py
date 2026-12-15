@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""scripts/demo-seed.py against an in-memory fake of mem0-api and eri-rag-api (no network, no database).
+"""scripts/demo-seed.py against an in-memory fake of eri-brain-api and eri-rag-api (no network, no database).
 
 Checks (SPEC 831): synthetic data only (reserved ranges, example domains), per-person isolation of the documents,
 idempotent seeding, refusal on an install that holds other people's data (and --force-demo lifting only that),
@@ -119,7 +119,7 @@ def test_corpus_is_synthetic_and_in_reserved_ranges():
 
 def test_corpus_uses_the_benchmark_world():
     """One fictional world: the names in the demo memories are the ones of the benchmark corpus."""
-    bench = (ROOT / "mem0-api" / "tests" / "bench" / "corpus.py").read_text(encoding="utf-8")
+    bench = (ROOT / "eri-brain-api" / "tests" / "bench" / "corpus.py").read_text(encoding="utf-8")
     for name in ("Lindenmoor", "Nordwick Labs", "Voltara", "Quarzo Systems", "Marenzo", "Aerolux", "Cinevela", "Lake Verdana"):
         assert name in bench, name
     mems = " ".join(m[1] for m in ds.MEMORIES)
@@ -265,7 +265,7 @@ def test_install_help_lists_the_demo_flags():
 
 
 def test_demo_sh_pipes_the_seeder_into_the_container_and_maps_exit_codes():
-    # the stub `compose exec -T mem0-api python - seed` reads the script from stdin like the real one
+    # the stub `compose exec -T eri-brain-api python - seed` reads the script from stdin like the real one
     ok = _demo_sh('if [ "$4" = true ]; then return 0; fi; wc -c >/dev/null; echo "ARGS $*" >&2; return 0')
     assert "rc=0" in ok.stdout and "python - seed" in ok.stderr
     refused = _demo_sh('if [ "$4" = true ]; then return 0; fi; cat >/dev/null; return 2')

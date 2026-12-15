@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # ruff: noqa: F811
 """`GET /v1/items`: the person's tasks and tickets in one read-only list, and
-`project_id` on a task (`X-ERI-PROJECT`). Fictional people, a fake mem0-api and
+`project_id` on a task (`X-ERI-PROJECT`). Fictional people, a fake eri-brain-api and
 an in-memory task store: nothing touches a real Nextcloud or ticket table."""
 from datetime import date
 

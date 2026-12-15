@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Chi possiede cosa in mem0-api: le correzioni dell'audit multi-utente del
-2026-10-11 (finding 8, 9, 13, 22, 26) controllate sul TESTO del codice di mem0-api
-(server.py e mem0api/).
+"""Chi possiede cosa in eri-brain-api: le correzioni dell'audit multi-utente del
+2026-10-11 (finding 8, 9, 13, 22, 26) controllate sul TESTO del codice di eri-brain-api
+(server.py e brain_api/).
 
-Stesso approccio di test_calendar_scope.py e per la stessa ragione: mem0-api
+Stesso approccio di test_calendar_scope.py e per la stessa ragione: eri-brain-api
 non si importa senza FastAPI, mem0, psycopg2, SiYuan e CalDAV. Le regole vere
 (chi possiede un taccuino, una collezione, un'istanza Wealthfolio) vivono in
 brain_core/scopes/labels.py e sono provate lì con dati; qui si verifica che
-mem0-api le USI in ogni punto in cui serve — il difetto dell'audit non era
+eri-brain-api le USI in ogni punto in cui serve — il difetto dell'audit non era
 una regola sbagliata, era un punto che non la chiamava.
 
 Ogni ricerca conta quello che trova prima di asserire: un controllo che non

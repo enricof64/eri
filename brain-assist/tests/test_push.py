@@ -302,7 +302,7 @@ def test_status_reports_different_token_and_missing(client, fake):
 
 def test_legacy_registration_checked_by_token_name(client, fake, tmp_path):
     """Registrazioni fatte prima dell'hash: si controlla il nome del token
-    fra quelli ancora attivi dell'utente (mem0-api /mcp-tokens/owned)."""
+    fra quelli ancora attivi dell'utente (eri-brain-api /mcp-tokens/owned)."""
     h = _tok(fake)
     (tmp_path / "push.json").write_text(json.dumps({"version": 1, "registrations": [
         {"user_id": "erin", "device_id": "d1", "instance": "", "endpoint": EP,

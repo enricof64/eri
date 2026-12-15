@@ -58,7 +58,7 @@ BLOCK_WAIT_SECS = 2.0
 # Budget della sola chiamata alla posizione. Stretto di proposito: gira in
 # parallelo alle liste di memorie dentro _compute_block, quindi normalmente non
 # aggiunge NIENTE al tempo di avvio (la lista da limit=1000 di uno scope grande ne dura
-# molto di piu'); se pero' mem0-api impiantasse, questo e' il tetto oltre il quale
+# molto di piu'); se pero' eri-brain-api impiantasse, questo e' il tetto oltre il quale
 # il blocco parte senza la riga invece di far aspettare il primo turno.
 LOCATION_TIMEOUT_SECS = 2.5
 DISTILL_MAX_TOKENS = 3072
@@ -347,7 +347,7 @@ class SecondBrainMemoryProvider(MemoryProvider):
 
         Il log del ripiego non e' decorativo: e' il modo per sapere quanto spesso
         scatta davvero e decidere se alzare il budget o spegnere il rerank con
-        ASK_RERANK_MEMORIES=0 su mem0-api.
+        ASK_RERANK_MEMORIES=0 su eri-brain-api.
         """
         # 2026-08-18 — Il preparato serve solo se riguarda QUESTA domanda.
         # Prima si consumava sempre il risultato messo in coda dal turno

@@ -25,7 +25,7 @@
  *
  * RATCHETS (counted per file against scripts/ui-lint-baseline.json)
  *   · external URLs in js/ — the anti-CDN rule. Vendored libraries live in
- *     vendor/ (see mem0-dashboard/vendor/README.md) and the CSP in nginx.conf
+ *     vendor/ (see eri-brain-dashboard/vendor/README.md) and the CSP in nginx.conf
  *     already blocks a reintroduced CDN at runtime; this catches it at review
  *     time, with the file name.
  *   · hard-coded colours in js/tabs/ — `#rrggbb` and `rgba()`. 93 of them are
@@ -50,7 +50,7 @@ import { join, dirname, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DASH = join(ROOT, 'mem0-dashboard');
+const DASH = join(ROOT, 'eri-brain-dashboard');
 const BASELINE_PATH = join(ROOT, 'scripts', 'ui-lint-baseline.json');
 
 const args = new Set(process.argv.slice(2));

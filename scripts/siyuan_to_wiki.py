@@ -46,7 +46,7 @@ import zipfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "mem0-api"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "eri-brain-api"))
 from wikilib import fm  # noqa: E402  (front matter writer/reader shared with the server, so the files are byte-compatible)
 
 READ_ONLY_ENDPOINTS = frozenset({

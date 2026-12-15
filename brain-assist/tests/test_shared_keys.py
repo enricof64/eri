@@ -3,7 +3,7 @@
 people, with a monthly budget per person.
 
 Fictional people only: `erin` (administrator, owns the key), `bob` and `cleo` (members). The providers,
-LiteLLM and mem0-api are httpx MockTransport routes: no real key, no network, no spend.
+LiteLLM and eri-brain-api are httpx MockTransport routes: no real key, no network, no spend.
 """
 import ast
 import json

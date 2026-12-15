@@ -558,7 +558,7 @@ def test_shadow_still_verifies_signatures(client, env, shadow):
 # ── the edge: webhooks are LAN/VPN only ─────────────────────────────────────
 
 def _allow_regex():
-    conf = (REPO / "mem0-dashboard" / "nginx.conf").read_text()
+    conf = (REPO / "eri-brain-dashboard" / "nginx.conf").read_text()
     m = re.search(r'location ~ "\^/assist/v1/\((.*)\)\$" \{', conf)
     assert m, "the /assist/v1/ allowlist location is missing from nginx.conf"
     return re.compile("^/assist/v1/(" + m.group(1) + ")$")
@@ -572,7 +572,7 @@ def test_nginx_allowlist_excludes_the_webhook_and_keeps_the_management_routes():
     # the management routes ride on `agents/.*`, already allowed: the web Studio can reach them
     for ok in ("agents/ag_1/hooks", "agents/ag_1/hooks/hk_0123456789abcdef/rotate"):
         assert rx.match("/assist/v1/" + ok), ok
-    conf = (REPO / "mem0-dashboard" / "nginx.conf").read_text()
+    conf = (REPO / "eri-brain-dashboard" / "nginx.conf").read_text()
     assert re.search(r"location /assist/ \{\s*return 404;", conf)          # everything not listed answers 404
 
 

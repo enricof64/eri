@@ -17,14 +17,14 @@ i18n/
 
 ## Phase 0 workflow (current)
 
-The web dashboard still reads `mem0-dashboard/locales/{en,it}.json`; those files
+The web dashboard still reads `eri-brain-dashboard/locales/{en,it}.json`; those files
 do not move and their content does not change. The new files are derived:
 
 ```
-mem0-dashboard/locales/*.json  --import-->  i18n/src/  --generate-->  mem0-dashboard/locales/*.json
+eri-brain-dashboard/locales/*.json  --import-->  i18n/src/  --generate-->  eri-brain-dashboard/locales/*.json
 ```
 
-1. Edit `mem0-dashboard/locales/*.json` as before (it is still the edit point).
+1. Edit `eri-brain-dashboard/locales/*.json` as before (it is still the edit point).
 2. `node scripts/i18n-import.mjs` re-imports into `i18n/src`. It is idempotent
    and can be re-run after any merge; `context` notes you added are kept.
 3. `node scripts/i18n-generate.mjs --roundtrip` proves the generator reproduces

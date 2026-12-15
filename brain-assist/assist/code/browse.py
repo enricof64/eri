@@ -12,7 +12,7 @@ Who may look is exactly who may see the thing:
 * a session: `svc.owned` (its owner in the personal space; in a work space the
   members per the session's visibility), as the session itself and its shared
   files (§137); anyone else 404 `code.not_found`, never reaching the runner;
-* a project: the person reaches it in mem0-api (`brain.space_projects` AS the
+* a project: the person reaches it in eri-brain-api (`brain.space_projects` AS the
   person, so membership and project scope decide there), in the space derived
   from the project (§128). A project of the personal space shows the server's
   folders, which are the ERI Code owner's: only to that owner. Anyone else 404

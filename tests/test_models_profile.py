@@ -190,7 +190,7 @@ def test_overlay_is_off_by_default_and_hardened():
         assert "ports" not in svc[name], "the model endpoint must not be published"
     assert svc["speaches"]["profiles"] == ["voice"] and "ports" not in svc["speaches"]
     # core services only get an OPTIONAL dependency: the overlay is harmless with the profile off
-    for core in ("mem0-api", "eri-rag-api", "mem0-ingest", "brain-assist"):
+    for core in ("eri-brain-api", "eri-rag-api", "eri-brain-ingest", "brain-assist"):
         assert svc[core]["depends_on"]["models"]["required"] is False
         assert "profiles" not in svc[core]
 

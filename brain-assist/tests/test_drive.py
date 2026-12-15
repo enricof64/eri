@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC §862: `drive_search` and `drive_read`: the caller's own Drive, read only, untrusted output.
 
-Fake Drive behind httpx.MockTransport, the account registry and token route of mem0-api replaced by doubles. All names,
+Fake Drive behind httpx.MockTransport, the account registry and token route of eri-brain-api replaced by doubles. All names,
 people and files are invented."""
 import ast
 import asyncio
@@ -184,7 +184,7 @@ def test_no_write_call_or_scope_exists_in_the_drive_modules():
         for n in ast.walk(tree):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in (
                     "post", "put", "patch", "delete", "head", "stream", "send"):
-                assert path.endswith("drive_api.py") and n.func.attr == "post" and n.lineno < 120, (path, n.lineno)  # the token POST to mem0-api
+                assert path.endswith("drive_api.py") and n.func.attr == "post" and n.lineno < 120, (path, n.lineno)  # the token POST to eri-brain-api
         text = open(path).read()
         for bad in ("auth/drive\"", "auth/drive.file", "files.create", "/upload", "/copy\"", "emptyTrash"):
             assert bad not in text.replace("/copy$", ""), (path, bad)

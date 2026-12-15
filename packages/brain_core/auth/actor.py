@@ -8,9 +8,9 @@ One resolver replaces the four authentication paths that grew separately:
   3. MCP token       — `Authorization: Bearer sbmcp_…`, carries a scope set
   4. service token   — `Authorization: Bearer <BRAIN_REST_TOKEN>`, container-to-container
 
-The module deliberately knows nothing about mem0-api: the user registry and the
+The module deliberately knows nothing about eri-brain-api: the user registry and the
 MCP token lookup arrive as injected callables, so the same code runs in
-mem0-api, eri-rag-api and the MCP servers, and the tests need neither a
+eri-brain-api, eri-rag-api and the MCP servers, and the tests need neither a
 database nor a container.
 """
 from __future__ import annotations
@@ -65,8 +65,8 @@ SCOPE_ALL = "all"
 # Ripiego dell'identità quando il registro non ne dichiara una primaria. Cablare
 # qui il nome dell'autore rendeva il modulo inservibile a chiunque altro; il
 # ripiego è neutro ("owner", come il seed del registro) e un deployment
-# esistente imposta BRAIN_DEFAULT_USER. Stessa variabile che mem0-api e
-# mem0-mcp leggono per i loro default.
+# esistente imposta BRAIN_DEFAULT_USER. Stessa variabile che eri-brain-api e
+# eri-brain-mcp leggono per i loro default.
 _DEFAULT_USER = (os.getenv("BRAIN_DEFAULT_USER") or "owner").strip().lower()
 
 
@@ -200,7 +200,7 @@ class Actor:
         raise HTTPException(403, f"not authorised for user '{uid}'")
 
     def as_dict(self) -> Dict[str, Any]:
-        """Legacy shape returned by mem0-api's actor() — eases the migration."""
+        """Legacy shape returned by eri-brain-api's actor() — eases the migration."""
         d = {"user_id": self.user_id, "is_admin": self.is_admin,
              "via": self.via, "email": self.email, "scopes": list(self.scopes)}
         if self.space is not None:      # additive: personal requests unchanged
@@ -210,7 +210,7 @@ class Actor:
 
 # ── Registro utenti (iniettato) ──────────────────────────────────────────────
 # Il resolver non parla con Postgres: riceve una callable che restituisce una
-# fotografia del registro nella stessa forma già usata da mem0-api.registry():
+# fotografia del registro nella stessa forma già usata da eri-brain-api.registry():
 #   {"users": {uid: {"emails": [...], "active": bool, "is_admin": bool,
 #                    "kind": "human|shared|agent"}},
 #    "groups": {uid: [shared_id, ...]},
@@ -223,7 +223,7 @@ RegistryReader = Callable[[], Mapping[str, Any]]
 #: Verifica di un token MCP: token in chiaro → None se non valido, altrimenti
 #: {"name", "user_scope", "allowed_scopes", "primary"}. È la stessa risposta di
 #: POST /v1/mcp-tokens/verify, così un servizio può passare direttamente un
-#: client HTTP e mem0-api la propria funzione locale.
+#: client HTTP e eri-brain-api la propria funzione locale.
 McpTokenVerifier = Callable[[str], Optional[Mapping[str, Any]]]
 
 
@@ -293,7 +293,7 @@ class Registry:
     def expand_scopes(self, uid: str) -> List[str]:
         """merge_scopes + gli agenti che condividono un gruppo con l'utente.
 
-        Con un registro che porta i grant (mem0-api registry(), che ha la
+        Con un registro che porta i grant (eri-brain-api registry(), che ha la
         chiave `grants`) la regola è quella di brain_core.scopes.ownership:
         sé, gruppi di cui è membro, agenti di cui è proprietario, grant
         `reader`. La regola di co-appartenenza qui sotto resta solo per i
@@ -354,7 +354,7 @@ class AuthConfig:
     #: SPACES_ENABLED: spento = X-Brain-Space ignorato, nessuno spazio di
     #: lavoro raggiungibile (SPEC §50).
     spaces_enabled: bool = False
-    #: Nomi dei token MCP che sono credenziali di servizio (come in mem0-api
+    #: Nomi dei token MCP che sono credenziali di servizio (come in eri-brain-api
     #: BRAIN_SERVICE_TOKEN_NAMES): solo loro scelgono uno spazio senza esserne
     #: membri, e solo per restringersi.
     service_token_names: tuple = ("internal-services",)
@@ -522,7 +522,7 @@ class ActorResolver:
         stays `user_id` (who acts), the data become the space's readable /
         writable scopes only, and no administrator shortcut applies there
         (an admin's access to a space they are not a member of is the
-        audited admin view of mem0-api, never a data path)."""
+        audited admin view of eri-brain-api, never a data path)."""
         if _spaces is None:     # pragma: no cover - copia isolata di auth
             return act
         snap = self.registry.snapshot
@@ -636,7 +636,7 @@ class ActorResolver:
                 raise HTTPException(403, "space token without an owner — request denied")
         service = (SCOPE_ALL in allowed and not bound and
                    str(data.get("name") or "").strip().lower() in self.config.service_token_names)
-        # Dove il token può SCRIVERE, se la verifica lo dice (mem0-api lo
+        # Dove il token può SCRIVERE, se la verifica lo dice (eri-brain-api lo
         # calcola: i grant `reader` ne restano fuori). Assente = come prima,
         # uguale allo scope — un verificatore vecchio non cambia comportamento.
         raw_w = data.get("writable_scopes")

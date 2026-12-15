@@ -152,8 +152,8 @@ def _kind(a):
     if a.get("category") == "ai":
         return "account"
     # Some sources keep their ingest in the pipeline service and only declare
-    # metadata here: `mem0-ingest` among the consumers marks those.
-    if not a.get("_no_ingest") or "mem0-ingest" in (a.get("consumers") or []):
+    # metadata here: `eri-brain-ingest` among the consumers marks those.
+    if not a.get("_no_ingest") or "eri-brain-ingest" in (a.get("consumers") or []):
         return "source"
     return "account"
 

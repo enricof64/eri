@@ -193,6 +193,10 @@ def c_word_guard(ctx: Ctx) -> Result:
     return py_script(ctx, "scripts/word-guard.py", "--base", ctx.base)
 
 
+def c_old_names(ctx: Ctx) -> Result:
+    return py_script(ctx, "tests/test_old_service_names.py")
+
+
 def c_migrations(ctx: Ctx) -> Result:
     return py_script(ctx, "scripts/migrations_gate.py", "--base", ctx.base)
 
@@ -215,8 +219,8 @@ def c_ui_lint(ctx: Ctx) -> Result:
 
 def c_dashboard_tests(ctx: Ctx) -> Result:
     # TZ=UTC: the runners are UTC, a host in Europe/Rome hides (or invents) time-dependent reds
-    if not list((ctx.root / "mem0-dashboard/tests").glob("*.test.mjs")):
-        return Result("skip", ["no mem0-dashboard/tests"])
+    if not list((ctx.root / "eri-brain-dashboard/tests").glob("*.test.mjs")):
+        return Result("skip", ["no eri-brain-dashboard/tests"])
     return _dash(ctx)
 
 
@@ -224,7 +228,7 @@ def _dash(ctx: Ctx) -> Result:
     node = shutil.which("node")
     if not node:
         return Result("skip", ["node not installed"])
-    tests = sorted(str(p.relative_to(ctx.root)) for p in (ctx.root / "mem0-dashboard/tests").glob("*.test.mjs"))
+    tests = sorted(str(p.relative_to(ctx.root)) for p in (ctx.root / "eri-brain-dashboard/tests").glob("*.test.mjs"))
     rc, out = sh([node, "--test", "--test-concurrency=2", *tests], ctx.root, env={"TZ": "UTC"}, timeout=180)
     if rc == 0:
         return Result("ok")
@@ -345,7 +349,7 @@ def _suite_of(ctx: Ctx, f: str):
     if top in SUITES:
         cwd, strip, env = SUITES[top]
         return cwd, strip, env
-    if "/" in f and (ctx.root / top / "tests").is_dir() or top in ("mem0-ingest", "eri-rag-api"):
+    if "/" in f and (ctx.root / top / "tests").is_dir() or top in ("eri-brain-ingest", "eri-rag-api"):
         return top, top + "/", {}
     return None
 
@@ -397,7 +401,7 @@ def c_pytest(ctx: Ctx) -> Result:
 
 def c_node_tests(ctx: Ctx) -> Result:
     """Touched *.test.mjs outside the dashboard (the dashboard has its own, whole-suite check)."""
-    t = [f for f in ctx.live() if f.endswith(".test.mjs") and not f.startswith(("mem0-dashboard/tests/", "scripts/i18n.test"))]
+    t = [f for f in ctx.live() if f.endswith(".test.mjs") and not f.startswith(("eri-brain-dashboard/tests/", "scripts/i18n.test"))]
     if not t:
         return Result("skip", ["no other node test touched"])
     return node_script(ctx, "--test", *t, timeout=120, env={"TZ": "UTC"})
@@ -447,14 +451,15 @@ CHECKS: list[Check] = [
     Check("licence-check", 1, True, lambda c: _deps_touched(c) or _any(c, "apps/brain-android", suffix=(".toml", ".kts")), c_licence, "dependencies listed in THIRD_PARTY_NOTICES"),
     Check("spdx-headers", 0.5, True, lambda c: bool(c.live()), c_spdx, "SPDX-License-Identifier in new source files"),
     Check("word-guard", 0.5, True, lambda c: True, c_word_guard, "the former name does not spread (baseline only shrinks)"),
+    Check("old-service-names", 0.5, True, lambda c: True, c_old_names, "the mem0-* service names do not come back (SPEC 947)"),
     Check("migrations-gate", 0.5, True, lambda c: _any(c, "packages/brain_core/db", "scripts/migrations"), c_migrations, "reversible migrations"),
-    Check("i18n-lint", 1, True, lambda c: _any(c, "mem0-dashboard", "scripts/i18n"), c_i18n_lint, "dashboard keys, dynamic keys"),
-    Check("i18n-central", 1, True, lambda c: _any(c, "mem0-dashboard/locales", "i18n", "scripts/i18n"), c_i18n_central, "roundtrip + i18n-check + its tests"),
-    Check("ui-lint", 1, True, lambda c: _any(c, "mem0-dashboard", "scripts/ui-lint"), c_ui_lint, "dashboard UI rules + baseline"),
+    Check("i18n-lint", 1, True, lambda c: _any(c, "eri-brain-dashboard", "scripts/i18n"), c_i18n_lint, "dashboard keys, dynamic keys"),
+    Check("i18n-central", 1, True, lambda c: _any(c, "eri-brain-dashboard/locales", "i18n", "scripts/i18n"), c_i18n_central, "roundtrip + i18n-check + its tests"),
+    Check("ui-lint", 1, True, lambda c: _any(c, "eri-brain-dashboard", "scripts/ui-lint"), c_ui_lint, "dashboard UI rules + baseline"),
     Check("ruff", 2, True, lambda c: _any(c, "", suffix=".py") or _any(c, ".github/ruff.toml"), c_ruff, "ruff with .github/ruff.toml"),
     Check("android-ratchet", 2, True, lambda c: _any(c, "apps/brain-android", suffix=(".kt", "i18n-baseline.txt")), c_android_ratchet, "NoHardCodedStringsTest port"),
     Check("privacy-guard", 3, True, lambda c: True, c_privacy, "personal data / secrets in the commits"),
-    Check("dashboard-tests", 5, True, lambda c: _any(c, "mem0-dashboard", "brain-assist", "scripts/i18n", "docs/brain-assist"), c_dashboard_tests, "node --test (assist-allowlist, time-dependent tests, TZ=UTC)"),
+    Check("dashboard-tests", 5, True, lambda c: _any(c, "eri-brain-dashboard", "brain-assist", "scripts/i18n", "docs/brain-assist"), c_dashboard_tests, "node --test (assist-allowlist, time-dependent tests, TZ=UTC)"),
     Check("node-tests", 5, True, lambda c: any(f.endswith(".test.mjs") for f in c.files), c_node_tests, "touched node tests"),
     Check("pytest", 60, False, lambda c: _any(c, "", suffix=".py"), c_pytest, "touched test files + test_<module>.py of touched sources (TZ=UTC)"),
     Check("eri-pi", 90, False, lambda c: _any(c, "eri-pi"), c_eri_pi, "tsc (--all: build + node tests)"),

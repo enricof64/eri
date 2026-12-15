@@ -13,8 +13,8 @@
 #      environment), nothing secret ever printed;
 #   3. gets the images: pull from the registry, or build them here when the
 #      pull is refused (or with --build);
-#   4. starts the minimal profile: postgres, mem0-api, eri-rag-api,
-#      mem0-mcp, brain-assist, mem0-dashboard, mem0-ingest;
+#   4. starts the minimal profile: postgres, eri-brain-api, eri-rag-api,
+#      eri-brain-mcp, brain-assist, eri-brain-dashboard, eri-brain-ingest;
 #   5. waits for every health check, then runs the smoke checks
 #      (install/smoke.py inside the containers: model, embeddings, a memory
 #      written, found and deleted);
@@ -37,8 +37,8 @@ BA_FILE="$ROOT/brain-assist.env"
 TEMPLATE="$ROOT/install/minimal.env.example"
 SMOKE="$ROOT/install/smoke.py"
 
-CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
-BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
+CORE="postgres eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
@@ -250,9 +250,9 @@ else ok "${MEM_GB} GB of RAM for Docker"; fi
 if [ "$HARDEN_ONLY" = 1 ]; then
   step "Hardening a running stack (connector key, REST auth)"
   [ -f "$ENV_FILE" ] || die ".env is missing: run ./install.sh first."
-  say "take a database backup first (docs/deploy/backup-restore.md §4): the key and the token change what mem0-api reads."
+  say "take a database backup first (docs/deploy/backup-restore.md §4): the key and the token change what eri-brain-api reads."
   bash "$ROOT/install/harden.sh" key adopt || die "connector key step failed."
-  compose up -d mem0-api >/dev/null || die "docker compose up mem0-api failed."
+  compose up -d eri-brain-api >/dev/null || die "docker compose up eri-brain-api failed."
   bash "$ROOT/install/harden.sh" auth || exit 1
   exit 0
 fi
@@ -475,7 +475,7 @@ ask TZ "Time zone" "UTC"
 
 if [ "$LAN" = 1 ]; then
   # Bare port = all interfaces. Each key keeps its own default port (the old loop gave every key 8769).
-  for kd in SB_DASHBOARD_PORT:8769 SB_BRAIN_ASSIST_PORT:8790 SB_MEM0_MCP_PORT:8767 SB_CODING_MCP_PORT:8768 SB_HOOKS_PUBLISH:8791; do
+  for kd in SB_DASHBOARD_PORT:8769 SB_BRAIN_ASSIST_PORT:8790 SB_BRAIN_MCP_PORT:8767 SB_CODING_MCP_PORT:8768 SB_HOOKS_PUBLISH:8791; do
     k="${kd%%:*}"; d="${kd##*:}"
     v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-$d}")"
   done
@@ -552,7 +552,7 @@ is_loopback_spec() { # "127.0.0.1:8769" -> 0; "8769" (all interfaces) or "0.0.0.
 EXPOSED=0
 [ "$LAN" = 1 ] && EXPOSED=1
 has_profile auth && EXPOSED=1
-for k in SB_API_PORT SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_MEM0_MCP_PORT SB_CODING_MCP_PORT SB_HOOKS_PUBLISH SB_CALENDAR_PORT SB_AUTH_PORT; do
+for k in SB_API_PORT SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_BRAIN_MCP_PORT SB_CODING_MCP_PORT SB_HOOKS_PUBLISH SB_CALENDAR_PORT SB_AUTH_PORT; do
   _v="$(get_kv "$ENV_FILE" "$k")"
   # SB_API_PORT is a bare port in the compose file ("127.0.0.1:${SB_API_PORT}:8050"): always loopback, never exposes
   [ "$k" = SB_API_PORT ] && continue
@@ -593,7 +593,7 @@ fi
 case "$ARCH" in
   arm64|aarch64)
     if [ "$SB_TAG" = latest ] && [ "$MODE" != build ]; then
-      if docker manifest inspect "$PREFIX/mem0-api:multiarch" >/dev/null 2>&1; then
+      if docker manifest inspect "$PREFIX/eri-brain-api:multiarch" >/dev/null 2>&1; then
         SB_TAG=multiarch; ok "arm64: using the multi-arch images (SB_TAG=multiarch)"
       else
         say "arm64: no multi-arch images published yet: trying the amd64 ones (emulated, slower); if the pull is refused they are built here, natively (--build skips the pull)."
@@ -785,7 +785,7 @@ fi
 ok "all services healthy; brain-assist reaches the model endpoint"
 
 # ── database schema ───────────────────────────────────────────────────────────
-# Nothing starts the versioned migrations (packages/brain_core/db/migrations) by itself: mem0-api only logs "N PENDING DATABASE
+# Nothing starts the versioned migrations (packages/brain_core/db/migrations) by itself: eri-brain-api only logs "N PENDING DATABASE
 # MIGRATION(S)". A first install used to run without brain_scope_grants, memory_proposals, notes, wiki... (500s and Postgres
 # errors in every log). The runner is idempotent and was written for exactly this (baseline "IF NOT EXISTS", 0026 copes with an
 # eri-rag-api that started first). We apply when NOTHING is recorded yet (a new database); a database that already has some
@@ -796,18 +796,18 @@ from brain_core.db import migrate
 c=psycopg2.connect(migrate.resolve_dsn())
 try: print(json.dumps(migrate.pending_report(c)))
 finally: c.close()'
-mig_report="$(compose exec -T mem0-api python -c "$MIG_PY" 2>/dev/null || true)"
+mig_report="$(compose exec -T eri-brain-api python -c "$MIG_PY" 2>/dev/null || true)"
 mig_n() { printf '%s' "$mig_report" | sed -n "s/.*\"$1\": *\([0-9]*\).*/\1/p"; }
 if [ -z "$mig_report" ]; then
-  warn "could not read the migration state from mem0-api; check: docker compose exec mem0-api python /app/packages/brain_core/db/migrate.py --dry-run"
+  warn "could not read the migration state from eri-brain-api; check: docker compose exec eri-brain-api python /app/packages/brain_core/db/migrate.py --dry-run"
 elif [ "$(mig_n pending)" -gt 0 ] 2>/dev/null; then
   if [ "$(mig_n applied)" = 0 ]; then
     step "Database schema: applying the $(mig_n pending) migrations of a new database"
-    compose exec -T mem0-api python /app/packages/brain_core/db/migrate.py || die "the database migrations failed (see above). Nothing is half-applied: each runs in one transaction. Re-run ./install.sh after fixing the cause."
-    # mem0-api and the others probed the schema at start; restart them so they see the tables.
-    compose restart mem0-api >/dev/null 2>&1 || warn "could not restart mem0-api after the migrations: docker compose restart mem0-api"
+    compose exec -T eri-brain-api python /app/packages/brain_core/db/migrate.py || die "the database migrations failed (see above). Nothing is half-applied: each runs in one transaction. Re-run ./install.sh after fixing the cause."
+    # eri-brain-api and the others probed the schema at start; restart them so they see the tables.
+    compose restart eri-brain-api >/dev/null 2>&1 || warn "could not restart eri-brain-api after the migrations: docker compose restart eri-brain-api"
     for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q mem0-api | head -1)" 2>/dev/null)" = healthy ] && break; sleep 5
+      [ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q eri-brain-api | head -1)" 2>/dev/null)" = healthy ] && break; sleep 5
     done
     ok "database schema is up to date"
   else
@@ -825,13 +825,13 @@ fi
 CAL_PY="$ROOT/install/calendar_provision.py"
 provision_calendar() {
   [ -f "$CAL_PY" ] || { warn "install/calendar_provision.py is missing: calendar accounts not created."; return 1; }
-  people="$(compose exec -T mem0-api python -c "$(cat "$CAL_PY")" pending)" || return 1
+  people="$(compose exec -T eri-brain-api python -c "$(cat "$CAL_PY")" pending)" || return 1
   n=0
   for u in $people; do
     case "$u" in *[!a-z0-9_-]*|"") warn "calendar: skipping the id '$u' (only a-z, 0-9, - and _ are allowed)"; continue ;; esac
     pw="$(gen_secret)"
     if printf '%s\n' "$pw" | compose exec -T radicale htpasswd -B -i /var/lib/radicale/users "$u" >/dev/null 2>&1 \
-       && printf '%s' "$pw" | compose exec -T mem0-api python -c "$(cat "$CAL_PY")" link "$u" >/dev/null; then
+       && printf '%s' "$pw" | compose exec -T eri-brain-api python -c "$(cat "$CAL_PY")" link "$u" >/dev/null; then
       ok "calendar: account created for $u (password sealed in Settings → Connected modules, not shown)"
       n=$((n + 1))
     else
@@ -854,7 +854,7 @@ if [ "$SMOKE_ON" = 1 ]; then
   # checks from inside the container instead (CI, where Docker runs elsewhere).
   for p in / /js/app.js /locales/en.json; do
     if [ "${ERI_SMOKE_DASHBOARD:-host}" = container ]; then
-      if compose exec -T mem0-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then ok "dashboard $p (inside the container)"
+      if compose exec -T eri-brain-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then ok "dashboard $p (inside the container)"
       else warn "dashboard $p does not answer inside the container"; FAIL=1; fi
     elif curl -fsS -o /dev/null "http://127.0.0.1:$DASH$p"; then ok "dashboard $p"
     else warn "dashboard $p does not answer on http://127.0.0.1:$DASH (port published? see SB_DASHBOARD_PORT)"; FAIL=1; fi
@@ -865,11 +865,11 @@ if [ "$SMOKE_ON" = 1 ]; then
   }
   run_check brain-assist deep
   run_check brain-assist chat
-  run_check mem0-api embed
-  run_check mem0-api memory
+  run_check eri-brain-api embed
+  run_check eri-brain-api memory
   if [ "$CALENDAR" = 1 ]; then
     user="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"
-    for c in "mem0-api events" "brain-assist tasks"; do
+    for c in "eri-brain-api events" "brain-assist tasks"; do
       out="$(compose exec -T ${c% *} python - ${c#* } "$user" < "$ROOT/install/calendar_check.py" 2>&1 | tail -1)" || true
       case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
     done

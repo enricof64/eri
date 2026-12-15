@@ -5,7 +5,7 @@ Back to the [README](../README.md).
 ## ERI Note
 
 Offline-first notes (SPEC §24). The notes live in the user's **Nextcloud Notes**
-(the `Notes/` folder, already in the ERI RAG via mem0-ingest) **or, without Nextcloud, in ERI's own
+(the `Notes/` folder, already in the ERI RAG via eri-brain-ingest) **or, without Nextcloud, in ERI's own
 notes store** (SPEC §243/§246, `notes_backend` internal/nextcloud); the app
 talks only to `brain-assist` (`/v1/notes`), never to Nextcloud.
 

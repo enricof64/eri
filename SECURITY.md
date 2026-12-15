@@ -16,7 +16,7 @@ https://github.com/enricof64/eri/security/advisories/new
 
 Please include:
 
-- the affected service or path (for example `mem0-api`, `brain-assist`, a
+- the affected service or path (for example `eri-brain-api`, `brain-assist`, a
   connector or a tool server) and the commit you tested;
 - the steps to reproduce, or a test that fails;
 - what an attacker gains: whose data, which credential, which write;
@@ -47,7 +47,7 @@ Reports are most useful when they touch:
   connector or a document, without the guards in `netguard.py`.
 - **Write approvals.** A write that runs without its approval or confirmation.
 - **Secrets.** Tokens or secrets in code, logs or URLs.
-- **REST authentication.** A route of `mem0-api` or `eri-rag-api` answering without a valid token. The
+- **REST authentication.** A route of `eri-brain-api` or `eri-rag-api` answering without a valid token. The
   middleware defaults to `enforce`; only `/health` and a few documented paths are public
   ([how it is enforced](docs/dev/security.md#how-rest-auth-is-enforced)).
 - **Host operations (ERI Code on the server).** See the threat model below.

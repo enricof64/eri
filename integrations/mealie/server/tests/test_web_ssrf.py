@@ -3,7 +3,7 @@
 
 `GET /ricette/anteprima` is a GET (brain-assist runs it with NO phone approval) and used to hand
 the URL to Mealie, which re-resolved the name and followed 301/302 inside the Docker network:
-a public page redirecting to http://mem0-api:8000 passed the one check done on the first URL."""
+a public page redirecting to http://eri-brain-api:8000 passed the one check done on the first URL."""
 import json
 
 import httpx
@@ -25,7 +25,7 @@ class Web:
 
     def __init__(self):
         self.hosts = {"good.example": PUBLIC, "img.example": PUBLIC, "evil.example": PUBLIC,
-                      "other.example": PUBLIC, "mem0-api": "172.30.0.7", "lan.example": "192.168.1.20",
+                      "other.example": PUBLIC, "eri-brain-api": "172.30.0.7", "lan.example": "192.168.1.20",
                       "meta.example": "169.254.169.254", "tail.example": "100.64.0.9",
                       "rebind.example": PUBLIC}
         self.pages = {}                 # (host, path) -> (status, headers, body)
@@ -75,7 +75,7 @@ def test_mealie_never_receives_a_url_to_fetch(client, fake, web):
     assert mealie_url_calls(fake) == [], mealie_url_calls(fake)
 
 
-@pytest.mark.parametrize("target", ["http://mem0-api:8000/v1/internal", "http://lan.example/admin",
+@pytest.mark.parametrize("target", ["http://eri-brain-api:8000/v1/internal", "http://lan.example/admin",
                                     "http://169.254.169.254/latest/meta-data", "http://meta.example/",
                                     "http://100.64.0.9/", "http://127.0.0.1:8000/", "http://[::1]/",
                                     "http://good.example:8080/x", "file:///etc/passwd"])
@@ -102,7 +102,7 @@ def test_a_chain_of_public_hops_is_followed_and_every_hop_is_vetted(client, fake
 
 def test_a_chain_that_ends_inside_is_refused_at_the_last_hop(client, fake, web):
     web.redirect("evil.example", "/a", "https://other.example/b")
-    web.redirect("other.example", "/b", "http://mem0-api:8000/")
+    web.redirect("other.example", "/b", "http://eri-brain-api:8000/")
     r = client.get("/ricette/anteprima", params={"url": "https://evil.example/a"})
     assert r.status_code == 422
     assert [h for h, _, _ in web.requests] == ["evil.example", "other.example"]
@@ -127,7 +127,7 @@ def test_the_connection_goes_to_the_vetted_address_not_to_a_second_lookup(client
 
 
 def test_the_error_does_not_say_which_internal_name_exists(client, web):
-    web.redirect("evil.example", "/a", "http://mem0-api:8000/")
+    web.redirect("evil.example", "/a", "http://eri-brain-api:8000/")
     a = client.get("/ricette/anteprima", params={"url": "https://evil.example/a"}).json()["detail"]
     web.redirect("evil.example", "/a", "http://does-not-exist.internal/")
     b = client.get("/ricette/anteprima", params={"url": "https://evil.example/a"}).json()["detail"]
@@ -172,11 +172,11 @@ def test_import_hands_mealie_the_recipe_without_its_image_then_uploads_a_guarded
 
 
 def test_an_internal_image_url_is_skipped_but_the_recipe_is_still_imported(client, fake, web):
-    web.page("good.example", "/r", RECIPE_HTML % {"img": "mem0-api:8000"})
+    web.page("good.example", "/r", RECIPE_HTML % {"img": "eri-brain-api:8000"})
     r = client.post("/ricette/importa", json={"url": "https://good.example/r"})
     assert r.status_code == 200 and "Importata" in r.text
     assert fake.recipes["boeuf-bourguignon"].get("_image") is None
-    assert all(h != "mem0-api" for h, _, _ in web.requests)
+    assert all(h != "eri-brain-api" for h, _, _ in web.requests)
 
 
 def test_import_of_a_page_without_a_recipe(client, fake, web):

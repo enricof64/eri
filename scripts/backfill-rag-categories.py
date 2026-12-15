@@ -7,7 +7,7 @@ WHY THIS EXISTS
 Not to be confused with backfill-categories.py, which fixes MEMORIES from the
 pre-RAG era. This one targets `eri_rag`, the document chunks.
 
-Between 2026-07-26 17:00 UTC and 2026-07-27, mem0-ingest had
+Between 2026-07-26 17:00 UTC and 2026-07-27, eri-brain-ingest had
 AUTOTAG_MODEL=eri-fast pointing at the 4B that had just been decommissioned
 with the move to llama-swap. LiteLLM answered 400 "Invalid model name" and
 auto_tag() swallows the exception and returns ([], "") — so the ingest carried
@@ -19,7 +19,7 @@ Classification is per DOCUMENT, not per chunk: auto_tag() reads the title plus a
 be dozens of identical LLM calls. All chunks of a document get the same verdict,
 which is exactly what the live path produces.
 
-The prompt and the allowed categories are READ FROM mem0-ingest/ingest_core/autotag.py at runtime rather
+The prompt and the allowed categories are READ FROM eri-brain-ingest/ingest_core/autotag.py at runtime rather
 than copied here. If the production prompt changes, this script follows it — a
 backfill that classifies by different rules than the live path is worse than no
 backfill, because the inconsistency is invisible afterwards.
@@ -41,7 +41,7 @@ Default is a DRY RUN. Pass --apply to write.
 import argparse, json, os, re, subprocess, time, urllib.request
 import _secrets
 
-INGEST_PY = os.path.join(os.getenv("BRAIN_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mem0-ingest", "ingest_core", "autotag.py")
+INGEST_PY = os.path.join(os.getenv("BRAIN_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eri-brain-ingest", "ingest_core", "autotag.py")
 LLM_URL = _secrets.llm_chat_url()
 LLM_KEY = _secrets.llm_key()
 LLM_MODEL = _secrets.llm_model()

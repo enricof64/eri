@@ -161,7 +161,7 @@ def _strings(tree):
 def test_no_write_call_or_scope_exists_in_the_gmail_modules():
     for path in SRC:
         tree = ast.parse(open(path).read())
-        token_module = path.endswith("gmail_token.py")       # talks to mem0-api only (it mints the access token)
+        token_module = path.endswith("gmail_token.py")       # talks to eri-brain-api only (it mints the access token)
         for n in ast.walk(tree):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and not token_module:
                 assert n.func.attr not in ("post", "put", "patch", "delete", "head", "stream", "send"), (path, n.lineno)
@@ -402,7 +402,7 @@ def test_a_401_renews_the_token_once_then_needs_reauth(gm):
         run(backend().c.profile())
 
 
-# ── the token comes from mem0-api, never the refresh token ───────────────────
+# ── the token comes from eri-brain-api, never the refresh token ───────────────────
 
 def test_token_is_fetched_from_mem0_cached_and_a_revoked_grant_is_needs_reauth(fake):
     calls = []

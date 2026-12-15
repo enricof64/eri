@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The access token for one person's Gmail, from mem0-api (SPEC §824). Memory only, never logged.
+"""The access token for one person's Gmail, from eri-brain-api (SPEC §824). Memory only, never logged.
 
-mem0-api holds the sealed refresh token and renews it; this process only ever sees an access token of about
+eri-brain-api holds the sealed refresh token and renews it; this process only ever sees an access token of about
 an hour. A revoked grant comes back as 409 `google.needs_reauth` and is raised as `NeedsReauth`.
 """
 import time

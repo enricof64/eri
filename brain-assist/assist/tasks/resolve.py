@@ -11,7 +11,7 @@ Order (first match wins):
      `nextcloud` connector (same per-person credentials as the calendar);
 2. none of these → not configured (`reason: not_linked`).
 
-The install's single legacy Vikunja account (mem0-api's `VIKUNJA_TOKEN`,
+The install's single legacy Vikunja account (eri-brain-api's `VIKUNJA_TOKEN`,
 `TASKS_LEGACY_VIKUNJA`) is no longer a task store here: removed on
 2026-10-13, after the migration of ADR 0001.
 

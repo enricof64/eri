@@ -3,8 +3,8 @@
 
     docker compose exec -T brain-assist python - chat   < install/smoke.py
     docker compose exec -T brain-assist python - deep   < install/smoke.py
-    docker compose exec -T mem0-api     python - embed  < install/smoke.py
-    docker compose exec -T mem0-api     python - memory < install/smoke.py
+    docker compose exec -T eri-brain-api     python - embed  < install/smoke.py
+    docker compose exec -T eri-brain-api     python - memory < install/smoke.py
 
 Running inside the container tests what the services really use: the URL as
 the container resolves it (host.docker.internal, a LAN name) and the key from

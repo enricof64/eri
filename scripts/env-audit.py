@@ -52,6 +52,15 @@ FIELD_DECL = re.compile(r"Field\(\s*\"[a-z_0-9]+\"\s*,\s*\(([^)]*)\)\s*,\s*([^,)
 COMPOSE_VAR = re.compile(r"\$\{(" + NAME + r")(?::?([-?+]))?")
 
 
+
+# A row `NAME_PASSWORD_FILE | ... | /path/to/file` is a variable name and a default PATH, never a value, but the
+# secret scanner reads it as a key. The inline marker is the documented way to say so (docs/dev/testing-and-ci.md).
+_ALLOW = " <!-- gitleaks:allow -->"
+
+
+def _secret_path(r) -> bool:
+    return bool(r["default"]) and r["default"].startswith("/") and bool(re.search(r"PASSWORD|SECRET|TOKEN|KEY", r["name"]))
+
 def compose_vars(line: str) -> list[tuple[str, str | None, str]]:
     """`${NAME[:-default]}` occurrences, with the default taken up to the
     MATCHING closing brace (defaults may nest: `${A:-${B:-x}}`)."""
@@ -481,7 +490,7 @@ def render(rs: list[dict[str, str]]) -> str:
                                           ("configuration", "docs/operate/configuration.md")) if k in d) or "-"
             if r["name"] in THIRD_PARTY_ONLY:
                 continue
-            out.append(f"| `{r['name']}` | {esc(r['services'])} | {('`' + esc(r['default']) + '`') if r['default'] else ''} | {doc} | {esc(r['where']) if k in 'BD' else ''} |\n")
+            out.append(f"| `{r['name']}` | {esc(r['services'])} | {('`' + esc(r['default']) + '`') if r['default'] else ''} | {doc} | {esc(r['where']) if k in 'BD' else ''} |{_ALLOW if _secret_path(r) else ''}\n")
     return "".join(out)
 
 

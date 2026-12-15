@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-"""mem0-api's code as text: server.py plus the mem0api/ package.
+"""eri-brain-api's code as text: server.py plus the brain_api/ package.
 
-Some tests check mem0-api by reading its source (ast, regex, exec of single
+Some tests check eri-brain-api by reading its source (ast, regex, exec of single
 functions), because importing it pulls in mem0, psycopg2 and a CalDAV server.
 The code used to be one server.py; it is now server.py plus one module per
-area under mem0api/, so these helpers give those tests one view of all of it.
+area under brain_api/, so these helpers give those tests one view of all of it.
 
 A missing file is a failure, not a skip: a check that reads nothing stays
 green on nothing.
@@ -13,8 +13,8 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-API_DIR = ROOT / "mem0-api"
-FILES = [API_DIR / "server.py"] + sorted((API_DIR / "mem0api").glob("*.py"))
+API_DIR = ROOT / "eri-brain-api"
+FILES = [API_DIR / "server.py"] + sorted((API_DIR / "brain_api").glob("*.py"))
 
 # Names a route decorator is called on: `@app.<verb>` / `@router.<verb>`.
 ROUTE_OWNERS = ("app", "router")
@@ -25,7 +25,7 @@ _NODE_FILE = {}
 def _check():
     assert (API_DIR / "server.py").exists(), f"server.py not found: {API_DIR / 'server.py'}"
     n = len(FILES) - 1
-    assert n >= 10, f"mem0api/ has {n} .py files, expected at least 10"
+    assert n >= 10, f"brain_api/ has {n} .py files, expected at least 10"
 
 
 def source() -> str:

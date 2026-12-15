@@ -47,7 +47,7 @@ work, it checks:
 - that the event is `issues`, `issue_comment`, `label`, `pull_request` or
   `ping`. Anything else gets `204` and no work.
 - that the `X-GitHub-Delivery` has not been seen in the last 7 days (stored in
-  mem0-api). A replay gets `204` and no work.
+  eri-brain-api). A replay gets `204` and no work.
 - that the repository in the payload is the tracker's own. Otherwise `204`.
 - a rate limit of 120 deliveries per minute per hook (`429`).
 

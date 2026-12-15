@@ -83,7 +83,7 @@ class Mem0Spaces:
             return httpx.Response(409, json={"detail": "slug already exists"})
 
         # the id the move fake plans for (test_project_move.PID): the move then
-        # finds this folder by its brain_project_id, as mem0-api would
+        # finds this folder by its brain_project_id, as eri-brain-api would
         from test_project_move import PID
         pid = PID
         proj = {
@@ -98,7 +98,7 @@ class Mem0Spaces:
 
 @pytest.fixture
 def world(fake, monkeypatch, tmp_path):
-    """Setup with history store, spaces enabled, fake mem0-api."""
+    """Setup with history store, spaces enabled, fake eri-brain-api."""
     for k, f in (("SCHEDULES_STORE", "schedules"), ("FOLLOWUPS_STORE", "followups"),
                  ("OPS_APPROVALS_STORE", "approvals"), ("ARTIFACTS_STORE", "artifacts"),
                  ("CODE_STORE", "code"), ("PROJECT_MOVES_STORE", "moves")):

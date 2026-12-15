@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0015_google_connect: new tables only, idempotent, exact
 rollback, no clear-text secret column. Executed for real by
-mem0-api/tests/pg_google_check.py."""
+eri-brain-api/tests/pg_google_check.py."""
 from __future__ import annotations
 
 import re

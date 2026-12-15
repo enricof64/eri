@@ -6,7 +6,7 @@ import io.github.enricof64.eri.shared.profile.KeyValueStorage
 /**
  * The agent filter of the chat lists (SPEC §432): one or more agents, plus the assistant itself («ERI»), and only the
  * chats held with them are listed. Shared by ERI Chat on Android and iOS; the web chat and the desktop app (which loads
- * the web chat) have the same rules in `mem0-dashboard/js/chat/agent-filter.js`. Pure, so it is unit-tested.
+ * the web chat) have the same rules in `eri-brain-dashboard/js/chat/agent-filter.js`. Pure, so it is unit-tested.
  */
 object AgentFilter {
     /** The wire value of the assistant itself (a chat bound to no agent): the server's `agent=none`. */

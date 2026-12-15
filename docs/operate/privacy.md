@@ -17,7 +17,7 @@ local. Cloud models keep their own budget and confirmation rules.
 (`chat`, `chat_stream`) asks `assert_private_ok(model)` before anything is sent, so call transcripts, mail triage, Matrix and
 WhatsApp digests, the «Not right» diagnosis, memory distillation, titles and the rest cannot reach a non-local model while
 `PRIVATE_DATA_MODELS=local_only`. The refusal is `403 privacy.cloud_model_blocked` and a content-free log line; a background job
-skips that item. mem0-api and mem0-ingest check with `brain_core.model_roles.assert_model_allowed`.
+skips that item. eri-brain-api and eri-brain-ingest check with `brain_core.model_roles.assert_model_allowed`.
 
 A model counts as **cloud** when the model registry marks it paid, bring-your-own-key or on a paid provider, or when it is
 listed in `CLOUD_MODELS` (comma list: aliases that LiteLLM routes off the machine although they look local; the code cannot

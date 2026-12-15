@@ -4,7 +4,7 @@ ERI reads the **metadata** of your Immich photos, day by day. The photos themsel
 
 ## What ERI does with it
 
-- The ingest (`ingest_immich` in `mem0-ingest/ingest_core/sources/immich.py`) asks Immich for the assets taken in the
+- The ingest (`ingest_immich` in `eri-brain-ingest/ingest_core/sources/immich.py`) asks Immich for the assets taken in the
   last *Giorni da importare* days (`POST /api/search/metadata`, with `x-api-key`). It writes one
   document per day, `immich-YYYY-MM-DD`, with places, people and captions.
 - The app shows photo thumbnails through a proxy on the server (`GET /v1/app/photos/thumb/{asset_id}`,
@@ -32,7 +32,7 @@ From `.env.example`, for the primary user: `IMMICH_URL`, `IMMICH_API_KEY`, `IMMI
 ## How to test
 
 The Immich card has no **Prova** button. After the next ingest run, check its log: a bad URL or key
-shows up as `Immich search page <n>: HTTP <code>` (warning in `mem0-ingest`).
+shows up as `Immich search page <n>: HTTP <code>` (warning in `eri-brain-ingest`).
 
 ## Limits
 

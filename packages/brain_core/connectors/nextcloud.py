@@ -31,7 +31,7 @@ class Nextcloud(Connector):
                "label": "Cartella di primo livello",
                "help": "Es. la cartella «Alice» assegna i suoi file a alice. "
                        "Tutto il resto va all'utente predefinito."}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     # TODO(migration): port `_ingest_nextcloud_one` here. Two traps already
     # paid for: `Depth: infinity` is truncated or refused by WebDAV servers
@@ -39,10 +39,10 @@ class Nextcloud(Connector):
     # `getlastmodified` in the PROPFIND the distiller dates documents to the
     # day of the ingest instead of their real date.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("nextcloud.list: vedi _ingest_nextcloud_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("nextcloud.list: vedi _ingest_nextcloud_one in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("nextcloud.fetch: vedi _ingest_nextcloud_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("nextcloud.fetch: vedi _ingest_nextcloud_one in eri-brain-ingest/ingest.py")
 
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the file's top-level folder, falling back to the account.

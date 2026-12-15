@@ -4,7 +4,7 @@
     cd packages && python -m pytest brain_core/scopes/test_spaces.py -q
 
 No network, no database: registries are literal dicts with the shape of
-mem0-api ``registry()``. Design: docs/design/spaces-and-work.md (§2.2, §2.7,
+eri-brain-api ``registry()``. Design: docs/design/spaces-and-work.md (§2.2, §2.7,
 §3.1, §3.3), Phase 1 PR 1.
 """
 import copy

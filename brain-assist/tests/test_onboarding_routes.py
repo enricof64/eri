@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Import from another assistant (SPEC §220): the routes, with a fake mem0-api."""
+"""Import from another assistant (SPEC §220): the routes, with a fake eri-brain-api."""
 import json
 
 import httpx

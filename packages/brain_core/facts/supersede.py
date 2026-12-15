@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Quale valore sopravvive quando un fatto a valore singolo ne ha più d'uno.
 
-Vive qui, e non dentro `mem0-api/server.py`, per la stessa ragione di
+Vive qui, e non dentro `eri-brain-api/server.py`, per la stessa ragione di
 `brain_core.retrieval`: dentro server.py non sarebbe collaudabile, perché
 importarlo tira su FastAPI, mem0 e psycopg2. E questa è una regola che ha già
 sbagliato in silenzio su un dato personale, quindi è esattamente quella che

@@ -39,7 +39,7 @@ per-job variables (`JOBS_MODEL`, `MAIL_MODEL`, `MEMORY_END_SESSION_MODEL`, `NEWS
 `PROACTIVE_MODEL`, `SELF_REVIEW_MODEL`, `DISTILL_MODEL`, `AUTOTAG_MODEL`) are not read any more. **Bootstrap, once:**
 on the first start with no `job_models.json`, brain-assist copies `BATCH_MODEL` / `BATCH_THINKING` (and the pins of
 its own jobs, if set) into that file as the default and overrides, and logs what it copied; nothing is deleted, and
-removing the file seeds again. mem0-ingest's pins (`DISTILL_MODEL`, `AUTOTAG_MODEL`) are not visible to brain-assist:
+removing the file seeds again. eri-brain-ingest's pins (`DISTILL_MODEL`, `AUTOTAG_MODEL`) are not visible to brain-assist:
 choose those two jobs in the page before dropping the variables. A thinking model on a fast job works but is slower
 (the job gets at least 300 s); raise `BATCH_TIMEOUT_S` for the jobs without a choice. A gateway that does not serve the batch model is named in the
 brain-assist log at start. The role table is in SPEC 826.1.
@@ -48,7 +48,7 @@ brain-assist log at start. The role table is in SPEC 826.1.
 
 `PRIVATE_DATA_MODELS=local_only` (default) makes every job that reads private content (mail, call transcripts,
 chats, documents, coding sessions) refuse a role whose model is not local, with a message that names the fix. Wired today:
-the coding-session summary, the document jobs of mem0-ingest and the graph extraction; the other jobs are being classified (SPEC 826.7).
+the coding-session summary, the document jobs of eri-brain-ingest and the graph extraction; the other jobs are being classified (SPEC 826.7).
 See also [privacy.md](privacy.md).
 `allow_cloud` lets them use the model you chose (your choice and responsibility; the first use is logged). A role is
 local when `BATCH_MODEL_LOCAL` is true (default), the model is listed in `LOCAL_MODELS`, and the model registry does not

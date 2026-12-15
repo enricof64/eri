@@ -3,11 +3,11 @@
 ## Retention
 
 Per class, per person, with the default of each, in [`../operate/retention.md`](../operate/retention.md). The mode is `dry_run`
-until the host sets `RETENTION_MODE=live` on **both** brain-assist and mem0-api.
+until the host sets `RETENTION_MODE=live` on **both** brain-assist and eri-brain-api.
 
 ## Erasing a person, a space or a project (GDPR art. 17)
 
-`POST /v1/admin/erase` on mem0-api. Administrators only; never with a service token, never while "configure as"
+`POST /v1/admin/erase` on eri-brain-api. Administrators only; never with a service token, never while "configure as"
 (impersonation) is active.
 
 ```

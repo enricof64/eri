@@ -39,7 +39,7 @@ NAME = f"eri-migrations-rt-{secrets.token_hex(4)}"
 PW = secrets.token_hex(16)
 
 
-# Tables a live install has because mem0-api creates them at start (the rollbacks
+# Tables a live install has because eri-brain-api creates them at start (the rollbacks
 # rightly leave them alone), but the baseline does not: 0006 says so itself.
 # Created first, so "the schema from before the migration" is what production had.
 APP_CREATED = """

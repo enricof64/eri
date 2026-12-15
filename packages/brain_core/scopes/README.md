@@ -1,7 +1,7 @@
 # brain_core.scopes: who sees what
 
 Visibility resolution for ERI, **multi-tenant**. It replaces
-the implicit rule that today is scattered in `mem0-api/server.py`
+the implicit rule that today is scattered in `eri-brain-api/server.py`
 (`merge_scopes()`, the block inside `verify_mcp_token()`, `/v1/users/by-email`)
 and in `brain_core.auth.actor.Registry.expand_scopes()`.
 
@@ -144,7 +144,7 @@ is in a group, which is exactly what isolation hides.
 
 ---
 
-## Compatibility with `mem0-api/server.py`
+## Compatibility with `eri-brain-api/server.py`
 
 `ScopeResolver.merge_scopes(user)` has **identical signature and return type** to
 `merge_scopes()` in `server.py` (`List[str]`, the user always first),
@@ -241,8 +241,8 @@ python3 -m pytest packages/brain_core/scopes/test_scopes.py -q
 ## `labels.py`: who owns what (multi-user audit 2026-10-11)
 
 `resolver.py` decides who **sees** a scope; `labels.py` decides which scope an item
-**belongs to** when it comes in. It is used by mem0-ingest (under which user to
-index) and mem0-api (which live data to serve to whoever asks): two copies that
+**belongs to** when it comes in. It is used by eri-brain-ingest (under which user to
+index) and eri-brain-api (which live data to serve to whoever asks): two copies that
 diverge show one person's data to another with no error.
 
 Single rule: **shared only if explicitly shared**. What no rule recognises belongs
@@ -252,10 +252,10 @@ silently, to the shared scope or to a third person.
 
 | source | default | shared opt-in | variables |
 |---|---|---|---|
-| Calendar (CalDAV) | the environment account belongs to `CALDAV_OWNER` = primary user (was `family`) | collections listed in `CALDAV_FAMILY_CALENDARS` (name or URI segment) → `family`; mem0-api lets `family` read them from the owner's agenda, and **only those** | `CALDAV_OWNER`, `CALDAV_FAMILY_CALENDARS` (mem0-api **and** mem0-ingest, same value) |
+| Calendar (CalDAV) | the environment account belongs to `CALDAV_OWNER` = primary user (was `family`) | collections listed in `CALDAV_FAMILY_CALENDARS` (name or URI segment) → `family`; eri-brain-api lets `family` read them from the owner's agenda, and **only those** | `CALDAV_OWNER`, `CALDAV_FAMILY_CALENDARS` (eri-brain-api **and** eri-brain-ingest, same value) |
 | SiYuan | unmapped notebook → `SIYUAN_OWNER` = primary user (was `family`) | per-notebook map from the dashboard (`siyuan_notebook_owners`) | `SIYUAN_OWNER`; the `knowledge` layer of /v1/ask and the graph filter by notebook owner |
 | Paperless | Paperless owner of the document → `PAPERLESS_USER_MAP`; the token's account = `INGEST_USER`; without an owner → `PAPERLESS_UNOWNED_USER` | the tags in `PAPERLESS_TAG_USERS` are an explicit override | unmapped owner → `PAPERLESS_UNMATCHED` (`quarantine` = not indexed, old copy and distillates removed) |
-| Nextcloud | every file belongs to the account holder | per-folder rules (`NC_USER_RULES`) **only** on the accounts in `NC_SHARED_ACCOUNTS` | same value in mem0-ingest and brain-assist |
+| Nextcloud | every file belongs to the account holder | per-folder rules (`NC_USER_RULES`) **only** on the accounts in `NC_SHARED_ACCOUNTS` | same value in eri-brain-ingest and brain-assist |
 | AFFiNE | unmapped workspace → `INGEST_USER` | `AFFINE_WS_OWNERS=family=<ws-id>` for a family workspace | format `user=ws1,ws2;user2=ws3` |
 | Tasks | Each person's store (CalDAV or their Vikunja, `tasks` connector) via brain-assist (`/v1/internal/tasks`, SPEC §36.11): /v1/ask, /v1/today, /v1/timeline, /v1/tasks/* read ONLY the requested user's, and only if the actor can write there (`_may_see_tasks`, `require_writable_user`: a `reader` grant does not open the tasks) | — | — |
 | Wealthfolio | URL **and** password from the user's connection; env/file only for `WEALTHFOLIO_OWNER` | — | session cookie cached per (user, instance) |

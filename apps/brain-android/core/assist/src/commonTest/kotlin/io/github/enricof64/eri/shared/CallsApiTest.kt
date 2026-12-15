@@ -44,7 +44,7 @@ class CallsApiTest {
 
     @Test fun indexUnavailableIsAnError() = runTest {
         val a = api {
-            respond("""{"error":{"code":"caller.index_unavailable","message":"mem0-api"}}""", HttpStatusCode.ServiceUnavailable, json)
+            respond("""{"error":{"code":"caller.index_unavailable","message":"eri-brain-api"}}""", HttpStatusCode.ServiceUnavailable, json)
         }
         val e = assertFailsWith<BrainApiException> { a.callerIndex() }
         assertEquals("caller.index_unavailable", e.code)

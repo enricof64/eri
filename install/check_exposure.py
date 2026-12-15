@@ -28,13 +28,13 @@ PORTS: Dict[str, Tuple[str, str, str]] = {
     "SB_DASHBOARD_PORT": ("127.0.0.1:8769", "dashboard LAN port (acts as the primary person, NO login)", "critical"),
     "SB_BRAIN_ASSIST_PORT": ("127.0.0.1:8790", "brain-assist (chat, apps; every route needs a token)", "warning"),
     "SB_HOOKS_PUBLISH": ("127.0.0.1:8791", "brain-assist ticket webhooks (HMAC)", "warning"),
-    "SB_MEM0_MCP_PORT": ("127.0.0.1:8767", "memory MCP server (bearer token)", "warning"),
+    "SB_BRAIN_MCP_PORT": ("127.0.0.1:8767", "memory MCP server (bearer token)", "warning"),
     "SB_CODING_MCP_PORT": ("127.0.0.1:8768", "coding MCP server (bearer token)", "warning"),
     "SB_CALENDAR_PORT": ("127.0.0.1:5233", "CalDAV (basic auth)", "warning"),
     "SB_MONICA_PORT": ("127.0.0.1:8092", "Monica CRM (its own login)", "warning"),
     # profile `auth`: meant to sit behind your TLS proxy; open to the network only on purpose
     "SB_AUTH_PORT": ("127.0.0.1:4180", "OIDC login proxy (plain HTTP: needs TLS in front)", "warning"),
-    "SB_MEM0_MCP_OAUTH_PORT": ("127.0.0.1:8777", "memory MCP OAuth front (plain HTTP)", "warning"),
+    "SB_BRAIN_MCP_OAUTH_PORT": ("127.0.0.1:8777", "memory MCP OAuth front (plain HTTP)", "warning"),
     "SB_CODING_MCP_OAUTH_PORT": ("127.0.0.1:8778", "coding MCP OAuth front (plain HTTP)", "warning"),
 }
 

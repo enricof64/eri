@@ -59,7 +59,7 @@ jobs:
     needs: [checks, tests]
     # A reusable workflow with all jobs skipped (nothing to test, e.g. a
     # change to the Dockerfile alone) ends up `skipped`, and a skipped `needs`
-    # would skip the images too: on 2026-10-21 mem0-api was not
+    # would skip the images too: on 2026-10-21 eri-brain-api was not
     # republished this way. We publish if the gates are green and the tests
     # have not failed.
     if: >-

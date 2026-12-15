@@ -15,7 +15,7 @@ not compliance.
 
 - **[mem0](https://github.com/mem0ai/mem0)** by the Mem0 team. The memory layer
   started as a thin service around the `mem0ai` library, and it still shows in
-  the names: `mem0-api`, `mem0-ingest`, `mem0-mcp`, `mem0-dashboard`. The idea
+  the database, role and table names (`mem0`, `mem0_memories`). The idea
   that an assistant's memory should be *facts distilled from conversations*,
   updated instead of appended, comes from there.
 - **[agentmemory](https://github.com/rohitg00/agentmemory)** by Rohit Ghumare,

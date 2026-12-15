@@ -21,7 +21,7 @@ Three rules, in this order:
    Consent is checked BEFORE credentials: someone without consent is not even
    told whether the other person has Dawarich.
 2. **The person's credentials.** Everyone has their own Dawarich account: the
-   per-user `dawarich` connector of the mem0-api registry
+   per-user `dawarich` connector of the eri-brain-api registry
    (`GET /v1/internal/connections/dawarich`, service token). No fallback
    to someone else's account.
 3. **Honesty about age.** The «real time» is the last point the phone
@@ -259,7 +259,7 @@ def reset_state() -> None:
     _GEO.clear()
 
 
-# ── the person's Dawarich credentials (mem0-api registry) ──────────────────
+# ── the person's Dawarich credentials (eri-brain-api registry) ──────────────────
 _CRED: Dict[str, Any] = {"exp": 0.0, "users": {}}
 
 
@@ -280,7 +280,7 @@ async def _dawarich_get(conf: Dict[str, str], params: Dict[str, Any]) -> List[di
     headers = {"X-Forwarded-Proto": "https"}
     if conf.get("host"):
         # Rails host authorization: Dawarich answers only if it believes it is
-        # reached by its public name over https (see mem0-api).
+        # reached by its public name over https (see eri-brain-api).
         headers["Host"] = conf["host"]
     try:
         r = await http.client().get(f"{conf['url']}/api/v1/points", headers=headers, timeout=15,

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """Helper of install/harden.sh, run INSIDE the containers (stdin, standard library only).
 
-    docker compose exec -T mem0-api python - verify < install/harden_token.py
-    docker compose exec -T mem0-api python - mint   < install/harden_token.py
-    docker compose exec -T mem0-api python - probe-mem0 < install/harden_token.py
-    docker compose exec -T mem0-api python - probe-rag  < install/harden_token.py
+    docker compose exec -T eri-brain-api python - verify < install/harden_token.py
+    docker compose exec -T eri-brain-api python - mint   < install/harden_token.py
+    docker compose exec -T eri-brain-api python - probe-mem0 < install/harden_token.py
+    docker compose exec -T eri-brain-api python - probe-rag  < install/harden_token.py
     docker compose exec -T brain-assist python - probe-peer < install/harden_token.py
 
 verify      is the service token of this container (BRAIN_REST_TOKEN) a valid,
@@ -26,7 +26,10 @@ import urllib.request
 REST = os.environ.get("BRAIN_REST_TOKEN", "")
 ADMIN = os.environ.get("BRAIN_ADMIN_TOKEN", "")
 API = "http://127.0.0.1:8050"
-MEM0 = os.environ.get("MEM0_API", "http://mem0-api:8050").rstrip("/")
+# Piped to `python -` inside a container: no __file__, no brain_core to import, so the fallback
+# of compat_env (SPEC 947.2.1) is spelled out here. Old names are still accepted.
+MEM0 = (os.environ.get("ERI_BRAIN_API_URL") or os.environ.get("MEM0_API_URL")  # compat:old-name
+        or os.environ.get("MEM0_API") or "http://eri-brain-api:8050").rstrip("/")  # compat:old-name
 RAG = "http://eri-rag-api:8771"
 
 
@@ -90,11 +93,11 @@ def probe_mem0():
     # /v1/internal/settings/ingest answers only to a service credential: the
     # sharpest route to prove that the bearer is what lets internal traffic in.
     return _checks([
-        ("mem0-api /health without a token", http("GET", f"{API}/health")[0], 200),
-        ("mem0-api sensitive route without a token", http("GET", f"{API}/v1/internal/settings/ingest")[0], 401),
-        ("mem0-api sensitive route, wrong token", http("GET", f"{API}/v1/stats",
+        ("eri-brain-api /health without a token", http("GET", f"{API}/health")[0], 200),
+        ("eri-brain-api sensitive route without a token", http("GET", f"{API}/v1/internal/settings/ingest")[0], 401),
+        ("eri-brain-api sensitive route, wrong token", http("GET", f"{API}/v1/stats",
                                                     headers={"Authorization": "Bearer sbmcp_not-a-real-token"})[0], 401),
-        ("mem0-api service route with the service token", http("GET", f"{API}/v1/internal/settings/ingest",
+        ("eri-brain-api service route with the service token", http("GET", f"{API}/v1/internal/settings/ingest",
                                                               headers=bearer)[0], 200),
     ])
 
@@ -109,7 +112,7 @@ def probe_rag():
 
 def probe_peer():
     return _checks([
-        ("brain-assist -> mem0-api with its service token",
+        ("brain-assist -> eri-brain-api with its service token",
          http("GET", f"{MEM0}/v1/internal/settings/ingest", headers={"Authorization": f"Bearer {REST}"})[0], 200),
     ])
 

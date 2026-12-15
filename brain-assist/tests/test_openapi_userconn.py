@@ -3,7 +3,7 @@
 
 A tool server listed by the operator in MCP_USER_CONNECTORS receives, on every
 call, the CALLER's identity and that person's own token of the connector (from
-mem0-api's registry), never somebody else's; without one, nothing is called.
+eri-brain-api's registry), never somebody else's; without one, nothing is called.
 The server is a real FastAPI app on 127.0.0.1 that echoes the headers it got.
 Fictional people: alice (owner), bob (member of household), carol (no Mealie).
 """

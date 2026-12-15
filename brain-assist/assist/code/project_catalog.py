@@ -16,7 +16,7 @@ link names it or one of its remotes IS the project's primary (`work.matches`,
 
 The ERI Code owner only (`require_owner`: the server's folders are theirs),
 from the personal space (`409 code.personal_only` with a work space header).
-Projects are read and written in mem0-api AS the person (internal routes), so
+Projects are read and written in eri-brain-api AS the person (internal routes), so
 membership and capabilities decide there. Folders are only read through the
 runner's listing; a path is a single top-level name of that listing, never a
 path outside the projects root.

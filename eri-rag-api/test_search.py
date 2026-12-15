@@ -30,7 +30,7 @@ non trova le parafrasi. I casi qui sotto tengono fermi i due contratti che
     pagato), quindi va fissato invece che ricordato.
 
 `packages/brain_core/retrieval/test_fusion.py` copre già la normalizzazione per
-scope e la fusione a terzili lato mem0-api: qui non si duplica niente di
+scope e la fusione a terzili lato eri-brain-api: qui non si duplica niente di
 quello, si copre la fusione RRF dentro eri-rag-api e il chunking.
 """
 from __future__ import annotations
@@ -106,7 +106,7 @@ from brain_core.auth import deps as auth_deps  # noqa: E402
 from brain_core.auth.actor import Actor  # noqa: E402
 
 #: Chi chiama nei test di ricerca: il token di servizio (scope 'all'), come
-#: mem0-api e brain-assist. L'autorizzazione per persona ha la sua suite
+#: eri-brain-api e brain-assist. L'autorizzazione per persona ha la sua suite
 #: (test_isolation.py); qui interessa la fusione.
 SERVICE = Actor(user_id="alice", via="service-token", scopes=["all"])
 
@@ -267,7 +267,7 @@ class TestChunking(unittest.TestCase):
         self.assertEqual(srv.chunk_text("x" * srv.CHUNK_MIN), [])
 
     def test_appena_sopra_la_soglia_un_chunk_c_e(self):
-        """`mem0-ingest` accetta un documento da 40 caratteri in su; qui la
+        """`eri-brain-ingest` accetta un documento da 40 caratteri in su; qui la
         soglia è `> CHUNK_MIN`, cioè 41. I due estremi non coincidono: vedi la
         nota nel report della PR."""
         self.assertEqual(srv.chunk_text("x" * (srv.CHUNK_MIN + 1)),

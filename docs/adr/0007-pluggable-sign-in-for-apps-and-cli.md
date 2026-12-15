@@ -21,7 +21,7 @@ Today the identity provider is wired in three places, each its own way:
    provider's URLs from Pocket ID's own paths (`{issuer}/authorize`,
    `{issuer}/api/oidc/token`, `{issuer}/.well-known/jwks.json`), and map an
    identity with `OIDC_SUB_MAP` / `OIDC_SCOPE_MAP` (`shared/brain_auth.py`);
-3. brain-assist and mem0-api, which never see a provider token: they trust the
+3. brain-assist and eri-brain-api, which never see a provider token: they trust the
    e-mail nginx forwards with a shared secret.
 
 ## Decision
@@ -29,7 +29,7 @@ Today the identity provider is wired in three places, each its own way:
 1. **The device keeps an `sbmcp_` device token; the provider token is only
    exchanged once.** After the person signs in with the provider, the client
    sends the provider's `id_token` to brain-assist `POST /v1/auth/exchange`.
-   brain-assist verifies it, maps it to an ERI user and asks mem0-api to mint a
+   brain-assist verifies it, maps it to an ERI user and asks eri-brain-api to mint a
    device token with the rules of «Collega l'app» (scope `@me`, 365 days, named
    `app-<user>-<device>`, `app-<user>-eri-cli-<host>` for the CLI). Everything
    after login is unchanged: the same token, the same «Telefoni collegati»
@@ -70,7 +70,7 @@ Today the identity provider is wired in three places, each its own way:
 - The QR / code / pasted-token paths and the dashboard login are unchanged.
 - The exchange is a public route: strict input checks, a per-IP and global rate
   limit, a single-use cache of `id_token` hashes (replay), a maximum token age,
-  no token in any log, an audit row in mem0-api for every mint.
+  no token in any log, an audit row in eri-brain-api for every mint.
 - A deployer registers one public client at their provider with the device
   grant and/or the redirect URIs above, and lists it; nothing else.
 - The device token outlives the provider session on purpose (it is the same

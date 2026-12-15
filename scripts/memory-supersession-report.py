@@ -3,7 +3,7 @@
 """Daily report of memory supersessions, ALL paths, with an alarm (SPEC §256).
 
 `full-consolidation.py` has its own cap (FULL_MAX_SUPERSEDED, §244) but the biggest peak ever seen (1,492 rows on one
-day) came from the write path `mem0-ingest -> POST /v1/memories/ with a fact_key -> _supersede_by_fact_key`, which no
+day) came from the write path `eri-brain-ingest -> POST /v1/memories/ with a fact_key -> _supersede_by_fact_key`, which no
 cap covers. This job only COUNTS: it asks `GET /v1/memories/supersession-report` (rows grouped by `superseded_at`,
 person, with/without `fact_key`; never text), prints a table and exits 1 when a day in the window exceeds
 SUPERSESSION_DAILY_ALARM (default 400, `--threshold` overrides), after a host notification.
@@ -15,8 +15,10 @@ READ-ONLY. It writes nothing, not even a journal entry. A first big ingest of a 
 Cron (proposal, after the nightly consolidation): `ntfy-run memory_supersession_report python3 scripts/memory-supersession-report.py`.
 """
 import argparse, json, os, subprocess, sys, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packages"))
+from brain_core import compat_env  # noqa: E402
 
-MEM0_API = os.getenv("MEM0_API", "http://localhost:8050")
+ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://localhost:8050")  # compat:old-name
 
 
 def _token() -> str:
@@ -33,7 +35,7 @@ def _token() -> str:
 
 
 def api_get(path: str) -> dict:
-    req = urllib.request.Request(f"{MEM0_API}{path}")
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}")
     if _token():
         req.add_header("Authorization", f"Bearer {_token()}")
     with urllib.request.urlopen(req, timeout=60) as r:

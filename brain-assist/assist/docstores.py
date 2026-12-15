@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """Paperless-ngx and Nextcloud (WebDAV) client for «Condividi con ERI».
 
-Credentials: from mem0-api's connector registry
+Credentials: from eri-brain-api's connector registry
 (`GET /v1/internal/connections/{paperless|nextcloud}`, service token,
-10 min cache) — the same ones mem0-ingest uses. Paperless is `shared` (one
+10 min cache) — the same ones eri-brain-ingest uses. Paperless is `shared` (one
 instance, one token), Nextcloud is `per_user` (each person has their own account).
 Fallbacks from brain-assist environment variables: `PAPERLESS_URL` +
 `PAPERLESS_TOKEN`; for Nextcloud `NEXTCLOUD_FALLBACK_ROOTS` (e.g.
@@ -97,7 +97,7 @@ async def _pl(c: PaperlessConf, method: str, path: str, *, timeout: float = 15.0
 
 
 def paperless_user_tag(user_id: str) -> Optional[str]:
-    """The user's routing tag (same rule as mem0-ingest,
+    """The user's routing tag (same rule as eri-brain-ingest,
     `PAPERLESS_TAG_USERS=bob=bob;family=family,famiglia`): so the
     document uploaded by Bob is attributed to her by the ingest."""
     for rule in (os.getenv("PAPERLESS_TAG_USERS") or "").split(";"):
@@ -258,7 +258,7 @@ async def connection_strict(service: str) -> Dict[str, Any]:
         d = await brain._req("GET", brain._m(f"/v1/internal/connections/{service}"), timeout=10)
     except ApiError as e:
         if hit and time.time() - hit[2] < CONN_TTL:
-            return hit[1]          # a past SUCCESS stands in while mem0-api restarts, as the plain lookup always did
+            return hit[1]          # a past SUCCESS stands in while eri-brain-api restarts, as the plain lookup always did
         raise ApiError(503, "notes.unavailable", f"the connector registry is unreachable ({e.code})")
     d = d if isinstance(d, dict) else {}
     _STRICT[service] = (time.time() + STRICT_TTL, d, time.time())   # a failure is never cached as an answer

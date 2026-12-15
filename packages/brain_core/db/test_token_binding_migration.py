@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0009_token_binding (SPEC §65): two nullable
 columns on mcp_tokens, idempotent, rollback exact. Executed for real by
-mem0-api/tests/pg_token_check.py (scripts/db-migration-rehearsal.sh)."""
+eri-brain-api/tests/pg_token_check.py (scripts/db-migration-rehearsal.sh)."""
 from __future__ import annotations
 
 import re

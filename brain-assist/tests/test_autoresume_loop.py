@@ -121,7 +121,7 @@ def test_fingerprint_for_recently_refused():
     assert fp1 == fp2, "same request should have same fingerprint"
 
     # Different arguments should have different fingerprints
-    fp3 = approvals._fingerprint("ops", "restart", "mem0-api", None)
+    fp3 = approvals._fingerprint("ops", "restart", "eri-brain-api", None)
     assert fp1 != fp3, "different args should have different fingerprints"
 
 

@@ -42,7 +42,7 @@ CAT = {s["id"]: s["category"] for s in WORKFLOW}
 
 
 class Tickets:
-    """mem0-api's internal ticket door for two tickets, as the person: what
+    """eri-brain-api's internal ticket door for two tickets, as the person: what
     brain-assist asked (`as_user`, `via`) is recorded."""
 
     def __init__(self, fake):
@@ -254,7 +254,7 @@ def test_a_ticket_that_already_carries_eri_keeps_it(client, world, tickets):  # 
 
 
 def test_an_open_blocker_stops_the_start_until_the_second_tap(client, world, tickets):  # noqa: F811
-    # mem0-api computes `blocked_by` from both link directions; either one reaches here the same way
+    # eri-brain-api computes `blocked_by` from both link directions; either one reaches here the same way
     tickets.t[TID]["blocked_by"] = [{"id": TID3, "ref": "DOCS-1", "open": True}]
     n = len(world["runner"].of("POST", "/sessions"))
     r = client.post(_url(), headers=H("bob"), json={"plan": False})

@@ -11,11 +11,11 @@ retention* (default 90, `0` = forever).
 | Class | What expires | Default | Kept | Where |
 |---|---|---|---|---|
 | `calls` | call audio and the raw transcript | 90 days | summary, notes in the contact, diary entry | brain-assist |
-| `journal_audio` | the verbatim text of a voice-diary entry | 90 days | analysis, mood, themes, facts | mem0-api |
-| `capture` | raw coding-session events | 90 days | session summary, lessons | mem0-api |
-| `sms` | the server copy of text messages | **0 (never)** unless the person or `PHONE_SMS_RETENTION_DAYS` sets it | the phone keeps the originals | mem0-api |
+| `journal_audio` | the verbatim text of a voice-diary entry | 90 days | analysis, mood, themes, facts | eri-brain-api |
+| `capture` | raw coding-session events | 90 days | session summary, lessons | eri-brain-api |
+| `sms` | the server copy of text messages | **0 (never)** unless the person or `PHONE_SMS_RETENTION_DAYS` sets it | the phone keeps the originals | eri-brain-api |
 | `feedback` | the question and answer copied into a «Not right» report | 180 days, after the diagnosis exists | verdict, ticket link | brain-assist |
-| `supersession` | the journal lines that record a replaced fact (old values) | 365 days | the current facts | mem0-api |
+| `supersession` | the journal lines that record a replaced fact (old values) | 365 days | the current facts | eri-brain-api |
 
 Not covered by a class: chat history (`CHAT_HISTORY_RETENTION_DAYS`, optional), the trash (30 days), the messaging digest (14 days),
 push registrations (180 days unused), proactive state (30 days). Memories, documents, mail cards, WhatsApp and Matrix content
@@ -27,7 +27,7 @@ containers say `live`, so a fresh install keeps everything. Per-person days are 
 
 ## Switching it on
 
-1. `RETENTION_MODE=dry_run` (the default) in the env of **brain-assist and mem0-api**. The nightly job counts and
+1. `RETENTION_MODE=dry_run` (the default) in the env of **brain-assist and eri-brain-api**. The nightly job counts and
    deletes nothing. Add the host cron line `run-job.sh retention` (see `brain-assist/scripts/run-job.sh`).
 2. Read the job outcome for a few days (`eligible`, `undistilled`: items waiting for their summary).
 3. `RETENTION_MODE=live` on **both** containers. If only one says `live`, nothing is deleted.

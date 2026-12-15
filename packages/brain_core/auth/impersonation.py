@@ -2,7 +2,7 @@
 """«Configure as <person>»: the administrator's session on somebody else's profile.
 
 Pure policy, no I/O. The session itself (table, tokens, audit) lives in
-mem0-api; the resolver (actor.py) turns a valid session into an Actor whose
+eri-brain-api; the resolver (actor.py) turns a valid session into an Actor whose
 `user_id` is the person and whose `impersonator` is the administrator.
 
 Two rules shape everything here:
@@ -128,7 +128,7 @@ def is_sensitive(method: str, path: str) -> bool:
 Verdict = Tuple[str, str]   # (target, session_id)
 
 
-# ── Session store (shared by mem0-api and eri-rag-api; DB-API connection) ─────
+# ── Session store (shared by eri-brain-api and eri-rag-api; DB-API connection) ─────
 
 import hashlib
 import json

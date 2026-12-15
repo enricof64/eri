@@ -69,9 +69,9 @@ def test_published_ports_are_loopback_unless_public_by_design():
 
 
 def test_dashboard_admin_port_defaults_to_loopback():
-    ports = [_expand(p) for p in _compose()["services"]["mem0-dashboard"]["ports"]]
+    ports = [_expand(p) for p in _compose()["services"]["eri-brain-dashboard"]["ports"]]
     assert any(p.startswith("127.0.0.1:") and p.endswith(":8769") for p in ports), (
-        f"mem0-dashboard (admin port 8769) must default to 127.0.0.1, got {ports}"
+        f"eri-brain-dashboard (admin port 8769) must default to 127.0.0.1, got {ports}"
     )
 
 

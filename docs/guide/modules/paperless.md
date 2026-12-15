@@ -5,7 +5,7 @@ Only an administrator can change it.
 
 ## What ERI does with it
 
-- The ingest (`ingest_paperless` in `mem0-ingest`) imports the text Paperless has already extracted
+- The ingest (`ingest_paperless` in `eri-brain-ingest`) imports the text Paperless has already extracted
   (`content`) for each document. ERI does no OCR of its own.
 - Each document is attributed to one user by routing. Per `.env.example`, the owner comes from the
   document owner (`PAPERLESS_USER_MAP`), and the tag rule (`PAPERLESS_TAG_USERS`) is an explicit override.

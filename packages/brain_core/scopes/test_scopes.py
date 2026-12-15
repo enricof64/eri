@@ -35,7 +35,7 @@ from brain_core.scopes.resolver import (  # noqa: E402
 )
 
 # ── Dati finti ───────────────────────────────────────────────────────────────
-# Stessa forma di mem0-api.registry(). `sara` è disattivata: serve a provare che
+# Stessa forma di eri-brain-api.registry(). `sara` è disattivata: serve a provare che
 # un grant verso di lei non conta.
 
 REGISTRY = {

@@ -5,9 +5,9 @@ Before: brain-assist (never the sandbox: no new egress, no credentials in it)
 builds a SHORT context block that code-runner prepends to the first prompt:
 
 - the last Code sessions of the same project (local store, their summaries);
-- the coding-session journal of the Second Brain (mem0-api `/v1/sessions/`,
+- the coding-session journal of the Second Brain (eri-brain-api `/v1/sessions/`,
   service token) — sessions of other clients, e.g. Claude Code;
-- the project doc (mem0-api `/v1/knowledge/project-doc/<repo>`);
+- the project doc (eri-brain-api `/v1/knowledge/project-doc/<repo>`);
 - the code graph: `query_graph(repo, task)` on the eri-coding MCP
   (`CODE_MEMORY_MCP_URL` + `CODE_MEMORY_MCP_TOKEN_FILE`, optional);
 - lessons of the project from the native capture store (`/v1/capture/lessons`, SPEC §810, flag
@@ -283,7 +283,7 @@ def summary_text(r: Dict[str, Any], live: Dict[str, Any], finished: Dict[str, An
 
 
 async def journal_session(r: Dict[str, Any], summary: str, files: List[Dict[str, Any]]) -> bool:
-    """`POST /v1/sessions/` on mem0-api (the coding-session journal)."""
+    """`POST /v1/sessions/` on eri-brain-api (the coding-session journal)."""
     c = cfg()
     if not c["journal"]:
         return False

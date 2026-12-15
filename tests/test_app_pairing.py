@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""mem0-api/app_pairing.py: the «Collega l'app» QR carries a one-time code,
+"""eri-brain-api/app_pairing.py: the «Collega l'app» QR carries a one-time code,
 never the token (audit 2026-10-11, finding 21).
 
 Imported directly (it needs only FastAPI), with a fake database cursor: the
@@ -18,7 +18,7 @@ pytest.importorskip("fastapi")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "mem0-api"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "eri-brain-api"))
 import app_pairing as ap  # noqa: E402
 
 TOKEN = "sbmcp_" + "0123456789abcdef" * 3

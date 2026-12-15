@@ -235,7 +235,7 @@ def test_compose_fits_and_keeps_the_hint():
 
 FMTS = [
     {"format_id": "ok-audio", "protocol": "https", "url": "https://rr1.googlevideo.com/a", "acodec": "aac"},
-    {"format_id": "lan", "protocol": "https", "url": "http://mem0-api:8000/v1/internal", "acodec": "aac"},
+    {"format_id": "lan", "protocol": "https", "url": "http://eri-brain-api:8000/v1/internal", "acodec": "aac"},
     {"format_id": "meta", "protocol": "https", "url": "http://169.254.169.254/latest/meta-data", "acodec": "aac"},
     {"format_id": "file", "protocol": "https", "url": "file:///etc/passwd", "acodec": "aac"},
     {"format_id": "hls", "protocol": "m3u8_native", "url": "https://cdn.example.net/playlist.m3u8", "acodec": "aac"},
@@ -249,20 +249,20 @@ FMTS = [
 @pytest.fixture
 def lan(monkeypatch):
     from brain_core import netguard
-    ips = {"mem0-api": "172.30.0.7", "10.0.0.5": "10.0.0.5"}
+    ips = {"eri-brain-api": "172.30.0.7", "10.0.0.5": "10.0.0.5"}
     monkeypatch.setattr(netguard, "RESOLVER", lambda host, port: [ips.get(host, "157.240.1.174")])
 
 
 def test_formats_pointing_inside_are_dropped_before_yt_dlp_downloads(client, env, monkeypatch, lan):
     monkeypatch.setenv("CHEF_STT_URL", "http://whisper.test/v1")
     procs = FakeProcs(info=dict(INFO, formats=[dict(f) for f in FMTS],
-                                requested_formats=[dict(FMTS[1])], url="http://mem0-api:8000/x"))
+                                requested_formats=[dict(FMTS[1])], url="http://eri-brain-api:8000/x"))
     monkeypatch.setattr(video, "_run", procs)
     assert _post(client, "https://www.instagram.com/reel/abc/").status_code == 200
     (loaded, *_) = procs.loaded
     assert [f["format_id"] for f in loaded["formats"]] == ["ok-audio"]       # inside/file/HLS/fragment formats gone
     assert "requested_formats" not in loaded or loaded["requested_formats"] == []
-    assert not str(loaded.get("url", "")).startswith("http://mem0-api")
+    assert not str(loaded.get("url", "")).startswith("http://eri-brain-api")
 
 
 def test_manifest_formats_are_allowed_when_egress_is_proxied(client, env, monkeypatch, lan):

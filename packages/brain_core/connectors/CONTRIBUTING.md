@@ -78,7 +78,7 @@ class Readeck(Connector):
     env = {"url": "READECK_URL", "token": "READECK_TOKEN"}
 
     # Who reads this connector. Purely informative (documents the catalogue).
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     # Only if the recorded source differs from the key, like `caldav` which
     # writes `calendar`. When in doubt, leave it out.

@@ -38,7 +38,7 @@ STORY = [
     ("    ok  web chat enabled for this machine (ASSIST_LAN_IDENTITY=1: every port is loopback-only)", GREEN, 0.7),
     ("    chat=fake-chat embeddings=fake-embed  endpoint=http://fake-llm:8000/v1", DIM, 0.6),
     ("==> 3/6 Images", CYAN, 0.8),
-    ("==> 4/6 Starting: postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest", CYAN, 1.2),
+    ("==> 4/6 Starting: postgres eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest", CYAN, 1.2),
     ("==> 5/6 Waiting for the health checks", CYAN, 1.6),
     ("    ok  all services healthy; brain-assist reaches the model endpoint", GREEN, 0.7),
     ("==> Database schema: applying the 26 migrations of a new database", CYAN, 1.2),

@@ -163,7 +163,7 @@ async def _lifespan(_app):
     from . import ephemeral as _ephemeral
     _ephemeral.start_sweeper()            # SPEC §713.16: temporary sessions expire without waiting for another request
     from . import instance as instance_settings
-    instance_settings.start()             # Sistema → Istanza: seed + refresh from mem0-api
+    instance_settings.start()             # Sistema → Istanza: seed + refresh from eri-brain-api
     timers.start_worker()                 # SPEC §33: ends the in-chat timers
     notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti» (check again in 10 minutes)
@@ -350,7 +350,7 @@ app.include_router(inbox.router)        # notification archive («Notifiche» se
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push (legacy-compatible route), jobs, status
 from .erase import router as erase_router  # noqa: E402
-app.include_router(erase_router)       # GDPR art. 17: sweep of the SQLite stores for mem0-api's /v1/admin/erase
+app.include_router(erase_router)       # GDPR art. 17: sweep of the SQLite stores for eri-brain-api's /v1/admin/erase
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
 app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
 app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknown numbers (opt-in)
@@ -375,15 +375,15 @@ app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider i
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_markdown_router)  # notes as Markdown: export/import (SPEC §784.2b); BEFORE `/{note_id}`
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
-app.include_router(wiki_router)           # the native wiki, proxied to mem0-api (SPEC §806)
+app.include_router(wiki_router)           # the native wiki, proxied to eri-brain-api (SPEC §806)
 app.include_router(project_hub_router)    # one project id; rows «Chat · N», «Wiki · N» (SPEC §809)
 app.include_router(webpush_router)         # SPEC §434: Web Push for the web chat
 app.include_router(apns_router)            # SPEC §460: APNs for the iOS apps
 app.include_router(notes_push.router)     # ERI Note reminders (SPEC §188.2)
 app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
-app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
+app.include_router(tasks_internal_router)  # a person's tasks for eri-brain-api (SPEC §36.11)
 app.include_router(items_router)          # tasks + tickets in one read-only list (/v1/items)
-app.include_router(items_internal_router)  # the same for mem0-api (dashboard, MCP)
+app.include_router(items_internal_router)  # the same for eri-brain-api (dashboard, MCP)
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's
 app.include_router(work_folders_router)  # work projects ⇄ chat folders, «Trasforma in progetto» (SPEC §98)
 app.include_router(work_merge_router)    # «Unisci a un progetto»: merge personal folder into work project (SPEC §98.9)

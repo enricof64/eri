@@ -7,7 +7,7 @@ and [`docs/deploy/reverse-proxy.md`](../../deploy/reverse-proxy.md).
 
 ## Dashboard sign-in
 
-- Chain: provider → oauth2-proxy → nginx → mem0-api. The **e-mail address** is the join key.
+- Chain: provider → oauth2-proxy → nginx → eri-brain-api. The **e-mail address** is the join key.
   The same address must exist on an active ERI user, or the request is refused (403).
 - The dashboard port that trusts the identity header must not be published. The edge must strip inbound `X-Forwarded-*`.
 - Worked example, Pocket ID (`docs/deploy/oidc.md` §4.1): in **Settings → OIDC Clients → Add client**, set the

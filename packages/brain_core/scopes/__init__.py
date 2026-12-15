@@ -8,7 +8,7 @@
     scopes.merge_scopes("alice")           # → ["alice", "family"]
 
 Il pacchetto non importa FastAPI né `server.py`: registro e grant arrivano come
-callable iniettate, quindi lo stesso codice gira in mem0-api, in eri-rag-api,
+callable iniettate, quindi lo stesso codice gira in eri-brain-api, in eri-rag-api,
 nei server MCP e nei test senza database.
 """
 from .resolver import (

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""mem0-mcp ask_brain shows /v1/ask's partial-result notice first (SPEC §121).
+"""eri-brain-mcp ask_brain shows /v1/ask's partial-result notice first (SPEC §121).
 
 Same harness as test_mcp_owner_gate.py: the server imported for real, a fake
 access token, httpx through MockTransport."""
@@ -16,7 +16,7 @@ _REAL_CLIENT = httpx.AsyncClient
 
 @pytest.fixture(scope="module")
 def brain():
-    return gate._load("brain_mcp_server_notice", "mem0-mcp/server.py")
+    return gate._load("brain_mcp_server_notice", "eri-brain-mcp/server.py")
 
 
 @pytest.fixture

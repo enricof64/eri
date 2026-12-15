@@ -82,7 +82,7 @@ guaranteed, this page says so.
   when OIDC is down). Do not expose it beyond a trusted network; anything reachable from outside
   must go through the authenticating proxy ([deploy guides](deploy/README.md)).
 - Identity is decided by *which port* a request arrived on, not by headers a client can forge
-  (the reasoning is at the top of [`mem0-dashboard/nginx.conf`](../mem0-dashboard/nginx.conf)).
+  (the reasoning is at the top of [`eri-brain-dashboard/nginx.conf`](../eri-brain-dashboard/nginx.conf)).
 - API documentation endpoints (`/docs`, `/openapi.json`) are off unless `ERI_API_DOCS=1`;
   REST authentication is `enforce` by default.
 - More: [hardening](operate/hardening.md).

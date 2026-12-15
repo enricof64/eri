@@ -6,7 +6,7 @@ import io.github.enricof64.eri.shared.mail.*
 /*
  * The email composer card, shared by Android and iOS (SPEC §263) — the pure part (no Compose):
  * fields, recipient chips, undo/redo and the state machine, mirrored from the web card
- * (mem0-dashboard/js/chat/mail-card.js). ERI never sends from a person's own mailbox: the model
+ * (eri-brain-dashboard/js/chat/mail-card.js). ERI never sends from a person's own mailbox: the model
  * stores a card, the person edits it and the SEND is their click (`POST /v1/mail/cards/{id}/send`),
  * followed by a 10-second window with «Undo». The server owns the state; this class keeps the
  * person's edits and folds the server's view over them.

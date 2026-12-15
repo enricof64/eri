@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The pure logic, ported from `mem0-dashboard/tests/wikipage-model.test.mjs`. */
+/** The pure logic, ported from `eri-brain-dashboard/tests/wikipage-model.test.mjs`. */
 class WikiLogicTest {
     private val id = "01JABCDEFGHJKMNPQRSTVWXYZ0"
     private val pr = "pr_01JABCDEFGHJKMNPQRSTVWXYZ0"
@@ -180,7 +180,7 @@ class WikiLogicTest {
         assertFalse(WikiLogic.isReference(ws[1]))
     }
 
-    /** THE case table shared with the web (`mem0-dashboard/tests/wiki-asset-url.test.mjs`, `ASSET_CASES`): change one, change the other. */
+    /** THE case table shared with the web (`eri-brain-dashboard/tests/wiki-asset-url.test.mjs`, `ASSET_CASES`): change one, change the other. */
     private val assetCases = listOf(
         Triple("chap/sec/_index.md", "../../_assets/siyuan/a%201.jpeg", "siyuan/a 1.jpeg"),
         Triple("page.md", "_assets/x.png", "x.png"),

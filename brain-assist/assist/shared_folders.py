@@ -483,7 +483,7 @@ def _person(p: Principal) -> str:
     return p.user_id
 
 
-# ── work projects: ONE source of truth, mem0-api's project members ──────────
+# ── work projects: ONE source of truth, eri-brain-api's project members ──────────
 # A project of a work space (a folder with `space_id` + `brain_project_id`) is
 # shared through `brain_project_members` (the ERI Work «Membri» model): the
 # person joins the space as a PROJECT-SCOPED member (`project_scope=selected`)
@@ -493,7 +493,7 @@ def _person(p: Principal) -> str:
 # (`work_project_invites`) until the person accepts; only then they join the project
 # members, so the project appears for them after accept and not before. The
 # manager sees the person as «invited»; revoking works on a pending invitation.
-# Who may invite is whoever mem0-api says `can_manage` (no names here).
+# Who may invite is whoever eri-brain-api says `can_manage` (no names here).
 
 WORK_ROLE = {"viewer": "guest_readonly", "writer": "member"}
 FROM_WORK_ROLE = {"guest_readonly": "viewer", "guest": "viewer", "member": "writer", "admin": "writer"}
@@ -572,7 +572,7 @@ def _forget_reach() -> None:
 
 
 async def _manager_view(pr: Dict[str, Any], me: str) -> Dict[str, Any]:
-    """mem0-api's answer for `me` on this project; 404 when `me` cannot see it, 403 when they cannot manage."""
+    """eri-brain-api's answer for `me` on this project; 404 when `me` cannot see it, 403 when they cannot manage."""
     try:
         d = await brain.project_members(pr["space_id"], pr["brain_project_id"], me)
     except ApiError as e:

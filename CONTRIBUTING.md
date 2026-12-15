@@ -43,7 +43,7 @@ exists in `weblate/` but is not public yet). How it works, in short:
 
 - **Where the strings live.** `i18n/src/<lang>/<domain>.json` (see
   [`i18n/README.md`](i18n/README.md)). Today the web dashboard still reads
-  `mem0-dashboard/locales/*.json`, which stay in sync with it.
+  `eri-brain-dashboard/locales/*.json`, which stay in sync with it.
 - **Add a language.** Open an issue "language: xx" (or ask in Weblate); a
   maintainer registers it as `draft` in `i18n/config.json`. Then translate;
   step-by-step: [`docs/translating.md`](docs/translating.md).
@@ -71,11 +71,11 @@ One repository, one folder per part. The long version, with the files that matte
 | Folder | What it is |
 |---|---|
 | `brain-assist/` | The assistant: chat, agents, tools, voice, skills, mail and channels (the OpenAI-compatible API) |
-| `mem0-api/` | The REST API of the Second Brain: people, tokens, scopes, memories, journal, notes, projects |
-| `mem0-ingest/` | Scheduled import of every connected service into search and memory |
-| `mem0-mcp/`, `eri-coding-mcp/` | The two MCP servers: personal memory, and coding sessions with the code graph |
+| `eri-brain-api/` | The REST API of the Second Brain: people, tokens, scopes, memories, journal, notes, projects |
+| `eri-brain-ingest/` | Scheduled import of every connected service into search and memory |
+| `eri-brain-mcp/`, `eri-coding-mcp/` | The two MCP servers: personal memory, and coding sessions with the code graph |
 | `eri-rag-api/` | Document search: chunking, vector + full-text search, reranking |
-| `mem0-dashboard/` | The web dashboard (served as static files, no build step) |
+| `eri-brain-dashboard/` | The web dashboard (served as static files, no build step) |
 | `packages/` | Shared Python library `brain_core`: auth, scopes, connectors (one file per service), migrations, retrieval |
 | `shared/` | Small modules copied into several images, and fixtures read by Python, JavaScript and Kotlin |
 | `apps/` | Clients: Kotlin Multiplatform Android and shared core, iOS shells (Swift), desktop shells (Tauri) |
@@ -117,7 +117,7 @@ One repository, one folder per part. The long version, with the files that matte
 ## Tests
 
 Every suite is offline: no network, no database, no containers, no real data.
-CI runs about a dozen of them (brain_core, mem0-api, mem0-ingest, brain-assist,
+CI runs about a dozen of them (brain_core, eri-brain-api, eri-brain-ingest, brain-assist,
 code-runner, the repo-level `tests/`, the dashboard's JS tests, Go, Kotlin ...).
 The full list with the exact command of each is in
 [docs/dev/testing-and-ci.md](docs/dev/testing-and-ci.md). The short version:
@@ -125,7 +125,7 @@ The full list with the exact command of each is in
 ```bash
 scripts/precheck.sh                 # the checks your diff can turn red, offline, in seconds
 cd packages && python3 -m pytest brain_core -q
-cd mem0-api && python3 -m pytest tests -q
+cd eri-brain-api && python3 -m pytest tests -q
 cd brain-assist && python3 -m pytest tests -q
 cd tests && PYTHONPATH=$PWD/../shared python3 -m pytest . -q
 ```

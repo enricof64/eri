@@ -14,5 +14,5 @@ brain-assist/assist/text_transform.py::model:locale-1-tastiera
 brain-assist/assist/tools/weather.py::città (in Italian or local language), 'casa', op
 code-runner/code_runner/config.py::model:eri-nothink
 eri-rag-api/server.py::model:eri-embed
-mem0-api/mem0api/store.py::model:eri-embed
+eri-brain-api/brain_api/store.py::model:eri-embed
 scripts/memory-doc-classify-dryrun.py::model:local-nothink

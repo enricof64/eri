@@ -104,10 +104,10 @@ class TestStatic(unittest.TestCase):
         self.assertEqual(set(created), set(NEW_TABLES) | {"brain_settings"})
 
     def test_brain_settings_matches_mem0_api(self):
-        """The copy here must be byte-for-byte the shape mem0-api creates, or
+        """The copy here must be byte-for-byte the shape eri-brain-api creates, or
         whichever runs first decides the schema."""
-        # mem0-api creates it in mem0api/identity.py (the user registry tables)
-        server = (HERE.parents[2] / "mem0-api" / "mem0api" / "identity.py").read_text(encoding="utf-8")
+        # eri-brain-api creates it in brain_api/identity.py (the user registry tables)
+        server = (HERE.parents[2] / "eri-brain-api" / "brain_api" / "identity.py").read_text(encoding="utf-8")
         m = re.search(r"CREATE TABLE IF NOT EXISTS brain_settings \((.*?)\);", server, re.S)
         mine = re.search(r"CREATE TABLE IF NOT EXISTS brain_settings \((.*?)\);", self.code, re.S)
         norm = lambda s: re.sub(r"\s+", " ", s.lower()).strip()  # noqa: E731

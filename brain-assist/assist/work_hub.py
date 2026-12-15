@@ -13,13 +13,13 @@ never blanks the page.
 =============  ================================================================
 section        source
 =============  ================================================================
-project        mem0-api, the project and its links (repos primary/mirror…)
-tickets        mem0-api: open tickets of the project by status category,
+project        eri-brain-api, the project and its links (repos primary/mirror…)
+tickets        eri-brain-api: open tickets of the project by status category,
                assigned to the caller, the most recently updated
-decisions      mem0-api: the latest decisions (ADR-style)
-docs           mem0-api: the latest documents
-memory         mem0-api: the space's memories tagged with the project
-activity       mem0-api: the project's latest ticket events
+decisions      eri-brain-api: the latest decisions (ADR-style)
+docs           eri-brain-api: the latest documents
+memory         eri-brain-api: the space's memories tagged with the project
+activity       eri-brain-api: the project's latest ticket events
 chats          brain-assist history: the project's chat folder, as the caller
                sees it (shared and their own private chats)
 code           brain-assist ERI Code: the project's sessions — only when the
@@ -37,10 +37,10 @@ artifacts' mermaid renderer, sandboxed, movable and zoomable) for an iframe;
 an iframe sends no ``X-Brain-Space``, so that route takes the space from the
 path (the person must still be a member). Code permission on the project.
 
-Everything from mem0-api is asked AS THE PERSON (internal routes with
+Everything from eri-brain-api is asked AS THE PERSON (internal routes with
 ``as_user``): their membership, project scope and capabilities decide.
 
-Attachments (bytes here, metadata in mem0-api):
+Attachments (bytes here, metadata in eri-brain-api):
 
   POST   /v1/app/spaces/{sid}/tickets/{ref}/attachments   multipart `file` (+ `comment_id`)
   GET    /v1/app/spaces/{sid}/attachments/{aid}           the file, as a download
@@ -49,7 +49,7 @@ Attachments (bytes here, metadata in mem0-api):
   DELETE /v1/app/spaces/{sid}/attachments/{aid}           uploader, or owner/admin
 
 The bytes live under ``TICKET_FILES_DIR`` (default: next to the chat history,
-``ticket-files/<space>/<attachment id>``), never in Postgres. mem0-api decides
+``ticket-files/<space>/<attachment id>``), never in Postgres. eri-brain-api decides
 who may read or delete (the ticket's rules); brain-assist serves the file only
 after it said yes, as a download (``Content-Disposition: attachment``,
 ``nosniff``); only a PNG/JPEG/GIF/WebP whose own bytes say so may be shown
@@ -590,7 +590,7 @@ _NOTES_API = "/index.php/apps/notes/api/v1/notes"
 
 
 def _folder_ref(kind: str, ref: str) -> str:
-    """The same normalisation as mem0-api (`brain_core.scopes.spaces.folder_ref`)."""
+    """The same normalisation as eri-brain-api (`brain_core.scopes.spaces.folder_ref`)."""
     segs = [x.strip() for x in re.split(r"[/\\]+", str(ref or "")) if x.strip()]
     if not segs or any(x in (".", "..") or len(x) > 255
                        or any(ord(c) < 32 or ord(c) == 127 for c in x) for x in segs):

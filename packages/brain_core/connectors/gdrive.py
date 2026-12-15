@@ -3,7 +3,7 @@
 
 * ``DriveReadClient`` is a thin client that can only build a GET: its single request path is
   ``_get``, it refuses any host but the Drive API, never follows a redirect, and takes a
-  short-lived ACCESS token from a callable (the refresh token stays sealed in mem0-api; this
+  short-lived ACCESS token from a callable (the refresh token stays sealed in eri-brain-api; this
   module never sees it). An AST test forbids write verbs in this file.
 * ``DrivePlugin`` implements the ``sync`` capability at level ``read``: files of a folder tree,
   text of Google Docs/Slides/Sheets (exported) and plain text files; other binaries come back

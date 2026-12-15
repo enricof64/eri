@@ -1,10 +1,10 @@
 # Only for install-smoke.yml: the runners' Docker daemon is remote (dind), so a
-# bind mount of ./secrets/connectors would reach mem0-api EMPTY (measured: the
+# bind mount of ./secrets/connectors would reach eri-brain-api EMPTY (measured: the
 # probe file written next to the checkout is not there). The workflow copies the
 # key into this named volume, and this override mounts it where the real compose
 # mounts the host directory. Same container path, same read-only mount.
 services:
-  mem0-api:
+  eri-brain-api:
     volumes:
       - keys:/run/secrets/connectors:ro
 volumes:

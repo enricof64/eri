@@ -11,8 +11,8 @@ routes and the daily purge.
   not write a private chat, a non-member;
 * notes: Nextcloud's own trash bin, notes only (never other files of the
   account), lazy expiry, a server without a trash bin;
-* tickets: the app routes forward to mem0-api as the person; the worker asks
-  mem0-api to purge and sweeps the files.
+* tickets: the app routes forward to eri-brain-api as the person; the worker asks
+  eri-brain-api to purge and sweeps the files.
 
 Fictional people only (alice, bob, carol, dave).
 """
@@ -374,11 +374,11 @@ def test_the_worker_purges_tickets_and_then_sweeps_their_files(fake, monkeypatch
     out = asyncio.run(trash.purge_once())
     assert calls == [{"days": 12}] and swept == [1]
     assert out["tickets"]["tickets"] == 2
-    # mem0-api down: nothing purged, nothing swept, no exception
+    # eri-brain-api down: nothing purged, nothing swept, no exception
     fake.routes["POST mem0/v1/internal/trash/purge"] = lambda r: httpx.Response(503, json={})
     out = asyncio.run(trash.purge_once())
     assert out["tickets"] is None and swept == [1]
-    # spaces off: mem0-api is not asked at all
+    # spaces off: eri-brain-api is not asked at all
     monkeypatch.delenv("SPACES_ENABLED")
     spaces.reset_cache()
     calls.clear()

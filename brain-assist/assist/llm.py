@@ -48,7 +48,7 @@ def _is_cloud(model: Optional[str]) -> bool:
 
 # ── the privacy gate (audit 2026-12-04 P-10; SPEC 826.7) ─────────────────────────────────────────────────────────
 # `private_data_models=local_only` (the default) promises that what a person wrote, said or received never reaches
-# a non-local model through a BACKGROUND job. It used to be enforced in mem0-api and mem0-ingest only; here every
+# a non-local model through a BACKGROUND job. It used to be enforced in eri-brain-api and eri-brain-ingest only; here every
 # `chat()` goes through ONE check, so a new call site cannot forget it and `BATCH_MODEL`/`CALLS_MODEL` pointed at a
 # cloud model is refused with a clear error instead of shipping call transcripts and mail to the provider.
 #

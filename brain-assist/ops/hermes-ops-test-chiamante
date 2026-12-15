@@ -7,7 +7,7 @@
 #       oppure in coda a hermes-ops-test, che la include con '.'
 #
 # PERCHE' STA IN UN FILE A PARTE: la suite completa esegue azioni VERE sui
-# container (restart mem0-ingest, llama-test sulla GPU). Questa no: lancia
+# container (restart eri-brain-ingest, llama-test sulla GPU). Questa no: lancia
 # davvero solo verbi di lettura, e i verbi che modificano li prova su una
 # COPIA del broker in cui 'esegui' e' sostituita da un finto che esce 99.
 # Cosi' un difetto della barriera del chiamante si vede come exit 99, non
@@ -117,16 +117,16 @@ if [ "$(grep -c '^esegui() { audita_o_muori .*FINTO-ESEGUITO' "$FINTO")" = 1 ]; 
     FINTO_OK=1
 else
     # MAI lanciare le prove qui sotto sul broker vero: il controllo positivo
-    # riavvierebbe davvero mem0-ingest.
+    # riavvierebbe davvero eri-brain-ingest.
     echo "  KO   copia con esegui finto NON preparata: salto le prove sui verbi che modificano"; ko=$((ko+1))
     FINTO_OK=0
 fi
 if [ "$FINTO_OK" = 1 ]; then
 # Controllo positivo: per Hermes la stessa copia ARRIVA a esegui (99). Senza
 # questo, un 64 qui sotto potrebbe venire da un'altra barriera.
-chiama "controllo: hermes arriva a esegui su restart (finto, 99)" - "restart mem0-ingest" 99 "" "$FINTO"
-rm -f "$HERMES_OPS_AUDIT_DIR"/cooldown/restart-mem0-ingest 2>/dev/null
-for cmd in "restart mem0-ingest" "restart llama-swap" "model-load qwen38-27b" "model-unload bge-m3" \
+chiama "controllo: hermes arriva a esegui su restart (finto, 99)" - "restart eri-brain-ingest" 99 "" "$FINTO"
+rm -f "$HERMES_OPS_AUDIT_DIR"/cooldown/restart-eri-brain-ingest 2>/dev/null
+for cmd in "restart eri-brain-ingest" "restart llama-swap" "model-load qwen38-27b" "model-unload bge-m3" \
            "compose-up second_brain" "llama-test e2b" "llama-test-stop" "pi-session prova" \
            "prune-images" "compose-down second_brain" "confirm 47K" "pi-list"; do
     chiama "brain-assist: '$cmd' rifiutato" --caller=brain-assist "$cmd" 64 \
@@ -195,11 +195,11 @@ ORA="$(date +%s)"; SCAD=$(( ORA + 60 ))
 pulisci_freni() { rm -f "$HERMES_OPS_AUDIT_DIR"/cooldown/* 2>/dev/null; return 0; }
 
 pulisci_freni
-ID1="$(nuovo_id)"; F1="$(firma "$ID1" restart mem0-ingest "$SCAD")"; FIRME+=("$F1")
+ID1="$(nuovo_id)"; F1="$(firma "$ID1" restart eri-brain-ingest "$SCAD")"; FIRME+=("$F1")
 chiama "approvato valido arriva a esegui (finto, 99)" --caller=brain-assist \
-    "approvato $ID1 $SCAD $F1 restart mem0-ingest" 99 "" "$FINTO"
-if grep -q "FINTO-ESEGUITO azione_restart mem0-ingest" "$OUT"; then
-    echo "  OK   il verbo interno e' quello firmato (azione_restart mem0-ingest)"; ok=$((ok+1))
+    "approvato $ID1 $SCAD $F1 restart eri-brain-ingest" 99 "" "$FINTO"
+if grep -q "FINTO-ESEGUITO azione_restart eri-brain-ingest" "$OUT"; then
+    echo "  OK   il verbo interno e' quello firmato (azione_restart eri-brain-ingest)"; ok=$((ok+1))
 else
     echo "  KO   il verbo interno non e' quello firmato: $(head -c 200 "$OUT")"; ko=$((ko+1))
 fi
@@ -211,7 +211,7 @@ fi
 riga "esecuzione approvata registrata con caller=brain-assist" OK 5 "caller=brain-assist"
 pulisci_freni
 chiama "stessa approvazione riusata: rifiutata" --caller=brain-assist \
-    "approvato $ID1 $SCAD $F1 restart mem0-ingest" 64 "gia' usata" "$FINTO"
+    "approvato $ID1 $SCAD $F1 restart eri-brain-ingest" 64 "gia' usata" "$FINTO"
 
 ID2="$(nuovo_id)"; F2="$(firma "$ID2" restart llama-swap "$SCAD")"; FIRME+=("$F2")
 chiama "firma di llama-swap usata per litellm: rifiutata" --caller=brain-assist \

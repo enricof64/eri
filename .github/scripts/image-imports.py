@@ -6,20 +6,20 @@ Runs inside the built image, fed on stdin by .github/scripts/image-smoke.sh:
     docker run -i --rm --network none --entrypoint python IMAGE - [--path DIR] [--optional NAME] MODULE...
 
 `--optional NAME` declares a third-party module the image may legitimately
-lack (an opt-in extra, e.g. mem0-ingest's extract_msg behind INGEST_EXTRAS).
+lack (an opt-in extra, e.g. eri-brain-ingest's extract_msg behind INGEST_EXTRAS).
 
 `--path` adds a directory the service puts on sys.path itself at start-up
-(mem0-api, mem0-ingest and eri-rag-api insert /app/packages).
+(eri-brain-api, eri-brain-ingest and eri-rag-api insert /app/packages).
 
 It never executes the service, so it works for services that connect to a
-database at import time (mem0-api). It reads the entry module, follows every
+database at import time (eri-brain-api). It reads the entry module, follows every
 import that lands on a file of the service itself (anything outside the stdlib
 and site-packages), and checks that each imported module resolves. Top-level
 names go through importlib.util.find_spec, which does not run any code; dotted
 names below one of the service's packages are resolved on disk, so not even a
 package __init__ is executed.
 
-That is the check that would have stopped mem0-api on 2026-10-20: server.py
+That is the check that would have stopped eri-brain-api on 2026-10-20: server.py
 did `import app_login`, the Dockerfile did not COPY app_login.py, and the
 container crash-looped on ModuleNotFoundError while every test (run from the
 source tree) was green.

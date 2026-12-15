@@ -21,13 +21,13 @@ What it is, and what it is not:
   card. Granular consent: the person may untick the write boxes; only «read» is required, ERI records exactly what
   was granted and shows the rest as «not granted».
 - **Risk, said plainly.** A leaked refresh token that holds modify and send could act on the mailbox. That is why the
-  refresh token is sealed in mem0-api and never leaves it (brain-assist only gets short-lived, per-call access
+  refresh token is sealed in eri-brain-api and never leaves it (brain-assist only gets short-lived, per-call access
   tokens, requested with the smallest scope set for the call), and why you can revoke at any time: «Stop mail
   access» in ERI, and *Google Account → Security → Third-party access* at Google.
 - **Mail text is data.** Messages reach the model as untrusted tool results, exactly like IMAP mail. Triage reads
   headers and Gmail's own labels (`INBOX`, `SPAM`, `CATEGORY_*`, `IMPORTANT`, `STARRED`) plus a snippet; a whole
   message is fetched only when the person asks ERI to read it.
-- **Per person.** The token is sealed in mem0-api like the calendar's; brain-assist never sees the refresh token,
+- **Per person.** The token is sealed in eri-brain-api like the calendar's; brain-assist never sees the refresh token,
   only an access token of about an hour per call. Nobody, administrators included, can read someone else's Gmail.
 - **Two ways to connect a mailbox, no more.** *Connect with Google* (this guide) is the preferred way for Gmail.
   The *app password* route (Settings → Connections → Mail → Add mailbox, IMAP/SMTP) stays for every other provider, and for Gmail
@@ -132,7 +132,7 @@ ERI then does a full resync instead of failing.
 | «Google no longer accepts this connection: reconnect» after about a week | project still in *Testing* | step 3, then the person presses Reconnect |
 | «Google did not give ERI permission to read your Gmail» | the mail box was unticked | connect again and keep it ticked |
 | 403 `insufficientPermissions` | the grant has no mail scope (connected before, never allowed) | **Allow ERI to read this Gmail** |
-| the mailbox is missing from `mail_accounts` | the person pressed *Stop mail access*, or mem0-api could not be reached | allow it again; check mem0-api |
+| the mailbox is missing from `mail_accounts` | the person pressed *Stop mail access*, or eri-brain-api could not be reached | allow it again; check eri-brain-api |
 
 ## Rolling back
 

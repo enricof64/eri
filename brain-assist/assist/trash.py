@@ -10,13 +10,13 @@ first pass 15 minutes after start; `TRASH_PURGE=0` turns it off) and:
 
 1. deletes the chats trashed before the cutoff (history store, local SQLite),
    then the artifacts no conversation holds any more (SPEC §18 sweep);
-2. asks mem0-api to purge the tickets and comments (`POST
+2. asks eri-brain-api to purge the tickets and comments (`POST
    /v1/internal/trash/purge`, service credential; spaces on only);
 3. runs the ticket files sweep (SPEC §64) right away, so the files of the
    purged tickets go now instead of at its next 6-hourly pass.
 
 Each step fails alone and is retried at the next pass; nothing is deleted on
-a doubt (the files sweep removes a file only when mem0-api answered).
+a doubt (the files sweep removes a file only when eri-brain-api answered).
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def purge_chats(now: Optional[float] = None) -> int:
 
 
 async def purge_tickets() -> Optional[Dict[str, Any]]:
-    """mem0-api's half; None when spaces are off or mem0-api did not answer."""
+    """eri-brain-api's half; None when spaces are off or eri-brain-api did not answer."""
     from . import brain, spaces
     from .errors import ApiError
     if not spaces.enabled():

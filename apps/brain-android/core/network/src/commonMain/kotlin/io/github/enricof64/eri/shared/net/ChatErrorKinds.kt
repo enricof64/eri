@@ -5,7 +5,7 @@ import kotlin.concurrent.Volatile
 
 /**
  * What kind of failure an ERI Chat request had: the one classification every client of the chat shares
- * (the web twin is `mem0-dashboard/js/chat/errors-model.js`, same kinds, same codes). Each kind has ONE sentence
+ * (the web twin is `eri-brain-dashboard/js/chat/errors-model.js`, same kinds, same codes). Each kind has ONE sentence
  * per client saying the most likely cause and what to do; the screen adds WHAT failed ([ChatErrorWhat]) and the
  * code ([ChatErrorInfo.code]) to quote. Pure: no strings here, no exception text ever reaches the person.
  */

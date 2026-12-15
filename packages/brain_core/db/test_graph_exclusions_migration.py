@@ -31,7 +31,7 @@ class TestStatic(unittest.TestCase):
             self.assertNotIn(forbidden, code.upper())
 
     def test_shape_matches_the_application(self):
-        # the application creates the same table (mem0api.graph_exclusions.CREATE_SQL): the key must agree
+        # the application creates the same table (brain_api.graph_exclusions.CREATE_SQL): the key must agree
         self.assertIn("PRIMARY KEY (source, ref)", UP)
         for col in ("scope", "source", "ref", "reason", "set_by", "created_at"):
             self.assertRegex(UP, rf"\b{col}\b")

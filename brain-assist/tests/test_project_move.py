@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Moving a project to another space — brain-assist (SPEC §57, design §3.7).
 
-mem0-api's half (permissions, memories, the move record) is tested in
-mem0-api/tests/test_project_move.py; here a small double of its internal route
+eri-brain-api's half (permissions, memories, the move record) is tested in
+eri-brain-api/tests/test_project_move.py; here a small double of its internal route
 keeps the same phases and statuses, and the SQLite stores are real:
 
 * dry run: counts per kind, what blocks, a plan id; nothing written;
@@ -16,7 +16,7 @@ keeps the same phases and statuses, and the SQLite stores are real:
   running the move again;
 * fail-closed: an open code session, a colleague's chat moving into someone's
   personal space, a running turn, a stale plan;
-* another person: 404 / 403 from mem0-api pass through; flag off → 404.
+* another person: 404 / 403 from eri-brain-api pass through; flag off → 404.
 Fictional people only (alice, bob, carol, dave)."""
 import json
 import sqlite3
@@ -45,7 +45,7 @@ def H(who, space=False):
 
 
 class Mem0Move:
-    """The internal move route of mem0-api, reduced to its contract."""
+    """The internal move route of eri-brain-api, reduced to its contract."""
 
     def __init__(self):
         self.where = PERSONAL                 # the project's space

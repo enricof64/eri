@@ -12,7 +12,7 @@ import asyncio, io, os, re, sys, time
 from PIL import Image, ImageDraw, ImageFont, ImageChops
 from playwright.async_api import async_playwright
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://mem0-dashboard:8769"        # the dashboard, as seen from the container
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://eri-brain-dashboard:8769"        # the dashboard, as seen from the container
 INSTALL_LOG = sys.argv[2] if len(sys.argv) > 2 else ""                           # the installer output, for the opening card
 W, H = 1280, 800
 BAR = 56                                           # the caption strip under the UI

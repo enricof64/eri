@@ -57,22 +57,22 @@ node_modules/
 # ── Copie manuali ───────────────────────────────────────────────────────────
 # `*.bak` NON cattura `server.py.bak-20260611-v5`, e in produzione accanto a
 # ogni server.py ce ne sono una trentina. Senza la seconda forma un
-# `COPY mem0-dashboard/js/` porterebbe dentro l'immagine anche
+# `COPY eri-brain-dashboard/js/` porterebbe dentro l'immagine anche
 # js/app.js.bak-20260728-scoped e i cinque backup dentro js/tabs/.
 *.bak
 *.bak*
 *.pre-*
 
 # ── Non servono a nessun runtime ────────────────────────────────────────────
-# Services copied as a whole directory (mem0-api, mem0-ingest, eri-rag-api,
-# mem0-mcp, eri-coding-mcp): their tests and fixtures
+# Services copied as a whole directory (eri-brain-api, eri-brain-ingest, eri-rag-api,
+# eri-brain-mcp, eri-coding-mcp): their tests and fixtures
 # stay out of the image. Anchored per service on purpose: the tests inside
 # packages/ stay in (see below).
-mem0-api/tests/
-mem0-ingest/fixtures/
-mem0-ingest/test_*.py
+eri-brain-api/tests/
+eri-brain-ingest/fixtures/
+eri-brain-ingest/test_*.py
 eri-rag-api/test_*.py
-mem0-mcp/tests/
+eri-brain-mcp/tests/
 eri-coding-mcp/tests/
 # tests/ è alla radice; i test dentro packages/ (test_auth.py, test_registry.py)
 # restano nell'immagine di proposito: sono accanto al codice che verificano e

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """install/calendar_provision.py: who needs a calendar, and linking one (calendar profile).
 
-Two throwaway HTTP servers stand in for mem0-api and the CalDAV proxy; nothing
+Two throwaway HTTP servers stand in for eri-brain-api and the CalDAV proxy; nothing
 else is touched. The script is the one install.sh passes to `python -c`."""
 import io
 import json

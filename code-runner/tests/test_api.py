@@ -341,7 +341,7 @@ def mcp_client(monkeypatch, tmp_path):
     (tmp_path / "mcp").write_text("real-mcp-bearer\n")
     monkeypatch.setenv("CODE_EGRESS_KEY", EGRESS_KEY)
     monkeypatch.setenv("CODE_LLM_KEY", "real-litellm-key")
-    monkeypatch.setenv("CODE_MCP_BRAIN_URL", "http://mem0-mcp:8767/mcp")
+    monkeypatch.setenv("CODE_MCP_BRAIN_URL", "http://eri-brain-mcp:8767/mcp")
     monkeypatch.setenv("CODE_MCP_CODING_URL", "")
     monkeypatch.setenv("CODE_MCP_TOKEN_FILE", str(tmp_path / "mcp"))
     up = McpUpstream()
@@ -365,7 +365,7 @@ def test_egress_mcp_adds_bearer(mcp_client):
     assert r.status_code == 200 and b'"result"' in r.content
     assert r.headers["mcp-session-id"] == "srv-sess-1"
     req = up.requests[0]
-    assert str(req.url) == "http://mem0-mcp:8767/mcp"
+    assert str(req.url) == "http://eri-brain-mcp:8767/mcp"
     # the real bearer is added HERE; the session token never reaches the server
     assert req.headers["authorization"] == "Bearer real-mcp-bearer"
     assert sess_tok not in json.dumps(dict(req.headers))

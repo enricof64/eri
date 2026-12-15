@@ -36,7 +36,7 @@ up() {
   LLM_BASE_URL=http://fake-llm:8000/v1 LLM_API_KEY=demo-key LLM_MODEL=demo-chat EMBED_MODEL=demo-embed \
   ERI_USER=alice ERI_EMAIL=alice@example.test TZ=Europe/Paris \
   SB_DASHBOARD_PORT="127.0.0.1:$((BASE + 769))" SB_BRAIN_ASSIST_PORT="127.0.0.1:$((BASE + 790))" \
-  SB_HOOKS_PUBLISH="127.0.0.1:$((BASE + 791))" SB_MEM0_MCP_PORT="127.0.0.1:$((BASE + 767))" \
+  SB_HOOKS_PUBLISH="127.0.0.1:$((BASE + 791))" SB_BRAIN_MCP_PORT="127.0.0.1:$((BASE + 767))" \
   SB_CODING_MCP_PORT="127.0.0.1:$((BASE + 768))" SB_API_PORT="$((BASE + 50))" \
     ./install.sh -y --pull
 }
@@ -45,7 +45,7 @@ record() {
   mkdir -p "$OUT" "$WORK/frames"
   docker run --rm --network "$NET" --cpus "${DEMO_CPUS:-4}" \
     -v "$HERE:/demo:ro" -v "$WORK/frames:/frames" -v "$OUT:/out" \
-    "$PW_IMAGE" sh -c 'pip install -q playwright==1.49.1 pillow==11.0.0 >/dev/null 2>&1 && python /demo/record.py http://mem0-dashboard:8769 /frames/install.log'
+    "$PW_IMAGE" sh -c 'pip install -q playwright==1.49.1 pillow==11.0.0 >/dev/null 2>&1 && python /demo/record.py http://eri-brain-dashboard:8769 /frames/install.log'
 }
 
 down() {

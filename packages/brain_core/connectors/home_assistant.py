@@ -8,7 +8,7 @@ person acting, so Home Assistant itself decides what they may see and control:
 access control lives in the service, not in Second Brain.
 
 The legacy `HA_URL`/`HA_TOKEN` live in brain-assist's environment and are a
-fallback there for the primary user only (no `env` mapping here: mem0-api does
+fallback there for the primary user only (no `env` mapping here: eri-brain-api does
 not hold them). Anybody else without this connector is told to link it.
 """
 

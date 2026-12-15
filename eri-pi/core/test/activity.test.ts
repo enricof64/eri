@@ -47,9 +47,9 @@ describe("activity", () => {
   });
 });
 
-describe("parity with the web (mem0-dashboard/js/chat/code.js)", () => {
+describe("parity with the web (eri-brain-dashboard/js/chat/code.js)", () => {
   it("formats durations, tokens and speeds the same way", async () => {
-    const web = (await import(pathToFileURL(join(repoRoot(), "mem0-dashboard/js/chat/code.js")).href)) as Record<string, (v: number) => string>;
+    const web = (await import(pathToFileURL(join(repoRoot(), "eri-brain-dashboard/js/chat/code.js")).href)) as Record<string, (v: number) => string>;
     for (const ms of [0, 40, 950, 9999, 10000, 59999, 60000, 3_725_000]) assert.equal(fmtElapsed(ms), web.fmtElapsed(ms), `fmtElapsed ${ms}`);
     for (const n of [0, 7, 999, 1000, 1049, 9999, 10000, 45210, 1_250_000, 12_000_000]) {
       assert.equal(fmtTok(n), web.fmtTok(n), `fmtTok ${n}`);
@@ -60,7 +60,7 @@ describe("parity with the web (mem0-dashboard/js/chat/code.js)", () => {
 
   it("uses the web's activity wording", () => {
     for (const lang of ["it", "en"] as const) {
-      const web = JSON.parse(readFileSync(join(repoRoot(), `mem0-dashboard/locales/${lang}.json`), "utf8")).tab.chat.code.activity;
+      const web = JSON.parse(readFileSync(join(repoRoot(), `eri-brain-dashboard/locales/${lang}.json`), "utf8")).tab.chat.code.activity;
       for (const [k, v] of Object.entries(ACTIVITY_STRINGS[lang])) assert.equal(v, web[k], `${lang}.${k}`);
     }
   });

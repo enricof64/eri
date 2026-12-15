@@ -34,7 +34,7 @@ from brain_core.auth.headers import strip_forwarded, bearer, lower_headers  # no
 ADMIN_TOKEN = "admin-secret-token"
 REST_TOKEN = "rest-service-token"
 
-# Registro finto: stessa forma di mem0-api.registry().
+# Registro finto: stessa forma di eri-brain-api.registry().
 REGISTRY = {
     "primary": "alice",
     "users": {

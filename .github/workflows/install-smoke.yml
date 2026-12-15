@@ -91,8 +91,8 @@ jobs:
             "$PY" python -c "$(cat .github/install-smoke/fake_llm.py)"
 
       # The runners' Docker is remote (dind): a bind mount of secrets/connectors
-      # would arrive EMPTY in mem0-api (tested: the file written next to the checkout
-      # is not there). With CONNECTOR_ENCRYPTION=required mem0-api would not start.
+      # would arrive EMPTY in eri-brain-api (tested: the file written next to the checkout
+      # is not there). With CONNECTOR_ENCRYPTION=required eri-brain-api would not start.
       # So: we prove out loud that the bind mount does not work here, we generate
       # the key with the same format as the installer (which finds it and never
       # regenerates it) and copy it into a named volume, mounted by
@@ -140,12 +140,12 @@ jobs:
           ! grep -qx eri-coding-mcp /tmp/running-before.txt
           # rollback: .env, processo e stack
           [ "$(grep -E '^REST_AUTH_MODE=' .env | cut -d= -f2)" = log ]
-          for s in mem0-api eri-rag-api; do
+          for s in eri-brain-api eri-rag-api; do
             [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = log ] || { echo "::error::$s is not in log after the rollback"; exit 1; }
           done
-          docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
+          docker compose exec -T eri-brain-api python - memory < install/smoke.py | grep -q '^ok memory'
           # the service token stays registered (valid in both modes)
-          docker compose exec -T mem0-api python - verify < install/harden_token.py | grep -qx valid
+          docker compose exec -T eri-brain-api python - verify < install/harden_token.py | grep -qx valid
           # no token in the installation logs
           if grep -q 'sbmcp_' /tmp/install-1.log; then echo "::error::a token was printed"; exit 1; fi
 
@@ -164,24 +164,24 @@ jobs:
         run: |
           set -eo pipefail
           set -x
-          # key: file 600, folder 700, mounted read-only in mem0-api, used (required)
+          # key: file 600, folder 700, mounted read-only in eri-brain-api, used (required)
           [ "$(stat -c %a secrets/connectors/connector.key)" = 600 ] || { echo "::error::key mode"; exit 1; }
           [ "$(stat -c %a secrets/connectors)" = 700 ] || { echo "::error::key dir mode"; exit 1; }
           [ "$(grep -E '^CONNECTOR_KEY_FILE=' .env | cut -d= -f2)" = /run/secrets/connectors/connector.key ]
           [ "$(grep -E '^CONNECTOR_ENCRYPTION=' .env | cut -d= -f2)" = required ]
-          docker compose exec -T mem0-api sh -c 'test -s /run/secrets/connectors/connector.key'
-          docker compose exec -T mem0-api sh -c 'touch /run/secrets/connectors/x 2>/dev/null' && { echo "::error::the key mount is writable"; exit 1; } || true
+          docker compose exec -T eri-brain-api sh -c 'test -s /run/secrets/connectors/connector.key'
+          docker compose exec -T eri-brain-api sh -c 'touch /run/secrets/connectors/x 2>/dev/null' && { echo "::error::the key mount is writable"; exit 1; } || true
           # Capture first: `grep -q` closes the pipe at the first match, `docker compose
           # logs` then dies of SIGPIPE and `pipefail` turns a found line into a failure
           # (seen 2026-11-28, run 46174133832: the line was in the log).
-          logs="$(docker compose logs mem0-api 2>&1)"
+          logs="$(docker compose logs eri-brain-api 2>&1)"
           grep -q 'connector-crypto: ok' <<<"$logs"
           # the actual secret never ended up in a log
           key="$(cut -d: -f2 secrets/connectors/connector.key)"
           alllogs="$(docker compose logs --no-color 2>&1)"
           if grep -qF "$key" <<<"$alllogs"; then echo "::error::the key is in a log"; exit 1; fi
           # REST auth: enforce inside the processes
-          for s in mem0-api eri-rag-api; do
+          for s in eri-brain-api eri-rag-api; do
             [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = enforce ] || { echo "::error::$s not enforcing"; exit 1; }
           done
           # a request without a token to a sensitive route: 401 (from another container)
@@ -190,17 +190,17 @@ jobs:
           def code(u):
               try: return urllib.request.urlopen(u, timeout=20).status
               except urllib.error.HTTPError as e: return e.code
-          assert code("http://mem0-api:8050/v1/internal/settings/ingest") == 401
-          assert code("http://mem0-api:8050/v1/stats") == 401
-          assert code("http://mem0-api:8050/health") == 200
+          assert code("http://eri-brain-api:8050/v1/internal/settings/ingest") == 401
+          assert code("http://eri-brain-api:8050/v1/stats") == 401
+          assert code("http://eri-brain-api:8050/health") == 200
           print("unauthenticated -> 401, /health -> 200")
           PY
           # internal traffic goes through: dashboard proxy and service probes
-          docker compose exec -T mem0-dashboard wget -q -O /dev/null 'http://127.0.0.1:8769/api/v1/stats?user_id=alice'
-          for pair in mem0-api:probe-mem0 mem0-api:probe-rag brain-assist:probe-peer; do
+          docker compose exec -T eri-brain-dashboard wget -q -O /dev/null 'http://127.0.0.1:8769/api/v1/stats?user_id=alice'
+          for pair in eri-brain-api:probe-mem0 eri-brain-api:probe-rag brain-assist:probe-peer; do
             docker compose exec -T "${pair%%:*}" python - "${pair#*:}" < install/harden_token.py
           done
-          docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
+          docker compose exec -T eri-brain-api python - memory < install/smoke.py | grep -q '^ok memory'
           # image tags: never `latest`
           tag="$(grep -E '^SB_TAG=' .env | cut -d= -f2)"
           echo "SB_TAG=$tag"
@@ -220,7 +220,7 @@ jobs:
       - name: The core stays minimal
         run: |
           set -eo pipefail
-          expected="brain-assist eri-rag-api mem0-api mem0-dashboard mem0-ingest mem0-mcp postgres"
+          expected="brain-assist eri-brain-api eri-brain-dashboard eri-brain-ingest eri-brain-mcp eri-rag-api postgres"
           got="$(docker compose ps --services --status running | sort | tr '\n' ' ' | sed 's/ $//')"
           echo "running: $got"
           [ "$got" = "$expected" ] || { echo "::error::core must start exactly: $expected"; exit 1; }
@@ -235,7 +235,7 @@ jobs:
           assert rows["chat"] == "ready" and rows["memories"] == "ready", rows
           for k in ("web_search", "tasks", "convert"):
               assert rows[k] == "missing", (k, rows[k])
-          # "unknown" is allowed here: after a first ingest cycle mem0-ingest holds a status row
+          # "unknown" is allowed here: after a first ingest cycle eri-brain-ingest holds a status row
           # for every source, which is no proof of a calendar; "ready" would be a lie.
           assert rows["calendar"] != "ready", rows["calendar"]
           print("core: the features list says what is missing")
@@ -282,7 +282,7 @@ jobs:
             || { echo "::error::no bcrypt line for alice in the users file"; exit 1; }
           if grep -qiE 'password[=: ]+[0-9a-f]{32,}' /tmp/install-calendar.log; then echo "::error::the installer printed a password"; exit 1; fi
           # no credentials = refused; the entry points answer
-          docker compose exec -T mem0-api python - <<'PY'
+          docker compose exec -T eri-brain-api python - <<'PY'
           import urllib.request, urllib.error
           def code(url):
               try:

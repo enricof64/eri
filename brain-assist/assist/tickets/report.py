@@ -4,7 +4,7 @@
 An agent that hits a hole in its own tools (a tool that fails, a data source that is not covered, a
 missing capability) says so where the code is worked on instead of telling the person to remember it.
 The ticket lands in the project named by `AGENT_TICKET_PROJECT` (default «eri») of the work-space
-ticket store (mem0-api ``/v1/internal/spaces/<space>/projects/<project>/tickets``, SPEC §59), created
+ticket store (eri-brain-api ``/v1/internal/spaces/<space>/projects/<project>/tickets``, SPEC §59), created
 AS the person speaking with ``via=eri:<agent id>`` (``eri`` for plain ERI): the person's own
 membership and project rights decide, exactly as for ``ticket_create``.
 

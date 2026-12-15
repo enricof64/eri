@@ -13,7 +13,7 @@
 | Fact | Measured |
 |---|---|
 | Vikunja v2.5.0 (`vikunja` + `postgresql-vikunja`) | one «Inbox» project per user; few live tasks; advanced features (labels, reminders, relations, repeats, attachments, shares) little used. |
-| How ERI reaches Vikunja | ONE API token in mem0-api (`VIKUNJA_TOKEN`), proxied as `/v1/tasks/*`; `auth.tasks_allowed` therefore gives tasks to the primary user only (audit 2026-10-11, finding 11). The token cannot read labels/views. |
+| How ERI reaches Vikunja | ONE API token in eri-brain-api (`VIKUNJA_TOKEN`), proxied as `/v1/tasks/*`; `auth.tasks_allowed` therefore gives tasks to the primary user only (audit 2026-10-11, finding 11). The token cannot read labels/views. |
 | Nextcloud 34.0.4 (AIO) | Apps `calendar` 6.6.2, **`tasks` 0.18.1**, `dav`. Per-person accounts. |
 | VTODO already in use | Calendars that accept VTODO are common, often already holding reminders synced from phone apps. |
 | Per-person credentials | `nextcloud`/`caldav` connectors already resolve per person (`brain_core.connectors.caldav.creds_for`, `docstores.nextcloud_conf`). |
