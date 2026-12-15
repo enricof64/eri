@@ -5,11 +5,15 @@
  * the "model" menu (ERI, custom agents). No DOM here,
  * apart from the static icon markup.
  *
- * Unread: the browser remembers when each conversation was last SEEN
- * (localStorage, per browser). On the first run a baseline of "now" is
- * stored, so nothing is unread until something changes afterwards. A
- * conversation is unread when it was updated after it was last seen —
- * typically a scheduled task or a background turn that finished elsewhere.
+ * Unread (SPEC §16.10): the server keeps, per person and conversation, when it
+ * was last SEEN (`seen_at` on every list row), shared by all devices; the
+ * browser keeps a local copy (localStorage) as an offline cache and the two
+ * are merged by taking the MAX. A conversation is unread when it was updated
+ * more than 1 s after max(local, server). On a brand-new browser a baseline
+ * of "now" is stored, so nothing is unread until something changes — but it
+ * applies ONLY to a conversation the server has no cursor for: a server
+ * value always wins over the baseline. A server without `seen_at` (older)
+ * behaves exactly as before.
  */
 
 import { icon } from '../icons.js';
@@ -74,11 +78,45 @@ export function markSeen(seen, id, ts) {
   return seen;
 }
 
-/** Updated after it was last seen (1 s of slack for clock rounding). */
+/** Server cursor of a row (`seen_at`, seconds), or null when it has none (older server, never opened). */
+function serverSeen(c) {
+  const v = c && c.seen_at;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** Folds the cursors a list brought into the local cache (max); returns true when it changed. Never posts. */
+export function mergeServerSeen(seen, rows) {
+  let changed = false;
+  for (const c of rows || []) {
+    const v = serverSeen(c);
+    if (c && c.id && v !== null && v > (seen.m[c.id] || 0)) { seen.m[c.id] = v; changed = true; }
+  }
+  return changed;
+}
+
+/** Updated after it was last seen (1 s of slack for clock rounding): see the header for the rule. */
 export function isUnread(c, seen, openId = null) {
   if (!c || !seen || c.id === openId) return false;
-  const last = Math.max(seen.m[c.id] || 0, seen.b || 0);
+  const srv = serverSeen(c);
+  const last = Math.max(seen.m[c.id] || 0, srv !== null ? srv : (seen.b || 0));
   return Number(c.updated_at || 0) > last + 1;
+}
+
+/** Seen marks waiting for the server: {id: ts}, only the newest per conversation. */
+export function queueSeen(q, id, ts) {
+  if (id && ts > (q[id] || 0)) q[id] = ts;
+  return q;
+}
+
+/** The queue from localStorage text (bad JSON = empty). */
+export function parseSeenQueue(raw) {
+  try {
+    const d = JSON.parse(raw || '');
+    if (d && typeof d === 'object' && !Array.isArray(d)) {
+      return Object.fromEntries(Object.entries(d).filter(([, v]) => typeof v === 'number').slice(0, SEEN_MAX));
+    }
+  } catch { /* nothing queued */ }
+  return {};
 }
 
 /** "Alex Rivera" → "AR", "alex" → "A". */

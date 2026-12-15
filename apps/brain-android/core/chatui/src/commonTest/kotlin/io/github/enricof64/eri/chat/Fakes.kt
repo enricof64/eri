@@ -137,6 +137,16 @@ class FakeHistory : HistorySource {
         return c
     }
 
+    /** SPEC §16.10: the seen marks the server received (and the status it answers with when [seenStatus] is set). */
+    val seenPosts = mutableListOf<Pair<String, Double>>()
+    var seenStatus: Int? = null
+
+    override suspend fun markSeen(id: String, ts: Double) {
+        net()
+        seenStatus?.let { throw BrainApiException(it, "x", "refused") }
+        seenPosts += id to ts
+    }
+
     override suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation {
         net()
         patches += id to patch

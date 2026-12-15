@@ -596,6 +596,29 @@ class SqliteStore(HistoryStore):
                      "updated_at=excluded.updated_at",
                      (cid, user_id, cur["pinned"], cur["archived"], time.time()))
 
+    # ── seen cursor (SPEC §16.10) ──────────────────────────────────────────────
+    def mark_seen(self, cid: str, user_id: str, ts: float) -> float:
+        """Move the person's seen cursor of `cid` forward to `ts`; never back. Returns the stored value."""
+        self.execute("INSERT INTO conversation_seen (conversation_id, user_id, seen_at) VALUES (?,?,?) "
+                     "ON CONFLICT(conversation_id, user_id) DO UPDATE SET seen_at=excluded.seen_at "
+                     "WHERE excluded.seen_at > conversation_seen.seen_at", (cid, user_id, ts))
+        return self.get_seen(cid, user_id) or ts
+
+    def get_seen(self, cid: str, user_id: str) -> Optional[float]:
+        r = self.one("SELECT seen_at FROM conversation_seen WHERE conversation_id=? AND user_id=?",
+                     (cid, user_id))
+        return float(r["seen_at"]) if r else None
+
+    def seen_map(self, user_id: str, cids: Sequence[str]) -> Dict[str, float]:
+        out: Dict[str, float] = {}
+        cids = list(cids)
+        for i in range(0, len(cids), 400):
+            chunk = cids[i:i + 400]
+            for r in self.execute("SELECT conversation_id, seen_at FROM conversation_seen WHERE user_id=? "
+                                  f"AND conversation_id IN ({','.join('?' * len(chunk))})", (user_id, *chunk)):
+                out[r["conversation_id"]] = float(r["seen_at"])
+        return out
+
     # ── promote (move a slice of messages into a new conversation) ───────────
     def move_messages(self, src: str, dst: str, mids: Sequence[str], new_root: str,
                       reattach_to: Optional[str], dst_leaf: str) -> None:

@@ -192,6 +192,8 @@ data class HistoryConversation(
     @SerialName("current_message_id") val currentMessageId: String? = null,
     @SerialName("created_at") val createdAt: Double = 0.0,
     @SerialName("updated_at") val updatedAt: Double = 0.0,
+    /** SPEC §16.10: when the person last looked at it on ANY of their devices (server cursor); null = none, or an older server. */
+    @SerialName("seen_at") val seenAt: Double? = null,
     @SerialName("deep_link") val deepLink: String? = null,
     val owner: String? = null,
     val shared: Boolean = false,
@@ -666,3 +668,20 @@ data class OfflineTurnsResponse(
     val added: Int = 0,
     val skipped: Int = 0,
 )
+
+/** Answer of `POST /v1/history/conversations/{id}/seen` (SPEC §16.10). */
+@Serializable
+data class SeenAck(@SerialName("seen_at") val seenAt: Double = 0.0)
+
+/**
+ * SPEC §16.10: «unread» = updated more than [SLACK] s after the latest of this device's mark and the server's cursor.
+ * A brand-new device's [baseline] applies ONLY when the server has no cursor: a server value always wins over it.
+ */
+object SeenRule {
+    const val SLACK = 1.0
+
+    fun isUnread(updatedAt: Double, local: Double?, server: Double?, baseline: Double): Boolean {
+        val last = if (server != null) maxOf(local ?: 0.0, server) else (local ?: baseline)
+        return updatedAt > last + SLACK
+    }
+}

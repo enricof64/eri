@@ -368,6 +368,17 @@ CREATE TABLE conversation_blocks (
   PRIMARY KEY (conversation_id, block_id)
 );
 """),
+    (20, "conversation_seen", """
+-- SPEC §16.10: when a person last looked at a conversation, shared by all their devices (monotonic:
+-- the cursor only moves forward). A table of its own, not a column of `conversation_user_state`:
+-- that table also decides which conversations the retention purge keeps, and a read cursor must not.
+CREATE TABLE conversation_seen (
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  seen_at REAL NOT NULL,
+  PRIMARY KEY (conversation_id, user_id)
+);
+"""),
 ]
 
 

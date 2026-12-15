@@ -21,7 +21,7 @@ import {
   chatModelOptions, pickOption, needsPaidConfirm, rememberConfirmed, paidCost, usageTotal, costPerMtok,
 } from '../models.js';
 import {
-  serializeSeen, markSeen, newChatStartAgent, rememberReason, reasonForConversation,
+  serializeSeen, markSeen, mergeServerSeen, queueSeen, parseSeenQueue, newChatStartAgent, rememberReason, reasonForConversation,
 } from '../layout.js';
 import { closeSide } from './actions.js';
 import { init, pickProjectForChat } from './boot.js';
@@ -248,6 +248,9 @@ export async function loadConversations(more = false) {
     const rows = (d.results || []).filter(r => AF.matches(r, agentIds()));
     S.convs = more ? S.convs.concat(rows) : rows;
     S.nextBefore = d.next_before || null;
+    // SPEC §16.10: the cursors another device set are folded into the local cache (never posted back)
+    if (mergeServerSeen(S.seen, rows)) store.set('sb-chat-seen', serializeSeen(S.seen));
+    if (Object.keys(queueStore()).length) flushSeen();
   } catch (e) {
     if (!more) S.convs = [];
     if (alive() && listEl) listEl.innerHTML = `<div class="chat-muted">${escHtml(errorText(e))}</div>`;
@@ -467,11 +470,53 @@ export function onTurnState(msg) {
   finishTurn();
 }
 
-/** The conversation was looked at: it is no longer unread. */
+const SEEN_QUEUE_KEY = 'sb-chat-seen-q';
+let seenQueue = null;
+let seenTimer = null;
+let seenFlushing = false;
+
+function queueStore() {
+  if (!seenQueue) seenQueue = parseSeenQueue(store.get(SEEN_QUEUE_KEY, ''));
+  return seenQueue;
+}
+
+/** Sends the queued seen marks to the server (SPEC §16.10), one request per conversation; a failure keeps
+ *  the mark queued for the next try (`online`, the next mark, the next list). Never throws. */
+export async function flushSeen() {
+  clearTimeout(seenTimer); seenTimer = null;
+  const q = queueStore();
+  if (seenFlushing || !Object.keys(q).length) return;
+  seenFlushing = true;
+  try {
+    for (const [id, ts] of Object.entries({ ...q })) {
+      try {
+        await assist(`/v1/history/conversations/${encodeURIComponent(id)}/seen`, { body: { ts } });
+        if (q[id] === ts) delete q[id];                 // a newer mark made meanwhile stays queued
+      } catch (e) {
+        // 404/403/422 will never succeed (gone, not ours, an older server): drop it; anything else retries
+        if ([403, 404, 405, 422].includes(e && e.status)) delete q[id]; else break;
+      }
+    }
+  } finally {
+    seenFlushing = false;
+    store.set(SEEN_QUEUE_KEY, JSON.stringify(q));
+  }
+}
+
+function scheduleSeen() {
+  store.set(SEEN_QUEUE_KEY, JSON.stringify(queueStore()));
+  if (!seenTimer) seenTimer = setTimeout(flushSeen, 1500);   // debounce: opening several chats fast = one burst
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { flushSeen(); });
+
+/** The conversation was looked at: it is no longer unread — here at once, on the server in the background. */
 export function markRead(conv) {
   if (!conv) return;
-  markSeen(S.seen, conv.id, Math.max(Number(conv.updated_at || 0), Date.now() / 1000));
+  const ts = Math.max(Number(conv.updated_at || 0), Date.now() / 1000);
+  markSeen(S.seen, conv.id, ts);
   store.set('sb-chat-seen', serializeSeen(S.seen));
+  queueSeen(queueStore(), conv.id, ts);
+  scheduleSeen();
 }
 
 export function setCurrent(d) {

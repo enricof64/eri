@@ -444,14 +444,18 @@ class ChatHost(
         override suspend fun <T> acting(id: String, block: suspend () -> T): T = actingInSpace(id, block)
     }
 
-    /** Runs a call that acts on chat [id] of the list with that chat's own space entered (SPEC §404); the person's own space again after. */
+    /**
+     * Runs a call that acts on chat [id] of the list with that chat's own space entered (SPEC §404); the space that was active before
+     * again after (the person's own one from the list; a work chat that is open keeps its space when its seen mark goes out, SPEC §16.10).
+     */
     private suspend fun <T> actingInSpace(id: String, block: suspend () -> T): T {
         val sp = backend.spaces ?: return block()
         // the row may already be gone from the list (an archive removes it at once, before the call goes out): its space was noted when it was read
         val space = if (id in spaceOfRow) spaceOfRow[id] else history.state.value.let { h -> (h.pinned + h.items).firstOrNull { it.id == id } }
             ?.let { io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(it) } ?: return block()
+        val before = sp.active()
         sp.enter(space)
-        try { return block() } finally { runCatching { sp.enter(null) } }
+        try { return block() } finally { runCatching { sp.enter(before) } }
     }
 
     /** The work space (null = the person's own) of each chat row the real list has read, by chat id. */
@@ -664,6 +668,11 @@ class ChatHost(
     init {
         if (composerEnabled) { conv.loadModels(); conv.loadChatPrefs() }
         // what the conversation view model says as a notice (a branch switch that failed) is the one line above the composer here
+        // SPEC §16.10: what is on screen is seen on this device now, and the server's cursor follows (also when it changes while open)
+        scope.launch {
+            _state.map { s -> s.conversation.conversation?.takeIf { s.open }?.let { it.id to it.updatedAt } }.distinctUntilChanged()
+                .collect { p -> if (p != null) markSeen(p.first, p.second) }
+        }
         scope.launch { conv.events.collect { e -> if (e is io.github.enricof64.eri.chat.conversation.ConversationEvent.Notice) conv._state.update { it.copy(error = e.text) } } }
         scope.launch { history.state.collect { h -> if (!h.loading && h.error == null && !h.offline) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } else if (h.offline && !h.loading) _listExtra.update { x -> if (x.loaded) x else x.copy(loaded = true) } } }
         // an edit of the list the server refused: the list is read again as the server has it, and says why

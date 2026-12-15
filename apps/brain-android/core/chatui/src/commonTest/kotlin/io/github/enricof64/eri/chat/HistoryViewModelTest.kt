@@ -80,6 +80,60 @@ class HistoryViewModelTest {
         assertTrue(v.state.value.unread(c5, openId = null), "a new answer brings the dot back")
     }
 
+    // ── SPEC §16.10: the seen cursor is the server's, shared by every device ──
+
+    private fun seenVm(seen: io.github.enricof64.eri.chat.history.SeenStore) =
+        HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0, seenStore = seen, seenSyncDelayMs = 0)
+
+    @Test fun aServerCursorWinsOverTheFirstRunBaselineAndALaterUpdateBringsTheDotBack() = runTest {
+        history.pageSize = 10
+        history.conversations["a"] = conv("a", 100.0).copy(seenAt = 150.0)   // opened on the other device after its last update
+        history.conversations["b"] = conv("b", 100.0)                        // no cursor
+        history.conversations["c"] = conv("c", 300.0).copy(seenAt = 150.0)   // updated after the other device looked
+        val v = seenVm(io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 50.0))
+        val s = v.state.value
+        val byId = (s.pinned + s.items).associateBy { it.id }
+        assertFalse(s.unread(byId.getValue("a"), openId = null), "seen on the phone: not unread here")
+        assertTrue(s.unread(byId.getValue("b"), openId = null), "no cursor: the local baseline rule")
+        assertTrue(s.unread(byId.getValue("c"), openId = null), "something new arrived after the other device looked")
+    }
+
+    @Test fun openingAChatSendsTheCursorOnceAndASecondListNeverEchoesAnythingBack() = runTest {
+        history.conversations["a"] = conv("a", 100.0)
+        history.conversations["z"] = conv("z", 100.0).copy(seenAt = 900.0)
+        val v = seenVm(io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 0.0))
+        assertTrue(history.seenPosts.isEmpty(), "a list alone marks nothing")
+        v.markSeen("a", 120.0)
+        v.markSeen("a", 120.0)
+        v.markSeen("a", 110.0)
+        assertEquals(listOf("a" to 120.0), history.seenPosts)
+        v.refresh()
+        assertEquals(listOf("a" to 120.0), history.seenPosts.take(1), "the cursor brought by the list is not posted back")
+        assertTrue(history.seenPosts.none { it.first == "z" })
+    }
+
+    @Test fun aMarkMadeOfflineGoesUpWhenTheNextListArrives() = runTest {
+        history.conversations["a"] = conv("a", 100.0)
+        val v = seenVm(io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 0.0))
+        history.offline = true
+        v.markSeen("a", 120.0)
+        assertTrue(history.seenPosts.isEmpty())
+        history.offline = false
+        v.refresh()
+        assertEquals(listOf("a" to 120.0), history.seenPosts)
+    }
+
+    @Test fun aServerWithoutTheRouteIsLeftAlone() = runTest {
+        history.conversations["a"] = conv("a", 100.0)
+        history.seenStatus = 405
+        val v = seenVm(io.github.enricof64.eri.chat.history.MemorySeenStore(baseline = 0.0))
+        v.markSeen("a", 120.0)
+        history.seenStatus = null
+        v.markSeen("a", 130.0)
+        assertTrue(history.seenPosts.isEmpty(), "no retries against a server that has no such route")
+        assertTrue(v.state.value.seen["a"] == 130.0, "the local mark still works")
+    }
+
     @Test fun theListTellsTheDrawerWhichConversationsAreStillUnreadAndSeenOnesClearTheirNotification() = runTest {
         seed()
         history.pageSize = 10

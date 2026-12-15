@@ -35,6 +35,8 @@ interface ChatBackend {
 
     /** Rename, pin or archive a conversation (`PATCH /v1/history/conversations/{id}`); returns the stored one. */
     suspend fun patch(id: String, patch: ConversationPatch): HistoryConversation = throw IllegalStateException("this backend cannot edit chats")
+    /** SPEC §16.10: the person looked at [id] as of [ts] (the server keeps one cursor for all their devices). */
+    suspend fun markSeen(id: String, ts: Double) {}
 
     /** Deletes a conversation for good. */
     suspend fun delete(id: String): Unit = throw IllegalStateException("this backend cannot delete chats")
@@ -310,6 +312,8 @@ class RepositoryChatBackend(
     override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = repository.assistSocket(inSpace = spaces != null).connect(hello)
 
     override suspend fun patch(id: String, patch: ConversationPatch): HistoryConversation = repository.history().patchConversation(id, patch)
+
+    override suspend fun markSeen(id: String, ts: Double) { repository.history().markSeen(id, ts) }
 
     override suspend fun delete(id: String) { repository.history().deleteConversation(id) }
 

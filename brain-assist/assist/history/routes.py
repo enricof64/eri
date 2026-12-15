@@ -436,6 +436,7 @@ async def list_conversations(
             owners, pid, no_project, pinned, archived, channel, before, limit * 4,
             ids=[h["conversation_id"] for h in hits], viewer=acc.viewer, categories=cats, vis=vis,
             agents=agents_)}
+        svc.attach_seen(list(rows.values()), acc)
         out = []
         for h in hits:
             r = rows.get(h["conversation_id"])
@@ -451,7 +452,7 @@ async def list_conversations(
                                  limit + 1, viewer=acc.viewer, categories=cats, vis=vis,
                                  agents=agents_)
     more = len(rows) > limit
-    rows = rows[:limit]
+    rows = svc.attach_seen(rows[:limit], acc)
     return {"results": [svc.public_conversation(r, acc) for r in rows],
             "next_before": rows[-1]["updated_at"] if more and rows else None}
 
@@ -527,10 +528,23 @@ async def get_conversation(cid: str, before_seq: Optional[int] = None,
                            limit: int = Query(50, ge=1, le=500),
                            p: Principal = Depends(require_principal)):
     conv, acc = await svc.readable(cid, p)
+    svc.attach_seen([conv], acc)
     return {"conversation": svc.public_conversation(conv, acc),
             **svc.branch_page(conv, before_seq, limit),
             # SPEC §34: context usage, for the ring shown when a chat is reopened
             "context": await svc.context_info(conv)}
+
+
+class SeenBody(BaseModel):
+    ts: float = Field(..., ge=0, description="epoch seconds the person looked at the conversation")
+
+
+@router.post("/conversations/{cid}/seen")
+async def mark_seen(cid: str, req: SeenBody, p: Principal = Depends(require_principal)):
+    """SPEC §16.10: the person's read cursor, shared by all their devices. Idempotent and monotonic
+    (an older `ts` changes nothing); whoever can read the conversation moves their OWN cursor."""
+    conv, acc = await svc.readable(cid, p)
+    return {"conversation_id": cid, "seen_at": svc.mark_seen(conv, acc, req.ts)}
 
 
 @router.get("/conversations/{cid}/context")
@@ -1107,9 +1121,9 @@ async def list_conversations_everywhere(
     for sp, acc in reaches:
         if not _space_wanted(space, sp):
             continue
-        for r in st.list_conversations(acc.scoped("all"), None, False, pinned, archived, channel,
-                                       before, limit + 1, viewer=acc.viewer, categories=cats,
-                                       vis=acc.vis(), agents=agents_):
+        for r in svc.attach_seen(st.list_conversations(
+                acc.scoped("all"), None, False, pinned, archived, channel, before, limit + 1,
+                viewer=acc.viewer, categories=cats, vis=acc.vis(), agents=agents_), acc):
             if not svc.sees(r, acc):
                 continue        # belt and braces: the store's clause and the rule agree
             row = svc.public_conversation(svc.view(r, acc), acc)

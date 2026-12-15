@@ -40,6 +40,8 @@ interface HistorySource {
         throw UnsupportedOperationException("merge")
 
     suspend fun conversations(query: ConversationQuery): ConversationListPage
+    /** SPEC §16.10: tell the server the person looked at [id] as of [ts]; a source without a server does nothing. */
+    suspend fun markSeen(id: String, ts: Double) {}
     suspend fun categories(scope: ConversationScope, archived: Boolean): CategoryCounts?
     suspend fun conversation(id: String, beforeSeq: Int? = null, limit: Int = PAGE_SIZE): ConversationPage
     suspend fun messages(id: String, beforeSeq: Int?, limit: Int = PAGE_SIZE): MessagePage
@@ -132,6 +134,7 @@ open class ApiHistorySource(private val repository: BrainRepository) : HistorySo
     override suspend fun messages(id: String, beforeSeq: Int?, limit: Int) = api().messages(id, beforeSeq, limit)
     override suspend fun createConversation(body: ConversationCreate) = api().createConversation(body)
     override suspend fun patchConversation(id: String, patch: ConversationPatch) = acting(id) { api().patchConversation(id, patch) }
+    override suspend fun markSeen(id: String, ts: Double) { acting(id) { api().markSeen(id, ts) } }
     override suspend fun deleteConversation(id: String) = acting(id) { api().deleteConversation(id) }
     override suspend fun trash() = api().trash()
     override suspend fun restoreFromTrash(id: String) = api().restoreFromTrash(id)

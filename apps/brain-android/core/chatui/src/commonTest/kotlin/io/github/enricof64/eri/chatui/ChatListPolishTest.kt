@@ -85,6 +85,19 @@ class ChatListPolishTest {
         assertTrue(ChatUnread.isUnread(chat("z", updated = 60.0), seen, 50.0, null))
     }
 
+    @Test fun theServerCursorCountsAndTheBaselineOnlyAppliesWithoutOne() {
+        val seen = mapOf("a" to 100.0)
+        val c = chat("a", updated = 200.0)
+        assertTrue(ChatUnread.isUnread(c, seen, 50.0, null))
+        assertFalse(ChatUnread.isUnread(c.copy(seenAt = 200.0), seen, 50.0, null), "seen on another device")
+        assertTrue(ChatUnread.isUnread(c.copy(seenAt = 150.0), seen, 50.0, null), "updated after it")
+        assertFalse(ChatUnread.isUnread(chat("a", updated = 100.5), seen, 50.0, null), "one second of slack")
+        // brand-new device (baseline now=500): the baseline hides what the server has no cursor for ...
+        assertFalse(ChatUnread.isUnread(chat("n", updated = 300.0), emptyMap(), 500.0, null))
+        // ... but a server cursor older than the update wins over it
+        assertTrue(ChatUnread.isUnread(chat("n", updated = 300.0).copy(seenAt = 200.0), emptyMap(), 500.0, null))
+    }
+
     private class MapStorage : KeyValueStorage {
         val m = HashMap<String, String>()
         override fun getString(key: String): String? = m[key]

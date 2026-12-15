@@ -215,6 +215,10 @@ class HistoryApi(
     suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation =
         send("/v1/history/conversations/${seg(id)}", Verb.PATCH, patchBody(patch).toString(), HistoryConversation.serializer())
 
+    /** SPEC §16.10: moves the person's seen cursor of [id] forward to [ts] (epoch seconds); idempotent, never back. */
+    suspend fun markSeen(id: String, ts: Double): Double =
+        send("/v1/history/conversations/${seg(id)}/seen", Verb.POST, """{"ts":$ts}""", io.github.enricof64.eri.shared.history.SeenAck.serializer()).seenAt
+
     suspend fun deleteConversation(id: String) {
         call { http.delete("$baseUrl/v1/history/conversations/${seg(id)}") { auth() } }
     }

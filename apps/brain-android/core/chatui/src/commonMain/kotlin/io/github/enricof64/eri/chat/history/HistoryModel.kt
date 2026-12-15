@@ -152,9 +152,11 @@ object HistoryPaging {
  * "Unread" dots of the side panel: a conversation is unread when it changed
  * after the user last looked at it (a scheduled task wrote to it, a turn
  * finished in the background, another member wrote in a shared chat).
- * Last-seen times live on the device ([SeenStore]); before the first launch
- * everything counts as seen ([SeenStore.baseline]), so an upgrade does not
- * light up the whole list.
+ * Last-seen times live on the device ([SeenStore]) AND on the server (`seen_at`,
+ * SPEC §16.10: one cursor per person and chat, shared by all their devices); the
+ * later of the two wins. Before the first launch everything counts as seen
+ * ([SeenStore.baseline]) so an upgrade does not light up the whole list — but
+ * only for chats the server has no cursor for.
  */
 interface SeenStore {
     /** Seconds since the epoch: conversations not updated after it are seen. */
@@ -173,7 +175,7 @@ class MemorySeenStore(override val baseline: Double = 0.0) : SeenStore {
 object Unread {
     /** [c] changed after it was last seen, and is not the one on screen. */
     fun isUnread(c: HistoryConversation, seen: Map<String, Double>, baseline: Double, openId: String?): Boolean =
-        c.id != openId && !c.running && c.updatedAt > (seen[c.id] ?: baseline)
+        c.id != openId && !c.running && io.github.enricof64.eri.shared.history.SeenRule.isUnread(c.updatedAt, seen[c.id], c.seenAt, baseline)
 
     /** The icon a row of "Recents" shows: where the conversation comes from. */
     fun kind(c: HistoryConversation): RowKind = when {

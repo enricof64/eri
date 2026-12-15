@@ -1438,6 +1438,31 @@ def _effective_style(r: Dict[str, Any], meta: Dict[str, Any]) -> Optional[int]:
     return d if isinstance(d, int) else None
 
 
+def attach_seen(rows: List[Dict[str, Any]], acc: Optional[Access]) -> List[Dict[str, Any]]:
+    """Set `seen_at` (SPEC §16.10: the viewer's shared read cursor) on rows about to go through
+    `public_conversation`; rows without a cursor stay without the key. Never raises."""
+    if acc is None or not rows:
+        return rows
+    try:
+        m = store().seen_map(acc.viewer, [r["id"] for r in rows])
+    except Exception:  # noqa: BLE001 — the list still works without cursors
+        return rows
+    for r in rows:
+        if r["id"] in m:
+            r["seen_at"] = m[r["id"]]
+    return rows
+
+
+# a client clock may run ahead: a cursor further than this in the future is clamped
+SEEN_SLACK = 60.0
+
+
+def mark_seen(conv: Dict[str, Any], acc: Access, ts: float, now: Optional[float] = None) -> float:
+    """SPEC §16.10: move the viewer's seen cursor of `conv` forward (never back); returns the stored one."""
+    now = time.time() if now is None else now
+    return store().mark_seen(conv["id"], acc.viewer, min(float(ts), now + SEEN_SLACK))
+
+
 def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict[str, Any]:
     """`pinned`/`archived` must already be the viewer's (see `view`)."""
     meta = r.get("meta") or {}
@@ -1459,6 +1484,8 @@ def public_conversation(r: Dict[str, Any], acc: Optional[Access] = None) -> Dict
                                  if isinstance(f, dict)],
            # a turn of it is running right now (SPEC §16.8): the list shows a dot
            "running": _running(r["id"])}
+    if r.get("seen_at") is not None:
+        out["seen_at"] = r["seen_at"]      # SPEC §16.10: absent = no cursor yet (clients use their local rule)
     if meta.get("voice"):
         out["voice"] = True       # SPEC §78.4: at least one spoken turn (absent otherwise)
     if out["category"] == "code" and meta.get("code_session_id"):

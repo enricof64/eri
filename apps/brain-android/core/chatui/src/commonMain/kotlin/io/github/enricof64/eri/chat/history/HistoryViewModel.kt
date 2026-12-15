@@ -70,6 +70,8 @@ class HistoryViewModel(
     private val onListed: ((known: Set<String>, unread: Set<String>) -> Unit)? = null,
     /** The user looked at a conversation ([markSeen]): Android clears its notification. */
     private val onSeen: ((id: String) -> Unit)? = null,
+    /** SPEC §16.10: seen marks bound for the server are sent together after this long (coalesced per chat). */
+    private val seenSyncDelayMs: Long = 800,
 ) : ViewModel(scope ?: io.github.enricof64.eri.chat.defaultViewModelScope()) {
 
     private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere, agents = agentFilterStore.load()), seen = seenStore.all(), seenBaseline = seenStore.baseline))
@@ -144,6 +146,59 @@ class HistoryViewModel(
         seenStore.markSeen(id, updatedAt)
         _state.update { it.copy(seen = it.seen + (id to updatedAt)) }
         onSeen?.invoke(id)
+        queueSeen(id, updatedAt)
+    }
+
+    // ── the seen cursor on the server (SPEC §16.10) ───────────────────────────
+    private val pendingSeen = LinkedHashMap<String, Double>()
+    private var seenJob: Job? = null
+    private var seenUnsupported = false
+
+    /** Marks wait here until the server answers: a failed send is tried again with the next mark or list load. */
+    private fun queueSeen(id: String, ts: Double) {
+        if (seenUnsupported) return
+        if (ts > (pendingSeen[id] ?: 0.0)) pendingSeen[id] = ts
+        if (seenJob?.isActive == true) return
+        seenJob = viewModelScope.launch {
+            if (seenSyncDelayMs > 0) delay(seenSyncDelayMs)
+            flushSeen()
+        }
+    }
+
+    private suspend fun flushSeen() {
+        while (pendingSeen.isNotEmpty() && !seenUnsupported) {
+            val first = pendingSeen.entries.first()
+            val id = first.key
+            val ts = first.value
+            try {
+                source.markSeen(id, ts)
+                if (pendingSeen[id] == ts) pendingSeen.remove(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                if (e.status in NEVER_RETRY) {
+                    pendingSeen.remove(id)
+                    // an older server has no such route: stop asking until the app restarts
+                    val anyCursor = _state.value.let { s -> (s.pinned + s.items).any { it.seenAt != null } }
+                    if (e.status == 405 || (e.status == 404 && !anyCursor)) seenUnsupported = true
+                } else return    // offline or the server is down: the mark stays queued
+            } catch (_: Exception) {
+                return
+            }
+        }
+    }
+
+    /**
+     * A list arrived: what this device saw after the server's cursor goes up (a mark that never got through, or one made
+     * while offline). Only this device's own marks are sent, never a cursor the list itself brought.
+     */
+    private fun reconcileSeen(rows: List<HistoryConversation>) {
+        val local = _state.value.seen
+        for (c in rows) {
+            val l = local[c.id] ?: continue
+            if ((c.seenAt ?: 0.0) >= minOf(l, c.updatedAt)) continue     // the server already covers what was on screen
+            queueSeen(c.id, l)
+        }
     }
 
     fun setQuery(q: String) {
@@ -214,6 +269,7 @@ class HistoryViewModel(
                     if (it.filter != f) it
                     else it.copy(pinned = HistoryPaging.append(emptyList(), pinned), items = rest, nextBefore = page.nextBefore, loading = false, offline = false, error = null)
                 }
+                reconcileSeen(pinned + rest)
                 if (!f.searching) runCatching { cache.saveList(f.cacheKey, ConversationListPage(pinned + rest, page.nextBefore)) }
             } catch (e: CancellationException) {
                 throw e
@@ -576,6 +632,8 @@ class HistoryViewModel(
 
     private companion object {
         const val MAX_SKIP_PAGES = 4
+        /** Answers that will never change by waiting: the chat is gone or not ours, or the server predates §16.10. */
+        val NEVER_RETRY = setOf(403, 404, 405, 422)
     }
 }
 

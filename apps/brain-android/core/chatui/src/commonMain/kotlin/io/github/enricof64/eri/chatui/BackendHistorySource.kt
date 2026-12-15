@@ -58,6 +58,7 @@ open class BackendHistorySource(private val backend: ChatBackend) : HistorySourc
     override suspend fun messages(id: String, beforeSeq: Int?, limit: Int): MessagePage = backend.older(id, beforeSeq)
     override suspend fun createConversation(body: ConversationCreate): HistoryConversation = backend.create(body)
     override suspend fun patchConversation(id: String, patch: ConversationPatch): HistoryConversation = acting(id) { backend.patch(id, patch) }
+    override suspend fun markSeen(id: String, ts: Double) { acting(id) { backend.markSeen(id, ts) } }
     override suspend fun deleteConversation(id: String) = acting(id) { backend.delete(id) }
 
     /** Runs a call that acts on conversation [id] (a host that has work spaces enters the chat's space around it). */

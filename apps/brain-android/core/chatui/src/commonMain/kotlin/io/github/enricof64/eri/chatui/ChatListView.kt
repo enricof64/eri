@@ -97,5 +97,5 @@ class KeyValueChatSeenStore(private val storage: KeyValueStorage, now: () -> Dou
 object ChatUnread {
     /** [c] changed after it was last seen, and is neither the open one nor running (that one has its own dot). */
     fun isUnread(c: HistoryConversation, seen: Map<String, Double>, baseline: Double, openId: String?): Boolean =
-        c.id != openId && !c.running && c.updatedAt > (seen[c.id] ?: baseline)
+        c.id != openId && !c.running && io.github.enricof64.eri.shared.history.SeenRule.isUnread(c.updatedAt, seen[c.id], c.seenAt, baseline)
 }

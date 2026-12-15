@@ -68,6 +68,7 @@ background_task`).
 | `POST /v1/history/conversations/{id}/promote` | `{message_id?, through_message_id?}`: **sposta** (non copia) il turno indicato — o i turni consecutivi fino a `through_message_id`, default l'ultimo — da una conversazione `assistant`/`api` a una nuova conversazione `chat` dello stesso proprietario; risponde `{conversation, source, messages[]…}` (409 `history.cannot_promote` per le altre categorie) |
 | `GET /v1/history/conversations/{id}?before_seq=&limit=` | `{conversation, messages[], has_more, next_before_seq}`: ramo attivo, ultimi `limit`; un messaggio con fratelli ha `siblings {ids, index}` |
 | `GET /v1/history/conversations/{id}/messages` | solo la pagina di messaggi |
+| `POST /v1/history/conversations/{id}/seen` | `{ts}` (epoch seconds): sposta in avanti il cursore «visto» della persona su quella conversazione (§16.10); idempotente, mai indietro; 404 se non la vede |
 | `PATCH /v1/history/conversations/{id}` | `{title?, project_id?, pinned?, archived?, model?}`; un titolo manuale non viene più sovrascritto |
 | `DELETE /v1/history/conversations/{id}` | cancella messaggi, allegati ed episodio di memoria in attesa |
 | `POST /v1/history/conversations/{id}/regenerate` | nuova risposta all'ultimo messaggio utente del ramo attivo, come fratello |
@@ -359,3 +360,32 @@ brain cache. Those turns are queued on the phone and, back online, stored here
   invisible conversation → 404. A chat started offline is created first with
   `POST /v1/history/conversations`, then filled with this call.
 
+### 16.10 Seen cursor shared by all a person's devices (2026-12-15, branch `feat/chat-seen-sync`)
+
+The «unread» dot used to be computed from a *seen* time kept on each device (web: localStorage; apps:
+the device store), so a chat opened on the phone stayed unread on the web and the other way round.
+The cursor now lives on the server, **per person and per conversation**, and every client merges it with
+its local copy (kept as the offline cache).
+
+- **Store**: table `conversation_seen (conversation_id, user_id, seen_at)` (migration 20, `ON DELETE CASCADE`).
+  Monotonic: `seen_at` only moves forward. It is NOT a column of `conversation_user_state`, because that
+  table also decides which chats the retention purge keeps (§16.4). Existing rows have no cursor (`null`):
+  there is no backfill, clients fall back to their local rule.
+- **Write**: `POST /v1/history/conversations/{id}/seen {ts}` → `{conversation_id, seen_at}` (the stored value).
+  Idempotent; an older `ts` changes nothing; `ts` beyond now + 60 s is clamped (a skewed clock cannot park
+  a chat as «seen» for ever). Same visibility rule as every conversation route (§16.6, spaces and projects
+  included): a chat the person cannot see answers 404, and the cursor is always the caller's OWN
+  (`acc.viewer`), also for a shared account's chats. It does not touch `updated_at`.
+- **Read**: every conversation row (list, search, single get) carries `seen_at`, absent when the person has no
+  cursor yet. Old clients ignore it and the route; new clients tolerate a server without either, so no flag.
+- **Unread rule** (all clients): `updated_at > max(local_seen, server_seen) + 1 s`. The brand-new-device
+  baseline («now» on the first run) applies **only** to a chat with no server cursor; where the server has
+  one it wins. A client never posts a cursor it merely received in a list.
+- **When a client marks**: opening a chat marks it locally at once and posts in the background (coalesced,
+  kept and retried when offline; the apps also re-send, on the next list, a mark newer than the server's).
+  A chat on screen that changes while open (the person's own message, its answer) is seen at that moment.
+  Hence: the person's own message from device A moves the cursor to the update time, so device B shows the
+  chat unread **only if something newer arrives afterwards**.
+- **Live**: no new socket event. `conversation_updated` reloads the chat on screen in every client, so a
+  `seen` reason would cost a reload per open; other devices pick the cursor up with their next list read
+  (open, focus, pull to refresh).
