@@ -67,7 +67,7 @@ class ReadOnlyWealthfolio:
     """The reads of `Wealthfolio`, nothing else. A write method is not hidden:
     it is absent, so a bug here cannot write."""
     _READS = frozenset({"accounts", "current", "holdings", "allocations", "net_worth", "net_worth_history",
-                        "performance", "goals", "fx", "activities", "aclose"})
+                        "performance", "goals", "fx", "activities", "assets", "latest_quotes", "aclose"})
 
     def __init__(self, wf: Any):
         object.__setattr__(self, "_wf", wf)

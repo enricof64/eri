@@ -105,6 +105,213 @@
    "title": "AccountSummary",
    "type": "object"
   },
+  "Asset": {
+   "additionalProperties": false,
+   "description": "One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a\n`kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent\nuntil the ERI sidecar (SPEC 922.2) supplies them.",
+   "properties": {
+    "category": {
+     "enum": [
+      "real_estate",
+      "vehicle",
+      "watch",
+      "precious_metal",
+      "art",
+      "collection",
+      "jewellery",
+      "business",
+      "other"
+     ],
+     "title": "Category",
+     "type": "string"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "my_share_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "My Share Percent"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "owners": {
+     "items": {
+      "$ref": "#/$defs/AssetOwner"
+     },
+     "title": "Owners",
+     "type": "array"
+    },
+    "provider_kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Provider Kind"
+    },
+    "stale": {
+     "default": false,
+     "title": "Stale",
+     "type": "boolean"
+    },
+    "stale_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stale Days"
+    },
+    "status": {
+     "default": "held",
+     "enum": [
+      "held",
+      "sold",
+      "archived"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "subtype": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Subtype"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value"
+    },
+    "value_as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value As Of"
+    },
+    "value_kind": {
+     "anyOf": [
+      {
+       "enum": [
+        "declared",
+        "estimate"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value Kind"
+    },
+    "value_source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value Source"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "category",
+    "currency"
+   ],
+   "title": "Asset",
+   "type": "object"
+  },
+  "AssetOwner": {
+   "additionalProperties": false,
+   "properties": {
+    "person": {
+     "title": "Person",
+     "type": "string"
+    },
+    "share_percent": {
+     "title": "Share Percent",
+     "type": "number"
+    }
+   },
+   "required": [
+    "person",
+    "share_percent"
+   ],
+   "title": "AssetOwner",
+   "type": "object"
+  },
+  "AssetTotal": {
+   "additionalProperties": false,
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "currency",
+    "value",
+    "count"
+   ],
+   "title": "AssetTotal",
+   "type": "object"
+  },
   "AttentionCard": {
    "additionalProperties": false,
    "properties": {
@@ -568,6 +775,82 @@
     "person"
    ],
    "title": "HouseholdMember",
+   "type": "object"
+  },
+  "Liability": {
+   "additionalProperties": false,
+   "properties": {
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "principal_residual": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Principal Residual"
+    },
+    "residual_as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Residual As Of"
+    },
+    "source": {
+     "default": "wealthfolio",
+     "enum": [
+      "manual",
+      "bank",
+      "wealthfolio"
+     ],
+     "title": "Source",
+     "type": "string"
+    },
+    "stale": {
+     "default": false,
+     "title": "Stale",
+     "type": "boolean"
+    },
+    "stale_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stale Days"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "currency"
+   ],
+   "title": "Liability",
    "type": "object"
   },
   "Lot": {
@@ -1960,6 +2243,56 @@
    "title": "Allocation",
    "type": "object"
   },
+  "AssetDetail": {
+   "additionalProperties": false,
+   "properties": {
+    "asset": {
+     "$ref": "#/$defs/Asset"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "asset"
+   ],
+   "title": "AssetDetail",
+   "type": "object"
+  },
+  "Assets": {
+   "additionalProperties": false,
+   "properties": {
+    "assets": {
+     "items": {
+      "$ref": "#/$defs/Asset"
+     },
+     "title": "Assets",
+     "type": "array"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/AssetTotal"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "assets",
+    "totals",
+    "basis"
+   ],
+   "title": "Assets",
+   "type": "object"
+  },
   "Attention": {
    "additionalProperties": false,
    "properties": {
@@ -2425,6 +2758,39 @@
     "returns"
    ],
    "title": "InvestmentAccount",
+   "type": "object"
+  },
+  "Liabilities": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "liabilities": {
+     "items": {
+      "$ref": "#/$defs/Liability"
+     },
+     "title": "Liabilities",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/AssetTotal"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "liabilities",
+    "totals",
+    "basis"
+   ],
+   "title": "Liabilities",
    "type": "object"
   },
   "Meta": {

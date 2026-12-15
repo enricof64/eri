@@ -41,8 +41,8 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
-QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
+    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+QUERY_KEYS = ("status", "period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "top", "country")
 
 
@@ -96,6 +96,10 @@ def _detail(r: httpx.Response) -> str:
 def _raise(r: httpx.Response) -> None:
     d = _detail(r)
     if r.status_code == 404:
+        if "FINANCE_ASSETS_ENABLED" in d:
+            raise ApiError(404, "finance.asset_disabled", "the assets («Beni») read is not enabled on the finance service")
+        if "asset_not_found" in d:
+            raise ApiError(404, "finance.asset_not_found", "no such asset")
         if "not enabled" in d:
             raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on the finance service")
         raise ApiError(404, "finance.not_found", d)

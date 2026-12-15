@@ -13,7 +13,7 @@ import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
 import { createDataTab } from './data-tab.js';
 import { renderSplit, createSplit } from './split-tab.js';
-import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderState } from './screens.js';
+import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderAssets, renderState } from './screens.js';
 
 export function createState() {
   return {
@@ -131,6 +131,13 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         announce();
         body.innerHTML = renderShell(st, shellData(), h);
         await dataTab.load();
+      } else if (st.view === 'assets') {
+        data.assets = await get('assets');
+        if (mine !== seq) return;
+        currency = data.assets.meta.currency;
+        try { data.liabilities = await get('liabilities'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.liabilities = null; }
+        if (mine !== seq) return;
+        paint(renderAssets(data.assets, data.liabilities, st, h));
       } else if (st.view === 'household') {
         data.household = await get('household');
         if (mine !== seq) return;

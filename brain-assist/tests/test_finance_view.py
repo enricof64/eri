@@ -57,6 +57,13 @@ def finance(fake, monkeypatch, tmp_path):
     for p in ("status", "net-worth", "cashflow", "accounts/a1/bank", "accounts/missing/bank", "schema", "household"):
         fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
     fake.routes["PUT finance/app/view/v1/household/consent"] = route("household/consent")
+    for p in ("assets", "assets/p1", "liabilities"):                     # SPEC 922 slice 1
+        fake.routes[f"GET finance/app/view/v1/{p}"] = route(p)
+
+    def assets_off(req):
+        return httpx.Response(404, json={"detail": "assets are off on this server (FINANCE_ASSETS_ENABLED)"})
+    fake.routes["GET finance/app/view/v1/assets/off"] = assets_off
+    fake.routes["GET finance/app/view/v1/assets/zzz"] = lambda req: httpx.Response(404, json={"detail": "finance.asset_not_found"})
     yield seen
     userconn.reset()
 
@@ -201,3 +208,15 @@ def test_the_split_writes_follow_the_screens_switch_and_need_a_person(client, fi
     monkeypatch.setenv("FINANCE_VIEW_ENABLED", "")
     r = client.post("/v1/finance/view/household/common", headers=A, json={"day": "2026-10-05"})
     assert r.json()["error"]["code"] == "finance.view_disabled" and finance == []
+
+
+def test_assets_and_liabilities_are_forwarded_with_their_filters_and_errors_are_coded(client, finance):
+    """SPEC 922 slice 1: three more read paths, one more query key, two stable error codes."""
+    assert client.get("/v1/finance/view/assets?category=vehicle&status=held&x=1", headers=A).status_code == 200
+    assert finance[-1]["path"].endswith("/assets") and finance[-1]["query"] == {"category": "vehicle", "status": "held"}
+    assert client.get("/v1/finance/view/assets/p1", headers=A).status_code == 200
+    assert client.get("/v1/finance/view/liabilities", headers=A).status_code == 200
+    assert client.get("/v1/finance/view/assets/off", headers=A).json()["error"]["code"] == "finance.asset_disabled"
+    assert client.get("/v1/finance/view/assets/zzz", headers=A).json()["error"]["code"] == "finance.asset_not_found"
+    assert client.get("/v1/finance/view/assets/a/b", headers=A).status_code == 404       # one path segment only
+    assert client.post("/v1/finance/view/assets", headers=A).status_code in (404, 405)

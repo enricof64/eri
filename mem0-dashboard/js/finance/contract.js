@@ -29,6 +29,8 @@ const ALLOWED = {
   household: [],
   'native/institutions': ['country'],
   'household/split': [],
+  assets: ['category', 'status'],   // SPEC 922 slice 1: present only where the server answers `capabilities.assets`
+  liabilities: [],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [] };
@@ -50,6 +52,8 @@ export function viewPath(name, params = {}) {
   if (Object.prototype.hasOwnProperty.call(WRITES, path)) return '/v1/finance/view/' + path;
   if (SPLIT_WRITE.test(path)) return '/v1/finance/view/' + path;
   if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
+  const one = /^assets\/([^/]+)$/.exec(path);
+  if (one) return '/v1/finance/view/assets/' + encodeURIComponent(decodeURIComponent(one[1]));
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
   if (acc) {
     keys = ACCOUNT_PARTS[acc[2]];
@@ -89,7 +93,8 @@ export function classifyError(e) {
   if (code === 'finance.unavailable' || status === 501) return 'unavailable';
   if (code === 'finance.timeout' || status === 504) return 'timeout';
   if (code === 'finance.provider_error' || status === 502) return 'provider';
-  if (code === 'finance.not_found') return 'not_found';
+  if (code === 'finance.not_found' || code === 'finance.asset_not_found') return 'not_found';
+  if (code === 'finance.asset_disabled') return 'disabled';
   if (status === 404) return 'disabled';
   return 'error';
 }

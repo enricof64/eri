@@ -129,7 +129,7 @@ def _has_bank(who: Caller) -> bool:
 
 @router.get("/status", dependencies=[Depends(_on)])
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    from . import writes                         # SPEC §919: imported here, it imports this module
+    from . import assets_routes, writes          # SPEC §919, 922: imported here, they import this module
     A = _A()
     linked = who.wealthfolio() is not None
     st = native.get_store(request)
@@ -147,7 +147,8 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         return out
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
-    caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request)}
+    caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request),
+            **(assets_routes.capabilities() if linked else {})}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
@@ -422,12 +423,13 @@ async def household_consent(body: _Consent, request: Request, who: Caller = Depe
 
 
 def install(app: Any) -> None:
-    from . import setup_routes, split_routes, status_routes, sync_routes, writes   # SPEC §919, §920, §936, §937: imported here, they import this module
+    from . import assets_routes, setup_routes, split_routes, status_routes, sync_routes, writes   # SPEC §919, §920, §936, §937: imported here, they import this module
     app.include_router(router)
     app.include_router(writes.router)
     app.include_router(split_routes.router)
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
+    assets_routes.install(app)                  # SPEC 922 slice 1: per-asset read (flag FINANCE_ASSETS_ENABLED), tool `beni`
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
     from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
     app.include_router(portfolio_routes.router)

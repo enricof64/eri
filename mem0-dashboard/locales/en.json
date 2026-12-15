@@ -9108,7 +9108,28 @@
       "portfolio": "Portfolio",
       "budget": "Budget",
       "household": "Household",
-      "data": "Data"
+      "data": "Data",
+      "assets": "Assets"
+    },
+    "as": {
+      "title": "Assets",
+      "liabilities": "Liabilities",
+      "empty": "No manually valued assets found in Wealthfolio.",
+      "asof": "as of {date}",
+      "novalue": "No valuation",
+      "stale": "Old valuation",
+      "total": "Total ({count} valued)",
+      "cat": {
+        "real_estate": "Property",
+        "vehicle": "Vehicle",
+        "watch": "Watch",
+        "precious_metal": "Precious metal",
+        "art": "Art",
+        "collection": "Collectible",
+        "jewellery": "Jewellery",
+        "business": "Business",
+        "other": "Other"
+      }
     },
     "mode": {
       "region": "Where the numbers come from",

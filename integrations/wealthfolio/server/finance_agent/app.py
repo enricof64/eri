@@ -310,8 +310,15 @@ def _wf_account(accs: List[Dict[str, Any]], conto: str) -> str:
 # ══ PATRIMONIO E PORTAFOGLIO (Wealthfolio) ════════════════════════════════════
 
 @app.get("/patrimonio", operation_id="patrimonio", **W,
-         summary="Net worth today: assets by category, liabilities, cash vs invested, currencies")
-async def patrimonio(w: Wealthfolio = Depends(wf_client)):
+         summary="Net worth today: assets by category, liabilities, cash vs invested, currencies. Where enabled it also lists each "
+                 "manually valued asset one by one (each property, vehicle, watch) with value and date, and the liabilities with what "
+                 "is owed; `cerca` (garage, mortgage, watch) returns just the matching items. The category lines fold items together.")
+async def patrimonio(cerca: str = Query("", max_length=60, description="part of an asset/liability name; empty = net worth plus every item"),
+                     w: Wealthfolio = Depends(wf_client)):
+    from .view import assets_routes                         # SPEC 922 slice 1: the per-asset detail, flag FINANCE_ASSETS_ENABLED
+    cerca = cerca.strip()
+    if cerca and assets_routes.enabled():
+        return _text(await assets_routes.agent_block(w, oggi(), cerca))
     nw = await w.net_worth()
     cur = (await w.current()).get("summary") or {}
     assets = nw.get("assets") or {}
@@ -339,6 +346,8 @@ async def patrimonio(w: Wealthfolio = Depends(wf_client)):
         worst = max(stale, key=lambda s: portfolio.f(s.get("daysStale")))
         out.append(f"⚠ {len(stale)} beni con valutazione vecchia (il peggiore: {worst.get('name')}, "
                    f"{int(portfolio.f(worst.get('daysStale')))} giorni). Immobili e beni sono stime inserite a mano.")
+    if assets_routes.enabled():
+        out.append(await assets_routes.agent_block(w, oggi(), ""))
     return _text("\n\n".join(out))
 
 

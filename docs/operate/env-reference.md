@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1796 names: A=671, B=254, C=810, D=14, E=47 (class E is not listed below).
+1797 names: A=671, B=255, C=810, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -805,6 +805,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FACT_KEY_SUPERSEDE_MODE` | brain_core |  | - | Settings > Features (rows driven by features.py) |
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
+| `FINANCE_ASSETS_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_PORTFOLIO_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |

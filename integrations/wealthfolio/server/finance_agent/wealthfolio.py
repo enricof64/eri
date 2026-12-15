@@ -13,6 +13,7 @@ Endpoints used (all under /api/v1):
   POST /holdings/query {filter}          POST /allocations/query {filter}
   POST /performance/summary              POST /income/summary/query {filter}
   GET  /goals                            POST /activities/search
+  POST /market-data/quotes/latest {assetIds}   (batch; also read by SPEC 922 `assets`/`latest_quotes`, read only)
   GET  /exchange-rates/latest            GET /settings
   POST /activities/import/check          POST /activities/import
   GET  /assets                           PUT  /market-data/quotes/{assetId}   (manual quotes)
@@ -179,6 +180,17 @@ class Wealthfolio:
 
     async def goals(self) -> List[Dict[str, Any]]:
         return await self.req("GET", "/goals") or []
+
+    async def assets(self) -> List[Dict[str, Any]]:
+        """Every asset of the instance with its `kind` (INVESTMENT, PROPERTY, VEHICLE, COLLECTIBLE, LIABILITY...). Read only."""
+        return await self.req("GET", "/assets") or []
+
+    async def latest_quotes(self, asset_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """{assetId: latest quote} in ONE call (an asset with no quote is absent). For an alternative asset the quote IS its valuation."""
+        if not asset_ids:
+            return {}
+        res = await self.req("POST", "/market-data/quotes/latest", json={"assetIds": list(asset_ids)}) or {}
+        return {i: v["quote"] for i, v in res.items() if isinstance(v, dict) and v.get("quote")}
 
     async def fx(self) -> List[Dict[str, Any]]:
         return await self.req("GET", "/exchange-rates/latest") or []

@@ -79,6 +79,8 @@ export function renderShell(st, d, h) {
     { value: 'budget', label: h.t('finance.nav.budget') },
   ];
   // the Household tab exists only where the server says it applies to this person (a household is set up and the store is on)
+  // the Assets tab (SPEC 922 slice 1) exists only where the server declares `assets` (flag on, Wealthfolio linked)
+  if (st.caps && st.caps.assets === true) tabs.splice(2, 0, { value: 'assets', label: h.t('finance.nav.assets') });
   if (st.caps && st.caps.household === true) tabs.push({ value: 'household', label: h.t('finance.nav.household') });
   // the Data tab (statement upload, bank link, an account with no feed; SPEC §919) exists only where the server enabled the writes and can do one
   if (st.caps && st.caps.app_writes === true && (st.caps.statement_import === true || st.caps.bank_link === true)) tabs.push({ value: 'data', label: h.t('finance.nav.data') });
@@ -492,4 +494,26 @@ export function renderHousehold(d, st, h) {
     : '';
   const privacy = `<p class="fx-basis">${escHtml(h.t('finance.hh.privacy'))}</p>`;
   return toggle + hero + members + joint + privacy;
+}
+
+/* ── Assets («Beni», SPEC 922 slice 1): one row per asset, then the liabilities. Read only. ───────────────────────────────── */
+
+export function renderAssets(assets, liabilities, st, h) {
+  const rows = (assets && assets.assets) || [];
+  const debts = (liabilities && liabilities.liabilities) || [];
+  const age = x => (x.stale ? `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.stale'))}</span>` : '');
+  const when = d => (d ? `<span class="fx-muted">${escHtml(h.t('finance.as.asof', { date: h.day(d, 'medium') }))}</span>` : `<span class="fx-muted">${escHtml(h.t('finance.as.novalue'))}</span>`);
+  const assetRow = a => `<div class="fx-row"><div class="fx-l"><span>${escHtml(a.name)}</span><span class="fx-muted">${escHtml(h.t(`finance.as.cat.${a.category}`))}</span>${String(age(a))}</div>` +
+    `<div class="fx-r"><span class="fx-num">${escHtml(a.value === null || a.value === undefined ? DASH : h.money(a.value, { currency: a.currency }))}</span>${String(when(a.value_as_of))}</div></div>`;
+  let html = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.title'))}</h2></div>`;
+  html += rows.length ? rows.map(assetRow).join('') : `<p class="fx-hint">${escHtml(h.t('finance.as.empty'))}</p>`;
+  if (assets && assets.totals) html += assets.totals.map(t => `<div class="fx-grp fx-grp-h"><h3>${escHtml(h.t('finance.as.total', { count: t.count }))}</h3><span class="fx-num">${escHtml(h.money(t.value, { currency: t.currency }))}</span></div>`).join('');
+  if (assets && assets.basis) html += basisHtml(assets.basis, h);
+  html += '</section>';
+  if (debts.length) {
+    html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.liabilities'))}</h2></div>` + debts.map(l =>
+      `<div class="fx-row"><div class="fx-l"><span>${escHtml(l.name)}</span>${String(age(l))}</div><div class="fx-r"><span class="fx-num fx-dn">${escHtml(l.principal_residual === null || l.principal_residual === undefined ? DASH : h.money(-Math.abs(l.principal_residual), { currency: l.currency }))}</span>${String(when(l.residual_as_of))}</div></div>`).join('') +
+      (liabilities.basis ? basisHtml(liabilities.basis, h) : '') + '</section>';
+  }
+  return html;
 }

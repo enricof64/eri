@@ -519,8 +519,75 @@ class HouseholdSplit(_M):
     settlements: List[SplitSettlement]    # the last ones, newest first
 
 
+# ── assets, «Beni» (SPEC 922 slice 1, wrapper, read only) ───────────────────
+
+AssetCategory = Literal["real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other"]
+
+
+class AssetOwner(_M):
+    person: str
+    share_percent: float
+
+
+class Asset(_M):
+    """One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a
+    `kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent
+    until the ERI sidecar (SPEC 922.2) supplies them."""
+    id: str
+    name: str
+    category: AssetCategory
+    subtype: Optional[str] = None
+    provider_kind: Optional[str] = None       # the provider's own label, e.g. PROPERTY
+    currency: str
+    status: Literal["held", "sold", "archived"] = "held"
+    value: Optional[float] = None             # the latest valuation, in `currency` (the person's own Wealthfolio: their value)
+    value_as_of: Optional[date] = None
+    value_source: Optional[str] = None        # manual | provider
+    value_kind: Optional[Literal["declared", "estimate"]] = None
+    stale: bool = False
+    stale_days: Optional[int] = None
+    owners: List[AssetOwner] = Field(default_factory=list)
+    my_share_percent: Optional[float] = None
+
+
+class AssetTotal(_M):
+    currency: str
+    value: float
+    count: int
+
+
+class Assets(_M):
+    meta: Meta
+    assets: List[Asset]
+    totals: List[AssetTotal]                  # one per currency: never mixed
+    basis: TotalBasis
+
+
+class AssetDetail(_M):
+    meta: Meta
+    asset: Asset
+
+
+class Liability(_M):
+    id: str
+    name: str
+    currency: str
+    principal_residual: Optional[float] = None    # what is still owed, positive
+    residual_as_of: Optional[date] = None
+    source: Literal["manual", "bank", "wealthfolio"] = "wealthfolio"
+    stale: bool = False
+    stale_days: Optional[int] = None
+
+
+class Liabilities(_M):
+    meta: Meta
+    liabilities: List[Liability]
+    totals: List[AssetTotal]
+    basis: TotalBasis
+
+
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
-          Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit)
+          Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities)
 
 
 def json_schema() -> dict:

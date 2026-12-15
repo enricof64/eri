@@ -9222,7 +9222,28 @@
       "portfolio": "Portafoglio",
       "budget": "Budget",
       "household": "Famiglia",
-      "data": "Dati"
+      "data": "Dati",
+      "assets": "Beni"
+    },
+    "as": {
+      "title": "Beni",
+      "liabilities": "Passività",
+      "empty": "Nessun bene a valutazione manuale trovato in Wealthfolio.",
+      "asof": "al {date}",
+      "novalue": "Nessuna valutazione",
+      "stale": "Valutazione vecchia",
+      "total": "Totale ({count} valutati)",
+      "cat": {
+        "real_estate": "Immobile",
+        "vehicle": "Veicolo",
+        "watch": "Orologio",
+        "precious_metal": "Metallo prezioso",
+        "art": "Arte",
+        "collection": "Oggetto da collezione",
+        "jewellery": "Gioielli",
+        "business": "Attività",
+        "other": "Altro"
+      }
     },
     "mode": {
       "region": "Da dove arrivano i numeri",
