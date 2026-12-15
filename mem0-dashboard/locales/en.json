@@ -114,7 +114,8 @@
       "ticket": "Tickets",
       "altro": "Manage",
       "lavagna-agente": "Agent board",
-      "crews": "Crew"
+      "crews": "Crew",
+      "posta": "Mail"
     },
     "ask_the_brain": "Ask the brain…",
     "beta": "BETA",
@@ -7673,6 +7674,127 @@
       "show_original": "Show the original text",
       "show_translation": "Show the translation",
       "translating": "translating…"
+    },
+    "posta": {
+      "title": "Mail",
+      "search": "Search mail (from:, subject:, has:attachment, after:2026-01-01)",
+      "refresh": "Check for new mail",
+      "mailboxes": "Mailboxes",
+      "messages": "Messages",
+      "thread": "Conversation",
+      "badge": {
+        "agent": "Agent",
+        "agent_hint": "This is an address of one of your agents, not your own mailbox"
+      },
+      "mode": {
+        "live": "Live",
+        "index": "Index",
+        "full": "Full copy"
+      },
+      "mode_hint": {
+        "live": "Nothing is copied: every view asks the mail provider",
+        "index": "Subjects, senders and short snippets are kept on your server (encrypted); message text is fetched when you open it",
+        "full": "A complete copy on your server (coming later)"
+      },
+      "depth": {
+        "connect": "Read only",
+        "organize": "Organise",
+        "host": "Hosted"
+      },
+      "depth_hint": {
+        "connect": "ERI can read this mailbox here; it cannot change anything in it"
+      },
+      "aud": {
+        "only_you": "Only you",
+        "chat_read": "ERI Chat: read",
+        "chat_read_write": "ERI Chat: read + propose replies",
+        "plus_agents": "+ {n} agents"
+      },
+      "aud_hint": "Who besides you may use this mailbox. The assistant never sends or changes mail by itself.",
+      "mode_note": {
+        "store_unavailable": "The mail store is not available on this server, so this mailbox is read live.",
+        "store_key_missing": "The mail store has no key file, so this mailbox is read live.",
+        "store_key_invalid": "The mail store key file is not the right one, so this mailbox is read live.",
+        "full_later": "The full copy is not available yet: this mailbox is read live."
+      },
+      "role": {
+        "inbox": "Inbox",
+        "sent": "Sent",
+        "drafts": "Drafts",
+        "trash": "Trash",
+        "spam": "Spam",
+        "archive": "Archive",
+        "all": "All mail",
+        "important": "Important",
+        "starred": "Starred"
+      },
+      "views": "Smart views",
+      "view_needs_index": "Available when the mailbox keeps an index",
+      "view": {
+        "people": "People",
+        "needs_reply": "Needs reply",
+        "transactional": "Receipts and orders",
+        "notification": "Notifications",
+        "newsletter": "Newsletters",
+        "promo": "Promotions",
+        "spam": "Spam",
+        "unknown": "Unsorted",
+        "attachments": "Attachments",
+        "unread": "Unread"
+      },
+      "results": "Search results",
+      "unread_only": "Unread only",
+      "no_mailbox": "No mailbox is connected yet. Connect one in Settings, under Connected modules.",
+      "empty": "Nothing here.",
+      "no_results": "Nothing found.",
+      "first_fill": "Reading your recent mail for the first time: the list fills in as it goes.",
+      "unread": "Unread",
+      "no_sender": "(no sender)",
+      "no_subject": "(no subject)",
+      "has_attachment": "Has an attachment",
+      "more": "Load more",
+      "live_note": "This mailbox is read live from the provider: nothing is copied to your server.",
+      "to": "To: {to}",
+      "show_original": "Show original formatting",
+      "show_clean": "Show clean text",
+      "show_quoted": "Show quoted text",
+      "links_changed": "{n} links were cleaned (tracking removed, real address shown).",
+      "attachments": "Attachments",
+      "risky": "Can run programs",
+      "risky_confirm": "{name} is a kind of file that can run programs on your computer. Download it anyway?",
+      "download": "Download",
+      "preview": "Preview",
+      "formatted_title": "Message with its original formatting",
+      "thread_truncated": "Only the most recent messages of this conversation are shown.",
+      "pick": "Pick a message to read it.",
+      "back": "Back",
+      "syncing": "Syncing…",
+      "synced": "Up to date",
+      "error": {
+        "generic": "Mail could not be loaded. Try again in a moment.",
+        "needs_reauth": "The provider no longer accepts this connection. Reconnect the mailbox.",
+        "rate_limited": "The provider asked to slow down. Try again in a minute.",
+        "login_failed": "The mail server refused the login. Check the app password in Settings.",
+        "unreachable": "The mail server could not be reached.",
+        "store_unavailable": "The mail store is not available.",
+        "unsupported": "This mailbox is set up on the server itself, not through your connections, so it cannot be opened here yet."
+      },
+      "open_settings": "Open settings",
+      "shortcuts": "Keyboard shortcuts",
+      "sc": {
+        "next-prev": "Next / previous message",
+        "open": "Open the message",
+        "back": "Back",
+        "list": "Back to the list",
+        "search": "Search",
+        "inbox": "Go to the Inbox",
+        "help": "This sheet"
+      },
+      "source": {
+        "store": "from your index",
+        "provider": "from the provider",
+        "mixed": "index and provider"
+      }
     }
   },
   "connector": {

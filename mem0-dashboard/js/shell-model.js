@@ -88,6 +88,8 @@ export const HIDDEN_TABS = [
   { id: 'serve-a-te', icon: 'notifications', space: false },
   // Crews (SPEC §854): reachable always, listed in the menus only while the server has CREWS on (`withCrews`).
   { id: 'crews', icon: 'account_tree', space: false },
+  // Posta, the native mail client (SPEC §941): reachable always, listed in the menus only while the server has ERI Mail on (`withPosta`).
+  { id: 'posta', icon: 'mail', space: false },
 ];
 
 /** The «Serve a te» entry, offered by the menus only when the server answered the probe (NEEDS_YOU_ENABLED). */
@@ -104,6 +106,13 @@ export function withCrews(groups, on) {
   if (!on) return groups;
   return groups.map(g => (g.items.some(x => x.id === 'chat') && !g.items.some(x => x.id === CREWS_ITEM.id))
     ? { ...g, items: g.items.flatMap(x => (x.id === 'chat' ? [x, CREWS_ITEM] : [x])) } : g);
+}
+/** The Posta entry, offered by the menus only when the server answered the probe (MAIL_CLIENT_ENABLED on). In the people group, after Messaggi. */
+export const POSTA_ITEM = HIDDEN_TABS.find(x => x.id === 'posta');
+export function withPosta(groups, on) {
+  if (!on) return groups;
+  return groups.map(g => (g.items.some(x => x.id === 'messaggi') && !g.items.some(x => x.id === POSTA_ITEM.id))
+    ? { ...g, items: g.items.flatMap(x => (x.id === 'messaggi' ? [x, { ...POSTA_ITEM, beta: true }] : [x])) } : g);
 }
 export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x.id === id)
   || HIDDEN_TABS.find(x => x.id === id) || null;
@@ -176,8 +185,8 @@ export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
  * group first, as the entry point (SPEC §95.7); everyone else the personal
  * navigation only. There is no lens: nothing is hidden or reordered by a mode.
  */
-export function navGroups(hasWork = false, needsYou = false, crews = false) {
-  return withCrews(withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou), crews);
+export function navGroups(hasWork = false, needsYou = false, crews = false, posta = false) {
+  return withPosta(withCrews(withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou), crews), posta);
 }
 
 /**
@@ -243,9 +252,9 @@ export const WORK_MORE = [
  * space also the overview, Ticket and the project administration tiles (the
  * bar has Progetti instead of Cerca, so Cerca moves here too).
  */
-export function sheetItems(hasWork = false, needsYou = false, crews = false) {
+export function sheetItems(hasWork = false, needsYou = false, crews = false, posta = false) {
   const inBar = new Set(bottomItems(hasWork).map(x => x.id).filter(Boolean));
-  const ny = [...(needsYou ? [NEEDS_YOU_ITEM] : []), ...(crews ? [CREWS_ITEM] : [])];
+  const ny = [...(needsYou ? [NEEDS_YOU_ITEM] : []), ...(crews ? [CREWS_ITEM] : []), ...(posta ? [{ ...POSTA_ITEM, beta: true }] : [])];
   const projects = hasWork
     ? [...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'), ...WORK_MORE.map(x => ({ id: 'altro', ...x }))]
     : [];

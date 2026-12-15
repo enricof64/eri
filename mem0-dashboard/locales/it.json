@@ -114,7 +114,8 @@
       "ticket": "Ticket",
       "altro": "Gestione",
       "lavagna-agente": "Lavagna agente",
-      "crews": "Crew"
+      "crews": "Crew",
+      "posta": "Posta"
     },
     "ask_the_brain": "Chiedi al brain…",
     "beta": "BETA",
@@ -7773,6 +7774,127 @@
       "show_original": "Mostra il testo originale",
       "show_translation": "Mostra la traduzione",
       "translating": "traduzione in corso…"
+    },
+    "posta": {
+      "title": "Posta",
+      "search": "Cerca nella posta (from:, subject:, has:attachment, after:2026-01-01)",
+      "refresh": "Controlla nuova posta",
+      "mailboxes": "Caselle",
+      "messages": "Messaggi",
+      "thread": "Conversazione",
+      "badge": {
+        "agent": "Agente",
+        "agent_hint": "Questo è un indirizzo di uno dei tuoi agenti, non la tua casella"
+      },
+      "mode": {
+        "live": "Dal vivo",
+        "index": "Indice",
+        "full": "Copia completa"
+      },
+      "mode_hint": {
+        "live": "Nessuna copia: ogni vista chiede al provider di posta",
+        "index": "Oggetti, mittenti e brevi anteprime restano sul tuo server (cifrati); il testo si scarica quando apri il messaggio",
+        "full": "Una copia completa sul tuo server (in arrivo)"
+      },
+      "depth": {
+        "connect": "Sola lettura",
+        "organize": "Organizza",
+        "host": "Ospitata"
+      },
+      "depth_hint": {
+        "connect": "ERI può leggere questa casella qui; non può cambiare nulla al suo interno"
+      },
+      "aud": {
+        "only_you": "Solo tu",
+        "chat_read": "ERI Chat: legge",
+        "chat_read_write": "ERI Chat: legge + propone risposte",
+        "plus_agents": "+ {n} agenti"
+      },
+      "aud_hint": "Chi altro, oltre a te, può usare questa casella. L'assistente non invia né modifica mai la posta da solo.",
+      "mode_note": {
+        "store_unavailable": "L'archivio della posta non è disponibile su questo server: la casella si legge dal vivo.",
+        "store_key_missing": "L'archivio della posta non ha il file chiave: la casella si legge dal vivo.",
+        "store_key_invalid": "Il file chiave dell'archivio della posta non è quello giusto: la casella si legge dal vivo.",
+        "full_later": "La copia completa non è ancora disponibile: la casella si legge dal vivo."
+      },
+      "role": {
+        "inbox": "In arrivo",
+        "sent": "Inviata",
+        "drafts": "Bozze",
+        "trash": "Cestino",
+        "spam": "Spam",
+        "archive": "Archivio",
+        "all": "Tutta la posta",
+        "important": "Importante",
+        "starred": "Speciali"
+      },
+      "views": "Viste intelligenti",
+      "view_needs_index": "Disponibile quando la casella tiene un indice",
+      "view": {
+        "people": "Persone",
+        "needs_reply": "Da rispondere",
+        "transactional": "Ricevute e ordini",
+        "notification": "Notifiche",
+        "newsletter": "Newsletter",
+        "promo": "Promozioni",
+        "spam": "Spam",
+        "unknown": "Non classificata",
+        "attachments": "Con allegati",
+        "unread": "Da leggere"
+      },
+      "results": "Risultati della ricerca",
+      "unread_only": "Solo da leggere",
+      "no_mailbox": "Nessuna casella collegata. Collegane una in Impostazioni, sotto Moduli collegati.",
+      "empty": "Qui non c'è niente.",
+      "no_results": "Nessun risultato.",
+      "first_fill": "Lettura iniziale della posta recente: la lista si riempie man mano.",
+      "unread": "Da leggere",
+      "no_sender": "(senza mittente)",
+      "no_subject": "(senza oggetto)",
+      "has_attachment": "Ha un allegato",
+      "more": "Carica altri",
+      "live_note": "Questa casella si legge dal vivo dal provider: sul tuo server non viene copiato nulla.",
+      "to": "A: {to}",
+      "show_original": "Mostra la formattazione originale",
+      "show_clean": "Mostra il testo pulito",
+      "show_quoted": "Mostra il testo citato",
+      "links_changed": "{n} link ripuliti (tracciamento rimosso, indirizzo reale mostrato).",
+      "attachments": "Allegati",
+      "risky": "Può eseguire programmi",
+      "risky_confirm": "{name} è un tipo di file che può eseguire programmi sul tuo computer. Scaricarlo comunque?",
+      "download": "Scarica",
+      "preview": "Anteprima",
+      "formatted_title": "Messaggio con la formattazione originale",
+      "thread_truncated": "Sono mostrati solo i messaggi più recenti di questa conversazione.",
+      "pick": "Scegli un messaggio per leggerlo.",
+      "back": "Indietro",
+      "syncing": "Sincronizzazione…",
+      "synced": "Aggiornata",
+      "error": {
+        "generic": "Impossibile caricare la posta. Riprova tra un momento.",
+        "needs_reauth": "Il provider non accetta più questo collegamento. Ricollega la casella.",
+        "rate_limited": "Il provider ha chiesto di rallentare. Riprova tra un minuto.",
+        "login_failed": "Il server di posta ha rifiutato l'accesso. Controlla la password per app in Impostazioni.",
+        "unreachable": "Impossibile raggiungere il server di posta.",
+        "store_unavailable": "L'archivio della posta non è disponibile.",
+        "unsupported": "Questa casella è configurata sul server stesso, non tra i tuoi collegamenti, quindi qui non si può ancora aprire."
+      },
+      "open_settings": "Apri le impostazioni",
+      "shortcuts": "Scorciatoie da tastiera",
+      "sc": {
+        "next-prev": "Messaggio successivo / precedente",
+        "open": "Apri il messaggio",
+        "back": "Indietro",
+        "list": "Torna alla lista",
+        "search": "Cerca",
+        "inbox": "Vai alla posta in arrivo",
+        "help": "Questo foglio"
+      },
+      "source": {
+        "store": "dal tuo indice",
+        "provider": "dal provider",
+        "mixed": "indice e provider"
+      }
     }
   },
   "connector": {

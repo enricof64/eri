@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The search box as a small neutral AST (SPEC §941.2): `from:alice has:attachment after:2026-01-01 invoice`.
+
+Parsed once, rendered by each adapter into its own language (Gmail `q`, IMAP SEARCH, SQL over the store). An
+operator we do not know is plain text, never an error.
+"""
+from __future__ import annotations
+
+import re
+import shlex
+from dataclasses import dataclass, field
+from datetime import date
+from typing import List, Optional
+
+_OPS = {"from", "to", "subject", "in", "label", "has", "before", "after", "is"}
+
+
+@dataclass
+class Query:
+    text: List[str] = field(default_factory=list)
+    from_: List[str] = field(default_factory=list)
+    to: List[str] = field(default_factory=list)
+    subject: List[str] = field(default_factory=list)
+    container: Optional[str] = None
+    has_attachment: bool = False
+    before: Optional[str] = None              # ISO date
+    after: Optional[str] = None
+    unread: bool = False
+
+    def empty(self) -> bool:
+        return not (self.text or self.from_ or self.to or self.subject or self.container or self.has_attachment
+                    or self.before or self.after or self.unread)
+
+
+def _iso(v: str) -> Optional[str]:
+    v = v.replace("/", "-")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        return None
+    try:
+        return date.fromisoformat(v).isoformat()
+    except ValueError:
+        return None
+
+
+def parse(s: str) -> Query:
+    q = Query()
+    try:
+        words = shlex.split((s or "")[:500])
+    except ValueError:                      # an unbalanced quote: split on spaces instead of failing
+        words = (s or "")[:500].split()
+    for w in words[:30]:
+        op, sep, val = w.partition(":")
+        op = op.lower()
+        if not sep or op not in _OPS or not val:
+            q.text.append(w)
+            continue
+        if op == "from":
+            q.from_.append(val)
+        elif op == "to":
+            q.to.append(val)
+        elif op == "subject":
+            q.subject.append(val)
+        elif op in ("in", "label"):
+            q.container = val
+        elif op == "has" and val.lower() == "attachment":
+            q.has_attachment = True
+        elif op == "is" and val.lower() == "unread":
+            q.unread = True
+        elif op in ("before", "after") and _iso(val):
+            setattr(q, op, _iso(val))
+        else:
+            q.text.append(w)                # unknown value of a known operator: plain text
+    return q
+
+
+def to_gmail(q: Query) -> str:
+    """Gmail `q`. Values are quoted; nothing from the person reaches the string unquoted."""
+    def quote(v: str) -> str:
+        return '"' + v.replace('"', "") + '"'
+    parts = [quote(t) if " " in t else t.replace('"', "") for t in q.text]
+    parts += [f"from:{quote(v)}" for v in q.from_] + [f"to:{quote(v)}" for v in q.to]
+    parts += [f"subject:{quote(v)}" for v in q.subject]
+    if q.has_attachment:
+        parts.append("has:attachment")
+    if q.before:
+        parts.append("before:" + q.before.replace("-", "/"))
+    if q.after:
+        parts.append("after:" + q.after.replace("-", "/"))
+    if q.unread:
+        parts.append("is:unread")
+    return " ".join(p for p in parts if p)
+
+
+def fts_terms(q: Query) -> List[str]:
+    """Words for the local index: plain words, subjects and senders (each token separately)."""
+    out: List[str] = []
+    for v in q.text + q.subject + q.from_:
+        out += re.findall(r"[\w@.+-]{2,}", v.lower())
+    return out[:12]
+
+
+def fts_parts(q: Query) -> "tuple[List[str], List[str], List[str]]":
+    """(words anywhere, words of `from:`, words of `subject:`) as separate tokens, for the local index."""
+    def tok(vals: List[str]) -> List[str]:
+        out: List[str] = []
+        for v in vals:
+            out += re.findall(r"[\w@.+-]{2,}", v.lower())
+        return out[:12]
+    return tok(q.text), tok(q.from_), tok(q.subject)

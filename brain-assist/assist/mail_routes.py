@@ -139,3 +139,4 @@ def _check_id(card_id: str) -> None:
     import re
     if not re.match(_ID, card_id):
         raise ApiError(404, "mail.card_missing", "unknown or expired card")
+

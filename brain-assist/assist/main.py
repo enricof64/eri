@@ -94,6 +94,7 @@ from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
 from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
+from .mailclient.routes import router as mail_client_router
 from .mail_profiles import router as mail_profiles_router
 from .secret_card_routes import disco as discovery_router
 from .secret_card_routes import router as secret_card_router
@@ -327,6 +328,7 @@ app.include_router(secret_card_router)   # the secure setup card (flag SECRET_CA
 app.include_router(share_card_router)    # SPEC §863: the share-link card's previews and file selection
 app.include_router(mail_profiles_router)   # SPEC §845: mail profiles of the assistant mailboxes (owner only)
 app.include_router(mail_router)         # SPEC §263: the composer card (the person's Send click)
+app.include_router(mail_client_router)  # SPEC §941: ERI Mail, the native web mail client (read routes, off unless MAIL_CLIENT_ENABLED)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
 app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)

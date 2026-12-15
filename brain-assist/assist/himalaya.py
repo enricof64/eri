@@ -89,6 +89,9 @@ class Account:
     # account) keeps that IMAP account here instead of showing a second mailbox: the person sees ONE mailbox,
     # read through Google, and sending (the API is read only) goes through this twin. Never listed on its own.
     twin: Optional["Account"] = field(default=None, repr=False)
+    # SPEC §941.5D: who besides the person may use this mailbox, as stored on its row. None = the row has no such
+    # key (connected before the audience existed): `mailclient.audience.effective` reads it as «ERI Chat may read».
+    audience: Optional[Dict[str, Any]] = field(default=None, repr=False)
 
 
 @dataclass

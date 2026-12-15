@@ -254,7 +254,7 @@ async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
         boxes.append(himalaya.Account(name=iid, email=str(c.get("address") or ""),
                                       default=bool(c.get("default")), source="connector",
                                       label=str(c.get("label") or ""), owner=user,
-                                      env={var: secret}))
+                                      env={var: secret}, audience=c.get("audience")))
     if triples:
         path = _write_config(user, render(triples))
         for b in boxes:
@@ -266,7 +266,7 @@ async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
             continue
         boxes.append(himalaya.Account(name=name, email=str(g.get("email") or ""), default=False,
                                       source="google", label=str(g.get("email") or "Gmail"), owner=user,
-                                      ref=str(g["id"])))
+                                      ref=str(g["id"]), audience=g.get("audience")))
     if user == legacy_owner() and himalaya.configured():
         taken = {b.name.lower() for b in boxes}
         for a in himalaya.accounts():
@@ -280,9 +280,13 @@ async def for_user(user: str, *, twins: bool = False) -> List[himalaya.Account]:
 
 
 async def for_ctx(ctx: Any) -> List[himalaya.Account]:
+    """What the AGENT's tools may touch: the caller's mailboxes whose audience lets this principal in (SPEC §941.5D;
+    a mailbox with no audience key reads as `chat: read`, so today's behaviour is unchanged). The web client and the
+    person's own jobs use `for_user`, which is not filtered."""
     if not private_context(ctx):
         return []
-    return await for_user(ctx.principal.user_id)
+    from .mailclient import audience
+    return [b for b in await for_user(ctx.principal.user_id) if audience.allows_read(b.audience, ctx.principal)]
 
 
 # ── which profiles are offered the mail tools (sync, prompt-cache friendly) ──

@@ -1,0 +1,595 @@
+# SPDX-License-Identifier: MPL-2.0
+"""ERI Mail glue (SPEC §941): which backend serves a mailbox, in which mode, and how the store is kept in step.
+
+* A mailbox is one of the PERSON's connected mailboxes (`mailboxes.for_user`): its id here is the mailbox name that
+  module already gives (a connector instance id, or `gmail-<hash>` for «Connect Google»). Never another person's.
+* Mode (slice 1): `index` when the store is usable (`MAIL_STORE_DIR` + key file) and the mailbox is personal, else `live`
+  (nothing on disk). A `work`/`shared` kind stays `live` (SPEC §941.3). `full` and the backfill job are slice 2.
+* `index` keeps INBOX in step: a bounded first fill (newest `MAIL_SYNC_FIRST_N` messages inside the window), then
+  `changes`. Older mail than the first fill is a later slice's backfill and is reachable through the provider search.
+* Triage metadata (§820 layers 0-2, no model) is computed here from the headers the adapter already read.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from datetime import date, timedelta
+from typing import Any, Dict, List, Optional, Tuple
+
+from .. import himalaya, mail_triage, mailboxes
+from . import audience as A
+from . import backend as B
+from . import crypto, store as S
+from .adapters.gmail import GmailAdapter
+from .adapters.imap import ImapAdapter, ImapConfig
+
+log = logging.getLogger("brain-assist.mailclient")
+
+SYNC_MIN_INTERVAL_S = 60.0
+_LOCKS: Dict[Tuple[str, str], asyncio.Lock] = {}
+_BACKENDS: Dict[Tuple[str, str], Tuple[float, Any]] = {}
+_STORES: Dict[Tuple[str, str], S.MailStore] = {}
+BACKEND_IDLE_S = 300.0
+backend_factory = None            # tests: `lambda user, acc, row: backend`
+
+
+def reset() -> None:
+    for _t, be in _BACKENDS.values():
+        close = getattr(be, "close", None)
+        if close:
+            try:
+                close()
+            except Exception:  # noqa: BLE001
+                pass
+    for st in _STORES.values():
+        st.close()
+    _BACKENDS.clear()
+    _STORES.clear()
+    _LOCKS.clear()
+    _SENT.clear()
+
+
+def _int_env(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(os.getenv(name) or default)))
+    except ValueError:
+        return default
+
+
+def first_fill() -> int:
+    return _int_env("MAIL_SYNC_FIRST_N", 300, 20, 5000)
+
+
+# ── what a mailbox is ───────────────────────────────────────────────────────
+
+class Box:
+    """One of the person's mailboxes as ERI Mail sees it."""
+
+    def __init__(self, user: str, acc: himalaya.Account, row: Dict[str, Any]):
+        self.user, self.acc, self.row = user, acc, row
+        self.id = acc.name
+        self.address = acc.email
+        self.label = acc.label or acc.email or acc.name
+        self.kind = str(row.get("kind") or "personal") if str(row.get("kind") or "personal") in ("personal", "work", "shared") else "personal"
+        self.is_agent = himalaya.is_autoreply(acc)
+        self.supported = acc.source in ("google", "connector")
+
+    @property
+    def provider(self) -> str:
+        return "gmail_api" if self.acc.source == "google" else "imap"
+
+    @property
+    def window_days(self) -> Optional[int]:
+        return {"90d": 90, "1y": 365, "all": None}.get(str(self.row.get("index_window") or "1y"), 365)
+
+    @property
+    def search_index(self) -> bool:
+        return str(self.row.get("search_index") or "on").lower() != "off"
+
+    @property
+    def audience(self) -> Dict[str, Any]:
+        return A.effective(self.acc.audience)
+
+
+def store_ready() -> Optional[crypto.StoreUnavailable]:
+    """None when the store can be used now, else why not (each call re-checks free space and the key file)."""
+    try:
+        S.check_dir()
+        crypto.load_master()
+        return None
+    except crypto.StoreUnavailable as e:
+        return e
+
+
+def mode_of(box: Box) -> Tuple[str, Optional[str]]:
+    """(mode, why it is not the one asked for). `index` needs a usable store and a personal mailbox."""
+    want = str(box.row.get("mode") or "").lower()
+    if want == "full":
+        return "live", "mail.full_later"
+    if box.kind != "personal" or want == "live" or not box.supported:
+        return "live", None
+    err = store_ready()
+    if err is not None:
+        return "live", err.code
+    return "index", None
+
+
+async def boxes_of(user: str) -> List[Box]:
+    rows = await mailboxes._connector_rows(user)
+    out = []
+    for acc in await mailboxes.for_user(user):
+        out.append(Box(user, acc, dict(rows.get(acc.name) or {})))
+    return out
+
+
+async def box_of(user: str, mailbox_id: str) -> Optional[Box]:
+    return next((b for b in await boxes_of(user) if b.id == mailbox_id), None)
+
+
+# ── backends and stores ─────────────────────────────────────────────────────
+
+def backend_for(box: Box) -> Any:
+    if backend_factory is not None:
+        return backend_factory(box.user, box.acc, box.row)
+    key = (box.user, box.id)
+    hit = _BACKENDS.get(key)
+    now = time.monotonic()
+    if hit and now - hit[0] < BACKEND_IDLE_S:
+        _BACKENDS[key] = (now, hit[1])
+        return hit[1]
+    if box.acc.source == "google":
+        be: Any = GmailAdapter(box.user, box.acc.ref, email=box.acc.email)
+    else:
+        c = box.row
+        sec = str(c.get("imap_security") or "tls")
+        be = ImapAdapter(ImapConfig(host=str(c.get("imap_host") or ""), port=int(c.get("imap_port") or 993),
+                                    login=str(c.get("login") or c.get("address") or ""),
+                                    password=mailboxes.credential_for(c), security=sec if sec in ("tls", "starttls") else "tls",
+                                    own=box.address))
+    for k, (t, old) in list(_BACKENDS.items()):
+        if now - t >= BACKEND_IDLE_S:
+            _BACKENDS.pop(k, None)
+            getattr(old, "close", lambda: None)()
+    _BACKENDS[key] = (now, be)
+    return be
+
+
+def store_for(box: Box) -> S.MailStore:
+    key = (box.user, box.id)
+    st = _STORES.get(key)
+    if st is None:
+        own = [box.address] + ([box.acc.twin.email] if box.acc.twin is not None else [])
+        st = _STORES[key] = S.MailStore(box.user, box.id, search_index=box.search_index, own=own)
+    return st
+
+
+def lock_for(box: Box) -> asyncio.Lock:
+    return _LOCKS.setdefault((box.user, box.id), asyncio.Lock())
+
+
+# ── triage metadata (layers 0-2) ────────────────────────────────────────────
+
+def verdict_of(env: B.Envelope, box: Box) -> Tuple[str, float, str, int]:
+    try:
+        d = mail_triage.triage_dir()
+        fb = mail_triage.Feedback(os.path.join(d, "feedback.json"))
+        rel = mail_triage.Relations(contacts=mail_triage._load_hashes(os.path.join(d, "contacts.hashes")),
+                                    own=tuple(a.lower() for a in (box.address,) if a))
+        v = mail_triage.classify(env.msg, rel, fb) if env.msg is not None else None
+    except Exception as e:  # noqa: BLE001 - triage must never break a list
+        log.info("mail client: triage skipped (%s)", type(e).__name__)
+        v = None
+    return (v.label, v.confidence, v.reason, v.layer) if v else ("unknown", 0.0, "no_signal", 1)
+
+
+# ── sync ────────────────────────────────────────────────────────────────────
+
+def _since(box: Box) -> Optional[str]:
+    return None if box.window_days is None else (date.today() - timedelta(days=box.window_days)).isoformat()
+
+
+async def sync(box: Box, *, force: bool = False) -> Dict[str, Any]:
+    """Bring the INBOX of `box` into its store (index mode). Idempotent; one at a time per mailbox; at most once per
+    `SYNC_MIN_INTERVAL_S` unless forced. Returns the status dict the UI shows. Never raises for a provider problem:
+    the error code is in the status and the store keeps what it has."""
+    mode, why = mode_of(box)
+    if mode != "index":
+        return {"state": "live", "reason": why, "last_sync": None, "error": None}
+    async with lock_for(box):
+        st = await asyncio.to_thread(store_for, box)
+        last = float(st.get_state("last_sync", "0") or 0)
+        if not force and time.time() - last < SYNC_MIN_INTERVAL_S and st.get_state("state") == "idle":
+            return status_of(st)
+        be = backend_for(box)
+        st.set_state(state="syncing", error="")
+        try:
+            await _sync_inbox(box, be, st)
+            st.set_state(state="idle", error="", last_sync=str(int(time.time())))
+        except B.MailError as e:
+            st.set_state(state="error", error=e.code, last_sync=str(int(time.time())))
+            log.info("mail client: sync of a mailbox failed (%s)", e.code)
+        except Exception as e:  # noqa: BLE001
+            st.set_state(state="error", error="mail.provider")
+            log.warning("mail client: sync of a mailbox crashed (%s)", type(e).__name__)
+        return status_of(st)
+
+
+async def _put(box: Box, st: S.MailStore, envs: List[B.Envelope]) -> None:
+    def go() -> None:
+        for e in envs:
+            st.upsert(e, verdict_of(e, box))
+    await asyncio.to_thread(go)
+
+
+SENT_FILL = 100
+MAX_BY_ID = 200
+_SENT: Dict[Tuple[str, str], Optional[str]] = {}
+
+
+async def _sent_of(box: Box, be: Any) -> Optional[str]:
+    """The container that holds the owner's own replies (Gmail `SENT`, IMAP the `\\Sent` folder): their messages are
+    stored too, as `own` rows of the same thread, so `needs_reply` knows a reply was already written."""
+    key = (box.user, box.id)
+    if key not in _SENT:
+        try:
+            _SENT[key] = await be.sent_container()
+        except B.MailError:
+            return None
+    return _SENT[key]
+
+
+async def _sync_inbox(box: Box, be: Any, st: S.MailStore) -> None:
+    """Keep the INBOX (and the Sent folder) in step. First time: the newest `MAIL_SYNC_FIRST_N`. After that: what the
+    provider says changed, read ONE message at a time (a message that left the Inbox leaves the store), and, for a
+    provider that cannot say what vanished (plain IMAP), a diff of the folder's ids."""
+    sent = await _sent_of(box, be)
+    keep = {"INBOX"} | ({sent} if sent else set())
+    cursor = st.get_state("cursor") or None
+    changed = 0
+    if not cursor:
+        first = await be.changes(None)                             # the provider's position BEFORE the fill: nothing is missed
+        n = await _fill(box, be, st, "INBOX", first_fill())
+        if sent:
+            n += await _fill(box, be, st, sent, SENT_FILL)
+        st.set_state(cursor=first.cursor, version=str(int(st.get_state("version", "0") or 0) + 1))
+        await asyncio.to_thread(st.audit, "first_fill", n)
+        return
+    ch = await be.changes(cursor)
+    if ch.reset:                                                   # a stale cursor: list the window again, drop what is not there
+        seen, whole = await _fill(box, be, st, "INBOX", first_fill(), collect=True)
+        if sent:
+            more, whole_sent = await _fill(box, be, st, sent, SENT_FILL, collect=True)
+            seen, whole = seen + more, whole and whole_sent
+        if whole:                                                  # only when the whole window was listed again
+            gone = [m for m in await asyncio.to_thread(st.all_ids, _since(box)) if m not in set(seen)]
+            if gone:
+                await asyncio.to_thread(st.remove, gone)
+        st.set_state(cursor=ch.cursor, version=str(int(st.get_state("version", "0") or 0) + 1))
+        return
+    if ch.removed:
+        changed += await asyncio.to_thread(st.remove, ch.removed)
+    todo = list(dict.fromkeys(ch.added + ch.updated))
+    if todo and "meta_by_id" in be.caps and len(todo) <= MAX_BY_ID:
+        changed += await _refresh(box, be, st, todo, keep)
+    elif todo:
+        changed += await _fill(box, be, st, "INBOX", 100)
+    if "id_listing" in be.caps:                                    # plain IMAP: no «what vanished» feed: diff the folders
+        for c in keep:
+            changed += await _prune(box, be, st, c)
+        if sent:
+            changed += await _fill(box, be, st, sent, 50)          # `changes` only watches the Inbox
+    st.set_state(cursor=ch.cursor)
+    if changed:
+        st.set_state(version=str(int(st.get_state("version", "0") or 0) + 1))
+
+
+async def _refresh(box: Box, be: Any, st: S.MailStore, ids: List[str], keep: set) -> int:
+    """Re-read each id's metadata: still in a synced container = stored again (labels/flags fresh), else removed."""
+    n = 0
+    for i in ids:
+        try:
+            env = (await be.message(i, fetch="metadata")).envelope
+        except B.MailError as e:
+            if e.code == "mail.not_found":
+                n += await asyncio.to_thread(st.remove, [i])
+                continue
+            raise
+        if keep & set(env.containers):
+            env.containers = [c for c in env.containers if c in keep]
+            await _put(box, st, [env])
+            n += 1
+        else:
+            n += await asyncio.to_thread(st.remove, [i])
+    return n
+
+
+async def _prune(box: Box, be: Any, st: S.MailStore, container: str) -> int:
+    listed = set(await be.ids(container, _since(box)))
+    gone = [m for m in await asyncio.to_thread(st.ids_in, container, _since(box)) if m not in listed]
+    return await asyncio.to_thread(st.remove, gone) if gone else 0
+
+
+async def _fill(box: Box, be: Any, st: S.MailStore, container: str, limit: int, *, collect: bool = False) -> Any:
+    """Read the newest `limit` messages of a container inside the window into the store. Returns how many, or (with
+    `collect`) `(ids seen, whether the whole window was listed)`."""
+    scope = B.Scope(container=container, since=_since(box))
+    seen: List[str] = []
+    cursor = None
+    while len(seen) < limit:
+        page = await be.list(scope, cursor, min(100, limit - len(seen)))
+        await _put(box, st, page.items)
+        seen += [e.id for e in page.items]
+        cursor = page.next_cursor
+        if not cursor or not page.items:
+            break
+    if container == "INBOX":
+        st.set_state(window_filled="1" if not cursor else "0")
+    return (seen, not cursor) if collect else len(seen)
+
+
+def status_of(st: S.MailStore) -> Dict[str, Any]:
+    ls = st.get_state("last_sync")
+    return {"state": st.get_state("state", "idle") or "idle", "last_sync": int(ls) if ls else None,
+            "error": st.get_state("error") or None, "window_filled": st.get_state("window_filled") == "1",
+            "version": int(st.get_state("version", "0") or 0)}
+
+
+# ── background first fill ───────────────────────────────────────────────────
+
+_TASKS: Dict[Tuple[str, str], "asyncio.Task[Any]"] = {}
+
+
+def kick(box: Box) -> None:
+    """Start a sync without making the request wait for it (the first fill of a mailbox can take a while): the
+    first list is served live meanwhile and the UI sees `status.state == "syncing"`."""
+    key = (box.user, box.id)
+    t = _TASKS.get(key)
+    if t is not None and not t.done():
+        return
+    _TASKS[key] = asyncio.get_running_loop().create_task(sync(box))
+
+
+async def wait_idle() -> None:
+    """For tests: wait for every started sync."""
+    for t in list(_TASKS.values()):
+        if not t.done():
+            await t
+
+
+# ── reading ─────────────────────────────────────────────────────────────────
+
+def _flags(e: B.Envelope) -> List[str]:
+    return (["seen"] if e.seen else []) + (["flagged"] if e.flagged else [])
+
+
+def env_json(e: B.Envelope, box: Box, *, verdict: Optional[Tuple[str, float, str, int]] = None) -> Dict[str, Any]:
+    v = verdict or verdict_of(e, box)
+    return {"id": e.id, "thread_id": e.thread_id, "from": {"name": e.from_name, "addr": e.from_addr}, "to": e.to, "cc": e.cc,
+            "subject": e.subject, "snippet": e.snippet, "date": e.date, "flags": _flags(e), "has_att": e.has_attachment,
+            "size": e.size, "attachments": [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime} for a in e.attachments],
+            "containers": e.containers, "triage": {"label": v[0], "reason": v[2], "layer": v[3]},
+            "message_id": e.message_id, "in_reply_to": e.in_reply_to, "list_id": e.list_id}
+
+
+def _synced(st: Optional[S.MailStore]) -> bool:
+    return st is not None and bool(st.get_state("cursor"))
+
+
+def _open_store(box: Box) -> Optional[S.MailStore]:
+    if mode_of(box)[0] != "index":
+        return None
+    try:
+        return store_for(box)
+    except crypto.StoreUnavailable:
+        return None
+
+
+async def list_messages(box: Box, *, container: Optional[str], view: Optional[str], q: str, unread: bool,
+                        cursor: Optional[str], limit: int, provider: bool = False) -> Dict[str, Any]:
+    from . import query as Q
+    be = backend_for(box)
+    mode, _why = mode_of(box)
+    st = await asyncio.to_thread(_open_store, box)
+    if st is not None:
+        if _synced(st):
+            await sync(box)                                  # throttled: at most once a minute per mailbox
+        else:
+            kick(box)
+    status = status_of(st) if st is not None else {"state": "live"}
+    served = (container if container is not None else "INBOX")
+    if q.strip():
+        return await _search(box, be, st, Q.parse(q), served, unread, cursor, limit, provider, status)
+    if view == "needs_reply" and st is None:
+        return {"items": [], "next_cursor": None, "source": "provider", "unavailable": "needs_index", "status": status}
+    if st is not None and _synced(st) and served == "INBOX":
+        key = f"store|{view}|{unread}"
+        cur = B.read_cursor(cursor, key)
+        items, nxt = await asyncio.to_thread(lambda: st.list(container="INBOX", view=view, unread=unread, cursor=cur, limit=limit))
+        return {"items": items, "next_cursor": B.make_cursor(key, nxt) if nxt else None, "source": "store",
+                "stale": status.get("state") == "error", "status": status}
+    # the provider answers: live mode, an index mailbox not filled yet, or a folder the store does not keep
+    scope = B.Scope(container=(served or None) if container != "" else None, unread_only=unread)
+    want = max(1, min(limit, 100))
+    items: List[Dict[str, Any]] = []
+    nxt = cursor
+    for _ in range(4 if view else 1):                       # a view filter may need more than one provider page
+        page = await be.list(scope, nxt, want if not view else 50)
+        for e in page.items:
+            j = env_json(e, box)
+            if view is None or _in_view(j, view):
+                items.append(j)
+        nxt = page.next_cursor
+        if not nxt or len(items) >= want:
+            break
+    return {"items": items[:want], "next_cursor": nxt, "source": "provider", "status": status}
+
+
+def _in_view(j: Dict[str, Any], view: str) -> bool:
+    if view in ("people", "transactional", "notification", "newsletter", "promo", "spam", "unknown"):
+        return j["triage"]["label"] == view
+    if view == "attachments":
+        return bool(j["has_att"])
+    if view == "unread":
+        return "seen" not in j["flags"]
+    return True
+
+
+async def _search(box: Box, be: Any, st: Optional[S.MailStore], q: Any, container: str, unread: bool,
+                  cursor: Optional[str], limit: int, provider: bool, status: Dict[str, Any]) -> Dict[str, Any]:
+    """The store answers when it can say everything the query asks (words, `from:`, `subject:`, `has:attachment`,
+    `is:unread`, `before:`/`after:`); `to:` and a folder other than the Inbox go to the provider, as does a mailbox with
+    no index (`search_index=off`) or a person who asked for the provider too."""
+    from . import query as Q
+    words, senders, subjects = Q.fts_parts(q)
+    store_ok = (st is not None and _synced(st) and not provider and not q.to and (q.container in (None, "INBOX"))
+                and container in ("", "INBOX") and (st.fts is not None or not (words or senders or subjects)))
+    if store_ok:
+        rows = await asyncio.to_thread(lambda: st.search_rows(words, sender=senders, subject=subjects)) if (words or senders or subjects) else None
+        key = "storesearch|" + repr(q) + f"|{unread}"
+        cur = B.read_cursor(cursor, key)
+        items, nxt = await asyncio.to_thread(lambda: st.list(container=None, unread=unread or q.unread, cursor=cur, limit=limit, rows=rows,
+                                                             has_att=q.has_attachment, after=q.after, before=q.before))
+        return {"items": items, "next_cursor": B.make_cursor(key, nxt) if nxt else None, "source": "store", "status": status}
+    if q.container is None and container not in ("", "INBOX"):
+        q.container = container
+    page = await be.search(q, cursor, max(1, min(limit, 100)))
+    items = [env_json(e, box) for e in page.items]
+    return {"items": items, "next_cursor": page.next_cursor, "source": "provider", "status": status}
+
+
+async def folders_view(box: Box) -> Dict[str, Any]:
+    be = backend_for(box)
+    st = await asyncio.to_thread(_open_store, box)
+    folders = await be.folders()
+    counts = await asyncio.to_thread(st.counts, "INBOX") if st is not None and _synced(st) else None
+    cont = [{"id": f.id, "name": f.name, "role": f.role, "kind": f.kind, "unread": f.unread, "total": f.total} for f in folders]
+    if counts:
+        for c in cont:
+            if c["role"] == "inbox":
+                c["unread"], c["total"] = counts["unread"], counts["messages"]
+    views = [{"id": v, "count": counts["views"][v] if counts else None, "available": counts is not None or v not in ("needs_reply",)}
+             for v in S.VIEWS]
+    return {"containers": cont, "views": views}
+
+
+_CACHE: Dict[Tuple[str, str, str], Tuple[float, B.Message]] = {}
+CACHE_TTL_S, CACHE_MAX = 300.0, 100
+
+
+async def _message(box: Box, mid: str) -> B.Message:
+    key = (box.user, box.id, mid)
+    hit = _CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_TTL_S:
+        return hit[1]
+    m = await backend_for(box).message(mid, fetch="text")
+    now = time.monotonic()
+    for k in [k for k, v in _CACHE.items() if now - v[0] > CACHE_TTL_S]:
+        _CACHE.pop(k, None)
+    while len(_CACHE) >= CACHE_MAX:
+        _CACHE.pop(next(iter(_CACHE)), None)
+    _CACHE[key] = (now, m)
+    return m
+
+
+def evict(user: str) -> None:
+    for k in [k for k in _CACHE if k[0] == user]:
+        _CACHE.pop(k, None)
+
+
+def body_of(m: B.Message, *, collapse: bool = True) -> Tuple[str, int]:
+    """(cleaned text, links touched) through the §940 cleaner; the plain part wins, HTML is the fallback."""
+    from .. import mail_text
+    if not mail_text.enabled():
+        return mail_text.body_text(m.text or m.html or "", raw=True), 0
+    rep = mail_text.clean_mail_text_report(m.text or None, None if m.text else m.html, collapse_quotes=collapse)
+    return rep.text, sum(1 for c in rep.links if c.kind in ("unwrapped", "shortened", "dropped"))
+
+
+def _msg_json(m: B.Message, box: Box, *, text: bool = True, quotes: bool = False) -> Dict[str, Any]:
+    e = m.envelope
+    out = env_json(e, box)
+    out["attachments"] = [{"id": a.id, "name": a.name, "size": a.size, "mime": a.mime, "state": "available"} for a in m.attachments]
+    out["has_att"] = bool(m.attachments)
+    out["has_html"] = bool(m.html)
+    out["list_id"] = m.headers.get("list-id", e.list_id)
+    if text:
+        out["text"], out["links_changed"] = body_of(m, collapse=not quotes)
+    return out
+
+
+async def message_view(box: Box, mid: str, *, quotes: bool = False) -> Dict[str, Any]:
+    return _msg_json(await _message(box, mid), box, quotes=quotes)
+
+
+async def thread_view(box: Box, tid: str, open_ids: List[str]) -> Dict[str, Any]:
+    """The conversation, from the PROVIDER first (it has the owner's own replies in every folder), and from the store
+    when the provider cannot be reached (offline reading of an index mailbox)."""
+    st = await asyncio.to_thread(_open_store, box)
+    stale = False
+    try:
+        msgs = [env_json(e, box) for e in await backend_for(box).thread(tid)]
+    except B.MailError as e:
+        rows = await asyncio.to_thread(st.thread, tid) if st is not None and _synced(st) else []
+        if not rows or e.code in ("mail.not_found", "mail.bad_cursor"):
+            raise
+        msgs, stale = rows, True
+    msgs = msgs[-40:]
+    truncated = len(msgs) >= 40
+    want = set(open_ids) | ({msgs[-1]["id"]} if msgs else set())
+    want = {i for i in want if any(m["id"] == i for m in msgs)}
+    try:
+        opened = await asyncio.gather(*(_message(box, i) for i in list(want)[:6]))
+    except B.MailError:
+        if not stale:
+            raise
+        opened = []                                                  # offline: the list of the thread, no bodies
+    by = {m.envelope.id: m for m in opened}
+    for j in msgs:
+        m = by.get(j["id"])
+        if m is not None:
+            full = _msg_json(m, box)
+            j.update(text=full["text"], links_changed=full["links_changed"], attachments=full["attachments"],
+                     has_att=full["has_att"], has_html=full["has_html"])
+        else:
+            j.update(text=None)
+    return {"messages": msgs, "truncated": truncated, "stale": stale}
+
+
+async def html_view(box: Box, mid: str) -> Optional[Dict[str, Any]]:
+    from . import sanitize
+    m = await _message(box, mid)
+    if not m.html:
+        return None
+    return sanitize.document(m.html, m.inline)
+
+
+async def source_view(box: Box, mid: str) -> Dict[str, Any]:
+    from .. import himalaya as H
+    m = await _message(box, mid)
+    keep = ("from", "to", "cc", "date", "subject", "message-id", "in-reply-to", "references", "list-id", "reply-to", "return-path")
+    return {"headers": {k: v for k, v in m.headers.items() if k in keep}, "text": m.text or H.html_to_text(m.html or "")}
+
+
+async def attachment_bytes(box: Box, mid: str, aid: str, cap: int) -> Tuple[B.Attachment, bytes]:
+    m = await _message(box, mid)
+    att = next((a for a in m.attachments if a.id == aid), None)
+    if att is None:
+        raise B.MailError("mail.not_found", "unknown attachment")
+    buf, n = [], 0
+    async for chunk in backend_for(box).attachment(mid, aid):
+        n += len(chunk)
+        if n > cap:
+            raise B.MailError("mail.attachment_too_large", "this attachment is over the size limit")
+        buf.append(chunk)
+    return att, b"".join(buf)
+
+
+async def usage_view(box: Box) -> Dict[str, Any]:
+    st = await asyncio.to_thread(_open_store, box)
+    mode, why = mode_of(box)
+    if st is None:
+        return {"mode": mode, "messages": 0, "bytes": {"metadata": 0, "search_index": 0}, "reason": why}
+    u = await asyncio.to_thread(st.usage)
+    return {"mode": mode, **u, "status": status_of(st)}

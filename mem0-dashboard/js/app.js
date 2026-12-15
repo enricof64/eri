@@ -361,7 +361,7 @@ function defaultArchive() {
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const hw = SS.hasWorkSpaces();
-  const html = SM.navGroups(hw, needsYouOn, crewsOn).map(g => `
+  const html = SM.navGroups(hw, needsYouOn, crewsOn, postaOn).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -417,7 +417,7 @@ function renderBottomNav(hasWork = false) {
 function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
-  const tilesHtml = SM.sheetItems(hasWork, needsYouOn, crewsOn).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(hasWork, needsYouOn, crewsOn, postaOn).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -633,7 +633,19 @@ async function probeCrews() {
   }
 }
 
+// Posta, the native mail client (SPEC §941): in the menus only while the server answers (MAIL_CLIENT_ENABLED on); a 404 leaves the shell as it was.
+let postaOn = false;
+async function probePosta() {
+  try {
+    await (await import('./tabs/posta.js')).probe();
+    if (!postaOn) { postaOn = true; renderNavs(); }
+  } catch (e) {
+    if (postaOn && e && (e.status === 404 || e.status === 403)) { postaOn = false; renderNavs(); }
+  }
+}
+
 export async function updateBadges() {
+  await probePosta();
   await probeCrews();          // before: a menu re-render clears every badge
   await probeNeedsYou();     // first: a menu re-render clears every badge
   let d;

@@ -20,7 +20,7 @@ from assist.tools import REGISTRY, ToolContext, mail, visible
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = [os.path.join(HERE, "..", "assist", f) for f in ("gmail_api.py", "gmail_token.py", "gmail_errors.py")]
 WRITE_SEGMENTS = {"modify", "batchmodify", "trash", "untrash", "send", "drafts", "import", "insert", "watch",
-                  "stop", "batchdelete", "batch", "threads", "settings", "delegates", "filters"}
+                  "stop", "batchdelete", "batch", "settings", "delegates", "filters"}
 
 
 def run(c):

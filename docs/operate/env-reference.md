@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1773 names: A=664, B=250, C=798, D=14, E=47 (class E is not listed below).
+1779 names: A=666, B=251, C=801, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -418,6 +418,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_PROFILES_STATE` | brain-assist | `/data/mail_profiles_state.json` | - |  |
 | `MAIL_PROFILES_STORE` | brain-assist | `/data/mail_profiles.json` | - |  |
 | `MAIL_RUNTIME_DIR` | brain-assist |  | configuration |  |
+| `MAIL_STORE_DIR` | brain-assist |  | - |  |
+| `MAIL_STORE_KEY_FILE` | brain-assist |  | - |  |
 | `MAIL_TRIAGE_DIR` | brain-assist |  | - |  |
 | `MAP_BASEMAP_STORE` | brain-assist | `/data/map_basemap.json` | configuration |  |
 | `MAP_TILES_URL` | brain-assist |  | configuration |  |
@@ -845,6 +847,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_AUTOREPLY_ACCOUNTS` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_DIRECT_SEND` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_MODE` | brain-assist |  | - | Settings > My connections > E-mail |
+| `MAIL_CLIENT_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
 | `MAIL_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_TRIAGE_DAYS` | brain-assist | `60` | - | System > Instance > Retention |
 | `MAIL_TRIAGE_MODE` | brain-assist | `off` | - | Settings > My connections > E-mail |
@@ -1444,6 +1447,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_PROFILES_AUDIT` | brain-assist | `/data/mail_profiles_audit.jsonl` | - |  |
 | `MAIL_PROFILES_PROJECT_ROOTS` | brain-assist |  | - |  |
 | `MAIL_PROFILES_REPO_ROOT` | brain-assist |  | - |  |
+| `MAIL_STORE_ALLOW_ROOTFS` | brain-assist |  | - |  |
+| `MAIL_STORE_MIN_FREE_GB` | brain-assist |  | - |  |
+| `MAIL_SYNC_FIRST_N` | brain-assist | `300` | - |  |
 | `MAIL_TEXT_CLEAN` | brain-assist | `on` | - |  |
 | `MAIL_TRIAGE_L3_CAP` | brain-assist | `200` | - |  |
 | `MAIL_TRIAGE_PAUSE_S` | brain-assist | `0.4` | - |  |

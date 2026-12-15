@@ -52,6 +52,9 @@ API = "https://gmail.googleapis.com/gmail/v1/users/me"
 READ_PATHS = (re.compile(r"^/messages$"), re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}$"),
               # one attachment's bytes (users.messages.attachments.get, a GET; gmail.readonly covers it)
               re.compile(r"^/messages/[A-Za-z0-9_-]{1,64}/attachments/[A-Za-z0-9_-]{1,4096}$"),
+              # one thread's messages (users.threads.get, a GET): ERI Mail's thread view (SPEC §941.2.1). `/threads/<id>/modify`
+              # and every other thread verb still fail the pattern.
+              re.compile(r"^/threads/[A-Za-z0-9_-]{1,64}$"),
               re.compile(r"^/history$"), re.compile(r"^/labels$"), re.compile(r"^/profile$"))
 def _env_int(name: str, default: int, lo: int, hi: int) -> int:
     try:
@@ -176,7 +179,7 @@ class GmailReadClient:
 
     # the whole surface, each a single GET
     async def profile(self) -> Dict[str, Any]:
-        return await self._get("/profile", [("fields", "emailAddress,historyId,messagesTotal")])
+        return await self._get("/profile", [("fields", "emailAddress,historyId,messagesTotal,threadsTotal")])
 
     async def labels_list(self) -> Dict[str, Any]:
         return await self._get("/labels", [("fields", "labels(id,name,type)")])
@@ -198,7 +201,7 @@ class GmailReadClient:
         if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
             raise GmailError("invalid message id")
         p: List[Tuple[str, Any]] = [("format", "metadata"),
-                                    ("fields", "id,threadId,labelIds,snippet,internalDate,historyId,"
+                                    ("fields", "id,threadId,labelIds,snippet,internalDate,historyId,sizeEstimate,"
                                                "payload(mimeType,headers)")]
         p += [("metadataHeaders", h) for h in META_HEADERS]
         return await self._get(f"/messages/{mid}", p)
@@ -208,6 +211,23 @@ class GmailReadClient:
         if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
             raise GmailError("invalid message id")
         return await self._get(f"/messages/{mid}", [("format", "full")])
+
+    async def message_raw(self, mid: str) -> Dict[str, Any]:
+        """The RFC 5322 bytes of one message, base64url in `raw` (`format=raw`, still a GET): ERI Mail's «View original»
+        and, later, the `full` copy (SPEC §941.2.1). ONLY for an explicit read."""
+        if not ID_RX.match(mid or "") or mid.lower() in NOT_AN_ID:
+            raise GmailError("invalid message id")
+        return await self._get(f"/messages/{mid}", [("format", "raw"), ("fields", "id,raw,sizeEstimate")])
+
+    async def thread_metadata(self, tid: str) -> Dict[str, Any]:
+        """The messages of one thread, metadata only (the thread view of ERI Mail)."""
+        if not ID_RX.match(tid or "") or tid.lower() in NOT_AN_ID:
+            raise GmailError("invalid thread id")
+        p: List[Tuple[str, Any]] = [("format", "metadata"),
+                                    ("fields", "id,messages(id,threadId,labelIds,snippet,internalDate,historyId,"
+                                               "sizeEstimate,payload(mimeType,headers))")]
+        p += [("metadataHeaders", h) for h in META_HEADERS]
+        return await self._get(f"/threads/{tid}", p)
 
     async def attachment(self, mid: str, attachment_id: str) -> Dict[str, Any]:
         """One attachment of a message: {size, data} with `data` base64url. ONLY for an explicit save."""

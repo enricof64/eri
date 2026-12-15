@@ -177,6 +177,7 @@ const INDIRECT = {
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: mem0-api, the person's own Google accounts
   'js/tabs/google-drive.js': [['/v1/users/', 'mem0']],   // SPEC §862: mem0-api, the person's own Drive folders
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
+  'js/mail/client.js': [['/v1/mail', 'samples']],   // SPEC §941: ERI Mail, the prefix of every call (the shapes are in SAMPLES)
   'js/finance/contract.js': [['/v1/finance/view/', 'samples']],   // SPEC §902: viewPath(name, params), the contract's closed list of reads
   'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0'], ['/v1/project-faces', 'mem0']],
   'js/tabs/grafo.js': [['/v1/graph/', 'mem0']],
@@ -196,6 +197,13 @@ const SAMPLES = {
   // SPEC §902: every path the Finance page can ask (contract.js ALLOWED + the two per-account reads)
   'js/finance/contract.js': ['status', 'overview', 'net-worth', 'allocation', 'accounts', 'accounts/0b1f3c9a-1234-4abc-8def-0123456789ab/investment',
     'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget'].map(p => `/v1/finance/view/${p}`),
+  // SPEC §941: every path the Posta page can ask (js/mail/client.js), with an IMAP-style and a Gmail-style message id
+  'js/mail/client.js': ['/v1/mail/mailboxes', '/v1/mail/providers', '/v1/mail/discover',
+    ...['folders', 'messages', 'usage', 'sync', 'changes'].map(p => `/v1/mail/mailboxes/gmail-a1b2c3/${p}`),
+    '/v1/mail/mailboxes/work-imap/threads/0a1b2c3d~PHJvb3Q', '/v1/mail/mailboxes/gmail-a1b2c3/threads/18c0ffee',
+    ...['g:18c0ffee', 'i:0a1b2c3d.7.42'].flatMap(m => [`/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}`,
+      `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/html`, `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/source`,
+      `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p0/preview`, `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p12/download`])],
   // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
   'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
     '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/projects/0123456789abcdef/share-candidates',
