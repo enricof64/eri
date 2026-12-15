@@ -4,7 +4,7 @@ The native mode of ERI Finance can value your investments itself, as Wealthfolio
 time-weighted and money-weighted returns, allocation by class, region, sector and currency. Specification: SPEC §942. **Status: specified; nothing here
 exists until the slices of §942.15 are built, and everything is off by default.** The wrapper mode is untouched and keeps working.
 
-## Switch it on (once implemented)
+## Switch it on
 
 | Variable (finance-agent) | What |
 |---|---|
@@ -21,7 +21,7 @@ exists until the slices of §942.15 are built, and everything is off by default.
    present, K doubtful") before anything is stored, and importing the same file twice changes nothing. Or enter activities by hand, or let the assistant
    propose them (you approve each on a card). **Or import your existing Wealthfolio history**: read only, with a boundary date you choose; ERI never
    writes to Wealthfolio.
-3. **Check against Wealthfolio.** `python -m finance_agent.native.portfolio_parity` runs the native engine on the same activities and compares cash,
+3. **Check against Wealthfolio.** `python -m finance_agent.native.portfolio.parity` runs the native engine on the same activities and compares cash,
    positions, cost, value, realised gain, income, returns and allocation. The report lists differences by an opaque id with a day and a delta, never a
    name or an amount; you sign off the known ones. Passing means every difference is explained, not that the two are identical: the report says which
    layers could not be compared.
@@ -38,3 +38,81 @@ exists until the slices of §942.15 are built, and everything is off by default.
 - **Privacy**: providers receive symbols, ISINs, currency codes and date ranges only, never an amount, a quantity or who you are.
 - **No lock-in**: the whole portfolio exports as activities (NDJSON) and prices (CSV), importable elsewhere.
 - **Rollback**: unset `FINANCE_PORTFOLIO_ENABLED`; the tables stay and nothing else changes. `schema_portfolio_rollback.sql` removes them (take a dump first).
+
+Related pages: [market data providers](finance-market-data.md) (prices, FX, keys, caps) and [the portfolio store](finance-portfolio-store.md) (schema, price sync, statement import, manual entry).
+
+## Bring your Wealthfolio history, then check it (operator section)
+
+Read-only on Wealthfolio, always: nothing here can write to it (the connector has no write method). Both commands refuse to run unless
+`FINANCE_PORTFOLIO_ENABLED` and `FINANCE_NATIVE_ENABLED` are on. They use the same host files as the native-to-Wealthfolio feed for the
+Wealthfolio address and password (`FINANCE_FEED_WF_URL` or `WEALTHFOLIO_URL`, and `FINANCE_FEED_WF_PASSWORD_FILE`); there is no second credential store.
+Output is counts and opaque handles; no name, ticker, ISIN, comment, Wealthfolio id or amount is printed.
+
+### 1. Import (`python -m finance_agent.native.portfolio.wf_import`)
+
+1. Make the native investment accounts (Finance setup) and map each Wealthfolio account to one: `wf_import alias set --person NAME WEALTHFOLIO_ID NATIVE_ID`
+   (the alias table is the one of the cash history import; `alias list` shows it; `accounts` lists what Wealthfolio has).
+2. Pick the **boundary date** and give it on every run: `--boundary YYYY-MM-DD`. History is imported strictly **before** it, entry in ERI starts **on** it;
+   an activity is on one side only. There is no default. The date is recorded per account in the host file
+   `FINANCE_PORTFOLIO_BOUNDARIES_FILE` (its own file: the bank feed's boundary file is never touched) and a run with another date is refused.
+3. `wf_import preview --person NAME --boundary D --account WEALTHFOLIO_ID [--account ...]` writes nothing and prints: `new`, `doubtful` (the same Wealthfolio id twice),
+   `present`, `waiting_rows`, and per account how many rows it skipped and why (feed rows, drafts, unsupported types by name, rows from the boundary on).
+4. `wf_import commit ... --expect-new N --expect-doubtful M` recomputes the plan and refuses unless the numbers are the preview's. A second run adds nothing.
+   Import all the accounts of a transfer in the same run: two NEW legs of one transfer between two imported accounts are paired as an internal transfer. A leg imported in an earlier run is never paired later (the plan counts `unpaired_transfers`; fix those by hand).
+
+What it does with each Wealthfolio row: maps the activity type (the vocabulary is the same), writes the cash or the units, keeps the fee inside the activity
+(never subtracted twice: for a buy or sale ERI derives the cash from quantity, price and fee), skips rows ERI's own feed wrote
+(`[eri-feed:...]`) and drafts, and keeps only a content hash and a fingerprint of the Wealthfolio id, never the id.
+A row **changed in Wealthfolio later** is reported (`changed_upstream`) and never overwritten; one **deleted there** is reported (`gone_upstream`) and never voided.
+
+**Instruments** are matched only by what is already in ERI: the `wealthfolio` asset id, the ISIN, the ticker (aliases of SPEC 942.3.1). Nothing is guessed and no
+provider is asked. An unmapped or ambiguous instrument goes to the **review list** (preview prints an opaque handle per instrument and the number of rows it blocks;
+`--review-file PATH` writes the identifiers to a local file, mode 0600, for you). It stops **only its own rows**; map it (`portfolio.cli instrument add|map`) and re-run:
+the waiting rows come in, the others are already present. `--create-instruments` creates the missing ones from exactly what Wealthfolio states (a valid ISIN or a ticker,
+plus the quote currency); anything less stays on the review list.
+
+**Cost-basis method and currency** of each account are read from Wealthfolio when it states them (`methods --person NAME --account ID`) and are only **proposed**;
+`methods ... --apply` is your explicit confirmation. When Wealthfolio states none, the checker assumes its documented default, FIFO.
+
+### 2. Parity (`python -m finance_agent.native.portfolio.parity`)
+
+`parity --person NAME --boundary D --account WEALTHFOLIO_ID [--account ...] [--to DAY] [--signoff F.json] [--tol layer=value] [--json] [--report-file F] [--record]`
+
+Read-only and repeatable. Exit code **0** pass, **1** fail, **2** refusal (flag off, unreadable source, an account without alias, no recorded boundary, another boundary,
+`--to` in the future). It compares, with the tolerances of SPEC 942.9 (override per run with `--tol quantity|cash|cost|value_pct|value_abs|price_pct|realised|income|twr|mwr|allocation=...`):
+
+| Layer | What |
+|---|---|
+| `ledger` | every Wealthfolio activity against the native row it became: missing, extra, date shift, quantity, price, fx, amount, split ratio, boundary violations |
+| `positions` | quantity per instrument and cash per currency (today) |
+| `cost` | cost basis per position, only when both sides use the same method |
+| `valuation` | total value of the account (today), and a per-day series when Wealthfolio can give one |
+| `prices` | native close against Wealthfolio's quote on month ends and the last day |
+| `realised`, `income` | realised gain per year (when Wealthfolio gives it), dividends and interest per year |
+| `performance` | time-weighted and money-weighted returns for 1M, 3M, YTD, 1Y, ALL, per account and total, only when the valuation layer is clean |
+| `allocation` | asset and currency slices; the classification dimensions (type, class, region, sector) are another data source and are listed as informational |
+
+Reading the report: a difference has an **opaque id** (it includes the compared numbers, so a sign-off expires when they change), the layer, the kind
+(`missing`, `extra`, `value`, `date_shift`, `price_difference`, `boundary_violation`, informational `source_difference` and `method_difference`), a day, the field and a delta.
+A missing or extra item has no delta at all. Accounts and instruments are handles (`acct-...`, `pos-...`); `--show-accounts` prints the account handles next to the ids you typed.
+Sign off a known difference with `--signoff F.json` (`{"<id>": "why"}`); **pass means every blocking difference is signed off and something was compared**, not that the two are identical:
+the report lists, per layer, what **could not be compared and why** (no per-day figure from Wealthfolio, different cost-basis methods, the two ledgers differ after the boundary,
+Wealthfolio's figures are for today only, ...).
+
+Wealthfolio's **current** figures (holdings, valuation, returns) are compared only for today and only while both ledgers hold the same number of activities from the boundary on:
+keep entering new activities in both, or the checker says it cannot compare.
+
+### 3. Probation
+
+`--record` (only for a run for today) appends the run to `FINANCE_PORTFOLIO_PARITY_STATE_FILE` (JSON, mode 0600, dates and counts only; written only with `--record`). Run it **daily** (a dry run, with an alert on a new
+unsigned difference). The switch slice reads it with `probation_status`. Rules: a day counts once (a second run that day replaces it); a failing day **or a day without a run** resets the streak
+to zero; a run that compared nothing is not a pass; the coverage flags count only inside the current streak: a **month end** (the valuation compared clean on a month end), a **dividend** (the history holds one and the positions, cash and valuation of the run compared clean) and a **split** (when the history has one and the positions compared clean);
+**ready** after 30 clean consecutive days with the three flags; **eligible** only when the last pass is also at most 7 days old. A missing or unreadable file means nobody is eligible.
+
+### What is not verified
+
+Written down so the first real run can settle it (each is one table in `wf_import.py` `MAPPING` or a parser in `parity.py`): the field that carries a split ratio (the importer reads `splitRatio`, then `amount`);
+whether a dividend amount is gross or net of withholding (assumed net, the withholding in `tax`); the direction of `fxRate`; whether a buy's `amount` includes the fee (assumed yes: ERI derives it);
+the time zone of a timestamp (the first ten characters are the day); the key of the cost-basis method on a Wealthfolio account (unknown: nothing is proposed); the shape of cash holdings, of the quote
+history and of the performance summary (the money-weighted figure is read from `annualizedIrr`, else `irr`). The REST connector is not exercised against a live Wealthfolio by this slice, and the database route is not built. Realised gain by year, a per-account
+daily valuation and a total return are not offered by the REST reads used here: those layers say so instead of being rebuilt from the same activities.
