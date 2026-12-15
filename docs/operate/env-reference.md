@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1753 names: A=657, B=248, C=787, D=14, E=47 (class E is not listed below).
+1772 names: A=664, B=249, C=798, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -296,13 +296,20 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_FEED_WF_PASSWORD_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FEED_WF_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_FINNHUB_KEY` | integrations/wealthfolio |  | configuration |  |
+| `FINANCE_FINNHUB_KEY_FILE` | (tests only) |  | - |  |
 | `FINANCE_FRED_KEY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_FRED_KEY_FILE` | (tests only) |  | - |  |
 | `FINANCE_HISTORY_BOUNDARIES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_LINK_REDIRECT_URL` | integrations/wealthfolio |  | - |  |
 | `FINANCE_LINK_RULES_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_MARKET_EXCHANGE_MAP_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PG_DSN_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_POWENS_CLIENT_SECRET_FILE` | (tests only) |  | - |  |
+| `FINANCE_PRICE_ALPHAVANTAGE_KEY_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_BOERSE_FRANKFURT_URL` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_CUSTOM_CONFIG_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_MARKETDATA_KEY_FILE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_METALPRICE_KEY_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_PRIMARY_USER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SCOPES_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SECRETS_DIR` | (compose only) | `./secrets/finance` | - |  |
@@ -791,6 +798,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_PRICE_USTREASURY_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_RAW_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_VIEW_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_WRITES_ENABLED` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
@@ -1291,6 +1299,17 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_MARKET_BACKOFF` | integrations/wealthfolio | `0.6` | configuration |  |
 | `FINANCE_MARKET_CACHE` | integrations/wealthfolio | `/tmp/finance-market-cache.sqlite` | configuration |  |
 | `FINANCE_NATIVE_USERS` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_ALPHAVANTAGE_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_BOERSE_FRANKFURT_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_CUSTOM_ALLOWED_HOSTS` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_CUSTOM_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_FINNHUB_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_MARKETDATA_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_METALPRICE_EU` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_METALPRICE_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_USTREASURY_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_PRICE_YAHOO_MAX_CALLS_DAY` | integrations/wealthfolio |  | - |  |
 | `FINANCE_REBALANCE_NOTE` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_SCOPES` | integrations/wealthfolio |  | - |  |
 | `FINANCE_SEC_USER_AGENT` | integrations/wealthfolio |  | configuration |  |

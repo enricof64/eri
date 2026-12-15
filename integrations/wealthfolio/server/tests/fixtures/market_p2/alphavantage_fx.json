@@ -1,0 +1,7 @@
+{
+  "Meta Data": {"1. Information": "Forex Daily Prices", "2. From Symbol": "EUR", "3. To Symbol": "USD"},
+  "Time Series FX (Daily)": {
+    "2026-12-11": {"1. open": "1.1000", "2. high": "1.1100", "3. low": "1.0900", "4. close": "1.1050"},
+    "2026-12-10": {"1. open": "1.0950", "2. high": "1.1050", "3. low": "1.0900", "4. close": "1.1000"}
+  }
+}

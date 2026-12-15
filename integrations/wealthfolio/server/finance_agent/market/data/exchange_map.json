@@ -1,0 +1,23 @@
+{
+  "_note": "MIC -> suffix per provider id (null: the provider does not serve that market). A starting sample: the installer extends it with FINANCE_MARKET_EXCHANGE_MAP_FILE (same shape, merged on top). Suffix conventions are each provider's own; only the Alpha Vantage London suffix (.LON) was confirmed in its documentation on 2026-12-15, check the others before relying on them.",
+  "mics": {
+    "XNYS": {"yahoo": "", "finnhub": "", "alphavantage": "", "marketdata": "", "boerse_frankfurt": null},
+    "XNAS": {"yahoo": "", "finnhub": "", "alphavantage": "", "marketdata": "", "boerse_frankfurt": null},
+    "ARCX": {"yahoo": "", "finnhub": "", "alphavantage": "", "marketdata": "", "boerse_frankfurt": null},
+    "XETR": {"yahoo": ".DE", "finnhub": ".DE", "alphavantage": ".DEX", "marketdata": null, "boerse_frankfurt": ""},
+    "XFRA": {"yahoo": ".F", "finnhub": ".F", "alphavantage": null, "marketdata": null, "boerse_frankfurt": ""},
+    "XPAR": {"yahoo": ".PA", "finnhub": ".PA", "alphavantage": null, "marketdata": null, "boerse_frankfurt": null},
+    "XAMS": {"yahoo": ".AS", "finnhub": ".AS", "alphavantage": null, "marketdata": null, "boerse_frankfurt": null},
+    "XMIL": {"yahoo": ".MI", "finnhub": ".MI", "alphavantage": null, "marketdata": null, "boerse_frankfurt": null},
+    "XLON": {"yahoo": ".L", "finnhub": ".L", "alphavantage": ".LON", "marketdata": null, "boerse_frankfurt": null},
+    "XSWX": {"yahoo": ".SW", "finnhub": ".SW", "alphavantage": null, "marketdata": null, "boerse_frankfurt": null},
+    "XMAD": {"yahoo": ".MC", "finnhub": ".MC", "alphavantage": null, "marketdata": null, "boerse_frankfurt": null},
+    "XTSE": {"yahoo": ".TO", "finnhub": ".TO", "alphavantage": ".TRT", "marketdata": null, "boerse_frankfurt": null}
+  },
+  "fx": {
+    "yahoo": "{base}{quote}=X"
+  },
+  "metals": {
+    "gold": "XAU", "silver": "XAG", "platinum": "XPT", "palladium": "XPD"
+  }
+}

@@ -34,6 +34,27 @@ import httpx
 
 log = logging.getLogger("finance-agent.market")
 
+
+class _RedactQuerySecrets(logging.Filter):
+    """httpx logs every request as «HTTP Request: GET <full url>» at INFO. A provider whose only authentication is a
+    query parameter (Alpha Vantage's `apikey`) would put the person's key in the server log: this filter masks the
+    value of the usual secret parameters in whatever httpx/httpcore log."""
+    _RE = re.compile(r"(?i)\b(apikey|api_key|api-key|token|access_token|key)=[^&\s\"']+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+        except Exception:                                     # a malformed record is left alone
+            return True
+        red = self._RE.sub(lambda m: m.group(1) + "=***", msg)
+        if red != msg:
+            record.msg, record.args = red, ()
+        return True
+
+
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).addFilter(_RedactQuerySecrets())
+
 # Defence in depth next to the compose egress allow-list: a bug that builds a URL
 # from user text cannot reach any other host.
 ALLOWED_HOSTS = frozenset({
@@ -45,6 +66,19 @@ ALLOWED_HOSTS = frozenset({
     "www.justetf.com",
     "api.openfigi.com",
 })
+
+# Hosts an opt-in adapter (market/providers/*) adds at run time, only once the person has switched that
+# adapter on (key file present, or its explicit enable flag). Nothing here is open by default.
+_EXTRA_HOSTS: set = set()
+
+
+def allow_hosts(*hosts: str) -> None:
+    _EXTRA_HOSTS.update(h.strip().lower() for h in hosts if h and h.strip())
+
+
+def host_allowed(host: str) -> bool:
+    return host in ALLOWED_HOSTS or host in _EXTRA_HOSTS
+
 
 UA = "ERI-Finance/1.0"
 
@@ -77,6 +111,15 @@ class NotFound(MarketError):
 
 class ProviderUnavailable(MarketError):
     pass
+
+
+class AuthRejected(ProviderUnavailable):
+    """HTTP 401/403: the provider refused the credentials (or the host/IP). Still a ProviderUnavailable."""
+
+
+class RateLimited(ProviderUnavailable):
+    """The provider answered 429 on every attempt (and nothing stale was left to serve).
+    A ProviderUnavailable, so every existing `except` keeps working."""
 
 
 @dataclass
@@ -170,6 +213,11 @@ class Cache:
                 self._db.execute("DELETE FROM kv WHERE stored < ?", (now - STALE_MAX,))
             self._db.commit()
 
+    def delete(self, key: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM kv WHERE k=?", (key,))
+            self._db.commit()
+
     def prune(self, now: float) -> None:
         with self._lock:
             self._db.execute("DELETE FROM kv WHERE stored < ?", (now - STALE_MAX,))
@@ -189,6 +237,9 @@ LIMITS: Dict[str, Limits] = {
     "yahoo": Limits(0.4), "ecb": Limits(0.25), "eurostat": Limits(0.25), "fred": Limits(0.6),
     "finnhub": Limits(1.1), "edgar": Limits(0.25, 15.0), "justetf": Limits(2.0, 20.0, 1),
     "openfigi": Limits(2.6),
+    # opt-in providers of market/providers/*: deliberately slower than their published free tiers
+    "alphavantage": Limits(13.0, 15.0, 0), "marketdata": Limits(1.0, 15.0, 1), "boerse_frankfurt": Limits(3.0, 15.0, 0),
+    "metalprice": Limits(2.0, 15.0, 1), "ustreasury": Limits(1.0, 20.0, 1), "custom": Limits(1.0, 15.0, 1),
 }
 
 
@@ -203,6 +254,8 @@ class MarketHttp:
         self.clock = clock
         self._next: Dict[str, float] = {}
         self.sent: deque = deque(maxlen=200)    # last requests actually sent: tests assert on it
+        self.requests_made = 0                  # monotonic count of requests that reached the wire (call budget)
+        self.requests_by: Dict[str, int] = {}   # the same, per provider name: the registry charges the right ledger row
 
     @staticmethod
     def enabled() -> bool:
@@ -211,6 +264,12 @@ class MarketHttp:
     def _key(self, provider: str, method: str, url: str, params: Optional[Mapping], body: Any) -> str:
         raw = json.dumps([provider, method, url, sorted((params or {}).items()), body], sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()
+
+    def forget(self, provider: str, url: str, params: Optional[Mapping] = None, method: str = "GET", json_body: Any = None) -> None:
+        """Drop one cached answer: a provider that answers 200 with an error body (quota used up, bad key) must not
+        have that body served from the cache for hours. Same key as `fetch` (secrets are not part of it)."""
+        params = {k: v for k, v in (params or {}).items() if v is not None}
+        self.cache.delete(self._key(provider, method, url, params, json_body))
 
     async def _pace(self, provider: str) -> None:
         lim = LIMITS.get(provider, Limits(0.5))
@@ -223,13 +282,14 @@ class MarketHttp:
     async def fetch(self, provider: str, url: str, *, params: Optional[Mapping[str, Any]] = None,
                     headers: Optional[Mapping[str, str]] = None, method: str = "GET", json_body: Any = None,
                     ttl: float = TTL_DAILY, secret_params: Optional[Mapping[str, str]] = None,
-                    secret_headers: Optional[Mapping[str, str]] = None) -> Tuple[str, Provenance]:
+                    secret_headers: Optional[Mapping[str, str]] = None,
+                    max_bytes: Optional[int] = None) -> Tuple[str, Provenance]:
         """Returns (response text, Provenance with cached/stale set). `secret_*`
         go on the wire but are NOT part of the cache key and never logged."""
         if not self.enabled():
             raise NotConfigured(provider, "FINANCE_MARKET_ENABLED=1 (market data is switched off)")
         host = httpx.URL(url).host
-        if host not in ALLOWED_HOSTS:
+        if not host_allowed(host):
             raise MarketError(f"host {host!r} is not on the market-data allow-list")
         params = {k: v for k, v in (params or {}).items() if v is not None}
         key = self._key(provider, method, url, params, json_body)
@@ -245,8 +305,10 @@ class MarketHttp:
             for attempt in range(lim.retries + 1):
                 await self._pace(provider)
                 self.sent.append((method, url, dict(params), json_body))
+                self.requests_made += 1
+                self.requests_by[provider] = self.requests_by.get(provider, 0) + 1
                 try:
-                    r = await cli.request(method, url, params=wire or None, headers=hdrs, json=json_body)
+                    r = await self._send(cli, method, url, wire, hdrs, json_body, max_bytes)
                 except httpx.HTTPError as e:
                     last_err = type(e).__name__
                 else:
@@ -261,6 +323,8 @@ class MarketHttp:
                         if attempt < lim.retries:
                             await asyncio.sleep(max(wait, self.backoff * (2 ** attempt)))
                         continue
+                    if r.status_code in (401, 403):
+                        raise AuthRejected(f"{provider}: HTTP {r.status_code}")
                     if r.status_code >= 400:
                         raise ProviderUnavailable(f"{provider}: HTTP {r.status_code}")
                     text = r.text
@@ -271,7 +335,28 @@ class MarketHttp:
         stale = self.cache.get(key, now, allow_stale=True)
         if stale:
             return stale[0], Provenance(provider, cached=True, stale=True)
+        if last_err == "HTTP 429":
+            raise RateLimited(f"{provider}: unreachable ({last_err})")
         raise ProviderUnavailable(f"{provider}: unreachable ({last_err})")
+
+    @staticmethod
+    async def _send(cli: httpx.AsyncClient, method: str, url: str, wire: Mapping, hdrs: Mapping,
+                    json_body: Any, max_bytes: Optional[int]) -> httpx.Response:
+        """One request. With `max_bytes` the body is read in chunks and the call fails as soon as it is
+        larger (a hostile or broken endpoint cannot make us buffer an unbounded answer)."""
+        if not max_bytes:
+            return await cli.request(method, url, params=wire or None, headers=hdrs, json=json_body)
+        req = cli.build_request(method, url, params=wire or None, headers=hdrs, json=json_body)
+        r = await cli.send(req, stream=True)
+        try:
+            buf = bytearray()
+            async for chunk in r.aiter_bytes():
+                buf.extend(chunk)
+                if len(buf) > max_bytes:
+                    raise ProviderUnavailable("response larger than the allowed size")
+        finally:
+            await r.aclose()
+        return httpx.Response(r.status_code, headers=r.headers, content=bytes(buf), request=req)
 
 
 _HTTP: Optional[MarketHttp] = None

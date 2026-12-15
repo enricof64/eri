@@ -36,11 +36,46 @@ SPEC §870.
 | FRED | free key | not verified with a key (none available); the key-less CSV timed out | Activates when `FINANCE_FRED_KEY` is set |
 | Finnhub | free key | not verified with a key | News and earnings calendar; Yahoo news is the keyless fallback for news |
 | Stooq | none | DROPPED: CSV now sits behind a JavaScript check | |
-| Alpha Vantage, Financial Modeling Prep | free key | NOT implemented | Finnhub covers the same ground; the layer takes a new provider as one small module |
+| Alpha Vantage | free key | opt-in adapter in the registry (see below), not verified with a key | Daily closes, FX |
+| Financial Modeling Prep | free key | NOT implemented | |
 | Banca d'Italia, ISTAT | none | NOT used | No clean keyless API found; ECB and Eurostat give BTP yields and inflation |
 
 Where to create the free keys (no card): FRED <https://fredaccount.stlouisfed.org/apikeys>, Finnhub
 <https://finnhub.io/register>. EDGAR needs no account.
+
+## Provider registry and opt-in providers (SPEC §942.5.1, off by default)
+
+`market/registry.py` puts one registry in front of the price providers: priority, a preferred provider per kind
+and per instrument, a symbol map per provider (`market/data/exchange_map.json`, extend it with
+`FINANCE_MARKET_EXCHANGE_MAP_FILE`), a circuit breaker (three failures in a row park a provider for six hours,
+then one probe), a 429 block of six hours, a daily call cap per provider and a cache. Nothing calls it by default:
+the native portfolio engine (`FINANCE_PORTFOLIO_ENABLED`, which needs `FINANCE_NATIVE_ENABLED`) is the consumer.
+**Yahoo stays the free default and needs no key.** Every other provider is opt-in with your own key in a host file
+(mode 0600, one value per file, `FINANCE_PRICE_<ID>_KEY_FILE`; a key in an environment value is ignored; no shared
+or bundled key exists). Without the file the provider is never called.
+
+| Provider (id) | Covers | Opt-in | Free tier (from the provider's documentation on 2026-12-15) | ERI default cap | Caveat |
+|---|---|---|---|---|---|
+| Yahoo (`yahoo`) | equities, ETFs, funds, FX, crypto | none | none stated (unofficial) | 300/day | Unofficial, can change or block |
+| Finnhub (`finnhub`) | US equities, latest only | `FINANCE_FINNHUB_KEY_FILE` | 60 calls/min | 300/day | Candles are not in the free plan |
+| Alpha Vantage (`alphavantage`) | global equities, ETFs, FX | `FINANCE_PRICE_ALPHAVANTAGE_KEY_FILE` | 25 requests/day | 20/day | Key travels as a query parameter (masked in logs); `outputsize=full` and adjusted series are premium |
+| MarketData.app (`marketdata`) | US equities, ETFs | `FINANCE_PRICE_MARKETDATA_KEY_FILE` | 100 credits/day (reset 9:30 ET), 1 credit per candles answer | 80/day | Delayed data on the free plan; raw closes are requested |
+| Metal Price API (`metalprice`) | gold, silver, platinum, palladium; the Beni `precious_metal` valuation | `FINANCE_PRICE_METALPRICE_KEY_FILE` (`FINANCE_PRICE_METALPRICE_EU=1` for the EU host) | home page: 100 requests/month; docs page states none | 3/day, 60/month | Non-commercial, attribution required on the free plan; `timeframe` may not be in the free plan (not verified) |
+| US Treasury (`ustreasury`) | par yield curve; derived bond prices | `FINANCE_PRICE_USTREASURY_ENABLED=1` | no limit stated | 10/day | Bond prices are **derived** from the par yield (formula in the module), never a quote |
+| Boerse Frankfurt (`boerse_frankfurt`) | XETR/XFRA listings by ISIN | `FINANCE_PRICE_BOERSE_FRANKFURT_URL` (https template with `{isin}`, `{mic}`, `{from}`, `{to}`) | no public documentation found | 50/day | No endpoint is shipped: you supply the one whose terms you checked; never in a public default |
+| Your own source (`custom_<name>`) | anything you describe | `FINANCE_PRICE_CUSTOM_CONFIG_FILE` and `FINANCE_PRICE_CUSTOM_ALLOWED_HOSTS` | yours | 50/day | Only hosts you list are reachable; asked only for instruments you assign to it |
+
+The cap of any provider is overridable with `FINANCE_PRICE_<ID>_MAX_CALLS_DAY`; `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY`
+(default 300) is the ceiling. The call ledger stores counts, days and statuses, never a URL, a symbol or a key. If the
+ledger cannot be read, no provider is called. A provider's host joins `ALLOWED_HOSTS` only when you have switched that
+provider on. Check each provider's terms before a public installation; none of them was called while this was built
+(all tests run on invented fixtures over a mocked transport), so every endpoint shape marked «not verified» in the module
+docstrings still needs one real check by you.
+
+Your own source: a JSON file names the sources, each with a URL template (`{symbol}`, `{from}`, `{to}`, https, a literal host
+that you also list in `FINANCE_PRICE_CUSTOM_ALLOWED_HOSTS`), a format (CSV or JSON), the date and close fields, the date format,
+the decimal separator, the currency and an optional header whose value is read from a key file. The same mapping reads a
+local CSV file (quote import: rows are `manual` or `derived`).
 
 ## Privacy: what leaves the process
 
@@ -61,6 +96,9 @@ questions do not repeat requests. A test fails if a request carries a Wealthfoli
    an egress proxy in front and set `HTTPS_PROXY` for the container (httpx honours it); the hosts are
    `query1.finance.yahoo.com`, `query2.finance.yahoo.com`, `data-api.ecb.europa.eu`, `ec.europa.eu`,
    `www.justetf.com`, `api.openfigi.com`, `data.sec.gov`, `www.sec.gov`, `api.stlouisfed.org`, `finnhub.io`.
+   The opt-in providers of the registry (section above) add theirs only when you switch them on:
+   `www.alphavantage.co`, `api.marketdata.app`, `api.metalpriceapi.com` (or `api-eu.metalpriceapi.com`),
+   `home.treasury.gov`, plus the hosts you list yourself for the Boerse Frankfurt endpoint and your own sources.
 2. **Image**: deploy the `finance-agent` image built from this PR (it contains the new module).
 3. **Keys (optional)**, in the folder you already mount for the other finance secrets (mode 0600, readable by the
    container user), one value per file, then in the `finance-agent` service of your compose project:

@@ -1,0 +1,3 @@
+{"chart": {"result": [{"meta": {"currency": "EUR", "symbol": "ZZTEST.DE", "exchangeName": "GER", "fullExchangeName": "XETRA", "instrumentType": "ETF", "regularMarketTime": 1797004800, "regularMarketPrice": 30.5, "longName": "Invented ETF"},
+ "timestamp": [1796720400, 1796806800, 1796893200, 1796979600],
+ "indicators": {"quote": [{"close": [29.0, 29.5, null, 30.5]}], "adjclose": [{"adjclose": [28.0, 28.5, null, 29.5]}]}}], "error": null}}
