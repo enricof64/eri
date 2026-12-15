@@ -219,6 +219,7 @@ jobs:
           TASKS=()
           for m in "${MODS[@]}"; do TASKS+=(":$m:assembleRelease"); done
           $GRADLE_CMD "${TASKS[@]}" --no-daemon --stacktrace --max-workers=4 \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
 
       # Collect, rename and VERIFY every APK before anything is published.

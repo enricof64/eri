@@ -505,6 +505,8 @@ jobs:
           if [ -n "${ERI_GRADLE_BUILD_CACHE_DIR:-}" ]; then
             INIT=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-build-cache.init.gradle")
           fi
+          # -Dorg.gradle.jvmargs: gradle.properties says -Xmx3g, enough for one app; R8 of three apps at once ran
+          # out of heap on a hosted runner (2026-12-15), so the CI gives the daemon 6 GB.
           # --max-workers=4: with all four apps (three R8 releases) in one run,
           # 8 workers ran out of heap in dex merging; 4 was also the fastest
           # (cold, no build cache: 4m26s for all four apps) and keeps the job
@@ -513,6 +515,7 @@ jobs:
           # Gradle daemon is killed from outside (see the script).
           # shellcheck disable=SC2086  # list of Gradle tasks, split on purpose
           "$GITHUB_WORKSPACE/.github/scripts/android-gradle.sh" $TASKS "${INIT[@]}" --no-daemon --continue --stacktrace --max-workers=4 \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
           for a in $APPS; do
             mod=$(jq -r --arg a "$a" '.[] | select(.app == $a) | .module' "$GITHUB_WORKSPACE/.github/android-apps.json")
