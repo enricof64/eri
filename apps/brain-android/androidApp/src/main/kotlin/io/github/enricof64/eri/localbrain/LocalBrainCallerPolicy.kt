@@ -9,9 +9,9 @@ import io.github.enricof64.eri.shared.localbrain.LocalGenerateRequest
  * Who may talk to [LocalBrainService], and how much it may take (security audit
  * V7-C2). Pure functions, unit-tested without Android.
  *
- * The `signature` permission alone is NOT enough: the debug signing key of the
- * old repository was public, so any APK signed with it holds the permission of a
- * debug build. Three independent layers now:
+ * The `signature` permission alone is NOT enough: debug signing keys are shared
+ * by every contributor's build, so any APK signed with one holds the permission of a
+ * debug build. Three independent layers:
  *  1. debug builds do not enable the service at all (manifest placeholder);
  *  2. the calling uid must belong ONLY to packages on an explicit allowlist (ERI
  *     Chat of the same build type, or this app) AND carry the same signing

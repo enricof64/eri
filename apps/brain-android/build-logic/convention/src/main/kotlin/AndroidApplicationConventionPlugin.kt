@@ -37,8 +37,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             //  2. neither: AGP's per-machine debug key (~/.android/debug.keystore,
             //     generated on first build, never shared). Such APKs cannot upgrade
             //     the published ones, by design.
-            // There is NO committed keystore any more (the old one was public:
-            // SECURITY.md "Key history"); a test fails if one comes back.
+            // There is NO committed keystore (a test fails if one comes back).
             val explicitPath = setting("brain.keystore.path", "BRAIN_KEYSTORE_PATH")
             val storeFile = when {
                 explicitPath != null -> file(explicitPath).also {
@@ -96,7 +95,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 signingConfig = signingConfigs.getByName("debug")
                 manifestPlaceholders["brainSharePermission"] = BrainBuild.sharePermission(debug = true)
                 manifestPlaceholders["brainLocalBrainPermission"] = BrainBuild.localBrainPermission(debug = true)
-                // The debug key was public once (SECURITY.md "Key history"): the service that
+                // Debug builds are never shipped: the service that
                 // answers over the brain cache is off in debug builds unless asked for.
                 manifestPlaceholders["brainLocalBrainEnabled"] =
                     (setting("brain.debug.localBrain", "BRAIN_DEBUG_LOCAL_BRAIN") == "true").toString()

@@ -57,7 +57,7 @@
 # see build-logic). Source, in order: the repository secret
 # BRAIN_DEBUG_KEYSTORE_B64 (base64 of the keystore; optional secrets
 # BRAIN_KEYSTORE_PASSWORD / BRAIN_KEY_ALIAS / BRAIN_KEY_PASSWORD). There is no
-# committed keystore (the old one was public: SECURITY.md "Key history"). Without
+# committed keystore. Without
 # the secret a
 # PR still builds (local key, warning); a main build FAILS, because its APK
 # would not upgrade the installed ones.
