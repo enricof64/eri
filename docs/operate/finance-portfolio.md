@@ -116,3 +116,42 @@ whether a dividend amount is gross or net of withholding (assumed net, the withh
 the time zone of a timestamp (the first ten characters are the day); the key of the cost-basis method on a Wealthfolio account (unknown: nothing is proposed); the shape of cash holdings, of the quote
 history and of the performance summary (the money-weighted figure is read from `annualizedIrr`, else `irr`). The REST connector is not exercised against a live Wealthfolio by this slice, and the database route is not built. Realised gain by year, a per-account
 daily valuation and a total return are not offered by the REST reads used here: those layers say so instead of being rebuilt from the same activities.
+
+<!-- slice P6 (cut-over, rollback, export): begin -->
+## Cut-over, rollback and export (operator section, slice P6)
+
+Everything here is **off** unless `FINANCE_PORTFOLIO_ENABLED` (which needs `FINANCE_NATIVE_ENABLED`) is on. Nothing in this section flips a flag for you.
+
+### The per-person investment source
+
+Each person reads their **investments** from the wrapper (the default) or from ERI's own portfolio. It is a **separate setting from the bank-data source**: a person can be native for banking and still on the wrapper for investments. The setting is one row of `finance.portfolio_setting`; switching is a flip of that row: **nothing is copied, deleted or moved**, the other side keeps all its data, and the same action switches back.
+
+| Step | How |
+|---|---|
+| Apply the schema | `PgStore.ensure_schema` applies `schema_portfolio.sql` and `schema_portfolio_switch.sql` after the base schema, **only with the flag on** (flag off: the statements it always ran). The routes also ensure it once per process. Rollback: `schema_portfolio_switch_rollback.sql` (and, if you also want to drop the portfolio tables, `schema_portfolio_rollback.sql`; dump first). |
+| Wire it | A deployment that provides a portfolio source calls `finance_agent.native.portfolio.switch.install(app, source)`: the source and its gate go on together. A person whose source is `wrapper` gets no native portfolio data, whatever the source holds. |
+| Look | The person's screens ask `GET /v1/finance/view/native/portfolio/status`: flag, source, probation days, last recompute, price coverage (counts only), whether the switch is possible and why not. `/status` of the finance service carries `portfolio: wrapper\|native\|preparing` once the person has chosen (absent = the default, the wrapper). |
+| Switch | `POST /v1/finance/portfolio/source` with `{"source": "native"}` from the person's own session. It asks for a card on the phone; only «Approve» runs it. No agent tool creates this card. |
+
+**When native is allowed**: the flag is on; the Wealthfolio history is imported (a boundary is recorded for one of the person's accounts, section 1); and the probation of section 3 says `eligible` (30 consecutive clean daily parity runs, one clean month end, one dividend, a split if the history has one, the last clean run at most seven days old). Otherwise the answer is a plain reason, for example «the probation is not over: 12 of 30 clean days».
+
+**Override.** If you decide the numbers are good enough sooner, send `{"source": "native", "override_reason": "<why, at least 10 characters>"}`. The card says so in its title and body, the finance service writes an **audit row** (`finance.portfolio_audit`: person, time, kind `override`, the reason; never an amount) and logs a warning, and the status shows `override: true` until the person switches back. The override passes the history and probation checks only: **the flag is never overridable**.
+
+**Roll back** at any time, also with the flag off, also with the probation lost: `{"source": "wrapper"}` (a card, no reason needed). The native portfolio tables stay; Wealthfolio still holds its own data (spec decision 6: keep it untouched for a further 60 days after the cut-over). Running `schema_portfolio_switch_rollback.sql` is **not** part of a rollback.
+
+### The approved writes
+
+The agent can only **propose** five operations, each as a `finance_write` card the person approves (frozen arguments, decimal strings, never floats): `finance_activity_create`, `finance_activity_supersede`, `finance_quote_set`, `finance_instrument_map`, `finance_cost_basis_set`. They need `FINANCE_WRITES_ENABLED` and `FINANCE_VIEW_ENABLED` like every finance write, and ask nothing while the server's portfolio is off. The Finance agent's prompt is not changed: the guidance is in the tool descriptions.
+
+### Export (no lock-in)
+
+`POST /v1/finance/portfolio/export` (the person's own session, audited before it answers; `?include_provider_prices=true` adds provider closes) returns the whole portfolio as one zip in the format **`eri.finance.portfolio.export/v1`**: `manifest.json` (format, time, per-file SHA-256 and row counts; no person id), `settings.json` (per account: base currency, cost-basis method, tracking, cash handling, tax wrapper, opening date), `instruments.ndjson` (with identifiers), `splits.ndjson`, `activities.ndjson` (the **whole** ledger in the vocabulary of SPEC 942.3.3, corrections and voids included, ids and fingerprints kept), `prices.csv` (`listing,day,close,currency,kind,source`: the person's manual quotes). Numbers are decimal strings. Derived data (lots, positions, snapshots) is not exported: it is recomputed. Two exports of the same state are byte-identical apart from the time in the manifest.
+
+Reading it back: `finance_agent.native.portfolio.export.import_package(store, person, files)` validates the **whole** package first (format, checksums, every row, every reference; errors name a file and a line, never a value) and writes nothing unless all of it is valid; a second import adds nothing; provider closes in a package are skipped (market data is not the person's fact). The target accounts must already exist under the same ids. The round trip (export, import into an empty store, export again) is a test that must show zero differences, and the derived rows recompute the same.
+
+The export is for the owner's own session: keep the file as you would a bank statement (it holds quantities, prices, notes and instrument names).
+
+### What slice P6 did not verify
+
+The Postgres statements of the switch store and the schema text run only against a fake driver in CI (as in slice P3): run `ensure_schema` once on a copy of the database before the first switch. No flag was flipped and no provider was called.
+<!-- slice P6: end -->

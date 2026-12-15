@@ -71,6 +71,7 @@ NATURAL = {
     # is not asked again for 30 minutes. The effect runs once, on the person's approval.
     "finance_link_start", "finance_link_complete", "finance_adopt_session", "finance_add_account", "finance_import_statement",
     "finance_sync_now", "finance_split_write",
+    "finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map", "finance_cost_basis_set",
 }
 # "none": deliberately not guarded here, another mechanism owns it.
 NONE = {

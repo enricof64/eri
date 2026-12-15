@@ -97,4 +97,9 @@ def source_from(request: Any, env: Optional[Mapping[str, str]] = None) -> Option
     `app.state.portfolio_source`; with nothing there the portfolio stays absent (never a default store)."""
     if not enabled(env):
         return None
-    return getattr(request.app.state, "portfolio_source", None)
+    src = getattr(request.app.state, "portfolio_source", None)
+    sw = getattr(request.app.state, "portfolio_switch", None)
+    if src is not None and sw is not None:         # slice P6: a person reads the native portfolio only when their own switch says so
+        from .switch import GatedPortfolioSource
+        return GatedPortfolioSource(src, sw)
+    return src

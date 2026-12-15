@@ -80,6 +80,8 @@ from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
 from .finance_writes import router as finance_writes_router
 from .finance_source import router as finance_source_router
+from .finance_portfolio_switch import router as finance_portfolio_switch_router  # SPEC 942.11: the investment-source switch card and the portfolio export
+from . import finance_portfolio_tools as _finance_portfolio_tools  # noqa: F401  registers the five portfolio write tools (SPEC 942.8.2); here, not in tools/, like the other finance tools
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
@@ -302,6 +304,7 @@ app.include_router(attachment_router)  # open a chat attachment (SPEC attachment
 app.include_router(app_router)
 app.include_router(finance_source_router)  # the person's own wrapper/native choice behind a phone approval (SPEC §937)
 app.include_router(finance_writes_router)  # writes from the apps after a phone approval (SPEC §919): BEFORE the view's catch-all GET
+app.include_router(finance_portfolio_switch_router)  # SPEC 942.11
 app.include_router(finance_view_router)  # the finance read contract for the screens, off by default (SPEC §900)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)

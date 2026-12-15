@@ -286,6 +286,17 @@ STATEMENTS = (SQL_CONNECTIONS, SQL_SAVE_CONNECTION, SQL_DELETE_CONNECTION, SQL_A
               SQL_TRANSACTIONS, SQL_FRESHNESS, SQL_GOALS, SQL_SAVE_GOAL, SQL_CLEAR_GOAL_ACCOUNTS, SQL_ADD_GOAL_ACCOUNT,
               SQL_HEALTH, SQL_SAVE_HEALTH, SQL_SHARES, SQL_SHARE_CONSENT, SQL_SHARE_PUBLISH,
               SQL_SPLIT_GET, SQL_SPLIT_FIRST, SQL_SPLIT_PUT)
+
+
+def portfolio_schema_files(env: Optional[Dict[str, str]] = None) -> List[Path]:
+    """The portfolio schema files (SPEC 942, applied in this order, each idempotent), or none while `FINANCE_PORTFOLIO_ENABLED` (which
+    needs `FINANCE_NATIVE_ENABLED`) is off: with the flag off `ensure_schema` runs exactly the statements it always ran. Imported here
+    because the portfolio package imports this module."""
+    from .portfolio.store import SCHEMA_PORTFOLIO_FILE, portfolio_enabled
+    from .portfolio.switch import SCHEMA_SWITCH_FILE
+    return [SCHEMA_PORTFOLIO_FILE, SCHEMA_SWITCH_FILE] if portfolio_enabled(env) else []
+
+
 CONN_OPTIONS = "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=30000"
 
 
@@ -361,6 +372,8 @@ class PgStore(NativeStore):
         try:
             async with conn.cursor() as cur:
                 await cur.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
+                for extra in portfolio_schema_files():           # SPEC 942: only with FINANCE_PORTFOLIO_ENABLED, after the base schema
+                    await cur.execute(extra.read_text(encoding="utf-8"))
             await conn.commit()
         except Exception as e:  # noqa: BLE001
             await conn.rollback()

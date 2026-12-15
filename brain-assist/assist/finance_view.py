@@ -41,7 +41,7 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|household/split|native/institutions|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
               "offset", "month", "top", "country")
 

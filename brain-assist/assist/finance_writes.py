@@ -308,7 +308,14 @@ async def link_address(approval_id: str, p: Principal = Depends(require_principa
 
 # ── what the approval runs ─────────────────────────────────────────────────
 
-_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session")
+# SPEC 942.8.2: the five approved writes of the native portfolio. The card is made by the agent tools of `finance_portfolio_tools`; this
+# executor sends the FROZEN arguments to the finance service as the card's owner, which validates them again and re-checks ownership.
+PORTFOLIO_OPS = ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map",
+                 "finance_cost_basis_set")
+_PORTFOLIO_DONE = {"finance_activity_create": "The activity is recorded.", "finance_activity_supersede": "The correction is recorded.",
+                   "finance_quote_set": "The quote is saved.", "finance_instrument_map": "The identifier is mapped.",
+                   "finance_cost_basis_set": "The cost-basis method is set; the account is recomputed."}
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -323,6 +330,12 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     if not enabled():
         return False, f"Not done: {label}", "finance writes are not enabled on this server"
     try:
+        if op in PORTFOLIO_OPS:
+            args = pl.get("args")
+            if not isinstance(args, dict):
+                return False, f"Not done: {label}", "the request is unreadable"
+            await _send(owner, "/portfolio/write", json_body={"operation": op, "args": args})
+            return True, f"Done: {label}", _PORTFOLIO_DONE[op]
         if op == "import_statement":
             path = _stage_path(str(pl.get("staged") or ""))
             try:

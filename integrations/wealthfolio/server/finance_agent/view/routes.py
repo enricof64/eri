@@ -26,6 +26,7 @@ from . import bank, engine, household
 from ..native import wiring as native
 from ..native.adapter import NativeAdapter
 from ..native.portfolio.source import source_from as portfolio_source
+from ..native.portfolio.store import portfolio_enabled
 from ..native.store import StoreError
 from ..native.sync import health_cards
 from .adapters import AdapterError, ReadOnlyWealthfolio, ViewAdapter, WealthfolioAdapter
@@ -135,17 +136,37 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     if st is not None and native.mode_for(who.user, linked) == "native":
         nat = NativeAdapter(st, who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR", portfolio=portfolio_source(request))
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
-        return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
-                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                 **writes.capabilities(request)},
-                "periods": list(PERIODS),
-                "reason": None if await st.accounts(who.user) else "nothing_linked"}
+        out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
+               "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
+                                **writes.capabilities(request)},
+               "periods": list(PERIODS),
+               "reason": None if await st.accounts(who.user) else "nothing_linked"}
+        label = await _portfolio_label(request, who) if portfolio_enabled() else None
+        if label:                                 # SPEC 942.11: `portfolio: wrapper|native|preparing`, once the person has chosen
+            out["portfolio"] = label              # (absent = the default, the wrapper: the flag-off and never-chosen body is unchanged)
+        return out
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request)}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
+
+
+async def _portfolio_label(request: Request, who: Caller) -> Optional[str]:
+    """`wrapper`, `native` or `preparing` for the caller's investments once they have a stored choice; None for somebody who never
+    chose (the default, the wrapper). Never raises: a store that is down says nothing."""
+    from ..native.portfolio import switch as sw
+    ss = getattr(request.app.state, "portfolio_switch", None)
+    if ss is None:
+        return None
+    try:
+        row = await ss.get(who.user)
+    except StoreError:
+        return None
+    if row is None:
+        return None
+    return "preparing" if row.get("state") == "preparing" else await sw.source_of(ss, who.user)
 
 
 async def _household_available(request: Request, who: Caller) -> bool:
@@ -408,6 +429,8 @@ def install(app: Any) -> None:
     app.include_router(sync_routes.router)      # SPEC §936: sync now through the call guard (hidden)
     app.include_router(setup_routes.router)     # SPEC §937: setup status and guide for the configuring agent
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
+    from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
+    app.include_router(portfolio_routes.router)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):
