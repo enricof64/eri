@@ -50,3 +50,46 @@ launch one app when you changed one app. `tests=true` adds the simulator unit te
   `gh run view <id> --log` (the `xcodebuild (simulator, unsigned)` step prints the last 80 lines).
 - The Android parity gap list says no Swift file ever compiled in CI; this workflow compiles `ERIChat/ChatShortcuts.swift` and `ERIBrain/AppShortcuts.swift` too
   (when that app is selected).
+
+## TestFlight workflow: automatic retries when GitHub gives no macOS runner
+
+Workflow `ios-testflight-chat.yml` (calls `ios-testflight-chat-build.yml`). Sometimes GitHub never gives the macOS job a runner: after
+about 15 minutes the job is cancelled with the annotation "The job was not acquired by Runner of type hosted even after multiple
+attempts", `runner_name` is empty and no step started. Nothing was built and nothing billed. `gh run rerun --failed` is refused from
+inside the same run, and a re-run of a job that names the `testflight` environment asks the reviewer for approval again. So the
+retries are a chain INSIDE one run, with one approval:
+
+```
+gate -> attempt1 -> decide-1 -> attempt2 -> decide-2 -> attempt3 -> decide-3 -> attempt4 -> decide-4 -> attempt5 -> decide-5
+```
+
+- `gate` (ubuntu, environment `testflight`, required reviewer, no secrets): the single click.
+- `attemptN` (macOS, environment `testflight-build`, the 10 Apple secrets, no reviewer): the whole build, as before.
+- `decide-N` (ubuntu): runs only if `attemptN` failed or was cancelled and nobody cancelled the run. It reads the jobs of the run with
+  `GITHUB_TOKEN` (`actions: read`, `checks: read`) through `.github/scripts/ios-retry-decide.py`, writes the verdict in its summary,
+  and on a retry waits 120 s, then `attempt(N+1)` starts. Concurrency stays `testflight-chat`, no cancel-in-progress.
+
+How an attempt is classified (the first matching row wins; only the row "not acquired" retries):
+
+| What the API shows for the attempt's macOS job | Category | Action |
+| --- | --- | --- |
+| conclusion success | `succeeded` | nothing (decide is skipped) |
+| any step with a conclusion other than skipped/null | `step_failed` (build, signing, check, validate, upload) | not retried |
+| `runner_name` set, no step | `runner_assigned` | not retried |
+| no runner, no step, annotation "not acquired by Runner" | `not_acquired` | retry (attempts 1-4); on attempt 5 the run FAILS: "also got no macOS runner: giving up" |
+| no runner, no step, other or unreadable annotation (environment rule, billing, permission) | `no_runner_other` | not retried |
+| the run itself was cancelled by a person | decide is skipped | nothing |
+
+How to read it: open the run, each `decide-N` summary says "Attempt N: no macOS runner, retrying", "not retried: <reason>", or
+"FAILED after 5 attempts". The **run badge can stay red (or cancelled) even when a later attempt passed**, because the failed or
+cancelled attempt job remains in the run: the truth is the last `attemptN` and the decide summaries. The ipa/log artifact is named
+`eri-chat-testflight-<run id>`; every attempt uploads one with the same name only if it ran steps (a not-acquired attempt has none).
+
+Set-up (owner, once): environment `testflight` (reviewer, no secrets) and `testflight-build` (the 10 secrets, no reviewer), both
+restricted to `main` and tags `chat-v*` ([`go-public-checklist.md`](go-public-checklist.md)). The workflow still never runs on a pull
+request, and `upload` still needs an explicit version and `main` or a `chat-v*` tag. A tag push `chat-vX.Y.Z` is the explicit request
+and goes through the same gate approval.
+
+Not testable without a real outage: the decide logic is unit-tested on API-shaped fixtures (`tests/test_ios_retry_decide.py`); the
+first real "not acquired" event confirms that `cancelled()` stays false for it (if it did not, decide would be skipped and nothing
+would be retried: the safe direction).
