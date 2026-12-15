@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import himalaya, job_models, mail_autoreply as ma, mail_intake, mail_profile_actions as pa, mail_profile_attach as att
-from . import mail_profile_tools as tools_mod, mail_profiles as mp, mail_rules
+from . import mail_profile_tools as tools_mod, mail_profiles as mp, mail_rules, mail_text
 from .errors import ApiError
 from .untrusted import wrap_untrusted
 
@@ -102,7 +102,7 @@ def parse_verdict(text: str) -> Optional[Dict[str, Any]]:
 async def compose(profile: Dict[str, Any], gcfg: Dict[str, Any], me: str, msg: himalaya.Message, env: himalaya.Envelope,
                   outcomes: List[att.Outcome], backend: Optional[tools_mod.ToolBackend] = None) -> Tuple[Dict[str, Any], tools_mod.ToolGuard]:
     guard = tools_mod.ToolGuard(profile, backend)
-    body = re.sub(r"\n{3,}", "\n\n", himalaya.html_to_text(msg.body)).strip()[:4000]
+    body = mail_text.body_text(msg.body)[:4000]
     files = [{"name": o.name[:80], "status": o.verdict} for o in outcomes] or [{"name": n[:80], "status": "not_opened"}
                                                                                 for n in msg.attachments[:5]]
     system = ma.localize(BASE).format(name=gcfg["owner_name"], me=me)

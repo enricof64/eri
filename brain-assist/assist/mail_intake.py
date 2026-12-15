@@ -31,7 +31,7 @@ import time
 from datetime import date
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_profiles, mail_rules, notify
+from . import approvals, himalaya, job_models, mail_profile_attach as att, mail_profiles, mail_rules, mail_text, notify
 from .errors import ApiError
 from .lang import default_lang, person_language
 from .untrusted import wrap_untrusted
@@ -497,7 +497,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     out["_intake_run"] = out.get("_intake_run", 0) + 1
     lang = person_language(person) or default_lang()
     sender = mail_rules.addr_of(h.get("from") or env.from_addr)
-    body = re.sub(r"\n{3,}", "\n\n", himalaya.html_to_text(msg.body)).strip()[:6000]
+    body = mail_text.body_text(msg.body)[:6000]
     keep: Dict[str, bytes] = {}
     outcomes = await att.process(person, acc, env.id, msg.attachments, sender, False, source, scanner, keep=keep) if msg.attachments else []
     good = [o for o in outcomes if o.verdict in ("delivered", "clean") and o.scanned]

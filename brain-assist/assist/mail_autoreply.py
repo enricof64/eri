@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, job_models, llm, mail_intake, mail_rules, notify, owner
+from . import himalaya, job_models, llm, mail_intake, mail_rules, mail_text, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -295,8 +295,7 @@ def _parse(text: str) -> Optional[Dict[str, str]]:
 
 async def _compose(cfg: Dict[str, Any], me: str, msg: himalaya.Message,
                    env: himalaya.Envelope) -> Tuple[Dict[str, str], bool]:
-    body = himalaya.html_to_text(msg.body)
-    body = re.sub(r"\n{3,}", "\n\n", body).strip()[:4000]
+    body = mail_text.body_text(msg.body)[:4000]
     user = wrap_untrusted("mail in arrivo",
                           json.dumps({"da": env.sender()[:120], "oggetto": env.subject[:200], "testo": body},
                                      ensure_ascii=False))

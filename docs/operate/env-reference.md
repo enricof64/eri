@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1742 names: A=655, B=248, C=778, D=14, E=47 (class E is not listed below).
+1743 names: A=655, B=248, C=779, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1414,6 +1414,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_PROFILES_AUDIT` | brain-assist | `/data/mail_profiles_audit.jsonl` | - |  |
 | `MAIL_PROFILES_PROJECT_ROOTS` | brain-assist |  | - |  |
 | `MAIL_PROFILES_REPO_ROOT` | brain-assist |  | - |  |
+| `MAIL_TEXT_CLEAN` | brain-assist | `on` | - |  |
 | `MAIL_TRIAGE_L3_CAP` | brain-assist | `200` | - |  |
 | `MAIL_TRIAGE_PAUSE_S` | brain-assist | `0.4` | - |  |
 | `MAP_BASEMAP_PUBLIC_PREFIX` | brain-assist | `/assist` | configuration |  |

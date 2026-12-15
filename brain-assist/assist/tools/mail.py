@@ -44,7 +44,7 @@ from datetime import date, timedelta
 from email.utils import getaddresses
 from typing import Any, Dict, List, Tuple
 
-from .. import attachments, brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mailboxes
+from .. import attachments, brain, dates, gmail_api, himalaya, idempotency, llm, mail_rules, mail_text, mailboxes
 from ..lang import localize
 from ..config import settings
 from ..errors import ApiError
@@ -272,9 +272,10 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> Tuple[Any, str, Any, 
     return accs[0], mid, m, ""
 
 
-def _text_of(m: Any) -> str:
-    body = himalaya.html_to_text(m.body)
-    return re.sub(r"\n{3,}", "\n\n", body).strip()
+def _text_of(m: Any, raw: bool = False) -> str:
+    """The text of a message for the model or the person: links unwrapped and shortened, pixels and
+    placeholders gone (SPEC §940). `raw` (or MAIL_TEXT_CLEAN=off) keeps the old conversion."""
+    return mail_text.body_text(m.body, raw=raw)
 
 
 async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -284,7 +285,7 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
     h = m.headers
     head = [f"{k.capitalize()}: {h[k][:200]}" for k in ("from", "to", "cc", "date", "subject")
             if h.get(k)]
-    body = _text_of(m)
+    body = _text_of(m, raw=args.get("raw") is True)
     cut = len(body) > READ_CHARS
     body = body[:READ_CHARS] + ("…\n[text truncated]" if cut else "")
     att = ""
@@ -345,7 +346,7 @@ async def _mail_show(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if err:
         return err
     h = m.headers
-    text = _text_of(m)
+    text = _text_of(m, raw=args.get("raw") is True)
     cut = len(text) > SHOW_CHARS
     lim = spec.limits()
     st = store()
@@ -469,7 +470,7 @@ async def triage(user_id: str, accs: List[himalaya.Account], since: date, limit:
         key = f"{acc}#{e.id}"
         rows.append({"key": key, "account": acc, "env": e, "category": cat, "why": why})
         if cat is None:
-            snippet = re.sub(r"\s+", " ", himalaya.html_to_text(m.body if m else ""))[:300]
+            snippet = re.sub(r"\s+", " ", mail_text.body_text(m.body if m else "", collapse_quotes=True))[:300]
             pending.append({"id": key, "from": e.sender()[:80], "subject": e.subject[:140],
                             "text": snippet})
     decided = await _llm_classify(pending)
@@ -803,9 +804,11 @@ TOOLS = [
                ability="read and search mail", idempotency="natural"),
     ServerTool("mail_read",
                "Read a message (text truncated, attachments only listed, doesn't mark as read). "
-               "id: shown by mail_search/mail_triage after #.",
+               "id: shown by mail_search/mail_triage after #. Links are unwrapped to their real target and "
+               "tracking removed; raw=true only for verbatim evidence.",
                {"type": "object", "properties": {
-                   "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"}},
+                   "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"},
+                   "raw": {"type": "boolean", "description": "verbatim text, links as sent"}},
                 "required": ["account", "id"]},
                _mail_read, timeout_s=30, **_MINE, idempotency="natural"),
     ServerTool("mail_show",

@@ -217,6 +217,24 @@ def test_search_reports_unreachable_without_leaking(mbox, monkeypatch):
     assert "SEGRETO" not in out          # solo l'ultima riga di stderr, mai il "Caused by"
 
 
+def test_read_cleans_links_and_raw_keeps_them(mbox, monkeypatch):
+    wrapped = ("https://acme.mailinblack.com/securelink/?url=http%3A%2F%2Fwww.example.fr&key=" + "Zm9v" * 300)
+    body = f"<p>Voir <a href=\"{wrapped}\">le dossier</a></p><img src=\"https://t.example.com/open.gif\">"
+    plain = f"Voir le dossier <{wrapped}>\n[image: Logo]"
+    mbox.set({"work": {"INBOX": [_m(6, ("Anna", "a@example.com"), "Dossier", body=body),
+                                 _m(7, ("Anna", "a@example.com"), "Dossier", body=plain)]},
+              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+    monkeypatch.delenv("MAIL_TEXT_CLEAN", raising=False)
+    out = run(mail._mail_read(_ctx(), {"account": "work", "id": "#6"}))
+    assert "le dossier (http://www.example.fr)" in out and "mailinblack" not in out and "open.gif" not in out
+    clean7 = run(mail._mail_read(_ctx(), {"account": "work", "id": "#7"}))
+    assert "mailinblack" not in clean7 and "[image" not in clean7 and "http://www.example.fr" in clean7
+    raw = run(mail._mail_read(_ctx(), {"account": "work", "id": "#7", "raw": True}))
+    assert "mailinblack" in raw and "[image: Logo]" in raw
+    monkeypatch.setenv("MAIL_TEXT_CLEAN", "off")
+    assert "mailinblack" in run(mail._mail_read(_ctx(), {"account": "work", "id": "#7"}))
+
+
 def test_read_peeks_truncates_and_lists_attachments(mbox):
     body = ("<p>Gentile Erin,</p>" + "parola " * 900 +
             '<#part type=application/pdf filename="fattura.pdf"><#/part>')
