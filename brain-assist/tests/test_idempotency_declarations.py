@@ -35,6 +35,7 @@ KEY = {
     "follow_up": "schedules a later run of ERI in the chat",
     "delegate_task": "starts a background job",
     "piano_lavoro": "starts a long multi-step job",
+    "board_plan": "starts a chat board (several consults and a synthesis)",
     "deep_research": "starts a Deep Research job",
     "code_task": "asks the phone's approval to start an ERI Code session",
     "leave_message": "notifies the owner (WhatsApp secretary)",

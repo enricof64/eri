@@ -41,6 +41,7 @@ EXCEPTIONS = {
           "before any card; covered by tests/test_finance_portfolio_tools.py"
        for t in ("finance_activity_create", "finance_activity_supersede", "finance_quote_set", "finance_instrument_map",
                  "finance_cost_basis_set")},
+    "board_plan": "off by default (CHAT_BOARD_ENABLED) and the person's own switch; queues a background board: covered by tests/test_chatboard.py",
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"
        for t in ("drive_search", "drive_read", "attachment_view", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",

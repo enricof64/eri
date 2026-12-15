@@ -39,6 +39,7 @@ DEFAULTS: Dict[str, Any] = {
     "default_model": None,
     "projects_space": None,
     "work_mode": False,
+    "board": False,            # SPEC §915: the chat board (cards of a multi-question message) for this person; also needs CHAT_BOARD_ENABLED
     "feedback_project": None,
     "sampling_chat": None,     # SPEC §199: the person's OWN style profile in ERI Chat (None = the owner's setting)
     "sampling_code": None,     # … and in ERI Code (None = preciso)
@@ -132,6 +133,8 @@ def get(user_id: str) -> Dict[str, Any]:
         out["default_model"] = raw["default_model"]
     if isinstance(raw.get("work_mode"), bool):
         out["work_mode"] = raw["work_mode"]
+    if isinstance(raw.get("board"), bool):
+        out["board"] = raw["board"]
     if isinstance(raw.get("projects_space"), str) and raw["projects_space"]:
         out["projects_space"] = raw["projects_space"]
     if isinstance(raw.get("feedback_project"), str) and raw["feedback_project"]:
@@ -173,6 +176,7 @@ async def put(
     content_language: Optional[str] = None,
     today_widgets: Optional[list] = None,
     reset_today_widgets: bool = False,
+    board: Optional[bool] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -196,6 +200,8 @@ async def put(
                 mine["default_model"] = default_model
         if work_mode is not None:
             mine["work_mode"] = bool(work_mode)
+        if board is not None:
+            mine["board"] = bool(board)
         if projects_space is not None:
             if projects_space == "":
                 mine.pop("projects_space", None)
@@ -258,6 +264,7 @@ class PrefsIn(BaseModel):
     # SPEC §835: unknown ids are dropped, not refused; the length bound is on the raw list
     today_widgets: Optional[List[Annotated[str, StringConstraints(max_length=40)]]] = Field(None, max_length=MAX_TODAY_WIDGETS_IN)
     reset_today_widgets: bool = False
+    board: Optional[bool] = None      # SPEC §915: the chat board for this person (needs CHAT_BOARD_ENABLED too)
 
 
 @router.get("/prefs")
@@ -286,6 +293,7 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.content_language,
         req.today_widgets,
         req.reset_today_widgets,
+        board=req.board,
     )
 
 

@@ -21,7 +21,7 @@ def test_defaults_have_all_ten(client, users):
         "show_thinking": True, "ironic_tone": False, "reasoning_default": True,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
         "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful",
-        "pinned_models": None, "content_language": None, "today_widgets": None}
+        "pinned_models": None, "content_language": None, "today_widgets": None, "board": False}
 
 
 def test_sampling_prefs_set_clear_and_reject(client, users):

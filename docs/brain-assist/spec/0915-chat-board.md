@@ -1,6 +1,6 @@
 ## 915. Chat board: split a multi-question message into cards, run them, weave one answer (2026-12-13, branch `docs/chat-board-spec`)
 
-Design only, no code. **Why (the owner's words, condensed).** With small local models, a burst of questions in one
+Design, and **slice 1 (backend) as built, see §915.12**. **Why (the owner's words, condensed).** With small local models, a burst of questions in one
 message gets shallower answers: the model spreads one pass of attention over all of them. The **chat board** splits
 such a message into **cards** (one per question or independent subtask), works on them **one at a time or in
 parallel up to N** (a setting), then **weaves the answers into one final synthesis**. It is useful in every chat,
@@ -297,8 +297,106 @@ new model, provider or external service; no rate-limiter integration until a tie
 
 ### 915.11 Tests and what is verified
 
-Design only: nothing is implemented and nothing was run. What was read to write this (origin/main at
+Written as design (slice 1 is built, §915.12). What was read to write this (origin/main at
 `4c9055355`): §109, §117, §264 (and §264.8 on `origin/fix/consult-limits`, **not merged**: the names
 `CONSULT_MAX_PARALLEL`, `CONSULT_MAX_PER_TURN`, `CONSULT_MAX_PER_TURN_CAP` are taken from its text and must be
 re-checked at implementation time), §779, §787, §854, `docs/design/2026-11-15-local-dag-planning.md` §7, and the
 web (`consult-card.js`) and Kotlin (`TurnTimelineTest`) step renderers. Decided by the owner (2026-12-13): the countdown default of 5 s with «Start now» / «Edit» / «Cancel» stays; the defaults `CHAT_BOARD_MAX_CARDS` 6 and `CHAT_BOARD_PARALLEL` 3 stay; `LLM_MAX_PARALLEL` **is introduced** as the backend's real capacity (llama-swap slots; 1 for a single model that takes one call at a time), and the consult and board ceilings (`CONSULT_MAX_PARALLEL`, `CHAT_BOARD_PARALLEL`) are clamped under it, so a person configures the backend once. No open points remain.
+
+
+### 915.12 Slice 1 as built (backend, 2026-12-15, branch `feat/chat-board`)
+
+Everything is **off**: the board needs `CHAT_BOARD_ENABLED=1` (operator) **and** the person's own switch
+(`chat_prefs` field `board`, `PUT /v1/app/chat/prefs`), and nothing runs without both. The spec's own defaults
+(`CHAT_BOARD_PARALLEL` 3, `CHAT_BOARD_MAX_CARDS` 6) are kept, but they only matter once the master flag is on.
+Code: `brain-assist/assist/chatboard.py` (a leaf module: only `errors` and `user_texts` at the top),
+the tool `board_plan` in `assist/tools/background.py` (next to `piano_lavoro`, so no module joins an import cycle), wiring in `bgtasks.py`, `agents/consult.py`, `llm.py`,
+`orchestration/turn.py`; tests `tests/test_chatboard.py` (27, fake LLM or fake card executor, no network).
+
+**What exists**
+
+- **`board_plan {cards: [{title, prompt, agent?, depends_on?, parallel_ok?}]}`** (§915.2 way 1, and way 2 when the
+  message starts with `/schede`: the model is then expected to call it, the board source is `person` and it starts
+  at once). Offered **last** in the tool list (`chatboard.offer`, not in `CANONICAL`) only to a plain ERI turn of
+  an open profile of a chat client: never to an agent's turn, a voice/WhatsApp/API/channel turn, a work space, a
+  temporary chat or inside a card. Validation (`clean_plan`): 2..`CHAT_BOARD_MAX_CARDS` cards (clipped to 2..10),
+  title ≤ 120, prompt ≤ 2 KiB, `depends_on` only EARLIER card numbers (so the graph is acyclic by construction),
+  `agent` must resolve in the consult roster of the person; a wrong plan goes back to the model in words. One
+  board per person at a time; a stored conversation is required.
+- **The board** lives in the `meta` of a `bgtasks` task of origin **`chat_board`** (the whole board, ≤ 64 KiB by
+  the card limits) and is saved after every card change; a restart re-queues the task (`bgtasks.recover`), cards
+  left `doing` start again, `done` cards keep their result. The conversation holds ONE entry of kind `board`
+  (`event {type: "board", board_id, rev}`) written when the board starts, then the answer (`board_answer`) or a
+  `board_report`. `GET /v1/app/tasks-bg/{id}` returns `board` (below).
+- **Cards**: `todo|doing|done|blocked`, `waiting` flag, `error {code, text}` with the §915.3 codes, executor
+  `model` or `agent`. Only **`clean`** context is built (§915.4): a card is a fresh sub-turn that reads its own
+  prompt, the person's original message and its dependencies' results (600 chars each); nothing is written into
+  the conversation (`channel.board_card` makes `start_turn` skip the history binding, like an eval or a consult).
+  A `model` card has every tool of a normal turn; an `agent` card is `consult._sub_turn` (same resolution,
+  allowlist and approvals as `consult_agent`, depth 1). Inside a card `board_plan`, `piano_lavoro` and in-turn
+  waiting for a job are refused.
+- **Scheduler** (§915.5): ready = `todo` with every dep `done`; a card with a failed dependency becomes
+  `blocked: dependency`; `parallel_ok=false` runs alone; a failed card never stops the others; at the budget the
+  remaining `todo` cards become `blocked: budget`. Parallelism is `min(CHAT_BOARD_PARALLEL, LLM_MAX_PARALLEL)`
+  and every running card ALSO holds a place of the **process-wide consult gate** (`consult.global_place()`,
+  `CONSULT_MAX_PARALLEL`): excess cards wait (`waiting: true`), places are released on every path. A consult
+  started INSIDE a card rides on the card's place (`consult.PLACE_HELD`), so a board of N cards cannot deadlock the
+  gate. Cards run in the background LLM lane (`llm.background()`), so interactive turns keep priority.
+- **`LLM_MAX_PARALLEL`** (default 3, `llm.max_parallel()`) is introduced as decided: `consult.cfg()["parallel"]` and
+  the board parallelism are clamped under it (with the default 3 nothing changes for consults).
+- **Start gate** for a model-written plan (§915.7): `CHAT_BOARD_CONFIRM` `countdown` (default; `CHAT_BOARD_COUNTDOWN_S`
+  = 5), `always` (waits for «Start now», at most 15 minutes, then the board is cancelled) or `never`; a
+  person-requested board starts at once. `POST /v1/app/tasks-bg/{id}/board/start` is «Start now».
+- **Synthesis** (§915.6): one tool-less sub-turn that reads the original message and every card's result (sources
+  renumbered into one `[n]` list, an `agent` card named, a failed card shown as `NOT ANSWERED (code)` with an
+  instruction to say what is missing and why and to offer a retry, disagreements to be named). Written to the
+  conversation as an assistant entry of kind `board_answer` (`sources` in its meta). A failed synthesis, or no
+  card done, writes a `board_report` (kind) with the results or the reasons instead. It is NOT streamed in slice 1.
+- **Stop**: `POST /v1/app/tasks-bg/{id}/cancel` (existing route) stops the whole board: running cards are
+  cancelled, no synthesis, a short `board_report`, no push. `POST /v1/app/tasks-bg/{id}/board/cards/{card}/stop`
+  stops one card (`blocked: cancelled`); the others go on and the synthesis says it was stopped.
+
+**The event and the snapshot the clients render (the contract for slices 4-5)**
+
+- Live: the existing `conversation_updated` message (`turns.announce`) with `reason: "board_update"`,
+  `board_id`, `rev` (grows by one on every change) and `board`: the snapshot below. (`reason: "board"` is the
+  announcement of the stored `board` entry itself, like any note.) A client redraws from the snapshot with the
+  highest `rev`; a reload rebuilds from the stored entry's `event.board_id` and `GET /v1/app/tasks-bg/{id}`.
+- Snapshot (`public_board`, no prompts, no full results): `{id, rev, state: planning|running|synthesizing|done|stopped,
+  source: model|person, confirm, starts_at, limits {cards, parallel}, done, total, cards: [{id, n, title,
+  state, waiting, deps [ids], executor {kind: model|agent, agent?}, result_short, sources [{n, title, url?}],
+  error {code, text}|null, elapsed_s, attempts}]}`.
+
+**Where the build departs from the design**
+
+- The master flag is `CHAT_BOARD_ENABLED` (the table above says `CHAT_BOARD`). The person's switch is the
+  `chat_prefs` field `board` (default false); the per-agent `agents.meta.board` switch is not built: an agent's
+  own turns never get `board_plan` (conservative), and the person-lowered limits and `board_max_cards` per agent
+  are not built either.
+- The `/schede` prefix is not stripped from the message (the model sees it and the tool strips it for the board's
+  `message`); the composer toggle and the «answer in one go» off-switch need the clients (slice 4-5).
+- `shared` context cards are not built (only `clean`); `CHAT_BOARD_PUSH_AFTER_S` is not built (the usual
+  `bgtasks` push applies, none when the person watches); ops (`board_ops`: reorder, edit, add, skip, retry) and the
+  «run one at a time» switch are not built: only «Start now», «Stop all» and «Stop card». The route is under the
+  existing `tasks-bg` router, not `/v1/app/boards/{id}/ops`.
+- An approval needed inside a card is not routed to the person as a card that blocks the card without holding
+  a place: a card whose turn ends asking for an approval ends with that text as its result. Until the clients
+  can answer it (next slices), prefer read-only work in boards.
+- The consult gate is the one that already existed in `consult.py` (merged before this slice), exposed as
+  `consult.global_place()`; no second gate was built.
+- The board runs one clean sub-turn per card, which is **not** the long job's «one chat turn per subtask»: cards
+  do not appear as turns in the conversation, only on the board.
+- The §915.9 acceptance gate is NOT run: the board stays behind both switches, and the model-decided board must
+  stay off by default for people until it passes. Slice 1 changes no default.
+
+**Variables added** (also in `docs/operate/env-reference.md` and `.env.full`): `CHAT_BOARD_ENABLED` (0), `CHAT_BOARD_MAX_CARDS` (6),
+`CHAT_BOARD_PARALLEL` (3), `CHAT_BOARD_CARD_TIMEOUT_S` (600), `CHAT_BOARD_BUDGET_S` (1800),
+`CHAT_BOARD_RESULT_CHARS` (1500), `CHAT_BOARD_CONFIRM` (countdown), `CHAT_BOARD_COUNTDOWN_S` (5),
+`CHAT_BOARD_CARD_STEPS` (12), `LLM_MAX_PARALLEL` (3).
+
+**Next slices** (replace §915.10's numbering for what is left): (2) a per-board «run one at a time», person-lowered
+limits and per-agent switch (`agents.meta.board`, `board_max_cards`), `shared` cards, `CHAT_BOARD_PUSH_AFTER_S`,
+the closed `board_ops` set (reorder, edit, add, skip, retry) with its `rev`-checked route; (3) approvals inside a
+card (block the card, not a place) and a streamed synthesis; (4) web UI (`board-card.js`, countdown, controls,
+`en` + `it`); (5) apps (`BoardCard` in the KMP core, Android first, iOS and desktop); (6) the §915.9 evaluation
+harness and report (flips nothing by itself).

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""delegate_task, background_task_status and piano_lavoro: long work in the
+"""delegate_task, background_task_status, piano_lavoro and board_plan (SPEC §915): long work in the
 background (P5, P9 §4.8, SPEC §109).
 
 The turn answers at once; the work runs afterwards, with more steps and more
@@ -24,7 +24,7 @@ def waits_here(ctx: ToolContext) -> bool:
     from .. import bgtasks
     from ..history import service as history
     ch = ctx.channel or {}
-    if ch.get("auto_resume") or ch.get("long_job") or ctx.session is None:
+    if ch.get("auto_resume") or ch.get("long_job") or ch.get("board_card") or ctx.session is None:
         return False
     try:
         where = history.channel_of(ctx.session, ch)
@@ -157,6 +157,8 @@ register(ServerTool(
 async def _plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
     """SPEC §109: queue a long job from the model's plan."""
     from .. import bgtasks, longjob
+    if (ctx.channel or {}).get("board_card"):
+        return "You are inside a board card: do only your card, without a long job."
     if (ctx.channel or {}).get("long_job"):
         return "You are already inside a long job: do only the requested step, without a new plan."
     conv = ctx.conversation
@@ -209,3 +211,73 @@ register(ServerTool(
                          "required": ["title"]}}},
      "required": ["goal", "subtasks"]},
     _plan, ability="multi-step jobs in the chat", idempotency="key", idem_fields=("goal",)))
+
+
+# ── SPEC §915: the chat board's tool (offered by `chatboard.offer`, never in CANONICAL) ──
+# It lives here, with piano_lavoro, so that no new module joins the import cycle (the ratchet).
+
+async def _board_plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    from .. import bgtasks, chatboard
+    from ..agents import consult
+    ch = ctx.channel or {}
+    if ch.get("board_card") or ch.get("long_job"):
+        return "You are already inside a card or a long job: answer only your part, without a board."
+    if not chatboard.offered_to(ctx.principal):
+        return "The chat board is off: answer the questions in this turn."
+    conv = ctx.conversation
+    if not conv:
+        return "A board needs a saved chat: here answer in this turn."
+    lim = chatboard.limits()
+    p = ctx.principal
+    try:
+        cards = chatboard.clean_plan(args.get("cards"), lim["max_cards"], resolve=lambda ref: consult.resolve(p, ref))
+    except ValueError as e:
+        return f"Invalid plan: {e}. Fix it and call board_plan again."
+    message, asked = chatboard.asked_by_person(ctx.user_text or "")
+    source = "person" if asked else "model"
+    board = chatboard.new_board("", cards, message, source, lim)
+    if chatboard.active_for(p):
+        return "A board is already running for this person: wait for it to finish, then plan the next one."
+    try:
+        t = bgtasks.enqueue(p, message[:200] or cards[0]["title"], origin=chatboard.ORIGIN,
+                            conversation_id=conv["id"], meta={"board": board})
+    except ApiError as e:
+        if e.code == "bg.too_many":
+            return "Too many jobs are already running: try again when one finishes."
+        if e.code == "bg.disabled":
+            return "Background jobs are turned off: answer in this turn."
+        raise
+    start = ("It starts at once." if board["confirm"] == "never" else
+             f"It starts in {int(board['countdown_s'])} seconds unless the person presses Cancel."
+             if board["confirm"] == "countdown" else "It starts when the person confirms.")
+    return (f"Board queued (id {t['id']}, {len(cards)} cards, up to {lim['parallel']} at a time):\n"
+            f"{chatboard.checklist(board)}\n"
+            f"{start} Tell the person in ONE sentence that the cards are being worked on one by one and that the "
+            "single answer will arrive in this chat. Do NOT answer the questions in this turn.")
+
+
+register(ServerTool(
+    "board_plan",
+    "Split the person's message into CARDS and work on them separately, then weave ONE answer. Use it when "
+    "a message holds TWO OR MORE independent questions or subtasks that each deserve a proper answer, or "
+    "needs two specialist agents whose answers must then be reconciled, or when the person writes /schede or "
+    "asks to split the message into cards. Each card has a title, a self-contained prompt, optionally "
+    "`agent` (a name from the consult roster) and `depends_on` (numbers of EARLIER cards). Cards cost about "
+    "one turn each plus a synthesis: a small burst is cheaper answered in one message. NOT for a single "
+    "question, a chain where each step needs the exact output of the previous one (use the normal loop), "
+    "one big background deliverable (piano_lavoro) or small talk.",
+    {"type": "object", "properties": {
+        "cards": {"type": "array", "minItems": 2, "maxItems": 10,
+                  "description": "one card per question or independent subtask, in the person's order",
+                  "items": {"type": "object", "properties": {
+                      "title": {"type": "string", "description": "short name of the card"},
+                      "prompt": {"type": "string",
+                                 "description": "the question or subtask, complete and self-contained"},
+                      "agent": {"type": "string", "description": "optional: a specialist agent to ask"},
+                      "depends_on": {"type": "array", "items": {"type": "integer"},
+                                     "description": "numbers of earlier cards whose result this one needs"},
+                      "parallel_ok": {"type": "boolean",
+                                      "description": "false = run this card alone, not beside others"}},
+                      "required": ["title", "prompt"]}}},
+     "required": ["cards"]},
+    _board_plan, ability="splitting a multi-question message into cards", idempotency="key", idem_fields=("cards",)))

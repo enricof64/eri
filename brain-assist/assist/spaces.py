@@ -349,7 +349,7 @@ PERSONAL_READ_TOOLS = frozenset({"calendar_list", "calendar_free", "check_availa
 #: What a turn must NOT do once it has read personal data: anything that persists into the project (memory,
 #: journal, artifacts, files, skills, tickets, later jobs). The conversation is private from then on.
 TAINT_DENIED = frozenset({"remember", "journal_note", "artifact", "convert_file", "create_office_file", "send_file", "save_skill",
-                          "delegate_task", "follow_up", "deep_research", "piano_lavoro", "ticket_create",
+                          "delegate_task", "follow_up", "deep_research", "piano_lavoro", "board_plan", "ticket_create",
                           "ticket_update", "ticket_comment", "code_task", "wiki_create", "wiki_update",
                           "project_diagram"})
 

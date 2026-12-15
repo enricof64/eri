@@ -938,6 +938,13 @@ def _env_num(name: str, default: float) -> float:
         return default
 
 
+def max_parallel() -> int:
+    """`LLM_MAX_PARALLEL` (SPEC §915.5): how many generations the backend really runs at once (llama-swap
+    `parallel`, default 3; 1 for a single model that takes one call at a time). The consult and chat-board
+    ceilings (`CONSULT_MAX_PARALLEL`, `CHAT_BOARD_PARALLEL`) are clamped under it."""
+    return max(1, int(_env_num("LLM_MAX_PARALLEL", 3)))
+
+
 def interactive_busy() -> bool:
     """A person's call is running or waiting (SPEC §164: proactive work waits)."""
     return _STATE["interactive"] > 0 or any(pr == "interactive" and not f.done() for pr, f in _WAITERS)

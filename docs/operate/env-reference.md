@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1785 names: A=670, B=252, C=802, D=14, E=47 (class E is not listed below).
+1795 names: A=670, B=254, C=810, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -750,6 +750,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BUSY_FALLBACK_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `CALDAV_DAYS_BACK` | brain_core, mem0-ingest | `45` | - | Settings > Features / Instance settings |
 | `CALDAV_DAYS_FORWARD` | brain_core, mem0-ingest | `400` | - | Settings > Features / Instance settings |
+| `CHAT_BOARD_BUDGET_S` | brain-assist | `1800` | - | Settings > Models > Budgets |
+| `CHAT_BOARD_ENABLED` | brain-assist | `False` | - | Settings > Features (rows driven by features.py) |
 | `CHAT_FEEDBACK_ENABLED` | brain-assist | `1` | - | Settings > Features (rows driven by features.py) |
 | `CHAT_FEEDBACK_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `CHAT_HISTORY_API_MODE` | brain-assist |  | configuration | Settings > Features (rows driven by features.py) |
@@ -1107,6 +1109,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CAPTURE_LLM_ALLOW_CLOUD` | brain-assist, brain_core |  | - |  |
 | `CARD_TIMEOUT_S` | brain-assist | `6` | - |  |
 | `CHANNELS_CONFIG` | brain-assist | `/data/channels.json` | - |  |
+| `CHAT_BOARD_CARD_STEPS` | brain-assist | `12` | - |  |
+| `CHAT_BOARD_CARD_TIMEOUT_S` | brain-assist | `600` | - |  |
+| `CHAT_BOARD_CONFIRM` | brain-assist | `countdown` | - |  |
+| `CHAT_BOARD_COUNTDOWN_S` | brain-assist | `5` | - |  |
+| `CHAT_BOARD_MAX_CARDS` | brain-assist | `6` | - |  |
+| `CHAT_BOARD_PARALLEL` | brain-assist | `3` | - |  |
+| `CHAT_BOARD_RESULT_CHARS` | brain-assist | `1500` | - |  |
 | `CHAT_FEEDBACK_AUTORUN` | brain-assist | `1` | - |  |
 | `CHAT_FEEDBACK_DAILY_MAX` | brain-assist | `30` | - |  |
 | `CHAT_FEEDBACK_TIMEOUT_S` | brain-assist | `300` | - |  |
@@ -1422,6 +1431,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_BUSY_OFFER_S` | brain-assist | `30` | - |  |
 | `LLM_CONTINUE_MAX` | brain-assist | `2` | - |  |
 | `LLM_MAX_CONCURRENT` | brain-assist | `2` | - |  |
+| `LLM_MAX_PARALLEL` | brain-assist | `3` | - |  |
 | `LLM_PARALLEL_TOOL_CALLS` | brain-assist | `1` | - |  |
 | `LLM_QUEUE_TIMEOUT_S` | brain-assist | `90` | - |  |
 | `LOCATION_LOOKUP_LOG` | brain-assist | `/data/location_lookups.jsonl` | - |  |

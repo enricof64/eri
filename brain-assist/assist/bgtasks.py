@@ -34,7 +34,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query
 
 from .orchestration import hooks
-from . import extract, llm, longjob, notify, prompt, research_limits, trace, unattended, workers
+from . import chatboard, extract, llm, longjob, notify, prompt, research_limits, trace, unattended, workers
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -91,6 +91,8 @@ def _cfg() -> Dict[str, Any]:
             "long_budget": longjob.limits()["budget"] + 2 * longjob.SYNTH_RESERVE_S,
             # SPEC §120: an extraction job over many documents; floor 600s like
             # the other background budgets, default an hour
+            # SPEC §915: a chat board, its whole budget plus the synthesis
+            "board_budget": chatboard.limits()["budget"] + 2 * chatboard.SYNTH_RESERVE_S,
             "extract_budget": max(600.0, float(e.get("EXTRACT_BUDGET_S", "3600"))),
             "steps": int(e.get("BG_MAX_STEPS", "12")),
             "enabled": e.get("BG_TASKS_ENABLED", "1") not in ("0", "false", "no")}
@@ -438,6 +440,10 @@ def _public(r: Dict[str, Any], full: bool = False) -> Dict[str, Any]:
     out["conversation_id"] = r.get("conversation_id")
     if r.get("origin") == longjob.ORIGIN:   # SPEC §109: the checklist
         out["plan"] = longjob.public_plan(_meta(r))
+    if r.get("origin") == chatboard.ORIGIN:   # SPEC §915: the cards and their state
+        out["board"] = chatboard.public_board(_meta(r))
+        if out["board"] is not None and not out["board"].get("id"):
+            out["board"]["id"] = r["id"]
     if r.get("origin") == ORIGIN_EXTRACT:   # SPEC §120: documents done so far
         m = _meta(r)
         out["progress"] = {"done": int(m.get("done") or 0), "total": int(m.get("max_docs") or 0)}
@@ -632,11 +638,13 @@ async def run_task(tid: str) -> Dict[str, Any]:
     friendly = ""
     extra: Dict[str, Any] = {}          # Deep Search: sources + note (SPEC §37.1)
     deep = row.get("origin") == "deep_research"
-    long = row.get("origin") == longjob.ORIGIN
+    boarding = row.get("origin") == chatboard.ORIGIN          # SPEC §915
+    long = row.get("origin") == longjob.ORIGIN or boarding    # like a long job: its chat entries are its own
     extracting = row.get("origin") == ORIGIN_EXTRACT
     consulting = row.get("origin") in (ORIGIN_CONSULT, ORIGIN_CREW)
     crewing = row.get("origin") == ORIGIN_CREW
-    budget = (crews_budget() if crewing else cfg["research_budget"] if deep else cfg["long_budget"] if long else
+    budget = (crews_budget() if crewing else cfg["research_budget"] if deep else
+              cfg["board_budget"] if boarding else cfg["long_budget"] if long else
              cfg["extract_budget"] if extracting else cfg["budget"])
     live = None                          # SPEC §76.5: the research shown live in its chat
     stopped = False
@@ -649,6 +657,9 @@ async def run_task(tid: str) -> Dict[str, Any]:
             work = research.run(row["goal"], cfg["model"], extra, tid=tid,
                                 entities=_meta(row).get("entities") or (),
                                 progress=live.progress if live else None)
+        elif boarding:
+            # SPEC §915: clean card sub-turns, then one synthesis (background lane too)
+            work = chatboard.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
         elif long:
             # SPEC §109: chat turns in the person's conversation (background lane too)
             work = longjob.run(tid, row, p, lambda meta, n: save_meta(tid, meta, n))
@@ -684,7 +695,7 @@ async def run_task(tid: str) -> Dict[str, Any]:
             stopped = True
             raise asyncio.TimeoutError   # handled below, then overridden by `stopped`
         result, steps = job.result()
-        if long and longjob.cancelled(tid):
+        if long and (chatboard.cancelled(tid) if boarding else longjob.cancelled(tid)):
             stopped = True               # «Ferma»: the note is in the chat already
         if extracting and extract.cancelled(tid):
             stopped = True               # the partial table is already in `result`
@@ -909,10 +920,34 @@ async def cancel_task(tid: str, p: Principal = Depends(require_principal)):
               "WHERE id=? AND status='queued'", (time.time(), tid))
     elif r["status"] == "running" and r.get("origin") == longjob.ORIGIN:
         longjob.cancel(tid)
+    elif r["status"] == "running" and r.get("origin") == chatboard.ORIGIN:
+        chatboard.cancel(tid)
     elif r["status"] == "running" and r.get("origin") == ORIGIN_EXTRACT:
         extract.cancel(tid)
     elif r["status"] == "running":
         raise ApiError(409, "bg.not_cancellable", "this running task cannot be cancelled")
+    return _public(get(tid) or r, full=True)
+
+
+@router.post("/{tid}/board/start")
+async def board_start(tid: str, p: Principal = Depends(require_principal)):
+    """SPEC §915.7: «Start now» on a board that is waiting for its countdown or for the person's go-ahead."""
+    r = get(tid)
+    if not visible_to(r, p) or r.get("origin") != chatboard.ORIGIN:
+        raise ApiError(404, "bg.not_found", "task not found")
+    chatboard.start_now(tid)
+    return _public(get(tid) or r, full=True)
+
+
+@router.post("/{tid}/board/cards/{card_id}/stop")
+async def board_stop_card(tid: str, card_id: str, p: Principal = Depends(require_principal)):
+    """SPEC §915.7: stop ONE card; the others go on and the synthesis says it was stopped."""
+    r = get(tid)
+    if not visible_to(r, p) or r.get("origin") != chatboard.ORIGIN:
+        raise ApiError(404, "bg.not_found", "task not found")
+    if card_id not in {c.get("id") for c in (_meta(r).get("board") or {}).get("cards") or []}:
+        raise ApiError(404, "board.card_not_found", "card not found")
+    chatboard.stop_card(tid, card_id)
     return _public(get(tid) or r, full=True)
 
 

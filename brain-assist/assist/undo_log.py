@@ -118,6 +118,7 @@ REVERSIBILITY: Dict[str, Rev] = {
                           when=_act("add", "remove")),
     "delegate_task": Rev(REVERSIBLE, "job_cancel"),
     "piano_lavoro": Rev(REVERSIBLE, "job_cancel"),
+    "board_plan": Rev(REVERSIBLE, "job_cancel"),
     "deep_research": Rev(REVERSIBLE, "job_cancel"),
     "terapia_pianifica": Rev(REVERSIBLE, "terapia_annulla"),
     # compensable: a before-image would be needed

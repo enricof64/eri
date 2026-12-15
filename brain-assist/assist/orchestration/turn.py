@@ -30,7 +30,7 @@ from ..egress import PUBLIC_TOOLS
 from ..tools import CANONICAL, REGISTRY, ToolContext, enabled, schemas, visible
 from ..artifacts import tool as artifact_tool
 from .. import livebus, voice_style
-from .. import ask_user, busy_offer, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
+from .. import ask_user, busy_offer, chatboard, followups, openui, quality, secret_card, sources, suspended, timers, untrusted
 from .. import context as budget
 from .. import tool_archive
 from ..tools.brain_tools import fast_lane, fmt_memories, person_words, prefetch_safe, start_speculative_ask
@@ -291,6 +291,9 @@ async def _route_turn(s: Any, p: Principal, sess: Session, text: str, files: Lis
         r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
         # SPEC §851: with CONTEXT_HISTORY on and a block summary in the context, the two history tools, last
         r.server_tools = history_tools.offer(r.server_tools, sess)
+        # SPEC §915: the chat board's `board_plan`, last, only with CHAT_BOARD_ENABLED and the person's own switch
+        r.server_tools = chatboard.offer(r.server_tools, p, history.channel_of(sess, channel), agent=agent,
+                                         channel=channel)
         # SPEC §872: every agent can report a gap to the coding side; plain ERI too, so the block stays the same
         from ..tickets import report as ticket_report      # local: the module registers a tool and imports `tools`
         r.server_tools = ticket_report.offer(r.server_tools, p)
@@ -1038,7 +1041,8 @@ async def _start_turn(p, sess, text, context, model, on_delta, on_status, turn_i
     before = sess.history
     # SPEC §162: an eval turn is never recorded (no conversation, so no memory
     # episode either) and runs read-only tools only (`eval_policy`).
-    binding = None if consult or eph or eval_policy.active(channel) else history.prepare_turn(
+    # SPEC §915: a chat-board card is a clean sub-turn, like an eval or a consult: nothing is recorded
+    binding = None if consult or eph or eval_policy.active(channel) or (channel or {}).get("board_card") else history.prepare_turn(
         p, sess, channel, conversation_id, parent_id, regenerate_of, acc=acc)
     # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
     # first prefetch to the last LLM step: the request is recorded no

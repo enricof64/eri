@@ -81,6 +81,12 @@ def _num(name: str, default: float) -> float:
         return default
 
 
+def _backend_parallel() -> int:
+    """`LLM_MAX_PARALLEL` (SPEC §915.5): the backend's real capacity; consults never run more at once."""
+    from .. import llm
+    return llm.max_parallel()
+
+
 def cfg() -> Dict[str, Any]:
     return {
         "enabled": os.environ.get("CONSULT_AGENTS", "1").strip().lower() not in ("0", "false", "off", "no"),
@@ -93,7 +99,7 @@ def cfg() -> Dict[str, Any]:
         "agent_per_turn": max(0, int(_num("CONSULT_AGENT_MAX_PER_TURN", 1))),
         # the absolute ceiling of a per-agent `consult_per_turn` (larger values are clipped, not refused)
         # how many consults run AT THE SAME TIME (per turn and per process); the rest wait their turn. 0/1 = one by one
-        "parallel": max(1, int(_num("CONSULT_MAX_PARALLEL", 3))),
+        "parallel": max(1, min(int(_num("CONSULT_MAX_PARALLEL", 3)), _backend_parallel())),
         "cap_per_turn": max(1, int(_num("CONSULT_MAX_PER_TURN_CAP", 10))),
         # SPEC §154
         "relay_chars": max(500, int(_num("CONSULT_RELAY_CHARS", 12000))),
@@ -857,6 +863,17 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
 _GLOBAL_GATE: List[Any] = []          # [(loop, limit, semaphore)]: one per process (and per event loop)
 
 
+# True inside a chat-board card (SPEC §915.5): the card already holds one place of the global gate, and a
+# consult it starts rides on that place instead of taking a second one (a board of N cards cannot deadlock).
+PLACE_HELD: "ContextVar[bool]" = ContextVar("consult_place_held", default=False)
+
+
+def global_place() -> "asyncio.Semaphore":
+    """The process-wide gate of LLM places shared by the consults and the chat board
+    (`CONSULT_MAX_PARALLEL`, itself clamped under `LLM_MAX_PARALLEL`): `async with global_place(): ...`."""
+    return _global_gate(cfg()["parallel"])
+
+
 def _global_gate(n: int) -> "asyncio.Semaphore":
     loop = asyncio.get_running_loop()
     if not _GLOBAL_GATE or _GLOBAL_GATE[0][0] is not loop or _GLOBAL_GATE[0][1] != n:
@@ -879,6 +896,10 @@ async def _consult(ctx: ToolContext, args: Dict[str, Any], a: Dict[str, Any], na
         turn_gate = asyncio.Semaphore(n)
         ctx._consult_gate, ctx._consult_gate_n = turn_gate, n  # type: ignore[attr-defined]
     async with turn_gate:
+        if PLACE_HELD.get():
+            # inside a chat-board card: the card's own place covers this sub-turn (SPEC §915.5)
+            return await _consult_run(ctx, args, a, name, main, client, text, channel, conv, used, ask_ok, cs,
+                                      sub_session, question, cont, bg, mode)
         async with _global_gate(n):
             return await _consult_run(ctx, args, a, name, main, client, text, channel, conv, used, ask_ok, cs,
                                       sub_session, question, cont, bg, mode)
