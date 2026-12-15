@@ -8,17 +8,23 @@ workflow or a script.
 
 ## 1. Environments
 
-Create two environments (Settings, Environments), each with **Required
+Create three environments (Settings, Environments); `release` and `testflight` with **Required
 reviewers** (the owner) and, if wanted, "prevent self-review" off while the
 owner is the only maintainer.
 
 | Environment | Used by | Secrets to move there (from repository secrets) |
 | --- | --- | --- |
 | `release` | `android-release.yml`, `desktop-release.yml` | `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS`, `BRAIN_RELEASE_KEY_PASSWORD`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
-| `testflight` | `ios-testflight-chat.yml` | `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_CHAT_IOS_BASE64`, `IOS_PROFILE_CHAT_SHARE_BASE64`, `IOS_PROFILE_CHAT_WIDGETS_BASE64`, `IOS_PROFILE_CHAT_NSE_BASE64`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64` |
+| `testflight` | `ios-testflight-chat.yml`, job `gate` | none: it is only the approval point (required reviewer = the owner), no secret is read |
+| `testflight-build` | `ios-testflight-chat-build.yml` (called by every attempt) | `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_CHAT_IOS_BASE64`, `IOS_PROFILE_CHAT_SHARE_BASE64`, `IOS_PROFILE_CHAT_WIDGETS_BASE64`, `IOS_PROFILE_CHAT_NSE_BASE64`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`; **no reviewer** |
 
 Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
-`main` for manual runs), `testflight` to `main` and tags `chat-v*`.
+`main` for manual runs), `testflight` AND `testflight-build` both to `main` and tags `chat-v*`.
+
+Why two TestFlight environments: the retries on a missing macOS runner run inside one workflow run
+([`ios-build-ci.md`](ios-build-ci.md), "Automatic retries"); a re-run would ask the reviewer again. So the reviewer sits on
+`testflight` (job `gate`, approved once) and the secrets sit on `testflight-build` (no reviewer), which every attempt uses.
+The secrets must NOT be on `testflight`, otherwise the gate job would be able to read them.
 
 **State of `release`.** The environment exists and already holds the
 `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD` and
@@ -30,8 +36,8 @@ plan). `desktop-release.yml` does NOT declare it yet (a
 `APPLE_*` and `TAURI_SIGNING_*` secrets into the environment, then add the line
 in a pull request; the other order makes the next desktop release run without
 its secrets.
-`ios-testflight-chat.yml` already declares `environment: testflight`, so it
-stays blocked until that environment and its secrets exist.
+`ios-testflight-chat.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`, so it
+stays blocked until both environments exist and `testflight-build` holds the secrets.
 
 Other secrets stay at repository level: `BRAIN_DEBUG_KEYSTORE_B64`,
 `BRAIN_KEYSTORE_PASSWORD`, `BRAIN_KEY_ALIAS`, `BRAIN_KEY_PASSWORD` (debug
@@ -39,7 +45,7 @@ signing, passed by name to PR builds) and `RENOVATE_TOKEN` (fine-grained PAT,
 repository-scoped; **without** the Workflows scope if the `python-locks` job is
 given its own token).
 
-## 2. Apple material for `testflight`
+## 2. Apple material for `testflight-build`
 
 Export from the Apple Developer account and Keychain Access on the Mac, then
 `base64 -i file | pbcopy` into the secret (never into a file in the repository):

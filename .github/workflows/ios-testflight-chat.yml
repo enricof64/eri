@@ -11,8 +11,8 @@
 #
 # All the work is done by apps/brain-ios/scripts/testflight.sh (docs/dev/testflight.md),
 # the same script the owner runs on the Mac; here its configuration comes from the
-# secrets of the GitHub environment `testflight` (a required reviewer approves every
-# run before any secret is released). Secret NAMES only are listed here:
+# secrets of the GitHub environment `testflight-build` (see "Approval and retries").
+# Secret NAMES only are listed here:
 #   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD        Apple Distribution certificate
 #   IOS_PROFILE_CHAT_IOS_BASE64, ..._SHARE_, ..._WIDGETS_, ..._NSE_BASE64
 #                                                     the four App Store profiles
@@ -21,7 +21,24 @@
 # Checklist for the owner: docs/dev/go-public-checklist.md. Build/Xcode notes:
 # docs/dev/ios-build-ci.md.
 #
-# Cost: macOS minutes bill ~10x. One run is roughly 20-40 macOS minutes.
+# Approval and retries. GitHub sometimes never gives a macOS runner: the job is cancelled
+# after ~15 minutes ("The job was not acquired by Runner of type hosted even after
+# multiple attempts"). A re-run would ask the reviewer again, so the retries live INSIDE
+# this one run, a chain:
+#   gate (environment `testflight`, required reviewer, NO secrets: ONE approval)
+#     -> attempt1 -> decide-1 -> attempt2 -> decide-2 -> ... -> attempt5 -> decide-5
+#   attemptN = ios-testflight-chat-build.yml (environment `testflight-build`: the secrets,
+#   no reviewer). decide-N runs only if attemptN failed/was cancelled and the run was not
+#   cancelled by a person; it retries ONLY when that macOS job had no runner_name, no
+#   step ever started and carries the "not acquired" annotation (.github/scripts/
+#   ios-retry-decide.py, tested in tests/test_ios_retry_decide.py), waits 120 s, and
+#   prints the reason in its summary. Any other outcome is final and NOT retried.
+#   Five attempts without a runner: decide-5 fails the run with a clear message.
+#   The run badge can stay red/cancelled although a later attempt passed (a failed or
+#   cancelled job stays in the run): read the summaries, the last attempt is the truth.
+#
+# Cost: macOS minutes bill ~10x. One run is roughly 20-40 macOS minutes; a job that never
+# got a runner bills nothing.
 # ─────────────────────────────────────────────────────────────────────────────
 name: 🍎 iOS TestFlight (ERI Chat)
 
@@ -50,199 +67,192 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  testflight:
-    name: ERI Chat, archive to TestFlight
-    runs-on: macos-15
-    timeout-minutes: 90
+  # The single approval. No secret is used here: the reviewer of `testflight` clicks once.
+  gate:
+    name: Approval (testflight)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     environment: testflight
+    steps:
+      - name: Decision
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in workflow_dispatch|push) ;; *) echo "::error::event '$EVENT' may not build a store release"; exit 1 ;; esac
+          echo "Approved: $EVENT on $REF. Up to 5 attempts if GitHub gives no macOS runner." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  attempt1:
+    name: attempt1
+    needs: gate
+    uses: ./.github/workflows/ios-testflight-chat-build.yml
+    with:
+      version: ${{ inputs.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-1:
+    name: decide after attempt1
+    needs: attempt1
+    if: ${{ !cancelled() && (needs.attempt1.result == 'failure' || needs.attempt1.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
     env:
-      GRADLE_DIR: apps/brain-android
-      LANG: en_US.UTF-8
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Why did attempt1 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 1 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
 
-      # Version from the tag (chat-vX.Y.Z) or from the input; the build number is
-      # minutes since 2026-01-01 UTC (same formula as testflight.sh), always rising.
-      - name: Version and upload decision
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          REF: ${{ github.ref }}
-          EVENT: ${{ github.event_name }}
-          IN_VERSION: ${{ inputs.version }}
-          IN_UPLOAD: ${{ inputs.upload }}
-        run: |
-          set -euo pipefail
-          version=""; upload=false
-          if [ "$EVENT" = push ]; then
-            [ "$REF_TYPE" = tag ] || { echo "::error::push without a tag"; exit 1; }
-            case "$REF_NAME" in chat-v*) ;; *) echo "::error::tag '$REF_NAME' must start with chat-v"; exit 1 ;; esac
-            version="${REF_NAME#chat-v}"
-            upload=true
-          else
-            version="$IN_VERSION"
-            [ "$IN_UPLOAD" = true ] && upload=true
-          fi
-          if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::version '$version' must look like 1.2.3"; exit 1
-          fi
-          if [ "$upload" = true ]; then
-            [ -n "$version" ] || { echo "::error::an upload needs an explicit version"; exit 1; }
-            if [ "$REF" != refs/heads/main ] && ! { [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" == chat-v* ]]; }; then
-              echo "::error::an upload runs only from main or from a chat-v* tag (this run: $REF)"; exit 1
-            fi
-          fi
-          build=$(( ($(date -u +%s) - 1767225600) / 60 ))
-          {
-            echo "ERI_MARKETING_VERSION=$version"
-            echo "ERI_BUILD_NUMBER=$build"
-            echo "DO_UPLOAD=$upload"
-          } >> "$GITHUB_ENV"
-          echo "version=${version:-default} build=$build upload=$upload ref=$REF"
+  attempt2:
+    name: attempt2
+    needs: decide-1
+    if: ${{ needs.decide-1.outputs.retry == 'true' }}
+    uses: ./.github/workflows/ios-testflight-chat-build.yml
+    with:
+      version: ${{ inputs.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
 
-      - name: Setup JDK 17
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+  decide-2:
+    name: decide after attempt2
+    needs: attempt2
+    if: ${{ !cancelled() && (needs.attempt2.result == 'failure' || needs.attempt2.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          distribution: temurin
-          java-version: 17
+          persist-credentials: false
+      - name: Why did attempt2 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 2 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
 
-      # Gradle configures the Android modules too, so it needs an Android SDK (platform 36). The macOS image has one;
-      # install what is missing (same step as ios-build.yml).
-      - name: Android SDK (needed to configure Gradle)
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "sdk.dir=$SDK" > "$GRADLE_DIR/local.properties"
-          if [ ! -d "$SDK/platforms/android-36" ] || [ ! -d "$SDK/build-tools/36.0.0" ]; then
-            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
-            [ -x "$SDKM" ] || SDKM="$(command -v sdkmanager)"
-            yes | "$SDKM" --sdk_root="$SDK" --licenses > /dev/null || true
-            "$SDKM" --sdk_root="$SDK" "platforms;android-36" "build-tools;36.0.0" > /dev/null
-          fi
+  attempt3:
+    name: attempt3
+    needs: decide-2
+    if: ${{ needs.decide-2.outputs.retry == 'true' }}
+    uses: ./.github/workflows/ios-testflight-chat-build.yml
+    with:
+      version: ${{ inputs.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+  decide-3:
+    name: decide after attempt3
+    needs: attempt3
+    if: ${{ !cancelled() && (needs.attempt3.result == 'failure' || needs.attempt3.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # A release build starts from scratch: no cache written from here.
-          cache-read-only: true
+          persist-credentials: false
+      - name: Why did attempt3 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 3 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
 
-      - name: Cache Kotlin/Native
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+  attempt4:
+    name: attempt4
+    needs: decide-3
+    if: ${{ needs.decide-3.outputs.retry == 'true' }}
+    uses: ./.github/workflows/ios-testflight-chat-build.yml
+    with:
+      version: ${{ inputs.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-4:
+    name: decide after attempt4
+    needs: attempt4
+    if: ${{ !cancelled() && (needs.attempt4.result == 'failure' || needs.attempt4.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          path: ~/.konan
-          key: konan-${{ runner.os }}-${{ hashFiles('apps/brain-android/gradle/libs.versions.toml') }}
-          restore-keys: konan-${{ runner.os }}-
+          persist-credentials: false
+      - name: Why did attempt4 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 4 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
 
-      # Xcode 26.x exactly like ios-build.yml (Compose Multiplatform links iOS 26 symbols), but a
-      # missing Xcode 26 FAILS here: never fall back to the image default for a store build.
-      - name: Select Xcode 26
-        run: |
-          set -euo pipefail
-          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
-          [ -n "$X" ] || { echo "::error::no Xcode 26 on this image:"; ls -d /Applications/Xcode* || true; exit 1; }
-          sudo xcode-select -s "$X/Contents/Developer"
-          xcodebuild -version
+  attempt5:
+    name: attempt5
+    needs: decide-4
+    if: ${{ needs.decide-4.outputs.retry == 'true' }}
+    uses: ./.github/workflows/ios-testflight-chat-build.yml
+    with:
+      version: ${{ inputs.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
 
-      - name: Ruby xcodeproj
-        run: gem install xcodeproj -v 1.28.1 --no-document
-
-      # The signing material lives ONLY in $RUNNER_TEMP/tf-secrets (mode 700) and is removed in the last step.
-      - name: Decode signing secrets
-        env:
-          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
-          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
-          IOS_PROFILE_CHAT_IOS_BASE64: ${{ secrets.IOS_PROFILE_CHAT_IOS_BASE64 }}
-          IOS_PROFILE_CHAT_SHARE_BASE64: ${{ secrets.IOS_PROFILE_CHAT_SHARE_BASE64 }}
-          IOS_PROFILE_CHAT_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_CHAT_WIDGETS_BASE64 }}
-          IOS_PROFILE_CHAT_NSE_BASE64: ${{ secrets.IOS_PROFILE_CHAT_NSE_BASE64 }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
-          IOS_ASC_KEY_ISSUER: ${{ secrets.IOS_ASC_KEY_ISSUER }}
-          IOS_ASC_KEY_P8_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for v in IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD IOS_PROFILE_CHAT_IOS_BASE64 IOS_PROFILE_CHAT_SHARE_BASE64 \
-                   IOS_PROFILE_CHAT_WIDGETS_BASE64 IOS_PROFILE_CHAT_NSE_BASE64 APPLE_TEAM_ID IOS_ASC_KEY_ID \
-                   IOS_ASC_KEY_ISSUER IOS_ASC_KEY_P8_BASE64; do
-            [ -n "${!v:-}" ] || missing+=("$v")
-          done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing secret(s) in the 'testflight' environment: ${missing[*]} (docs/dev/go-public-checklist.md)"; exit 1
-          fi
-          umask 077
-          S="$RUNNER_TEMP/tf-secrets"
-          mkdir -p "$S/profiles" "$RUNNER_TEMP/tf-out" "$RUNNER_TEMP/tf-work" "$HOME/eri-dev"
-          printf '%s' "$IOS_DIST_P12_BASE64" | base64 --decode > "$S/dist.p12"
-          printf '%s' "$IOS_DIST_P12_PASSWORD" > "$S/dist.pass"
-          printf '%s' "$IOS_ASC_KEY_P8_BASE64" | base64 --decode > "$S/AuthKey_$IOS_ASC_KEY_ID.p8"
-          i=0
-          for v in IOS_PROFILE_CHAT_IOS_BASE64 IOS_PROFILE_CHAT_SHARE_BASE64 IOS_PROFILE_CHAT_WIDGETS_BASE64 IOS_PROFILE_CHAT_NSE_BASE64; do
-            i=$((i + 1))
-            # the file name is irrelevant: testflight.sh matches each profile by the Name inside it (= the bundle id)
-            printf '%s' "${!v}" | base64 --decode > "$S/profiles/profile-$i.mobileprovision"
-            test -s "$S/profiles/profile-$i.mobileprovision" || { echo "::error::$v does not decode to a file"; exit 1; }
-          done
-          test -s "$S/dist.p12" && test -s "$S/AuthKey_$IOS_ASC_KEY_ID.p8" || { echo "::error::a signing secret does not decode to a file"; exit 1; }
-          {
-            echo "ERI_SIGNING=manual"
-            echo "ERI_APPLE_TEAM=$APPLE_TEAM_ID"
-            echo "ERI_DIST_P12=$S/dist.p12"
-            echo "ERI_DIST_P12_PASS_FILE=$S/dist.pass"
-            echo "ERI_DIST_TEMP=1"
-            echo "ERI_PROFILES_DIR=$S/profiles"
-            echo "ERI_ASC_KEY_FILE=$S/AuthKey_$IOS_ASC_KEY_ID.p8"
-            echo "ERI_ASC_KEY_ID=$IOS_ASC_KEY_ID"
-            echo "ERI_ASC_ISSUER=$IOS_ASC_KEY_ISSUER"
-            echo "ERI_TF_OUT=$RUNNER_TEMP/tf-out"
-            echo "ERI_TF_WORK_DIR=$RUNNER_TEMP/tf-work"
-            echo "ERI_TF_ENV=/dev/null"
-          } >> "$GITHUB_ENV"
-
-      - name: Archive
-        run: apps/brain-ios/scripts/testflight.sh chat archive
-
-      - name: Export (sign)
-        run: apps/brain-ios/scripts/testflight.sh chat export
-
-      - name: Check
-        run: apps/brain-ios/scripts/testflight.sh chat check
-
-      - name: Validate with App Store Connect
-        run: apps/brain-ios/scripts/testflight.sh chat validate
-
-      # The ONLY step that sends anything to App Store Connect.
-      - name: Upload to TestFlight
-        if: env.DO_UPLOAD == 'true'
-        env:
-          ERI_UPLOAD_OK: "1"
-        run: apps/brain-ios/scripts/testflight.sh chat upload
-
-      # The .ipa is signed with the distribution identity but holds no secret; the logs are the script's own output.
-      - name: Collect ipa and logs
-        if: always()
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/tf-artifact"
-          find "$RUNNER_TEMP/tf-out" \( -name '*.ipa' -o -name '*.log' \) -type f -print0 \
-            | while IFS= read -r -d '' f; do cp "$f" "$RUNNER_TEMP/tf-artifact/"; done
-          ls -la "$RUNNER_TEMP/tf-artifact"
-
-      - name: Upload artifact (3 days)
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+  decide-5:
+    name: decide after attempt5
+    needs: attempt5
+    if: ${{ !cancelled() && (needs.attempt5.result == 'failure' || needs.attempt5.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          name: eri-chat-testflight-${{ github.run_id }}
-          path: ${{ runner.temp }}/tf-artifact
-          if-no-files-found: ignore
-          retention-days: 3
-
-      - name: Delete decoded secrets
-        if: always()
-        run: |
-          rm -rf "$RUNNER_TEMP/tf-secrets" "$RUNNER_TEMP/tf-work"
-          rm -f "$HOME/.private_keys"/AuthKey_*.p8 2>/dev/null || true
+          persist-credentials: false
+      - name: Why did attempt5 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 5 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
