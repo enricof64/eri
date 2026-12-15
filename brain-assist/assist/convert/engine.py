@@ -93,17 +93,18 @@ def page_count(pdf: bytes) -> Optional[int]:
 
 
 async def _post(path: str, files: Dict[str, Tuple[str, bytes, str]],
-                data: Dict[str, str]) -> bytes:
+                data: Dict[str, str], timeout: Optional[float] = None) -> bytes:
     url = base_url()
     if not url:
         raise ConvertError("file conversion is not configured on this server")
+    tmo = float(timeout or timeout_s())
     async with _sem():
         try:
             r = await http.client().post(
                 url + path, files=[("files", f) for f in files.values()], data=data,
-                timeout=httpx.Timeout(timeout_s(), connect=5.0))
+                timeout=httpx.Timeout(tmo, connect=5.0))
         except httpx.TimeoutException:
-            raise ConvertError(f"the converter did not answer within {int(timeout_s())} s")
+            raise ConvertError(f"the converter did not answer within {int(tmo)} s")
         except httpx.HTTPError as e:
             log.warning("convert: converter unreachable (%s)", type(e).__name__)
             raise ConvertError("the converter is not reachable right now")
@@ -129,8 +130,8 @@ async def html_to_pdf(html: bytes, wait_ms: int = 0) -> bytes:
                        {"index.html": ("index.html", html, "text/html")}, data)
 
 
-async def office_to_pdf(name: str, raw: bytes) -> bytes:
+async def office_to_pdf(name: str, raw: bytes, timeout: Optional[float] = None) -> bytes:
     """An office document -> PDF with LibreOffice. `name` keeps its extension:
-    LibreOffice picks the import filter from it."""
+    LibreOffice picks the import filter from it. `timeout`: a shorter budget than CONVERT_TIMEOUT_S (the in-app preview)."""
     return await _post("/forms/libreoffice/convert",
-                       {name: (name, raw, "application/octet-stream")}, {})
+                       {name: (name, raw, "application/octet-stream")}, {}, timeout)

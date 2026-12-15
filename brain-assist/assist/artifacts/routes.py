@@ -251,6 +251,8 @@ async def render_artifact(request: Request, aid: str,
     art = await visible(aid, p)
     v = _version(art, version)
     # rasterising a PDF (SPEC §938) is blocking work: off the event loop, whatever the type
+    from . import doc_preview
+    v = await doc_preview.prepare(v)           # SPEC §939: Office files -> PDF through the converter, spreadsheets parsed
     doc, nonce = await asyncio.to_thread(render.document, art, v, theme=theme, lang=lang)
     body = doc.encode()
     hdrs = dict(render.headers(v["type"], nonce))

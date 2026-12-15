@@ -551,25 +551,20 @@ def document(art: Dict[str, object], version: Dict[str, object], theme: str = "l
             pv = (f'<img class="pv" alt="" src="data:{pmime};base64,'
                   f'{base64.b64encode(bytes(raw)).decode()}">')
         cls = f"ico-{type_}" if type_ != "file" else "ico-file"
-        pages = ""
-        if type_ == "pdf" and version.get("data") is not None:
-            # SPEC §938: the pages themselves, as inline images (the card above stays, with the client's Download/Share).
-            # Any failure leaves the plain card with a one-line reason: never an error screen.
-            from . import pdf_preview
-            res = pdf_preview.preview(bytes(version["data"]))
-            if res.pages:
-                pages, pv = pdf_preview.pages_html(res, lang), ""
-            elif res.reason and res.reason != "off":
-                hint += " " + pdf_preview.reason_text(res.reason, lang)
+        # SPEC §938/§939: the document itself under the card (PDF pages, an Office file through LibreOffice, a table, the image,
+        # the text). Any failure leaves the plain card with a one-line reason: never an error screen.
+        from . import doc_preview
+        pages, extra_css, why, replaces = doc_preview.body(version, lang)
+        if replaces:
+            pv = ""
+        if why:
+            hint += " " + why
         body = (f'<div id="root"><div class="card"><div class="ico {cls}">{_html.escape(badge)}</div><div>'
                 f'<div class="t">{_html.escape(title)}</div>'
                 f'<div class="m">{_html.escape(kb)}</div>'
                 f'<p>{_html.escape(content)}</p>{pv}<p class="h">{_html.escape(hint)}</p>'
                 f'</div></div>{pages}</div>')
-        css = PDF_CSS + FILE_CSS
-        if pages:
-            from . import pdf_preview
-            css += pdf_preview.PREVIEW_CSS
+        css = PDF_CSS + FILE_CSS + extra_css
         return _page(type_, title, theme, nonce, css, body, lang), nonce
     if type_ == "ui":
         return _ui_page(title, theme, nonce, content, lang, shot), nonce

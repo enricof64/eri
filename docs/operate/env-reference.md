@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1743 names: A=655, B=248, C=779, D=14, E=47 (class E is not listed below).
+1750 names: A=655, B=248, C=786, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -989,6 +989,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ARTIFACT_PDF_PREVIEW_MAX_INPUT_MB` | brain-assist |  | - |  |
 | `ARTIFACT_PDF_PREVIEW_PAGES` | brain-assist |  | - |  |
 | `ARTIFACT_PDF_PREVIEW_WIDTH` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_CONVERT_MAX_INPUT_MB` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_IMAGE_MAX_BYTES` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_IMAGE_MAX_PX` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_SHEET_CELL_CHARS` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_SHEET_MAX_COLS` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_SHEET_MAX_ROWS` | brain-assist |  | - |  |
+| `ARTIFACT_PREVIEW_TEXT_MAX_CHARS` | brain-assist |  | - |  |
 | `ARTIFACT_VERSION_PER_TURN` | brain-assist | `1` | configuration |  |
 | `ASK_HIT_CHARS` | brain-assist | `900` | - |  |
 | `ASK_RERANK_K` | mem0-api | `60` | - |  |
