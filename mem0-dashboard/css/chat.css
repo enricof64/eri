@@ -288,6 +288,29 @@ button.chat-title:hover { color: var(--accent); }
 .chat-consult-question { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .chat-consult--failed .chat-consult-title { color: var(--red); }
 .chat-consult-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+/* SPEC §915.7: the chat board card (the cards of a multi-question message) */
+.chat-board-wrap { margin: 8px 0; }
+.chat-board { border: 1px solid var(--border-2); border-radius: 10px; background: var(--bg-2, transparent); font-size: var(--f-s); }
+.chat-board-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+.chat-board-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.chat-board-toggle:focus-visible, .chat-board-stop:focus-visible, .chat-board-stop-all:focus-visible, .chat-board-start:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.chat-board-name { font-weight: 600; color: var(--text-2); }
+.chat-board-line { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-board-toggle[aria-expanded="true"] .chat-step-chev { transform: rotate(90deg); }
+.chat-board-stop, .chat-board-stop-all, .chat-board-start { flex: none; border: 1px solid var(--border-2); border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
+.chat-board-stop-all, .chat-board-stop { color: var(--red, #f87171); }
+.chat-board-cards { list-style: none; margin: 0; padding: 0 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+.chat-board-card { display: flex; align-items: flex-start; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--bg, transparent); }
+.chat-board-n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; border: 1px solid var(--border-2); color: var(--text-2); }
+.chat-board-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-board-title { font-weight: 500; color: var(--text-2); overflow-wrap: anywhere; }
+.chat-board-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+.chat-board-card--doing .chat-board-state { font-style: italic; color: var(--text-2); }
+.chat-board-card--blocked .chat-board-state, .chat-board-short--error { color: var(--red, #f87171); }
+.chat-board-approval--pending { color: var(--amber, #f4b860); }
+.chat-board-short { font-size: 12px; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chat-board-time { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); }
+@media (max-width: 520px) { .chat-board-card { flex-wrap: wrap; } .chat-board-time { margin-left: 32px; } }
 .chat-consult-open { border: 0; background: none; color: var(--text); font-weight: 500; cursor: pointer; padding: 3px 6px; border-radius: 6px; }
 .chat-consult-open:hover { background: var(--border-2); }
 .chat-consult .chat-step-calls { padding: 0 10px 8px 44px; }

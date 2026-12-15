@@ -450,3 +450,91 @@ def test_a_consult_inside_a_card_rides_on_the_cards_place(monkeypatch):
         finally:
             gate.release()
     assert asyncio.run(go()) == "answered"
+
+
+# ── approvals asked inside a card (slice 2) ─────────────────────────────────
+
+def test_a_model_card_session_carries_the_conversation(client, fake, monkeypatch):
+    """`approvals.origin(ctx)` reads the session's conversation: without it a card's approval had no chat to go to."""
+    from assist import approvals, orchestrator
+    seen = {}
+
+    async def start_turn(p, sess, text, **kw):
+        seen["cid"] = sess.conversation_id
+        seen["origin"] = approvals.origin(type("C", (), {"session": sess, "conversation": None, "channel": kw.get("channel")})())
+        return type("R", (), {"text": "ok", "sources": []})()
+    cid, tid = _start(client, fake, cards=CARDS[:2])
+    monkeypatch.setattr(orchestrator, "start_turn", start_turn)
+    monkeypatch.setattr(chatboard, "_synthesize", lambda *a, **k: asyncio.sleep(0, "Done."))
+    assert asyncio.run(bgtasks.process_next()) == tid
+    assert seen["cid"] == cid and seen["origin"]["conversation_id"] == cid
+
+
+def test_a_card_that_asked_for_approval_says_so_and_still_ends(client, fake, monkeypatch, tmp_path):
+    """The approval row of a card's tool lands in the person's chat, tied to the card's session; the turn of the
+    card ENDS as soon as the card is shown (`done`, no 600 s wait, no timeout) and the snapshot lists the approval."""
+    import os
+    from assist import approvals, orchestrator
+    from assist.tools import ToolContext
+    kf = tmp_path / "approval.key"
+    kf.write_text(bytes(range(32)).hex())
+    os.chmod(kf, 0o600)
+    monkeypatch.setenv("OPS_APPROVAL_KEY_FILE", str(kf))
+    monkeypatch.setenv("OPS_APPROVALS_STORE", str(tmp_path / "approvals.sqlite"))
+    monkeypatch.setenv("OPS_APPROVER_TOKENS", "app-erin")
+    monkeypatch.setattr(notify, "notify", FakeNotify())
+    cid, tid = _start(client, fake, cards=CARDS[:2])
+    asked = {}
+
+    async def start_turn(p, sess, text, **kw):
+        if "Question A" not in text and "country A" not in text:
+            return type("R", (), {"text": "plain answer", "sources": []})()
+        ctx = ToolContext(principal=p, session=sess, channel=dict(kw.get("channel") or {}))
+        origin = approvals.origin(ctx)
+        res = await approvals.create_custom(p, {**ctx.channel, **origin}, sess.id, "mcp", "mcp", "srv.write", "Write something",
+                                            {"server_id": "s1", "tool": "write", "args": {}}, "title", "body", "mcp")
+        asked["row"] = res["row"]
+        return type("R", (), {"text": "I asked for approval; nothing has been done yet.", "sources": []})()
+    monkeypatch.setattr(orchestrator, "start_turn", start_turn)
+    monkeypatch.setattr(chatboard, "_synthesize", lambda *a, **k: asyncio.sleep(0, "Done."))
+    assert asyncio.run(bgtasks.process_next()) == tid
+    cards = _board(client, tid)["board"]["cards"]
+    assert [c["state"] for c in cards] == ["done", "done"]
+    row = asked["row"]
+    assert row["conversation_id"] == cid and row["session_id"] == f"board-{tid}-{cards[0]['id']}"
+    assert cards[0]["approvals"] == [row["id"]] and cards[1]["approvals"] == []
+
+
+def test_the_real_announce_sends_the_snapshot_to_a_chat_on_screen(client, fake, monkeypatch):
+    """`turns.announce` must carry `board_id`, `rev` and `board` into the frame the clients receive."""
+    import json
+    from assist import turns, ws
+    sent = []
+
+    class FakeWS:
+        async def send_text(self, text):
+            sent.append(json.loads(text))
+    cid, tid = _start(client, fake, cards=CARDS[:2])
+    _fake_cards(monkeypatch)
+    conn = ws.Conn(FakeWS())
+    conn.p = type("P", (), {"user_id": "erin"})()
+    conn.conversation_id, conn.client = cid, "chat"
+    turns.add_conn(conn)
+    try:
+        assert asyncio.run(bgtasks.process_next()) == tid
+    finally:
+        turns.reset()
+    frames = [m for m in sent if m.get("reason") == "board_update"]
+    assert frames and all(m["type"] == "conversation_updated" and m["conversation_id"] == cid for m in frames)
+    assert all(m["board_id"] == tid and m["board"]["id"] == tid and m["rev"] == m["board"]["rev"] for m in frames)
+    assert [m["rev"] for m in frames] == sorted(m["rev"] for m in frames)
+
+
+def test_snapshot_elapsed_ticks_for_a_running_card_only():
+    import time
+    b = {"id": "t", "rev": 1, "state": "running", "limits": {}, "cards": [
+        {"id": "a", "n": 1, "title": "A", "state": "doing", "waiting": False, "elapsed_s": 2.0, "started_at": time.time() - 10},
+        {"id": "b", "n": 2, "title": "B", "state": "doing", "waiting": True, "elapsed_s": 0.0, "started_at": None},
+        {"id": "c", "n": 3, "title": "C", "state": "done", "waiting": False, "elapsed_s": 5.0, "started_at": time.time() - 99}]}
+    got = [c["elapsed_s"] for c in chatboard.public_board({"board": b})["cards"]]
+    assert 11.5 <= got[0] <= 13 and got[1] == 0.0 and got[2] == 5.0

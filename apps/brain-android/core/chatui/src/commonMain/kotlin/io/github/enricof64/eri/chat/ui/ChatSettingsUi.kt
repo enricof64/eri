@@ -190,6 +190,15 @@ private fun ChatSettingsSubpage(
             }
         }
 
+        // SPEC §915: the chat board is switched on the web (settings are web-first); here it is shown, not changed
+        if (prefs.board != null) {
+            Column(Modifier.fillMaxWidth().padding(bottom = Space.md)) {
+                Text(stringResource(Res.string.settings_board_title), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (prefs.board == true) Res.string.settings_board_on else Res.string.settings_board_off),
+                    style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
+            }
+        }
+
         // Language policy: what ERI writes FOR the person; seeded once from the device language
         val deviceLanguage = androidx.compose.ui.text.intl.Locale.current.language
         androidx.compose.runtime.LaunchedEffect(prefs.contentLanguage) { if (prefs.contentLanguage == null) vm.seedContentLanguage(deviceLanguage) }

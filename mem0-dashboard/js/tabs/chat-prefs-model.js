@@ -16,6 +16,7 @@
  * Returns: {
  *   showThinking: bool (default true),
  *   ironicTone: bool (default false),
+ *   board: bool (default false, SPEC §915: the chat board),
  *   reasoningDefault: bool (default TRUE since SPEC §831: a new chat reasons at the model's recommended level),
  *   reasoningLevel: string ('' when null),
  *   defaultModel: string ('' when null),
@@ -37,6 +38,7 @@ export function normalizePrefs(raw) {
   return {
     showThinking: raw.show_thinking !== false,
     ironicTone: raw.ironic_tone === true,
+    board: raw.board === true,                            // SPEC §915: split a multi-question message into cards (also needs the operator's flag)
     reasoningDefault: raw.reasoning_default !== false,   // SPEC §831: on unless the person saved «no»
     reasoningLevel: raw.reasoning_level || '',
     defaultModel: raw.default_model || '',
@@ -140,6 +142,7 @@ export function prefsPatch(field, value) {
   const map = {
     'show_thinking': 'show_thinking',
     'ironic_tone': 'ironic_tone',
+    'board': 'board',
     'reasoning_default': 'reasoning_default',
     'reasoning_level': 'reasoning_level',
     'default_model': 'default_model',

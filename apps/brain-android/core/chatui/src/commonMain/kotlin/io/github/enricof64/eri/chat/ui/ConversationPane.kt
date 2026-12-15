@@ -152,6 +152,8 @@ class ConversationPaneModel(
     val modelChoice: io.github.enricof64.eri.chat.conversation.ModelChoiceState = io.github.enricof64.eri.chat.conversation.ModelChoiceState(),
     /** Approval cards asked from this conversation (SPEC §26.3). */
     val approvals: io.github.enricof64.eri.chat.conversation.InlineApprovalsUi = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi(),
+    /** SPEC §915: the chat boards of this conversation (the latest snapshot of each). */
+    val boards: io.github.enricof64.eri.chat.conversation.BoardUi = io.github.enricof64.eri.chat.conversation.BoardUi(),
     /** The composer's «Deep Search» toggle (SPEC §29.1): the next message is a deep research. */
     val deepSearch: Boolean = false,
     /** The composer's «Generate image» mode (SPEC §712): what the server offers and whether it is on. */
@@ -304,6 +306,9 @@ class ConversationPaneActions(
     val onRevealQuoted: ((id: String, onFound: (Int) -> Unit, onMissing: () -> Unit) -> Unit)? = null,
     /** SPEC §713: «Nuova chat temporanea» in the ⋮ popup; null = not offered (and the popup is as before). */
     val onTemporaryChat: (() -> Unit)? = null,
+    /** SPEC §915: the chat board card's controls, and «read this board's snapshot» for a stored entry the phone has none of. */
+    val board: BoardActions = BoardActions(),
+    val onNeedBoard: ((String) -> Unit)? = null,
 )
 
 class VoiceChatActions(
@@ -413,6 +418,15 @@ fun ConversationPane(
     val shown = remember(s.messages, model.approvals.cards) { io.github.enricof64.eri.chat.conversation.ApprovalNotes.visible(s.messages, model.approvals.cards) }
     val rows = remember(shown) { UniqueKeys.unique(shown, "conversation.render", UiMessage::listKey) }
     val lastAssistant = rows.indexOfLast { it.role == Role.ASSISTANT }
+    // SPEC §915: a stored `board` entry is drawn as the board card once its snapshot is here; until then its own text shows
+    val boardIds = remember(rows) { rows.mapNotNull { it.boardId }.distinct() }
+    // how each approval ended, from the chat's own outcome entries (a board card's approval says «Denied», «Expired»…)
+    val approvalOutcomes = remember(rows) {
+        rows.filter { it.outcomes.isNotEmpty() }.flatMap { m -> m.outcomeApprovalIds.zip(m.outcomes.map { it.status }) }.toMap()
+    }
+    androidx.compose.runtime.LaunchedEffect(boardIds, model.boards.snapshots.keys) {
+        boardIds.filter { it !in model.boards.snapshots }.forEach { actions.onNeedBoard?.invoke(it) }
+    }
     val extras = model.extras
     val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
     val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null ||
@@ -490,6 +504,11 @@ fun ConversationPane(
                             val flash by animateColorAsState(
                                 if (model.highlightId == m.id) c.s3 else Color.Transparent,
                                 if (reduceMotion) snap() else tween(250), label = "reply-flash")
+                            val boardSnap = m.boardId?.let { model.boards.snapshots[it] }
+                            if (boardSnap != null) {
+                                BoardCard(boardSnap, model.boards.receivedAt[boardSnap.id] ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                                    pending = model.approvals.cards.map { it.id }.toSet(), outcomes = approvalOutcomes, actions = actions.board)
+                            } else
                             ReplySwipe(enabled = replyOk, reduceMotion = reduceMotion, onReply = { actions.message.onReply?.invoke(m) },
                                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(flash)) {
                             MessageItem(

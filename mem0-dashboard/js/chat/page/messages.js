@@ -23,7 +23,10 @@ import {
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../citations.js';
 import { compactionLine } from '../context-ring.js';
 import { consultCardHtml, useTranslator } from '../consult-card.js';
+import { boardCardHtml, useTranslator as useBoardTranslator } from '../board-card.js';
+import { boardFor, requestBoard } from './board.js';
 useTranslator(t);
+useBoardTranslator(t);
 import { pickOption, paidCost, costPerMtok, fmtMoney } from '../models.js';
 import * as RP from '../reply.js';
 import { chatFolders } from './actions.js';
@@ -148,7 +151,25 @@ function approvalOutcomeChipLine(ev, m) {
     + '</div>';
 }
 
+/**
+ * SPEC §915.7: the stored `board` entry is drawn as the board card, from the latest snapshot (live events, or the
+ * task read when the chat was reopened). Until there is one, or when the task is gone, the entry's own text shows.
+ */
+function boardEntryHtml(m) {
+  const id = String(m.event?.board_id || '');
+  if (!id) return '';
+  const b = boardFor(id);
+  if (!b) { requestBoard(id); return ''; }
+  const outcomes = {};
+  for (const x of S.current?.messages || []) {
+    if (x?.kind === 'approval_outcome') for (const ev of appr.outcomeEvents(x)) if (ev?.approval_id) outcomes[ev.approval_id] = appr.outcomeRow(ev).status;
+  }
+  const cardHtml = boardCardHtml(b.snap, { at: b.at, outcomes, pending: (S.approvals[S.current?.conv?.id] || []).map(c => c && c.id).filter(Boolean) });
+  return `<div class="chat-board-wrap" data-id="${escHtml(m.id)}">${cardHtml}</div>`;
+}
+
 export function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = '' }) {
+  if (m.kind === 'board') { const card = boardEntryHtml(m); if (card) return card; }
   if (m.role === 'user' && m.kind === 'background_result') return backgroundChipHtml(m);
   if (m.kind === 'approval_outcome') return approvalOutcomeChipHtml(m);
   const note = appr.noteView(m, S.current?.messages, S.approvals[S.current?.conv?.id]);   // SPEC §393

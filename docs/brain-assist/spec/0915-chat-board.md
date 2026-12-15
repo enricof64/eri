@@ -381,7 +381,7 @@ the tool `board_plan` in `assist/tools/background.py` (next to `piano_lavoro`, s
   existing `tasks-bg` router, not `/v1/app/boards/{id}/ops`.
 - An approval needed inside a card is not routed to the person as a card that blocks the card without holding
   a place: a card whose turn ends asking for an approval ends with that text as its result. Until the clients
-  can answer it (next slices), prefer read-only work in boards.
+  can answer it (next slices), prefer read-only work in boards. (Corrected in §915.13: the approval does reach the chat.)
 - The consult gate is the one that already existed in `consult.py` (merged before this slice), exposed as
   `consult.global_place()`; no second gate was built.
 - The board runs one clean sub-turn per card, which is **not** the long job's «one chat turn per subtask»: cards
@@ -400,3 +400,51 @@ the closed `board_ops` set (reorder, edit, add, skip, retry) with its `rev`-chec
 card (block the card, not a place) and a streamed synthesis; (4) web UI (`board-card.js`, countdown, controls,
 `en` + `it`); (5) apps (`BoardCard` in the KMP core, Android first, iOS and desktop); (6) the §915.9 evaluation
 harness and report (flips nothing by itself).
+
+
+### 915.13 Slice 2 as built (the board card in the clients, 2026-12-15, branch `feat/chat-board-ui`)
+
+Still everything **off** (`CHAT_BOARD_ENABLED=0`, `chat_prefs.board=false`); this slice only draws what slice 1 sends.
+
+**What is visible where**
+
+- **ERI Chat (Android and iOS, shared KMP `core/chatui`)**: `BoardCard` (`ui/BoardCard.kt`) fed by the pure `BoardCardModel`
+  (`conversation/BoardCardModel.kt`), drawn by `ConversationPane` in place of the stored `board` entry. Same for the iOS chat host
+  (`ChatPane` in `ChatPaneHost.kt`, used through `ChatScreens`; written by reading, iOS cannot be built or run on the server). Live: `ServerMessage.ConversationUpdated` now carries `board_id` and `board`; the view model keeps the
+  snapshot with the highest `rev` (`ConversationVmBoard.kt`) and does NOT reload the chat per card change. Reopened chat: the pane
+  asks the view model for the snapshot of each stored `board` entry once (`GET /v1/app/tasks-bg/{id}`); a gone task leaves the
+  stored text (the checklist). A chat with a running board also keeps listening: the server counts the board's task in `bg_pending`.
+- **Web (`mem0-dashboard`)**: `js/chat/board-card.js` (pure `boardModel`, markup), `js/chat/page/board.js` (snapshots, the three
+  controls), wired in `page/turns.js` (`board_update` goes to the card, not to the «what is new» check), `page/messages.js` (the
+  stored entry), `page/events.js` (clicks). The routes the card calls are added to the nginx allowlist (the crews location, which has room).
+- **Switch**: `chat_prefs.board`. Web: Settings → Chat, «Split several questions into cards». Apps: shown, not changed (web-first);
+  the Kotlin field is nullable so another pref's save never sends `board`.
+- **The card**: header «Board · 3 of 5 cards · 2 running» with «Stop all» (and «Start now» while the plan waits for its countdown);
+  one row per card: number, title, state as text (To do / Doing / Waiting for a free place / Done / Blocked), the specialist's name
+  for an `agent` card, elapsed time (ticks from the moment the snapshot arrived), one line of result or the error, «Stop» on a
+  `todo`/`doing` card. Open while the board works, one line when it ended; the person's tap wins.
+
+**Cards, write tools and approvals: what was verified (read in the code and pinned by tests)**
+
+- A `model` card runs with the same tools as a normal turn, write tools included. An `agent` card is `consult._sub_turn`
+  (same allowlist and approvals). Nothing is read-only.
+- An approval a tool needs creates an approval row with `conversation_id` = the person's chat, so the Approve/Deny card shows in the
+  MAIN conversation (and as a push when nobody watches); every write path (`azione_server`, MCP writes, finance cards) passes
+  `ctx.session.id` as the approval's `session_id`, which for a card is `board-{task}-{card}`. **Defect found and fixed here**: for a `model` card the session had no
+  `conversation_id` (`consult.new_sub` does not copy it, a board card has no history binding), and `approvals.origin()` then
+  overwrote the channel's conversation with `None`, so the card went to the phone only and `autoresume` had no chat to continue.
+  `_exec_card` now sets `sess.conversation_id = cid`, as `_sub_turn` already did for an `agent` card.
+- The tool call returns at once («NOTHING has been done yet; it expires in N minutes»), so the card's turn ENDS: the card becomes
+  `done` with that sentence as its result. **There is no wait, so the 600 s card timeout never applies** and no place is held.
+  The approval lives for `TTL_S` (900 s) on its own clock.
+- After the person decides, `autoresume` (called from `approvals_pkg/outcome.py`, keyed only on the row's `conversation_id`; read in code, not run) writes the `approval_outcome` entry and starts ONE continuation turn in the main chat
+  (not in the card); the card stays `done`. The board's synthesis may already have been written: it says what the card reported.
+  A second state «blocked: approval» was NOT added: the board does not wait, so it would be false.
+- **Small backend change**: the snapshot lists `approvals` (ids of the approvals the card's turn asked) per card, and `elapsed_s`
+  of a running card is now live (up to the snapshot's time). The clients show «Waiting for your approval in the chat» while one of
+  those ids is a pending approval card they hold; afterwards how it ended (approved, denied, expired…) from the chat's own
+  `approval_outcome` entries, or the neutral «No longer waiting for approval» when no such entry is known (never a claim that
+  someone answered). No new event: the card does not change when the approval is decided.
+
+**Not in this slice** (unchanged from §915.12): ops (reorder, edit, add, skip, retry), «run one at a time», `shared` cards, a
+streamed synthesis, the composer toggle and «answer in one go», the countdown seconds (the card says «planned» and offers «Start now»).

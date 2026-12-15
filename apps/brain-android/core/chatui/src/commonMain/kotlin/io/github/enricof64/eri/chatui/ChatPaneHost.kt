@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chatui
 
+import io.github.enricof64.eri.chat.conversation.ensureBoard
+import io.github.enricof64.eri.chat.conversation.startBoard
+import io.github.enricof64.eri.chat.conversation.stopBoard
+import io.github.enricof64.eri.chat.conversation.stopBoardCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,6 +93,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val hostApprovals by host.approvals.collectAsState()
     val tempApprovals by conv.approvals.collectAsState()
     val approvals = if (tmp) tempApprovals else hostApprovals
+    val boardsUi by conv.boards.collectAsState()
     val showThinking by conv.showThinking.collectAsState()
     val reply by conv.replyTo.collectAsState()
     val highlight by conv.highlight.collectAsState()
@@ -179,7 +184,7 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     ConversationPane(
         model = ConversationPaneModel(
             state = cs, attachments = attachments, attachmentLoads = attachmentLoads, editing = editing, reasoning = reasoning, reasoningModel = null,
-            assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals,
+            assistantName = speaker, online = online, project = null, draft = draft, modelChoice = choice, approvals = approvals, boards = boardsUi,
             deepSearch = deep, imageMode = imageMode,
             deepSearchOffered = host.composerEnabled, showThinking = showThinking, thinking = thinking, reply = reply?.quote?.takeIf { reply?.conversationId == cs.conversation?.id },
             highlightId = highlight,
@@ -246,6 +251,10 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
             onUnlinkFolder = { f -> host.setFolders(linkedFoldersNow(cs, host).filterNot { it == f }) },
             // no lock to ask on this host: the card says «approve on the phone»
             onDecideApproval = if (host.canApprove) { id, approve, remember -> conv.decideApproval(id, approve, remember) } else null,
+            // SPEC §915: the chat board card
+            board = io.github.enricof64.eri.chat.ui.BoardActions(onStopAll = { conv.stopBoard(it) }, onStart = { conv.startBoard(it) },
+                onStopCard = { b, c -> conv.stopBoardCard(b, c) }),
+            onNeedBoard = { conv.ensureBoard(it) },
             loadApprovalImage = { id -> host.approvalImage(id) },
             groupApprovals = if (!host.canApprove) null else GroupApprovalActions(
                 onToggle = host::toggleGroupItem, onSelectAll = host::selectAllGroup,

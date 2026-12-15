@@ -67,6 +67,15 @@ interface HistorySource {
     /** SPEC §313: the bytes of a stored attachment (thumb or original), authenticated. */
     suspend fun attachmentBytes(id: String, thumb: Boolean): ByteArray =
         throw UnsupportedOperationException("attachments")
+    /** SPEC §915: the chat board's task (its snapshot), and the three controls of its card. */
+    suspend fun boardTask(id: String): io.github.enricof64.eri.shared.history.BoardTask =
+        throw UnsupportedOperationException("board")
+    suspend fun stopBoard(id: String): io.github.enricof64.eri.shared.history.BoardTask =
+        throw UnsupportedOperationException("board")
+    suspend fun startBoard(id: String): io.github.enricof64.eri.shared.history.BoardTask =
+        throw UnsupportedOperationException("board")
+    suspend fun stopBoardCard(id: String, cardId: String): io.github.enricof64.eri.shared.history.BoardTask =
+        throw UnsupportedOperationException("board")
     /** «Annulla» on a timer card (SPEC §33): `POST /v1/timers/{id}/{action}`. */
     suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer =
         throw UnsupportedOperationException("timers")
@@ -136,6 +145,10 @@ open class ApiHistorySource(private val repository: BrainRepository) : HistorySo
     override suspend fun pendingApprovals(id: String) = api().pendingApprovals(id)
     override suspend fun appendOfflineTurns(id: String, body: OfflineTurnsRequest) = api().appendOfflineTurns(id, body)
     override suspend fun timerAction(id: String, action: String) = api().timerAction(id, action)
+    override suspend fun boardTask(id: String) = api().boardTask(id)
+    override suspend fun stopBoard(id: String) = api().boardAction(id, "cancel")
+    override suspend fun startBoard(id: String) = api().boardAction(id, "board/start")
+    override suspend fun stopBoardCard(id: String, cardId: String) = api().boardAction(id, "board/cards/$cardId/stop")
     override suspend fun feedback(id: String, messageId: String) = api().feedback(id, messageId).feedback
     override suspend fun sendFeedback(id: String, messageId: String, note: String) = api().sendFeedback(id, messageId, note).feedback
     override suspend fun attachmentBytes(id: String, thumb: Boolean) = api().attachmentBytes(id, thumb)

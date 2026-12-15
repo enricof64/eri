@@ -165,6 +165,8 @@ internal suspend fun ConversationViewModel.onServer(conn: AssistTransport, raw: 
         }
         // SPEC §153.1: the chat on screen changed outside our stream: check what is new
         is ServerMessage.ConversationUpdated -> {
+            // SPEC §915: a board card changed: draw its snapshot, no reload (every card change announces)
+            if (m.reason == REASON_BOARD_UPDATE && m.board != null) { onBoardUpdate(m.board!!); return }
             if (m.conversationId == _state.value.conversation?.id) scheduleLiveCheck(m.conversationId, 0)
             return
         }
@@ -261,6 +263,7 @@ internal suspend fun ConversationViewModel.refreshAfterTurn(cid: String) {
             _state.update { ConversationReducer.loaded(it, page).copy(busy = false, turnId = null, status = null, reattaching = false) }
             pageLoaded(page)
             settleOutbox(cid)
+            refreshLiveBoards()          // SPEC §915: the answer of a board came in: its card may have ended
         }
         bus.updated(page.conversation)
         runCatching { cache.savePage(page) }

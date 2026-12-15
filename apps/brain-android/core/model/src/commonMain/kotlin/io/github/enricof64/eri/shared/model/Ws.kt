@@ -517,6 +517,9 @@ sealed class ServerMessage {
         val reason: String = "",
         @SerialName("message_id") val messageId: String? = null,
         @SerialName("turn_id") val turnId: String? = null,
+        /** SPEC §915: reason `board_update` carries the chat board's compact snapshot (a card changed): draw it, no reload. */
+        @SerialName("board_id") val boardId: String? = null,
+        val board: io.github.enricof64.eri.shared.history.BoardSnapshot? = null,
     ) : ServerMessage()
 
     @Serializable @SerialName("session_ended")

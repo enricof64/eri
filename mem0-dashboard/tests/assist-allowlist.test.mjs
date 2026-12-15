@@ -177,6 +177,7 @@ const INDIRECT = {
   'js/tabs/google-connect.js': [['/v1/users/', 'mem0']],   // SPEC §310: mem0-api, the person's own Google accounts
   'js/tabs/google-drive.js': [['/v1/users/', 'mem0']],   // SPEC §862: mem0-api, the person's own Drive folders
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
+  'js/chat/page/board.js': [['/v1/app/tasks-bg/', 'samples']],   // SPEC §915: the chat board's stop / start (a bgtasks id, a card id)
   'js/mail/client.js': [['/v1/mail', 'samples']],   // SPEC §941: ERI Mail, the prefix of every call (the shapes are in SAMPLES)
   'js/finance/contract.js': [['/v1/finance/view/', 'samples']],   // SPEC §902: viewPath(name, params), the contract's closed list of reads
   'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0'], ['/v1/project-faces', 'mem0']],
@@ -188,6 +189,9 @@ const INDIRECT = {
 };
 // Paths composed by helpers the expansion cannot follow: the shapes they build.
 const SAMPLES = {
+  // SPEC §915.7: the board card reads its task and stops the board, one card, or starts it
+  'js/chat/page/board.js': ['/v1/app/tasks-bg/0123456789ab', '/v1/app/tasks-bg/0123456789ab/cancel', '/v1/app/tasks-bg/0123456789ab/board/start',
+    '/v1/app/tasks-bg/0123456789ab/board/cards/k_0123abcd/stop'],
   // SPEC §81/§867: the viewer, the download and the card image of a sent file (the nginx allowlist must pass each)
   'js/chat/artifacts.js': ['/v1/artifacts/art_0123abcd/render', '/v1/artifacts/art_0123abcd/download',
     '/v1/artifacts/art_0123abcd/preview', '/v1/artifacts/art_0123abcd'],

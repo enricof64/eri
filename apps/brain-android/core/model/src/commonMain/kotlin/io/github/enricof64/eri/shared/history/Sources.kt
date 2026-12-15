@@ -99,4 +99,9 @@ data class ChatPrefs(
      * (same as none pinned: no provider is favoured), empty = none pinned on purpose. In a PUT, null = unchanged.
      */
     @SerialName("pinned_models") val pinnedModels: List<String>? = null,
+    /**
+     * SPEC §915: split a message with several independent questions into cards (the chat board). Off unless the person
+     * turned it on, on the web; null = older server / unchanged (it must stay null in a PUT: another pref's save never touches it).
+     */
+    val board: Boolean? = null,
 )

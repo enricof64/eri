@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_board_title">Board</string>
+    <string name="chat_board_planned">%1$d cards planned</string>
+    <string name="chat_board_progress">%1$d of %2$d cards</string>
+    <string name="chat_board_running">%1$d running</string>
+    <string name="chat_board_synthesizing">Writing the answer…</string>
+    <string name="chat_board_stopped">stopped</string>
+    <string name="chat_board_failed">%1$d not answered</string>
+    <string name="chat_board_card_todo">To do</string>
+    <string name="chat_board_card_doing">Doing</string>
+    <string name="chat_board_card_waiting">Waiting for a free place</string>
+    <string name="chat_board_card_done">Done</string>
+    <string name="chat_board_card_blocked">Blocked</string>
+    <string name="chat_board_stop">Stop</string>
+    <string name="chat_board_stop_card">Stop card: %1$s</string>
+    <string name="chat_board_stop_all">Stop all</string>
+    <string name="chat_board_start_now">Start now</string>
+    <string name="chat_board_err_failed">Failed</string>
+    <string name="chat_board_err_timeout">Took too long</string>
+    <string name="chat_board_err_cancelled">Stopped</string>
+    <string name="chat_board_err_refused">Not allowed</string>
+    <string name="chat_board_err_budget">Out of time</string>
+    <string name="chat_board_err_dependency">A card it needs did not finish</string>
+    <string name="chat_board_approval_pending">Waiting for your approval in the chat</string>
+    <string name="chat_board_approval_done">Approved</string>
+    <string name="chat_board_approval_failed">Approved, the action failed</string>
+    <string name="chat_board_approval_denied">Denied</string>
+    <string name="chat_board_approval_expired">Approval expired</string>
+    <string name="chat_board_approval_cancelled">Approval cancelled</string>
+    <string name="chat_board_approval_unknown">No longer waiting for approval</string>
+    <string name="chat_board_expand">Show the cards</string>
+    <string name="chat_board_collapse">Hide the cards</string>
+    <string name="settings_board_title">Chat board</string>
+    <string name="settings_board_on">On: a message with several independent questions is split into cards. Change it in ERI on the web.</string>
+    <string name="settings_board_off">Off. Turn it on in ERI on the web to split a message with several questions into cards.</string>
+</resources>

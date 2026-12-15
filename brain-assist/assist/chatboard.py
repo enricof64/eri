@@ -213,6 +213,15 @@ def checklist(board: Dict[str, Any]) -> str:
     return "\n".join(f"{MARKS.get(c['state'], '⬜')} {c['n']}. {c['title']}" for c in board.get("cards") or [])
 
 
+def _elapsed(c: Dict[str, Any]) -> float:
+    """Seconds the card has worked, up to now while it runs (so a client ticks from the moment it got the snapshot,
+    with no clock of the server's to compare against)."""
+    base = float(c.get("elapsed_s") or 0)
+    if c.get("state") == "doing" and not c.get("waiting") and c.get("started_at"):
+        base += max(0.0, time.time() - float(c["started_at"]))
+    return round(base, 1)
+
+
 def public_board(meta: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The board as the clients see it (`GET /v1/app/tasks-bg/{id}` and the `board` event): no prompts."""
     b = (meta or {}).get("board")
@@ -225,7 +234,8 @@ def public_board(meta: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                       "waiting": bool(c.get("waiting")), "deps": list(c.get("deps") or []),
                       "executor": {"kind": e.get("kind", "model"), **({"agent": e.get("name")} if e.get("name") else {})},
                       "result_short": c.get("result_short") or "", "sources": list(c.get("sources") or []),
-                      "error": c.get("error"), "elapsed_s": round(float(c.get("elapsed_s") or 0), 1),
+                      "error": c.get("error"), "elapsed_s": _elapsed(c),
+                      "approvals": list(c.get("approvals") or []),
                       "attempts": int(c.get("attempts") or 0)})
     lim = b.get("limits") or {}
     return {"id": b.get("id"), "rev": int(b.get("rev") or 0), "state": b.get("state"), "source": b.get("source"),
@@ -390,10 +400,26 @@ async def _exec_card(tid: str, p: Any, cid: str, board: Dict[str, Any], card: Di
     else:
         sess = consult.new_sub(p, main)
         sess.client = "chat"
+        sess.conversation_id = cid       # an approval card goes to the person's chat (as `_sub_turn` does for an agent card)
         res = await asyncio.wait_for(orchestrator.start_turn(
             p, sess, text, turn_id=turn_id, t0=time.perf_counter(), channel=channel, client="chat"),
             timeout=lim["card_timeout"])
     return (res.text or "").strip(), list(getattr(res, "sources", None) or [])
+
+
+def _card_approvals(p: Any, session_id: str) -> List[str]:
+    """Ids of the approvals this card's turn asked (they show in the person's chat as Approve/Deny cards). The
+    card itself is `done`: its turn ends as soon as the card is shown, so nothing waits and no timeout runs;
+    the clients tell pending from settled by the approval cards they already hold."""
+    try:
+        from . import approvals
+        if not approvals.available():
+            return []
+        rows = approvals._rows("SELECT id FROM approvals WHERE owner=? AND session_id=? ORDER BY created LIMIT 5",
+                               (p.user_id, session_id))
+        return [str(r["id"]) for r in rows]
+    except Exception:  # noqa: BLE001 - a hint for the card, never an error
+        return []
 
 
 def _fail(card: Dict[str, Any], code: str, text: str = "") -> None:
@@ -426,6 +452,7 @@ async def _run_card(tid: str, p: Any, cid: str, board: Dict[str, Any], card: Dic
             _fail(card, "failed", ut("board_err_empty"))
         else:
             card["state"], card["error"] = "done", None
+            card["approvals"] = _card_approvals(p, f"board-{tid}-{card['id']}")
             card["result"] = text[:lim["result_chars"]]
             card["result_short"] = _clip(text, SHORT_CHARS)
             card["sources"] = [{k: s.get(k) for k in ("n", "title", "url") if s.get(k) is not None}

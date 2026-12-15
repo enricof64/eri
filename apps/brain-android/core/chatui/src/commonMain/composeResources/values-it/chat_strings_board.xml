@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_board_title">Board</string>
+    <string name="chat_board_planned">%1$d schede in programma</string>
+    <string name="chat_board_progress">%1$d schede su %2$d</string>
+    <string name="chat_board_running">%1$d in corso</string>
+    <string name="chat_board_synthesizing">Scrivo la risposta…</string>
+    <string name="chat_board_stopped">fermata</string>
+    <string name="chat_board_failed">%1$d senza risposta</string>
+    <string name="chat_board_card_todo">Da fare</string>
+    <string name="chat_board_card_doing">In corso</string>
+    <string name="chat_board_card_waiting">In attesa di un posto libero</string>
+    <string name="chat_board_card_done">Fatta</string>
+    <string name="chat_board_card_blocked">Bloccata</string>
+    <string name="chat_board_stop">Ferma</string>
+    <string name="chat_board_stop_card">Ferma la scheda: %1$s</string>
+    <string name="chat_board_stop_all">Ferma tutto</string>
+    <string name="chat_board_start_now">Parti ora</string>
+    <string name="chat_board_err_failed">Non riuscita</string>
+    <string name="chat_board_err_timeout">Ci ha messo troppo</string>
+    <string name="chat_board_err_cancelled">Fermata</string>
+    <string name="chat_board_err_refused">Non consentito</string>
+    <string name="chat_board_err_budget">Tempo esaurito</string>
+    <string name="chat_board_err_dependency">Una scheda da cui dipende non è finita</string>
+    <string name="chat_board_approval_pending">In attesa della tua approvazione nella chat</string>
+    <string name="chat_board_approval_done">Approvata</string>
+    <string name="chat_board_approval_failed">Approvata, l'azione non è riuscita</string>
+    <string name="chat_board_approval_denied">Negata</string>
+    <string name="chat_board_approval_expired">Approvazione scaduta</string>
+    <string name="chat_board_approval_cancelled">Approvazione annullata</string>
+    <string name="chat_board_approval_unknown">Non più in attesa di approvazione</string>
+    <string name="chat_board_expand">Mostra le schede</string>
+    <string name="chat_board_collapse">Nascondi le schede</string>
+    <string name="settings_board_title">Board della chat</string>
+    <string name="settings_board_on">Attiva: un messaggio con più domande indipendenti viene spezzato in schede. Si cambia in ERI sul web.</string>
+    <string name="settings_board_off">Spenta. Accendila in ERI sul web per spezzare in schede un messaggio con più domande.</string>
+</resources>

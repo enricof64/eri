@@ -195,7 +195,8 @@ class FakeHistory : HistorySource {
 
     /** Last turn per conversation (SPEC §16.8); absent = `none`. */
     val turnStates = mutableMapOf<String, TurnStatus>()
-    override suspend fun turnState(id: String): TurnStatus { net(); return turnStates[id] ?: TurnStatus(conversationId = id) }
+    var turnStateCalls = 0
+    override suspend fun turnState(id: String): TurnStatus { net(); turnStateCalls++; return turnStates[id] ?: TurnStatus(conversationId = id) }
 
     /** `GET …/approvals` (SPEC §47.2): the pending cards of each conversation, and how often asked. */
     val pendingCards = mutableMapOf<String, List<io.github.enricof64.eri.shared.model.ApprovalCard>>()
@@ -210,6 +211,20 @@ class FakeHistory : HistorySource {
         net()
         timerActions += id to action
         return io.github.enricof64.eri.shared.history.ChatTimer(id = id, label = "Pasta", state = if (action == "cancel") "cancelled" else "running", phone = true)
+    }
+
+    /** SPEC §915: the chat board's task by id (null = gone, 404), and the controls called on it. */
+    val boardTasks = mutableMapOf<String, io.github.enricof64.eri.shared.history.BoardTask>()
+    val boardReads = mutableListOf<String>()
+    val boardCalls = mutableListOf<String>()
+    override suspend fun boardTask(id: String): io.github.enricof64.eri.shared.history.BoardTask {
+        net(); boardReads += id
+        return boardTasks[id] ?: throw BrainApiException(404, "bg.not_found", "task not found")
+    }
+    override suspend fun stopBoard(id: String): io.github.enricof64.eri.shared.history.BoardTask { net(); boardCalls += "stop:$id"; return boardTasks.getValue(id) }
+    override suspend fun startBoard(id: String): io.github.enricof64.eri.shared.history.BoardTask { net(); boardCalls += "start:$id"; return boardTasks.getValue(id) }
+    override suspend fun stopBoardCard(id: String, cardId: String): io.github.enricof64.eri.shared.history.BoardTask {
+        net(); boardCalls += "card:$id:$cardId"; return boardTasks.getValue(id)
     }
 
     /** `POST /v1/timers/{id}/phone` (SPEC §33.4): the calls, and the server's answer (throw = refused). */

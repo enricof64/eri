@@ -30,6 +30,7 @@ import { codeView, renderComposer, renderMain, renderStream, scheduleStreamRende
 import { outcomeCheckHtml } from './messages.js';
 import { loads } from './files.js';
 import { renderAll, renderHead, renderList } from './render.js';
+import { onBoardUpdate } from './board.js';
 
 // ── turns ────────────────────────────────────────────────────────────────────
 export function ensureSocket() {
@@ -56,6 +57,8 @@ function onSocketMessage(msg) {
     return;
   }
   if (msg.type === 'turn_state') { onTurnState(msg); return; }
+  // SPEC §915: a board card changed: redraw it from the snapshot, no request (every card change announces)
+  if (msg.type === 'conversation_updated' && msg.reason === 'board_update') { onBoardUpdate(msg); return; }
   if (msg.type === 'conversation_updated') { onConversationUpdated(msg); return; }
   if (msg.type === 'approval_request' || msg.type === 'approval_update') { onApproval(msg); return; }
   if (msg.type === 'browser') { onBrowser(msg); return; }

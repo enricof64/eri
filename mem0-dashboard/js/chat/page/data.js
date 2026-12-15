@@ -2,6 +2,7 @@
 /**
  * Data loading of the Chat page (prefs, models, counts, projects, agents, conversation list) and keeping an open chat live (SPEC §153.1).
  */
+import { refreshLive as refreshBoards } from './board.js';
 import { normalizePrefs } from '../../tabs/chat-prefs-model.js';
 import { togglePin } from '../model-pins.js';
 import { t, lang } from '../../i18n.js';
@@ -378,6 +379,7 @@ export function hookVisibility() {
 export function onConversationUpdated(msg) {
   const id = S.current?.conv?.id;
   if (!id || msg.conversation_id !== id) return;
+  refreshBoards();                             // SPEC §915: a board that was running may have ended with this change
   if (S.turn && !S.turn.done) return;          // finishTurn reloads it anyway
   resumeIfRunning(id);
 }

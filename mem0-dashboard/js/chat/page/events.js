@@ -3,6 +3,8 @@
  * Event binding of the Chat page: one delegated bind() for clicks, inputs, keys and drops on the page root.
  */
 import { openPanel as openConsultPanel } from '../consult-card.js';
+import { toggleOpen as toggleBoardOpen, boardModel } from '../board-card.js';
+import { boardFor, setHost as setBoardHost, startBoard, stopBoard, stopCard } from './board.js';
 import { t } from '../../i18n.js';
 import { toast } from '../../ui.js';
 import * as SC from '../space-chat.js';
@@ -33,7 +35,7 @@ import {
   galleryAction, openStudio, pickFromGallery, renderGalleryBody, sendAskAnswer, timerAction,
 } from './cards.js';
 import {
-  art, assist, copyText, currentAgent, errorText, findMessage, projectById, root, S, searchTimer,
+  alive, art, assist, copyText, currentAgent, errorText, findMessage, projectById, root, S, searchTimer,
   setSearchTimer, store, viewSpace,
 } from './core.js';
 import {
@@ -59,6 +61,7 @@ import {
 // init() runs again on the same element (a view in another space): bind its listeners once.
 const boundRoots = new WeakSet();
 export function bind() {
+  setBoardHost({ call: assist, currentId: () => S.current?.conv?.id || '', redraw: () => { if (alive()) renderMain(true); } });   // SPEC §915
   if (boundRoots.has(root)) return;
   boundRoots.add(root);
   attUi.bindOpen(root, el => {                       // SPEC §313: open a sent or pending attachment
@@ -73,6 +76,14 @@ export function bind() {
     if (S.modelMenu && !x.closest('.chat-model-wrap')) { S.modelMenu = false; renderHead(); }
     if (S.ctxMenu && !x.closest('.chat-ctx-wrap')) { S.ctxMenu = false; renderComposer(); }
     if (S.footMenu && !x.closest('.chat-foot-me')) { S.footMenu = false; renderSideChrome(); }
+    const boardTog = x.closest('[data-board-toggle]');
+    if (boardTog) { const b = boardFor(boardTog.dataset.boardToggle); if (b) { toggleBoardOpen(boardModel(b.snap)); renderMain(true); } return; }
+    const boardStop = x.closest('[data-board-stop]');
+    if (boardStop) { stopBoard(boardStop.dataset.boardStop); return; }
+    const boardStart = x.closest('[data-board-start]');
+    if (boardStart) { startBoard(boardStart.dataset.boardStart); return; }
+    const boardCard = x.closest('[data-board-stop-card]');
+    if (boardCard) { stopCard(boardCard.dataset.board, boardCard.dataset.boardStopCard); return; }
     const consultOpen = x.closest('[data-consult-open]');
     if (consultOpen) { e.preventDefault(); openConsultPanel(consultOpen.dataset.consultOpen); return; }
     const agentPick = x.closest('[data-agent-pick]');

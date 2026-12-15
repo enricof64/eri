@@ -113,7 +113,9 @@ export async function renderChatPrefs(body) {
       prefs.feedbackProject === c.id)).join('') : '';
   const checks = check('show_thinking', t('tab.sistema.chatprefs.thinking_label'), prefs.showThinking)
     + check('ironic_tone', t('tab.sistema.chatprefs.ironic_label'), prefs.ironicTone)
-    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault);
+    + check('reasoning_default', t('tab.sistema.chatprefs.reasoning_default_label'), prefs.reasoningDefault)
+    + check('board', t('tab.sistema.chatprefs.board_label'), prefs.board)
+    + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.board_note'))}</div>`;
   const select = (id, field, label, opts) => `
     <div class="settings-row settings-row--center">
       <label class="settings-key settings-key--auto" for="${escHtml(id)}">${escHtml(label)}</label>

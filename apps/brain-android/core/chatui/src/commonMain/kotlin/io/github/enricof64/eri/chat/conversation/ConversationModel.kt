@@ -103,6 +103,8 @@ data class UiMessage(
     val replyTo: io.github.enricof64.eri.shared.history.ReplyRef? = null,
     /** The writer's name of a user message when the server stored it (couple group); "" = none. */
     val senderName: String = "",
+    /** SPEC §915: the chat board a stored `board` entry stands for (its `event.board_id`); null = not a board. */
+    val boardId: String? = null,
 ) {
     val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
 
@@ -119,6 +121,8 @@ data class UiMessage(
     companion object {
         const val LOCAL_PREFIX = "local-"
         const val KIND_BACKGROUND_RESULT = "background_result"
+        /** SPEC §915: the entry the server writes when a chat board starts (`event.board_id` = its task). */
+        const val KIND_BOARD = "board"
     }
 }
 
@@ -236,6 +240,7 @@ object ConversationReducer {
         sources = m.sources,
         seq = m.seq,
         eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+        boardId = if (m.kind == UiMessage.KIND_BOARD) (m.event?.get("board_id") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } else null,
         totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
         mailCard = m.mailCard?.takeIf { it.valid },
         secretCard = m.secretCard?.takeIf { it.valid && it.drawable },

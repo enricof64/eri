@@ -341,6 +341,15 @@ class HistoryApi(
             kotlinx.serialization.json.buildJsonObject { put("state", kotlinx.serialization.json.JsonPrimitive(state)) }.toString(),
             io.github.enricof64.eri.shared.history.ChatTimer.serializer())
 
+    // ── chat board (SPEC §915) ──────────────────────────────────────────────
+    /** The board task: its compact snapshot, to draw a stored `board` entry when a chat is reopened. */
+    suspend fun boardTask(id: String): io.github.enricof64.eri.shared.history.BoardTask =
+        getJson("/v1/app/tasks-bg/${seg(id)}", io.github.enricof64.eri.shared.history.BoardTask.serializer())
+
+    /** `cancel` stops the whole board; `board/start` skips the countdown; `board/cards/{card}/stop` stops one card. */
+    suspend fun boardAction(id: String, path: String): io.github.enricof64.eri.shared.history.BoardTask =
+        send("/v1/app/tasks-bg/${seg(id)}/$path", Verb.POST, "{}", io.github.enricof64.eri.shared.history.BoardTask.serializer())
+
     // ── artifacts (SPEC §18.2) ──────────────────────────────────────────────
     /** The artifacts of a conversation, each with its versions. */
     suspend fun artifacts(conversationId: String): ArtifactList =

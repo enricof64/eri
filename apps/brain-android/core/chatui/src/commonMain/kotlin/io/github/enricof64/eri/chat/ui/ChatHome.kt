@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chat.conversation.ensureBoard
+import io.github.enricof64.eri.chat.conversation.startBoard
+import io.github.enricof64.eri.chat.conversation.stopBoard
+import io.github.enricof64.eri.chat.conversation.stopBoardCard
 import io.github.enricof64.eri.ui.components.HideKeyboardWhenDrawerOpens
 import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import androidx.compose.foundation.layout.Box
@@ -216,6 +220,7 @@ fun ChatHome(
     val imageMode by conversation.imageMode.collectLifecycle()
     val modelChoice by conversation.modelChoice.collectLifecycle()
     val inlineApprovals by conversation.approvals.collectLifecycle()
+    val boardsUi by conversation.boards.collectLifecycle()
     val showThinking by conversation.showThinking.collectLifecycle()
     val animations by conversation.animations.collectLifecycle()
     val thinkingUi by conversation.thinkingUi.collectLifecycle()
@@ -877,6 +882,7 @@ fun ChatHome(
                 attachmentLoads = attachmentLoads,
                 agents = ags.agents, agent = agent, folders = folders, draft = draft, modelChoice = modelChoice,
                 approvals = inlineApprovals,
+                boards = boardsUi,
                 deepSearch = deepSearch,
                 imageMode = imageMode,
                 showThinking = showThinking,
@@ -954,6 +960,10 @@ fun ChatHome(
                     cs.conversation?.let { c -> vm.openFiles(FolderScope.conversation(c.id), chatTitle) }
                 } },
                 onDecideApproval = { id, approve, remember -> conversation.decideApproval(id, approve, remember) },
+                // SPEC §915: the chat board card
+                board = BoardActions(onStopAll = { conversation.stopBoard(it) }, onStart = { conversation.startBoard(it) },
+                    onStopCard = { b, c -> conversation.stopBoardCard(b, c) }),
+                onNeedBoard = { conversation.ensureBoard(it) },
                 loadApprovalImage = { id -> conversation.approvalImage(id) },
                 groupApprovals = GroupApprovalActions(
                     onToggle = conversation::toggleGroupItem, onSelectAll = conversation::selectAllGroup,

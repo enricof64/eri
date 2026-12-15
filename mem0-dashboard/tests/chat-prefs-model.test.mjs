@@ -18,13 +18,13 @@ const REGISTRY = {
 
 test('normalizePrefs: defaults and tolerance', () => {
   const p1 = PM.normalizePrefs(null);
-  assert.deepEqual(p1, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  assert.deepEqual(p1, { showThinking: true, ironicTone: false, board: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p2 = PM.normalizePrefs({});
-  assert.deepEqual(p2, { showThinking: true, ironicTone: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  assert.deepEqual(p2, { showThinking: true, ironicTone: false, board: false, reasoningDefault: true, reasoningLevel: '', defaultModel: '', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
 
   const p3 = PM.normalizePrefs({ show_thinking: false, ironic_tone: true, reasoning_default: true, reasoning_level: 'high', default_model: 'eri-high', work_mode: true });
-  assert.deepEqual(p3, { showThinking: false, ironicTone: true, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
+  assert.deepEqual(p3, { showThinking: false, ironicTone: true, board: false, reasoningDefault: true, reasoningLevel: 'high', defaultModel: 'eri-high', projectsSpace: '', feedbackProject: '', samplingChat: '', samplingCode: '', animations: 'playful', contentLanguage: '', pinnedModels: null });
   // «Modalità Lavoro» is retired (SPEC §834): an old server value is ignored, never surfaced
   assert.equal('workMode' in PM.normalizePrefs({ work_mode: true }), false);
 
@@ -164,4 +164,11 @@ test('content language pref (language policy): it|en|fr, anything else is not ch
   assert.equal(PM.effectiveContentLanguage('', 'it-CH'), 'it');
   assert.equal(PM.effectiveContentLanguage('', 'de'), 'en');
   assert.equal(PM.effectiveContentLanguage('', ''), 'en');
+});
+
+test('normalizePrefs and prefsPatch: the chat board switch (SPEC §915) is off unless saved on', () => {
+  assert.equal(PM.normalizePrefs({}).board, false);
+  assert.equal(PM.normalizePrefs({ board: 'yes' }).board, false);
+  assert.equal(PM.normalizePrefs({ board: true }).board, true);
+  assert.deepEqual(PM.prefsPatch('board', true), { board: true });
 });

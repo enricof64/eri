@@ -249,6 +249,12 @@ class ConversationViewModel(
     internal val _approvals = MutableStateFlow(InlineApprovalsUi())
     val approvals: StateFlow<InlineApprovalsUi> = _approvals.asStateFlow()
 
+    /** SPEC §915: the chat boards of the open conversation (latest snapshot of each); see ConversationVmBoard.kt. */
+    internal val _boards = MutableStateFlow(BoardUi())
+    val boards: StateFlow<BoardUi> = _boards.asStateFlow()
+    /** Boards already asked for (a stored `board` entry is read once; a failed read is asked again on a later draw). */
+    internal val boardAsked = mutableSetOf<String>()
+
     /** Show the «Ragionamento» block (SPEC §37.3): the user's preference, cached on the device. */
     private val _showThinking = MutableStateFlow(chatPrefsStore.showThinking() ?: true)
     val showThinking: StateFlow<Boolean> = _showThinking.asStateFlow()
