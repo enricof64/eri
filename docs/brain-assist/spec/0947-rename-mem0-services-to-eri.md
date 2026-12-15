@@ -150,7 +150,7 @@ S1 and S2 can be developed in parallel; S3 must follow S2 because it touches the
 - No deletion of the old GHCR packages.
 - No change to files on an operator's host; the repository only provides the checklist and a read-only check.
 
-### 947.9 Open questions (recommended defaults, owner may overrule)
+### 947.9 Owner decisions (2026-12-15: dashboard = `eri-dashboard`; Python package = `brain_api`; no outside install pulled the old names yet, so the compatibility window is the SHORTEST one: network aliases and env fallbacks for 1 release, and NO dual publishing of the old image names; the owner asked to do the rename fast)
 
 1. **Dashboard name:** `eri-dashboard` (recommended: it serves Chat and Code as well, and the window name already says so) or `eri-brain-dashboard` (symmetry with the other three). Default: `eri-dashboard`.
 2. **How long the compatibility lasts:** three releases for network aliases and env fallbacks, two release cycles for the old image names (recommended; the cost is carrying a retag step and four extra packages). Shorter is possible if no outside install exists yet, which would let S6 follow S4 closely.
