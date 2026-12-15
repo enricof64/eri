@@ -251,7 +251,7 @@ this scan should be repeated before each release.
 with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0
 dual licence), libjpeg-turbo, libpng, OpenJPEG, LittleCMS, zlib, ICU, abseil,
 AGG 2.3 and others, all permissive. Their licence texts ship inside the wheel
-(`pypdfium2-*.dist-info/licenses/`), so they are in the `mem0-ingest` image
+(`pypdfium2-*.dist-info/licenses/`), so they are in the `mem0-ingest` and `brain-assist` images
 as installed.
 
 Also installed by Dockerfiles: `vdirsyncer` (BSD-3-Clause), `ruff` (MIT), and

@@ -10,6 +10,7 @@ before the turn is recorded) is visible to its owner for a short while.
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import time
 from typing import Any, Dict, List, Optional
@@ -249,7 +250,8 @@ async def render_artifact(request: Request, aid: str,
                           p: Principal = Depends(require_principal)):
     art = await visible(aid, p)
     v = _version(art, version)
-    doc, nonce = render.document(art, v, theme=theme, lang=lang)
+    # rasterising a PDF (SPEC §938) is blocking work: off the event loop, whatever the type
+    doc, nonce = await asyncio.to_thread(render.document, art, v, theme=theme, lang=lang)
     body = doc.encode()
     hdrs = dict(render.headers(v["type"], nonce))
     hdrs["Cache-Control"] = _cache(art, version)

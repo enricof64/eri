@@ -6,6 +6,7 @@ cryptography>=42  # cifratura Web Push delle notifiche (assist/push.py); senza, 
 Pillow>=10  # P3: riduzione delle immagini a 896 px JPEG (assist/vision.py); senza, passano intatte
 av>=12  # P7: decodifica e taglio delle registrazioni delle chiamate (assist/calls.py); senza, il file va intero allo STT
 pypdf>=4  # Condividi con ERI: testo dei PDF allegati (assist/attachments.py); senza, dei PDF solo nome e dimensione
+pypdfium2>=4  # SPEC §938: rasterises PDF artifacts page by page for the in-app preview (BSD-3/Apache-2.0 wheel, bundles PDFium ~4 MB); without it the PDF card has no pages
 python-docx>=1.1  # create_office_file (SPEC §435): Word documents; same pins as mem0-ingest
 openpyxl>=3.1  # create_office_file: Excel workbooks
 python-pptx>=1.0  # create_office_file: PowerPoint decks
