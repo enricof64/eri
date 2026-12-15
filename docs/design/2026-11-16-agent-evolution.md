@@ -119,7 +119,7 @@ The compile function is the only new code on the enforcement path; `allows()` is
   space refuses must keep saving; only the picker is filtered). A connector in `servers` is accepted even when it is not connected now (and with
   the same rule as a pattern in `tools` today: names are deterministic, and at run time only the caller's own or the space's servers can match);
   an invalid slug or mode is a 422 `agents.tool_spec_invalid`.
-- `MAX_TOOLS = 100`: `all` is one pattern; `some` expands.
+- `MAX_TOOLS = 200` (env `AGENT_MAX_TOOLS`): `all` is one pattern; `some` expands.
 - In a work space the catalogue is filtered by the space: built-ins limited to `SPACE_TOOLS` (+ `consult_agent` gating),
   phone actions to `SPACE_DEVICE_TOOLS`, servers to the space's.
 

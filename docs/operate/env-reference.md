@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1797 names: A=671, B=255, C=810, D=14, E=47 (class E is not listed below).
+1798 names: A=671, B=255, C=811, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -706,8 +706,8 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_SCHEDULE_CATCHUP` | brain-assist |  | - | System > Jobs (schedules) |
 | `AGENT_TICKETS_DEDUPE_DAYS` | brain-assist | `7` | configuration | System > Instance > Retention |
 | `AGENT_TICKETS_PER_DAY` | brain-assist | `5` | configuration | Settings > Models > Budgets |
-| `AGENT_TOOLS_MODE` | brain-assist |  | - | Studio |
-| `AGENT_TOOL_PACKS` | brain-assist, install/scripts | `off` | - | Studio > agent > Tools (per agent) |
+| `AGENT_TOOLS_MODE` | brain-assist |  | configuration | Studio |
+| `AGENT_TOOL_PACKS` | brain-assist, install/scripts | `off` | configuration | Studio > agent > Tools (per agent) |
 | `AGENT_TRIGGERS_ENABLED` | brain-assist |  | - | Studio |
 | `AGENT_TRIGGERS_PER_DAY` | brain-assist |  | - | Settings > Models > Budgets |
 | `AGENT_TRIGGERS_PER_HOUR` | brain-assist |  | - | Settings > Models > Budgets |
@@ -975,6 +975,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `AGENT_MAIL_DOMAIN` | brain-assist |  | - |  |
 | `AGENT_MAIL_LOCAL` | brain-assist |  | - |  |
 | `AGENT_MAIL_TRIGGER` | brain-assist |  | - |  |
+| `AGENT_MAX_TOOLS` | brain-assist |  | configuration |  |
 | `AGENT_MEMORY_FEED_LEGACY` | brain-assist |  | - |  |
 | `AGENT_NOTES_MAX_BYTES` | brain-assist |  | - |  |
 | `AGENT_NOTES_MAX_LINES` | brain-assist |  | - |  |

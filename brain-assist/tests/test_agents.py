@@ -109,6 +109,20 @@ def test_validation(client, fam, body, code):
     assert r.status_code == 422 and r.json()["error"]["code"] == code
 
 
+def test_tools_cap_200_accepted_201_refused(client, fam, monkeypatch):
+    monkeypatch.delenv("AGENT_MAX_TOOLS", raising=False)
+    assert agents.MAX_TOOLS == 200
+    ok = client.post("/v1/agents", json={"name": "big", "tools": [f"srv__t{i}_*" for i in range(200)]}, headers=A)
+    assert ok.status_code == 201 or ok.status_code == 200, ok.text
+    bad = client.post("/v1/agents", json={"name": "big2", "tools": [f"srv__t{i}_*" for i in range(201)]}, headers=A)
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "agents.tools_invalid"
+    assert "200" in bad.json()["error"]["message"]
+    monkeypatch.setenv("AGENT_MAX_TOOLS", "5")
+    assert agents.max_tools() == 5
+    r = client.post("/v1/agents", json={"name": "s", "tools": [f"a{i}_*" for i in range(6)]}, headers=A)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "agents.tools_invalid"
+
+
 def test_patterns_may_name_future_tools(client, fam):
     a = mk(client, tools=["mcp_media_*", "device:set_timer", "web_*"])
     assert a["tools"] == ["mcp_media_*", "device:set_timer", "web_*"]

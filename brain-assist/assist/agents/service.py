@@ -37,7 +37,16 @@ VISIBILITIES = ("private", "everyone", "people")
 NAME_CHARS = 80
 DESCRIPTION_CHARS = 500
 INSTR_CHARS = 8000
-MAX_TOOLS = 100
+MAX_TOOLS = 200      # default of AGENT_MAX_TOOLS: names (or patterns) an agent definition may list; NOT what a turn declares
+
+
+def max_tools() -> int:
+    """Cap on the NAMES in an agent definition (`AGENT_MAX_TOOLS`, default 200). It does not change what a turn declares
+    to the model: that stays governed by `AGENT_TOOLS_MODE` / `AGENT_TOOL_PACKS` and `MCP_MAX_TOOLS`."""
+    try:
+        return max(1, int(os.environ.get("AGENT_MAX_TOOLS", "").strip() or MAX_TOOLS))
+    except ValueError:
+        return MAX_TOOLS
 MAX_KNOWLEDGE = 50
 MAX_STARTERS = 8
 STARTER_CHARS = 300
@@ -500,8 +509,8 @@ def _tools(raw: Any, p: Any) -> Optional[List[str]]:
     tools that do not exist yet (future MCP servers)."""
     if raw is None:
         return None
-    if not isinstance(raw, list) or len(raw) > MAX_TOOLS:
-        raise ApiError(422, "agents.tools_invalid", f"tools must be a list of at most {MAX_TOOLS} names")
+    if not isinstance(raw, list) or len(raw) > max_tools():
+        raise ApiError(422, "agents.tools_invalid", f"tools must be a list of at most {max_tools()} names")
     known = known_tools(p)
     out: List[str] = []
     for t in raw:
@@ -692,9 +701,9 @@ def validate(data: Dict[str, Any], p: Any, partial: bool = False) -> Dict[str, A
         if data.get("tools") is not None:
             raise ApiError(422, "agents.tools_conflict", "send tools or tool_spec, not both")
         flat = compile_tool_spec(data["tool_spec"], p)      # every part already validated
-        if len(flat) > MAX_TOOLS:
+        if len(flat) > max_tools():
             raise ApiError(422, "agents.tools_invalid",
-                           f"tools must be a list of at most {MAX_TOOLS} names")
+                           f"tools must be a list of at most {max_tools()} names")
         out["tools"] = flat
     elif has("tools"):
         out["tools"] = _tools(data.get("tools"), p)

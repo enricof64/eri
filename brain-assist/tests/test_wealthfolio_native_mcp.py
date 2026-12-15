@@ -204,14 +204,14 @@ def test_preset_prunes_exactly_the_replaced_reads_and_keeps_the_rest_of_ours():
         assert f"{op}" in PRESET["instructions"]                                 # named, with the rule "without native, use ours"
 
 
-def test_tool_budget_fits_the_production_cap_of_100():
+def test_tool_budget_fits_the_production_cap():
     """MCP_MAX_TOOLS counts every MCP tool of the turn, `finance` before `wealthfolio`: 44 + 54 = 98. An agent's list is
-    capped at 100 NAMES (agents.service.MAX_TOOLS), so three globs stand for seven read-only finance operations."""
-    assert len(preset_oapi()) + len(preset_native()) == 98 <= 100
+    capped at 200 NAMES (agents.service.MAX_TOOLS, AGENT_MAX_TOOLS), so three globs stand for seven read-only finance operations."""
+    assert len(preset_oapi()) + len(preset_native()) == 98 <= 200
     # with the three native reads of SPEC §936 the production MCP_MAX_TOOLS must be 101 (it is 100 today): a host setting, in the
     # PR of SPEC §937 and docs/operate/finance-native.md, so the cap never silently drops a Wealthfolio tool
     assert 98 + RESERVED_NATIVE_READS == 101
-    assert len(PRESET["tools"]) <= 100 and sum(t.startswith("oapi__finance__") and "*" in t and "native" not in t for t in PRESET["tools"]) == 3
+    assert len(PRESET["tools"]) <= 200 and sum(t.startswith("oapi__finance__") and "*" in t and "native" not in t for t in PRESET["tools"]) == 3
     assert "oapi__finance__native_*" in PRESET["tools"] and "finance_*" in PRESET["tools"]          # the native tools of SPEC §936/§937
 
 

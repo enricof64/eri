@@ -88,7 +88,7 @@ card is then the only gate, and a `commit_*` tool is never marked `trusted`.
 
 An agent preset is also a budget. The registry caps the tools of a turn (`MCP_MAX_TOOLS`, ordered by server slug: the later
 server is cut first, silently; with `AGENT_TOOLS_MODE=scoped` only the agent's listed tools count, otherwise the tools of every server
-offered to ERI do too) and an agent's list at 100 names. Count the real numbers (our operations + native tools),
+offered to ERI do too) and an agent's list at 200 names (`AGENT_MAX_TOOLS`, which only caps the definition, not what a turn declares). Count the real numbers (our operations + native tools),
 prefer a handful of globs over names for homogeneous read-only operations, drop what ours already covers, and test the sum.
 What does not fit is listed in the docs as "in the catalogue, not offered" (a local copy of the preset can add it).
 

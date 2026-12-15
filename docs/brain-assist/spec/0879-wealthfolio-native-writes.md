@@ -38,7 +38,7 @@ native ones replace. Guide, catalogue (Observed column) and decision table: `int
   `committed: false`, `errors`, `duplicate_skipped`, `status` of each row; a failure is a `WealthfolioError` with Wealthfolio's words.
 - **Preset «ERI Finance» 2.3.0** (instructions 7947/7965 characters, < 8000, EN and IT): 54 native tools (19 reads, 17 previews that
   run at once, 18 writes that ask on the phone) + 40 finance names (44 operations; three globs stand for seven read-only ones
-  because an agent's list is capped at 100 names) = 98 MCP tools, within `MCP_MAX_TOOLS=100` **in `AGENT_TOOLS_MODE=scoped`** (production: only the agent's own list counts); in `legacy` mode the tools of the servers offered to ERI count too (`MCP_MAX_TOOLS >= 98 + those`; tested both ways). The generic native writes: accounts,
+  because an agent's list is capped at 200 names) = 98 MCP tools, within `MCP_MAX_TOOLS=100` **in `AGENT_TOOLS_MODE=scoped`** (production: only the agent's own list counts); in `legacy` mode the tools of the servers offered to ERI count too (`MCP_MAX_TOOLS >= 98 + those`; tested both ways). The generic native writes: accounts,
   holdings snapshots, alternative assets, asset classification, transaction categories (create), categorization rules (+ change and
   rerun), spending splits, budgets, events and tags, transaction categories, quote import, asset update, activity import, updates
   (void, approve, batches) and deletions. Nothing is trusted: every commit is a card with frozen arguments; the previews run at once.

@@ -78,7 +78,7 @@ expiry (`--expires-days`). Rotate by creating the new token, updating the connec
    Per-tool choices: *Agent Studio → ERI Finance → Tool permissions* lists all 83 tools with `Allow` / `Ask` / `Deny`
    (SPEC §891); a `commit_*` tool is a confirm step and stays behind the card.
 4. The packaged preset «ERI Finance» (2.3.0) allows 54 native tools next to 40 `oapi__finance__` names (44 operations; three
-   globs, `simula_*`, `*_calendar`, `spese_*`, stand for seven read-only ones, because an agent's `tools` list is capped at 100
+   globs, `simula_*`, `*_calendar`, `spese_*`, stand for seven read-only ones, because an agent's `tools` list is capped at 200
    names): 19 reads and 17 previews that run at once, and 18 writes (each a phone card, arguments frozen). Without the
    connector those names match nothing. **Raise `MCP_MAX_TOOLS`** (default 40, one cap for ALL tool servers, ordered by server slug) to 100: the
    Finance agent then offers 44 + 54 = 98 tools, and `finance` sorts before `wealthfolio`, so at 40 the native tools are cut

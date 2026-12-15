@@ -102,7 +102,7 @@ def blueprint(p: Any) -> Dict[str, Any]:
                               "description": f"<= {svc.DESCRIPTION_CHARS} chars",
                               "keywords": f"3..{svc.MAX_KEYWORDS} words/phrases (a trailing * is a prefix), each <= {svc.KEYWORD_CHARS} chars",
                               "instructions": f"required, >= 40 and <= {svc.INSTR_CHARS} chars: method, data, limits",
-                              "tools": f"explicit list, <= {svc.MAX_TOOLS} names or patterns, never null",
+                              "tools": f"explicit list, <= {svc.max_tools()} names or patterns, never null",
                               "starters": "short example questions", "emoji": "one emoji", "color": "#rrggbb",
                               "model": "optional model alias"},
                    "always": "created PRIVATE and DISABLED; no autonomy, no schedule, cannot consult agents",
