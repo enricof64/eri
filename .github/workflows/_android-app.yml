@@ -428,7 +428,7 @@ jobs:
           # setup-android installs cmdline-tools/<version> and puts it on PATH.
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKM" ] || SDKM=sdkmanager
-          yes | "$SDKM" --licenses > /dev/null
+          { yes || true; } | "$SDKM" --licenses > /dev/null   # `yes` dies of SIGPIPE when sdkmanager stops reading: under pipefail that failed the step
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Setup Gradle
