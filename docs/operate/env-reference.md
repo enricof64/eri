@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1799 names: A=671, B=255, C=812, D=14, E=47 (class E is not listed below).
+1802 names: A=674, B=255, C=812, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -340,10 +340,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GITHUB_APP_WEBHOOK_SECRET` | brain-assist |  | configuration |  |
 | `GITHUB_EVENT_NAME` | install/scripts |  | - |  |
 | `GITHUB_EVENT_PATH` | install/scripts |  | - |  |
+| `GITHUB_OUTPUT` | install/scripts |  | - |  |
 | `GITHUB_REF` | install/scripts |  | - |  |
 | `GITHUB_REPOSITORY` | install/scripts |  | - |  |
 | `GITHUB_REPOSITORY_OWNER` | install/scripts |  | - |  |
 | `GITHUB_REPO_TOOL` | brain-assist |  | configuration |  |
+| `GITHUB_RUN_ID` | install/scripts |  | - |  |
+| `GITHUB_STEP_SUMMARY` | install/scripts |  | - |  |
 | `GITHUB_TOKEN` | install/scripts |  | - |  |
 | `GIT_FORGE_BASE` | (root) |  | - |  |
 | `GMESSAGES_PROVISIONING_SECRET` | brain-assist |  | - |  |
