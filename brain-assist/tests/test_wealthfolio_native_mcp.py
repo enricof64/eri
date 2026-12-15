@@ -185,8 +185,13 @@ def test_preset_instructions_fit_say_which_to_use_and_route_the_native_edits():
     assert PRESET["version"] == "2.4.0"
 
 
+# The two reads of the native surface (SPEC §936) are the agent's own tools, not Wealthfolio operations:
+# the decision table and the oapi preset cover the 47 Wealthfolio-era operations only.
+NATIVE_SURFACE = {"native_status", "native_institutions"}
+
+
 def test_preset_prunes_exactly_the_replaced_reads_and_keeps_the_rest_of_ours():
-    ops = {op["name"] for op in openapi.operations(lean_openapi())}
+    ops = {op["name"] for op in openapi.operations(lean_openapi())} - NATIVE_SURFACE
     pruned = {r["op"] for r in DECISIONS["operations"] if r["decision"] == "replace"}
     assert pruned == {"storico_patrimonio", "obiettivi", "cerca_operazioni"}
     assert set(preset_oapi()) == ops - pruned and "oapi__finance__*" not in PRESET["tools"]
@@ -506,7 +511,7 @@ def test_catalogue_is_consistent():
 
 
 def test_decision_table_covers_exactly_the_47_finance_operations():
-    ops = {op["name"] for op in openapi.operations(lean_openapi())}
+    ops = {op["name"] for op in openapi.operations(lean_openapi())} - NATIVE_SURFACE
     rows = DECISIONS["operations"]
     assert len(rows) == len(ops) == 47 and {r["op"] for r in rows} == ops
     for r in rows:

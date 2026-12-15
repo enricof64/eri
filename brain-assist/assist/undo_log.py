@@ -180,6 +180,9 @@ NO_EFFECT = (
     "hub_search", "hub_describe", "hub_propose_install", "percorso", "confirm_action", "project_diagram", "project_diagrams", "project_files", "python", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search", "request_connector_setup", "setup_status", "setup_discovery", "propose_host_change",
+    # SPEC §936: each only shows a `finance_write` card; the effect is the approved card's, recorded when it runs
+    "finance_link_start", "finance_link_complete", "finance_adopt_session", "finance_add_account", "finance_import_statement",
+    "finance_sync_now", "finance_split_write",
 )
 for _n in NO_EFFECT:
     REVERSIBILITY[_n] = Rev(NONE)

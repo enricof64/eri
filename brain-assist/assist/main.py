@@ -35,6 +35,7 @@ from .tickets import inbox as _ticket_open  # noqa: F401  SPEC §880 `ticket_ope
 from .tools import attachment_view as _attachment_view, drive as _drive, mail_attach as _mail_attach, nextcloud as _nextcloud  # noqa: F401  SPEC §859 tools register here, not in tools/__init__, to keep the import-cycle ratchet
 from .tools import share as _share  # noqa: F401  SPEC §861 share-link tools, same reason
 from .hub import tools as _hub_tools  # noqa: F401  registers hub_search/describe/propose_install (SPEC §852); here, not in tools/, to keep the import-cycle ratchet
+from . import finance_agent_tools as _finance_agent_tools  # noqa: F401  registers the Finance agent's bank/split tools and the finance_write executor (SPEC §936); here, not in tools/, like the hub tools
 from .webpush import router as webpush_router
 from .apns import router as apns_router
 from .app_routes_brain import router as app_brain_router

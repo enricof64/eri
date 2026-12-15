@@ -31,6 +31,10 @@ EXCEPTIONS = {
     "ticket_open": "an inbox tool of an unattended job (SPEC §880): never offered in a chat or an eval turn; covered by tests/test_schedule_inbox.py",
     **{t: "the public Hub (SPEC §852): needs a configured hub and, to install, an approval card; covered by tests/test_hub_discovery.py"
        for t in ("hub_search", "hub_describe", "hub_propose_install")},
+    **{t: "SPEC §936: asks a `finance_write` approval card (flag FINANCE_WRITES_ENABLED, the Finance agent only): an eval turn refuses writes "
+          "before any card; covered by tests/test_finance_agent_tools.py"
+       for t in ("finance_link_start", "finance_link_complete", "finance_adopt_session", "finance_add_account", "finance_import_statement",
+                 "finance_sync_now", "finance_split_write")},
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"
        for t in ("drive_search", "drive_read", "attachment_view", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
