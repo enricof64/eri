@@ -178,7 +178,7 @@ jobs:
           : "${ANDROID_HOME:?no Android SDK on this runner}"
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKM" ] || SDKM=sdkmanager
-          yes | "$SDKM" --licenses > /dev/null
+          { yes || true; } | "$SDKM" --licenses > /dev/null   # `yes` dies of SIGPIPE when sdkmanager stops reading: under pipefail that failed the step
           "$SDKM" "platforms;android-36" "build-tools;$BUILD_TOOLS" > /dev/null
 
       - name: Setup Gradle
