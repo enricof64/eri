@@ -1,0 +1,48 @@
+# ERI Finance: the host jobs, in one place (entry points, order, what each one may call)
+
+The finance-agent container has no scheduler of its own. Everything unattended is one `docker exec` from the **host's cron**. Absolute python path and a minimal `PATH`
+(the host cron has none): the examples use `/usr/local/bin/python3` and a container named `finance-agent`; use yours. Every job is idempotent, exits 0 when its
+feature flag is off ("nothing to do") and is safe to run twice. None of them sends a PSU header, ever (SPEC §932).
+
+| Order | Job | Command (after `docker exec finance-agent /usr/local/bin/python3 -m`) | Needs | Calls out? |
+|---|---|---|---|---|
+| 1 | Bank sync | `finance_agent.native.sync` (`--dry-run`, `--person`, `--connection`) | `FINANCE_NATIVE_ENABLED`, the call ledger | the bank, within the per-connection budget |
+| 2 | History import (once, per account, before the boundary date) | `finance_agent.native.history {check,accounts,alias,preview,commit,parity}` | `FINANCE_NATIVE_ENABLED`, a read-only DSN file for the legacy table | no (reads the legacy table) |
+| 3 | Native to wrapper feed | `finance_agent.native.legacy_feed run [--dry-run] [--person P]`, `grant` / `revoke` / `export --out FILE` | `FINANCE_LEGACY_FEED`; the Wealthfolio push also `FINANCE_LEGACY_FEED_WF_PUSH` and a stored per-person grant | the person's Wealthfolio, only with the push flag and the grant |
+| 4 | Portfolio prices and FX | `finance_agent.native.portfolio.cli sync --person P [--dry-run] [--max-requests N]` | `FINANCE_PORTFOLIO_ENABLED` | the opt-in price providers, within their daily caps |
+| 5 | Portfolio parity against Wealthfolio | `finance_agent.native.portfolio.parity` | `FINANCE_PORTFOLIO_ENABLED` | the person's Wealthfolio (read only) |
+| 6 | Session adoption (one-off) | `finance_agent.native.adopt --person P --session-id S [--one-fetch-per-day] [--one-session-per-user]` | the provider's credential files | one counted `GET /sessions/{id}` |
+
+## Suggested order and timing
+
+* **Sync first, once a day**, at a time that does not collide with any other consumer of the same bank session (the budget guard makes a second run the same day a no-op,
+  but the bank's own allowance is shared). Run the jobs that read the synced data **after** it, in the order of the table: feed, prices, then (if you use it) the plan's
+  transfer matcher (`finance_agent.plan.run match`, see `docs/operate/finance-plan.md`).
+* Take the table's step 2 and 6 as **operator actions**, not cron lines: they are phases of the cutover runbook (`docs/operate/finance-cutover.md`), run by a person
+  who reads the preview first.
+* One crontab line per job, each with its own `flock` so a slow run never overlaps the next, and a log that never contains an amount or a description (the jobs
+  print counts and opaque ids only):
+
+```
+17 6 * * *  /usr/bin/flock -n /tmp/finance-sync.lock docker exec finance-agent /usr/local/bin/python3 -m finance_agent.native.sync
+37 6 * * *  /usr/bin/flock -n /tmp/finance-feed.lock docker exec finance-agent /usr/local/bin/python3 -m finance_agent.native.legacy_feed run
+```
+
+## Before you rely on a job
+
+1. Run it with `--dry-run` (sync, legacy_feed, portfolio sync support it): it prints what it would do and does nothing.
+2. Check `native_status` in chat or `/status`: the connection states, the consent end and today's call budget are there (counts and dates only).
+3. A job that cannot reach its database or ledger **fails closed**: no bank call, no write, a non-zero exit and one line saying which part is down.
+
+## The renewal drill (before retiring any other consumer of a bank session)
+
+A renewed consent is a **new session with new account ids**. Rehearse it once, on the account you migrated first:
+
+1. Turn the other consumer of that session off *first*: on a bank that allows one session per user a new authorisation expires the old one, and `ensure_new_consent_allowed`
+   refuses a new authorisation for a bank flagged one-session.
+2. Start the new link from the card (never from a job). After the consent, list the new accounts: each carries the bank's identification hash that the call ledger
+   kept at adoption; match old to new accounts by that hash, not by name.
+3. Run `sync --dry-run` and confirm the planned calls are within the policy of the new connection; then one real run; then check that no movement is duplicated (the
+   history before the boundary date and the feed after it are disjoint by construction).
+4. Only then archive the old connection. The tooling for step 2 is by hand today: a helper that prints the old-to-new mapping is not built (it would need one counted
+   bank call to read the new session).
