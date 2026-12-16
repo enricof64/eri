@@ -25,7 +25,7 @@ Default is Guide. Background and Drive stay behind the existing autonomy levels 
 ### 949.3 Tools (each declared in `CATALOG` with its own risk class, §673)
 `computer.screen_look` (one frame), `computer.point` (guide marker), `computer.click`, `computer.type`, `computer.press`, `computer.scroll`,
 `computer.drag`. Instant commands with no model call (scroll, next tab, press a key) use the same tools and the same gate.
-- **Only the orb on screen**: the one thing ERI draws on the screen is the **Airy Orb V2**, which changes colour with the situation (idle, looking, acting, waiting for approval, paused, stopped; the colour map is part of S4). No marker, arrow, circle or label is drawn. Guide mode therefore says in words (chat or voice) where to look and what to press.
+- **Only the orb on screen**: the one thing ERI draws on the screen is the **ERI Orb v2**, which changes colour with the situation (idle, looking, acting, waiting for approval, paused, stopped; reusing the existing EriOrb v2 state table and colours, `ORB.md`; no new palette). No marker, arrow, circle or label is drawn. Guide mode therefore says in words (chat or voice) where to look and what to press.
 - **Frames**: only changed frames are sent, downscaled, timestamped, multi-display aware; the person can exclude apps from capture by bundle id (empty by default).
 - **Secrets**: a secure text field is never read or typed into (already §674); frames taken while an app on the person's own never-list is in front are dropped, not blurred.
 - Typing into the app uses Accessibility value-set when the field supports it; otherwise key events to that app only. After a select-all-and-replace it checks the whole field was selected.
@@ -37,7 +37,7 @@ Frames go to the model the person chose for the request (local model: nowhere el
 1. S1 pure core and tests: mode type, input-pause logic, frame-change gate, orb state machine (no OS calls; unit-tested on any OS).
 2. S2 macOS adapters: Accessibility actions, event posting, capture (ScreenCaptureKit), permission checks and plain-words guidance.
 3. S3 tools in `CATALOG` + approval texts + action-log fields.
-4. S4 the Airy Orb V2 overlay (states and colours) and the settings switches, including the person's own never-list.
+4. S4 the ERI Orb v2 overlay (states and colours) and the settings switches, including the person's own never-list.
 5. S5 verification on a real Mac with a small fixture app (type into a field, press a button, read it back through Accessibility, front app unchanged).
 
 ### 949.6 Not done on purpose
@@ -49,5 +49,5 @@ No Windows or Linux input backend in this spec; no unattended or scheduled contr
 ### 949.8 Decided by the owner (2026-12-17)
 1. Drive mode (real mouse and keyboard) is in the first release.
 2. Stop = double Esc, and nothing else to learn.
-3. The only on-screen element is the Airy Orb V2, colour = situation.
+3. The only on-screen element is the ERI Orb v2, colour = situation.
 4. No default never-list; the person adds their own.
