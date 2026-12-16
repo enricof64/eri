@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1806 names: A=678, B=255, C=812, D=14, E=47 (class E is not listed below).
+1810 names: A=678, B=256, C=812, D=14, E=50 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -815,6 +815,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_ASSETS_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_PLAN_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_PORTFOLIO_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_PORTFOLIO_STALE_DAYS` | integrations/wealthfolio |  | - | System > Instance > Retention |
 | `FINANCE_PRICE_USTREASURY_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |

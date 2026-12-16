@@ -1,0 +1,52 @@
+{
+ "_comment": "SPEC 943.5.3 golden vectors, invented data (2026-03, the 2nd is a Monday). Score = .30A+.15D+.25T+.20P+.10U; evidence override 0.92; cap 0.80; below 0.60 no candidate.",
+ "score_cases": [
+  {
+   "name": "exact amount, no text: 0.55 is below the review tier",
+   "out_day": 2,
+   "in_day": 2,
+   "cents": 10000,
+   "expect": null
+  },
+  {
+   "name": "transfer word, same day",
+   "out_day": 2,
+   "in_day": 2,
+   "cents": 10000,
+   "out_desc": "transfer",
+   "expect": 0.7
+  },
+  {
+   "name": "transfer word, next day",
+   "out_day": 2,
+   "in_day": 3,
+   "cents": 10000,
+   "out_desc": "transfer",
+   "expect": 0.67
+  },
+  {
+   "name": "transfer word, two business days",
+   "out_day": 2,
+   "in_day": 4,
+   "cents": 10000,
+   "out_desc": "transfer",
+   "expect": 0.632
+  },
+  {
+   "name": "four business days: outside the window of 3",
+   "out_day": 2,
+   "in_day": 6,
+   "cents": 10000,
+   "out_desc": "transfer",
+   "expect": null
+  },
+  {
+   "name": "mask of the other account: evidence override",
+   "out_day": 2,
+   "in_day": 3,
+   "cents": 12345,
+   "out_desc": "to 2222",
+   "expect": 0.92
+  }
+ ]
+}

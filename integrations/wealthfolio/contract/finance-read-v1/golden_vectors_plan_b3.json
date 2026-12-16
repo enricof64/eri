@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "note": "SPEC 943.6 golden vectors, invented data. A tx is [id, day, amount_units(signed), account, merchant, description].",
+  "conditions": [
+    {"name": "grouped any inside all", "conditions": {"all": [{"direction": "out"}, {"any": [{"merchant": "EXAMPLEMART"}, {"text": {"contains": "acme gym"}}]}]},
+     "tx": ["t1", "2026-03-05", -12.5, "a1", "ACME GYM", "FACTURE CARTE ACME GYM"], "match": true},
+    {"name": "any branch misses and direction mismatches", "conditions": {"all": [{"direction": "in"}, {"merchant": "EXAMPLEMART"}]},
+     "tx": ["t2", "2026-03-05", -12.5, "a1", "EXAMPLEMART", "x"], "match": false},
+    {"name": "amount range is absolute", "conditions": {"amount": {"min": 10, "max": 20}},
+     "tx": ["t3", "2026-03-05", -12.5, "a1", "M", "x"], "match": true},
+    {"name": "day of month range", "conditions": {"day_of_month": [1, 7]},
+     "tx": ["t4", "2026-03-28", -1, "a1", "M", "x"], "match": false},
+    {"name": "anchored regex", "conditions": {"text": {"regex": "^FACTURE.*GYM$"}},
+     "tx": ["t5", "2026-03-05", -1, "a1", "M", "facture carte acme gym"], "match": true}
+  ],
+  "refused_regex": ["^(a+)+$", "^(x|y)+$", "abc", "^(.*)\\1$"],
+  "order": {"note": "own category > person rule > learned rule > profile category > accepted suggestion > uncategorised; a linked tx is Transfer",
+            "cases": [{"has_own": true, "person_rule": true, "expect": "own"}, {"person_rule": true, "learned_rule": true, "expect": "person_rule"},
+                      {"learned_rule": true, "profile": true, "expect": "learned_rule"}, {"profile": true, "expect": "profile"}, {"expect": "none"}]}
+}

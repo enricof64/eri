@@ -136,7 +136,7 @@ def test_advisor_token_can_draft_but_has_no_commit(client, fake, env):
 
 # SPEC §879: the preset also offers the generic native writes. Each one is a pair: the preview runs at once, the commit
 # asks on the phone. These are the previews each commit of the preset needs next to it.
-RESERVED_NATIVE_READS = 3        # native_status, native_institutions, native_parity: the three GETs of SPEC §936 that `oapi__finance__native_*` admits
+RESERVED_NATIVE_READS = 3        # native_status, native_institutions, native_parity: the three GETs of SPEC §936 that `oapi__finance__native_*` admits (SPEC 943 adds five only while the plan is on: +5 = 106)
 PARTNER = {"commit_asset_classification_draft": "prepare_asset_classification",
            "commit_categorization_rule": "create_categorization_rule",
            "commit_transaction_categories": "propose_transaction_categories"}

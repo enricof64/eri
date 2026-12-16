@@ -267,7 +267,7 @@ def investment_outflow(desc: str, kind: str, amount: float, cat: str, tipo: str,
 
 
 def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequence[Regola],
-              own_names: Sequence[str] = (), sec_rx: Any = None) -> Tuple[List[Tx], Dict[str, int]]:
+              own_names: Sequence[str] = (), sec_rx: Any = None, pair: bool = True) -> Tuple[List[Tx], Dict[str, int]]:
     stats = {"righe": len(rows), "duplicati": 0, "scartate": 0, "trasferimenti_abbinati": 0}
     keep = []
     for r in rows:
@@ -295,7 +295,8 @@ def normalize(rows: List[Dict[str, Any]], conti: Dict[str, Conto], rules: Sequen
         txs.append(Tx(r["date"], round(r["_amount"], 2), r["wealthfolio_account_id"], desc,
                       f"{r['provider']}:{r.get('src_uid') or ''}", merchant(desc), cat, tipo,
                       bool(c and c.cointestato)))
-    txs, stats["trasferimenti_abbinati"] = pair_transfers(txs)
+    if pair:                       # SPEC 943: with the plan's transfer links on, `plan.filters.exclude_transfers` replaces this greedy pairing
+        txs, stats["trasferimenti_abbinati"] = pair_transfers(txs)
     return txs, stats
 
 

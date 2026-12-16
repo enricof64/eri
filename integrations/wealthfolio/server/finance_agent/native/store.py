@@ -312,6 +312,15 @@ def dsn_from_env(env: Optional[Dict[str, str]] = None) -> str:
     return (env.get("FINANCE_NATIVE_PG_DSN") or "").strip()
 
 
+def plan_schema_files(env: Optional[Dict[str, str]] = None) -> List[Path]:
+    """The plan schema files (SPEC 943.4, one per slice, each additive and idempotent), or none while `FINANCE_PLAN_ENABLED` (which needs
+    the native store and the view) is off: with the flag off `ensure_schema` runs exactly the statements it always ran."""
+    from ..plan import flags
+    base = Path(__file__).with_name("schema.sql").parent
+    names = ("schema_plan_b1.sql", "schema_plan_b2.sql", "schema_plan_b3.sql", "schema_plan_b4.sql")
+    return [base / n for n in names if (base / n).exists()] if flags.master(env) else []
+
+
 class PgStore(NativeStore):
     """Postgres through psycopg 3 (imported lazily: the tests never need it)."""
 
@@ -372,6 +381,8 @@ class PgStore(NativeStore):
         try:
             async with conn.cursor() as cur:
                 await cur.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
+                for extra in plan_schema_files():                  # SPEC 943: only with FINANCE_PLAN_ENABLED, after the base schema
+                    await cur.execute(extra.read_text(encoding="utf-8"))
                 for extra in portfolio_schema_files():           # SPEC 942: only with FINANCE_PORTFOLIO_ENABLED, after the base schema
                     await cur.execute(extra.read_text(encoding="utf-8"))
             await conn.commit()

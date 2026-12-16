@@ -1,0 +1,12 @@
+{
+ "contract_version": "1",
+ "note": "INVENTED, hand-worked (SPEC 943.13 B2). today = 2026-03-12. One envelope Food (category food), target 400.00, spend per month in cents on category food. Dec has no spend. Read by tests/test_plan_b2_envelopes.py; Kotlin and web are TODO.",
+ "today": "2026-03-12",
+ "target": 40000,
+ "spend": {"2026-01": 50000, "2026-02": 20000, "2026-03": 12000},
+ "cases": [
+  {"name": "no rollover", "rollover": "none", "cap": null, "carried_in": 0, "available": 28000, "pace": -0.087097, "projected": 25566, "note": "limit 40000; pace 12000/limit - 12/31 (limit 40000, 50000 with carry, 45000 with cap); rate median(0,1612.9,714.3)=714 x 19 days = 13566"},
+  {"name": "carry, negative then positive", "rollover": "carry", "cap": null, "carried_in": 10000, "available": 38000, "pace": -0.147097, "projected": 25566, "note": "Jan closes -10000, Feb limit 30000 spends 20000 closes +10000"},
+  {"name": "cap 50.00", "rollover": "cap", "cap": 5000, "carried_in": 5000, "available": 33000, "pace": -0.12043, "projected": 25566, "note": "carry stops at 5000"}
+ ]
+}

@@ -44,6 +44,7 @@ from . import cashflow, fmt, identity, portfolio, purchases, scenari, scopes, wf
 from .cashflow import Tx
 from .identity import Caller
 from .native.rawcrypto import RawLedgerUnavailable
+from .native.store import StoreError as native_store_error
 from .purchases import PurchaseError
 from .txsource import MemorySource, PgSource, SourceError, dsn_from_env
 from .wealthfolio import NoQuoteError, Wealthfolio, WealthfolioError
@@ -210,7 +211,24 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple
     sc, mine = _conti(who)
     conti = {c.id: c for c in mine}
     rows = await _source(request).transactions(list(conti), dal, al)
-    txs, stats = cashflow.normalize(rows, conti, _rules(), sc.nomi_di(who.user), _sec_rx())
+    from .plan import runtime as plan_runtime
+    plan_on = await plan_runtime.is_on(request, who.user, "TRANSFERS")      # SPEC 943: master flag + FINANCE_PLAN_TRANSFERS + the person's switch
+    txs, stats = cashflow.normalize(rows, conti, _rules(), sc.nomi_di(who.user), _sec_rx(), pair=not plan_on)
+    if plan_on:
+        from .plan import loaders, transfer_service
+        try:
+            txs = await transfer_service.overlay(await loaders.link_store(request), who.user, txs)
+            stats["trasferimenti_abbinati"] = sum(1 for t in txs if t.categoria == cashflow.TRANSFER_CAT) // 2
+        except native_store_error:                      # the overlay store is down: fall back to the greedy pairing, never a broken screen
+            txs, stats["trasferimenti_abbinati"] = cashflow.pair_transfers(txs)
+    if await plan_runtime.is_on(request, who.user, "RULES"):          # SPEC 943.6: own category > rules > merchant definition
+        from .plan import category_overlay, ops_rules, registry
+        try:
+            subs = (await plan_runtime.store(request, "subs", registry.FACTORIES["subs"])
+                    if await plan_runtime.is_on(request, who.user, "SUBSCRIPTIONS") else None)
+            txs = await category_overlay.apply(txs, who.user, await plan_runtime.store(request, "rules", registry.FACTORIES["rules"]), subs)
+        except native_store_error:
+            pass                                          # the rule store is down: the feed's own categories, never a broken screen
     return txs, stats, conti
 
 

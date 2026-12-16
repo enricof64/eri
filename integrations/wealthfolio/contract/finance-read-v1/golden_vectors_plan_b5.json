@@ -1,0 +1,15 @@
+{
+ "contract_version": "1",
+ "note": "INVENTED, hand-worked (SPEC 943.13 B5), cents. today = 2026-03-10 (a Tuesday); no income known so the horizon is the end of the month, 2026-03-31. L=100000, B=20000, one active subscription of 1500 due 2026-03-20 (R), no envelopes, no pending card. safe = 100000-20000-1500 = 78500. Verdicts at the boundaries: after = safe - X.",
+ "today": "2026-03-10",
+ "liquidity": 100000, "buffer": 20000, "due": [{"next_due": "2026-03-20", "cents": 1500}],
+ "cases": [
+  {"amount": 56500, "after": 22000, "verdict": "room", "note": "after >= 0.10*B = 2000"},
+  {"amount": 76500, "after": 2000, "verdict": "room", "note": "exactly 0.10*B is still room"},
+  {"amount": 76501, "after": 1999, "verdict": "tight", "note": "just under 0.10*B"},
+  {"amount": 78500, "after": 0, "verdict": "tight", "note": "exactly zero"},
+  {"amount": 78501, "after": -1, "verdict": "buffer", "note": "L-R-E-X = 20 000 - 1 > 0, buffer used"},
+  {"amount": 98500, "after": -20000, "verdict": "buffer", "note": "L-R-X = 0 exactly: still the buffer"},
+  {"amount": 98501, "after": -20001, "verdict": "no", "note": "L-R-X = -1: short by 0.01"}
+ ]
+}
