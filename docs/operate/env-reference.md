@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1803 names: A=677, B=255, C=810, D=14, E=47 (class E is not listed below).
+1806 names: A=678, B=255, C=812, D=14, E=47 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -347,6 +347,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `GITHUB_REPOSITORY_OWNER` | install/scripts |  | - |  |
 | `GITHUB_REPO_TOOL` | brain-assist |  | configuration |  |
 | `GITHUB_RUN_ID` | install/scripts |  | - |  |
+| `GITHUB_SHA` | install/scripts |  | - |  |
 | `GITHUB_STEP_SUMMARY` | install/scripts |  | - |  |
 | `GITHUB_TOKEN` | install/scripts |  | - |  |
 | `GIT_FORGE_BASE` | (root) |  | - |  |
@@ -1614,6 +1615,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PILL_HANDOFF_MIN_QUESTION_CHARS` | brain-assist | `280` | - |  |
 | `PILL_HANDOFF_MIN_TOOL_CALLS` | brain-assist | `4` | - |  |
 | `PI_CODING_AGENT` | eri-pi |  | - |  |
+| `PLAN_MATRIX` | install/scripts |  | - |  |
 | `PRIVACY_GUARD_FINGERPRINTS` | install/scripts | `/nonexistent` | - |  |
 | `PRIVACY_GUARD_HOME` | install/scripts |  | - |  |
 | `PRIVACY_GUARD_VERBOSE` | install/scripts |  | - |  |
@@ -1648,6 +1650,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `RERANK_TOPN` | eri-rag-api, install/scripts | `12` | - |  |
 | `RESEARCH_MAX_SOURCES` | (tests only) |  | configuration |  |
 | `RESEARCH_PRESET` | brain-assist |  | configuration |  |
+| `RUNNER_TEMP` | install/scripts | `/tmp` | - |  |
 | `SEARCH_TURN_CAP` | brain-assist |  | - |  |
 | `SECOND_BRAIN_SOUL_SCOPE` | integrations/hermes |  | - |  |
 | `SECOND_BRAIN_TRACE` | integrations/hermes |  | - |  |
