@@ -7,7 +7,7 @@ invented one; (2) evidence quoted from a page carries **where in the page it cam
 (3) the same host is not hammered: **adaptive per-host politeness**, a small persisted state, a global ceiling; (4) a **checklist audit
 of the SSRF guard**, already done once on the code, with the findings recorded. The pieces ship as small PRs (§948.6), each useful alone.
 
-Not done on purpose: no anti-bot or stealth browser, no fingerprint tricks, no captcha solving (a challenge is *reported*, and a person may solve it in the live view, §948.9),
+Not done on purpose: no anti-bot or stealth browser, no fingerprint tricks, no captcha solving by default (a challenge is *reported*; a person may solve it in the live view, §948.9; an optional, off-by-default local-model attempt is §948.9.1),
 no persistent page cache and no «changed since last read» (a later, separate spec: §948.7 only says what it could reuse), no new
 search provider, no change to the ranking of results.
 
@@ -140,7 +140,7 @@ is on. `text_sha` is the first 12 hex digits of SHA-256 of the whole text. `url`
 - Deep research: for each read source `research._bundle` adds `spans` (default 2, `WEB_EVIDENCE_SPANS`): the best passages of the text by the same
   term score `relevant_sections` already computes, each ≤ 240 characters, cut at a sentence or word boundary, with its range. The report prompt asks the
   model to **quote only from `spans` or from `text`** and to cite `[n]`. `run()` returns the records in `out["evidence"]` and stores them with the
-  task (`meta.evidence`, records only: ≈ 400 bytes each, 8–60 per run). **The page text is not stored** (open question 2).
+  task (`meta.evidence`, records only: ≈ 400 bytes each, 8–60 per run). **The page text is not stored** (owner decision 2, §948.8).
 
 **Verification** (`assist/web_evidence.py`, pure functions, no I/O). Normalisation for comparison: NFKC, whitespace collapsed, case folded,
 typographic quotes and dashes mapped to ASCII.
@@ -200,7 +200,7 @@ not hosts in this sense (§948.4.5).
    a block) and **logs** what it would have refused with no change; `research` enforces it for research/background reads only; `all` also for `read_url`.
    Semantics: the most specific `User-agent` group for ERI's token (`eri`) else `*`, longest matching `Allow`/`Disallow` wins, `Crawl-delay` is honoured as
    `min_delay` up to 30 s. The check runs **before any reader is called**, so Firecrawl/Crawl4AI never fetch what `robots.txt` forbids for ERI. A refusal is
-   `robots_disallowed`, and the bibliography says so. Open question 1 is the default.
+   `robots_disallowed`, and the bibliography says so. Owner decision 1 (§948.8) sets the default.
 
 `WEB_POLITE=off|shadow|on` (default `off`; `shadow` computes waits and logs «would wait N s / would refuse» without delaying anything). Off = today's
 behaviour byte for byte. Metrics (log fields, then the trace): waits, cooldowns by host, refusals, global-ceiling hits.
@@ -261,10 +261,11 @@ Method: reading `packages/brain_core/netguard.py` (`parse`, `vet`, `check_ip`, `
 | **W4** | Evidence: `sha` line in `read_url`, `spans` in the research bundle, `out["evidence"]`, `web_evidence.py` verify + check | W1 (flagged claims use the labels) | `WEB_EVIDENCE=off`, `WEB_EVIDENCE_CHECK=off` |
 | **W5** | `web_polite.py` in process (per-host, backoff, global ceiling), `shadow` first; wired into `read_url`, `direct` and the readers | W1 (`rate_limited`) | `WEB_POLITE=off` |
 | **W6** | Persisted state and `robots.txt` (`shadow` → `research`) | W5 | `WEB_ROBOTS=off`, store default path |
-| **W7** | Captcha handoff (§948.9): marker detection, state machine, one push, resume, background stop and retry | W1, W5 (strikes), SPEC §157 | `WEB_HANDOFF=off|on` (default `off`: only the label is returned) |
+| **W7a** | Captcha handoff (§948.9): marker detection, state machine, one push, resume, background stop and retry | W1, W5 (strikes), SPEC §157 | `WEB_HANDOFF=off|on` (default `off`: only the label is returned) |
+| **W7b** | Model-attempt fallback (§948.9.1): the four `chat_prefs` keys with bounds, the web settings section and strings, `waiting`/`model_attempt` states, local-model attempt, strikes | W7a, W5 | `WEB_HANDOFF_MODEL_ATTEMPT=off` AND the person's `captcha_assist=false`; app screens after the web one |
 
 Each PR is useful alone: W1 stops invented causes; W3 closes real holes and adds tests whatever else happens; W4 gives a re-openable citation; W5 protects
-the address. Rollout order after W1: W3, W2, W4 (shadow), W5 (shadow), W6, W7. Flags that change behaviour are off by default and have a `shadow` step that logs and
+the address. Rollout order after W1: W3, W2, W4 (shadow), W5 (shadow), W6, W7a, W7b. Flags that change behaviour are off by default and have a `shadow` step that logs and
 changes nothing; labelled failures have no flag because they replace free text with the same information plus a code. Every flag off = the bytes of today
 except W1's labels.
 
@@ -287,22 +288,18 @@ address (W5's `shadow` measures it); the real size of `spans` in tokens; any mod
 **Later, separate spec (not here):** a persistent page cache with a content hash and «changed since last read» would reuse the `sha` of §948.3 and the reserved `stale_cache`
 code, and would need its own privacy section (a cache of what people read is a browsing history). Nothing in this spec stores page text.
 
-### 948.8 Open questions (recommended defaults)
+### 948.8 Owner decisions (2026-12-16: all three recommended defaults accepted)
 
-1. **robots.txt default.** Enforce for research only (`WEB_ROBOTS=research`) after two weeks of `shadow`, or leave `off`? *Recommended:* `shadow` at W6, then `research`, because deep
-   research is unattended and crawler-like; single `read_url` stays unrestricted (a person asked for that page).
-2. **Keep the page text of a research run for later re-opening?** *Recommended:* no. Store only the records (§948.3); re-opening re-reads the URL and the `sha` tells if the page changed. Keeping
-   text is the cache spec's decision.
-3. **User-Agent honesty.** The direct reader sends a Chrome-like header; `read_url` sends `Mozilla/5.0 (brain-assist)`. Should ERI identify itself (`ERI/1.x (+contact URL)`) on the
-   fetches it controls, which also lets sites and `robots.txt` treat it properly? *Recommended:* yes for the fetches ERI makes itself, once W6 reads `robots.txt` (the token `eri` must match what is sent),
-   behind `WEB_USER_AGENT`; browser readers keep their own.
+1. **robots.txt:** `shadow` first (W6), then enforced for **research and background reads only**; `read_url` stays unrestricted (a person asked for that page). Default after the shadow period: `WEB_ROBOTS=research`.
+2. **Research page text is not kept** for later re-opening: only the evidence records and the hash (§948.3). Re-opening re-reads the URL and the `sha` tells if the page changed. Keeping text is the cache spec's decision.
+3. **ERI identifies itself** in the `User-Agent` of the fetches it makes itself (`ERI/<version> (+<contact URL>)`), behind `WEB_USER_AGENT`, once W6 reads `robots.txt` (the token `eri` must match what is sent). The browser readers keep their own header. The captcha fallback of §948.9 does not change this: it never hides who ERI is.
 
 ### 948.9 Captcha handoff (a person solves it, ERI never does)
 
 Owner decision 2026-12-16, extending §948.2. The code `captcha_challenge` covers a reCAPTCHA, hCaptcha or Turnstile widget, and a «verify you are human»
 or «just a moment» interstitial, from the plain reader, the browser readers and the browser agent (SPEC §157, live view and takeover §157.6, saved logins
 SPEC §232). It is **detected by markers** (a widget script or iframe host, a form field name, the interstitial phrases of `blocked_page`, a short body), never guessed from a
-missing text. ERI does **not** solve it: no model reads the puzzle, no third-party solver service, no stealth or anti-detection mode. Two paths:
+missing text. ERI does **not** solve it by default: no third-party solver service, no stealth or anti-detection mode; the only exception is the person's own, off-by-default opt-in of §948.9.1 (the local model, a few tries). Two paths:
 
 **Person present** (a chat turn, the person has the app or web open, a browser-agent session exists or can be opened). The tool result is
 `[web_failure code=captcha_challenge retry=handoff]`; the harness then runs the handoff:
@@ -310,7 +307,9 @@ missing text. ERI does **not** solve it: no model reads the puzzle, no third-par
 | State | Meaning | Leaves when |
 |---|---|---|
 | `detected` | marker seen on host H in session S | at once → `asked` |
-| `asked` | ONE push sent: «open the live view and solve it, then hand back» | the person takes over → `held`; `HANDOFF_ASK_TTL_S` (default 600) → `expired` |
+| `asked` | ONE push sent: «open the live view and solve it, then hand back» | the person takes over → `held`; the model fallback is **off** (§948.9.1): `HANDOFF_ASK_TTL_S` (default 600) → `expired`; fallback **on** → `waiting` |
+| `waiting(T)` | only with the model fallback (§948.9.1): ERI waits `T` minutes (the person's setting) for the person | the person takes over → `held` (the person always wins); `T` runs out and attempts > 0 → `model_attempt(1)`; attempts = 0 → `expired` |
+| `model_attempt(n)` | ERI tries the challenge itself with the local vision model, `n` of the person's `attempts` | marker gone on the re-read → `solved`; still there and `n` < attempts → `model_attempt(n+1)`; `n` = attempts → `expired`; the person takes over meanwhile → `held`, the attempt is dropped |
 | `held` | `control {holder: user}` is active, the model's steps are refused (§157.6) | the person hands back → `resuming`; `HANDOFF_HOLD_MAX_S` (default 900) → `expired` (control returns to the agent, session kept) |
 | `resuming` | hand-back received; the page is read again once, and the challenge marker must be gone | page clean → `solved`; marker still there → `asked` once more (at most `HANDOFF_MAX_ASKS`, default 2), then `expired` |
 | `solved` | the login/clearance cookies stay in the browser session; the host's challenge counter is reset (§948.4) | terminal |
@@ -341,5 +340,51 @@ clean); exactly one `notify` per request and none inside the cooldown (dedupe ke
 the reason and schedules the retry with backoff and the cap of 3; politeness: two strikes and cooldown applied, readers refused while cooling, cleared on `solved`; no code path calls a model with page
 images or posts to a solver (a test that the handoff module imports no model client and makes no outbound call but the browser-agent API and `notify`).
 
-**Not done on purpose, restated:** no solver (model or service), no stealth or fingerprint mode, no page cache. An optional **stealth-per-site mode** and the **persistent page cache** are
+#### 948.9.1 Optional model-attempt fallback (off by default, the person's own switch)
+
+Owner decision 2026-12-16, an **amendment** to the «no automatic solving» rule above: after ERI has asked the person and nobody answered, ERI **may** try the challenge itself, with the
+owner's **local** vision model, a limited number of times. It is off twice over: the server flag `WEB_HANDOFF_MODEL_ATTEMPT=off|on` (default `off`, operator) **and** the person's own switch
+(default off). Either one off = the behaviour of §948.9 without it.
+
+**What it can and cannot do, said plainly (the same text goes in the settings help).** It can only work on **simple** challenges: distorted text, a plain question, an arithmetic
+or a «click the word» prompt. Image-grid and behavioural challenges (reCAPTCHA v2/v3, hCaptcha, Turnstile, risk scoring of the browser itself) are **expected to fail**, and a failed
+try costs host reputation. It may **breach a site's terms of use**; the person turns it on at **their own responsibility**, and the first activation shows this in a confirmation.
+
+**Limits (hard rules).** (1) Only the **owner's local model** (the vision-capable local route of the operator's LiteLLM); a cloud or BYOK model, even if the person selected one for chat, is refused for this
+purpose, and the refusal is a labelled `captcha_challenge` with `where=model_refused`. (2) No third-party solver service, no outbound call but the browser-agent API and the local model; no stealth
+or anti-detection mode (§948.1 «not done»). (3) The screenshot of the challenge goes only to that local model and is not stored, logged or put in history. (4) Never in a background job or a
+turn with nobody present (§948.9: those stop at once); the fallback needs a request that **asked a person**. (5) Optionally restricted to a per-person list of sites.
+
+**Per-person settings** (stored with the chat preferences, `chat_prefs.py`: the same JSON file, GET returns every field, PUT accepts any subset, §37.3; bounds are enforced by the server
+and a value out of range is a 422, never silently clamped):
+
+| Key | Type, default | Bounds / meaning |
+|---|---|---|
+| `captcha_assist` | bool, `false` | the person's switch for the whole fallback |
+| `captcha_wait_min` | int, `5` | minutes ERI waits after the push before trying (`T`), 1 to 60 |
+| `captcha_attempts` | int, `2` | model attempts per request, 0 to 3; **0 = never attempt** (the switch on with 0 attempts behaves as off) |
+| `captcha_sites` | list of host names, `[]` | up to 20 lower-case hosts (`www.` stripped, no paths); empty = every site, not empty = only these hosts and their subdomains |
+
+The operator's flag is read as `settings().web_handoff_model_attempt`; the effective rule is `flag and captcha_assist and captcha_attempts > 0 and host allowed`. The values are
+**edited in the web settings** (web first: the apps show the same values and may also send a PUT, per the settings rule) in the section of the browser/web tools.
+
+**User strings** (`user_texts.py`, it/en/fr): `captcha_assist_label`, `captcha_assist_help` (the honest paragraph above), `captcha_assist_confirm` (first activation: terms of use and responsibility),
+`captcha_wait_label` («Wait {n} minutes for me before ERI tries»), `captcha_attempts_label`, `captcha_sites_label`, `captcha_sites_help`, `captcha_off_flag` (shown when the operator flag is off: the switch is
+disabled with this text), and for the push/timeline `web_handoff_waiting` («ERI waits {n} minutes for you, then it will try»), `web_handoff_trying` («ERI is trying the verification itself, attempt {n} of {m}»), `web_handoff_gave_up`
+(«ERI could not solve it; open the live view if you want to»). The `web_handoff_ask` text of §948.9 says, when the fallback is on for this person, how long ERI will wait.
+
+**Attempt.** ERI takes control (`control {holder: agent}` is the default holder; a person who takes over cancels it), reads the screen, asks the local model for the answer or the single action, performs it
+in the live session through the browser agent's normal steps, then re-reads the page once and tests for the marker. One model call per attempt, with the §157 step limits. Every attempt writes one log line with
+**counts only** (`web_handoff_attempt host_hash n outcome`) and a trace counter; never the image, the answer or the URL. **Each failed attempt adds one strike** to the host (§948.4, on top of the two of the
+detection), and the host cooldown of §948.9 applies as soon as the last attempt fails, so the home address is protected: attempts are spaced by at least the host's current `min_delay` and never run while the host is
+cooling. After the last failed attempt the state is `expired` and the request goes to the «nobody present» backoff of §948.9.
+
+**Tests** (offline; fake clock, fake local model, fake browser-agent session, invented hosts): the whole path `asked → waiting(T) → model_attempt(1) → model_attempt(2) → expired` with the clock moved by `T`;
+success on attempt 1 (`solved`, strikes cleared) and on attempt 2; a person taking over during `waiting` and during `model_attempt` (the attempt is dropped, no further model call); settings bounds (wait 0, 61, a string;
+attempts -1, 4; sites 21 entries, a host with a path or an uppercase letter, a duplicate) → 422 and the stored value unchanged; **attempts = 0** → no model call, `waiting` ends in `expired`; the switch off, the flag off,
+the host not in the list → each behaves as §948.9 without the fallback (`expired` at `HANDOFF_ASK_TTL_S`); a cloud or BYOK model route configured as the vision model → refused with `where=model_refused`, no call;
+a background request → no attempt, no push; strikes: +1 per failed attempt, cooldown after the last, attempts never run while the host cools; the log line carries no image, answer or URL (canary strings); the
+handoff module makes no outbound call but the browser-agent API, `notify` and the local model client; the strings exist in it/en/fr; GET/PUT of the four keys round-trips and old clients that omit them are unaffected.
+
+**Not done on purpose, restated:** no third-party solver service, no model solving except the optional, off-by-default local-model attempt of §948.9.1, no stealth or fingerprint mode, no page cache. An optional **stealth-per-site mode** and the **persistent page cache** are
 separate later specs, each with its own privacy and legal section.
