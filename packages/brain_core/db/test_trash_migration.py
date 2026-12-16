@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0011_trash (SPEC §74): four nullable columns and
 two partial indexes, idempotent, rollback exact. Executed for real by
-mem0-api/tests/pg_trash_check.py (scripts/db-migration-rehearsal.sh)."""
+eri-brain-api/tests/pg_trash_check.py (scripts/db-migration-rehearsal.sh)."""
 from __future__ import annotations
 
 import re

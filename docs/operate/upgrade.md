@@ -25,7 +25,7 @@ the others, is not a row of `mcp_tokens` on a new install, so `enforce` first
 would block the stack's own traffic. The script creates the token
 `internal-services` (scope `all`, never expires) through the API, replaces
 `BRAIN_REST_TOKEN` in `.env` with it, checks it against `/v1/mcp-tokens/verify`,
-sets `enforce`, recreates mem0-api and eri-rag-api and probes: no token and a
+sets `enforce`, recreates eri-brain-api and eri-rag-api and probes: no token and a
 wrong token get 401, the service token gets 200, the dashboard proxy, the
 brain-assist call and a memory write/search/delete work, and the mode inside
 each container is `enforce`. If anything fails it puts `REST_AUTH_MODE=log`
@@ -44,14 +44,14 @@ a file (`BRAIN_ENV_FILE`), session hooks, the Hermes plugin, another compose fil
 run as a separate project (`docker-compose.code.yml`, `contacts`, `matrix`). Give them
 the new value from `.env`. Never revoke the `internal-services` token from the
 dashboard: every internal call would answer 401 (recovery: `REST_AUTH_MODE=log` in
-`.env`, recreate mem0-api, `./install.sh --harden`). `.env.pre-harden` and
+`.env`, recreate eri-brain-api, `./install.sh --harden`). `.env.pre-harden` and
 `.env.pre-upgrade` hold every secret: delete them once things settle.
 
 The connector key is the other thing to look after: **if
 `secrets/connectors/connector.key` is lost, every stored connector credential is
 lost.** Back it up apart from the dump
 ([backup-restore.md §6.1](../deploy/backup-restore.md#61-the-key-where-it-lives-how-it-is-backed-up)).
-mem0-api refuses to start without it when `CONNECTOR_ENCRYPTION=required`.
+eri-brain-api refuses to start without it when `CONNECTOR_ENCRYPTION=required`.
 
 ## 1. Choose the version: `SB_TAG`
 
@@ -118,12 +118,12 @@ needed.
 
 Three mechanisms apply schema changes, all in the code:
 
-- **mem0-api, on every start.** The `ensure_*` calls in `mem0-api/mem0api/mounts.py`
+- **eri-brain-api, on every start.** The `ensure_*` calls in `eri-brain-api/brain_api/mounts.py`
   apply the schema of spaces (0006),
   tickets (0007), project docs (0008), token binding (0009), ticket sync (0010)
   and trash (0011) when its schema is missing. Each one probes first, then runs
   its SQL file in one transaction and records it in `schema_migrations`.
-  Existing schemas are left alone. The `_ensure_*` functions in `mem0-api/mem0api/`
+  Existing schemas are left alone. The `_ensure_*` functions in `eri-brain-api/brain_api/`
   (`CREATE TABLE IF NOT EXISTS`) also run on every start.
 - **brain-assist's SQLite stores** (history, agents, skills). Their runner,
   `brain-assist/assist/history/migrations.py`, applies the migrations newer than
@@ -132,12 +132,12 @@ Three mechanisms apply schema changes, all in the code:
   a first install without them runs without `brain_scope_grants`, `memory_proposals`, notes, wiki... (Postgres errors
   in every log, HTTP 500 on `/v1/memory-proposals/queue`). After the health checks the installer reads the state with
   `migrate.pending_report`; when **nothing** is recorded yet it runs `migrate.py` (idempotent, each file in one
-  transaction) and restarts mem0-api. A database that already has migrations recorded is an upgrade: the installer only
+  transaction) and restarts eri-brain-api. A database that already has migrations recorded is an upgrade: the installer only
   warns, you back up and run the runner yourself (below).
 - **`packages/brain_core/db/migrate.py`**, a versioned runner for
   `packages/brain_core/db/migrations/`. Its `--dry-run` writes nothing and lists
   what is pending. The repo says it does not run when containers start
-  (`mem0-api/mem0api/insights.py`, a comment in the startup code). If a release adds a file to
+  (`eri-brain-api/brain_api/insights.py`, a comment in the startup code). If a release adds a file to
   that folder, run `--dry-run` before and after the upgrade.
 
 Every migration of `packages/brain_core/db` is **reversible or says it is
@@ -154,8 +154,8 @@ down.
 ## 5. Rollback
 
 Rolling back the **images** is simple; the **schema** is not rolled back
-automatically, and a newer mem0-api **re-applies** migrations 0006 and later when
-it starts. So the order matters: stop mem0-api, undo the schema, set the old
+automatically, and a newer eri-brain-api **re-applies** migrations 0006 and later when
+it starts. So the order matters: stop eri-brain-api, undo the schema, set the old
 `SB_TAG`, then `up`.
 
 Before any upgrade: take the backup of §2 and keep it until the new version has
@@ -218,9 +218,9 @@ value is the name the install already uses):
 
 | Service | Variable | Value on an old install |
 |---|---|---|
-| mem0-api, mem0-mcp, mem0-ingest, brain-assist | `RAG_API_URL` | `http://jarvis-rag-api:8771` |
-| mem0-dashboard | `RAG_UPSTREAM` | `http://jarvis-rag-api:8771` |
-| mem0-api, eri-rag-api | `EMBED_MODEL` | the embedding alias in use (was `jarvis-embed`) |
+| eri-brain-api, eri-brain-mcp, eri-brain-ingest, brain-assist | `RAG_API_URL` | `http://jarvis-rag-api:8771` |
+| eri-brain-dashboard | `RAG_UPSTREAM` | `http://jarvis-rag-api:8771` |
+| eri-brain-api, eri-rag-api | `EMBED_MODEL` | the embedding alias in use (was `jarvis-embed`) |
 | brain-assist | `OPS_RAG_CONTAINER` | `jarvis-rag-api` |
 | brain-assist | `BRAIN_AGENT_USER` | `jarvis` (the agent's id in the registry, hidden from the app's personal views) |
 | coding MCP (and its OAuth twin) | `MCP_SERVER_NAME`, `CODING_DISPLAY_NAME` | `jarvis-coding`, `Jarvis Coding` |
@@ -230,13 +230,13 @@ value is the name the install already uses):
 What keeps working without any variable:
 
 - `HERMES_PUSH_URL` / `HERMES_PUSH_SECRET` are read when `ERI_PUSH_URL` /
-  `ERI_PUSH_SECRET` are unset (mem0-api, mem0-ingest and the host scripts).
+  `ERI_PUSH_SECRET` are unset (eri-brain-api, eri-brain-ingest and the host scripts).
 - `MAIL_JARVIS_*` are read when the matching `MAIL_AUTOREPLY_*` is unset; the
   job still answers to `POST /v1/internal/jobs/mail-jarvis`; an existing
   `/data/mail_jarvis_state.json` is kept as the state file.
 - The agent id stored in the registry and the grants: unchanged, no migration.
 - The RAG table and its indexes are renamed by migration `0026_rename_rag_table`
-  (reversible). Stop `mem0-ingest` and `eri-rag-api`, back up, run
+  (reversible). Stop `eri-brain-ingest` and `eri-rag-api`, back up, run
   `packages/brain_core/db/migrate.py`, then start the new images: `eri-rag-api`
   refuses to start while the old table exists. The host checklist is in
   `docs/operate/rename-rag-table.md`.

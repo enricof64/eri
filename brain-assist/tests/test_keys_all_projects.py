@@ -137,5 +137,5 @@ def test_scope_solo_is_learnt_from_the_principal_and_fails_closed(monkeypatch):
         return spaces.scope_is_solo(sc)
     assert build(shared=False) is True
     assert build(shared=True) is False
-    assert build() is False                                    # an older mem0-api: unknown = shared
+    assert build() is False                                    # an older eri-brain-api: unknown = shared
     assert build(shared=False, scope="selected") is False      # a project-scoped member

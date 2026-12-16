@@ -326,7 +326,7 @@ MESSAGE_SUMMARY_SYSTEM = (
 
 
 # ── server copy of the phone's SMS (SPEC §360.7) ──────────────────────────
-# The app sends the SMS it reads from its own phone, in batches; this forwards them to mem0-api
+# The app sends the SMS it reads from its own phone, in batches; this forwards them to eri-brain-api
 # (where they are stored, per person, idempotently). The person is ALWAYS the caller's own profile:
 # the body has no user field, so one profile can never write another's copy. Nothing is stored or
 # logged here, and the text is never put in a log line or an error.

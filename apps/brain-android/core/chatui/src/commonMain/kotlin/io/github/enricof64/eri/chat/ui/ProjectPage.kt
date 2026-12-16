@@ -73,7 +73,7 @@ import kotlinx.serialization.json.contentOrNull
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Max length of a project's instructions: mem0-api rejects more (`max_length=8000`). */
+/** Max length of a project's instructions: eri-brain-api rejects more (`max_length=8000`). */
 const val PROJECT_INSTRUCTIONS_MAX = 8000
 
 /**

@@ -53,7 +53,7 @@ fun JournalScreen(space: String? = null) {
     SharedJournalScreen(vm.controller, recorder = rememberDiaryRecorder(), pickAudio = { onPicked -> rememberAudioPicker(onPicked) }, todayIso = { LocalDate.now().toString() })
 }
 
-/** Registratore AAC/M4A: piccolo, e mem0-api lo trascrive senza conversioni. */
+/** Registratore AAC/M4A: piccolo, e eri-brain-api lo trascrive senza conversioni. */
 private class DiaryRecorder(private val context: Context) : JournalRecorder {
     private var rec: MediaRecorder? = null
     private var file: File? = null

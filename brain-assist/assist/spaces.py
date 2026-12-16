@@ -8,7 +8,7 @@ the request runs with ``space_principal()``, built exactly like
 ``shared_principal()`` (SPEC §31 finding 14):
 
   * ``user_id`` = the work scope, ``scopes`` / ``writable`` = the space's
-    scopes only (mem0-api decides them from the membership, the same rule as
+    scopes only (eri-brain-api decides them from the membership, the same rule as
     X-Brain-Space there) — so memories, prefetch, journal, end-of-conversation
     memory, conversations, MCP servers and agents are the SPACE's, never the
     person's;
@@ -54,7 +54,7 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          "artifact", "convert_file", "create_office_file", "ask_user", "load_skill", "save_skill", "timer",
                          "delegate_task", "background_task_status", "deep_research",
                          "research_status", "follow_up",
-                         # SPEC §59: tickets; mem0-api applies the person's
+                         # SPEC §59: tickets; eri-brain-api applies the person's
                          # project scope itself, so not in SELECTED_DENIED
                          "ticket_list", "ticket_get", "ticket_create", "ticket_update",
                          "ticket_comment",
@@ -132,7 +132,7 @@ class SpaceContext:
     code: bool = False
     code_project_ids: Tuple[str, ...] = ()
     # Fence-removal plan: does anybody else read this space? Fail-closed: a
-    # missing answer (older mem0-api, a stub rebuilt from a store) = shared.
+    # missing answer (older eri-brain-api, a stub rebuilt from a store) = shared.
     # `private_project_ids` = the projects KNOWN to have no other reader.
     shared: bool = True
     private_project_ids: Tuple[str, ...] = ()
@@ -201,7 +201,7 @@ def _learn(ctx: "SpaceContext") -> None:
     """Remember which space owns a work scope. ONLY work scopes: a placeholder
     context (`stub`) carries the PERSON as its `scope_id` until `recheck` replaces
     it, and learning that made every later service call naming the person
-    (`user_id=alice`) carry the work space's header, so mem0-api refused the
+    (`user_id=alice`) carry the work space's header, so eri-brain-api refused the
     person's own data (403 on Oggi, Agenda, widget...) until a restart."""
     for scope in (ctx.scope_id, ctx.agent_scope):
         if scope and is_work_scope(scope):
@@ -213,8 +213,8 @@ def _learn(ctx: "SpaceContext") -> None:
 def header_for(user_ids: Any) -> Dict[str, str]:
     """``X-Brain-Space`` for a service-token call that names work-space data.
 
-    brain-assist reaches mem0-api and eri-rag-api with the service token
-    and an explicit ``user_id`` (``brain.py``). Outside a space, mem0-api
+    brain-assist reaches eri-brain-api and eri-rag-api with the service token
+    and an explicit ``user_id`` (``brain.py``). Outside a space, eri-brain-api
     refuses every work scope to every caller, the service token included
     (SPEC §50.3, ``Actor.deny``): the only way in is the header, which lets the
     service credential NARROW itself to that one space. So a call naming a
@@ -232,7 +232,7 @@ def header_for(user_ids: Any) -> Dict[str, str]:
 
 
 async def _context(space_id: str, user_id: str) -> Dict[str, Any]:
-    """mem0-api's answer (cached 60 s, like the registry snapshot there)."""
+    """eri-brain-api's answer (cached 60 s, like the registry snapshot there)."""
     from . import brain
     key = (space_id, user_id)
     hit = _cache.get(key)
@@ -254,7 +254,7 @@ async def _context(space_id: str, user_id: str) -> Dict[str, Any]:
 
 
 def _epochs(raw: Any) -> Dict[str, float]:
-    """`{key: ISO time}` of mem0-api -> `{key: epoch}`. An unreadable value becomes «now + a day»
+    """`{key: ISO time}` of eri-brain-api -> `{key: epoch}`. An unreadable value becomes «now + a day»
     (fail-closed: nothing older is shown) rather than being dropped (which would share everything)."""
     from datetime import datetime, timezone
     out: Dict[str, float] = {}
@@ -275,13 +275,13 @@ def space_principal(p: Any, d: Dict[str, Any]) -> Any:
                        name=s.get("name") or "", role=d.get("role") or "member",
                        instructions=s.get("instructions") or "",
                        projects=tuple(d.get("projects") or ()),
-                       # an older mem0-api without `project_ids`: no project at
+                       # an older eri-brain-api without `project_ids`: no project at
                        # all (fail-closed), never «every project»
                        project_ids=tuple(d.get("project_ids") or ()) if selected else None,
-                       # an older mem0-api without `code`: no ERI Code (fail-closed)
+                       # an older eri-brain-api without `code`: no ERI Code (fail-closed)
                        code=d.get("code") is True,
                        code_project_ids=tuple(d.get("code_project_ids") or ()),
-                       # an older mem0-api without `shared`: shared (fail-closed)
+                       # an older eri-brain-api without `shared`: shared (fail-closed)
                        shared=d.get("shared") is not False,
                        private_project_ids=tuple(d.get("private_project_ids") or ()),
                        history_from=_epochs(d.get("history_from")))
@@ -428,7 +428,7 @@ async def solo_project_hits(p: Any, query: str) -> list:
 
 
 async def fresh_unshared(p: Any) -> bool:
-    """Is the space STILL unshared, asked to mem0-api now (never the 60 s cache)? Fail-closed: any error = False."""
+    """Is the space STILL unshared, asked to eri-brain-api now (never the 60 s cache)? Fail-closed: any error = False."""
     sp = getattr(p, "space", None)
     if sp is None or sp.stored:
         return False
@@ -447,7 +447,7 @@ def is_shared(p: Any, project_id: Optional[str] = None) -> bool:
     personal tool (mail, home, calendar, contacts, location) may only ever run
     where nobody else reads the conversation, the memory or the artifacts.
     Fail-closed: a shared account or folder, a stored principal, an older
-    mem0-api, or a project not known to be private all answer True. The
+    eri-brain-api, or a project not known to be private all answer True. The
     personal space answers False. Nothing consults this yet: the closed list
     `SPACE_TOOLS` still applies to every work-space turn."""
     if getattr(p, "shared_folder", None):
@@ -514,7 +514,7 @@ def stub(p: Any, d: Optional[Dict[str, Any]]) -> Any:
 
 
 async def recheck(p: Any) -> Any:
-    """A stored work principal rebuilt from mem0-api's answer NOW: the
+    """A stored work principal rebuilt from eri-brain-api's answer NOW: the
     membership is asked again (never the 60 s cache), so a person removed from
     the space, or a space no longer reachable, stops the work with
     `space.member_gone` (design §2.7, finding 26's pattern)."""
@@ -552,7 +552,7 @@ _WS_ID = re.compile(r"ws_[0-9A-HJKMNP-TV-Z]{26}")
 
 async def reach_principals(p: Any) -> list:
     """`[(None, p), ({id, name}, p narrowed to that space), …]`: the person in Personal, then in each work
-    space they are a member of NOW (mem0-api checks it per space). A space they are not (or no longer) in
+    space they are a member of NOW (eri-brain-api checks it per space). A space they are not (or no longer) in
     is never listed or named; spaces unreachable = Personal only. Asked from inside a space: refused —
     this is the personal view that lists them all (SPEC §78), exactly as the chats' «Recenti» does.
 
@@ -586,7 +586,7 @@ async def reach_principals(p: Any) -> list:
 
 
 async def context_of(sid: str, who: str) -> Dict[str, Any]:
-    """mem0-api's view of `who` in `sid` (404 `space.not_found` otherwise);
+    """eri-brain-api's view of `who` in `sid` (404 `space.not_found` otherwise);
     for routes that act on a space named in the request body."""
     if not enabled():
         raise ApiError(404, "space.not_found", "space not found")
@@ -602,7 +602,7 @@ async def narrow_to(p: Any, space_id: Optional[str]) -> Any:
     """`p` acting in the space that owns a resource the request names (a
     project, a chat folder, a conversation; SPEC §128), so the client need not
     send ``X-Brain-Space``: a personal principal is narrowed to that work space
-    (membership checked by mem0-api, 404 for a non-member). A request already
+    (membership checked by eri-brain-api, 404 for a non-member). A request already
     in a space must be in THAT one: ``409 space.project_mismatch`` otherwise.
     A personal resource, or no space, leaves `p` as it is."""
     sid = (space_id or "").strip()

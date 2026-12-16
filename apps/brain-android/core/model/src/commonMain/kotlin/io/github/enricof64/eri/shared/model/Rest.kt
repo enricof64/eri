@@ -295,7 +295,7 @@ data class AskRequest(
 )
 
 // ── Oggi (/v1/app/today) ────────────────────────────────────────────────────
-// Proxy di mem0-api `/v1/today`: ogni sezione è il dato OPPURE `{error: "..."}`
+// Proxy di eri-brain-api `/v1/today`: ogni sezione è il dato OPPURE `{error: "..."}`
 // (le sezioni falliscono in isolamento). Per questo il modello grezzo tiene
 // JsonElement e la decodifica tipizzata sta in TodayParser.
 

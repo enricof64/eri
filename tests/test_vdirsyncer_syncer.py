@@ -2,7 +2,10 @@
 """vdirsyncer/syncer.py: config rendering, the historical pair, logging hygiene."""
 import importlib.util
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))  # compat_env (copied next to syncer.py in the image)
 
 SPEC = importlib.util.spec_from_file_location("syncer", Path(__file__).resolve().parents[1] / "vdirsyncer" / "syncer.py")
 syncer = importlib.util.module_from_spec(SPEC)

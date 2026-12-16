@@ -81,14 +81,14 @@ to it.
 | Path | Component | Version | Licence | Copyright |
 |---|---|---|---|---|
 | `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`); also bundled, with its `LICENSE`, in the `eri` CLI package (`@enricof64/eri-pi/advisor/`, SPEC §480) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
-| `mem0-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
-| `mem0-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
-| `mem0-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |
-| `mem0-dashboard/vendor/3d-force-graph/` | [3d-force-graph](https://github.com/vasturiano/3d-force-graph) UMD build (`3d-force-graph.min.js`), unchanged; bundles [three.js](https://threejs.org/) 0.183 (MIT, `LICENSE.three`), three-forcegraph, three-render-objects, kapsule, accessor-fn, d3-force-3d (MIT/ISC) and ngraph (BSD-3-Clause), whose notices are kept inside the file | 1.80.0 | MIT | © 2017 Vasco Asturiano (`LICENSE`); © 2010-2026 three.js authors |
-| `mem0-dashboard/vendor/protomaps-leaflet/` | [protomaps-leaflet](https://github.com/protomaps/protomaps-leaflet), unchanged (`LICENSE`) | 5.1.0 | BSD-3-Clause | © 2021-2024 Protomaps LLC |
-| `mem0-dashboard/vendor/maplibre-gl/` | [MapLibre GL JS](https://maplibre.org/) CSP build (JS, worker, CSS), unchanged (`LICENSE`) | 5.24.0 | BSD-3-Clause | © 2023 MapLibre contributors (bundles code © 2014 Mapbox) |
-| `mem0-dashboard/vendor/maplibre-gl-leaflet/` | [@maplibre/maplibre-gl-leaflet](https://github.com/maplibre/maplibre-gl-leaflet), unchanged (`LICENSE`) | 0.1.4 | ISC | © 2021 MapLibre contributors |
-| `mem0-dashboard/vendor/qrcode-generator/` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | © 2009 Kazuhiko Arase (header in the file) |
+| `eri-brain-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
+| `eri-brain-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
+| `eri-brain-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |
+| `eri-brain-dashboard/vendor/3d-force-graph/` | [3d-force-graph](https://github.com/vasturiano/3d-force-graph) UMD build (`3d-force-graph.min.js`), unchanged; bundles [three.js](https://threejs.org/) 0.183 (MIT, `LICENSE.three`), three-forcegraph, three-render-objects, kapsule, accessor-fn, d3-force-3d (MIT/ISC) and ngraph (BSD-3-Clause), whose notices are kept inside the file | 1.80.0 | MIT | © 2017 Vasco Asturiano (`LICENSE`); © 2010-2026 three.js authors |
+| `eri-brain-dashboard/vendor/protomaps-leaflet/` | [protomaps-leaflet](https://github.com/protomaps/protomaps-leaflet), unchanged (`LICENSE`) | 5.1.0 | BSD-3-Clause | © 2021-2024 Protomaps LLC |
+| `eri-brain-dashboard/vendor/maplibre-gl/` | [MapLibre GL JS](https://maplibre.org/) CSP build (JS, worker, CSS), unchanged (`LICENSE`) | 5.24.0 | BSD-3-Clause | © 2023 MapLibre contributors (bundles code © 2014 Mapbox) |
+| `eri-brain-dashboard/vendor/maplibre-gl-leaflet/` | [@maplibre/maplibre-gl-leaflet](https://github.com/maplibre/maplibre-gl-leaflet), unchanged (`LICENSE`) | 0.1.4 | ISC | © 2021 MapLibre contributors |
+| `eri-brain-dashboard/vendor/qrcode-generator/` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | © 2009 Kazuhiko Arase (header in the file) |
 | `brain-assist/assist/artifacts/static/mermaid.tiny.js` | [Mermaid](https://mermaid.js.org/) tiny build; bundles DOMPurify (MPL-2.0 or Apache-2.0, used under Apache-2.0), lodash (MIT), d3 (ISC), dagre (MIT), khroma (MIT) and others, whose notices are kept inside the file | 12.1.0 | MIT | © 2014-2022 Knut Sveidqvist (`LICENSE.mermaid`) |
 | `brain-assist/assist/artifacts/static/openui-bundle.min.js`, `openui-styles.css` | [OpenUI](https://github.com/thesysdev/openui) browser bundle (`@openuidev/react-lang` + `@openuidev/react-ui`); bundles React (MIT) and other dependencies whose notices are kept inside the file | 0.2.1 | MIT | © 2011-2024 Thesys Inc. (`LICENSE.openui`) |
 | `brain-assist/assist/artifacts/static/maplibre-gl.js`, `maplibre-gl.css` | [MapLibre GL JS](https://maplibre.org/) | 5.24.0 | BSD-3-Clause | © 2023 MapLibre contributors (`LICENSE.maplibre`) |
@@ -103,8 +103,8 @@ minimal SVG renderer written here.
 | Path | Font | Licence | Notice |
 |---|---|---|---|
 | `apps/brain-android/core/designsystem/src/main/res/font/geist_*.ttf` | [Geist and Geist Mono](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 | © 2024 The Geist Project Authors; licence shipped in the APK as `assets/licenses/Geist-OFL.txt` |
-| `mem0-dashboard/fonts/geist-latin-var.woff2`, `geist-mono-latin-var.woff2` | [Geist and Geist Mono](https://github.com/vercel/geist-font), latin subset as served by Google Fonts | SIL Open Font License 1.1 | © 2024 The Geist Project Authors; `mem0-dashboard/fonts/OFL-Geist.txt` |
-| `mem0-dashboard/fonts/material-symbols-rounded.woff2` | [Material Symbols Rounded](https://github.com/google/material-design-icons), subset to the icons in `fonts/material-symbols.txt` | Apache-2.0 | © Google; `mem0-dashboard/fonts/LICENSE-MaterialSymbols.txt` |
+| `eri-brain-dashboard/fonts/geist-latin-var.woff2`, `geist-mono-latin-var.woff2` | [Geist and Geist Mono](https://github.com/vercel/geist-font), latin subset as served by Google Fonts | SIL Open Font License 1.1 | © 2024 The Geist Project Authors; `eri-brain-dashboard/fonts/OFL-Geist.txt` |
+| `eri-brain-dashboard/fonts/material-symbols-rounded.woff2` | [Material Symbols Rounded](https://github.com/google/material-design-icons), subset to the icons in `fonts/material-symbols.txt` | Apache-2.0 | © Google; `eri-brain-dashboard/fonts/LICENSE-MaterialSymbols.txt` |
 
 The OFL allows bundling the fonts with software under any licence; the fonts
 themselves stay under the OFL and may not be sold on their own.
@@ -117,16 +117,16 @@ themselves stay under the OFL and may not be sold on their own.
   Apache-2.0). The dashboard uses the same set as a self-hosted subset of the
   Material Symbols Rounded font (§1.3).
 - **App icons, the ERI orb, the dashboard favicons** (`design/icons/`,
-  `docs/img/logo-orb-*.svg`, `docs/img/apps/`, `mem0-dashboard/icons/`): the
+  `docs/img/logo-orb-*.svg`, `docs/img/apps/`, `eri-brain-dashboard/icons/`): the
   owner's own artwork, MPL-2.0 like the rest of the repository. The *legacy* v1
   artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
 - **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
-  `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
+  `eri-brain-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
   same pixel rows, approved by the owner. The owner's artwork, MPL-2.0 like the rest
   of the repository.
-- **The orb element** of the dashboard (`mem0-dashboard/js/orb.js`) comes from
+- **The orb element** of the dashboard (`eri-brain-dashboard/js/orb.js`) comes from
   the owner's own design handoff; same holder, same licence.
 - **Diagrams** in `docs/img/` are generated here from the `.mmd` sources.
 - **Sounds, voices and models: none are in the repository**, nor in its
@@ -160,14 +160,14 @@ network). See
 | `radicale` | **GPL-3.0-or-later** | none (CI only, `.github/requirements-providers.txt`) | the CardDAV/CalDAV server that `providers.yml` runs ERI's code against (SPEC §784.3) | not distributed and not linked: ERI only talks to it over the network, in a CI job; the `calendar` profile's Radicale image is a separate, already documented service |
 | `@anthropic-ai/claude-agent-sdk` (formerly via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | none (formerly `code-sandbox`) | was pulled in by agentmemory, never used by ERI | **Decided: removed.** `@agentmemory/mcp` is no longer a dependency of `code-sandbox/tools` (`package.json` and `package-lock.json`), so `npm ci` no longer installs `claude-agent-sdk` 0.3.302 or its per-platform binaries, and the engine config no longer launches the agentmemory MCP. Images built before this change contained it; they must not be made public |
 
-**Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `mem0-ingest` and an
+**Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `eri-brain-ingest` and an
 unused requirement of `eri-rag-api`), `ebooklib` (AGPL-3.0, EPUB) and
 `extract-msg` (GPL-3.0, Outlook `.msg`) are no longer dependencies. They were
-replaced by `mem0-ingest/extractors/` on PDFium/pdfminer.six, zipfile +
+replaced by `eri-brain-ingest/extractors/` on PDFium/pdfminer.six, zipfile +
 BeautifulSoup and olefile, measured equal or better on the author's documents:
 [`docs/benchmarks/pdf-epub-msg.md`](docs/benchmarks/pdf-epub-msg.md).
 
-**Optional copyleft extras, never in a published image.** `mem0-ingest` can be
+**Optional copyleft extras, never in a published image.** `eri-brain-ingest` can be
 built with `--build-arg INGEST_EXTRAS="pymupdf extract-msg"` and switched to
 them with `PDF_TEXT_ENGINE=pymupdf` / `MSG_ENGINE=extract-msg`. An image built
 that way includes **pymupdf (AGPL-3.0)** and/or **extract-msg (GPL-3.0)** and
@@ -186,7 +186,7 @@ with ERI code in a way that conflicts):
 - `caldav`, and its dependency `icalendar-searcher`: GPL-3.0-or-later **or**
   Apache-2.0; used under Apache-2.0.
 - `recurring-ical-events` and `x-wr-timezone` (pulled in by `caldav`, in
-  `mem0-api`): LGPL-3.0-or-later; unmodified Python libraries.
+  `eri-brain-api`): LGPL-3.0-or-later; unmodified Python libraries.
 - `certifi` (pulled in by `httpx` and `requests` almost everywhere): MPL-2.0,
   unmodified; its source is on PyPI.
 - `psycopg`, `psycopg2-binary`: LGPL-3.0 / LGPL with exceptions; used as
@@ -245,7 +245,7 @@ this scan should be repeated before each release.
 with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0
 dual licence), libjpeg-turbo, libpng, OpenJPEG, LittleCMS, zlib, ICU, abseil,
 AGG 2.3 and others, all permissive. Their licence texts ship inside the wheel
-(`pypdfium2-*.dist-info/licenses/`), so they are in the `mem0-ingest` and `brain-assist` images
+(`pypdfium2-*.dist-info/licenses/`), so they are in the `eri-brain-ingest` and `brain-assist` images
 as installed.
 
 Also installed by Dockerfiles: `vdirsyncer` (BSD-3-Clause), `ruff` (MIT), and

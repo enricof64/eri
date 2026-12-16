@@ -66,7 +66,7 @@ async def app_memory_update(memory_id: str, req: MemoryPatch, p: Principal = Dep
     return {"status": "updated", "id": memory_id}
 
 
-# SPEC §166: review — the same mem0-api actions the web «Memorie» tab uses
+# SPEC §166: review — the same eri-brain-api actions the web «Memorie» tab uses
 @router.post("/memories/{memory_id}/confirm")
 async def app_memory_confirm(memory_id: str, p: Principal = Depends(require_principal)):
     await _owned_memory(memory_id, p, write=True)

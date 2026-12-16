@@ -20,7 +20,7 @@ def brain_fake(fake):
     st = {"memories": [], "keys": [], "writes": [], "fail_writes": False,
           "state": None, "summary": None, "state_calls": []}
 
-    # mem0-api's service-only state route (`brain_settings`): one document + the content-free summary
+    # eri-brain-api's service-only state route (`brain_settings`): one document + the content-free summary
     def state_get(req):
         st["state_calls"].append(("GET", req.url.params.get("user_id")))
         return httpx.Response(200, json={"state": st["state"]})

@@ -2,7 +2,7 @@
 """Which store a person's notes are in (SPEC §243): Nextcloud Notes or ERI's own.
 
 A person who links a Nextcloud connector keeps using it, unchanged (`notes.py`).
-One who does not gets the internal store (mem0-api, `/v1/internal/notes`).
+One who does not gets the internal store (eri-brain-api, `/v1/internal/notes`).
 
 The choice is WRITTEN, not derived on every request. The contract of `/v1/notes`
 says a note that is not in the list was deleted on the server, so a selector
@@ -17,7 +17,7 @@ lookup that failed) would make every phone throw its notes away. So:
   stays internal and `migration_available` says so, until `python -m
   assist.notes_migrate` copies the notes over and switches the record;
 - an unreadable connector registry or an unreadable record is a 503
-  (`notes.unavailable`), never «not linked». The one exception is an mem0-api
+  (`notes.unavailable`), never «not linked». The one exception is an eri-brain-api
   that does not have the notes routes yet (404): there is no record to
   contradict, so a person with a Nextcloud connector stays on Nextcloud;
 - a shared account (a group, an agent) has no notes, as before.
@@ -34,7 +34,7 @@ from .docstores import NextcloudConf
 from .errors import ApiError
 
 CHOICE_TTL_S = 30.0
-STALE_OK_S = 600.0                  # how long a past good answer may stand in while mem0-api blinks
+STALE_OK_S = 600.0                  # how long a past good answer may stand in while eri-brain-api blinks
 _CHOICE: Dict[str, Tuple[float, Dict[str, Any], float]] = {}     # (fresh until, answer, answered at)
 
 REASONS = {
@@ -62,7 +62,7 @@ def _url(path: str) -> str:
 
 
 async def choice(user_id: str, *, fresh: bool = False) -> Optional[Dict[str, Any]]:
-    """mem0-api's record for the person; None when mem0-api has no notes routes (404)."""
+    """eri-brain-api's record for the person; None when eri-brain-api has no notes routes (404)."""
     hit = _CHOICE.get(user_id)
     if hit and hit[0] > time.time() and not fresh:
         return hit[1]
@@ -72,7 +72,7 @@ async def choice(user_id: str, *, fresh: bool = False) -> Optional[Dict[str, Any
         if e.status_code == 404:
             return None
         if hit and not fresh and time.time() - hit[2] < STALE_OK_S:
-            return hit[1]            # mem0-api restarting: the last good record stands for a few minutes
+            return hit[1]            # eri-brain-api restarting: the last good record stands for a few minutes
         raise ApiError(503, "notes.unavailable", f"the notes store is unreachable ({e.code})")
     _CHOICE[user_id] = (time.time() + CHOICE_TTL_S, d, time.time())
     return d
@@ -103,7 +103,7 @@ async def resolve(p: Principal) -> Backend:
     if conf is not None and conf.root:
         return Backend(None, None, "shared_account")      # a folder inside somebody else's account
     ch = await choice(uid)
-    if ch is None:                                         # mem0-api without the notes routes
+    if ch is None:                                         # eri-brain-api without the notes routes
         if conf is not None:
             return Backend("nextcloud", conf)
         raise ApiError(503, "notes.unavailable", "the notes store is not available yet")

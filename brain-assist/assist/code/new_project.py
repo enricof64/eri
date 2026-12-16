@@ -617,7 +617,7 @@ async def _session(p: Principal, key: str, req: NewProjectIn, st: Dict[str, Any]
     if pl.get("space_kind") == "personal":
         ci, sp = CreateIn(mode="worktree", path=st["folder"], task=req.task, model=req.model, title=title), p
     elif st.get("project_id"):
-        # a work project: the session opens in its space, as the person (mem0-api
+        # a work project: the session opens in its space, as the person (eri-brain-api
         # checks the membership), on the project just created (SPEC §126)
         sp = await spaces.apply(p, pl["space_id"])
         ci = CreateIn(mode="worktree", path=st["folder"], task=req.task, model=req.model, title=title,

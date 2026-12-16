@@ -2,7 +2,7 @@
 /**
  * The splash header of an interactive session (plan §7.1): QuERI on the left,
  * the session facts on the right, the same facts as the web banner
- * (`bannerFacts` in mem0-dashboard/js/chat/code.js). At start a colour sweep
+ * (`bannerFacts` in eri-brain-dashboard/js/chat/code.js). At start a colour sweep
  * crosses the duck once (queri.ts `renderQueriSweep`); the live animation by
  * phase is M2.
  *

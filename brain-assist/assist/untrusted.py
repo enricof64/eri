@@ -173,7 +173,7 @@ def cap(name: str, text: str, declared: Optional[int] = None) -> str:
 
 
 # ── recalled capture data (SPEC §810) ────────────────────────────────────────
-# mem0-api fences rows written by session capture with `<<<ERI-RECALLED-DATA-<nonce> ...>>>` markers. A consumer that
+# eri-brain-api fences rows written by session capture with `<<<ERI-RECALLED-DATA-<nonce> ...>>>` markers. A consumer that
 # builds its own data block (`wrap_untrusted`) peels those first, so a length cap can never cut a marker in half.
 _RECALLED = re.compile(r"<<<ERI-RECALLED-DATA-[0-9a-f]{16} (?:BEGIN[^\n]*|END)>>>")
 

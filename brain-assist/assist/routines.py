@@ -31,7 +31,7 @@ log = logging.getLogger("brain-assist.routines")
 
 router = APIRouter(prefix="/v1/app")
 
-#: `via` of what a routine writes (mem0-api records it in the events)
+#: `via` of what a routine writes (eri-brain-api records it in the events)
 VIA = "eri:routine"
 ERI = "agent:eri"                                   # tickets.ERI_ACTOR
 MAX_PER_PROJECT = 20

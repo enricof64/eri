@@ -3,7 +3,7 @@
 
     GET /v1/models/jobs                    owner: the default of all jobs, the jobs (own override or inherit, effective) + the models
     PUT /v1/models/jobs/{job}              owner: {model: <registry id>|"default", reasoning?: <option id>|""}; `default` = all jobs
-    GET /v1/internal/job-models/{job}      service token: the resolved choice for mem0-api / mem0-ingest (`brain_core.job_models`)
+    GET /v1/internal/job-models/{job}      service token: the resolved choice for eri-brain-api / eri-brain-ingest (`brain_core.job_models`)
 
 The job list is `brain_core.job_models.JOBS`. The store (`JOB_MODELS_STORE`, default `/data/job_models.json`) holds the default of all jobs and the per-job
 overrides. Order: the job's override > the default > the built-in default (the install's batch role). The per-job
@@ -413,7 +413,7 @@ def _internal(request: Request) -> None:
 
 @router.get("/v1/internal/job-models/{job_id}", dependencies=[Depends(_internal)])
 async def internal_choice(job_id: str):
-    """The choice for a job of another service (mem0-api, mem0-ingest). `model` '' = keep the job's own model."""
+    """The choice for a job of another service (eri-brain-api, eri-brain-ingest). `model` '' = keep the job's own model."""
     if job_id not in spec.BY_ID:
         raise ApiError(404, "models.unknown_job", "unknown job")
     r = resolve(job_id, "")

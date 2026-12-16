@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Frames of the Live Brain View demo (SPEC section 221). Runs INSIDE the browser-agent image, no network.
 
-Serves mem0-dashboard/ from localhost, stubs every /api/ call (synthetic, empty), opens the Grafo tab, switches the
+Serves eri-brain-dashboard/ from localhost, stubs every /api/ call (synthetic, empty), opens the Grafo tab, switches the
 Live layer to its DEMO source and steps a fake browser clock so the demo plays frame by frame, deterministically.
 Usage: capture_live.py REPO_DIR OUT_DIR [START_MS] [DURATION_MS] [FPS]
 """
@@ -31,7 +31,7 @@ CAPTIONS = [  # (from ms, text): the small line under the headline, what to noti
 def serve():
     class Q(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *a, **k): pass
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Q, directory=str(repo / "mem0-dashboard")))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Q, directory=str(repo / "eri-brain-dashboard")))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_address[1]}"
 

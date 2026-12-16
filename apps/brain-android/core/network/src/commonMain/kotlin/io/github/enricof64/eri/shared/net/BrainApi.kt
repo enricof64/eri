@@ -113,7 +113,7 @@ open class BrainApiException(
 
 /**
  * Client REST di `brain-assist` (SPEC §1.2) per UN profilo: un host, un token.
- * Tutte le chiamate passano dal gateway; l'app non parla mai con mem0-api.
+ * Tutte le chiamate passano dal gateway; l'app non parla mai con eri-brain-api.
  */
 class BrainApi(
     serverUrl: String,
@@ -618,7 +618,7 @@ data class PairingRedeemIn(val code: String)
 @kotlinx.serialization.Serializable
 data class PairingRedeemed(
     val token: String,
-    /** The token's name in mem0-api (`app-alice-pixel`). */
+    /** The token's name in eri-brain-api (`app-alice-pixel`). */
     val name: String? = null,
     /** The label the dashboard suggested for the profile («Alice · Pixel»). */
     val label: String? = null,

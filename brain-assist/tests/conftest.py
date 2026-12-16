@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Infrastruttura dei test: un backend finto (mem0-api, LiteLLM, HA, SearXNG)
+"""Infrastruttura dei test: un backend finto (eri-brain-api, LiteLLM, HA, SearXNG)
 servito da httpx.MockTransport, cosi' i test non toccano la rete."""
 import json
 import os
@@ -40,7 +40,7 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
 if os.environ.get("ASSIST_TEST_LANG"):
     os.environ["ASSIST_LANG"] = os.environ["ASSIST_TEST_LANG"]
 os.environ.update({
-    "OUTBOUND_GUARD_MODE": "off", "DAV_DISCOVERY": "off", "MEM0_API": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
+    "OUTBOUND_GUARD_MODE": "off", "DAV_DISCOVERY": "off", "ERI_BRAIN_API_URL": "http://mem0", "RAG_API_URL": "http://rag", "BRAIN_REST_TOKEN": "svc",
     "LITELLM_BASE": "http://llm/v1", "LITELLM_KEY": "k", "HA_URL": "http://ha",
     "HA_TOKEN": "hatok", "SEARXNG_URL": "http://searx",
     # a fixture alias for the BATCH role: the code never names a model, so neither do the tests
@@ -51,7 +51,7 @@ os.environ.update({
     # P9: nessun canale WhatsApp nei test, salvo quelli che lo configurano
     # esplicitamente (tests/test_channels.py)
     "CHANNELS_CONFIG": "/nonexistent/channels.json",
-    # impostazioni d'istanza: niente giro verso mem0-api all'avvio dell'app
+    # impostazioni d'istanza: niente giro verso eri-brain-api all'avvio dell'app
     "INSTANCE_SETTINGS_SYNC": "0",
     # i test sono scritti con orari di Parigi (il default neutro e UTC)
     "ASSIST_TZ": "Europe/Paris",
@@ -70,12 +70,12 @@ os.environ.update({
     "BRAIN_DEFAULT_USER": "erin", "BRAIN_OWNER_NAME": "Erin",
     "OPS_SSH_TARGET": "root@192.0.2.10",
     # the whitelists of stato_server / azione_server come from the install (V2-M5, empty by default)
-    "OPS_CONTAINERS": "llama-swap,litellm,mem0-api,eri-rag-api,mem0-ingest,paperless-ngx,immich_server,hermes",
+    "OPS_CONTAINERS": "llama-swap,litellm,eri-brain-api,eri-rag-api,eri-brain-ingest,paperless-ngx,immich_server,hermes",
     "OPS_LOG_KEYS": "syslog,restic,restic-drill,hermes-ops",
     "OPS_SCRIPT_KEYS": "backup-hetzner,backup-check,backup-drill,hermes-config-check,graph-update,second-brain-cron",
-    "OPS_HEALTH_KEYS": "litellm,llama-swap,mem0-api,rag,healthchecks,hermes",
+    "OPS_HEALTH_KEYS": "litellm,llama-swap,eri-brain-api,rag,healthchecks,hermes",
     "OPS_STOPPED_BY_DESIGN": "hermes",
-    "OPS_RESTARTABLE": "llama-swap,litellm,mem0-api,mem0-ingest,eri-rag-api,paperless-ngx",
+    "OPS_RESTARTABLE": "llama-swap,litellm,eri-brain-api,eri-brain-ingest,eri-rag-api,paperless-ngx",
     "OPS_MODELS": "qwen38-27b,gemma-4-31b,qwen36-35b-a3b,qwen3.6-27b,gemma-26b-a4b,paddleocr-vl-1.6,"
                   "paddleocr-vl-1.5,unlimited-ocr,bge-m3,bge-m3-cpu",
     "WEATHER_HOME_NAME": "Springfield", "WEATHER_HOME_LAT": "48.90", "WEATHER_HOME_LON": "2.31",

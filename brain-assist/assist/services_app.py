@@ -4,7 +4,7 @@ Health (Open-Wearables), Wiki (SiYuan, read-only), Weather (Open-Meteo).
 
 Same rule as `brain_app.py`: every function receives a `user_id` ALREADY
 checked with `principal.ensure()`. The services' credentials stay here:
-they are read from mem0-api's connector registry (internal route, service token)
+they are read from eri-brain-api's connector registry (internal route, service token)
 and never reach the phone.
 
 Everything read-only: no function in this module writes to Wealthfolio
@@ -56,7 +56,7 @@ def _upstream(name: str, e: Exception) -> ApiError:
 
 # ── Finanza ─────────────────────────────────────────────────────────────────
 async def finance_overview(user_id: str) -> dict:
-    """Patrimonio e conti dal vivo (mem0-api `/v1/finance/overview`)."""
+    """Patrimonio e conti dal vivo (eri-brain-api `/v1/finance/overview`)."""
     try:
         return await _req("GET", _m("/v1/finance/overview"), params={"user_id": user_id}, timeout=30)
     except ApiError as e:
@@ -234,7 +234,7 @@ async def _sy(path: str, body: dict, timeout: float = 15) -> Any:
 
 
 async def notebook_owners() -> Dict[str, Optional[str]]:
-    """taccuino → proprietario (registro di mem0-api); cache 5 min."""
+    """taccuino → proprietario (registro di eri-brain-api); cache 5 min."""
     if _OWNERS["exp"] > time.time():
         return _OWNERS["map"]
     d = await _req("GET", _m("/v1/siyuan/notebooks"), timeout=15)

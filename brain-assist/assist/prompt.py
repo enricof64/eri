@@ -124,7 +124,7 @@ def clip_persona(txt: str, n: int = PERSONA_CHARS) -> str:
 
 def persona_budget_s() -> float:
     """Longest a turn waits for ONE user's persona (`PERSONA_BUDGET_S`, default 2 s). The lookups run in parallel,
-    so a cold cache with mem0-api down costs this once, not 5 s per user."""
+    so a cold cache with eri-brain-api down costs this once, not 5 s per user."""
     try:
         return max(0.1, float(os.getenv("PERSONA_BUDGET_S", "2")))
     except ValueError:

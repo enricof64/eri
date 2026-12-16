@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
-"""App gateway (SPEC 1.2, /v1/app/*): proxy towards mem0-api and
+"""App gateway (SPEC 1.2, /v1/app/*): proxy towards eri-brain-api and
 eri-rag-api within the token's scope.
 
 Every `user_id` goes through `principal.ensure()` BEFORE touching the Brain: the
-service token brain-assist uses to talk to mem0-api sees everything, so the
+service token brain-assist uses to talk to eri-brain-api sees everything, so the
 scope is applied here or nowhere.
 """
 from __future__ import annotations
@@ -79,7 +79,7 @@ async def app_add_journal(req: JournalIn, p: Principal = Depends(require_princip
 # `description`, `project_id`). Since 2026-10-13 it is served from the
 # caller's own task store, like ERI Task's `/v1/tasks/*`: the `id` is the
 # task's short ref, `project_id` its list. Before, it read the install's
-# single legacy Vikunja account through mem0-api.
+# single legacy Vikunja account through eri-brain-api.
 
 def _app_task(t: Any) -> Dict[str, Any]:
     return {"id": t.ref, "title": t.title, "done": t.done, "due_date": t.due,

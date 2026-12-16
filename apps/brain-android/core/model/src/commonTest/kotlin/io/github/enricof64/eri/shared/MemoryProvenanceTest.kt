@@ -13,7 +13,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC §166: the `provenance` mem0-api attaches to a memory, read by the app. */
+/** SPEC §166: the `provenance` eri-brain-api attaches to a memory, read by the app. */
 class MemoryProvenanceTest {
 
     private val items = BrainJson.decodeFromString(ListSerializer(MemoryItem.serializer()), """[

@@ -5,7 +5,7 @@
     python3 shared/board-golden/gen.py          # rewrite
     python3 shared/board-golden/gen.py --check  # exit 1 when the file is stale
 
-Kotlin (`core:kanban` commonTest), JS (`mem0-dashboard/js/kanban`) and Python read the SAME
+Kotlin (`core:kanban` commonTest), JS (`eri-brain-dashboard/js/kanban`) and Python read the SAME
 file and must produce the same `out`. All data is synthetic."""
 import json
 import sys

@@ -8,12 +8,12 @@ nell'interfaccia. Questo script le sposta in `brain_user_services`, attribuite
 alla persona giusta, così diventano connessioni vere — modificabili dalla
 dashboard, una per utente, senza toccare il server.
 
-Va eseguito **dentro mem0-ingest**: è quel container ad avere in ambiente la
+Va eseguito **dentro eri-brain-ingest**: è quel container ad avere in ambiente la
 maggior parte delle credenziali (Immich, Wearables, Paperless, HiNotes…), che
-mem0-api non vede affatto.
+eri-brain-api non vede affatto.
 
-    docker exec mem0-ingest python /app/scripts/reconcile-connections.py
-    docker exec mem0-ingest python /app/scripts/reconcile-connections.py --apply
+    docker exec eri-brain-ingest python /app/scripts/reconcile-connections.py
+    docker exec eri-brain-ingest python /app/scripts/reconcile-connections.py --apply
 
 Senza --apply non scrive nulla: elenca solo cosa farebbe, con i segreti
 mascherati. Il registro ha comunque la precedenza sull'ambiente, quindi un campo
@@ -23,9 +23,10 @@ import os, sys, argparse
 import httpx
 
 sys.path.insert(0, "/app/packages")
+from brain_core import compat_env
 from brain_core.connectors import registry as catalog
 
-MEM0_API = os.getenv("MEM0_API_URL", "http://mem0-api:8050")
+ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050")  # compat:old-name
 HEADERS = {}
 if os.getenv("BRAIN_REST_TOKEN"):
     HEADERS["Authorization"] = f"Bearer {os.environ['BRAIN_REST_TOKEN']}"
@@ -69,7 +70,7 @@ def main():
 
     try:
         users = {u["user_id"] for u in
-                 httpx.get(f"{MEM0_API}/v1/users/", headers=HEADERS, timeout=20)
+                 httpx.get(f"{ERI_BRAIN_API_URL}/v1/users/", headers=HEADERS, timeout=20)
                       .json().get("results", []) if u.get("active")}
     except Exception as e:
         sys.exit(f"registro utenti non raggiungibile: {e}")
@@ -90,7 +91,7 @@ def main():
             # un utente sarebbe inerte, perché l'ingest lo legge da un'altra
             # tabella. Va su /v1/services/<nome>.
             try:
-                r = httpx.get(f"{MEM0_API}/v1/services/{service}", headers=HEADERS, timeout=20)
+                r = httpx.get(f"{ERI_BRAIN_API_URL}/v1/services/{service}", headers=HEADERS, timeout=20)
                 r.raise_for_status()
                 existing = set(r.json().get("config") or {})
             except Exception as e:
@@ -120,7 +121,7 @@ def main():
             # raise_for_status è essenziale: senza, un 403 restituisce
             # {"detail": ...}, `existing` resta vuoto e lo script conclude che
             # non c'è nulla nel registro — riscrivendo anche ciò che c'è già.
-            r = httpx.get(f"{MEM0_API}/v1/users/{owner}/services",
+            r = httpx.get(f"{ERI_BRAIN_API_URL}/v1/users/{owner}/services",
                           headers=HEADERS, timeout=20)
             r.raise_for_status()
             cur = r.json()
@@ -169,8 +170,8 @@ def main():
     print("\n-- scrittura --")
     ok = fail = 0
     for service, owner, cfg in planned:
-        url = (f"{MEM0_API}/v1/services/{service}" if owner == "(condiviso)"
-               else f"{MEM0_API}/v1/users/{owner}/services/{service}")
+        url = (f"{ERI_BRAIN_API_URL}/v1/services/{service}" if owner == "(condiviso)"
+               else f"{ERI_BRAIN_API_URL}/v1/users/{owner}/services/{service}")
         try:
             r = httpx.patch(url, headers={**HEADERS, "Content-Type": "application/json"},
                             json={"config": cfg}, timeout=30)

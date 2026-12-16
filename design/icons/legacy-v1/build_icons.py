@@ -403,7 +403,7 @@ def main():
         icon.composite(512).convert("RGB").save(f"{kit}/playstore-512.png", optimize=True)
         launcher_view(icon.composite(int(512 * 108 / 72) + 2), 512, "rounded").save(f"{kit}/ic_launcher-512.png", optimize=True)
         if name == "second-brain":
-            web_icons(icon, f"{args.repo}/mem0-dashboard/icons")
+            web_icons(icon, f"{args.repo}/eri-brain-dashboard/icons")
         if name == "eri-chat":
             web_icons(icon, f"{kit}/web")
     if args.previews:

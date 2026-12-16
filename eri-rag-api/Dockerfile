@@ -13,12 +13,12 @@ COPY eri-rag-api/requirements.lock .
 # when the lock changes only the changed wheels are downloaded again.
 RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r requirements.lock
 
-# brain_core: lo stesso risolutore dell'attore di mem0-api (identità OIDC,
+# brain_core: lo stesso risolutore dell'attore di eri-brain-api (identità OIDC,
 # token MCP con scope, token di servizio). server.py lo cerca in /app/packages.
 COPY packages/ /app/packages/
 COPY shared/rest_auth.py /app/rest_auth.py
 # The whole service directory, not file by file: on 2026-10-20 a new module
-# (mem0-api/app_login.py) was missing from a file-by-file list and the image
+# (eri-brain-api/app_login.py) was missing from a file-by-file list and the image
 # crash-looped. Tests and fixtures are left out by .dockerignore.
 COPY eri-rag-api/ /app/
 

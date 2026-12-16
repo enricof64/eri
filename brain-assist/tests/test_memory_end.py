@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""P9 — memoria di fine conversazione (LLM e mem0-api finti)."""
+"""P9 — memoria di fine conversazione (LLM e eri-brain-api finti)."""
 import asyncio
 import json
 import logging
@@ -25,7 +25,7 @@ def _clean(fake):
 
 
 class Brain:
-    """Rotte di scrittura di mem0-api: registra tutto quello che arriva."""
+    """Rotte di scrittura di eri-brain-api: registra tutto quello che arriva."""
 
     def __init__(self, fake, search=None, keys=()):
         self.memories, self.journal, self.searches = [], [], []

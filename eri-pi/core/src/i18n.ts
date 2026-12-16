@@ -2,7 +2,7 @@
 /**
  * The few strings the M0 header shows, in Italian and English. The wording is
  * the web's ERI Code banner (`tab.chat.code.banner.*` in
- * mem0-dashboard/locales); from M1 the locales are generated from those keys
+ * eri-brain-dashboard/locales); from M1 the locales are generated from those keys
  * instead of being repeated here (plan §4, i18n). Until then a test keeps the
  * shared keys (hello, project, model, access) equal to the dashboard's.
  */

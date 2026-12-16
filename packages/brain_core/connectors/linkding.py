@@ -101,7 +101,7 @@ class Linkding(Connector):
     # New connector: no historical environment variable to honour, so `env`
     # stays empty and the configuration lives only in the registry.
     env = {}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     async def list(self, conn: Connection) -> list:
         """Every bookmark, paginated, one DocRef each.

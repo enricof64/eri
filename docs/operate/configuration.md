@@ -40,9 +40,9 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `POSTGRES_DB` | no | `mem0` | Database name |
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
-| `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on mem0-api /v1/internal/* besides BRAIN_REST_TOKEN |
+| `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on eri-brain-api /v1/internal/* besides BRAIN_REST_TOKEN |
 | `REST_AUTH_MODE` | no | `enforce` (SPEC §788; an explicit value wins; `./install.sh` starts in `log` and switches after probing) | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
-| `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on mem0-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
+| `ERI_API_DOCS` | no | (empty = off) | `1` serves `/docs`, `/redoc` and `/openapi.json` on eri-brain-api, eri-rag-api, brain-assist and code-runner. Off by default: they list every route and need no login ([hardening](hardening.md)) |
 | `ERI_ALLOW_WEAK_SECRETS` | no | (unset) | `1` lets `./install.sh` keep internal secrets that are examples or weak (shorter than 16 characters, `changeme`…) instead of refusing. Throw-away test stacks only |
 | `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Trust X-Forwarded-Email; keep 0 until an authenticating proxy is in front of the API |
 | `CORS_ORIGINS` | no | `http://localhost:8769` | Browser origins allowed to call the APIs |
@@ -99,9 +99,9 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `PAPERLESS_TOKEN` | no | (empty) | Paperless-ngx API token |
 | `SIYUAN_URL` | no | (empty) | SiYuan URL (wiki) |
 | `SIYUAN_TOKEN` | no | (empty) | SiYuan API token |
-| `INGEST_SIYUAN` | no | `on` | `off` = mem0-ingest skips the SiYuan job (status `retired`) and never purges its documents; native wiki pages reach the RAG as source `wiki` |
+| `INGEST_SIYUAN` | no | `on` | `off` = eri-brain-ingest skips the SiYuan job (status `retired`) and never purges its documents; native wiki pages reach the RAG as source `wiki` |
 | `WIKI_SIYUAN_SOURCE` | no | `on` | `off` = brain-assist advertises no SiYuan notebooks/hits to the apps and the dashboard Wiki tab points to the native wiki (the server also reports `siyuan_source: false` on `/v1/knowledge/tree`) |
-| `KNOWLEDGE_BACKEND` | no | `siyuan` | `wiki` = mem0-api `/v1/knowledge/*` (notes, append, search, docs, tree, project docs) is served from the native wiki in-process, as the primary user; SiYuan is not called. Unset = rollback |
+| `KNOWLEDGE_BACKEND` | no | `siyuan` | `wiki` = eri-brain-api `/v1/knowledge/*` (notes, append, search, docs, tree, project docs) is served from the native wiki in-process, as the primary user; SiYuan is not called. Unset = rollback |
 | `KNOWLEDGE_WIKI_MAP` | no | (empty) | Notebook name -> wiki (`space/slug`) for `KNOWLEDGE_BACKEND=wiki`, for example `Notes=shared:household/notes,Projects=personal:alice/projects` (a person's space is `personal:<user id>`); `SIYUAN_DEFAULT_NOTEBOOK` names the default entry, `Projects` holds one page per project (`project_slug`) |
 | `GRAPH_WIKI_SOURCE` | no | `off` | `on` = the knowledge graph (and the `ask` linked-pages filter) uses native wiki pages as its document source instead of SiYuan; reference wikis and `graph: false` pages stay out. `GRAPH_EXCLUDE_SOURCES=siyuan` stops SiYuan docs in the graph |
 | `AFFINE_URL` | no | (empty) | AFFiNE URL (notes and whiteboards) |
@@ -154,7 +154,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `BRAIN_AGENT_USER` | no | (empty) | First start only: id of the AI agent user |
 | `BRAIN_AGENT_NAME` | no | (empty) | First start only: display name of the AI agent |
 | `BRAIN_INSIGHTS_ENABLED` | no | `0` | Nightly insights on the home page (off by default) |
-| `SPACES_ENABLED` | no | `0` | Work spaces; off = every request stays in the personal space; change it on mem0-api, eri-rag-api and brain-assist together |
+| `SPACES_ENABLED` | no | `0` | Work spaces; off = every request stays in the personal space; change it on eri-brain-api, eri-rag-api and brain-assist together |
 | `TRASH_RETENTION_DAYS` | no | `30` | Days deleted tickets and chats stay in the trash (1 to 3650) |
 | `PROJECT_MOVES_STORE` | no | (empty) | File that records project moves; empty = next to CHAT_HISTORY_STORE |
 
@@ -195,7 +195,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
-| `ASSIST_INTERNAL_TOKEN` | no | (empty) | Token mem0-api uses to read task stores through brain-assist; same value as brain-assist INTERNAL_TOKEN |
+| `ASSIST_INTERNAL_TOKEN` | no | (empty) | Token eri-brain-api uses to read task stores through brain-assist; same value as brain-assist INTERNAL_TOKEN |
 | `HC_PING_URL_INGEST` | no | (empty) | Heartbeat URL pinged after each ingest cycle (healthchecks.io or similar) |
 | `GRAPHIFY_LLM_KEY` | no | (empty) | Key of the LLM used by the code graph |
 | `SIYUAN_PROJECTS_NOTEBOOK_ID` | no | (empty) | SiYuan notebook that holds the project cards |
@@ -217,7 +217,7 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `OIDC_REQUIRE_SUB` | no | `0` | 1 = only OIDC_SUB_MAP counts |
 | `OIDC_EMAIL_DOMAINS` | profile `auth` | (unset: nobody signs in) | E-mail domains oauth2-proxy accepts, comma separated; `*` = any address the provider vouches for, only on purpose |
 | `OIDC_REQUIRE_VERIFIED_EMAIL` | no | `strict` | MCP OAuth fronts need `email_verified: true` (a missing claim is refused); `1` = refuse only an explicit false; `0` = off |
-| `SB_AUTH_PORT`, `SB_MEM0_MCP_OAUTH_PORT`, `SB_CODING_MCP_OAUTH_PORT` | no | `127.0.0.1:4180` / `127.0.0.1:8777` / `127.0.0.1:8778` | Publish spec of the `auth` profile ports; use `<host-ip>:<port>` for a proxy on another host ([hardening](hardening.md)) |
+| `SB_AUTH_PORT`, `SB_BRAIN_MCP_OAUTH_PORT`, `SB_CODING_MCP_OAUTH_PORT` | no | `127.0.0.1:4180` / `127.0.0.1:8777` / `127.0.0.1:8778` | Publish spec of the `auth` profile ports; use `<host-ip>:<port>` for a proxy on another host ([hardening](hardening.md)) |
 | `OIDC_DEFAULT_SCOPE` | no | (empty) | Scope of unmapped identities; empty (recommended) = 401 |
 | `ASSIST_LAN_EMAIL` | no | (empty) | Registered e-mail that LAN visitors chat as (off by default) |
 | `ASSIST_LAN_IDENTITY` | no | `0` | brain-assist side of the LAN identity; both settings are needed. `install.sh` sets it to `1` on a first install only while every published port is loopback and the `auth` profile is off (anyone who reaches an open port would chat as the owner); never with `--lan` |
@@ -342,7 +342,7 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `CONVERT_PAPER` | no | `a4` | Paper size: a4 or letter |
 | `SB_CONVERT_MEM_LIMIT` | no | `1g` | Memory limit of the gotenberg container |
 
-## mem0-api: connector secrets encrypted at rest
+## eri-brain-api: connector secrets encrypted at rest
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
@@ -370,7 +370,7 @@ Who counts as the owner is `MCP_OWNERS` (empty = `MAIL_OWNERS`). See [ERI Archit
 
 ## Outbound guard and DAV discovery (SPEC §784)
 
-The same SSRF guard as for MCP servers now covers the CalDAV and CardDAV addresses people type (mem0-api, brain-assist, the contacts sync).
+The same SSRF guard as for MCP servers now covers the CalDAV and CardDAV addresses people type (eri-brain-api, brain-assist, the contacts sync).
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
@@ -732,16 +732,16 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Device-token database, delivery TTL, devices per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
-| `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (a courtesy link under MPL-2.0): `/v1/about` of mem0-api and the RAG API. Set it to your fork if you modify ERI |
+| `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (a courtesy link under MPL-2.0): `/v1/about` of eri-brain-api and the RAG API. Set it to your fork if you modify ERI |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
 | `CODING_DISPLAY_NAME` | no | `ERI Coding` | Name the coding MCP presents itself with (OAuth metadata) |
-| `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where mem0-api, mem0-mcp, mem0-ingest and brain-assist reach the RAG service |
+| `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where eri-brain-api, eri-brain-mcp, eri-brain-ingest and brain-assist reach the RAG service |
 | `RAG_UPSTREAM` | no | `http://eri-rag-api:8771` | The same, for the dashboard's nginx (`/rag/`) |
 | `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: container name of the RAG service for the ops tools (status, logs, restart) |
 | `OPS_CONTAINERS`, `OPS_LOG_KEYS`, `OPS_SCRIPT_KEYS`, `OPS_HEALTH_KEYS` | no | empty | brain-assist, `stato_server` (read-only ops): comma lists copied from the host broker's whitelists (containers, log keys, readable scripts, health keys). Empty = the tool accepts none of that kind and says so |
 | `OPS_STOPPED_BY_DESIGN` | no | empty | brain-assist: containers that are stopped on purpose; a result naming one carries a note so the stop is not reported as a fault |
 | `OPS_RESTARTABLE`, `OPS_MODELS` | no | empty | brain-assist, `azione_server`: containers the owner may approve a restart of, and llama-swap models they may approve loading/unloading. Empty = no restart / model verb is accepted (a compose project is still a free name the broker checks) |
-| `BRAIN_AGENT_USER` | no | `assistant` | mem0-api: id of the agent scope created on a new install; brain-assist: agent ids hidden from the app's personal views (comma-separated) |
+| `BRAIN_AGENT_USER` | no | `assistant` | eri-brain-api: id of the agent scope created on a new install; brain-assist: agent ids hidden from the app's personal views (comma-separated) |
 | `MAIL_AUTOREPLY_<X>` | no | see SPEC §9 | Auto-reply job (`mail-autoreply`); an unset variable falls back to its historical name `MAIL_JARVIS_<X>` |
 | `LLM_MODEL` (host scripts) | yes, for them | (none) | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…); set it in the environment or in the host file, see [host-scripts.md](host-scripts.md) |
 | `SB_HOST_ENV` | no | `/boot/config/second-brain-host.env` | Host configuration file read by the host-cron scripts (paths, container and model names, owner, mail prefix, backups); template `second-brain-host.env.example`, see [host-scripts.md](host-scripts.md) | <!-- privacy-guard: allow -->

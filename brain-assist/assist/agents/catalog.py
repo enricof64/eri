@@ -125,7 +125,7 @@ _MEMBERS: Dict[str, Optional[set]] = {}      # filled by `prefetch_members` for 
 
 async def prefetch_members(p: Any) -> None:
     """SPEC §447: the registry brain-assist reads is the scoped one (memberships of other people are missing), so
-    the membership proof comes from mem0-api's service-only group route. Unknown (None) = nobody is proven."""
+    the membership proof comes from eri-brain-api's service-only group route. Unknown (None) = nobody is proven."""
     from ..mcp_client import registry as mcp
     _MEMBERS.clear()
     for g in mcp.owners_for(p):
@@ -135,7 +135,7 @@ async def prefetch_members(p: Any) -> None:
 
 
 def members_of(group: str) -> set:
-    """Persons proven to be members of the shared account `group`: what mem0-api's group route said (already
+    """Persons proven to be members of the shared account `group`: what eri-brain-api's group route said (already
     fetched), else what the registry shows (their `memberships`, or the group's own `members`; the scoped
     registry may show none: then nobody is proven and nothing moves)."""
     if _MEMBERS.get(group) is not None:

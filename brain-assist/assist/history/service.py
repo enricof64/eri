@@ -5,7 +5,7 @@ summaries, export/import). Routes live in `routes.py`, SQL in `store.py`.
 A conversation belongs to ONE account (`owner` = the primary user of the token
 that produced it) and is stored once. The owner sees it, and so does every
 member of the owner when the owner is a SHARED account (e.g. `family`, the
-WhatsApp couple group): memberships come from mem0-api's user registry
+WhatsApp couple group): memberships come from eri-brain-api's user registry
 (`Access`, SPEC §16.6). Every turn of every channel ends up here
 (`prepare_turn` before the turn, `record_turn` after it):
 
@@ -245,7 +245,7 @@ def _access_from(p: Any, reg: Dict[str, Any]) -> Access:
 
 async def access(p: Any) -> Access:
     """The principal's reach. Memberships come from the registry, which
-    `brain.registry()` caches for a few minutes (and keeps on a mem0-api
+    `brain.registry()` caches for a few minutes (and keeps on a eri-brain-api
     failure)."""
     from .. import brain
     return _access_from(p, await brain.registry())

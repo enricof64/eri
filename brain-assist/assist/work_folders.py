@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """ERI Work projects and their ERI Chat folders, one to one (ticket #43, SPEC §98).
 
-A project of a work space (mem0-api `brain_projects`, SPEC §51) has exactly one
+A project of a work space (eri-brain-api `brain_projects`, SPEC §51) has exactly one
 chat folder in the history (`projects` row with `owner` = the space's work
 scope, `space_id`, `brain_project_id`, SPEC §54.3). Before this module the
 folder was created on first use (§95.8); now it is kept aligned with the
@@ -57,9 +57,9 @@ log = logging.getLogger("brain-assist.work_folders")
 
 router = APIRouter()
 
-#: brain project id -> `capabilities` (code, architecture, maps, tickets, board) as mem0-api derived them
+#: brain project id -> `capabilities` (code, architecture, maps, tickets, board) as eri-brain-api derived them
 #: from the project's links (`brain_core.scopes.spaces.project_capabilities`), refreshed by every sync.
-#: Unknown (just restarted, old mem0-api) = absent from the folder row: the apps then show everything.
+#: Unknown (just restarted, old eri-brain-api) = absent from the folder row: the apps then show everything.
 CAPS: Dict[str, Dict[str, bool]] = {}
 
 #: the fields of a managed folder that belong to its project
@@ -205,7 +205,7 @@ async def sync_space(space_id: str, scope: str, person: str, whole_space: bool, 
                      dry_run: bool = False, force: bool = False) -> Optional[Counts]:
     """Align the chat folders of `space_id` (owned by the work `scope`) with the
     projects `person` reads there. None when skipped (throttled, spaces off, or
-    mem0-api unreachable: a listing never fails because of this)."""
+    eri-brain-api unreachable: a listing never fails because of this)."""
     from .history import service as hsvc
     if not spaces.enabled() or not _WS_ID.fullmatch(space_id or "") or not scope or not person:
         return None
@@ -325,7 +325,7 @@ _task: Optional[asyncio.Task] = None
 
 
 def start() -> None:
-    """Run `reconcile_once` in the background (mem0-api may still be starting)."""
+    """Run `reconcile_once` in the background (eri-brain-api may still be starting)."""
     global _task
 
     async def run() -> None:

@@ -2,7 +2,7 @@
 
 Question from the owner: cap the longest side of an image before it reaches
 paddle-ocr, *"if there is no impact and it improves performance"*. The cap is
-in [`mem0-ingest/extractors/ocr_image.py`](../../mem0-ingest/extractors/ocr_image.py).
+in [`mem0-ingest/extractors/ocr_image.py`](../../eri-brain-ingest/extractors/ocr_image.py).
 
 The cap keeps the aspect ratio and never upscales. The EXIF orientation is
 applied first. Photos stay JPEG at quality 95 without chroma subsampling;

@@ -64,7 +64,7 @@ ENDPOINT_ATTACKS = [
     {"Aliases": ["code-egress"], "DNSNames": ["code-egress"]},
     {"IPAMConfig": {"IPv4Address": "172.30.0.2"}},
     {"IPAddress": "172.30.0.2"},
-    {"Links": ["mem0-api"]},
+    {"Links": ["eri-brain-api"]},
     {"MacAddress": "02:42:ac:11:00:02"},
     {"DriverOpts": {"com.docker.network.endpoint.sysctls": "net.ipv4.conf.IFNAME.src_valid_mark=1"}},
     {"NetworkID": "abc"},
@@ -102,7 +102,7 @@ def test_endpoint_shapes_the_cli_may_send(cfg, roots, nc):
 
 @pytest.mark.parametrize("over", [
     {"hc_Dns": ["10.0.0.9"]}, {"hc_DnsSearch": ["evil.test"]}, {"hc_DnsOptions": ["ndots:9"]},
-    {"hc_ExtraHosts": ["code-egress:10.0.0.9"]}, {"hc_Links": ["mem0-api:db"]},
+    {"hc_ExtraHosts": ["code-egress:10.0.0.9"]}, {"hc_Links": ["eri-brain-api:db"]},
     {"hc_NetworkMode": "container:abc"}, {"hc_NetworkMode": "host"}, {"hc_NetworkMode": "bridge"},
     {"hc_Sysctls": {"net.ipv4.ip_forward": "1"}}, {"hc_UTSMode": "host"},
     {"MacAddress": "02:42:ac:11:00:02"}, {"Hostname": "code-egress"}, {"Domainname": "evil.test"},
@@ -113,7 +113,7 @@ def test_other_network_identity_fields_are_denied(cfg, roots, over):
         check_create(good_body(roots, **over), cfg)
 
 
-@pytest.mark.parametrize("name", ["code-egress", "mem0-api", "eri-code-", "brain-assist", "x-eri-code-1",
+@pytest.mark.parametrize("name", ["code-egress", "eri-brain-api", "eri-code-", "brain-assist", "x-eri-code-1",
                                   "eri-codeegress", "/code-egress"])
 def test_container_name_cannot_claim_a_service_dns_name(cfg, name):
     with pytest.raises(Denied):

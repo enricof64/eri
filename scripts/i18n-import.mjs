@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Import mem0-dashboard/locales/<lang>.json into i18n/src/<lang>/<domain>.json.
+ * Import eri-brain-dashboard/locales/<lang>.json into i18n/src/<lang>/<domain>.json.
  * Idempotent and safe to re-run whenever the locales change (e.g. after a
  * merge): same input, same output, translator `context` notes are preserved.
  *
@@ -23,8 +23,8 @@ for (const [rel, text] of Object.entries(files)) {
   if (!existsSync(p) || readFileSync(p, 'utf8') !== text) { stale++; if (check) console.error(`stale: ${rel}`); }
 }
 if (check) {
-  if (stale) { console.error(`i18n/src is out of date with mem0-dashboard/locales (${stale} file(s)). Run: node scripts/i18n-import.mjs`); process.exit(1); }
-  console.log('i18n/src is in sync with mem0-dashboard/locales');
+  if (stale) { console.error(`i18n/src is out of date with eri-brain-dashboard/locales (${stale} file(s)). Run: node scripts/i18n-import.mjs`); process.exit(1); }
+  console.log('i18n/src is in sync with eri-brain-dashboard/locales');
 } else {
   writeFiles(SRC, files);
   console.log(`imported ${Object.keys(files).length} file(s), ${stale} changed`);

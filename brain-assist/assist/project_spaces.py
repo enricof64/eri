@@ -11,7 +11,7 @@ projects space:
   already are (ties: the first listed); with no project in any work space, the
   personal space.
 
-mem0-api stays the authority on membership: the spaces and their projects are
+eri-brain-api stays the authority on membership: the spaces and their projects are
 read as the person (`brain.person_spaces`, `brain.space_projects`).
 
 `space_of(uid, project_id)` (SPEC §128) is the other direction: the space a
@@ -71,7 +71,7 @@ def reset() -> None:
 
 async def space_of(uid: str, project_id: str) -> Optional[str]:
     """The id of the space holding Brain project `project_id`, among the spaces
-    `uid` can read it in (asked to mem0-api as the person); None when the person
+    `uid` can read it in (asked to eri-brain-api as the person); None when the person
     reaches no such project. Cached for a minute (a move drops the cache)."""
     pid = (project_id or "").strip()
     if not pid:

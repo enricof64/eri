@@ -21,7 +21,7 @@ Brain; only the limits and the name change (the configured one, not the push_nam
 that anyone can choose). The blacklist wins over trust.
 
 Defenses (fail-closed):
-- every identity uses ITS token, verified by mem0-api like the app;
+- every identity uses ITS token, verified by eri-brain-api like the app;
 - the token must be consistent with the role (`check_role_scope`): a token of
   Bob that by mistake included `alice`, or a group token with a human
   user, is rejected and the message gets no reply;

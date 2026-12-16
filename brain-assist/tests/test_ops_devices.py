@@ -25,7 +25,7 @@ EMAILS = {
     "alice@example.org": {"user_id": "alice", "scopes": ["alice", "home"]},
     "bob@example.org": {"user_id": "bob", "scopes": ["bob", "home"]},
 }
-# mem0-api /v1/mcp-tokens/owned/{user}: names and ids, never secrets
+# eri-brain-api /v1/mcp-tokens/owned/{user}: names and ids, never secrets
 OWNED = {
     "alice": [{"id": 1, "name": "app-alice-pixel", "user_scope": "alice+home"},
               {"id": 2, "name": "app-alice-tablet", "user_scope": "alice+home"},
@@ -156,7 +156,7 @@ def test_env_baseline_is_read_only(client, web, monkeypatch):
 def test_revoked_token_leaves_the_lists(client, web):
     client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": True})
     client.put("/v1/ops-devices/app-alice-tablet", headers=ALICE, json={"approve": True})
-    # the dashboard calls DELETE right after revoking in mem0-api
+    # the dashboard calls DELETE right after revoking in eri-brain-api
     r = client.delete("/v1/ops-devices/app-alice-pixel", headers=ALICE)
     assert r.json()["removed"] is True
     # revoked elsewhere: pruned the next time the list is read
@@ -356,7 +356,7 @@ def test_prune_removes_revoked_token_and_warns(client, web, monkeypatch):
     # alice sets a phone as approver
     client.put("/v1/ops-devices/app-alice-pixel", headers=ALICE, json={"approve": True})
 
-    # Token is revoked in mem0-api
+    # Token is revoked in eri-brain-api
     web.owned["alice"] = []
 
     # Next list call triggers _prune

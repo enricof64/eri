@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
  * ERI Chat (conversation condensation): the caller passes the numbers, the
  * engine's threshold and the texts (this module has no string resources).
  *
- * The rules are the web dashboard's (`mem0-dashboard/js/chat/context-ring.js`):
+ * The rules are the web dashboard's (`eri-brain-dashboard/js/chat/context-ring.js`):
  * green below 50 %, amber from 50 %, red from where the engine condenses or
  * compacts by itself ([ContextRingMath.highFrom]), 80 % when it is not known.
  */
@@ -123,7 +123,7 @@ data class ContextRingPalette(val low: Color, val mid: Color, val high: Color) {
 
 /**
  * The ring's colours: the SAME values as the web dashboard's `--green`,
- * `--amber` and `--red` tokens (`mem0-dashboard/css/tokens.css`), dark and
+ * `--amber` and `--red` tokens (`eri-brain-dashboard/css/tokens.css`), dark and
  * light, so a 60 % chat looks the same on the phone and in the browser.
  */
 object ContextRingColors {

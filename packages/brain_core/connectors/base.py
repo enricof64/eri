@@ -242,7 +242,7 @@ class Connector:
         """The ONE cheap request that proves `cfg` works, or None (no test).
 
         Return `{"method", "url", "headers"?, "params"?, "json"?}`. Pure: it
-        builds the request, mem0-api sends it (`POST /v1/users/<u>/services/
+        builds the request, eri-brain-api sends it (`POST /v1/users/<u>/services/
         <key>/test`) and reports only success and the HTTP status, never the
         body. Override in credential connectors; `cfg` holds secrets in clear.
         """
@@ -263,7 +263,7 @@ class Connector:
     def resolve(self, cfg: dict) -> dict:
         """The configuration a CONSUMER needs, derived from what the person
         typed (e.g. provider presets: an address @gmail.com implies Gmail's
-        IMAP/SMTP hosts). Applied by mem0-api's internal connections route,
+        IMAP/SMTP hosts). Applied by eri-brain-api's internal connections route,
         never shown in the UI. Default: unchanged."""
         return dict(cfg or {})
 

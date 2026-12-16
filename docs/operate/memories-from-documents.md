@@ -22,7 +22,7 @@ else's contact sheet is not a fact about you. Design and numbers: [`../design/20
 - **Nextcloud tag**: give the folder (or a single file) the system tag `nodistill` from any Nextcloud client. A tagged folder covers
   everything under it. Works from the next ingest round, no server change. The tag name can be changed with `INGEST_NODISTILL_TAGS`.
 - **Paperless tag**: tag the document `nodistill`.
-- **Path list (server side)**: `DISTILL_EXCLUDE_PATHS` on `mem0-ingest`, comma-separated, case-insensitive substrings of the Nextcloud path,
+- **Path list (server side)**: `DISTILL_EXCLUDE_PATHS` on `eri-brain-ingest`, comma-separated, case-insensitive substrings of the Nextcloud path,
   e.g. `/downloads/design-exports/,/university/`. It also closes documents that were queued before you added the path (they are
   completed without being read).
 
@@ -40,7 +40,7 @@ older duplicate copies (soft, reversible). A fact that has no key is never repla
 Dated registers (categories `finance` and `asset`) are not asked about: `POST /v1/memories/stale/auto-expire?user_id=` (dry run by default, `dry_run=false` applies)
 soft-archives the unconfirmed ones past their age, reason `expired_unconfirmed`; undo with `POST /v1/memories/{id}/unarchive`.
 
-## Settings (on the `mem0-ingest` container, and one on `mem0-api`)
+## Settings (on the `eri-brain-ingest` container, and one on `eri-brain-api`)
 
 | Variable | Default | |
 |---|---|---|
@@ -50,9 +50,9 @@ soft-archives the unconfirmed ones past their age, reason `expired_unconfirmed`;
 | `DISTILL_OWNER_ALIASES` | empty | first names or nicknames the owner is called in documents |
 | `DISTILL_EXCLUDE_PATHS` | empty | `nodistill` by path |
 | `INGEST_NODISTILL_TAGS` | `nodistill` | tag names that mean `nodistill` |
-| `MEMORY_PROPOSAL_DAILY_DOCS` (mem0-api) | `5` | documents shown per day |
-| `MEMORY_STILL_TRUE_DAILY` (mem0-api) | `1` | «is this still true?» cards per day |
+| `MEMORY_PROPOSAL_DAILY_DOCS` (eri-brain-api) | `5` | documents shown per day |
+| `MEMORY_STILL_TRUE_DAILY` (eri-brain-api) | `1` | «is this still true?» cards per day |
 | `HIERARCHY_CLEANUP` (host cron) | off | `1` retires older duplicate summaries |
 
-**Deploy order**: apply migrations `0020_distill_classification` and `0021_memory_proposals`, then `mem0-api`, then `mem0-ingest`.
+**Deploy order**: apply migrations `0020_distill_classification` and `0021_memory_proposals`, then `eri-brain-api`, then `eri-brain-ingest`.
 If the ingest has to go first, start it with `DISTILL_CLASSIFY=shadow`.

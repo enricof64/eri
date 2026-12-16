@@ -14,7 +14,7 @@ client retrieves them like anything else:
                    tagged l3-persona. Gives any client instant orientation in
                    a single hit, and can feed an AGENTS.md sync.
 
-Upserts in place (mem0-api POST /v1/memories/hierarchy replaces the existing summary, found in SQL) so there is always
+Upserts in place (eri-brain-api POST /v1/memories/hierarchy replaces the existing summary, found in SQL) so there is always
 exactly one L2 per (user, category) and one L3 per user, each carrying `provenance.derived_from` (counts by kind, how many a
 person confirmed, the weakest kind, source ids). Unconfirmed document facts of a sensitive category (preference, health,
 identity, relationship) never enter a summary. DRY_RUN=1 prints the plan and the text, writes nothing.
@@ -26,10 +26,10 @@ from datetime import date
 import _secrets
 import _spaces
 
-MEM0_API = "http://localhost:8050"
+ERI_BRAIN_API_URL = "http://localhost:8050"
 
 # Second Brain REST auth: transparently add the bearer token (from
-# cron-tokens.env) to every request aimed at mem0-api.
+# cron-tokens.env) to every request aimed at eri-brain-api.
 def _load_rest_token():
     try:
         for line in open(_secrets.ENV_FILE):
@@ -42,9 +42,9 @@ def _load_rest_token():
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
-        if req.full_url.startswith(MEM0_API):
+        if req.full_url.startswith(ERI_BRAIN_API_URL):
             # SPEC §60: inside _spaces.acting_in(<work scope>) every request
             # carries that space's header; outside it, nothing changes.
             for k, v in _spaces.header().items():
@@ -58,7 +58,7 @@ DRY_RUN  = os.getenv("DRY_RUN", "") not in ("", "0")
 
 def fetch_users():
     rows = api("/v1/users/?active=true").get("results", [])
-    _spaces.load(MEM0_API)
+    _spaces.load(ERI_BRAIN_API_URL)
     return rows + _spaces.work_users()          # SPEC §60
 HIER_TAGS = {"l2-scenario", "l3-persona"}
 SKIP_TAGS = HIER_TAGS | {"digest", "hygiene", "consolidation", "journal-digest", "health-insight", "supersession", "archived-memory", "archived", "superseded"}
@@ -67,7 +67,7 @@ MIN_GROUP = 4
 
 def api(path, payload=None, method=None, timeout=60):
     data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(f"{MEM0_API}{path}", method=method or ("POST" if data else "GET"),
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}", method=method or ("POST" if data else "GET"),
         headers={"Content-Type": "application/json"}, data=data)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
@@ -146,7 +146,7 @@ def plan(u):
 
 def one_user(u, today):
     user, kind = u["user_id"], u.get("kind", "human")
-    # The input and the existing summaries come from two SQL-backed reads (mem0-api lifecycle.py), no page limit: the former
+    # The input and the existing summaries come from two SQL-backed reads (eri-brain-api lifecycle.py), no page limit: the former
     # `GET /v1/memories/?limit=3000` truncated BEFORE the superseded filter, missed the existing summaries and created a
     # new one every week (162 live copies for a person with ~6,800 rows). Unconfirmed document facts of a sensitive category
     # are left out by the server.

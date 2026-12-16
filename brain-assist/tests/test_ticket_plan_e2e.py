@@ -23,7 +23,7 @@ from assist.code import service as svc
 def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     """bob POSTs «Prepara un piano» on the ticket. Assert: the runner's POST
     /sessions body has session_mode == "plan", owner == the work space's scope,
-    and actor == "bob"; the ticket reads/writes to mem0-api were made as_user
+    and actor == "bob"; the ticket reads/writes to eri-brain-api were made as_user
     == "bob" with via == "eri:code"; the ticket is keeps its person assigned and
     keeps its status (not moved to in_progress); a «planning» comment was posted
     by bob with as_eri: True."""
@@ -43,7 +43,7 @@ def test_plan_runs_as_the_person(client, world, tickets):  # noqa: F811
     assert t["status"] == "todo"
     assert t["status_category"] == "unstarted"
 
-    # mem0-api writes were made as bob via eri:code
+    # eri-brain-api writes were made as bob via eri:code
     writes = [c for c in tickets.calls if c[0] in ("PATCH", "POST")]
     assert all(c[2] == "bob" and c[3] == "eri:code" for c in writes)
 

@@ -6,7 +6,7 @@ code (registry `is_admin` with or without `all` tokens, `OPS_OWNERS`,
 `MAIL_OWNERS`, `CODE_OWNERS`, `MODEL_PAID_USERS`, a channel's
 `owner_user_id`...), each with its own fallback. Now every check asks here.
 
-Source of truth: the USER REGISTRY of mem0-api (`/v1/users`, cached by
+Source of truth: the USER REGISTRY of eri-brain-api (`/v1/users`, cached by
 `brain.registry()`):
 
 - primary user: the registry's `primary` (else the user flagged `is_primary`);
@@ -73,7 +73,7 @@ def primary_user(reg: Optional[Dict[str, Any]] = None) -> str:
 
 def is_admin_user(uid: str, reg: Optional[Dict[str, Any]] = None) -> bool:
     """`uid` is an active human administrator in the registry. Without the
-    registry (cold cache, mem0-api down): no (fail-closed)."""
+    registry (cold cache, eri-brain-api down): no (fail-closed)."""
     d = _users(reg).get((uid or "").strip().lower()) or {}
     return bool(d.get("is_admin")) and d.get("active", True) is not False \
         and d.get("kind", "human") == "human"

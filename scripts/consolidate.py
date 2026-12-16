@@ -27,10 +27,10 @@ import _spaces
 
 LLM_KEY = _secrets.llm_key()
 
-MEM0_API = "http://localhost:8050"
+ERI_BRAIN_API_URL = "http://localhost:8050"
 
 # Second Brain REST auth: transparently add the bearer token (from
-# cron-tokens.env) to every request aimed at mem0-api. LLM calls keep
+# cron-tokens.env) to every request aimed at eri-brain-api. LLM calls keep
 # their own Authorization header.
 def _load_rest_token():
     try:
@@ -44,9 +44,9 @@ def _load_rest_token():
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
-        if req.full_url.startswith(MEM0_API):
+        if req.full_url.startswith(ERI_BRAIN_API_URL):
             # SPEC §60: inside _spaces.acting_in(<work scope>) every request
             # carries that space's header; outside it, nothing changes.
             for k, v in _spaces.header().items():
@@ -61,7 +61,7 @@ def fetch_users():
     """Active users from the registry (list of dicts with user_id/kind/display_name/persona_prompt),
     plus the work spaces' scopes (`kind: work`, SPEC §60)."""
     rows = api_get("/v1/users/?active=true").get("results", [])
-    _spaces.load(MEM0_API)
+    _spaces.load(ERI_BRAIN_API_URL)
     return rows + _spaces.work_users()
 DRY_RUN  = os.getenv("DRY_RUN", "") not in ("", "0")
 EMPTY_ALARM_DAYS = int(os.getenv("CONSOLIDATE_EMPTY_ALARM_DAYS", "7"))
@@ -115,12 +115,12 @@ def check_starvation():
 
 
 def api_get(path):
-    with urllib.request.urlopen(f"{MEM0_API}{path}", timeout=30) as r:
+    with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}{path}", timeout=30) as r:
         return json.load(r)
 
 
 def api_post(path, payload, timeout=120):
-    req = urllib.request.Request(f"{MEM0_API}{path}", method="POST",
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}", method="POST",
         headers={"Content-Type": "application/json"},
         data=json.dumps(payload).encode())
     with urllib.request.urlopen(req, timeout=timeout) as r:

@@ -4,7 +4,7 @@
 One *assignment* is one hand-off of a piece of ticket work: who asked
 (``requester``), who works (``assignee``), in which ``mode``, where it came from
 (``origin``), what came out. Assignments form a tree per ticket (``root_id``,
-``parent_id``, ``depth``). Nothing here touches a database: ``mem0-api/tickets.py``
+``parent_id``, ``depth``). Nothing here touches a database: ``eri-brain-api/tickets.py``
 stores and serves, ``brain-assist`` runs. A finished assignment never closes its ticket
 (only a person does, SPEC §423).
 """

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""mem0-mcp: count_documents and the filtered list_documents.
+"""eri-brain-mcp: count_documents and the filtered list_documents.
 
 Both go to eri-rag-api POST /v1/documents/query with the caller's own
 user_id (effective_user clamps it to the token's scopes, like every other
@@ -22,7 +22,7 @@ _REAL_CLIENT = httpx.AsyncClient
 
 @pytest.fixture(scope="module")
 def brain():
-    return gate._load("brain_mcp_server_docs", "mem0-mcp/server.py")
+    return gate._load("brain_mcp_server_docs", "eri-brain-mcp/server.py")
 
 
 @pytest.fixture

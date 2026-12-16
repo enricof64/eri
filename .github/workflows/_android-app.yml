@@ -10,7 +10,7 @@
 # Callers:
 #   - pr.yml, `apps: auto`: only the apps the PR touches (a change in one app
 #     builds that app; core/, build-logic/, gradle/ and root Gradle files
-#     build them all; docs, .md files, mem0-dashboard… build none). It runs
+#     build them all; docs, .md files, eri-brain-dashboard… build none). It runs
 #     AFTER the fast gates (`needs: checks`), so a red secret scan skips it.
 #   - android-apk.yml, `apps: auto`: push on main (publication, promotion of
 #     the PR's APK) — ONE job and ONE Gradle run for every app the merge

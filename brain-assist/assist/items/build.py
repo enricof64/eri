@@ -7,7 +7,7 @@
      list_id/ref/etag/rrule (tasks), key/space_id/space_name/deep_link (tickets)}
 
 Read only, and it never widens either side: tasks are the caller's own store,
-tickets come from mem0-api AS the caller (its membership rules decide)."""
+tickets come from eri-brain-api AS the caller (its membership rules decide)."""
 from __future__ import annotations
 
 import asyncio

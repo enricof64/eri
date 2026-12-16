@@ -25,7 +25,7 @@ class Dawarich(Connector):
     ]
     env = {"url": "DAWARICH_URL", "token": "DAWARICH_TOKEN",
            "host": "DAWARICH_HOST", "days": "DAWARICH_DAYS"}
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # TODO(migration): port `_ingest_dawarich_one` here. `list()` = one DocRef
     # per day (`dawarich-<YYYY-MM-DD>`) derived from `/api/v1/visits`;
@@ -33,7 +33,7 @@ class Dawarich(Connector):
     # The incremental window and the deletion of stale documents do NOT belong
     # here: they are the pipeline's job (`stale_in_window`).
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("dawarich.list: vedi _ingest_dawarich_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("dawarich.list: vedi _ingest_dawarich_one in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("dawarich.fetch: vedi _ingest_dawarich_one in mem0-ingest/ingest.py")
+        raise NotImplementedError("dawarich.fetch: vedi _ingest_dawarich_one in eri-brain-ingest/ingest.py")

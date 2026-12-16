@@ -2,7 +2,7 @@
 """Gmail API adapter of ERI Mail (SPEC §941.2.1), READ ONLY: a `MailBackend` over the existing read client.
 
 It wraps `gmail_api.GmailApiBackend` (concurrency cap, backoff, `HistoryGone`) and `gmail_token` (the access token
-comes from mem0-api per call; this process never sees a refresh token). It adds no HTTP verb of its own: every
+comes from eri-brain-api per call; this process never sees a refresh token). It adds no HTTP verb of its own: every
 request goes through `GmailReadClient._get`, which refuses anything that is not an allow-listed GET.
 Ids: message `g:<gmail id>`, thread `<gmail threadId>`. Labels are `Folder(kind="label")`.
 """

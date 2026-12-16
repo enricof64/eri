@@ -50,9 +50,9 @@ groups:
           summary: "No successful backup for 36 hours (or no backup metric at all)"
           description: "Check the backup log; a held lock makes the job exit 75. If the metric is absent, the Pushgateway job is not scraped or the prefix differs."
 
-      # mem0-api and brain-assist expose /metrics (this PR): add them as scrape targets.
+      # eri-brain-api and brain-assist expose /metrics (this PR): add them as scrape targets.
       - alert: MigrationsPending
-        expr: mem0api_migrations_pending > 0
+        expr: eri_brain_api_migrations_pending > 0
         for: 15m
         labels: {severity: warning}
         annotations:

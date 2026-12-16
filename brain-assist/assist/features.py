@@ -37,7 +37,7 @@ FULL_PROFILES = ("search", "calendar", "convert")
 @dataclass
 class Facts:
     connected: FrozenSet[str] = frozenset()      # connector ids with proof: a saved connection, reused credentials, server env
-    # Connector ids whose ONLY sign is «the ingest ran»: mem0-ingest records a
+    # Connector ids whose ONLY sign is «the ingest ran»: eri-brain-ingest records a
     # status row for every source on every cycle, also for one it skipped for
     # lack of credentials, so on a bare core it would read as «provided by the
     # server». Not proof: those rows are `unknown`, never `ready`.
@@ -116,7 +116,7 @@ def rows(f: Facts) -> List[Dict[str, Any]]:
         out.append(_row(k, READY if k in f.tools else MISSING, _profile(k), needs=f"{k}_agent"))
     # Voice depends on what the model endpoint offers: nothing here can prove it.
     out.append(_row("voice", UNKNOWN, _env("STT_BASE", "TTS_BASE"), needs="audio_endpoint"))
-    # The reranker runs inside mem0-api / eri-rag-api: not visible from here.
+    # The reranker runs inside eri-brain-api / eri-rag-api: not visible from here.
     out.append(_row("rerank", UNKNOWN, _profile("rerank", RERANK_URL="http://reranker:7997"),
                     needs="reranker"))
     out.append(_row("convert", READY if flag("convert") else MISSING,
@@ -160,7 +160,7 @@ async def gather(p: Principal) -> Facts:
                 maybe.add(it["id"])
                 continue
             connected.add(it["id"])
-            if "mem0-ingest" in (it.get("used_by") or []) and it["id"] != "caldav":
+            if "eri-brain-ingest" in (it.get("used_by") or []) and it["id"] != "caldav":
                 sources = True
     except ApiError:
         log.warning("features: connector registry not readable")
@@ -182,7 +182,7 @@ async def gather(p: Principal) -> Facts:
     notes_internal = False
     try:
         from . import notes_backend
-        ch = await notes_backend.choice(uid)       # None: mem0-api without the notes routes
+        ch = await notes_backend.choice(uid)       # None: eri-brain-api without the notes routes
         notes_internal = ch is not None and ch.get("personal", True) and ch.get("backend") in (None, "internal")
     except Exception:  # noqa: BLE001
         log.warning("features: notes backend not readable")

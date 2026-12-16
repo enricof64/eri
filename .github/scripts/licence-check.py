@@ -33,9 +33,9 @@ NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
 # decision"); removing the dependency is the way to drop it from here.
 #
 # pymupdf (AGPL), ebooklib (AGPL) and extract-msg (GPL) were here until they
-# were replaced by permissive extractors (mem0-ingest/extractors/, benchmark in
+# were replaced by permissive extractors (eri-brain-ingest/extractors/, benchmark in
 # docs/benchmarks/pdf-epub-msg.md). pymupdf and extract-msg survive only as
-# opt-in build args of mem0-ingest (INGEST_EXTRAS), never in a requirements
+# opt-in build args of eri-brain-ingest (INGEST_EXTRAS), never in a requirements
 # file, so they cannot come back into a published image unnoticed.
 ACCEPTED = {
     "caldav": "GPL-3.0-or-later OR Apache-2.0: used under Apache-2.0",

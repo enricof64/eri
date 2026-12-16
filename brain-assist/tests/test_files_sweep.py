@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The sweep of orphaned ticket attachment files (SPEC §64): only what mem0-api
+"""The sweep of orphaned ticket attachment files (SPEC §64): only what eri-brain-api
 answered it no longer knows, only our own file names, never young files, and
 nothing at all on any error. Fictional ids only."""
 import asyncio

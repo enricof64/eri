@@ -351,7 +351,7 @@ async def _nothing() -> str:
 
 async def _with_own_tasks(uid: str, today: Dict[str, Any], now: datetime) -> Dict[str, Any]:
     """SPEC §36: the brief's tasks come from the person's own task store
-    (CalDAV/Vikunja); without one, mem0-api's numbers stay.
+    (CalDAV/Vikunja); without one, eri-brain-api's numbers stay.
     Any failure keeps what `/v1/today` said (a brief never fails on tasks)."""
     from .tasks import resolve as task_resolve
     from .tasks import service as task_service

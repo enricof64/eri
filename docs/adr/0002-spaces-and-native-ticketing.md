@@ -12,7 +12,7 @@ Brain servers. Private data must never leak into work, and the product must stay
 releasable under MIT.
 
 Today the stack has one implicit world per person (self + household groups + reader grants),
-three unrelated notions of «project» (ERI Chat folders, the mem0-api `projects` registry with the
+three unrelated notions of «project» (ERI Chat folders, the eri-brain-api `projects` registry with the
 coding journal, ERI Code's catalog/graph slug), owner-only gates on the code tools, and no
 tracker.
 

@@ -29,7 +29,7 @@ body:
         - iOS app
         - Desktop app
         - CLI (eri)
-        - Server (brain-assist, mem0-api, ingest, ...)
+        - Server (brain-assist, eri-brain-api, ingest, ...)
         - Install or update
         - Documentation
         - Other

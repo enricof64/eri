@@ -14,7 +14,7 @@ class HiNotes(Connector):
     docs = "https://www.hidock.com/"
     unlocks = "Your voice recordings, transcribed and searchable."
     order = 50
-    provided_by = "mem0-ingest"
+    provided_by = "eri-brain-ingest"
 
     fields = [
         field("url", "URL istanza", "url", required=True),
@@ -22,13 +22,13 @@ class HiNotes(Connector):
         field("password", "Password", "secret", required=True),
     ]
     env = {"url": "HINOTES_URL", "email": "HINOTES_EMAIL", "password": "HINOTES_PASSWORD"}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     # TODO(migration): port `ingest_hinotes` here. Session authentication
     # (email/password login → token), so log in once in `list()` and pass the
     # token in `ref.extra` instead of redoing it for every fetch.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("hinotes.list: vedi ingest_hinotes in mem0-ingest/ingest.py")
+        raise NotImplementedError("hinotes.list: vedi ingest_hinotes in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("hinotes.fetch: vedi ingest_hinotes in mem0-ingest/ingest.py")
+        raise NotImplementedError("hinotes.fetch: vedi ingest_hinotes in eri-brain-ingest/ingest.py")

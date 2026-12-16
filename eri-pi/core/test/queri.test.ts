@@ -18,7 +18,7 @@ describe("QuERI pixels", () => {
   it("are the same 25×25 rows as the web and the Android app", () => {
     assert.equal(QUERI_ROWS.length, 25);
     for (const r of QUERI_ROWS) assert.match(r, /^(?:[0-9A-F]{6}|-{6}){25}$/);
-    assert.deepEqual(rowsIn("mem0-dashboard/js/chat/queri.js"), [...QUERI_ROWS]);
+    assert.deepEqual(rowsIn("eri-brain-dashboard/js/chat/queri.js"), [...QUERI_ROWS]);
     assert.deepEqual(
       rowsIn("apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt"),
       [...QUERI_ROWS],

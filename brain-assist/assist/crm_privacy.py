@@ -8,7 +8,7 @@ chat. Never in a group chat, a couple/secretary chat, a work space, a shared
 chat folder, a shared-scope conversation, or to another user.
 
 Default-deny: everything not listed here keeps calling `brain.contact()` without
-`include_sensitive` and mem0-api strips the notes.
+`include_sensitive` and eri-brain-api strips the notes.
 """
 from __future__ import annotations
 

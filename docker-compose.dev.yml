@@ -2,7 +2,7 @@
 # published image.
 #
 #   docker compose -p second_brain \
-#     -f docker-compose.yml -f docker-compose.dev.yml up -d mem0-api
+#     -f docker-compose.yml -f docker-compose.dev.yml up -d eri-brain-api
 #
 # To go back to the published image, just omit the second -f and run
 # `up -d` for the service again.
@@ -40,29 +40,29 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-  mem0-api:
+  eri-brain-api:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/mem0-api/server.py:/app/server.py:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-api/mem0api:/app/mem0api:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-api/memory_access.py:/app/memory_access.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-api/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-api/brain_api:/app/brain_api:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-api/memory_access.py:/app/memory_access.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
 
-  mem0-mcp:
+  eri-brain-mcp:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
-  # Same image and same code as mem0-mcp: if you override one you override the
+  # Same image and same code as eri-brain-mcp: if you override one you override the
   # other too, otherwise two diverging versions of the same server run against
-  # the same mem0-api.
+  # the same eri-brain-api.
   brain-mcp-oauth:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/mem0-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-mcp/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
@@ -80,10 +80,10 @@ services:
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
 
-  mem0-ingest:
+  eri-brain-ingest:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/mem0-ingest/ingest.py:/app/ingest.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-ingest/ingest.py:/app/ingest.py:ro
       - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
       - ${BRAIN_SRC_DIR:-.}/scripts:/app/scripts:ro
 
@@ -93,18 +93,18 @@ services:
       - ${BRAIN_SRC_DIR:-.}/eri-rag-api/server.py:/app/server.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
 
-  mem0-dashboard:
+  eri-brain-dashboard:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index.html:/usr/share/nginx/html/index.html:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/index2.html:/usr/share/nginx/html/index2.html:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/manifest.json:/usr/share/nginx/html/manifest.json:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/sw.js:/usr/share/nginx/html/sw.js:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/css:/usr/share/nginx/html/css:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/js:/usr/share/nginx/html/js:ro
-      - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/icons:/usr/share/nginx/html/icons:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/index.html:/usr/share/nginx/html/index.html:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/index2.html:/usr/share/nginx/html/index2.html:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/manifest.json:/usr/share/nginx/html/manifest.json:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/sw.js:/usr/share/nginx/html/sw.js:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/css:/usr/share/nginx/html/css:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/js:/usr/share/nginx/html/js:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/icons:/usr/share/nginx/html/icons:ro
       # If locales/ does not exist in the sources folder on the host, this
       # mount would make Docker create an EMPTY directory that hides the one in
       # the image — and the interface would show the raw keys. Uncomment it
       # only when the JSON files are present on the host.
-      # - ${BRAIN_SRC_DIR:-.}/mem0-dashboard/locales:/usr/share/nginx/html/locales:ro
+      # - ${BRAIN_SRC_DIR:-.}/eri-brain-dashboard/locales:/usr/share/nginx/html/locales:ro

@@ -11,10 +11,12 @@ import httpx
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 
-MEM0_API = os.getenv("MEM0_API_URL", "http://mem0-api:8050")
+import compat_env
+
+ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050") # compat:old-name
 
 # ── Identità: una sola sorgente per i default ───────────────────────────────
-# Stessa costante di mem0-api, mem0-mcp e brain_core.auth, ridefinita qui
+# Stessa costante di eri-brain-api, eri-brain-mcp e brain_core.auth, ridefinita qui
 # perché `shared/` è montato da solo nei container MCP e non può importare da
 # `packages/`. La forma `or` e non `getenv(…, default)` è voluta: una variabile
 # impostata ma vuota (`BRAIN_DEFAULT_USER=` in un .env) deve ripiegare sul
@@ -29,7 +31,7 @@ SHARED_SCOPE = (os.getenv("BRAIN_SHARED_SCOPE") or "family").strip().lower()
 class BrainTokenVerifier(TokenVerifier):
     """Per-client show-once tokens, managed from the dashboard (Sistema tab).
 
-    Only SHA-256 hashes leave this process: mem0-api looks the hash up in the
+    Only SHA-256 hashes leave this process: eri-brain-api looks the hash up in the
     mcp_tokens table and stamps last_used_at. Verdicts are cached for 60s so
     bursts of MCP requests don't hammer Postgres; a revoked token therefore
     keeps working for at most 60s. Any verification error denies (fail closed).
@@ -55,7 +57,7 @@ class BrainTokenVerifier(TokenVerifier):
         else:
             try:
                 async with httpx.AsyncClient(timeout=10) as c:
-                    r = await c.post(f"{MEM0_API}/v1/mcp-tokens/verify",
+                    r = await c.post(f"{ERI_BRAIN_API_URL}/v1/mcp-tokens/verify",
                                      json={"token_hash": token_hash})
                     r.raise_for_status()
                     data = r.json()
@@ -88,7 +90,7 @@ class BrainTokenVerifier(TokenVerifier):
         if ("project_id" in bound or "capabilities" in bound) and not self._accept_narrowed:
             return None
         if "capabilities" in bound and "space_id" not in bound:
-            # SPEC §810: a PERSONAL token narrowed to code.capture reaches /v1/capture/* of mem0-api and nothing
+            # SPEC §810: a PERSONAL token narrowed to code.capture reaches /v1/capture/* of eri-brain-api and nothing
             # else: no MCP server may take it for a full personal token, whatever accept_narrowed says
             return None
         return AccessToken(token=token, client_id=name, scopes=self._scopes,
@@ -100,7 +102,7 @@ class BrainTokenVerifier(TokenVerifier):
 # and an email. Identity resolution, in order:
 #   1. OIDC_SUB_MAP   ("<sub>=alice+assistant,...") — the stable subject id,
 #                     which the user cannot edit (an email can be);
-#   2. the user registry (mem0-api /v1/users/by-email), unless
+#   2. the user registry (eri-brain-api /v1/users/by-email), unless
 #      OIDC_REQUIRE_SUB=1;
 #   3. OIDC_SCOPE_MAP ("a@x.com=alice+assistant,b@y.com=bob"), same condition;
 #   4. OIDC_DEFAULT_SCOPE — EMPTY by default, i.e. DENY.
@@ -162,7 +164,7 @@ _REST_TOKEN = os.getenv("BRAIN_REST_TOKEN", "")
 def _email_lookup(email: str) -> tuple[list[str], Optional[list[str]]]:
     """Registry lookup email → (readable scopes, writable scopes or None), cached 60s,
     env map as fallback. Empty readable list = unmapped (no default unless
-    OIDC_DEFAULT_SCOPE is set). `None` writable = the registry did not say (an older mem0-api):
+    OIDC_DEFAULT_SCOPE is set). `None` writable = the registry did not say (an older eri-brain-api):
     the caller then writes only to the person's own scope."""
     now = time.time()
     hit = _email_cache.get(email)
@@ -172,7 +174,7 @@ def _email_lookup(email: str) -> tuple[list[str], Optional[list[str]]]:
     writable: Optional[list[str]] = None
     try:
         # the address is a path segment: encoded whole, so `a/../b` cannot reach another route
-        r = httpx.get(f"{MEM0_API}/v1/users/by-email/{quote(email, safe='')}", timeout=8,
+        r = httpx.get(f"{ERI_BRAIN_API_URL}/v1/users/by-email/{quote(email, safe='')}", timeout=8,
                       headers={"Authorization": f"Bearer {_REST_TOKEN}"} if _REST_TOKEN else {})
         if r.status_code == 200 and r.json().get("user_id"):
             scopes = r.json().get("scopes") or []
@@ -291,7 +293,7 @@ def caller_person() -> str:
 
     For a registry-scoped token it comes from the token's own scope (or the person
     that issued a work-space token), NEVER from `claims["primary"]`: that is the
-    installation owner on every token (mem0-api answers it for the `all` default),
+    installation owner on every token (eri-brain-api answers it for the `all` default),
     and trusting it made every personal token the owner. `all` is the service/owner
     credential: its person is the registry primary."""
     scopes = token_scopes() or []
@@ -311,7 +313,7 @@ def caller_person() -> str:
 def token_writable() -> Optional[list[str]]:
     """Where the calling token may WRITE (`reader` grants stay out). ["all"] for
     a service token; None when auth context is unavailable. A verdict that does
-    not say (an older mem0-api, an OIDC identity the registry did not describe)
+    not say (an older eri-brain-api, an OIDC identity the registry did not describe)
     allows the caller's own scope only."""
     scopes = token_scopes()
     if not scopes:
@@ -394,7 +396,7 @@ def quote_segment(value, what: str = "name", maxlen: int = 200) -> str:
 
 # ── recalled data ─────────────────────────────────────────────────────────────
 # Rows written by a summariser reading a transcript (`trust: untrusted`, SPEC §810) are shown to a model as
-# fenced DATA with a per-call random nonce. Same behaviour as mem0-api's capture.fence().
+# fenced DATA with a per-call random nonce. Same behaviour as eri-brain-api's capture.fence().
 import re as _re
 import secrets as _secrets
 import unicodedata as _ud

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Decrement-only ratchets on the server's language (SPEC §421, i18n).
 
-1. Italian string literals in server modules (brain-assist/assist, mem0-api,
+1. Italian string literals in server modules (brain-assist/assist, eri-brain-api,
    packages/brain_core, tests excluded). What a person reads goes through the
    `texts` dictionaries (`user_texts`, `needs_you`, `schedules/texts`: keys en/it/fr,
    language from the person or `lang.default_lang()`), not through a literal.
@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = Path(__file__).with_name("server-texts-baseline.json")
 ALLOW = "i18n:allow"
-SCOPES = ("brain-assist/assist", "mem0-api", "packages/brain_core")
+SCOPES = ("brain-assist/assist", "eri-brain-api", "packages/brain_core")
 LOG_NAMES = {"log", "logger", "logging", "_log", "LOG", "LOGGER", "print", "warnings"}
 # Italian function words that are not English words (strong signal).
 IT_WORDS = re.compile(

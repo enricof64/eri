@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Client towards mem0-api / eri-rag-api / Immich for the app's sections
+"""Client towards eri-brain-api / eri-rag-api / Immich for the app's sections
 (Memories, Diary, Documents, Tasks, Contacts, Map+Photos, Graph, System).
 
 Same rule as `brain.py`: every function receives a `user_id` (or a list)
@@ -77,7 +77,7 @@ async def memories_filtered(user_id: str, q: str, limit: int, category: Optional
                             tag: Optional[str], mtype: Optional[str] = "memory") -> List[dict]:
     """Semantic search or listing, with filters on category, tag and type.
 
-    The type is filtered HERE and not in mem0-api: up there `type=memory` wants the
+    The type is filtered HERE and not in eri-brain-api: up there `type=memory` wants the
     explicit field, and most memories do not have it (verified
     on 2026-10-06: with the filter upstream the list came back empty). For the same
     reason more are requested and trimmed afterwards."""
@@ -132,7 +132,7 @@ async def memory_facets(user_id: str) -> dict:
 # ── Diario vocale ───────────────────────────────────────────────────────────
 async def journal_audio(audio: bytes, filename: str, user_id: str, day: Optional[str],
                         analyze: bool = True) -> dict:
-    """STT + diario + analisi in mem0-api (`/v1/journal/audio`). Lento apposta:
+    """STT + diario + analisi in eri-brain-api (`/v1/journal/audio`). Lento apposta:
     trascrizione, correzione e analisi LLM in fila, fino a qualche decina di s."""
     return await _req("POST", _m("/v1/journal/audio"), timeout=240, json={
         "audio_b64": base64.b64encode(audio).decode(), "filename": filename or "diario.m4a",
@@ -224,7 +224,7 @@ async def contact_note(user_id: str, contact_id: int, body: str) -> dict:
 
 
 async def contact_note_delete(user_id: str, note_id: int) -> dict:
-    """mem0-api already has `DELETE /v1/crm/notes/{id}` (P7 clean-up); no
+    """eri-brain-api already has `DELETE /v1/crm/notes/{id}` (P7 clean-up); no
     caller used it from here yet. `matrix.monica_sync` needs it to rewrite
     its one marked note per contact instead of piling up duplicates."""
     return await _req("DELETE", _m(f"/v1/crm/notes/{int(note_id)}"), timeout=20,
@@ -263,7 +263,7 @@ UUID_RE = re.compile(r"^[0-9a-fA-F-]{36}$")
 
 
 async def immich_conf(user_id: str) -> Tuple[str, str]:
-    """The user's Immich URL and API key, from mem0-api's connector
+    """The user's Immich URL and API key, from eri-brain-api's connector
     registry (internal route, service token). 10 min cache."""
     if _IMMICH["exp"] < time.time():
         d = await _req("GET", _m("/v1/internal/connections/immich"), timeout=10)
@@ -340,7 +340,7 @@ async def photo_thumb(user_id: str, asset_id: str, size: str) -> Tuple[bytes, st
 
 
 # ── Graph (from the precomputed snapshot) ───────────────────────────────────
-# mem0-api's entity explorer (`/v1/graph/entity`) goes through Kuzu,
+# eri-brain-api's entity explorer (`/v1/graph/entity`) goes through Kuzu,
 # which currently answers 503 ("kuzu graph unavailable", verified on 2026-10-06).
 # The snapshot instead is always there: ~2 MB, 6,600 nodes, regenerated at night.
 # It is kept in memory for 10 minutes and answers are served from the indexes.

@@ -6,7 +6,7 @@ L'API di Monica pagina (15 voci di default, 100 al massimo) e ordina per
 una pagina sola con `limit=50` e poi tagliava a 50: su un contatto con piu'
 note l'app avrebbe mostrato le PIU' VECCHIE e perso le nuove, senza errori.
 
-Come `test_calendar_scope.py`, mem0-api non si importa (tira dentro mem0,
+Come `test_calendar_scope.py`, eri-brain-api non si importa (tira dentro mem0,
 psycopg2, CalDAV): si estrae dall'AST la sola funzione di paginazione e la si
 esegue contro un finto client HTTP. Se la funzione sparisce o cambia nome il
 test FALLISCE, non salta: un controllo che non trova cosa controllare non deve
@@ -29,14 +29,14 @@ def _funzione(albero, nome):
     for node in ast.walk(albero):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == nome:
             return node
-    raise AssertionError(f"{nome} non trovata in mem0-api")
+    raise AssertionError(f"{nome} non trovata in eri-brain-api")
 
 
 @pytest.fixture(scope="module")
 def all_pages(albero):
     mod = ast.Module(body=[_funzione(albero, "_monica_all_pages")], type_ignores=[])
     ns = {"MONICA_MAX_PAGES": 20}
-    exec(compile(mod, str(m0src.API_DIR / "mem0api" / "crm.py"), "exec"), ns)
+    exec(compile(mod, str(m0src.API_DIR / "brain_api" / "crm.py"), "exec"), ns)
     return ns["_monica_all_pages"]
 
 

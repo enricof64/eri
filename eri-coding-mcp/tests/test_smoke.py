@@ -4,8 +4,8 @@
 The server is built as in production (AUTH_MODE=bearer, BrainTokenVerifier)
 and driven through Starlette's TestClient with the MCP streamable-HTTP
 protocol: no token → 401; a valid token → the tool list, and one read-only
-tool (`recall_coding_sessions`) answered by a mocked mem0-api. Every outgoing HTTP
-call (token verification, mem0-api) goes through httpx.MockTransport: no
+tool (`recall_coding_sessions`) answered by a mocked eri-brain-api. Every outgoing HTTP
+call (token verification, eri-brain-api) goes through httpx.MockTransport: no
 network, fictional people only.
 """
 import importlib.util
@@ -48,7 +48,7 @@ def _backend(request: httpx.Request) -> httpx.Response:
 def client():
     mp = pytest.MonkeyPatch()
     mp.setenv("AUTH_MODE", "bearer")
-    mp.setenv("MEM0_API_URL", "http://mem0-api.test")
+    mp.setenv("ERI_BRAIN_API_URL", "http://eri-brain-api.test")
     mp.setenv("BRAIN_DEFAULT_USER", "alice")
     mp.setattr(httpx, "AsyncClient",
                lambda *a, **kw: _RealAsyncClient(*a, **{**kw, "transport": httpx.MockTransport(_backend)}))

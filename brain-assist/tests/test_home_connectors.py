@@ -2,7 +2,7 @@
 """Home Assistant with the CALLER's own credentials (SPEC §31.3).
 
 Each person links their own Home Assistant (URL + long-lived token) in
-Impostazioni → Moduli collegati (connector `home_assistant`, mem0-api registry).
+Impostazioni → Moduli collegati (connector `home_assistant`, eri-brain-api registry).
 home_state / home_control / camera_look use the token of the person acting, so
 Home Assistant decides what they see and control. The global HA_URL/HA_TOKEN is
 a fallback for the primary user only; anybody else without a connector gets

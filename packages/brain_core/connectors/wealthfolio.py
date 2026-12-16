@@ -23,13 +23,13 @@ class Wealthfolio(Connector):
     # Documents are recorded under the source `wealth`, not `wealthfolio`:
     # the catalog key is the service, the source is the data's domain.
     source = "wealth"
-    consumers = ["mem0-api"]
+    consumers = ["eri-brain-api"]
 
-    # TODO(migration): today it is consumed only by mem0-api (read on demand);
+    # TODO(migration): today it is consumed only by eri-brain-api (read on demand);
     # there is no ingestor. Implement list/fetch if and when net worth has to
     # end up in the RAG as a periodic snapshot.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("wealthfolio.list: nessun ingestore ancora, solo lettura da mem0-api")
+        raise NotImplementedError("wealthfolio.list: nessun ingestore ancora, solo lettura da eri-brain-api")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("wealthfolio.fetch: nessun ingestore ancora, solo lettura da mem0-api")
+        raise NotImplementedError("wealthfolio.fetch: nessun ingestore ancora, solo lettura da eri-brain-api")

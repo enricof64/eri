@@ -26,15 +26,15 @@ class AFFiNE(Connector):
            "workspace_id": "AFFINE_WORKSPACE_ID"}
     routing = {"kind": "workspace", "env": "AFFINE_WS_OWNERS",
                "label": "ID workspace"}
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     # TODO(migration): port `ingest_affine` here. GraphQL API: `list()` =
     # workspaces + documents, `fetch()` = markdown export of a single doc.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("affine.list: vedi ingest_affine in mem0-ingest/ingest.py")
+        raise NotImplementedError("affine.list: vedi ingest_affine in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("affine.fetch: vedi ingest_affine in mem0-ingest/ingest.py")
+        raise NotImplementedError("affine.fetch: vedi ingest_affine in eri-brain-ingest/ingest.py")
 
     def owner(self, conn: Connection, ref: DocRef) -> str:
         """Owner from the workspace id.

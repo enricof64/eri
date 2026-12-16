@@ -36,7 +36,7 @@ in the app and here; **off** = the feature is not available in a temporary chat.
   exist). The text of a chat can stay in that RAM until the model is unloaded or the cache is replaced.
 - **Web search, URL reads, GIF search**: the query goes to a third party (SearXNG and the sites it asks). They stay available
   because they are reads; the app says so.
-- **The Second Brain's own services** (`mem0-api`, `eri-rag-api`) log the reads the chat triggers (`ask_brain`, prefetch).
+- **The Second Brain's own services** (`eri-brain-api`, `eri-rag-api`) log the reads the chat triggers (`ask_brain`, prefetch).
 - **Reverse proxy** (Caddy, Cloudflare tunnel) and **MCP servers the person connected** keep their own logs.
 - **The phone**: copy, share, the system keyboard's dictation and learning, screenshots (not blocked), the system's own backup (the chat writes no file).
 

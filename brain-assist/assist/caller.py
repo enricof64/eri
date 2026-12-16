@@ -13,7 +13,7 @@ This module answers the two questions every such tool asks:
   identity) when they are a person of the registry, else the group itself (a
   shared account may have its own connector, configured by the admin).
 - `primary_user()`: the install's primary user, the only one for whom the
-  global/environment credentials are a fallback (same rule as mem0-api's
+  global/environment credentials are a fallback (same rule as eri-brain-api's
   per-user connectors).
 """
 from __future__ import annotations

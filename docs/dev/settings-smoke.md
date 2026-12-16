@@ -1,6 +1,6 @@
 # Settings smoke test
 
-`mem0-dashboard/tests/smoke/settings_smoke.py` opens every Settings section (ids read from `SECTIONS` in
+`eri-brain-dashboard/tests/smoke/settings_smoke.py` opens every Settings section (ids read from `SECTIONS` in
 `js/tabs/sistema.js`, so a new section is covered by itself), every deep link of `js/settings-routes.json`, and
 `chat.html` in headless Chromium. It fails on console errors, uncaught exceptions, a `.empty.settings-err` box, the
 texts «Errore nel caricamento» / «is not defined» / «Cannot read prop», or when the active section is not the
@@ -12,7 +12,7 @@ requested one.
 - **After a deploy** (read-only, through the authenticated edge so brain-assist sees a verified identity):
 
   ```
-  python3 mem0-dashboard/tests/smoke/settings_smoke.py --mode live --base https://<dashboard host> \
+  python3 eri-brain-dashboard/tests/smoke/settings_smoke.py --mode live --base https://<dashboard host> \
       --header 'Cookie: <session>' --persona admin
   ```
 

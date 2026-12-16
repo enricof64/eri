@@ -25,7 +25,7 @@ Modes (the report only ever carries counts and ids, never memory text):
 
 Undo (an archived memory is never lost):
   * list:      GET  /v1/memories/archived?user_id=<scope>
-  * unarchive: POST /v1/memories/<id>/unarchive   (mem0-api; removes the tag and
+  * unarchive: POST /v1/memories/<id>/unarchive   (eri-brain-api; removes the tag and
                stamps `unarchived_at`, which keeps the decay pass from archiving
                it again)
   * or: python3 memory-hygiene.py --unarchive <memory-id> [<memory-id> ...]
@@ -37,10 +37,10 @@ import _spaces
 
 LLM_KEY = _secrets.llm_key()
 
-MEM0_API = "http://localhost:8050"
+ERI_BRAIN_API_URL = "http://localhost:8050"
 
 # Second Brain REST auth: transparently add the bearer token (from
-# cron-tokens.env) to every request aimed at mem0-api. LLM calls keep
+# cron-tokens.env) to every request aimed at eri-brain-api. LLM calls keep
 # their own Authorization header.
 def _load_rest_token():
     try:
@@ -54,9 +54,9 @@ def _load_rest_token():
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
-        if req.full_url.startswith(MEM0_API):
+        if req.full_url.startswith(ERI_BRAIN_API_URL):
             # SPEC §60: inside _spaces.acting_in(<work scope>) every request
             # carries that space's header; outside it, nothing changes.
             for k, v in _spaces.header().items():
@@ -69,12 +69,12 @@ LLM_URL  = _secrets.llm_chat_url()
 def fetch_human_users():
     """Hygiene audits personal facts: humans + shared scopes, not agents."""
     try:
-        with urllib.request.urlopen(f"{MEM0_API}/v1/users/?active=true", timeout=15) as r:
+        with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}/v1/users/?active=true", timeout=15) as r:
             rows = json.load(r).get("results", [])
         users = [u["user_id"] for u in rows if u.get("kind") in ("human", "shared")]
     except Exception:
         users = [_secrets.owner()]
-    _spaces.load(MEM0_API)
+    _spaces.load(ERI_BRAIN_API_URL)
     return users + [u["user_id"] for u in _spaces.work_users()]      # SPEC §60
 DRY_RUN        = os.getenv("DRY_RUN", "") not in ("", "0")
 ARCHIVE_MONTHS = int(os.getenv("ARCHIVE_MONTHS", "6"))
@@ -94,7 +94,7 @@ def llm(prompt, max_tokens=12000):
     return msg.get("content") or msg.get("reasoning_content") or ""
 
 def review(user):
-    with urllib.request.urlopen(f"{MEM0_API}/v1/memories/?user_id={user}", timeout=30) as r:
+    with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}/v1/memories/?user_id={user}", timeout=30) as r:
         mems = json.load(r).get("results", [])
     mems = [m for m in mems if (m.get("metadata") or {}).get("type") not in ("coding_session", "coding_lesson", "journal")
             and (m.get("metadata") or {}).get("trust") != "untrusted"
@@ -169,7 +169,7 @@ def _age_days(m) -> float:
 
 def _post(path, payload=None):
     urllib.request.urlopen(urllib.request.Request(
-        f"{MEM0_API}{path}", method="POST", headers={"Content-Type": "application/json"},
+        f"{ERI_BRAIN_API_URL}{path}", method="POST", headers={"Content-Type": "application/json"},
         data=json.dumps(payload or {}).encode()), timeout=30)
 
 
@@ -180,7 +180,7 @@ def archive_pass(user):
     whether they were really archived (HYGIENE_ARCHIVE=1 and not DRY_RUN)."""
     if _left["n"] <= 0:
         return [], False
-    with urllib.request.urlopen(f"{MEM0_API}/v1/memories/?user_id={user}", timeout=30) as r:
+    with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}/v1/memories/?user_id={user}", timeout=30) as r:
         mems = json.load(r).get("results", [])
     cutoff = ARCHIVE_MONTHS * 30
     cands = {}
@@ -221,7 +221,7 @@ def archive_pass(user):
         if applied:
             try:
                 _post(f"/v1/memories/{mid}/archive", {"reason": f"decay-{ARCHIVE_MONTHS}m"})
-            except Exception as e:             # old mem0-api without the route, etc.
+            except Exception as e:             # old eri-brain-api without the route, etc.
                 print(f"{user}: archive of {mid} failed ({type(e).__name__}): stopping this scope")
                 break
         done.append(mid)
@@ -279,7 +279,7 @@ def hygiene_one(user, today):
         return
     body = json.dumps({"text": f"Memory hygiene report:\n{report}",
                        "tags": ["hygiene"], "user_id": user, "source_ui": "cron"}).encode()
-    req = urllib.request.Request(f"{MEM0_API}/v1/journal/", method="POST",
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}/v1/journal/", method="POST",
         headers={"Content-Type": "application/json"}, data=body)
     urllib.request.urlopen(req, timeout=30)
     if _spaces.is_work(user):

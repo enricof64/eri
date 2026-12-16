@@ -279,7 +279,7 @@ def link_text(user: str) -> str:
 
 
 async def available_checked(p) -> Optional[bool]:
-    """True/False = the registry answered; None = it did not (timeout, mem0-api down): the caller must not read that
+    """True/False = the registry answered; None = it did not (timeout, eri-brain-api down): the caller must not read that
     as «not linked» (N17: the `home_*` tools vanished from the prompt for a turn and the whole cached prefix with them)."""
     s = settings()
     if s.ha_url and s.ha_token:
@@ -304,10 +304,10 @@ async def available(p) -> bool:
 async def ha_creds(ctx: ToolContext) -> HaCreds:
     """The Home Assistant credentials of who is acting. NotLinked = don't call.
 
-    1. the person's `home_assistant` connector (mem0-api registry);
+    1. the person's `home_assistant` connector (eri-brain-api registry);
     2. only for the primary user, `HA_URL`/`HA_TOKEN` from environment (even
        if registry doesn't respond: owner's behavior must not depend on
-       mem0-api);
+       eri-brain-api);
     3. otherwise NotLinked, with message "link your account"."""
     from ..mcp_client import userconn
     reg = await brain.registry()

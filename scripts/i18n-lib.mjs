@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const I18N = join(ROOT, 'i18n');
 export const SRC = join(I18N, 'src');
-export const LOCALES = join(ROOT, 'mem0-dashboard', 'locales');
+export const LOCALES = join(ROOT, 'eri-brain-dashboard', 'locales');
 export const ORDER_FILE = join(I18N, 'legacy', 'web-order.json');
 export const BASELINE_FILE = join(I18N, 'baseline.json');
 export const CONFIG_FILE = join(I18N, 'config.json');
@@ -91,7 +91,7 @@ export function loadSrc(srcDir = SRC) {
   return out;
 }
 
-// ── legacy importer / generator (mem0-dashboard/locales <-> i18n/src) ────────
+// ── legacy importer / generator (eri-brain-dashboard/locales <-> i18n/src) ────────
 /**
  * Pure: { lang: nestedObject } -> { files: {relPath: text}, order: {lang: [top]} }.
  * Idempotent and re-runnable: output depends only on the input and on the

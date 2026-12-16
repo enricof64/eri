@@ -11,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC §312.4: the web's vectors (mem0-dashboard/tests/approvals.test.mjs). Fictional data. */
+/** SPEC §312.4: the web's vectors (eri-brain-dashboard/tests/approvals.test.mjs). Fictional data. */
 class ApprovalOutcomeTest {
     private fun ev(json: String) = BrainJson.parseToJsonElement(json) as JsonObject
 

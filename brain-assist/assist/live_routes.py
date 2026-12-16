@@ -3,7 +3,7 @@
 
 Served and authorized by brain-assist exactly like the chat: the dashboard calls
 them through nginx's `/assist/v1/` allowlist, which forwards the signed-in
-identity (`principal_from_headers`). The browser never talks to mem0-api.
+identity (`principal_from_headers`). The browser never talks to eri-brain-api.
 Everything is DISABLED unless `BRAIN_LIVE=on` (then `live` and `resolve` are
 404, `status` says so).
 """

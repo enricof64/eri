@@ -21,7 +21,7 @@ import pytest
 import mem0_api_source as m0src
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MCP = os.path.join(ROOT, "mem0-mcp", "server.py")
+MCP = os.path.join(ROOT, "eri-brain-mcp", "server.py")
 
 
 def _load(path, names, ns):
@@ -41,7 +41,7 @@ def _load_api(names, ns):
     found = {n.name: n for n in ast.walk(tree)
              if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names}
     missing = set(names) - set(found)
-    assert not missing, f"not found in mem0-api: {sorted(missing)}"
+    assert not missing, f"not found in eri-brain-api: {sorted(missing)}"
     mod = ast.Module(body=[found[n] for n in names], type_ignores=[])
     exec(compile(mod, str(m0src.API_DIR / "server.py"), "exec"), ns)
     return ns

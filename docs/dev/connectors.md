@@ -16,7 +16,7 @@ tell you.
 
 | Kind | Example | Who reads it |
 |---|---|---|
-| **Data source** (ingest) | `linkding.py`, `paperless.py`, `nextcloud.py` | `mem0-ingest`, which imports documents into RAG under the owner's name |
+| **Data source** (ingest) | `linkding.py`, `paperless.py`, `nextcloud.py` | `eri-brain-ingest`, which imports documents into RAG under the owner's name |
 | **Credentials for a tool** | `mealie.py`, `wealthfolio.py`, `wearables.py`, `email.py`, `home_assistant.py` | brain-assist and tool servers, through the credential broker (SPEC §32) |
 | **Configuration only** | `llm.py`, `embeddings.py` | the services that read model settings |
 
@@ -73,7 +73,7 @@ class Linkding(Connector):
         field("archived", "Include archived bookmarks", "bool", default="false"),
     ]
     env = {}                         # legacy env vars per field; new connectors leave it empty
-    consumers = ["mem0-ingest"]
+    consumers = ["eri-brain-ingest"]
 
     async def list(self, conn: Connection) -> list:
         import httpx                 # lazy: the registry imports every module at startup
@@ -112,12 +112,12 @@ Rules that bite:
 ## Making the data actually arrive (current state)
 
 The `list()`/`fetch()` interface is the target design, but **the scheduler in
-`mem0-ingest/ingest_core/cycle.py` does not call it generically yet**. Today `run_all()`
+`eri-brain-ingest/ingest_core/cycle.py` does not call it generically yet**. Today `run_all()`
 runs one hand-written function per source (`ingest_paperless`,
 `ingest_nextcloud`, `ingest_dawarich`…). Linkding, Miniflux and Karakeep
 implement `list()`/`fetch()` and are tested, but no scheduled job calls them
 yet. `local_folder` is the exception: it is wired to `run_all()` through
-`mem0-ingest/ingest_core/sources/local_folder.py`, which is a worked example of a
+`eri-brain-ingest/ingest_core/sources/local_folder.py`, which is a worked example of a
 connector whose `list()`/`fetch()` are called by a source function (the connector
 stays a library; the source owns state, deletion and RAG queueing).
 

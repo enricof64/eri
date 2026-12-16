@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: MPL-2.0
 """Instance settings as brain-assist sees them (SPEC: Sistema → Istanza).
 
-The values saved from the dashboard live in mem0-api
+The values saved from the dashboard live in eri-brain-api
 (`GET /v1/internal/instance`); the rules — environment > saved value >
 neutral default — are packages/brain_core/instance.py, copied into the image
 as `brain_core/instance.py` (stdlib only).
 
 config.settings() is synchronous and cached, so this module keeps the last
-answer of mem0-api in memory and refreshes it in the background: a change made
+answer of eri-brain-api in memory and refreshes it in the background: a change made
 in the dashboard reaches the assistant within REFRESH_S seconds, and a
-mem0-api that is down never blocks a turn (the last good copy — or env and
+eri-brain-api that is down never blocks a turn (the last good copy — or env and
 defaults — keeps answering).
 
-At start brain-assist also SEEDS mem0-api with the values its own environment
+At start brain-assist also SEEDS eri-brain-api with the values its own environment
 pins (fill-if-absent, `POST /v1/internal/instance/seed`): that is the migration
 for an existing install. Nothing changes in behaviour — the environment still
 wins — but the dashboard shows the values in use, and the owner can later drop
@@ -69,18 +69,18 @@ def _apply(doc: Dict[str, Any]) -> bool:
 
 
 def reset() -> None:
-    """Tests: forget what mem0-api said."""
+    """Tests: forget what eri-brain-api said."""
     _STATE.update(stored={}, household=[], loaded=False)
 
 
 async def refresh() -> bool:
-    """Ask mem0-api once. False when it could not answer (state unchanged)."""
+    """Ask eri-brain-api once. False when it could not answer (state unchanged)."""
     from . import brain
     from .errors import ApiError
     try:
         doc = await brain._req("GET", brain._m("/v1/internal/instance"), timeout=5)
     except ApiError as e:
-        log.info("instance settings: mem0-api did not answer (%s), keeping env/defaults", e.code)
+        log.info("instance settings: eri-brain-api did not answer (%s), keeping env/defaults", e.code)
         return False
     if isinstance(doc, dict):
         _apply(doc)

@@ -33,7 +33,7 @@ see, and the others' work out of it.
    their projects, else the personal space (§126). The forms show where it goes and offer another
    space only when there are two or more (§127, §95.10).
 3. **The server derives the space from what a request names** — a project, a chat folder, a
-   conversation (§128). mem0-api stays the only authority on membership. A client may still send
+   conversation (§128). eri-brain-api stays the only authority on membership. A client may still send
    `X-Brain-Space`; one that disagrees with the resource is refused (`409 space.project_mismatch`).
 4. **One list of projects** in every client, whatever their space; the space label appears only with
    two or more spaces (§130).
@@ -50,7 +50,7 @@ see, and the others' work out of it.
 
 - A person who never shares works with projects and folders and does not need to know what a space
   is: their projects go to one place, every list shows them, every project opens with its features.
-- Installations with several people keep the same guarantees: what a member sees is what mem0-api
+- Installations with several people keep the same guarantees: what a member sees is what eri-brain-api
   says they may see in the space of the resource, never what a client claims.
 - Clients carry less state: no remembered space, no header to keep in sync, no «enter the space» step
   before a deep link works.

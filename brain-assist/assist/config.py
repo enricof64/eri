@@ -15,13 +15,13 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from . import instance
-from brain_core import model_roles
+from brain_core import compat_env, model_roles
 
 
 def agent_user_ids() -> frozenset:
     """The home agent's scope (infrastructure memories, not a person),
     removed from the app's personal views: `BRAIN_AGENT_USER`, the same name that
-    mem0-api uses to create it (default `assistant`); several ids separated by comma.
+    eri-brain-api uses to create it (default `assistant`); several ids separated by comma.
     An installation born before the project's rename sets it to its
     historical id, saved in the DB and never renamed."""
     raw = os.getenv("BRAIN_AGENT_USER", "") or "assistant"
@@ -44,7 +44,7 @@ def _int(v: object, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    mem0_api: str = "http://mem0-api:8050"
+    mem0_api: str = "http://eri-brain-api:8050"
     rag_api: str = "http://eri-rag-api:8771"
     brain_rest_token: str = ""
     litellm_base: str = "http://litellm:4000/v1"
@@ -224,7 +224,7 @@ class Settings:
         return Settings(
             assistant_name=inst["assistant_name"],
             models_allowed=allowed,
-            mem0_api=e.get("MEM0_API", "http://mem0-api:8050").rstrip("/"),
+            mem0_api=compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050", environ=e).rstrip("/"),  # compat:old-name
             rag_api=e.get("RAG_API_URL", "http://eri-rag-api:8771").rstrip("/"),
             brain_rest_token=e.get("BRAIN_REST_TOKEN", "").strip(),
             # THE LLM endpoint: any OpenAI-compatible server (LiteLLM, llama-swap, vLLM, Ollama...). `LLM_BASE_URL` /

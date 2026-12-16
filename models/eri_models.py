@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Bundled models (compose profile `models`): fetch, verify, generate the llama-swap config.
 
-Standard library only: it runs inside the already-built mem0-api image, as a
+Standard library only: it runs inside the already-built eri-brain-api image, as a
 one-shot service (`models-init`), and on the host in the tests.
 
     eri_models.py init     download what the tier needs (+ extras), verify, write config.yaml

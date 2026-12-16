@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""`/v1/internal/tasks/*` (SPEC §36.11): a person's OWN tasks for mem0-api,
+"""`/v1/internal/tasks/*` (SPEC §36.11): a person's OWN tasks for eri-brain-api,
 behind the internal service token. Fictional data."""
 import pytest
 

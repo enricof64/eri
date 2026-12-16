@@ -115,7 +115,7 @@ def _integrations(fake, connectors):
 
 def _conn(key, label, **kw):
     c = {"key": key, "label": label, "icon": "", "scope": "per_user", "category": "files",
-         "consumers": ["mem0-ingest"], "provided_by": "", "reuses": "", "source": key,
+         "consumers": ["eri-brain-ingest"], "provided_by": "", "reuses": "", "source": key,
          "row": True, "missing": [], "env": False, "ingest": None}
     c.update(kw)
     return c
@@ -124,7 +124,7 @@ def _conn(key, label, **kw):
 def test_brain_sources_follow_the_connector_states(fake):
     _integrations(fake, [_conn("paperless", "Paperless-ngx"), _conn("immich", "Immich"),
                          _conn("monica", "Monica", missing=["token"]),
-                         _conn("llm", "Modello", category="ai", consumers=["mem0-api"])])
+                         _conn("llm", "Modello", category="ai", consumers=["eri-brain-api"])])
     text = _sp()
     assert "Sources indexed in the Brain (ask_brain): Immich, Paperless-ngx." in text
     assert "Monica" not in text and "Modello" not in text

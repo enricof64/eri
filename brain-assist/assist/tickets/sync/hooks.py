@@ -14,7 +14,7 @@ that is too wide still reaches nothing but this handler.
 
 The delivery is a **trigger only**: it is authenticated (HMAC-SHA256 of the
 raw body with the hook's own secret, ``hmac.compare_digest``), bounded
-(1 MiB), deduplicated (``X-GitHub-Delivery``, kept 7 days in mem0-api),
+(1 MiB), deduplicated (``X-GitHub-Delivery``, kept 7 days in eri-brain-api),
 rate-limited per hook, checked against the tracker's repository — and then
 the worker re-reads the tracker through the API at once. Nothing in a
 payload is ever written. While deliveries arrive, polling slows to a
@@ -292,7 +292,7 @@ async def github_hook(hook_id: str, request: Request):
     try:
         d = await engine.mem0("POST", engine.SYNC + "/deliveries",
                               json={"provider": "github", "delivery_id": delivery})
-    except Exception:  # noqa: BLE001 — mem0-api down: GitHub retries, polling catches up
+    except Exception:  # noqa: BLE001 — eri-brain-api down: GitHub retries, polling catches up
         return _none(503)
     if not d.get("new"):
         return _none(204)                                  # a replayed delivery

@@ -7,7 +7,7 @@
   POST /v1/onboarding/import/commit   {paste, decisions} — write what the person marked
 
 No model is called anywhere in this module: parsing is code, the checks are
-text comparison, the write is mem0-api's `infer=false` path (verbatim). Only
+text comparison, the write is eri-brain-api's `infer=false` path (verbatim). Only
 the person's own archive is written (never `family`, never a shared account,
 never a work space), and the commit REBUILDS its candidates from the paste: it
 trusts the person's choices (`decisions`), not any item the client sends back.
@@ -113,7 +113,7 @@ async def _keys_in_use(uid: str) -> Optional[set]:
 async def annotate(parsed: imp.Parsed, uid: str) -> None:
     """Drop what the brain already holds; never let a key supersede.
 
-    A candidate whose `fact_key` is in use LOSES the key (so mem0-api cannot
+    A candidate whose `fact_key` is in use LOSES the key (so eri-brain-api cannot
     supersede the live value) and records what it collides with. If the keys
     cannot be read, no candidate keeps its key: fail closed."""
     if not parsed.candidates:

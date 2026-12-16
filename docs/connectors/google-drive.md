@@ -48,7 +48,7 @@ can only lower it. `write_auto` does not exist in this code base; Drive never of
 - Limits: 2000 files per sync, 200 000 characters of text per file, folders 20 levels deep,
   Sheets export only the first sheet.
 - Data that leaves: nothing. Requests go only to `www.googleapis.com`, redirects are not
-  followed, and the access token is short-lived (the refresh token stays sealed in mem0-api).
+  followed, and the access token is short-lived (the refresh token stays sealed in eri-brain-api).
 
 ## Without Google (manual fallback)
 

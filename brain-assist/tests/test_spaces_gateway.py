@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-"""The apps' spaces routes (SPEC §56.4): forwarded to mem0-api AS the person.
+"""The apps' spaces routes (SPEC §56.4): forwarded to eri-brain-api AS the person.
 
-Fictional people: erin and cleo (conftest's registry). The fake mem0-api
-answers per bearer token, so a test can see that each person reaches mem0-api
+Fictional people: erin and cleo (conftest's registry). The fake eri-brain-api
+answers per bearer token, so a test can see that each person reaches eri-brain-api
 with their own credential and nothing else.
 """
 import json
@@ -134,7 +134,7 @@ def test_no_token_no_forward(client, fake):
 
 
 def test_proxied_web_identity_is_refused(client, fake, monkeypatch):
-    """The dashboard reaches mem0-api through its own /api/ route: the gateway
+    """The dashboard reaches eri-brain-api through its own /api/ route: the gateway
     never turns a proxied identity into a service call."""
     monkeypatch.setenv("ASSIST_PROXY_SECRET", "s" * 40)
     fake.routes["GET mem0/v1/users/by-email/erin@example.org"] = lambda req: httpx.Response(

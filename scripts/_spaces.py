@@ -4,14 +4,14 @@
 The jobs (``consolidate.py``, ``hierarchy.py``, ``full-consolidation.py``,
 ``memory-hygiene.py``, ``insights.py``) list the scopes to work on through
 ``/v1/users``, which hides the scopes of the work spaces on purpose (§49.3).
-And mem0-api refuses a work scope to every caller — the service token included
+And eri-brain-api refuses a work scope to every caller — the service token included
 — unless the request carries that space's ``X-Brain-Space`` (§50.3). So:
 
 * :func:`load` asks ``GET /v1/internal/space-scopes`` (service credential
   only) for the active work spaces' scopes; with spaces off, an older
-  mem0-api or any error it answers nothing and the jobs run exactly as before;
+  eri-brain-api or any error it answers nothing and the jobs run exactly as before;
 * :func:`acting_in` brackets the work on ONE scope: while it is open every
-  mem0-api request of the job carries that scope's space header (the jobs'
+  eri-brain-api request of the job carries that scope's space header (the jobs'
   auth handler asks :func:`header`); outside it, none — a personal scope's
   requests are byte-identical to before;
 * :func:`redact` keeps the content of a work space out of what the jobs print
@@ -38,7 +38,7 @@ _STATE: Dict[str, Any] = {"map": {}, "current": None}
 
 def load(mem0_api: str, timeout: float = 15) -> Dict[str, Dict[str, str]]:
     """{work scope: {space_id, name, agent_scope}} — empty when there are no
-    work spaces, spaces are off, or mem0-api does not know the route."""
+    work spaces, spaces are off, or eri-brain-api does not know the route."""
     try:
         with urllib.request.urlopen(f"{mem0_api}/v1/internal/space-scopes", timeout=timeout) as r:
             rows = json.load(r).get("scopes") or []
@@ -72,7 +72,7 @@ def name_of(user: Any) -> str:
 
 @contextmanager
 def acting_in(user: Any) -> Iterator[Optional[str]]:
-    """While open, mem0-api requests carry the space of `user` (None for a
+    """While open, eri-brain-api requests carry the space of `user` (None for a
     personal scope). Always closed again, even on errors."""
     prev = _STATE["current"]
     _STATE["current"] = (_STATE["map"].get(str(user or "")) or {}).get("space_id")

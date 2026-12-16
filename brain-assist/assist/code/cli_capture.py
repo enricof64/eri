@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """SPEC §810: the eri CLI (QuERI) reports its sessions to the capture store, through a narrow window.
 
-The CLI holds a device token, not a capture token, and never talks to mem0-api: this window checks the token's
+The CLI holds a device token, not a capture token, and never talks to eri-brain-api: this window checks the token's
 person (`principal.user_id`, never a body field: `extra="forbid"`), forces `client = "queri"`, rate-limits, and
-forwards to mem0-api `/v1/capture/*` with the service credential naming that person. Off unless
+forwards to eri-brain-api `/v1/capture/*` with the service credential naming that person. Off unless
 `CODE_CLI_CAPTURE` (on unless `0`). The CLI sends events (prompts, tool names with in-project paths, assistant text, already redacted
 on the device) and a close: the server summarises, the CLI never sends a summary of its own.
 """

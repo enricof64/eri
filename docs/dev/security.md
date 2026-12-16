@@ -10,7 +10,7 @@ rules protect are in [`docs/security/THREAT-MODEL.md`](../security/THREAT-MODEL.
 ## 1. Multi-user: act for the caller, and only the caller
 
 - **Identity comes from authentication, never from input.**
-  - In mem0-api and eri-rag-api: `brain_core.auth` (`Actor`), through
+  - In eri-brain-api and eri-rag-api: `brain_core.auth` (`Actor`), through
     `self_or_admin()`, `require_scope()` and `require_admin` in
     `packages/brain_core/auth/deps.py`.
   - In brain-assist: the `Principal`. Call `principal.ensure(uid)` before
@@ -130,13 +130,13 @@ only when it is harmless, or when it is a POST that writes nothing.
 
 ## How REST auth is enforced
 
-`mem0-api` and `eri-rag-api` install one global middleware, `rest_auth.install(app, ...)`
+`eri-brain-api` and `eri-rag-api` install one global middleware, `rest_auth.install(app, ...)`
 (`shared/rest_auth.py`). Every request needs a valid bearer token whose scope covers the route; there is no
 per-route decorator to forget. The mode comes from `REST_AUTH_MODE` and **defaults to `enforce`** (unset or
 empty means `enforce`; `log` and `off` exist for migrations and must be written explicitly; a non-enforcing
 mode logs a warning at start-up). In `enforce` a missing, invalid or out-of-scope token is a 401/403, and
 a failed lookup fails closed. The only public paths are `/health` plus what the service passes as
-`public_paths`: `/v1/about` on both, and on `mem0-api` also `/v1/mcp-tokens/verify`, `/health/deep` and
+`public_paths`: `/v1/about` on both, and on `eri-brain-api` also `/v1/mcp-tokens/verify`, `/health/deep` and
 `/metrics`. `/docs` and `/openapi.json` are public only when `ERI_API_DOCS=1`. CORS preflight (`OPTIONS`)
 is let through. `tests/test_rest_auth_default.py` pins the default to `enforce`.
 

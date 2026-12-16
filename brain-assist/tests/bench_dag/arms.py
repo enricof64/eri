@@ -49,7 +49,7 @@ def bootstrap(tmp: str, base: str, key: str) -> None:
     _isolate_stores(tmp)
     os.environ.update({
         "LITELLM_BASE": base, "LITELLM_KEY": key, "ASSIST_MODEL": MODEL, "ASSIST_MODELS_ALLOWED": MODEL,
-        "MEM0_API": "http://127.0.0.1:9", "RAG_API_URL": "http://127.0.0.1:9", "HA_URL": "", "SEARXNG_URL": "",
+        "ERI_BRAIN_API_URL": "http://127.0.0.1:9", "RAG_API_URL": "http://127.0.0.1:9", "HA_URL": "", "SEARXNG_URL": "",
         "BG_WORKER": "0", "BG_STORE": f"{tmp}/bg.sqlite", "CHAT_HISTORY_STORE": f"{tmp}/history.sqlite",
         "CHAT_HISTORY_AUTO_TITLE": "0", "VERIFY_ANSWERS": "0", "TOOL_PACKS": "off",
         "MAX_STEPS": str(STEPS_A), "LLM_TIMEOUT_S": "240", "LLM_MAX_CONCURRENT": "1", "LLM_BACKGROUND_SLOTS": "1",

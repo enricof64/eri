@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Client towards mem0-api and eri-rag-api with the service token.
+"""Client towards eri-brain-api and eri-rag-api with the service token.
 
 RULE (SPEC 1.1): an explicit `user_id` is ALWAYS passed here, already checked
 against the app token's scope. The service token sees everything: it is the
@@ -41,7 +41,7 @@ def _named_users(kw: Dict[str, Any]) -> List[str]:
 
 async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
     # SPEC §53: work-space data is reachable only inside its space, also for
-    # the service token (mem0-api / rag-api `Actor.deny`): spaces.header_for.
+    # the service token (eri-brain-api / rag-api `Actor.deny`): spaces.header_for.
     headers = {**_h(), **spaces.header_for(_named_users(kw))}
     try:
         r = await http.client().request(method, url, headers=headers, timeout=timeout, **kw)
@@ -54,7 +54,7 @@ async def _req(method: str, url: str, *, timeout: float = 15.0, **kw) -> Any:
     if r.status_code >= 400:
         err = ApiError(502 if r.status_code >= 500 else r.status_code,
                        "upstream.error", f"upstream HTTP {r.status_code}")
-        # mem0-api's own code (`calendar.read_only`...), for callers that can act on it; the message stays as is
+        # eri-brain-api's own code (`calendar.read_only`...), for callers that can act on it; the message stays as is
         # (`calendar_linked` compares it).
         err.upstream_code = r.headers.get("X-Error-Code") or ""
         raise err
@@ -86,9 +86,9 @@ async def registry() -> Dict[str, Any]:
 
 
 async def group_members(group: str) -> Optional[set]:
-    """Active people who are members of the shared account `group`, from mem0-api's service-only
+    """Active people who are members of the shared account `group`, from eri-brain-api's service-only
     `/v1/internal/groups/{group}/members` (the registry above shows memberships per caller only). None when it
-    cannot be known (route missing, token refused, mem0-api down): callers fail closed (SPEC 447)."""
+    cannot be known (route missing, token refused, eri-brain-api down): callers fail closed (SPEC 447)."""
     try:
         d = await _req("GET", _m(f"/v1/internal/groups/{group}/members"), timeout=5)
         return {str(u) for u in d.get("members") or []}
@@ -127,7 +127,7 @@ async def integrations_status(user_id: str) -> Dict[str, Any]:
 
 # ── Connector catalogue and the secret card's save route (docs/design/2026-11-17-conversational-setup.md) ──
 # The brain-assist image does not carry the connector registry (SPEC §85): the field schema of a card comes from
-# mem0-api, which is the one place that knows it. Cached like the persona.
+# eri-brain-api, which is the one place that knows it. Cached like the persona.
 _CONNECTORS: Dict[str, Any] = {"exp": 0.0, "data": {}}
 
 
@@ -157,7 +157,7 @@ async def connector_is_set(user_id: str, service: str, shared: bool) -> Dict[str
 
 async def connect_service(user_id: str, service: str, shared: bool, config: Dict[str, str],
                           instance: str = "") -> Dict[str, Any]:
-    """Save-and-verify (mem0-api `…/connect`). The answer is the closed outcome and nothing else."""
+    """Save-and-verify (eri-brain-api `…/connect`). The answer is the closed outcome and nothing else."""
     body: Dict[str, Any] = {"config": config}
     if instance:
         body["instance"] = instance
@@ -171,7 +171,7 @@ _PERSONA: Dict[str, tuple] = {}
 
 
 def persona_negative_ttl_s() -> float:
-    """How long an EMPTY persona (mem0-api down, or none written yet) is remembered:
+    """How long an EMPTY persona (eri-brain-api down, or none written yet) is remembered:
     `PERSONA_NEGATIVE_TTL_S`, default 45 s. A failure must never stick for the 6 h of a real persona."""
     try:
         return max(0.0, float(os.getenv("PERSONA_NEGATIVE_TTL_S", "45")))
@@ -195,7 +195,7 @@ async def persona(user_id: str) -> str:
         pass
     # 6 h: the persona is regenerated at night, and must stay IDENTICAL across
     # turns because it sits in the system prompt (prefix cache). An empty result
-    # (mem0-api failed, or no persona yet) is cached only for a short while.
+    # (eri-brain-api failed, or no persona yet) is cached only for a short while.
     ttl = 6 * 3600 if text else persona_negative_ttl_s()
     if ttl > 0:
         _PERSONA[user_id] = (time.time() + ttl, text)
@@ -239,7 +239,7 @@ async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = Non
         "infer": infer, "tags": tags or ["brain-assist"],
         "metadata": {"source_ui": source_ui}}
     if provenance:
-        # SPEC §166: where the fact comes from (mem0-api reads metadata.provenance)
+        # SPEC §166: where the fact comes from (eri-brain-api reads metadata.provenance)
         payload["metadata"]["provenance"] = {k: v for k, v in provenance.items() if v not in (None, "")}
     if category:
         payload["category"] = category
@@ -283,7 +283,7 @@ async def calendar_events(user_id: str, start: Optional[str] = None,
 
 
 async def calendar_create(user_id: str, fields: Dict[str, Any]) -> dict:
-    """New event in `user_id`'s writable calendar (mem0-api picks it)."""
+    """New event in `user_id`'s writable calendar (eri-brain-api picks it)."""
     warmcache.invalidate()          # SPEC §224: a write forgets the warm calendar reads
     try:
         return await _req("POST", _m("/v1/calendar/events"), json={**fields, "user_id": user_id},
@@ -302,9 +302,9 @@ async def calendar_update(user_id: str, uid: str, fields: Dict[str, Any]) -> dic
 
 
 async def calendar_linked(user_id: str) -> Optional[bool]:
-    """Has `user_id` a CalDAV calendar at all? False only when mem0-api says
+    """Has `user_id` a CalDAV calendar at all? False only when eri-brain-api says
     it is not configured (503, `_cal_pick_calendar`); None when unknown
-    (mem0-api or Nextcloud unreachable): the caller then goes on as before."""
+    (eri-brain-api or Nextcloud unreachable): the caller then goes on as before."""
     try:
         await _req("GET", _m("/v1/calendar/calendars"), params={"user_id": user_id}, timeout=10)
     except ApiError as e:
@@ -318,7 +318,7 @@ async def calendar_calendars(user_id: str) -> dict:
 
 
 async def calendar_delete(user_id: str, uid: str) -> dict:
-    """Delete one event of `user_id`'s own calendar (mem0-api checks the owner)."""
+    """Delete one event of `user_id`'s own calendar (eri-brain-api checks the owner)."""
     warmcache.invalidate()
     try:
         return await _req("DELETE", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
@@ -423,8 +423,8 @@ async def rag_delete_source(doc_id: str, source: str, user_id: str) -> dict:
 
 
 # ── Projects of a space (SPEC §51-§52), read/written AS the person ─────────
-# mem0-api /v1/internal/spaces/…: the service token carries `as_user`, and
-# mem0-api applies THAT person's membership rules (404 if they are not a
+# eri-brain-api /v1/internal/spaces/…: the service token carries `as_user`, and
+# eri-brain-api applies THAT person's membership rules (404 if they are not a
 # member). The caller must have already authenticated the person (require_owner).
 
 async def space_projects(space_id: str, user_id: str) -> List[dict]:
@@ -435,7 +435,7 @@ async def space_projects(space_id: str, user_id: str) -> List[dict]:
 
 async def patch_space_project(space_id: str, project_id: str, user_id: str,
                               fields: Dict[str, Any]) -> dict:
-    """PATCH a project of a space as the person (mem0-api applies their rules)."""
+    """PATCH a project of a space as the person (eri-brain-api applies their rules)."""
     return await _req("PATCH", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/projects/"
                                   f"{quote(project_id, safe='')}"),
                       params={"as_user": user_id}, json=fields, timeout=15)
@@ -450,7 +450,7 @@ async def set_project_link(space_id: str, project_id: str, user_id: str,
 
 async def space_audit(space_id: str, user_id: str, action: str, target: str,
                       detail: Optional[Dict[str, Any]] = None) -> dict:
-    """A row in the space's audit (SPEC §54.7), written by mem0-api as the
+    """A row in the space's audit (SPEC §54.7), written by eri-brain-api as the
     person (who must be a member). Names only, never a secret."""
     return await _req("POST", _m(f"/v1/internal/spaces/{quote(space_id, safe=':')}/audit"),
                       params={"as_user": user_id},
@@ -462,7 +462,7 @@ def _pm(space_id: str, project_id: str) -> str:
 
 
 async def project_members(space_id: str, project_id: str, user_id: str) -> dict:
-    """Who is in one project of a space, and whether `user_id` may manage it (mem0-api, as the person)."""
+    """Who is in one project of a space, and whether `user_id` may manage it (eri-brain-api, as the person)."""
     return await _req("GET", _pm(space_id, project_id), params={"as_user": user_id}, timeout=15)
 
 

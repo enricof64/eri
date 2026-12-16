@@ -3,7 +3,7 @@
 
     from brain_core.retrieval import normalise_by_scope
 
-Vive qui, e non dentro `mem0-api/server.py`, per la ragione banale che dentro
+Vive qui, e non dentro `eri-brain-api/server.py`, per la ragione banale che dentro
 server.py non era collaudabile: importarlo tira su FastAPI, mem0 e psycopg2.
 La fusione dei ranking è la parte di /v1/ask che ha sbagliato in silenzio per
 mesi, quindi è esattamente quella che deve avere dei test.

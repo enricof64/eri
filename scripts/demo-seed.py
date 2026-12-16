@@ -4,18 +4,18 @@
 
     ./install.sh --demo                 # the installer calls this at the end
     ./install.sh --demo-reset           # removes only what this script created
-    docker compose exec -T mem0-api python - seed  [--force-demo] < scripts/demo-seed.py
-    docker compose exec -T mem0-api python - reset               < scripts/demo-seed.py
-    docker compose exec -T mem0-api python - status              < scripts/demo-seed.py
-    docker compose exec -T mem0-api python - ask alice "What does the boiler contract say about cancellation?" < scripts/demo-seed.py
+    docker compose exec -T eri-brain-api python - seed  [--force-demo] < scripts/demo-seed.py
+    docker compose exec -T eri-brain-api python - reset               < scripts/demo-seed.py
+    docker compose exec -T eri-brain-api python - status              < scripts/demo-seed.py
+    docker compose exec -T eri-brain-api python - ask alice "What does the boiler contract say about cancellation?" < scripts/demo-seed.py
 
-Runs INSIDE the mem0-api container (like install/smoke.py): the tokens come from
+Runs INSIDE the eri-brain-api container (like install/smoke.py): the tokens come from
 the container's environment and are never printed. Standard library only, so the
-same file can also run from a laptop against a demo server (set MEM0_API_URL,
+same file can also run from a laptop against a demo server (set ERI_BRAIN_API_URL,
 RAG_API_URL, BRAIN_ADMIN_TOKEN and BRAIN_REST_TOKEN).
 
 What it creates (every value invented; names and facts are the ones of the offline
-benchmark corpus, mem0-api/tests/bench/corpus.py, so there is ONE fictional world):
+benchmark corpus, eri-brain-api/tests/bench/corpus.py, so there is ONE fictional world):
   * three scopes: `demo-alice` and `demo-bob` (people) and `demo-family` (a shared
     scope both belong to). Their ids start with `demo-`, their e-mails end with
     `@eri-demo.example`: that pair is the marker;
@@ -42,6 +42,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packages"))
+from brain_core import compat_env  # noqa: E402
 
 EMAIL_DOMAIN = "eri-demo.example"
 DEMO_SOURCE = "demo"
@@ -178,7 +181,8 @@ class Api:
     """The two HTTP services, behind one method so tests replace it."""
 
     def __init__(self, mem0=None, rag=None, admin=None, rest=None):
-        self.mem0 = (mem0 or os.environ.get("MEM0_API_URL") or "http://127.0.0.1:8050").rstrip("/")
+        self.mem0 = (mem0 or compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL",  # compat:old-name
+                                            "MEM0_API") or "http://127.0.0.1:8050").rstrip("/")  # compat:old-name
         self.rag = (rag or os.environ.get("RAG_API_URL") or "http://eri-rag-api:8771").rstrip("/")
         self.admin = admin if admin is not None else os.environ.get("BRAIN_ADMIN_TOKEN", "")
         self.rest = rest if rest is not None else os.environ.get("BRAIN_REST_TOKEN", "")

@@ -43,7 +43,7 @@ _PREF = re.compile(r"\b(prefer\w*|likes?|loves?|hates?|dislikes?|wants?|avoids?|
 
 def unverified(m: dict) -> bool:
     """A memory nobody said or confirmed: from a document, or a chat the person did not
-    author (SPEC §727). `provenance` comes from mem0-api; without it, nothing is claimed."""
+    author (SPEC §727). `provenance` comes from eri-brain-api; without it, nothing is claimed."""
     p = m.get("provenance") or {}
     if not p or p.get("confirmed_at") or p.get("kind") == "stated":
         return False
@@ -67,7 +67,7 @@ def prefetch_safe(mems: List[dict]) -> List[dict]:
 
 
 def mem_tag(m: dict, text: str) -> str:
-    """Label for the model: mem0-api's, plus «not confirmed» when it is missing, plus
+    """Label for the model: eri-brain-api's, plus «not confirmed» when it is missing, plus
     «unverified, do not assert» for an unconfirmed preference/absolute."""
     lab = (m.get("provenance") or {}).get("label") or ""
     if unverified(m):
@@ -181,7 +181,7 @@ def fmt_memories(mems: List[dict], n: int = 6) -> str:
     out = []
     for m in mems[:n]:
         d = ((m.get("metadata") or {}).get("valid_from") or m.get("created_at") or "")[:10]
-        # SPEC §166: the provenance label mem0-api attaches («remembered from a chat, unconfirmed»)
+        # SPEC §166: the provenance label eri-brain-api attaches («remembered from a chat, unconfirmed»)
         txt = (m.get("memory") or "").strip()[:240]
         lab = mem_tag(m, txt)
         out.append(f"- ({m.get('_user', '')}{' ' + d if d else ''}{'; ' + lab if lab else ''}) {txt}")

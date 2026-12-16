@@ -33,7 +33,7 @@ strangers over a bridge, exactly the case `untrusted.py` exists for.
 
 SCOPE CUT, written down rather than hidden: no "seen twice" promotion of a
 medium-confidence fact (it needs cross-run bookkeeping with no real traffic to
-validate against) and `last_talked_to` is not written (mem0-api's contact PATCH
+validate against) and `last_talked_to` is not written (eri-brain-api's contact PATCH
 cannot carry it). Contradiction detection is limited to job/company against
 Monica's own career fields.
 """

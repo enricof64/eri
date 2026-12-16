@@ -106,7 +106,7 @@ def _work_links_ttl_s() -> float:
 
 async def work_links(space_id: str, brain_project_id: str, person: str) -> List[Dict[str, Any]]:
     """The links of a work project (nextcloud_folder, code_path, etc.),
-    read from mem0-api and cached 60s. Returns [] on error or if the project
+    read from eri-brain-api and cached 60s. Returns [] on error or if the project
     is not found."""
     key = (space_id, person)
     hit = _WORK_LINKS_CACHE.get(key)
@@ -335,7 +335,7 @@ _HREFS: Dict[Tuple[str, str, str, str], Tuple[float, Optional[str]]] = {}
 
 async def folder_href(conf: NextcloudConf, path: str) -> Optional[str]:
     """The folder's href as the server writes it — the prefix of the doc ids
-    mem0-ingest stored (they ARE the WebDAV hrefs). Cached 10 minutes."""
+    eri-brain-ingest stored (they ARE the WebDAV hrefs). Cached 10 minutes."""
     key = (conf.url, conf.user, conf.root, path)
     hit = _HREFS.get(key)
     if hit and hit[0] > time.time():
@@ -465,12 +465,12 @@ def extract(name: str, raw: bytes, limit: int) -> Tuple[str, Optional[str], bool
 
 
 # ── the Second Brain's text of a file (SPEC §21.9) ──────────────────────────
-# mem0-ingest already extracted every supported Nextcloud file (scans through
+# eri-brain-ingest already extracted every supported Nextcloud file (scans through
 # OCR, office files, audio transcripts) into the RAG, under doc_id = the
 # WebDAV href. When that text is current it is better than what pypdf can do
 # here, so it is preferred; the live extraction is the fallback.
 
-MEDIA_EXT = {"mp3", "m4a", "wav", "mpa", "mpa4", "mp4", "mov"}     # mem0-ingest MEDIA_EXTS
+MEDIA_EXT = {"mp3", "m4a", "wav", "mpa", "mpa4", "mp4", "mov"}     # eri-brain-ingest MEDIA_EXTS
 STALE_GRACE_S = 120.0
 _LIST_TTL_S, _TEXT_TTL_S = 60.0, 600.0
 _LISTS: Dict[Tuple[str, str], Tuple[float, Dict[str, "IndexInfo"]]] = {}
@@ -478,7 +478,7 @@ _TEXTS: Dict[Tuple[str, str, str], Tuple[float, str]] = {}
 
 
 def ingest_hash(name: str, raw: bytes) -> str:
-    """mem0-ingest's content_hash: md5 of the bytes for media, md5 of the
+    """eri-brain-ingest's content_hash: md5 of the bytes for media, md5 of the
     bytes decoded as UTF-8 (errors ignored) for everything else."""
     if _ext(name) in MEDIA_EXT:
         return hashlib.md5(raw).hexdigest()
@@ -548,7 +548,7 @@ def index_status(e: "Entry", info: Optional[IndexInfo]) -> Dict[str, Any]:
 async def index_of(conf: NextcloudConf, project_owner: str, prefix_href: str,
                    entries: List["Entry"], timeout: float = 10.0) -> Dict[str, IndexInfo]:
     """RAG documents of `entries` (by path), looked up under the owner
-    mem0-ingest gives each file. Never raises: an unreachable RAG means
+    eri-brain-ingest gives each file. Never raises: an unreachable RAG means
     "unknown", i.e. not indexed."""
     try:
         acct = await _account_owner(project_owner, conf)
@@ -1191,7 +1191,7 @@ def reindex_state(pid: str) -> Dict[str, Any]:
 
 
 def _rules() -> List[Tuple[str, List[str]]]:
-    """`NC_USER_RULES` of mem0-ingest: `user=FolderA,FolderB;user2=…`."""
+    """`NC_USER_RULES` of eri-brain-ingest: `user=FolderA,FolderB;user2=…`."""
     out = []
     for rule in (os.getenv("NC_USER_RULES") or "").split(";"):
         if "=" in rule:
@@ -1203,14 +1203,14 @@ def _rules() -> List[Tuple[str, List[str]]]:
 
 
 def _shared_accounts() -> set:
-    """`NC_SHARED_ACCOUNTS` of mem0-ingest: brain users whose Nextcloud account
+    """`NC_SHARED_ACCOUNTS` of eri-brain-ingest: brain users whose Nextcloud account
     is a shared household account — the only ones folder rules apply to."""
     raw = (os.getenv("NC_SHARED_ACCOUNTS") or "").replace(";", ",")
     return {a.strip().lower() for a in raw.split(",") if a.strip()}
 
 
 def ingest_owner(href: str, account_owner: str) -> str:
-    """Same rule as mem0-ingest's `user_for_nc`: on an account flagged as
+    """Same rule as eri-brain-ingest's `user_for_nc`: on an account flagged as
     shared (`NC_SHARED_ACCOUNTS`) the top folder of the file decides, else —
     and always on a personal account — the account's owner (multi-user audit
     2026-10-11, finding 15)."""
@@ -1297,7 +1297,7 @@ async def _reindex(pf: ProjectFolders, conf: NextcloudConf, st: ReindexState) ->
                 except StoreError:
                     st.skipped.append({"name": e.name, "reason": "unreadable"})
                     continue
-                # the same formula as mem0-ingest (`_md5(content.decode(errors='ignore'))`)
+                # the same formula as eri-brain-ingest (`_md5(content.decode(errors='ignore'))`)
                 h = hashlib.md5(raw.decode(errors="ignore").encode()).hexdigest()
                 owner = ingest_owner(e.href, acct)
                 doc_id = urlsplit(e.href).path

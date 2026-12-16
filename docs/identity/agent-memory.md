@@ -24,7 +24,7 @@ them:
 
 * the owner always reads **and writes** their agent scopes — no grant needed;
 * anybody else needs a `reader` grant from an administrator; **a reader grant
-  reads and never writes** (mem0-api answers `403 scope.read_only`), and it
+  reads and never writes** (eri-brain-api answers `403 scope.read_only`), and it
   never opens the grantor's live services (CRM, calendar, finance, health,
   location: `403 scope.services_not_shared`);
 * an agent scope reads and writes only itself: it is not a member of groups
@@ -38,7 +38,7 @@ anyway); the page says so instead of pretending otherwise.
 ## «Accessi alle memorie» (dashboard)
 
 `Settings group → Accessi alle memorie`, backed by `GET /v1/memory-access`
-(`mem0-api/memory_access.py`):
+(`eri-brain-api/memory_access.py`):
 
 * **administrator**: every scope (people, groups, agent scopes with their
   owner), who can read each one, every grant; give/revoke read access, add to a
@@ -80,9 +80,9 @@ people do not unless an administrator grants them read access.
 
 agentmemory (iii engine) has no users. `agentmemory-gateway/` sits in front:
 
-* every request needs an ERI token; the gateway asks mem0-api
+* every request needs an ERI token; the gateway asks eri-brain-api
   `/v1/memory-access/agent-namespaces` which agent scopes the caller may read
-  and write (fail-closed if mem0-api is unreachable);
+  and write (fail-closed if eri-brain-api is unreachable);
 * the namespace is agentmemory's `agentId`: the gateway **forces**
   `agentId=<agent scope>` on every namespaced request (query and body);
   sessions/observations/memories/search/context are filtered by it; writes
@@ -104,7 +104,7 @@ Data written before the gateway has no `agentId`: only administrators see it
 
 ## Deploy (in this order)
 
-1. **Images**: mem0-api, mem0-dashboard, agentmemory-gateway (CI builds them);
+1. **Images**: eri-brain-api, eri-brain-dashboard, agentmemory-gateway (CI builds them);
    agentmemory itself you build locally ([`docs/agentmemory.md`](../agentmemory.md)).
 2. **Secrets** in `.env`: `AGENTMEMORY_GATEWAY_SECRET` (nginx ↔ gateway) and
    `AGENTMEMORY_SECRET` (gateway ↔ agentmemory), each `openssl rand -hex 32`.
@@ -115,7 +115,7 @@ Data written before the gateway has no `agentId`: only administrators see it
 4. **Gateway**: `docker compose --profile agentmemory up -d agentmemory-gateway`;
    bind it where your agents can reach it (`SB_AGENTMEM_BIND`, e.g. a Tailscale
    IP — never a public port-forward).
-5. **Schema**: mem0-api adds `brain_users.owner_id` at start-up (same DDL as
+5. **Schema**: eri-brain-api adds `brain_users.owner_id` at start-up (same DDL as
    migration 0005); or run `python packages/brain_core/db/migrate.py`.
 6. **Assign existing agent scopes** to their owner (dry run first):
 

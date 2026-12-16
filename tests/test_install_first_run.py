@@ -67,7 +67,7 @@ def test_a_value_already_in_env_is_never_changed(tmp_path):
 def test_lan_loop_covers_the_webhook_port_with_its_own_default():
     assert "SB_HOOKS_PUBLISH:8791" in INSTALL
     # every key keeps its own default (the old loop gave all four 8769)
-    for kd in ("SB_DASHBOARD_PORT:8769", "SB_BRAIN_ASSIST_PORT:8790", "SB_MEM0_MCP_PORT:8767", "SB_CODING_MCP_PORT:8768"):
+    for kd in ("SB_DASHBOARD_PORT:8769", "SB_BRAIN_ASSIST_PORT:8790", "SB_BRAIN_MCP_PORT:8767", "SB_CODING_MCP_PORT:8768"):
         assert kd in INSTALL
 
 
@@ -124,7 +124,7 @@ def test_every_migration_applies_to_an_empty_database_and_creates_the_first_run_
 
 
 def test_rag_api_holds_the_stack_service_token():
-    """Smoke test 2026-12-06: install.sh generates a hex BRAIN_REST_TOKEN, mem0-api registers it as the row
+    """Smoke test 2026-12-06: install.sh generates a hex BRAIN_REST_TOKEN, eri-brain-api registers it as the row
     `internal-services`, but eri-rag-api only looks up `sbmcp_` tokens in the table and otherwise compares with its
     own BRAIN_REST_TOKEN. Without that env every internal call answered 403 "not authenticated" (ingest jobs,
     /rag/ through the dashboard) and the hardening probes rolled back to REST_AUTH_MODE=log."""

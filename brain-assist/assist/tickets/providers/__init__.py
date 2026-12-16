@@ -75,7 +75,7 @@ class RemoteIssue:
     is_pull_request: bool = False
 
     def as_payload(self) -> Dict[str, Any]:
-        """The body of mem0-api's ``/v1/internal/tickets/sync/apply`` `issue`."""
+        """The body of eri-brain-api's ``/v1/internal/tickets/sync/apply`` `issue`."""
         return {"remote_id": self.remote_id, "number": self.number, "url": self.url,
                 "title": self.title, "body": self.body, "state": self.state,
                 "state_reason": self.state_reason, "labels": list(self.labels),

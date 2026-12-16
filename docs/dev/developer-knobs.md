@@ -8,7 +8,7 @@ deployment settings: never put them in `.env`, and they are left out of the
 | Variable(s) | What it does | Where |
 |---|---|---|
 | `REGEN_GOLDEN`, `UPDATE_GOLDEN`, `UPDATE_PROMPTS`, `UPDATE_SNAPSHOTS`, `UPDATE_ROUTES` | rewrite golden files, prompt snapshots or the settings route table instead of comparing | brain-assist, dashboard and python-tool tests ([testing and CI](testing-and-ci.md)) |
-| `BENCH_*` (`BENCH_MODEL`, `BENCH_LITELLM_BASE`, `BENCH_EMBED_BASE`, `BENCH_OUT`, `BENCH_SLOTS_URL`, ...) | endpoints, models and output paths of the memory-retrieval and DAG benchmarks | `mem0-api/tests/bench/`, `brain-assist/tests/bench_dag/` (SPEC §265) |
+| `BENCH_*` (`BENCH_MODEL`, `BENCH_LITELLM_BASE`, `BENCH_EMBED_BASE`, `BENCH_OUT`, `BENCH_SLOTS_URL`, ...) | endpoints, models and output paths of the memory-retrieval and DAG benchmarks | `eri-brain-api/tests/bench/`, `brain-assist/tests/bench_dag/` (SPEC §265) |
 | `RAG_TEST_PG_DSN` | opt-in database for the eri-rag-api integration tests | `eri-rag-api/test_documents_*.py` |
 | `DOCKER_PROXY_IT`, `DOCKER_PROXY_IT_IMAGE` | opt-in integration test of the Docker proxy and the image it uses | `code-docker-proxy/tests/` |
 | `MAIL_FAKE_*` | behaviour of the fake himalaya used by the mail tests | `brain-assist/tests/fake_himalaya.py` |

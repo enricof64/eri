@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""brain-assist's half of an erasure (GDPR art. 17): `POST /v1/internal/erase`, called by mem0-api's
+"""brain-assist's half of an erasure (GDPR art. 17): `POST /v1/internal/erase`, called by eri-brain-api's
 `/v1/admin/erase` with the internal service token. Never reachable by a person.
 
 brain-assist keeps its state in a dozen SQLite files under `DATA_DIR` (chat history, calls, notes, push devices,

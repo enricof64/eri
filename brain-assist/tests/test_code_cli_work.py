@@ -2,7 +2,7 @@
 """SPEC §497: tickets and the work context in the CLI, for ONE work space the request names.
 
 Fictional people: alice (member, code), carol (member, no code permission), bob (member of ANOTHER space only), dave (nobody).
-mem0-api is a MockTransport that records every call: what was asked of which space, as whom."""
+eri-brain-api is a MockTransport that records every call: what was asked of which space, as whom."""
 import json
 
 import httpx

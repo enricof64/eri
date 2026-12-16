@@ -75,9 +75,9 @@ diary. They stay in noop_sync's database; its optional MCP endpoint
      (it is not RFC 1918) and neither are plain host names.
 
 3. **Bridge.** Mount each receiver's volume at `/noop/<Brain user>`
-   (the folder name *is* the user) and give it `MEM0_API_URL` +
+   (the folder name *is* the user) and give it `ERI_BRAIN_API_URL` +
    `BRAIN_REST_TOKEN`: it takes the Open Wearables credentials from that user's
-   "wearables" connector, the same as mem0-ingest. Alternatively, for a
+   "wearables" connector, the same as eri-brain-ingest. Alternatively, for a
    single user, `WEARABLES_URL`/`WEARABLES_TOKEN`/`WEARABLES_USER_ID` +
    `WEARABLES_OWNER`. A user without a configured connector is skipped.
 
@@ -111,7 +111,7 @@ diary. They stay in noop_sync's database; its optional MCP endpoint
 | `NOOP_BRIDGE_HR_BUCKET_S` | `60` | HR resolution; `0` raw, `-1` do not send it |
 | `NOOP_BRIDGE_HR_DAYS` | `30` | HR older than this is not sent (`0` = all) |
 | `NOOP_BRIDGE_TZ` | `TZ` or `Europe/Rome` | time zone used to anchor the daily values |
-| `MEM0_API_URL`, `BRAIN_REST_TOKEN` | | the Brain's connector registry |
+| `ERI_BRAIN_API_URL`, `BRAIN_REST_TOKEN` | | the Brain's connector registry |
 | `NOOP_BRIDGE_WEARABLES_BASE` | `WEARABLES_URL` | allowed Open Wearables bases (comma-separated), e.g. `http://open-wearables-app:8000`. Each user's connector URL must have the same scheme, host and port (and be under the path); otherwise the user is skipped. No base = nothing sent. Redirects are not followed. |
 
 ## How it behaves

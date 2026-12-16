@@ -7,10 +7,10 @@
   issues + those closed in the last N days; later runs read changes since
   the cursors with ETags; comment-only changes; a tracker on a mirror, a
   missing connection, a rejected token pause it with a code; the token never
-  reaches mem0-api;
+  reaches eri-brain-api;
 * the routes: members read the status, owners/admins preview and import;
   another space or an unreadable project is 404;
-* the identity routes forward to mem0-api as the person.
+* the identity routes forward to eri-brain-api as the person.
 Fictional people and repositories only (alice owner, bob member)."""
 import asyncio
 import json
@@ -230,7 +230,7 @@ def test_import_reads_open_and_recent_closed(world):
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
     assert st["cursors"] == {"issues_since": started, "comments_since": started}
     assert st["paused_reason"] is None and st["link_ref"] == REPO
-    # the forge token never reaches mem0-api
+    # the forge token never reaches eri-brain-api
     assert all(TOKEN not in body for _m, _p, body in world["mem0"])
 
 
@@ -306,7 +306,7 @@ def test_rate_limit_waits_and_apply_failure_backs_off(world):
     world["gh_routes"](f"GET {API}/issues", lambda r: httpx.Response(200, json=[_issue(5)]))
     world["gh_routes"](f"GET {API}/issues/comments", lambda r: httpx.Response(200, json=[]))
     st0 = len(world["states"])
-    # mem0-api fails the apply: the cursor stays, the tracker backs off
+    # eri-brain-api fails the apply: the cursor stays, the tracker backs off
     orig = engine.mem0
 
     async def failing(method, path, **kw):

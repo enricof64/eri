@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 """Limits of `estrai_da_documenti` (SPEC §120): web settings first, env as default.
 
-The owner edits them in the web settings (dashboard «Sistema», mem0-api
+The owner edits them in the web settings (dashboard «Sistema», eri-brain-api
 `/v1/settings/extract`, stored in `brain_settings`); brain-assist reads them
-through `/v1/internal/settings/extract` with a short cache. When mem0-api is
+through `/v1/internal/settings/extract` with a short cache. When eri-brain-api is
 unreachable or the key was never saved, the environment decides
 (`EXTRACT_MAX_DOCS`, `EXTRACT_MAX_TOKENS_DOC`), then the built-in defaults.
 Every value is clamped here as well: a bad row cannot unbound a job.
@@ -61,7 +61,7 @@ async def limits() -> Dict[str, int]:
             _CACHE["web"] = d if isinstance(d, dict) else {}
             _CACHE["exp"] = time.time() + TTL_S
         except ApiError as e:
-            # mem0-api without the route (older image) or unreachable: env decides
+            # eri-brain-api without the route (older image) or unreachable: env decides
             log.debug("extract settings unreadable (%s): env defaults", e.code)
             _CACHE["exp"] = time.time() + 15
     return merge(_CACHE["web"])

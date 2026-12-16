@@ -5,7 +5,7 @@ uses only that person's files, calendar and tasks.
 
 ## What ERI does with it
 
-- **Files** (`nextcloud`): the ingest (`mem0-ingest`, `_ingest_nextcloud_one`) imports
+- **Files** (`nextcloud`): the ingest (`eri-brain-ingest`, `_ingest_nextcloud_one`) imports
   your Nextcloud files into your memory. ERI can also upload files to Nextcloud
   (`nextcloud_upload` in `brain-assist/assist/attachments.py`).
 - **Notes**: ERI Note works offline on your Nextcloud Notes (`apps/brain-android/docs/eri-note-and-task.md`).
@@ -54,5 +54,5 @@ it uses `agenda_brief`.
 - Only Nextcloud is verified as a CalDAV server. A URL that contains `/dav/` is used as
   it is; any other URL is treated as Nextcloud (`brain_core/connectors/caldav.py`).
 - The `list()` and `fetch()` methods of the Nextcloud connector are not implemented. The
-  ingest is a dedicated function in `mem0-ingest`.
+  ingest is a dedicated function in `eri-brain-ingest`.
 - Recurring events are indexed only where an occurrence falls in the window.

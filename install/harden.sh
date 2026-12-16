@@ -9,10 +9,10 @@
 #   bash install/harden.sh auth
 #
 # key    creates the connector encryption key (random, mode 600, in
-#        ./secrets/connectors, mounted read-only into mem0-api) and tells .env to
+#        ./secrets/connectors, mounted read-only into eri-brain-api) and tells .env to
 #        use it. NEVER overwrites or regenerates a key: a lost key means every
 #        stored connector credential is gone.
-#          fresh  new install: CONNECTOR_ENCRYPTION=required (mem0-api refuses to
+#          fresh  new install: CONNECTOR_ENCRYPTION=required (eri-brain-api refuses to
 #                 start without the key, instead of storing secrets in clear)
 #          adopt  existing install: CONNECTOR_ENCRYPTION=warn; encrypt what is
 #                 already stored with the commands in docs/deploy/backup-restore.md §6.2
@@ -24,7 +24,7 @@
 #             others is today NOT in that table, so `enforce` without this
 #             would block the stack's own traffic;
 #          2. checks it against /v1/mcp-tokens/verify;
-#          3. sets REST_AUTH_MODE=enforce, recreates mem0-api and eri-rag-api;
+#          3. sets REST_AUTH_MODE=enforce, recreates eri-brain-api and eri-rag-api;
 #          4. probes with real requests: no token = 401, service token = 200,
 #             the dashboard proxy, brain-assist, the memory write/search/delete;
 #          5. any probe fails -> back to REST_AUTH_MODE=log, services recreated,
@@ -148,20 +148,20 @@ effective_mode() { # service -> the mode the process really runs with
 # Real requests. Prints one line per probe. Non-zero if any fails.
 run_probes() {
   rc=0
-  for pair in "mem0-api:probe-mem0" "mem0-api:probe-rag" "brain-assist:probe-peer"; do
+  for pair in "eri-brain-api:probe-mem0" "eri-brain-api:probe-rag" "brain-assist:probe-peer"; do
     svc="${pair%%:*}"; cmd="${pair#*:}"
     svc_exec "$svc" "$TOKEN_PY" "$cmd" 2>&1 | sed 's/^/      /' || rc=1
   done
-  m="$(effective_mode mem0-api)"; r="$(effective_mode eri-rag-api)"
-  if [ "$m" = enforce ] && [ "$r" = enforce ]; then echo "      ok   REST_AUTH_MODE inside the containers: mem0-api=$m eri-rag-api=$r"
-  else echo "      FAIL REST_AUTH_MODE inside the containers: mem0-api=${m:-?} eri-rag-api=${r:-?} (wanted enforce)"; rc=1; fi
+  m="$(effective_mode eri-brain-api)"; r="$(effective_mode eri-rag-api)"
+  if [ "$m" = enforce ] && [ "$r" = enforce ]; then echo "      ok   REST_AUTH_MODE inside the containers: eri-brain-api=$m eri-rag-api=$r"
+  else echo "      FAIL REST_AUTH_MODE inside the containers: eri-brain-api=${m:-?} eri-rag-api=${r:-?} (wanted enforce)"; rc=1; fi
   # The dashboard proxy: what your browser does. nginx adds the service token.
   puser="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"; puser="${puser:-owner}"
   for p in "/api/v1/stats?user_id=$puser" /rag/sources; do
-    if compose exec -T mem0-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then echo "      ok   dashboard proxy $p"
+    if compose exec -T eri-brain-dashboard wget -q -O /dev/null "http://127.0.0.1:8769$p"; then echo "      ok   dashboard proxy $p"
     else echo "      FAIL dashboard proxy $p"; rc=1; fi
   done
-  out="$(compose exec -T mem0-api python - memory < "$SMOKE" 2>&1 | tail -1)" || true
+  out="$(compose exec -T eri-brain-api python - memory < "$SMOKE" 2>&1 | tail -1)" || true
   case "$out" in ok*) echo "      ok   ${out#ok }" ;; *) echo "      FAIL $out"; rc=1 ;; esac
   if [ "${ERI_HARDEN_TEST_FAIL:-}" = 1 ]; then echo "      FAIL (ERI_HARDEN_TEST_FAIL: failure injected on purpose)"; rc=1; fi
   return "$rc"
@@ -169,33 +169,33 @@ run_probes() {
 
 set_mode_and_recreate() { # log|enforce
   set_kv "$ENV_FILE" REST_AUTH_MODE "$1"
-  compose up -d --force-recreate mem0-api eri-rag-api >/dev/null
-  wait_healthy mem0-api eri-rag-api
+  compose up -d --force-recreate eri-brain-api eri-rag-api >/dev/null
+  wait_healthy eri-brain-api eri-rag-api
 }
 
 cmd_auth() {
-  [ -n "$(compose ps -q mem0-api 2>/dev/null | head -1)" ] || die "the stack is not running: ./install.sh first."
+  [ -n "$(compose ps -q eri-brain-api 2>/dev/null | head -1)" ] || die "the stack is not running: ./install.sh first."
   [ -z "${REST_AUTH_MODE:-}" ] || die "REST_AUTH_MODE is exported in your shell and would override .env for docker compose: unset it and run again."
   prev="$(get_kv "$ENV_FILE" REST_AUTH_MODE)"; prev="${prev:-log}"
   [ "$prev" != off ] || warn "REST_AUTH_MODE was 'off' in .env (no checks at all); the rollback target is 'log'."
   [ "$prev" = off ] && prev=log
-  cur="$(effective_mode mem0-api)"
+  cur="$(effective_mode eri-brain-api)"
   # Only what is running now: a bare `up -d` would also start the services of the
   # full stack that this install never started (or that the operator stopped).
   RUNNING="$(compose ps --services --status running | tr '\n' ' ')"
   [ -n "$RUNNING" ] || die "no service is running."
 
   # 1-2. the service token
-  if svc_exec mem0-api "$TOKEN_PY" verify >/dev/null 2>&1; then
+  if svc_exec eri-brain-api "$TOKEN_PY" verify >/dev/null 2>&1; then
     ok "service token: BRAIN_REST_TOKEN is already a valid row of mcp_tokens"
   else
-    [ "$cur" != enforce ] || die "REST_AUTH_MODE is already enforce and the service token is not registered: nothing can mint one through the API. Set REST_AUTH_MODE=log in .env, recreate mem0-api, run this again."
+    [ "$cur" != enforce ] || die "REST_AUTH_MODE is already enforce and the service token is not registered: nothing can mint one through the API. Set REST_AUTH_MODE=log in .env, recreate eri-brain-api, run this again."
     say "registering the service token (internal-services, scope all, no expiry)…"
     old_umask="$(umask)"; umask 077
     rm -f "$ENV_FILE.pre-harden"   # cp onto an existing file keeps ITS mode, whatever the umask
     cp "$ENV_FILE" "$ENV_FILE.pre-harden"
     umask "$old_umask"
-    new="$(svc_exec mem0-api "$TOKEN_PY" mint | tr -d '\r\n')" \
+    new="$(svc_exec eri-brain-api "$TOKEN_PY" mint | tr -d '\r\n')" \
       || die "could not create the service token (see above). If 'internal-services' already exists, revoke it in the dashboard (Connect → tokens) and run this again. .env is untouched."
     case "$new" in sbmcp_*) ;; *) die "unexpected answer while creating the service token." ;; esac
     set_kv "$ENV_FILE" BRAIN_REST_TOKEN "$new"; new=""
@@ -204,17 +204,17 @@ cmd_auth() {
     say "recreating the services that carry it…"
     # shellcheck disable=SC2086
     compose up -d $RUNNING >/dev/null || die "docker compose up failed after the token change (.env.pre-harden has the previous .env)."
-    wait_healthy mem0-api eri-rag-api brain-assist mem0-dashboard || die "services not healthy after the token change (.env.pre-harden has the previous .env)."
-    svc_exec mem0-api "$TOKEN_PY" verify >/dev/null 2>&1 || die "the new token does not verify: .env.pre-harden has the previous .env."
+    wait_healthy eri-brain-api eri-rag-api brain-assist eri-brain-dashboard || die "services not healthy after the token change (.env.pre-harden has the previous .env)."
+    svc_exec eri-brain-api "$TOKEN_PY" verify >/dev/null 2>&1 || die "the new token does not verify: .env.pre-harden has the previous .env."
     ok "service token verified against /v1/mcp-tokens/verify (valid, scope all, no expiry)"
   fi
 
   # 3. flip
-  say "REST_AUTH_MODE=enforce: recreating mem0-api and eri-rag-api…"
+  say "REST_AUTH_MODE=enforce: recreating eri-brain-api and eri-rag-api…"
   if ! set_mode_and_recreate enforce; then
     warn "the services did not come back healthy in enforce: rolling back."
     set_mode_and_recreate "$prev" || true
-    die "rolled back to REST_AUTH_MODE=$prev; auth is NOT hardened. docker compose logs mem0-api"
+    die "rolled back to REST_AUTH_MODE=$prev; auth is NOT hardened. docker compose logs eri-brain-api"
   fi
 
   # 4. probe

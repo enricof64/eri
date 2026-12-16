@@ -3,7 +3,7 @@
 
 `vdirsyncer` (its own container) does the syncing; this module decides WHAT it syncs,
 from the connections people saved (`carddav` + `monica` in the registry), instead of from
-one set of environment variables (SPEC §784.2c). mem0-api serves the result at
+one set of environment variables (SPEC §784.2c). eri-brain-api serves the result at
 `/v1/internal/contacts/sync-plan` (service token, secrets in clear, like
 `/v1/internal/connections/<service>`), and `vdirsyncer/syncer.py` renders the config.
 

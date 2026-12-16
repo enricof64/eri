@@ -11,7 +11,7 @@ the project, so a coding session needs no download and re-upload.
     POST /v1/code/internal/artifacts                          code-runner only: the same, as a session
 
 Who sees what is the chat's rule, never a new one: the person must reach the
-project (mem0-api, as the person: the space of the project, §128; a project-
+project (eri-brain-api, as the person: the space of the project, §128; a project-
 scoped member only their projects), and an artifact is listed only when the
 person may see its conversation (`history.sees`: in a work space a `private`
 chat is its author's, a `project` chat the project's; a personal chat its

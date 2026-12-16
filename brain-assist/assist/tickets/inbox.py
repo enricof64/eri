@@ -9,7 +9,7 @@ unattended loop admits it only for an `inbox` run (`unattended.run`), within its
 What it does:
 
 1. creates a ticket AS the person (their own membership and project rights decide, as for `ticket_report`),
-   assigned to ERI (`agent:eri`, the only agent assignee mem0-api accepts) and labelled with the agent that will
+   assigned to ERI (`agent:eri`, the only agent assignee eri-brain-api accepts) and labelled with the agent that will
    investigate: the Code agent (default) or any of the person's own agents;
 2. starts that agent's investigation in the background, read-only and never able to open tickets itself: it
    posts a PROPOSED STRATEGY as an ERI comment on the ticket and the person is notified with the ticket's link.
@@ -40,7 +40,7 @@ log = logging.getLogger("brain-assist.ticket-open")
 
 NAME = "ticket_open"
 VIA = "eri:job"
-ERI = "agent:eri"                          # tickets.ERI_ACTOR (the one agent assignee mem0-api accepts, SPEC §85)
+ERI = "agent:eri"                          # tickets.ERI_ACTOR (the one agent assignee eri-brain-api accepts, SPEC §85)
 STORE_FILE = "inbox_tickets.sqlite"
 TITLE_MAX = 120
 BODY_MAX = 4000

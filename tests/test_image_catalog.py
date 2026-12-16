@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The image pipeline's static guarantees, checked without docker.
 
-2026-10-20: PR #346 added mem0-api/app_login.py and imported it from
-server.py; the Dockerfile copied mem0-api's modules one by one and missed it.
+2026-10-20: PR #346 added eri-brain-api/app_login.py and imported it from
+server.py; the Dockerfile copied eri-brain-api's modules one by one and missed it.
 Tests (run on the source tree) were green, the image crash-looped in
 production with ModuleNotFoundError. Three things keep that class of bug out:
 
@@ -100,7 +100,7 @@ def test_guarded_and_type_checking_imports_are_optional(tmp_path):
 
 
 def test_nothing_is_executed(tmp_path):
-    """mem0-api connects to Postgres at import: the check must never import."""
+    """eri-brain-api connects to Postgres at import: the check must never import."""
     app = make_app(tmp_path, {"server.py": "import side\n", "side.py": "raise SystemExit(42)\n"})
     r = run_imports(app, "server")
     assert r.returncode == 0, r.stderr

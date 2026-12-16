@@ -2,7 +2,7 @@
 """ERI Board contract, pure part (SPEC §778.2): rank between neighbours,
 planning a move, card display order, the delta reducer.
 
-The same functions exist in Kotlin (`core:kanban`) and JS (`mem0-dashboard/js/kanban`);
+The same functions exist in Kotlin (`core:kanban`) and JS (`eri-brain-dashboard/js/kanban`);
 `shared/board-golden/board.jsonl` is read by all three test suites, so they cannot drift.
 No I/O here.
 """

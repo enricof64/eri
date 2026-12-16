@@ -21,5 +21,6 @@ COPY vdirsyncer/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 COPY vdirsyncer/syncer.py /syncer.py
+COPY shared/compat_env.py /compat_env.py
 
 ENTRYPOINT ["/entrypoint.sh"]

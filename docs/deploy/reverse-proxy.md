@@ -24,7 +24,7 @@ through**.
 So the dashboard image listens on two ports and decides identity from
 `$server_port`, which nginx derives from the accepting listener and not from
 anything the client sent
-([`mem0-dashboard/nginx.conf:94-117`](../../mem0-dashboard/nginx.conf)):
+([`eri-brain-dashboard/nginx.conf:94-117`](../../eri-brain-dashboard/nginx.conf)):
 
 | Port | Published on the host? | Identity headers | Admin token injected |
 |---|---|---|---|
@@ -32,15 +32,15 @@ anything the client sent
 | `8770` | **no** — reachable only from the container network | believed (`nginx.conf:108`) | no (`nginx.conf:127`) |
 
 Both are declared by the same `server` block
-([`nginx.conf:130-132`](../../mem0-dashboard/nginx.conf)) and both are exposed
-by the image ([`mem0-dashboard/Dockerfile:36`](../../mem0-dashboard/Dockerfile)).
+([`nginx.conf:130-132`](../../eri-brain-dashboard/nginx.conf)) and both are exposed
+by the image ([`eri-brain-dashboard/Dockerfile:36`](../../eri-brain-dashboard/Dockerfile)).
 `EXPOSE` publishes nothing by itself; what matters is that your compose file
 maps `8769` and **not** `8770`.
 
 Consequences you have to accept before exposing anything:
 
 - **The LAN port is NOT an administrator any more (SPEC 321).** nginx marks it
-  (`X-Brain-Origin: lan`) and mem0-api / eri-rag-api resolve the primary person
+  (`X-Brain-Origin: lan`) and eri-brain-api / eri-rag-api resolve the primary person
   with that person's own scopes and no admin rights, so `user_id=<someone else>`
   on that port is refused. Administration needs the authenticated address; the
   old break-glass behaviour comes back with `BRAIN_LAN_NARROW=0` on both
@@ -76,7 +76,7 @@ every `X-Forwarded-*`, plus `X-Auth-Request-Email`, `X-Auth-Request-User`,
 
 Two nginx behaviours make the "erase" part non-obvious, both verified against
 the nginx documentation rather than from memory
-([`nginx.conf:36-55`](../../mem0-dashboard/nginx.conf)):
+([`nginx.conf:36-55`](../../eri-brain-dashboard/nginx.conf)):
 
 1. **Deleting the `proxy_set_header` line does not close the hole.** nginx
    forwards every client header to the upstream except `Host` and `Connection`.
@@ -106,7 +106,7 @@ Whatever proxy you run, it must do these and only these:
    (`nginx.conf:153-166`). A buffering proxy still "works": the whole answer
    arrives at once, ten seconds late, with no error anywhere. That defect is
    why an earlier proxy in this project was retired
-   ([`nginx.conf:155-158`](../../mem0-dashboard/nginx.conf)).
+   ([`nginx.conf:155-158`](../../eri-brain-dashboard/nginx.conf)).
 
 Rule 2 is not paranoia about a theoretical bug. With oauth2-proxy 7.5.0–7.15.1,
 `--reverse-proxy=true` and any skip-auth rule, a single inbound
@@ -120,14 +120,14 @@ the version upgrade is the fix that takes a maintenance window. Do both.
 ### Also close these
 
 - **Do not publish the API port, and keep `BRAIN_PROXY_SECRET` set.** Since the 2026-12-04 audit
-  `mem0-api` and `eri-rag-api` believe `X-Forwarded-Email` only when the request also carries
+  `eri-brain-api` and `eri-rag-api` believe `X-Forwarded-Email` only when the request also carries
   `X-Brain-Proxy-Secret` equal to `BRAIN_PROXY_SECRET` (>= 32 characters; falls back to
   `ASSIST_PROXY_SECRET`, which `install.sh` generates). The bundled nginx adds it on the authenticated
   port 8770 only, and never on the LAN port 8769. Without a secret the header is ignored even with
   `BRAIN_TRUST_IDENTITY_HEADER=1` (`BRAIN_ALLOW_UNSIGNED_IDENTITY=1` is the break-glass for a closed
   network, not a setting to keep). If you write your own front config, add the same header
   (`proxy_set_header X-Brain-Proxy-Secret "<secret>";` next to the `X-Forwarded-Email` line of every
-  location that reaches `mem0-api` or `eri-rag-api`, authenticated listener only). The secret never
+  location that reaches `eri-brain-api` or `eri-rag-api`, authenticated listener only). The secret never
   reaches a browser. Still bind `:8050` to `127.0.0.1` or drop the mapping: defence in depth.
 - `/api/v1/internal/*` returns credentials in cleartext and is already refused
   with a 404 by the bundled config (`nginx.conf:148-152`). If you write your own
@@ -417,7 +417,7 @@ author's host. Specifically:
   derived from the rules in §1, not from a working deployment. The nginx
   semantics they depend on (empty value removes, no inheritance, underscores
   dropped) *are* verified — against the nginx documentation, in
-  [`nginx.conf:36-62`](../../mem0-dashboard/nginx.conf).
+  [`nginx.conf:36-62`](../../eri-brain-dashboard/nginx.conf).
 - **Traefik's empty-value removal** comes from Traefik's own documentation. No
   measurement backs it here. Treat §6.3 as mandatory if you deploy the Traefik
   variant.
@@ -426,9 +426,9 @@ author's host. Specifically:
   publishable `docker-compose.yml` was in the repository; if one has since
   landed it is authoritative over the placeholders used above. Port
   numbers (`8769`, `8770`, `8050`, `8771`, `4180`) come from the image and the
-  code ([`Dockerfile:36`](../../mem0-dashboard/Dockerfile),
-  [`mem0-api/Dockerfile:24`](../../mem0-api/Dockerfile),
-  [`mem0-ingest/ingest_core/config.py:11-13`](../../mem0-ingest/ingest_core/config.py)); the mappings
+  code ([`Dockerfile:36`](../../eri-brain-dashboard/Dockerfile),
+  [`eri-brain-api/Dockerfile:24`](../../eri-brain-api/Dockerfile),
+  [`eri-brain-ingest/ingest_core/config.py:11-13`](../../eri-brain-ingest/ingest_core/config.py)); the mappings
   are yours to choose.
 - **TLS, certificate issuance and DNS are out of scope.** Nothing in this
   project depends on how you obtain a certificate.
@@ -440,5 +440,5 @@ author's host. Specifically:
 - [`oidc.md`](oidc.md) — the oauth2-proxy side and the provider walkthroughs.
 - [`../identity/oauth2-proxy.md`](../identity/oauth2-proxy.md) — flag-by-flag
   reasoning and the advisory. Italian.
-- [`../../mem0-dashboard/nginx.conf`](../../mem0-dashboard/nginx.conf) — the
+- [`../../eri-brain-dashboard/nginx.conf`](../../eri-brain-dashboard/nginx.conf) — the
   active configuration; the whole argument is in its header comment. Italian.

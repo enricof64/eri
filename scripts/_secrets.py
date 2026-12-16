@@ -212,8 +212,8 @@ PG_CONTAINER_DEFAULT = "second_brain-postgres-1"
 
 
 def pg_container() -> str:
-    """Name of the postgres container: PG_CONTAINER (alias MEM0_PG_CONTAINER)."""
-    return get("PG_CONTAINER", "MEM0_PG_CONTAINER", default=PG_CONTAINER_DEFAULT).strip()
+    """Name of the postgres container: PG_CONTAINER (aliases ERI_POSTGRES_CONTAINER, and the old MEM0_PG_CONTAINER)."""  # compat:old-name
+    return get("PG_CONTAINER", "ERI_POSTGRES_CONTAINER", "MEM0_PG_CONTAINER", default=PG_CONTAINER_DEFAULT).strip()  # compat:old-name
 
 
 # ── Texts that name the installation ─────────────────────────────────────────

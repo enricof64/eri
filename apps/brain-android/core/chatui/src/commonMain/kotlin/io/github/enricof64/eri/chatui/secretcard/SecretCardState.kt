@@ -3,7 +3,7 @@ package io.github.enricof64.eri.chatui.secretcard
 
 /*
  * The secure setup card, shared by Android and iOS (docs/design/2026-11-17-conversational-setup.md §9-§11, SPEC §838) — the PURE part:
- * no Compose, no storage, no logging; mirrored from the web card (mem0-dashboard/js/chat/secret-card.js, tests/secret-card.test.mjs).
+ * no Compose, no storage, no logging; mirrored from the web card (eri-brain-dashboard/js/chat/secret-card.js, tests/secret-card.test.mjs).
  *
  * The model asks for a card (`request_connector_setup`); the app draws a form from the connector's own field list; the person types the
  * key and presses Save; the app posts it to `/v1/secret-cards/{id}/save` — a route that is NOT part of the agent loop — and gets back

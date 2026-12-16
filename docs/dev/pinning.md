@@ -45,7 +45,7 @@ CI, and can be reverted. See [Keeping pins fresh](#keeping-pins-fresh).
 
 ```bash
 ./scripts/lock-requirements.sh                    # all locks; keeps current pins, resolves only what changed
-./scripts/lock-requirements.sh mem0-api           # one service
+./scripts/lock-requirements.sh eri-brain-api           # one service
 UPGRADE=httpx ./scripts/lock-requirements.sh      # deliberately bump one package (comma-separated list)
 UPGRADE=all ./scripts/lock-requirements.sh        # re-resolve everything to the newest allowed
 ```
@@ -86,7 +86,7 @@ the lock, the build would not install it.
 - **This project's own images in `docker-compose.yml`** (`${SB_TAG:-latest}`).
   `SB_TAG` is the release selector. The compose file explains how to set it to
   an immutable `sha-<commit>` for any install that restarts by itself.
-- **`INGEST_EXTRAS`** (mem0-ingest build arg). Empty in published images. The
+- **`INGEST_EXTRAS`** (eri-brain-ingest build arg). Empty in published images. The
   operator who opts in chooses the packages, and the Dockerfile comment shows
   them pinned.
 - **Toolchain minor versions in CI** (`python-version: "3.14"`,

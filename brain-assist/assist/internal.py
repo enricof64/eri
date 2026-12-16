@@ -311,7 +311,7 @@ async def push_compat(route: str, request: Request):
 @router.post("/notify")
 async def notify_person(request: Request):
     """One notification to ONE person, from a server-side caller with the internal token
-    (mem0-api: «your Google account needs reconnecting», SPEC §310). The person's own
+    (eri-brain-api: «your Google account needs reconnecting», SPEC §310). The person's own
     notification preferences decide the channel; there is no way to pick a webhook route."""
     require_internal(request)
     try:

@@ -80,6 +80,13 @@ def at_base(ref: str) -> dict[str, int] | None:
     for path in git("ls-tree", "-r", "--name-only", ref).splitlines():
         if WORD in path.lower():
             counts[path] = counts.get(path, 0) + 1
+    # A file that was only MOVED since `ref` (a folder rename, SPEC 947) keeps its count under its
+    # new path: otherwise a [shrinking] entry would look as if it had grown from 0.
+    for row in git("diff", "-M", "--name-status", "--diff-filter=R", ref, "--").splitlines():
+        _, _, rest = row.partition("\t")
+        old, _, new = rest.partition("\t")
+        if old in counts and new:
+            counts[new] = counts.pop(old)
     return counts
 
 

@@ -69,7 +69,7 @@ def test_no_privileged_no_cap_add_and_no_docker_socket():
 # Images that run as a non-root USER (security audit 2026-12-04). They keep no state and mount nothing
 # writable. The others still run as root and are listed, with the reason, in the owner's host notes
 # (they own volumes created by root or need a privileged helper): do not add a name here without a USER line.
-NON_ROOT_IMAGES = ("mem0-mcp", "eri-rag-api", "browser-agent", "matrix-login-proxy")
+NON_ROOT_IMAGES = ("eri-brain-mcp", "eri-rag-api", "browser-agent", "matrix-login-proxy")
 
 
 def test_stateless_images_run_non_root():

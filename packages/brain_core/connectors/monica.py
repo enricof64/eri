@@ -27,14 +27,14 @@ class Monica(Connector):
                    "with. The token is the CardDAV password."),
     ]
     env = {"url": "MONICA_URL", "token": "MONICA_TOKEN"}
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # TODO(migration): port the logic of `ingest_monica` /
-    # `link_photos_to_monica` in mem0-ingest/ingest.py here. `list()` = contacts
+    # `link_photos_to_monica` in eri-brain-ingest/ingest.py here. `list()` = contacts
     # (`/api/contacts`, paginated, `updated_at` as the version); `fetch()` =
     # contact card + notes + activities.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("monica.list: vedi ingest_monica in mem0-ingest/ingest.py")
+        raise NotImplementedError("monica.list: vedi ingest_monica in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("monica.fetch: vedi ingest_monica in mem0-ingest/ingest.py")
+        raise NotImplementedError("monica.fetch: vedi ingest_monica in eri-brain-ingest/ingest.py")

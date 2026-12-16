@@ -3,7 +3,7 @@
 """Weekly health-insight job — the curated layer on top of the raw wearables
 ingest.
 
-Raw daily metrics (sleep/recovery) already land in RAG via mem0-ingest, but
+Raw daily metrics (sleep/recovery) already land in RAG via eri-brain-ingest, but
 per-day numbers are low-signal for retrieval. This job pulls the last 14 days
 of Open-Wearables summaries, computes this-week vs last-week trends, and asks
 the LLM to write a short curated digest — notable nights, anomalies, and
@@ -16,10 +16,10 @@ import glob, hashlib, hmac, json, math, os, re, statistics, urllib.request, urll
 from datetime import date, datetime, timedelta
 import _secrets
 
-MEM0_API   = "http://localhost:8050"
+ERI_BRAIN_API_URL   = "http://localhost:8050"
 
 # Second Brain REST auth: transparently add the bearer token (from
-# cron-tokens.env) to every request aimed at mem0-api. LLM calls keep
+# cron-tokens.env) to every request aimed at eri-brain-api. LLM calls keep
 # their own Authorization header.
 def _load_rest_token():
     try:
@@ -33,7 +33,7 @@ def _load_rest_token():
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _load_rest_token()
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
         return req
 urllib.request.install_opener(urllib.request.build_opener(_BrainAuth))
@@ -121,7 +121,7 @@ def llm(prompt):
 def recent_journal():
     since = (date.today() - timedelta(days=7)).isoformat()
     try:
-        url = f"{MEM0_API}/v1/journal/?user_id={OWNER}&date_from={since}&limit=30"
+        url = f"{ERI_BRAIN_API_URL}/v1/journal/?user_id={OWNER}&date_from={since}&limit=30"
         rows = _get(url, {}).get("results", [])
         return "\n".join(f"- {r.get('memory','')}" for r in rows
                          if "health-insight" not in ((r.get('metadata') or {}).get('tags') or []))[:2500]
@@ -367,7 +367,7 @@ def push_whatsapp(msg):
 
 
 def api_post(path, payload):
-    req = urllib.request.Request(f"{MEM0_API}{path}", method="POST",
+    req = urllib.request.Request(f"{ERI_BRAIN_API_URL}{path}", method="POST",
         headers={"Content-Type": "application/json"}, data=json.dumps(payload).encode())
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.load(r)

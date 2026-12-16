@@ -3,7 +3,7 @@
 
 The patterns mirror the repo's secret rules (gitleaks defaults) and the classes of the
 privacy-guard (email, phone, IPv4, host paths). Replacement: `[redacted:<class>]`.
-`_RULES` is the same list as `_REDACT` in mem0-api/mem0api/capture.py (a test keeps them equal).
+`_RULES` is the same list as `_REDACT` in eri-brain-api/brain_api/capture.py (a test keeps them equal).
 """
 import re
 

@@ -6,7 +6,7 @@ Design: docs/design/2026-11-17-conversational-setup.md §9-§11. Flag `SECRET_CA
 The pattern, in one paragraph. The model calls `request_connector_setup(connector_id, prefill)`. That stores a
 card ROW (connector, non-secret prefill, state, a nonce) and ends the turn. The CLIENT draws a form from the
 connector's field schema (secret fields masked) and, on Save, posts the values to `POST /v1/secret-cards/{id}/save`
-(assist/secret_card_routes.py), a route OUTSIDE the agent loop. `save()` forwards them to mem0-api, which checks
+(assist/secret_card_routes.py), a route OUTSIDE the agent loop. `save()` forwards them to eri-brain-api, which checks
 the connection and seals them, and keeps only a closed outcome on the row. The model learns that outcome as the
 next turn's server-built note (`note_text`). The value is never stored here, never logged, never in a tool result.
 

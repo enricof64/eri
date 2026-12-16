@@ -3,7 +3,7 @@
 
 A thin proxy of the Nextcloud Notes API v1
 (`<nextcloud>/index.php/apps/notes/api/v1/notes`) through the user's own
-Nextcloud connector (`docstores.nextcloud_conf`, the registry of mem0-api).
+Nextcloud connector (`docstores.nextcloud_conf`, the registry of eri-brain-api).
 The app never sees Nextcloud credentials: one host, one `sbmcp_` token.
 
 Owner-scoped. A note always belongs to the token's principal user, and only a

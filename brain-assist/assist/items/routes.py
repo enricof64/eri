@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """`GET /v1/items` (apps, Bearer `sbmcp_*`) and `GET /v1/internal/items`
-(mem0-api's proxy for the dashboard and MCP, internal token + `user_id`).
+(eri-brain-api's proxy for the dashboard and MCP, internal token + `user_id`).
 
 Read only. Writes go to the native APIs, addressed by the id after the prefix."""
 from __future__ import annotations

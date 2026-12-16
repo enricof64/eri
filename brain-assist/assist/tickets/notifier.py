@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Ticket notifications (SPEC §59, design work-phase2 §2 «Notifications»).
 
-mem0-api has no way to push to the phones (brain-assist owns push), so
+eri-brain-api has no way to push to the phones (brain-assist owns push), so
 brain-assist reads every work space's ticket events through the service-only
 ``GET /v1/internal/tickets/events?after=`` and notifies the people concerned:
 

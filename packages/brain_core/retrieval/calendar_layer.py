@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Dagli eventi CalDAV normalizzati ai risultati del layer `calendar` di /v1/ask.
 
-Sta qui, e non dentro `mem0-api/server.py`, per la stessa ragione della
+Sta qui, e non dentro `eri-brain-api/server.py`, per la stessa ragione della
 fusione: dentro server.py non è collaudabile senza tirare su FastAPI, mem0,
 psycopg2 e un server CalDAV. E i difetti di questo pezzo sono tutti del tipo
 che NON solleva eccezioni — un evento duplicato, una data letta male, cinquanta

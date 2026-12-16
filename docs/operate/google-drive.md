@@ -32,7 +32,7 @@ consent screen* and *publishing status In production*.
   client, each installation brings its own (see [google-gmail.md](google-gmail.md)).
 - **Why not `drive.file`?** It only sees files the person picks or the app creates, and cannot see the other files of a folder. ERI's folder link needs the whole
   folder, so the install asks for `drive.readonly`. Never the full `drive` scope.
-- **Where the data goes.** Requests go only to `www.googleapis.com`. The refresh token stays sealed in mem0-api; ERI services get an access token of about an hour,
+- **Where the data goes.** Requests go only to `www.googleapis.com`. The refresh token stays sealed in eri-brain-api; ERI services get an access token of about an hour,
   per call. File text is indexed in ERI's own search under that person, like any other document, and reaches the model only inside untrusted blocks.
 - **Stopping.** «Stop Drive access» forgets the linked folders and removes their files from ERI's search at the next ingest cycle (every 6 hours). Google keeps the
   permission until the person removes ERI in *Google Account → Security → Third-party access* (the card says so). Disconnecting the Google account revokes everything.
@@ -56,7 +56,7 @@ project per product), with paid tiers from **2027-04-01**. ERI can reach Drive a
 | `GOOGLE_ACCESS=auto` | MCP first; on a connection, authorization or «not enabled» failure it logs `google-access: ... falling back to REST` and uses REST. **Safe to turn on before the Cloud steps are done** |
 | `GOOGLE_ACCESS=mcp` | MCP only; a failure is shown to the person, no fallback. Use it once `auto` shows no fallback lines |
 | `GOOGLE_MCP_VARIANT=v1self` (default) | Google's endpoint for hosts without approval prompts (what ERI is). `v1` is the primary endpoint |
-| `GOOGLE_INGEST_ACCESS=rest` (mem0-ingest) | background Drive indexing; stays on REST, see below |
+| `GOOGLE_INGEST_ACCESS=rest` (eri-brain-ingest) | background Drive indexing; stays on REST, see below |
 
 **What the operator does in Google Cloud (once, same project as «Connect Google»)**
 
@@ -73,7 +73,7 @@ project per product), with paid tiers from **2027-04-01**. ERI can reach Drive a
 **Chat tools only.** The switch covers `drive_search`, `drive_read` and, for a Google-connected mailbox, `mail_search` and `mail_read`. Attachment downloads, reply drafting peeks and the bulk triage scans stay on REST (the Gmail MCP has no
 attachment download and a triage scan is one request per message). Over MCP the text of a Google Sheet is Google's own text rendering, not CSV.
 
-**The background indexer and the open question.** Google says «AI agents and similar tools». The chat tools are an agent; whether mem0-ingest, which indexes your linked Drive folders every 6 hours into ERI's search, is
+**The background indexer and the open question.** Google says «AI agents and similar tools». The chat tools are an agent; whether eri-brain-ingest, which indexes your linked Drive folders every 6 hours into ERI's search, is
 one is not settled by what Google published. It stays on REST (`GOOGLE_INGEST_ACCESS`; `mcp`/`auto` are accepted but have no effect yet: the MCP road for it is not built, SPEC §866.5). Rough REST quota maths for a household,
 per project and product, as estimates: nothing changed → about 70 requests per cycle for 2,000 files in 60 folders, so ~300 a day (6% of 5,000); each changed file ~2 requests; a first import of N files ~2N once (2,000 files ≈ 4,000, spread
 over several days by the 150-files-per-folder-per-cycle cap); each chat use ~2. A bulk mail triage scan costs one request per message (up to 2,000 per scan). If after 2027-02-01 Google counts the indexer and you hit the cap:
@@ -94,5 +94,5 @@ link fewer or smaller folders, or accept a paid tier from 2027-04-01.
 | Google refuses the consent: *access blocked / app not configured for this scope* | scope not on the consent screen | step 2 |
 | «Google did not give ERI permission to read your Drive» | the Drive box was unticked | press Allow again and keep it ticked |
 | «Google no longer accepts this connection» after about a week | project still in *Testing* | step 3, then **Reconnect** |
-| folder stays *Waiting for the first sync* | the ingest cycle has not run yet (every 6 hours) or mem0-ingest cannot reach mem0-api | wait, or check the mem0-ingest log for `Drive[` lines |
+| folder stays *Waiting for the first sync* | the ingest cycle has not run yet (every 6 hours) or eri-brain-ingest cannot reach eri-brain-api | wait, or check the eri-brain-ingest log for `Drive[` lines |
 | a file is missing | it is a binary other than PDF/DOCX, over 20 MB, or beyond the first 2,000 files of the folder | open it in Drive; link a smaller sub-folder |

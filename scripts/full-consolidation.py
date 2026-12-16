@@ -57,7 +57,7 @@ import _secrets
 import _spaces
 
 LLM_URL = _secrets.llm_chat_url()
-MEM0_API = "http://localhost:8050"
+ERI_BRAIN_API_URL = "http://localhost:8050"
 
 DRY_RUN       = os.getenv("DRY_RUN", "") not in ("", "0")
 SIM_THRESHOLD = float(os.getenv("SIM_THRESHOLD", "0.85"))
@@ -94,9 +94,9 @@ _REST_TOKEN = _load_token("BRAIN_REST_TOKEN")
 class _BrainAuth(urllib.request.BaseHandler):
     _tok = _REST_TOKEN
     def http_request(self, req):
-        if self._tok and req.full_url.startswith(MEM0_API) and not req.has_header("Authorization"):
+        if self._tok and req.full_url.startswith(ERI_BRAIN_API_URL) and not req.has_header("Authorization"):
             req.add_header("Authorization", f"Bearer {self._tok}")
-        if req.full_url.startswith(MEM0_API):
+        if req.full_url.startswith(ERI_BRAIN_API_URL):
             # SPEC §60: inside _spaces.acting_in(<work scope>) every request
             # carries that space's header; outside it, nothing changes.
             for k, v in _spaces.header().items():
@@ -276,7 +276,7 @@ def journal_trail(user, lines):
     body = json.dumps({"text": text[:2400], "tags": ["supersession", "full-consolidation"],
                        "user_id": user, "source_ui": "full-consolidation-cron"}).encode()
     urllib.request.urlopen(urllib.request.Request(
-        f"{MEM0_API}/v1/journal/", method="POST",
+        f"{ERI_BRAIN_API_URL}/v1/journal/", method="POST",
         headers={"Content-Type": "application/json"}, data=body), timeout=30)
 
 
@@ -340,13 +340,13 @@ def run_full_consolidation(user_id: str, budget=None):
 def fetch_scopes():
     """Human + shared scopes, from the registry (fallback: the owner + shared)."""
     try:
-        with urllib.request.urlopen(f"{MEM0_API}/v1/users/?active=true", timeout=15) as r:
+        with urllib.request.urlopen(f"{ERI_BRAIN_API_URL}/v1/users/?active=true", timeout=15) as r:
             rows = json.load(r).get("results", [])
         scopes = [u["user_id"] for u in rows if u.get("kind") in ("human", "shared")]
         scopes = scopes or _fallback_scopes()
     except Exception:
         scopes = _fallback_scopes()
-    _spaces.load(MEM0_API)
+    _spaces.load(ERI_BRAIN_API_URL)
     return scopes + [u["user_id"] for u in _spaces.work_users()]      # SPEC §60
 
 
@@ -395,7 +395,7 @@ def main():
                        "source_ui": "cron"}).encode()
     try:
         urllib.request.urlopen(urllib.request.Request(
-            f"{MEM0_API}/v1/journal/", method="POST",
+            f"{ERI_BRAIN_API_URL}/v1/journal/", method="POST",
             headers={"Content-Type": "application/json"}, data=body), timeout=30)
     except Exception as e:
         print(f"report journal failed: {e}")

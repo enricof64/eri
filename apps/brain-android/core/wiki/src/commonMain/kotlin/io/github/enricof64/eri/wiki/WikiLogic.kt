@@ -4,7 +4,7 @@ package io.github.enricof64.eri.wiki
 import io.ktor.http.decodeURLPart
 
 /**
- * The pure part of the native wiki (SPEC §806), a port of `mem0-dashboard/js/wiki/model.js`: grouping of wikis, tree
+ * The pure part of the native wiki (SPEC §806), a port of `eri-brain-dashboard/js/wiki/model.js`: grouping of wikis, tree
  * flattening, wikilink resolution, link suggestions, search chips and error mapping. No UI, no network, no clock, so
  * `commonTest` covers it.
  */

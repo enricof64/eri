@@ -8,7 +8,7 @@ work-phase2 §10).
   the app, read now AS the person (via=eri) and only for the chosen spaces;
   never in the notification text (it may go to WhatsApp), never in a later
   turn's context;
-* a person no longer a member (mem0-api answers nothing for that space, or
+* a person no longer a member (eri-brain-api answers nothing for that space, or
   404 with spaces off) gets nothing;
 * ERI Task's «Lavoro: assegnati a me»: read-only, opt-in, due first, a deep
   link per ticket; a principal in a space sees that space only.
@@ -149,7 +149,7 @@ def test_no_work_or_spaces_off(client, fake, _env):
     fake.llm_reply("ok")
     u = client.post("/v1/internal/jobs/briefing", headers=H, json={"dry_run": True}).json()["users"]["erin"]
     assert u["work"] == [] and "Nessun ticket aperto per te." in u["full"]
-    # spaces off (or mem0-api down): the section is left out, the brief goes on
+    # spaces off (or eri-brain-api down): the section is left out, the brief goes on
     fake.routes["GET mem0/v1/internal/me/work"] = lambda r: httpx.Response(
         404, json={"detail": "x"}, headers={"X-Error-Code": "spaces.disabled"})
     fake.llm_reply("ok")

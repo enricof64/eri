@@ -3,7 +3,7 @@
 
 Mealie used to be handed the URL (`/recipes/test-scrape-url`, `/recipes/create/url`):
 it re-resolved the name and followed 301/302 from inside the Docker network, so a
-public page that redirected to http://mem0-api:8000 or a LAN service got past a check
+public page that redirected to http://eri-brain-api:8000 or a LAN service got past a check
 done once on the first URL (V3-C2). Now THIS service fetches the page:
 
 - every hop (the URL, then each `Location`) goes through `brain_core.netguard.vet(

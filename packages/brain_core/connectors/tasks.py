@@ -11,7 +11,7 @@ person's task store (SPEC §36.1, docs/adr/0001-eri-task-backbone.md):
   vikunja` + the URL of THEIR Vikunja and their own API token.
 
 No `env` fallback on purpose: each person links their own store. (The
-install's single Vikunja account, mem0-api's `VIKUNJA_TOKEN`, is gone since
+install's single Vikunja account, eri-brain-api's `VIKUNJA_TOKEN`, is gone since
 2026-10-13: every consumer — ERI, the dashboard, `/v1/today`, the MCP task
 tools — reads the CALLER's store, SPEC §36.11.)
 """

@@ -471,7 +471,7 @@ def test_cloud_has_no_margin_by_default_and_condenses_at_about_210k(monkeypatch)
     assert asyncio.run(context.window_for("cloud-x")) == (235929, "env+margin")
 
 
-# ── runtime overrides from the web settings (mem0-api /v1/internal/settings/context) ─
+# ── runtime overrides from the web settings (eri-brain-api /v1/internal/settings/context) ─
 
 def test_web_overrides_win_over_env_and_are_clamped(monkeypatch):
     monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "262144")         # the default is 100k since the cost audit (N8)

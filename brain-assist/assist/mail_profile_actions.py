@@ -122,7 +122,7 @@ class ArchiveSink(Protocol):
 
 
 class TicketTaskSink:
-    """Default: a ticket in the profile's work space and project, written AS THE OWNER through mem0-api's internal door."""
+    """Default: a ticket in the profile's work space and project, written AS THE OWNER through eri-brain-api's internal door."""
 
     async def create(self, owner, profile, title, body, labels, priority) -> str:
         from .tickets import client

@@ -9,7 +9,7 @@
    writes the verdict (`diagnose.run`).
 3. If the person chose a ticket project (ERI Chat preference
    `feedback_project` = ``ws_…/<project id>``), a `bug` ticket is created there
-   AS THE PERSON through mem0-api's internal door (their membership and
+   AS THE PERSON through eri-brain-api's internal door (their membership and
    capabilities decide; no project, no right → no ticket, the verdict stays),
    linked to the conversation. Then the person gets a push.
 """

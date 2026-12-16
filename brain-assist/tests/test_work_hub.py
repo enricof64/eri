@@ -2,12 +2,12 @@
 """The project hub and ticket attachments (SPEC §61, design work-phase2 §9).
 
 * only inside the work space the URL names; an unknown project is 404;
-* every mem0-api call as the PERSON (never the space scope);
+* every eri-brain-api call as the PERSON (never the space scope);
 * each section fails alone (`partial`, `errors`), the others still answer;
 * chats come from the project's chat folder, code only with ERI Code there;
 * attachments: the bytes on disk under the space, the type sniffed from the
-  bytes, registered in mem0-api as the person (a refusal leaves no file),
-  served only after mem0-api says yes and always as a download, size limit.
+  bytes, registered in eri-brain-api as the person (a refusal leaves no file),
+  served only after eri-brain-api says yes and always as a download, size limit.
 Fictional people only (alice, bob)."""
 import json
 
@@ -223,7 +223,7 @@ def test_download_needs_mem0_s_yes(client, fake, world, tmp_path):
     aid = "ta_01JCCCCCCCCCCCCCCCCCCCCCCC"
     (tmp_path / "files" / WS).mkdir(parents=True)
     (tmp_path / "files" / WS / aid).write_bytes(b"segreto")
-    _route_att(fake, world, aid)                       # mem0-api does not know it → 404
+    _route_att(fake, world, aid)                       # eri-brain-api does not know it → 404
     r = client.get(f"/v1/app/spaces/{WS}/attachments/{aid}", headers=H)
     assert r.status_code == 404 and b"segreto" not in r.content
     for bad in ("..%2F..%2Fetc", "ta_short", "x"):

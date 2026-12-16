@@ -37,7 +37,7 @@ jobs:
       matrix:
         # 3.14 is the production runtime: all the Python Dockerfiles start from
         # python:3.14.x (slim or alpine). No 3.15 canary for now: kuzu
-        # (mem0-api) and pyyaml do not publish cp315 wheels and the slim images
+        # (eri-brain-api) and pyyaml do not publish cp315 wheels and the slim images
         # have no compiler (renovate.json keeps the 3.14 series pinned).
         python: ["3.14"]
     steps:
@@ -114,8 +114,8 @@ jobs:
       # network even by mistake. The only exceptions are the extractor
       # libraries (pypdfium2, pdfminer.six, olefile...) in requirements-ci.txt:
       # test_extractors.py measures the real text they produce on the fixtures.
-      - name: Test the ingest pipeline (mem0-ingest/)
-        working-directory: mem0-ingest
+      - name: Test the ingest pipeline (eri-brain-ingest/)
+        working-directory: eri-brain-ingest
         run: python -m pytest . -q -ra --tb=short
 
       - name: Test the RAG search path (eri-rag-api/)
@@ -132,14 +132,14 @@ jobs:
       # because the runners are six containers on the same server and each worker weighs ~0.5 GB (brain-assist, measured).
       # The tests are independent (tried in random order and without network); if one day one is not,
       # locally `-p no:xdist` or removing `-n 3` makes it serial.
-      # mem0-api: the multi-user isolation matrix (who may read/write whose
+      # eri-brain-api: the multi-user isolation matrix (who may read/write whose
       # data). server.py is imported for real; mem0, psycopg2 and the user
       # registry are doubles (tests/conftest.py), so no database and no LLM.
-      - name: Test mem0-api (multi-user isolation)
-        working-directory: mem0-api
+      - name: Test eri-brain-api (multi-user isolation)
+        working-directory: eri-brain-api
         run: python -m pytest tests -q -ra --tb=short -n 3
 
-      # brain-assist: all the HTTP towards mem0-api, LiteLLM, Home Assistant and
+      # brain-assist: all the HTTP towards eri-brain-api, LiteLLM, Home Assistant and
       # SearXNG goes through an httpx.MockTransport (tests/conftest.py): no
       # network. Dependencies: fastapi + httpx, already above.
       - name: Test brain-assist
@@ -219,10 +219,10 @@ jobs:
       # The two MCP servers (FastMCP) driven over their real HTTP app with
       # Starlette's TestClient: a call without a valid token is refused, the
       # tool list is served, one read-only tool answers from a mocked
-      # mem0-api. Token verification and every backend call go through
+      # eri-brain-api. Token verification and every backend call go through
       # httpx.MockTransport: no network. Dependencies: fastmcp, already above.
-      - name: Test mem0-mcp
-        working-directory: mem0-mcp
+      - name: Test eri-brain-mcp
+        working-directory: eri-brain-mcp
         run: python -m pytest tests -q -ra --tb=short
 
       - name: Test eri-coding-mcp
@@ -249,9 +249,9 @@ jobs:
             echo "| Test packages/brain_core | \`cd packages && python -m pytest brain_core -q\` |"
             echo "| Test tests/ (shared/) | \`cd tests && PYTHONPATH=\$PWD/../shared python -m pytest . -q\` |"
             echo "| Test the Hermes plugin | \`cd integrations/hermes && python -m pytest tests -q\` |"
-            echo "| Test the ingest pipeline | \`cd mem0-ingest && python -m pytest . -q\` |"
+            echo "| Test the ingest pipeline | \`cd eri-brain-ingest && python -m pytest . -q\` |"
             echo "| Test the RAG search path | \`cd eri-rag-api && python -m pytest . -q\` |"
-            echo "| Test mem0-api | \`cd mem0-api && python -m pytest tests -q\` |"
+            echo "| Test eri-brain-api | \`cd eri-brain-api && python -m pytest tests -q\` |"
             echo "| Test brain-assist | \`cd brain-assist && python -m pytest tests -q\` |"
             echo "| Test code-runner | \`cd code-runner && python -m pytest tests -q\` |"
             echo "| Test code-docker-proxy | \`cd code-docker-proxy && python -m pytest tests -q\` |"
@@ -262,7 +262,7 @@ jobs:
             echo "| Test health-agent | \`cd integrations/open-wearables/server && python -m pytest tests -q\` |"
             echo "| Test noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"
             echo "| Test attachment-gate | \`cd attachment-gate && python -m pytest tests -q\` |"
-            echo "| Test mem0-mcp | \`cd mem0-mcp && python -m pytest tests -q\` |"
+            echo "| Test eri-brain-mcp | \`cd eri-brain-mcp && python -m pytest tests -q\` |"
             echo "| Test eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
             echo
             echo "None of the suites uses the network or the database: if they pass"
@@ -302,9 +302,9 @@ jobs:
           "$RUNNER_TEMP/smoke-venv/bin/pip" install --disable-pip-version-check --require-hashes -r .github/requirements-smoke.lock
           "$RUNNER_TEMP/smoke-venv/bin/python" -m playwright install --with-deps --only-shell chromium
       - name: Smoke, administrator
-        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin --v2'
+        run: '"$RUNNER_TEMP/smoke-venv/bin/python" eri-brain-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard eri-brain-dashboard --persona admin --v2'
       - name: Smoke, member
-        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member --v2'
+        run: '"$RUNNER_TEMP/smoke-venv/bin/python" eri-brain-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard eri-brain-dashboard --persona member --v2'
       - name: Fail-fast
         if: failure() && steps.deps.outcome == 'success'
         uses: ./.github/actions/fail-fast

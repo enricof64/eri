@@ -259,7 +259,7 @@ def test_narrowed_tokens_only_where_accepted(monkeypatch):
 
 def test_a_personal_capture_token_is_never_a_full_personal_token(monkeypatch):
     """SPEC §810: code.capture without a space (a personal token) is refused by EVERY server that uses this verifier,
-    also eri-coding-mcp (accept_narrowed=True), mem0-mcp and the OAuth path (same class)."""
+    also eri-coding-mcp (accept_narrowed=True), eri-brain-mcp and the OAuth path (same class)."""
     cap = {"valid": True, "name": "capture-laptop", "user_scope": "alice", "allowed_scopes": ["alice"],
            "capabilities": ["code.capture"]}
     for accept in (False, True):

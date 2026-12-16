@@ -9,7 +9,7 @@ imported and indexed by its `key`.
 The public functions — `catalog`, `field_map`, `is_secret`, `validate`, `mask`,
 `missing_required`, `source_name`, `by_source`, plus the `CONNECTORS` dict and
 the two scope constants — are the API of the old `shared/connectors.py`, which
-this package replaced: mem0-api and mem0-ingest switched the import line and
+this package replaced: eri-brain-api and eri-brain-ingest switched the import line and
 nothing else.
 
 This module imports nothing from the services (no server.py, no ingest.py) and

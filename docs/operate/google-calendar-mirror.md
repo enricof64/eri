@@ -49,7 +49,7 @@ Credentials» in older ones):
      600 file (`secrets/connectors/google-client-secret`) referenced by
      `GOOGLE_OAUTH_CLIENT_SECRET_FILE`. Never in git.
 4. **Audience / Publishing status**: choose **In production** (see below), not «Testing».
-5. Restart mem0-api. The Google card in the dashboard now offers «Connect Google».
+5. Restart eri-brain-api. The Google card in the dashboard now offers «Connect Google».
 
 The person's **browser** must be able to open the redirect URI: a private network is fine
 (the browser follows the redirect, Google never calls it), as long as the host name resolves
@@ -138,10 +138,10 @@ screen Google refuses the request and the account simply stays read-only.
 
 | What | Effect |
 |---|---|
-| `GOOGLE_WRITE=0` (environment of mem0-api, restart) | nothing is written to Google anywhere; consent and the mode switch are refused; edits wait as «pending» |
+| `GOOGLE_WRITE=0` (environment of eri-brain-api, restart) | nothing is written to Google anywhere; consent and the mode switch are refused; edits wait as «pending» |
 | **Stop allowing changes** (card) | that account stops writing at once; its two-way pairs go back behind a dry run. Google keeps the broader permission until the person removes it in their Google account (myaccount.google.com → Security → third-party access) or reconnects |
 | the calendar's **Read-only** | that pair stops writing; nothing is deleted; Nextcloud-only events stay |
-| migration 0017 rollback (`packages/brain_core/db/rollback/0017_google_twoway.sql`) | forgets the identity map and the pair state; every pair is a plain one-way mirror again. Nothing already written to Google or Nextcloud is touched. Run it with `GOOGLE_WRITE=0` set and mem0-api stopped |
+| migration 0017 rollback (`packages/brain_core/db/rollback/0017_google_twoway.sql`) | forgets the identity map and the pair state; every pair is a plain one-way mirror again. Nothing already written to Google or Nextcloud is touched. Run it with `GOOGLE_WRITE=0` set and eri-brain-api stopped |
 
 A pair that was two-way is never handed back to the one-way engine by the app (that engine deletes objects it did not write);
 after a manual rollback, switch the old pairs' Nextcloud calendars off or empty them first.

@@ -4,7 +4,7 @@ The harness of ERI: the one service the apps (ERI Brain, ERI Chat, ERI Note,
 ERI Task), the web chat and the OpenAI-compatible channel talk to. It runs the
 orchestrator (model + tools), the voice WebSocket, notifications, background
 jobs and ERI Code's server side, and reaches the rest of the stack only over
-HTTP (mem0-api, eri-rag-api, LiteLLM, the optional integrations). FastAPI,
+HTTP (eri-brain-api, eri-rag-api, LiteLLM, the optional integrations). FastAPI,
 one process (`uvicorn assist.main:app`, port 8000 in the container).
 
 The contract with the apps is [`docs/brain-assist/SPEC.md`](../docs/brain-assist/SPEC.md):

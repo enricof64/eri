@@ -7,7 +7,7 @@
  * A pure reducer over Pi's events, so the same code can later feed the runner
  * (plan §6.4, M2). The wording and the number formats are the web's
  * (`tab.chat.code.activity.*`, `fmtElapsed`/`fmtTok`/`fmtRate` in
- * mem0-dashboard/js/chat/code.js): a test compares them.
+ * eri-brain-dashboard/js/chat/code.js): a test compares them.
  *
  * Tokens while streaming are counted per delta (≈ tokens, like the egress
  * proxy); the final `usage` of the message replaces the count.
@@ -119,7 +119,7 @@ export function reduce(a: Activity, ev: ActivityEvent, now: number): Activity {
   }
 }
 
-// ── formats: the web's (mem0-dashboard/js/chat/code.js) ──────────────────────
+// ── formats: the web's (eri-brain-dashboard/js/chat/code.js) ──────────────────────
 
 export function fmtDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));

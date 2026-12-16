@@ -18,7 +18,7 @@ class Roles(unittest.TestCase):
         self.assertEqual((got.name, got.source), ("c1", "model_default:env"))
 
     def test_the_generic_llm_model_beats_a_builtin_default(self):
-        # mem0-api / mem0-ingest have LLM_MODEL, not ASSIST_MODEL: an explicit variable beats the built-in chat default
+        # eri-brain-api / eri-brain-ingest have LLM_MODEL, not ASSIST_MODEL: an explicit variable beats the built-in chat default
         self.assertEqual(mr.resolve_role("batch", res({}), {"LLM_MODEL": "gen"}).name, "gen")
 
     def test_a_saved_value_counts_as_a_choice(self):

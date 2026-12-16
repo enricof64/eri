@@ -15,7 +15,7 @@
 #                saved in Settings → Connected modules → «Rubrica (CardDAV)»
 #                (any CardDAV server: Nextcloud, Radicale, Baikal, SOGo…) ⇄ that
 #                person's Monica (their Monica connection needs the login e-mail).
-#                The pairs come from mem0-api (`/v1/internal/contacts/sync-plan`).
+#                The pairs come from eri-brain-api (`/v1/internal/contacts/sync-plan`).
 #                The historical single pair from the environment (below) still
 #                works unchanged. Monica is http://monica:80, the service here.
 #
@@ -95,7 +95,7 @@ services:
     depends_on:
       monica-db:
         condition: service_healthy
-    # contacts: its database and vdirsyncer; default: mem0-api and mem0-ingest.
+    # contacts: its database and vdirsyncer; default: eri-brain-api and eri-brain-ingest.
     networks: [contacts, default]
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:80 >/dev/null || exit 1"]
@@ -126,7 +126,7 @@ services:
       MONICA_TOKEN: ${MONICA_TOKEN:-}
       MONICA_DAV_EMAIL: ${MONICA_DAV_EMAIL:-}
       # where the per-person pairs come from (SPEC §784.2c)
-      MEM0_API: http://mem0-api:8050
+      ERI_BRAIN_API_URL: http://eri-brain-api:8050
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
     volumes:
       - vdirsyncer-status:/data/status

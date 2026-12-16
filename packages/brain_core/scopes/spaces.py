@@ -18,7 +18,7 @@ Every request acts in one **space**:
 
 Like the rest of ``brain_core.scopes`` this is a library: no FastAPI, no
 connections, no environment read unless ``env`` is passed. Registry snapshots
-have the shape of mem0-api ``registry()``. Nothing here reads a request
+have the shape of eri-brain-api ``registry()``. Nothing here reads a request
 header: ``resolve_active_space`` decides from values the auth layer passes
 (``brain_core.auth.actor``, SPEC §50).
 """
@@ -67,7 +67,7 @@ SETTING_ADMIN_READ_ALL = "spaces.admin_read_all"
 SETTING_DEFAULT_SPACE = "spaces.default_space"
 #: Name of the work space created on first use (§7.1); editable afterwards.
 DEFAULT_WORK_SPACE_NAME = "Lavoro"
-#: Feature flag (mem0-api + brain-assist), default OFF until the clients ship
+#: Feature flag (eri-brain-api + brain-assist), default OFF until the clients ship
 #: (§2.8): off = every request resolves to the personal space, work spaces are
 #: invisible but intact.
 FLAG_ENV = "SPACES_ENABLED"
@@ -628,7 +628,7 @@ def admin_access(space: Space, *, is_server_admin: bool, admin_read_all: bool,
 #
 # ``X-Brain-Space`` is a SELECTOR, never an authority (§2.7): it is
 # intersected with the caller's memberships taken from the registry snapshot
-# (mem0-api ``registry()`` / eri-rag-api ``registry()``, keys ``spaces``,
+# (eri-brain-api ``registry()`` / eri-rag-api ``registry()``, keys ``spaces``,
 # ``space_members``, ``projects``), and a token bound to a space
 # (``mcp_tokens.space_id``) can only repeat its own space.
 
@@ -832,7 +832,7 @@ def project_capabilities(links: Optional[Iterable[Mapping[str, Any]]],
                          faces: Optional[Iterable[str]] = None) -> Dict[str, bool]:
     """What a project can do beyond the BASE (chats, instructions, memory, files and wiki pages,
     sharing and members: always present), derived ONLY from what is linked to it. The single
-    definition: mem0-api sends it on every project, brain-assist on every work chat folder, and
+    definition: eri-brain-api sends it on every project, brain-assist on every work chat folder, and
     the apps (Android, iOS, web) read these flags — none re-derives them.
 
     A linked code base adds code, architecture and maps; a code base or a tracker link adds
@@ -939,7 +939,7 @@ def legacy_project_links(slug: str, *, github_url: Optional[str] = None,
 
 
 #: params: id, space_id, slug, key, name, description, instructions, status,
-#: legacy_slug, created_by (shared by mem0-api and scripts/migrate-projects-to-spaces.py)
+#: legacy_slug, created_by (shared by eri-brain-api and scripts/migrate-projects-to-spaces.py)
 PROJECT_INSERT_SQL = ("INSERT INTO brain_projects (id, space_id, slug, key, name, description, "
                       "instructions, status, legacy_slug, created_by) "
                       "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)")

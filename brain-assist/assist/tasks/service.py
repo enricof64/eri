@@ -248,7 +248,7 @@ def mine_to_do(t: Task, user_id: str) -> bool:
 
 async def summary(user_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     """`{overdue, due_soon, open_count, assigned_to_me}` in the shape the brief
-    already reads from mem0-api's `/v1/today` (title, due_date). Tasks of a
+    already reads from eri-brain-api's `/v1/today` (title, due_date). Tasks of a
     shared list assigned to somebody else are theirs, not in this brief;
     `assigned_to_me` lists the open tasks others assigned to `user_id` on
     shared lists (§36.9)."""

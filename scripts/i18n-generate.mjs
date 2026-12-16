@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Generate mem0-dashboard/locales/<lang>.json from i18n/src. The output is
+ * Generate eri-brain-dashboard/locales/<lang>.json from i18n/src. The output is
  * byte-identical to the committed files (the files stay where they are).
  *
  *   node scripts/i18n-generate.mjs           write the locales
@@ -39,7 +39,7 @@ for (const [lang, obj] of Object.entries(out)) {
   const p = join(LOCALES, `${lang}.json`);
   const text = serialize(obj);
   if (check) {
-    if (!existsSync(p) || readFileSync(p, 'utf8') !== text) { bad++; console.error(`differs: mem0-dashboard/locales/${lang}.json`); }
+    if (!existsSync(p) || readFileSync(p, 'utf8') !== text) { bad++; console.error(`differs: eri-brain-dashboard/locales/${lang}.json`); }
   } else writeFileSync(p, text);
 }
 if (check) {

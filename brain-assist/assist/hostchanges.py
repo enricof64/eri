@@ -36,16 +36,16 @@ OVERRIDE = "docker-compose.override.yml"
 
 # The ERI services a change may name: the base compose's own (a test pins this list to docker-compose.yml).
 ERI_SERVICES = frozenset({
-    "postgres", "mem0-api", "eri-rag-api", "reranker", "mem0-mcp", "brain-assist", "eri-coding-mcp", "mem0-dashboard", "mem0-ingest",
+    "postgres", "eri-brain-api", "eri-rag-api", "reranker", "eri-brain-mcp", "brain-assist", "eri-coding-mcp", "eri-brain-dashboard", "eri-brain-ingest",
     "brain-auth", "brain-mcp-oauth", "coding-mcp-oauth", "codegraph", "chef-agent", "finance-agent", "health-agent", "gotenberg",
     "radicale", "caldav", "searxng", "browser-agent", "browser-egress", "wa-bridge", "radicale-config", "caldav-proxy",
     "searxng-settings", "browser", "attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "attachment-sandbox",
     "attachments"})
 # Never published on a host port (databases and internal buses), never given a new mount.
-NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "mem0-mcp",
+NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "eri-brain-mcp",
                            "eri-coding-mcp", "brain-mcp-oauth", "coding-mcp-oauth"})
-MOUNT_SERVICES = frozenset({"mem0-ingest"})                    # the folder-of-notes connector reads /data/folders
-PUBLISH_SERVICES = frozenset({"mem0-dashboard"})
+MOUNT_SERVICES = frozenset({"eri-brain-ingest"})                    # the folder-of-notes connector reads /data/folders
+PUBLISH_SERVICES = frozenset({"eri-brain-dashboard"})
 PROFILES = frozenset({"search", "calendar", "convert", "rerank"})     # `code-host` and every host profile are NEVER here
 # The non-secret settings a setup may change (names of the env reference); a value is a short, plain token.
 ENV_ALLOW = frozenset({"ERI_LOCAL_FOLDERS_USERS", "INGEST_SIYUAN", "TZ", "REPLY_LANGUAGE", "ERI_ASSISTANT_NAME", "BRAIN_DEFAULT_USER"})

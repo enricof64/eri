@@ -156,7 +156,7 @@ def test_caller_scope_enforced(client, fake):
     for url in ("/v1/app/caller?number=0639980001&user_id=cleo", "/v1/app/caller/index?user_id=cleo"):
         r = client.get(url, headers=h)
         assert r.status_code == 403 and r.json()["error"]["code"] == "scope.denied"
-    assert seen == []                    # mai chiesto a mem0-api per conto di un altro
+    assert seen == []                    # mai chiesto a eri-brain-api per conto di un altro
     assert client.get("/v1/app/caller?number=0639980001").status_code == 401
     r = client.get("/v1/app/caller/index?user_id=family", headers=h)
     assert r.status_code == 200 and seen[-1][1]["user_id"] == "family"

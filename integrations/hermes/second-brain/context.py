@@ -95,7 +95,7 @@ def format_location(loc: Optional[Dict[str, Any]], user_id: str = "") -> str:
 # mezzo budget. Non sono fatti: vanno esclusi sempre.
 #
 # AGGIUNTA, misurata: i trail di supersessione sono ora filtrati a
-# monte da mem0-api (in /v1/ask e /v1/memories/search/) e infatti non compaiono
+# monte da eri-brain-api (in /v1/ask e /v1/memories/search/) e infatti non compaiono
 # piu'. Ne resta pero' una classe che il filtro a monte NON copre: i **report di
 # igiene**, scritti nel layer `journal` di uno scope condiviso. Su query del tutto
 # diverse fra loro compare ogni volta lo stesso record — "[<data>] Memory hygiene

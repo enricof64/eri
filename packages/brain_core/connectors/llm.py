@@ -62,12 +62,12 @@ class LLM(Connector):
     # Fallback on the environment: an installation that configures the model via
     # variables today keeps working identically until someone opens the panel.
     # It is the same contract as the other connectors — registry first,
-    # environment after — and it holds for both mem0-api and mem0-ingest.
+    # environment after — and it holds for both eri-brain-api and eri-brain-ingest.
     env = {"base_url": "LLM_BASE_URL", "api_key": "LLM_API_KEY",
            "model": "LLM_MODEL", "distill_model": "DISTILL_MODEL",
            "autotag_model": "AUTOTAG_MODEL"}
 
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # It is not a document source: the ingest pipeline never queries it.
     # `by_source` does not index it because it declares no `source`.

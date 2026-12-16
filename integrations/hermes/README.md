@@ -69,7 +69,7 @@ does not export its `.env` to plugins, so the plugin reads the file itself).
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `SECOND_BRAIN_URL` | yes | base URL of `mem0-api`, e.g. `http://mem0-api:8050` |
+| `SECOND_BRAIN_URL` | yes | base URL of `eri-brain-api`, e.g. `http://eri-brain-api:8050` |
 | `SECOND_BRAIN_TOKEN` | yes | an ERI token (see below) |
 | `SECOND_BRAIN_SCOPE_MAP` | yes, to do anything | JSON: platform identity → scopes (see below). Empty = nobody is recognised, nothing personal is read or written |
 | `SECOND_BRAIN_SOUL_SCOPE` | no | scope holding the agent's own memories with `category: soul` (e.g. `alice-agents`). Empty = no soul section |
@@ -98,7 +98,7 @@ shown (the location layer needs a Dawarich token for that person in the brain).
 
 **Token and scopes.** The plugin calls `GET/POST /v1/memories/`, `POST /v1/ask`,
 `GET /v1/location/current` and `POST /v1/sessions/`; every scope named in the
-map (and the soul scope) must be inside the token's scope, or mem0-api answers
+map (and the soul scope) must be inside the token's scope, or eri-brain-api answers
 403. Use a personal token, not the service `BRAIN_REST_TOKEN`:
 
 ```bash
@@ -114,10 +114,10 @@ use it only if Hermes should see nothing but that scope (then map identities to
 it). An administrator token scoped to `all` works but gives Hermes every
 person's data — avoid it.
 
-**Network.** `mem0-api` must be reachable from Hermes but not from the
+**Network.** `eri-brain-api` must be reachable from Hermes but not from the
 internet (see [`docs/deploy/reverse-proxy.md`](../../docs/deploy/reverse-proxy.md)):
 attach Hermes to ERI's Docker network and use
-`http://mem0-api:8050`, or bind port 8050 to a private interface (LAN/VPN).
+`http://eri-brain-api:8050`, or bind port 8050 to a private interface (LAN/VPN).
 The public `/api` path is behind the OIDC login and does not accept the plugin.
 
 ## Data kept locally

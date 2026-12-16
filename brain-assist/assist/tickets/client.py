@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
-"""mem0-api's internal ticket routes, AS a person (SPEC §59).
+"""eri-brain-api's internal ticket routes, AS a person (SPEC §59).
 
-brain-assist holds the service credential; mem0-api applies the person's own
+brain-assist holds the service credential; eri-brain-api applies the person's own
 space rules to ``as_user`` (membership, project scope, capabilities), exactly
-as if they had called. Errors keep mem0-api's ``X-Error-Code``.
+as if they had called. Errors keep eri-brain-api's ``X-Error-Code``.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from ..errors import ApiError
 
 
 class TicketError(ApiError):
-    """An answer of mem0-api's ticket routes that is not a success."""
+    """An answer of eri-brain-api's ticket routes that is not a success."""
 
     def __init__(self, status: int, code: str, message: str, detail: Any = None):
         super().__init__(status, code, message)

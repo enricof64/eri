@@ -291,7 +291,7 @@ class TestBaseTypes(unittest.TestCase):
     def test_list_and_fetch_are_declared_but_not_implemented(self):
         """Until the pipeline is ported, the absence must be loud.
 
-        It applies to the connectors awaiting migration from `mem0-ingest`. The
+        It applies to the connectors awaiting migration from `eri-brain-ingest`. The
         ones born here really run, and calling them would open a network
         connection inside a suite that must stay offline: they are in
         `NEW_SOURCE_KEYS`.
@@ -361,7 +361,7 @@ class TestBaseTypes(unittest.TestCase):
                          ["URL istanza: deve iniziare con http:// o https://"])
 
     def test_probes_build_one_authenticated_request(self):
-        """"Test" button (mem0-api sends it, reports only ok + status)."""
+        """"Test" button (eri-brain-api sends it, reports only ok + status)."""
         I = registry.instance
         self.assertIsNone(I("home_assistant").probe({"token": "t"}))          # no URL: nothing
         self.assertEqual(I("home_assistant").probe({"url": "http://ha:8123/", "token": "t"}),
@@ -587,7 +587,7 @@ class TestProvidedByAndReuses(unittest.TestCase):
 
     def test_provided_by_immich(self):
         meta = registry.CONNECTORS["immich"]
-        self.assertEqual(meta.get("provided_by"), "mem0-ingest")
+        self.assertEqual(meta.get("provided_by"), "eri-brain-ingest")
 
     def test_reuses_caldav(self):
         meta = registry.CONNECTORS["caldav"]

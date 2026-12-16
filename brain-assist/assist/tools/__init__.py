@@ -417,7 +417,7 @@ def visible(names: List[str], principal: Optional[Principal]) -> List[str]:
     return [n for n in names if _ok(n)]
 
 
-# N17: the last good answer of a live availability check, so a hiccup of mem0-api / Home Assistant does not rewrite the
+# N17: the last good answer of a live availability check, so a hiccup of eri-brain-api / Home Assistant does not rewrite the
 # tool block of the prompt (a full cache miss, 5-14k tokens) for the one turn it lasts
 LAST_GOOD_TTL_S = float(os.getenv("TOOLS_LAST_GOOD_TTL_S", "900") or 900)
 _LAST_GOOD: Dict[Tuple[str, str], Tuple[float, Any]] = {}

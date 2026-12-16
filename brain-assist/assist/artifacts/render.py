@@ -48,7 +48,7 @@ def _lib(name: str) -> str:
 def csp(type_: str, nonce: str, header: bool) -> str:
     script = "'unsafe-inline'" if type_ == "html" else f"'nonce-{nonce}'"
     # Map: page made only from server data; MapLibre is vendored and inlined (no CDN, V2-M3). In the web chat
-    # the tiles arrive through the parent page (postMessage, see mem0-dashboard map-tiles-channel.js), so the
+    # the tiles arrive through the parent page (postMessage, see eri-brain-dashboard map-tiles-channel.js), so the
     # frame needs no network there; `connect-src 'self'` stays only for the Android viewer, whose WebView
     # fetches the same-path tile request itself. Without either, the offline SVG stays.
     if type_ == "map":
@@ -134,7 +134,7 @@ display:flex;align-items:center;justify-content:center;font:700 12px system-ui,s
 
 # MapLibre GL JS 5.24.0 (BSD-3-Clause), vendored in static/ (maplibre-gl.js/.css, LICENSE.maplibre) and inlined like
 # the other renderers. Its sha384 equals the SRI hash the page used to pin on the CDN (see static/README.md).
-MAP_TILE_PROTOCOL = "map/1"      # postMessage protocol with the web chat (mem0-dashboard/js/chat/map-tiles-channel.js)
+MAP_TILE_PROTOCOL = "map/1"      # postMessage protocol with the web chat (eri-brain-dashboard/js/chat/map-tiles-channel.js)
 
 MERMAID_CSS = """
 #root{max-width:none;display:flex;justify-content:center}

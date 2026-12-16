@@ -5,7 +5,7 @@
   "defaultDomain": "web",
   "domains": {
     "web": {
-      "description": "Web dashboard and ERI Chat (mem0-dashboard). Everything not claimed by another domain.",
+      "description": "Web dashboard and ERI Chat (eri-brain-dashboard). Everything not claimed by another domain.",
       "targets": ["web"]
     },
     "errors": {
@@ -21,7 +21,7 @@
     "it": { "status": "published" }
   },
   "legacy": {
-    "webLocales": "mem0-dashboard/locales",
-    "note": "While the generator is not the edit point, mem0-dashboard/locales/*.json is edited by hand and re-imported with `node scripts/i18n-import.mjs`."
+    "webLocales": "eri-brain-dashboard/locales",
+    "note": "While the generator is not the edit point, eri-brain-dashboard/locales/*.json is edited by hand and re-imported with `node scripts/i18n-import.mjs`."
   }
 }

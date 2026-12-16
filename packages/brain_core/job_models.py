@@ -3,7 +3,7 @@
 
 The owner picks, per job, a model of the registry (local or API) and one of that model's thinking options, in
 Settings > Models. The choice is stored and resolved by brain-assist (it owns the registry and the models'
-thinking records); the other services (mem0-api, mem0-ingest) ask brain-assist at run time through `fetch()`.
+thinking records); the other services (eri-brain-api, eri-brain-ingest) ask brain-assist at run time through `fetch()`.
 
 `JOBS` is the ONE list. To add a job: add a `Job` here, an i18n label pair in the dashboard catalogues
 (`tab.sistema.jobs.job.<id>` and `.desc`), and call `job_models.chat(...)` (brain-assist) or `fetch(...)` (other
@@ -46,11 +46,11 @@ JOBS: Tuple[Job, ...] = (
     Job("self_review", "brain-assist", seed_env=("SELF_REVIEW_MODEL",)),
     Job("memory_end", "brain-assist", seed_env=("MEMORY_END_SESSION_MODEL",)),
     Job("mail_autoreply", "brain-assist", seed_env=("MAIL_MODEL", "JOBS_MODEL")),
-    Job("journal_analysis", "mem0-api"),
-    Job("graph_refresh", "mem0-api"),
-    Job("session_summary", "mem0-api"),
-    Job("distill", "mem0-ingest", seed_env=("DISTILL_MODEL",)),
-    Job("autotag", "mem0-ingest", seed_env=("AUTOTAG_MODEL",)),
+    Job("journal_analysis", "eri-brain-api"),
+    Job("graph_refresh", "eri-brain-api"),
+    Job("session_summary", "eri-brain-api"),
+    Job("distill", "eri-brain-ingest", seed_env=("DISTILL_MODEL",)),
+    Job("autotag", "eri-brain-ingest", seed_env=("AUTOTAG_MODEL",)),
 )
 BY_ID: Dict[str, Job] = {j.id: j for j in JOBS}
 

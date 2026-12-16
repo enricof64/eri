@@ -2,17 +2,17 @@
 """Sweep of ticket attachment files nobody references any more (SPEC §64).
 
 The bytes of an attachment live on brain-assist's disk (§61.2), its metadata
-in mem0-api. Deleting a ticket in mem0-api (or a space's whole project, or a
+in eri-brain-api. Deleting a ticket in eri-brain-api (or a space's whole project, or a
 rollback of 0008) removes the rows but cannot reach the files. This worker,
 every `TICKET_FILES_SWEEP_S` (default 6 h; `TICKET_FILES_SWEEP=0` turns it
-off), lists the files under `TICKET_FILES_DIR`, asks mem0-api which ids still
+off), lists the files under `TICKET_FILES_DIR`, asks eri-brain-api which ids still
 exist (`POST /v1/internal/tickets/attachments/known`, service credential, ids
 only) and removes the others.
 
 Fail-safe by construction:
 
-* a file is removed only when mem0-api ANSWERED and did not list its id — any
-  error (spaces off, mem0-api down, the table missing) removes nothing;
+* a file is removed only when eri-brain-api ANSWERED and did not list its id — any
+  error (spaces off, eri-brain-api down, the table missing) removes nothing;
 * only names the upload writes (`ta_<ulid>`, `ta_<ulid>.part`) inside a space
   folder (`ws_<ulid>`) are ever considered; symlinks are skipped;
 * a grace period (`TICKET_FILES_GRACE_S`, default 1 h, on the file's mtime):
@@ -75,7 +75,7 @@ def _candidates(root: str, grace_s: float, now: float) -> Dict[str, List[str]]:
 
 
 async def _known(ids: List[str]) -> Optional[set]:
-    """The ids mem0-api still knows; None = no answer (remove nothing)."""
+    """The ids eri-brain-api still knows; None = no answer (remove nothing)."""
     known: set = set()
     for i in range(0, len(ids), BATCH):
         try:

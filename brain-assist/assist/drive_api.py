@@ -6,7 +6,7 @@ Same shape as `gmail_api.py`, and the same promises:
 * `DriveReadClient` can only issue a GET, to the Drive API host, to three paths (`/files`, `/files/<id>`,
   `/files/<id>/export`); a redirect is never followed. There is no create, update, copy, trash, share or upload anywhere
   in this file, and a test fails if one appears.
-* The refresh token never reaches this process: mem0-api renews it and hands out an access token of about an hour per
+* The refresh token never reaches this process: eri-brain-api renews it and hands out an access token of about an hour per
   call (`POST /v1/internal/google/drive/<user>/<account>/token`); memory only, never logged.
 * A person's Drive is reached only through THEIR OWN account(s) (`accounts_of(user)`): the tools never take a person
   or an account from an argument that is not theirs.
@@ -83,7 +83,7 @@ async def _sleep(s: float) -> None:
     await asyncio.sleep(s)
 
 
-# ── the token, from mem0-api ─────────────────────────────────────────────────
+# ── the token, from eri-brain-api ─────────────────────────────────────────────────
 
 _TOK: Dict[Tuple[str, str], Tuple[str, float]] = {}
 _ACC: Dict[str, Any] = {"at": 0.0, "users": {}, "task": None}
@@ -125,7 +125,7 @@ def forget_token(user: str, account_id: str) -> None:
 # ── whose Drive: the caller's own accounts only ──────────────────────────────
 
 async def accounts_of(user: str) -> List[Dict[str, Any]]:
-    """[{id, email, needs_reauth}] of `user`'s Google accounts with Drive access on ([] if none or mem0-api is down)."""
+    """[{id, email, needs_reauth}] of `user`'s Google accounts with Drive access on ([] if none or eri-brain-api is down)."""
     from . import brain
     if time.time() - float(_ACC["at"]) > ACCOUNTS_TTL_S:
         try:

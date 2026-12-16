@@ -20,9 +20,9 @@ administrator shortcut, so every function here leaves them — and the agent
 scope a work space owns (``<work scope>-agents``, ``owner_id`` = the work
 scope) — out of the sets it returns for a person.
 
-Pure functions over a registry snapshot (the shape of mem0-api ``registry()``:
+Pure functions over a registry snapshot (the shape of eri-brain-api ``registry()``:
 ``{"users": {uid: {...,"kind","active","owner_id"}}, "grants": [...]}``), so
-mem0-api, brain_core.auth and the agentmemory gateway share them and the tests
+eri-brain-api, brain_core.auth and the agentmemory gateway share them and the tests
 need no database. Nothing here is specific to one installation: names come
 from the registry, the default agent-scope name is derived from the owner.
 """
@@ -40,7 +40,7 @@ KIND_WORK = "work"
 #: Suffix of the agent scope created on first use: ``<owner>-agents``.
 DEFAULT_AGENT_SUFFIX = "-agents"
 
-#: Same rule as mem0-api ``_valid_uid``: lowercase, 2-31 chars.
+#: Same rule as eri-brain-api ``_valid_uid``: lowercase, 2-31 chars.
 _UID_RE = re.compile(r"[a-z][a-z0-9_-]{1,30}")
 
 #: The agent clients the dashboard knows how to connect. Only a label for the
@@ -157,7 +157,7 @@ def writable_scopes(reg: Mapping[str, Any], uid: str) -> List[str]:
 
     Never through a ``reader`` grant. An agent scope writes only itself.
     Unknown or deactivated → empty (fail-closed). Admin shortcut NOT applied:
-    the caller decides (mem0-api lets administrators through separately).
+    the caller decides (eri-brain-api lets administrators through separately).
     """
     u = _n(uid)
     if not u or not is_active(reg, u):

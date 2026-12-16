@@ -18,7 +18,7 @@ Every row of the legacy ``projects`` table (global slug, no owner) becomes a
   * ``code_path`` when ``<code-root>/<slug>/`` exists.
 
 The legacy table is NOT touched: old images keep reading and writing it, and
-mem0-api writes both from now on (dual write). Idempotent: a legacy row
+eri-brain-api writes both from now on (dual write). Idempotent: a legacy row
 already copied (same ``legacy_slug`` in that space) is skipped, so it can be
 re-run after a rollback to an older image to pick up what that image wrote.
 One transaction for the whole copy (``--commit``); the dry run writes nothing.

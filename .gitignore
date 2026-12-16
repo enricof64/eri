@@ -29,7 +29,7 @@ graphify-graphs/
 graphify-global/
 repos/
 # I .json non si escludono più in blocco. La regola generica `*.json` aveva
-# tolto in silenzio mem0-dashboard/locales/*.json — cioè le traduzioni, senza
+# tolto in silenzio eri-brain-dashboard/locales/*.json — cioè le traduzioni, senza
 # le quali l'interfaccia mostra le chiavi grezze. Un'esclusione per estensione
 # non distingue i dati dal codice: si nominano i dati.
 /graphify-graphs/*.json

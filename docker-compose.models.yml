@@ -10,7 +10,7 @@
 #   models-init  one-shot: downloads the tier's weights from the official
 #                repository into the `models-data` volume, checks sha256 and the
 #                disk space, writes /models/config.yaml. Never bakes weights in
-#                an image. Reuses the mem0-api image (python, stdlib only).
+#                an image. Reuses the eri-brain-api image (python, stdlib only).
 #   models       llama-swap (MIT) + llama.cpp llama-server (MIT) in ONE image,
 #                serving /v1/chat/completions and /v1/embeddings on the internal
 #                network only (no published port, no host exposure).
@@ -30,7 +30,7 @@ services:
   models-init:
     logging: *default-logging
     profiles: ["models"]
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/mem0-api:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-api:${SB_TAG:-latest}
     pull_policy: missing
     entrypoint: ["python", "/opt/eri-models/eri_models.py", "init"]
     user: "0:0"
@@ -82,7 +82,7 @@ services:
 
   # The services that call the model wait for it. required:false = the overlay
   # can stay in COMPOSE_FILE with the profile off without breaking anything.
-  mem0-api:
+  eri-brain-api:
     logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
@@ -90,7 +90,7 @@ services:
     logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}
-  mem0-ingest:
+  eri-brain-ingest:
     logging: *default-logging
     depends_on:
       models: {condition: service_healthy, required: false}

@@ -141,7 +141,7 @@ class SectionsApi(
     suspend fun updateMemory(id: String, text: String, confirm: Boolean = false): JsonElement =
         send("/v1/app/memories/${seg(id)}", Verb.PATCH, MemoryPatch(text, confirm.takeIf { it }), MemoryPatch.serializer(), JsonElement.serializer())
 
-    // SPEC §166: review — the same mem0-api actions the web «Memorie» tab uses
+    // SPEC §166: review — the same eri-brain-api actions the web «Memorie» tab uses
     suspend fun confirmMemory(id: String): JsonElement =
         decode(call { http.post("$baseUrl/v1/app/memories/${seg(id)}/confirm") { auth() } }, JsonElement.serializer())
 

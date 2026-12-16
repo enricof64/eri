@@ -252,7 +252,7 @@ class PrefsIn(BaseModel):
     default_model: Optional[str] = Field(None, max_length=128, pattern=r"^[A-Za-z0-9._:/@-]*$")
     projects_space: Optional[str] = Field(None, max_length=40, pattern=r"^(|personal|ws_[0-9A-HJKMNP-TV-Z]{26})$")
     work_mode: Optional[bool] = None
-    # SPEC §152: `ws_…/<project id>`; mem0-api decides at ticket time whether the person may write there
+    # SPEC §152: `ws_…/<project id>`; eri-brain-api decides at ticket time whether the person may write there
     feedback_project: Optional[str] = Field(None, max_length=120,
                                             pattern=r"^(|ws_[0-9A-HJKMNP-TV-Z]{26}/[A-Za-z0-9_.:-]{1,80})$")
     sampling_chat: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")

@@ -17,7 +17,7 @@ Every class has exactly one SUPERSESSION POLICY:
 A key whose class is not in this file is `unknown`: the SAFE policy, it never retires anything, whatever the document.
 
 This module is data plus pure text rendering. The same registry feeds the server (`policy.py`), the distillation
-prompt of mem0-ingest (`render_prompt_*`) and the report labels, so vocabulary and rules cannot drift (a test checks
+prompt of eri-brain-ingest (`render_prompt_*`) and the report labels, so vocabulary and rules cannot drift (a test checks
 both directions). Pure: no I/O.
 """
 from __future__ import annotations

@@ -14,7 +14,7 @@ with no app password. This module is the whole Gmail side of that:
   `himalaya.Envelope` and `himalaya.Message` (so `mail_search`, `mail_read`, `mail_triage` and the triage job
   need no second code path).
 
-Secrets: the refresh token never reaches this process. mem0-api renews it and hands out an access token of
+Secrets: the refresh token never reaches this process. eri-brain-api renews it and hands out an access token of
 about an hour per call (`POST /v1/internal/google/mail/<user>/<account>/token`); it lives in memory only and is
 never logged. Mail text is DATA: callers wrap it as untrusted before the model sees it.
 

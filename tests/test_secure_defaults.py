@@ -3,6 +3,7 @@
 check, docs off, security headers, compose wiring. In-process, no network, no Docker."""
 import importlib
 import logging
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -101,7 +102,9 @@ def test_every_exposure_variable_has_the_compose_default(tmp_path):
     import check_exposure as ce
     text = (ROOT / "docker-compose.yml").read_text() + (ROOT / "docker-compose.contacts.yml").read_text()
     for var, (default, _what, _sev) in ce.PORTS.items():
-        assert "${%s:-%s}" % (var, default) in text, var
+        # A renamed variable may carry the old one as a fallback: ${NEW:-${OLD:-default}} (SPEC 947.2.1).
+        nested = re.search(r"\$\{%s:-\$\{\w+:-%s\}\}" % (re.escape(var), re.escape(default)), text)
+        assert "${%s:-%s}" % (var, default) in text or nested, var
 
 
 def test_exposure_check_exit_status(tmp_path):
@@ -178,7 +181,7 @@ def test_compose_passes_the_docs_switch_and_publish_specs():
     assert "ERI_API_DOCS" in _svc("eri-rag-api")["environment"]
     ba = _svc("brain-assist")["environment"]
     assert "ERI_API_DOCS" in ba and ba["ERI_PUBLISHED"].endswith(":-127.0.0.1:8790}")
-    assert _svc("mem0-dashboard")["environment"]["ERI_PUBLISHED"].endswith(":-127.0.0.1:8769}")
+    assert _svc("eri-brain-dashboard")["environment"]["ERI_PUBLISHED"].endswith(":-127.0.0.1:8769}")
 
 
 def test_the_host_broker_and_the_docker_socket_are_opt_in():
@@ -219,7 +222,7 @@ def test_unset_mode_refuses_a_request_without_a_token(monkeypatch):
 
 def test_compose_defaults_of_the_second_phase():
     text = (ROOT / "docker-compose.yml").read_text()
-    assert text.count("REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}") == 2          # mem0-api, eri-rag-api
+    assert text.count("REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}") == 2          # eri-brain-api, eri-rag-api
     svc = yaml.safe_load(text)["services"]
     for name, spec in (("brain-auth", "4180"), ("brain-mcp-oauth", "8777"), ("coding-mcp-oauth", "8778")):
         ports = svc[name]["ports"]

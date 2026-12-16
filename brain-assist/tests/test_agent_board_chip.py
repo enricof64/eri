@@ -11,7 +11,7 @@ import pytest
 from assist.agenda import work as agenda_work
 from assist.tickets import handoff
 
-# the fixtures of the work-brief suite (same fake mem0-api, same fictional people)
+# the fixtures of the work-brief suite (same fake eri-brain-api, same fictional people)
 from test_work_brief import WS, WS2, WORK, _env, _tok  # noqa: F401
 
 AG = "a" * 32

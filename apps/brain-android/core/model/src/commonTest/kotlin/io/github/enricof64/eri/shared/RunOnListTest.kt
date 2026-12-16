@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** SPEC §312.5: the web's vectors (mem0-dashboard/tests/markdown.test.mjs). Fictional data. */
+/** SPEC §312.5: the web's vectors (eri-brain-dashboard/tests/markdown.test.mjs). Fictional data. */
 class RunOnListTest {
     @Test
     fun aRunOnNumberedListBecomesAList() {

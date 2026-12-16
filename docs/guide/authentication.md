@@ -25,7 +25,7 @@ published on the host, reachable only by the authenticating proxy — is the onl
 one where identity headers are believed. Everything else in that header family
 is overwritten on the way through. The reasoning, and the nginx behaviours it
 depends on, are documented at the top of
-[`mem0-dashboard/nginx.conf`](../../mem0-dashboard/nginx.conf).
+[`eri-brain-dashboard/nginx.conf`](../../eri-brain-dashboard/nginx.conf).
 
 **Isolation is the default.** A newly created user sees themselves and nothing
 else — they do not even know the others exist. Visibility is extended by

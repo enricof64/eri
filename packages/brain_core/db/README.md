@@ -2,7 +2,7 @@
 
 Before this module ERI's schema was built with `CREATE TABLE IF NOT EXISTS` and
 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` scattered inside the `_ensure_*`
-functions of `mem0-api/server.py` and `_ensure_schema()` of `eri-rag-api/server.py`,
+functions of `eri-brain-api/server.py` and `_ensure_schema()` of `eri-rag-api/server.py`,
 re-run at every start. It works on a single machine, but there is no way to know
 where an installation stands: no version number, no history, no way to
 say "this database is at 0007 and is missing 0008 and 0009".
@@ -216,7 +216,7 @@ Two checks, both in CI:
   the ups. It can also be run by hand: only Docker is needed.
 
 To go back on an installation: `scripts/migrate-down.sh` (see
-`docs/operate/upgrade.md` §5): it demands a fresh backup, stops mem0-api and
+`docs/operate/upgrade.md` §5): it demands a fresh backup, stops eri-brain-api and
 applies the downs one per transaction.
 
 *Before the convention* this said "there are no `down`s, fix forward". It remains true for
@@ -272,7 +272,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
      -f packages/brain_core/db/rollback/0006_spaces.sql
 ```
 
-Per SPEC §49 mem0-api applies 0006 by itself at start (`spaces.ensure_spaces_tables`),
+Per SPEC §49 eri-brain-api applies 0006 by itself at start (`spaces.ensure_spaces_tables`),
 **executing this very file** only if the schema is not there yet, and records it in
 `schema_migrations` with the same checksum as `migrate.py`.
 
@@ -294,7 +294,7 @@ accepted by `ACCEPTED_CHECKSUMS`, so this realignment is no longer needed.
 
 If the migration is already applied on the source the rehearsal says so and runs
 only the additional checks (`REHEARSAL_CHECK`, for example
-`mem0-api/tests/pg_spaces_check.py`) on the copy of today's schema.
+`eri-brain-api/tests/pg_spaces_check.py`) on the copy of today's schema.
 
 ### Applying it in production
 

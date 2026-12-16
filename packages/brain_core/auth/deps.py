@@ -42,7 +42,7 @@ def configure(registry_reader: RegistryReader,
 
 
 #: Called for every request made inside a «configura come» session:
-#: hook(actor, method, path, code_or_None). mem0-api writes the audit rows.
+#: hook(actor, method, path, code_or_None). eri-brain-api writes the audit rows.
 _imp_hook = None
 
 
@@ -70,7 +70,7 @@ def get_resolver() -> ActorResolver:
 # ── Attore della richiesta corrente (ContextVar) ─────────────────────────────
 # Le dipendenze qui sotto coprono gli endpoint che le dichiarano. Molte rotte
 # storiche però ricevono `user_id` nel corpo o lo passano a helper condivisi
-# (norm_user in mem0-api e eri-rag-api) senza dichiarare nessuna
+# (norm_user in eri-brain-api e eri-rag-api) senza dichiarare nessuna
 # dipendenza: lì l'unica autorizzazione era lo scope del bearer, e dietro la
 # dashboard il bearer è il token di servizio ('all') per chiunque.
 #

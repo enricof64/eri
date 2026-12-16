@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The nightly memory jobs and the work spaces (SPEC §60).
 
-Each job runs for real against a fake mem0-api over HTTP (and a fake LLM)
-that ENFORCES the space rule of mem0-api (§50.3): a request naming a work
+Each job runs for real against a fake eri-brain-api over HTTP (and a fake LLM)
+that ENFORCES the space rule of eri-brain-api (§50.3): a request naming a work
 scope without that space's ``X-Brain-Space`` is refused, and so is a request
 carrying the header that names anything else. The checks:
 
@@ -11,7 +11,7 @@ carrying the header that names anything else. The checks:
 * nothing of the space reaches the owner's personal journal, the host's
   notifications or the job's printed output, and no LLM prompt mixes the
   space's memories with personal ones;
-* without work spaces (or with an older mem0-api) the jobs do exactly what
+* without work spaces (or with an older eri-brain-api) the jobs do exactly what
   they did before.
 Fictional people and texts only.
 """
@@ -69,7 +69,7 @@ class World:
                                                          if s == scope)]
                          for scope in ("alice", SC)}
 
-    # what mem0-api says about a request (§50.3)
+    # what eri-brain-api says about a request (§50.3)
     def check(self, method, path, query, body, headers):
         named = set()
         for src in (query, body if isinstance(body, dict) else {}):
@@ -213,7 +213,7 @@ def _llm_answer(prompt: str) -> str:
 
 
 def _run(w, mod, monkeypatch, entry="main"):
-    monkeypatch.setattr(mod, "MEM0_API", w.base)
+    monkeypatch.setattr(mod, "ERI_BRAIN_API_URL", w.base)
     if hasattr(mod, "LLM_URL"):
         monkeypatch.setattr(mod, "LLM_URL", w.base + "/llm")
     urllib.request.install_opener(urllib.request.build_opener(mod._BrainAuth))

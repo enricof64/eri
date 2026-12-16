@@ -450,7 +450,7 @@ async def work_projects(p: Principal = Depends(require_principal)):
     """SPEC §778.5: the work projects the caller is a member of, for ERI Task's «Progetti»
     section; each opens the SAME project board (editable by the caller's rights, not read-only).
     Only when the person turned the work list on; nothing is stored. Rights are re-read from
-    mem0-api as the person, so a project they left disappears at once."""
+    eri-brain-api as the person, so a project they left disappears at once."""
     from .. import spaces as _spaces
     from ..agenda import work as agenda_work
     from ..tickets import client as tclient

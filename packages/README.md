@@ -6,8 +6,8 @@ root) and imports it from there. Whoever changes it changes all the images below
 
 | Image | What it copies (Dockerfile) | How it imports it |
 |---|---|---|
-| `mem0-api` | the whole `packages/` → `/app/packages/` | `mem0api/__init__.py`: `sys.path.insert(0, "/app/packages")` |
-| `mem0-ingest` | the whole `packages/` → `/app/packages/` | `ingest.py`: same `sys.path` |
+| `eri-brain-api` | the whole `packages/` → `/app/packages/` | `brain_api/__init__.py`: `sys.path.insert(0, "/app/packages")` |
+| `eri-brain-ingest` | the whole `packages/` → `/app/packages/` | `ingest.py`: same `sys.path` |
 | `eri-rag-api` | the whole `packages/` → `/app/packages/` | `server.py`: same `sys.path`, then `brain_core.auth`, `brain_core.scopes` |
 | `brain-assist` | only `brain_core/instance.py` → `/app/brain_core/` | `assist/instance.py`: `from brain_core import instance` |
 | `health-agent`, `finance-agent` | `__init__.py` and `broker.py` → `/app/brain_core/` | credentials broker |

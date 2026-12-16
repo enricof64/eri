@@ -20,7 +20,7 @@ express (`family` made an agent visible to every member or to none).
 Il modulo è una libreria: non importa nulla da `server.py`, non apre
 connessioni, non importa FastAPI. Il registro e i grant arrivano come callable
 iniettate — la stessa forma già usata da `brain_core.auth.actor.Registry` —
-così i test girano senza database e lo stesso codice serve mem0-api,
+così i test girano senza database e lo stesso codice serve eri-brain-api,
 eri-rag-api e i server MCP.
 """
 from __future__ import annotations
@@ -183,7 +183,7 @@ GrantsReader = Callable[[], Iterable[Any]]
 class ScopeResolver:
     """Answers visibility questions from a registry snapshot plus the grants.
 
-    `registry_reader` restituisce la stessa fotografia di `mem0-api.registry()`
+    `registry_reader` restituisce la stessa fotografia di `eri-brain-api.registry()`
     (chiavi `users`, `groups`, `primary`); `grants_reader` restituisce le righe
     di `brain_scope_grants`. Entrambi vengono richiamati al più una volta per
     `ttl` secondi, come fa `registry()` con i suoi 60 s: senza cache ogni
@@ -411,7 +411,7 @@ class ScopeResolver:
 
     # -- compatibilità con server.py -----------------------------------------
     def merge_scopes(self, user: str) -> List[str]:
-        """Drop-in replacement for `mem0-api.server.merge_scopes()`.
+        """Drop-in replacement for `eri-brain-api.server.merge_scopes()`.
 
         Stessa firma e stesso tipo di ritorno: `[user] + i contenitori condivisi
         attivi a cui appartiene`, l'utente sempre in prima posizione.

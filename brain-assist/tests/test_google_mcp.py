@@ -2,7 +2,7 @@
 """SPEC §866: Google Workspace through Google's official MCP servers, read only, behind `GOOGLE_ACCESS`.
 
 A fake Streamable-HTTP MCP server (httpx.MockTransport) for Drive and Gmail, the REST Drive/Gmail replaced by small doubles,
-tokens from mem0-api replaced by a constant. Everything here is synthetic: no network, no account, no real mail or file."""
+tokens from eri-brain-api replaced by a constant. Everything here is synthetic: no network, no account, no real mail or file."""
 import ast
 import asyncio
 import json

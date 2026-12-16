@@ -74,7 +74,7 @@ jobs:
       # services are built by hand by passing `servizi`.
       SERVIZI: >-
         ${{ inputs.servizi != '' && inputs.servizi ||
-        'mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest eri-coding-mcp' }}
+        'eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest eri-coding-mcp' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

@@ -18,7 +18,7 @@ The chain has exactly three links, and each one can fail in a way that looks
 like a different problem:
 
 ```
-provider  ──JWT──▶  oauth2-proxy  ──X-Forwarded-Email──▶  nginx :8770  ──▶  mem0-api
+provider  ──JWT──▶  oauth2-proxy  ──X-Forwarded-Email──▶  nginx :8770  ──▶  eri-brain-api
   email claim         cookie session        overwritten on :8769         registry lookup
 ```
 
@@ -27,7 +27,7 @@ provider  ──JWT──▶  oauth2-proxy  ──X-Forwarded-Email──▶  ng
    request. `--pass-user-headers` and `--pass-basic-auth` are both `true` by
    default in oauth2-proxy v7, so this happens whether or not you asked for it
    ([`docs/identity/oauth2-proxy.md:23-35`](../identity/oauth2-proxy.md)).
-3. **mem0-api** reads that header *only* if `BRAIN_TRUST_IDENTITY_HEADER=1`
+3. **eri-brain-api** reads that header *only* if `BRAIN_TRUST_IDENTITY_HEADER=1`
    ([`packages/brain_core/auth/actor.py`](../../packages/brain_core/auth/actor.py) ·
    `ActorResolver._from_identity()`)
    and resolves it against `brain_users.emails`, case-insensitively, skipping
@@ -79,7 +79,7 @@ contract; the flag form is used below because it is what
       # ── the line that makes the whole scheme work ────────────────────────
       # 8770 is NOT published on the host, so nginx knows that whatever
       # arrives there came through authentication.
-      - --upstream=http://mem0-dashboard:8770
+      - --upstream=http://eri-brain-dashboard:8770
 
       # ── identity towards the upstream: explicit, not inherited ────────────
       - --pass-user-headers=true         # X-Forwarded-User/-Email/-Groups
@@ -135,13 +135,13 @@ the dashboard ignores it, this is why.
 
 ### 3.2 MCP servers — registry first, `OIDC_SCOPE_MAP` as fallback
 
-The MCP servers (`mem0-mcp`, `eri-coding-mcp`) can accept provider JWTs
+The MCP servers (`eri-brain-mcp`, `eri-coding-mcp`) can accept provider JWTs
 directly, with `AUTH_MODE=oidc` or `oidc-direct`
 ([`shared/brain_oauth.py:20-61`](../../shared/brain_oauth.py)). There the email
 comes out of the JWT and `_email_scopes()` resolves it
 ([`shared/brain_auth.py:102-119`](../../shared/brain_auth.py)):
 
-1. `GET /v1/users/by-email/{email}` on mem0-api — the registry, authoritative,
+1. `GET /v1/users/by-email/{email}` on eri-brain-api — the registry, authoritative,
    cached 60 s;
 2. if that returns nothing, `OIDC_SCOPE_MAP`;
 3. if the address is not in the map either, `OIDC_DEFAULT_SCOPE`.
@@ -198,7 +198,7 @@ Being mapped to a user is not the same as being allowed every tool. Since
   owner that the token verification used to report on every token. A
   deactivated person's tokens are dead at once (and deleted), and writes go
   only to the scopes a token may write: a `reader` grant is read-only.
-- **`mem0-mcp` global layers are owner-only**: `list_projects`,
+- **`eri-brain-mcp` global layers are owner-only**: `list_projects`,
   `create_project`, `search_knowledge`, `save_note`, `append_note` (they run on
   the owner's SiYuan credentials). Gate: `BRAIN_MCP_OWNERS`, same rules.
 - **Task tools are the caller's own store**: `list_task_projects`,
@@ -222,9 +222,9 @@ never with a token in the browser. nginx adds `X-Forwarded-Email` (from port
 brain-assist believes the e-mail only together with that secret. Setup:
 
 1. `ASSIST_PROXY_SECRET=$(openssl rand -hex 32)` in the compose `.env` — the
-   compose passes it to both `mem0-dashboard` and `brain-assist`.
+   compose passes it to both `eri-brain-dashboard` and `brain-assist`.
 2. The e-mail resolves through `GET /v1/users/by-email` with `BRAIN_REST_TOKEN`.
-   If your `BRAIN_REST_TOKEN` is not mem0-api's service token (an `sbmcp_`
+   If your `BRAIN_REST_TOKEN` is not eri-brain-api's service token (an `sbmcp_`
    token is refused that route with 403), list the people explicitly:
    `ASSIST_PROXY_IDENTITIES=alice@example.org=alice+home,bob@example.org=bob+home`.
 3. Optional: `ASSISTANT_NAME`, `ASSIST_REASONING_MODEL` (see `.env.example`).
@@ -352,10 +352,10 @@ is a total bypass: anyone who can reach the dashboard sends
 `X-Forwarded-Email:` and becomes whoever they name. The defect is *latent*
 while the flag is `0` and total the minute it is `1`.
 
-Since 2026-12-04 the flag alone is not enough: `mem0-api` and `eri-rag-api` also require
+Since 2026-12-04 the flag alone is not enough: `eri-brain-api` and `eri-rag-api` also require
 `X-Brain-Proxy-Secret` (see [reverse-proxy.md](reverse-proxy.md)), so a container or LAN host that holds a
 service token cannot write an administrator's address into the header. `BRAIN_PROXY_SECRET` (or the
-existing `ASSIST_PROXY_SECRET`) must be set and identical in `mem0-api`, `eri-rag-api` and the dashboard;
+existing `ASSIST_PROXY_SECRET`) must be set and identical in `eri-brain-api`, `eri-rag-api` and the dashboard;
 the compose file already wires it.
 
 Order of operations, from the plan that was executed in the reference deployment:
@@ -394,7 +394,7 @@ The three ways back in, fastest first:
    administrator, so it cannot fix the registry; with `BRAIN_LAN_NARROW=0` it is an
    administrator and can. This is precisely why step 5 of §5.1 must not be extended to
    `8769`.
-2. `BRAIN_TRUST_IDENTITY_HEADER=0` and recreate `mem0-api` — about a minute.
+2. `BRAIN_TRUST_IDENTITY_HEADER=0` and recreate `eri-brain-api` — about a minute.
 3. Postgres directly: `SELECT user_id, emails, active, is_admin FROM brain_users;`
 
 Group and agent users (`family`, an assistant account) have no email and must
@@ -516,7 +516,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://192.0.2.10:8050/v1/me
 ```
 
 Test 2 has a subtlety [`verify.sh:141-148`](../identity/verify.sh) is explicit
-about: with `BRAIN_TRUST_IDENTITY_HEADER=0`, mem0-api never reads the header, so
+about: with `BRAIN_TRUST_IDENTITY_HEADER=0`, eri-brain-api never reads the header, so
 a "correct" answer proves nothing about your proxy. The test is only meaningful
 once identity is on.
 

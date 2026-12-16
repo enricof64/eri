@@ -25,7 +25,7 @@ ENTRY = """\
 # Brain Assist — contract between the apps and the server
 
 This is the **source of truth** for whoever works on the server (`brain-assist/`)
-and on the clients (`apps/`, `mem0-dashboard/`): if one side needs to change
+and on the clients (`apps/`, `eri-brain-dashboard/`): if one side needs to change
 the contract, it changes it here, in the same commit, and says so. Where the
 product guidelines and this contract diverge, this contract wins.
 

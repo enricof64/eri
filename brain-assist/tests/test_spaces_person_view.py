@@ -135,7 +135,7 @@ def test_taint_list_covers_every_persisting_tool():
 
 
 def test_a_member_invited_since_the_cache_closes_the_gate_at_execution(probes, monkeypatch):
-    """The 60 s context cache said «alone»; mem0-api now says otherwise: the personal tool does not run."""
+    """The 60 s context cache said «alone»; eri-brain-api now says otherwise: the personal tool does not run."""
     monkeypatch.setenv("SPACE_PERSONAL_TOOLS", "read")
     monkeypatch.setattr(spaces, "fresh_unshared", _fresh(False))
     ctx = ToolContext(principal=_p(False), session=object())

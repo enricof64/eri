@@ -4,7 +4,7 @@
 The contract says a note missing from the list was deleted, so a selector that
 put a person on an empty store would make every phone drop its notes. These
 tests pin the cases that could: a connector that goes away or arrives later, a
-lookup that fails, a mem0-api that does not have the routes yet.
+lookup that fails, a eri-brain-api that does not have the routes yet.
 Fictional users only.
 """
 from __future__ import annotations
@@ -155,7 +155,7 @@ def test_an_unreachable_notes_store_is_a_503(client, w):
 
 
 def test_a_mem0_without_the_notes_routes_keeps_nextcloud_people_on_nextcloud(client, w):
-    """Deploy order: brain-assist may be updated before mem0-api. 404 = no record to contradict."""
+    """Deploy order: brain-assist may be updated before eri-brain-api. 404 = no record to contradict."""
     w.mem0_notes_down = 404
     w.nc.add("Kept", "Kept\nnote")
     assert [n["title"] for n in client.get("/v1/notes", headers=A).json()["notes"]] == ["Kept"]
@@ -227,7 +227,7 @@ def test_a_good_answer_stands_in_for_a_few_minutes_while_mem0_restarts(client, w
     assert client.get("/v1/notes", headers=A).status_code == 200
     w.registry_status = 500
     w.mem0_notes_down = 500
-    clock["t"] += 120                          # the 30 s caches expired, mem0-api is still restarting
+    clock["t"] += 120                          # the 30 s caches expired, eri-brain-api is still restarting
     assert [n["title"] for n in client.get("/v1/notes", headers=A).json()["notes"]] == ["Kept"]
     clock["t"] += 600                          # …but not forever
     r = client.get("/v1/notes", headers=A)

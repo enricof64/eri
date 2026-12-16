@@ -65,12 +65,12 @@ def test_ratchet_fails_on_new_and_on_stale(tmp_path, monkeypatch, capsys):
 
 
 def test_flatten_and_string_check(tmp_path, monkeypatch):
-    (tmp_path / "mem0-dashboard" / "locales").mkdir(parents=True)
-    (tmp_path / "mem0-dashboard" / "locales" / "en.json").write_text(json.dumps(
+    (tmp_path / "eri-brain-dashboard" / "locales").mkdir(parents=True)
+    (tmp_path / "eri-brain-dashboard" / "locales" / "en.json").write_text(json.dumps(
         {"a": {"ok": "Save the note", "bad": "Salva la nota e non chiudere la pagina fino a che non è finito"}}))
     monkeypatch.setattr(chk, "ROOT", tmp_path)
     monkeypatch.setattr(chk, "tracked", lambda *p: [])
-    assert chk.string_offenders() == {"string mem0-dashboard/locales/en.json::a.bad"}
+    assert chk.string_offenders() == {"string eri-brain-dashboard/locales/en.json::a.bad"}
 
 
 def test_repo_is_clean_against_its_baseline():

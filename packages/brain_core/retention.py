@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tiered retention (SPEC §822): keep what the local model DISTILLED, expire the RAW verbatim data.
 
-Stdlib only: brain-assist copies this single file into its image (`brain_core/retention.py`), mem0-api
+Stdlib only: brain-assist copies this single file into its image (`brain_core/retention.py`), eri-brain-api
 imports it from the package. Two things live here and nowhere else, so every service agrees on them:
 
 * the POLICY: which classes exist, the per-person number of days (0 = keep forever, default 90), the
@@ -48,7 +48,7 @@ DAY = 86400.0
 @dataclass(frozen=True)
 class ClassSpec:
     id: str
-    service: str            # who owns the data: "mem0-api" or "assist"
+    service: str            # who owns the data: "eri-brain-api" or "assist"
     default_days: int       # what a person who never chose gets
     distillation: str       # what the gate checks (shown in the docs and the report)
     layers: Sequence[str]   # lockstep order, raw row last
@@ -57,13 +57,13 @@ class ClassSpec:
 CLASSES: Dict[str, ClassSpec] = {c.id: c for c in (
     ClassSpec("calls", "assist", DEFAULT_DAYS, "summary",
               ("audio_file", "transcript")),
-    ClassSpec("journal_audio", "mem0-api", DEFAULT_DAYS, "analysis",
+    ClassSpec("journal_audio", "eri-brain-api", DEFAULT_DAYS, "analysis",
               ("graph_cache", "memory_text")),
-    ClassSpec("capture", "mem0-api", DEFAULT_DAYS, "session summary",
+    ClassSpec("capture", "eri-brain-api", DEFAULT_DAYS, "session summary",
               ("capture_events",)),
     # An SMS has nothing to distil: the server copy mirrors the phone, which keeps the originals. It is
     # therefore NEVER expired unless the person (or the legacy PHONE_SMS_RETENTION_DAYS) says so.
-    ClassSpec("sms", "mem0-api", 0, "none (mirror of the phone)",
+    ClassSpec("sms", "eri-brain-api", 0, "none (mirror of the phone)",
               ("sms_rows",)),
     # A «Non va» report keeps the question and the answer of a chat turn (`trace`) so the cause can be diagnosed.
     # Once the diagnosis (verdict) exists, or it failed for good, the copy of the conversation has no more use:
@@ -72,7 +72,7 @@ CLASSES: Dict[str, ClassSpec] = {c.id: c for c in (
               ("trace",)),
     # The «Supersession trail» journal entries: a line per fact that was replaced, with the old value. Nothing to
     # distil (they ARE the change log); a year is what a person can reasonably still ask «what did I think back then».
-    ClassSpec("supersession", "mem0-api", 365, "none (change log)",
+    ClassSpec("supersession", "eri-brain-api", 365, "none (change log)",
               ("graph_cache", "trail_row")),
 )}
 

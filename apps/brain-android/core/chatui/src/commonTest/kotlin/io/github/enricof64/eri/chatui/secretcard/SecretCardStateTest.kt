@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The secure setup card, shared part (mirrors mem0-dashboard/tests/secret-card.test.mjs). */
+/** The secure setup card, shared part (mirrors eri-brain-dashboard/tests/secret-card.test.mjs). */
 class SecretCardStateTest {
     private val id = "sc_" + "0123456789abcdef".repeat(2)
     private val canary = "canary-value-for-the-shared-card-test"

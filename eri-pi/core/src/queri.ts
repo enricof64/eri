@@ -190,7 +190,7 @@ export const QUERI_LINES = Math.ceil(QUERI_SIZE / 2);
 
 // ── motion (plan §7.2; decision 7) ───────────────────────────────────────────
 
-/** The orb v2 palette (mem0-dashboard/js/orb.js): amber, lilac, aqua, rose. */
+/** The orb v2 palette (eri-brain-dashboard/js/orb.js): amber, lilac, aqua, rose. */
 export const ORB_PALETTE = {
   amber: [0xf4, 0xb8, 0x60] as Rgb,
   lilac: [0xb3, 0xa6, 0xff] as Rgb,

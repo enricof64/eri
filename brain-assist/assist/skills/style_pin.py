@@ -4,7 +4,7 @@
 «Response style: Focus» (the built-in `adhd-focus` skill) used to start ON for every person. It is opt-in now.
 A store that existed before (see `skills.style_pin_pending`) keeps the old effective value until this job has
 written an explicit choice for every active person the registry knows; then the flag turns `done` and the new
-default (off) applies to anybody who joins later. The registry lives in mem0-api, so the job retries until it
+default (off) applies to anybody who joins later. The registry lives in eri-brain-api, so the job retries until it
 answers; a restart simply runs it again (the pin is idempotent). `STYLE_PIN_WORKER=0` turns it off (tests)."""
 from __future__ import annotations
 
@@ -25,14 +25,14 @@ def enabled() -> bool:
 
 
 async def people() -> list:
-    """The active people (kind `human`) of the registry; [] when mem0-api cannot be asked."""
+    """The active people (kind `human`) of the registry; [] when eri-brain-api cannot be asked."""
     reg = await brain.registry()
     return sorted(uid for uid, u in (reg.get("users") or {}).items()
                   if u.get("kind") == "human" and u.get("active", True))
 
 
 async def run_once() -> Optional[int]:
-    """None = nothing to do or mem0-api not reachable yet (try again); else how many people were pinned."""
+    """None = nothing to do or eri-brain-api not reachable yet (try again); else how many people were pinned."""
     if not style_pin_pending():
         return None
     users = await people()

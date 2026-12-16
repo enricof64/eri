@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-"""A mem0-api's `/v1/internal/notes/*` for brain-assist's tests: the REAL router
-and service of `mem0-api/notes_store.py` over `MemoryNoteStore`, behind a
+"""A eri-brain-api's `/v1/internal/notes/*` for brain-assist's tests: the REAL router
+and service of `eri-brain-api/notes_store.py` over `MemoryNoteStore`, behind a
 service-credential check, reached through the test transport. Not a second
 implementation: what the contract suite proves about the internal backend is
-what mem0-api runs (only the storage layer differs, and that has its own tests
-in mem0-api/tests/test_notes_store.py and tests/pg_notes_check.py).
+what eri-brain-api runs (only the storage layer differs, and that has its own tests
+in eri-brain-api/tests/test_notes_store.py and tests/pg_notes_check.py).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Callable, Iterable, Optional
 
 import httpx
 
-_API = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "mem0-api")
+_API = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "eri-brain-api")
 if _API not in sys.path:
     sys.path.insert(1, _API)
 

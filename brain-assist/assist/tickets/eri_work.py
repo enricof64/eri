@@ -30,7 +30,7 @@ hub and the attachments of ``work_hub``):
 
 Nothing new decides who may do what:
 
-* the ticket is read and written AS THE PERSON through mem0-api's internal door
+* the ticket is read and written AS THE PERSON through eri-brain-api's internal door
   (their membership, project scope and capabilities, SPEC §58.4, §59);
 * the session is opened by the ERI Code routes themselves (``routes.create``):
   ``require_code`` (owner/admin, or a member with the code flag, from the
@@ -39,7 +39,7 @@ Nothing new decides who may do what:
   connections), the person's default permission mode (no new bypass), its
   approvals and pushes to the person who drives it;
 * ERI's comments are written for the person who drives the session, with
-  ``as_eri`` (author ``agent:eri``, via ``eri:code``): mem0-api checks that
+  ``as_eri`` (author ``agent:eri``, via ``eri:code``): eri-brain-api checks that
   person's ``comments.write`` and records them in the event.
 
 The session ↔ ticket link is the ticket's own ``code_session`` link (no new
@@ -72,7 +72,7 @@ router = APIRouter(prefix="/v1/app")
 # they agree (as assist/tickets/sync/rules.py does for ticket_sync).
 ERI = "agent:eri"                                   # tickets.ERI_ACTOR
 CLOSED_CATEGORIES = frozenset({"done", "cancelled"})  # tickets.CLOSED_CATEGORIES
-#: `via` of what ERI writes while it works (mem0-api records it in the events)
+#: `via` of what ERI writes while it works (eri-brain-api records it in the events)
 VIA = "eri:code"
 #: files copied into the session (the runner takes at most 10 per message, §25.18)
 MAX_FILES = 10
@@ -458,7 +458,7 @@ class StartIn(BaseModel):
 
 
 def _open_blockers(t: Dict[str, Any]) -> List[str]:
-    """Keys of the tickets that block this one and are still open. mem0-api computes `blocked_by`
+    """Keys of the tickets that block this one and are still open. eri-brain-api computes `blocked_by`
     from both link directions (the same source the board's ⛔ uses), as the person: a blocker
     they cannot read is not in it."""
     return [str(b.get("ref") or b.get("id")) for b in t.get("blocked_by") or [] if b.get("open")]

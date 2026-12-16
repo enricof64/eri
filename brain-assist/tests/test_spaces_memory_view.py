@@ -70,7 +70,7 @@ def test_a_project_that_becomes_shared_drops_out_at_once(world, monkeypatch):
 
 def test_unknown_sharing_is_not_in_the_view(world, monkeypatch):
     async def reach(p):
-        return [(None, p), ({"id": WS, "name": "Orto"}, _wp(WS, "w-solo0001", "Orto"))]       # older mem0-api
+        return [(None, p), ({"id": WS, "name": "Orto"}, _wp(WS, "w-solo0001", "Orto"))]       # older eri-brain-api
     monkeypatch.setattr(spaces, "reach_principals", reach)
     assert asyncio.run(spaces.solo_project_hits(PERSON, "q")) == []
 

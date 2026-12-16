@@ -7,9 +7,9 @@
 # broken image never gets a tag on GHCR (and so can never be promoted or
 # deployed). Also usable by hand on any machine with docker:
 #
-#     .github/scripts/image-smoke.sh mem0-api ghcr.io/enricof64/eri/mem0-api:sha-f748dd3
+#     .github/scripts/image-smoke.sh eri-brain-api ghcr.io/enricof64/eri/eri-brain-api:sha-f748dd3
 #
-# Why it exists: on 2026-10-20 PR #346 added mem0-api/app_login.py, the
+# Why it exists: on 2026-10-20 PR #346 added eri-brain-api/app_login.py, the
 # Dockerfile (which then COPYed files one by one) did not copy it, every test
 # was green because tests run the SOURCE tree, and the image crash-looped in
 # production on ModuleNotFoundError. Tests can't see what the Dockerfile
@@ -21,7 +21,7 @@
 #
 #   imports  image-imports.py follows the entry module's imports INSIDE the
 #            image without executing them (catches a missing COPY even where
-#            importing for real needs a database: mem0-api);
+#            importing for real needs a database: eri-brain-api);
 #   import   `python -c 'import <entry>'` for real, as the image's USER
 #            (catches syntax errors, missing deps in the lock, import-time
 #            crashes);
@@ -101,7 +101,7 @@ start() {
 FAKE=(-e BRAIN_REST_TOKEN=smoke -e BRAIN_ADMIN_TOKEN=smoke -e REST_AUTH_MODE=enforce)
 
 case "$SVC" in
-  mem0-api)
+  eri-brain-api)
     imports --path /app/packages server
     # Importing server.py builds mem0's Memory, which connects to Postgres:
     # stub only that constructor, everything else is imported for real.
@@ -109,7 +109,7 @@ case "$SVC" in
     timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -c \
       "from unittest import mock; import mem0; mem0.Memory.from_config = classmethod(lambda c, cfg: mock.MagicMock()); import server; print('import ok: server')"
     ;;
-  mem0-mcp | eri-coding-mcp)
+  eri-brain-mcp | eri-coding-mcp)
     imports server
     import_ "${FAKE[@]}" -- server
     ;;
@@ -117,7 +117,7 @@ case "$SVC" in
     imports --path /app/packages server
     import_ "${FAKE[@]}" -- server
     ;;
-  mem0-ingest)
+  eri-brain-ingest)
     # extract_msg (GPL) is an opt-in extra: INGEST_EXTRAS in the Dockerfile.
     imports --path /app/packages --optional extract_msg --optional pymupdf --optional fitz ingest
     import_ "${FAKE[@]}" -- ingest
@@ -190,7 +190,7 @@ case "$SVC" in
     imports noop_bridge noop_bridge.__main__
     import_ -- noop_bridge
     ;;
-  mem0-dashboard)
+  eri-brain-dashboard)
     # The real CMD: envsubst the template, then nginx. Upstreams are
     # variables resolved per request, so nginx starts with no network.
     start -e ASSIST_URL=http://127.0.0.1:9 -e VOICE_URL=http://127.0.0.1:9 \

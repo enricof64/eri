@@ -13,7 +13,7 @@ from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 def has_calendar(owner: str, cfg: Dict, fallback_owner: str) -> bool:
     """Whether `owner` has a calendar to query, before even looking at credentials.
 
-    Same set as `caldav_connections()` in mem0-ingest: whoever saved a `caldav`
+    Same set as `caldav_connections()` in eri-brain-ingest: whoever saved a `caldav`
     connection, plus the historical user always, even with an empty registry.
     This is why the question "does it have a calendar?" is separate from "with
     which credentials?": the registry may have no `caldav` row at all while
@@ -36,8 +36,8 @@ def creds_for(owner: str, cfg: Dict, nextcloud_cfg: Dict,
     """(url, user, password) of `owner`'s calendar, in three steps.
 
     It lives in brain_core, and not twice in the services, because the two
-    consumers must answer IDENTICALLY: mem0-ingest uses it to decide under
-    which user to index the events, mem0-api to decide which agenda to read
+    consumers must answer IDENTICALLY: eri-brain-ingest uses it to decide under
+    which user to index the events, eri-brain-api to decide which agenda to read
     when that user asks /v1/ask a question. If they diverge, the ingest writes
     one person's calendar and the answer shows another's — no exception, no
     log, gate green. It is the silent case that PR #8 had declared and not
@@ -155,7 +155,7 @@ def parse_collections(xml: str, home: str) -> List[Tuple[str, str, str]]:
 
     It does not filter by name: collections without a `displayname` (inbox,
     outbox, trashbin) come back with an empty name and the caller decides.
-    mem0-api discards them because without a name they can be neither shown nor
+    eri-brain-api discards them because without a name they can be neither shown nor
     selected; the ingest keeps them because that is what it has always done and
     a REPORT on an empty collection costs about as much as one less error to
     explain (measured: inbox/outbox/trashbin answer 207 with zero events).
@@ -223,20 +223,20 @@ class CalDAV(Connector):
     # recurrences (7a010b1), a yearly recurrence enters the RAG only if one of
     # its occurrences falls in the window: with 90 days a March birthday would
     # vanish from June to December. It must stay aligned with CALDAV_DAYS_FORWARD
-    # in mem0-ingest: since the ingest became per-user (2026-09-03) this field is
+    # in eri-brain-ingest: since the ingest became per-user (2026-09-03) this field is
     # no longer decorative — the module reads it from `cfg`, so a 90 preset by
     # the UI would really shorten the window. Only the two windows have a
     # historical variable: url/user/password were reused from Nextcloud and had
     # no env of their own.
     env = {"days_back": "CALDAV_DAYS_BACK", "days_forward": "CALDAV_DAYS_FORWARD"}
     source = "calendar"
-    consumers = ["mem0-api", "mem0-ingest"]
+    consumers = ["eri-brain-api", "eri-brain-ingest"]
 
     # TODO(migration): port `ingest_calendar` here. `list()` = REPORT
     # calendar-query over the window [today-days_back, today+days_forward], with
     # the ETag as the version; `fetch()` = VEVENT parsing.
     async def list(self, conn: Connection) -> list:
-        raise NotImplementedError("caldav.list: vedi ingest_calendar in mem0-ingest/ingest.py")
+        raise NotImplementedError("caldav.list: vedi ingest_calendar in eri-brain-ingest/ingest.py")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
-        raise NotImplementedError("caldav.fetch: vedi ingest_calendar in mem0-ingest/ingest.py")
+        raise NotImplementedError("caldav.fetch: vedi ingest_calendar in eri-brain-ingest/ingest.py")

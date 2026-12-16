@@ -128,7 +128,7 @@ def main(argv=None) -> int:
                 cur.execute(stmt)
             cur.execute("UPDATE brain_users SET kind='agent', owner_id=%s WHERE user_id=%s",
                         (owner, agent))
-        print("  applied. mem0-api picks it up within 60 s (registry cache).")
+        print("  applied. eri-brain-api picks it up within 60 s (registry cache).")
         return 0
     finally:
         conn.close()

@@ -9,7 +9,7 @@
   twice; comments by others than the connection's account are attributed;
   waits that do not count as attempts (issue not created yet, not imported,
   rate limits, rejected token) and final failures; serial writes ≥ 1 s apart
-  within an hourly budget; the token never reaches mem0-api.
+  within an hourly budget; the token never reaches eri-brain-api.
 Fictional people and repositories only."""
 import asyncio
 import json

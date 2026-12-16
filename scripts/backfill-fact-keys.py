@@ -12,14 +12,14 @@ Alice's salary". The weekly full-consolidation could not help: it collapses
 near-identical duplicates, and these are genuinely *different values of the same
 fact*, which is a different problem.
 
-ingest.py now asks the model for a `fact_key` and mem0-api retires the previous
+ingest.py now asks the model for a `fact_key` and eri-brain-api retires the previous
 value on write (_supersede_by_fact_key). This script applies the same treatment
 to the memories that were stored before that existed.
 
 DATE HANDLING — read this before trusting the ordering
 ------------------------------------------------------
 The winner of a fact_key group is the one with the newest valid_from. For these
-old memories valid_from is unreliable: mem0-api stamped it with the ingestion
+old memories valid_from is unreliable: eri-brain-api stamped it with the ingestion
 date, and the real document date is NOT recoverable — distill_candidates only
 covers 7 of 428 of them, and the markdown mirror records the export time, not the
 document date. So the only real evidence left is the fact text itself, which very
@@ -44,7 +44,7 @@ allocation:
     bash -c 'ulimit -v 4000000; python3 backfill-fact-keys.py --apply'
 
 Nothing is ever deleted. Losers are soft-marked with tags += 'superseded' plus
-superseded_by/superseded_at, exactly like full-consolidation.py, and mem0-api's
+superseded_by/superseded_at, exactly like full-consolidation.py, and eri-brain-api's
 search already filters that tag out. Re-runs are safe: rows already tagged are
 skipped.
 
@@ -125,7 +125,7 @@ def fetch(limit):
 
 
 def looks_like_ingest_stamp(valid_from, created_at):
-    """valid_from within a day of created_at == mem0-api's default, not evidence."""
+    """valid_from within a day of created_at == eri-brain-api's default, not evidence."""
     if not valid_from or not created_at:
         return True
     try:

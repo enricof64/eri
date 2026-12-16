@@ -162,7 +162,7 @@ describe("createEriExtension", () => {
 describe("strings", () => {
   it("share the web banner's wording (tab.chat.code.banner.*)", () => {
     for (const lang of ["it", "en"] as const) {
-      const loc = JSON.parse(readFileSync(join(repoRoot(), `mem0-dashboard/locales/${lang}.json`), "utf8"));
+      const loc = JSON.parse(readFileSync(join(repoRoot(), `eri-brain-dashboard/locales/${lang}.json`), "utf8"));
       const banner = loc.tab.chat.code.banner as Record<string, string>;
       for (const key of ["hello", "project", "model", "access"] as const) {
         assert.equal(t(lang, key), banner[key], `${lang}.${key}`);
@@ -325,7 +325,7 @@ describe("approvals", () => {
   it("uses the web's permission labels", async () => {
     const { PERM_STRINGS } = await import("../src/approvals.ts");
     for (const lang of ["it", "en"] as const) {
-      const web = JSON.parse(readFileSync(join(repoRoot(), `mem0-dashboard/locales/${lang}.json`), "utf8")).tab.chat.code.perm;
+      const web = JSON.parse(readFileSync(join(repoRoot(), `eri-brain-dashboard/locales/${lang}.json`), "utf8")).tab.chat.code.perm;
       for (const [k, v] of Object.entries(PERM_STRINGS[lang])) assert.equal(v, web[k], `${lang}.${k}`);
     }
   });

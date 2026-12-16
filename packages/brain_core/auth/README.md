@@ -1,7 +1,7 @@
 # brain_core.auth: unified authorisation
 
 One resolver in place of the four mechanisms that had grown separately
-(`actor()` in `mem0-api/server.py`, `shared/rest_auth.py`, `shared/brain_auth.py`
+(`actor()` in `eri-brain-api/server.py`, `shared/rest_auth.py`, `shared/brain_auth.py`
 and the checks scattered endpoint by endpoint).
 
 | file | content | imports FastAPI |
@@ -79,7 +79,7 @@ distinct anyway (`sbmcp_` versus the value of `BRAIN_REST_TOKEN`).
    comparison. If the variable is not configured the mechanism is simply
    off (no 503: the other three must be able to work on their own).
 3. **MCP token**: `Authorization: Bearer sbmcp_…`, verified by an injected
-   callable (in mem0-api the local function, elsewhere `POST
+   callable (in eri-brain-api the local function, elsewhere `POST
    /v1/mcp-tokens/verify`). `is_admin` stays **False** even with scope `all`:
    it is a credential handed to an external client, it sees data but does not
    reconfigure the registry. Verification failure → 503, never a pass.
@@ -121,7 +121,7 @@ so it is testable and reusable by the other services.
 ```python
 from brain_core.auth import deps
 
-# registry() is already mem0-api's 60s-cached function: it returns
+# registry() is already eri-brain-api's 60s-cached function: it returns
 # {"users": {...}, "groups": {...}, "primary": "alice"}
 deps.configure(registry_reader=registry,
                mcp_verifier=verify_mcp_token_local)   # optional

@@ -2,7 +2,7 @@
 """Strumento `location` e consenso alla condivisione della posizione.
 
 Dawarich (host `daw`), Photon (host `photon`) e il registro dei connettori di
-mem0-api sono finti: nessuna posizione vera passa di qui.
+eri-brain-api sono finti: nessuna posizione vera passa di qui.
 """
 import asyncio
 import json

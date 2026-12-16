@@ -5,7 +5,7 @@
 `user_id` is the PERSON and runs it through `stub`, whose placeholder context carried that
 person as its `scope_id`. `_learn` then remembered «enrico -> ws_Lavoro» in a process-wide
 map, and from then on every service call naming `user_id=enrico` (Oggi, Agenda, the widget
-watch, phone-index...) went to mem0-api with `X-Brain-Space: ws_Lavoro`: 403 on the
+watch, phone-index...) went to eri-brain-api with `X-Brain-Space: ws_Lavoro`: 403 on the
 person's own data until brain-assist restarted. Fictional people only."""
 import pytest
 

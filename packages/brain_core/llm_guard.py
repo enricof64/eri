@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Guards for the services that call the model gateway directly (mem0-api, mem0-ingest, brain-assist jobs).
+"""Guards for the services that call the model gateway directly (eri-brain-api, eri-brain-ingest, brain-assist jobs).
 
 Two rules, learnt with thinking-first models (Qwen4 MoE): (1) the request says explicitly whether the model thinks;
 (2) the ANSWER is `message.content` only. `reasoning_content` is the thought: with `max_tokens` spent on it the

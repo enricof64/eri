@@ -161,7 +161,7 @@ class SpacesApi(
             val detail = runCatching { BrainJson.decodeFromString(ApiErrorBody.serializer(), text).error }.getOrNull()
             throw BrainApiException(
                 status = resp.status.value,
-                // brain-assist's shape first, then the gateway's `X-Error-Code` (mem0-api's code)
+                // brain-assist's shape first, then the gateway's `X-Error-Code` (eri-brain-api's code)
                 code = detail?.code ?: resp.headers["X-Error-Code"] ?: "http_${resp.status.value}",
                 message = detail?.message ?: text.take(200).ifBlank { resp.status.description },
             )

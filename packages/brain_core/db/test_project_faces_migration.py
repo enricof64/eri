@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Static checks of migration 0029_project_faces and its rollback (design 2026-12-05).
 Static only for now: the live rehearsal (scripts/db-migration-rehearsal.sh) arrives
-with the mem0-api endpoints that use these tables."""
+with the eri-brain-api endpoints that use these tables."""
 from __future__ import annotations
 
 import re

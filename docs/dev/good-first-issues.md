@@ -27,11 +27,11 @@ go in the issue or the pull request.
 | 1 | Add offline tests for the map tile proxy (`maptiles.py`) | brain-assist | easy |
 | 2 | Add offline tests for `doc_files.py` (document file URLs) | brain-assist | easy |
 | 3 | Add tests for `notes_internal.py` (internal notes proxy) | brain-assist | medium |
-| 4 | Add tests for the shared-services routes of mem0-api | mem0-api | medium |
+| 4 | Add tests for the shared-services routes of eri-brain-api | eri-brain-api | medium |
 | 5 | Add tests for the two tiny brain-assist routers `undo_log_routes.py` and `needs_you_routes.py` | brain-assist | easy |
 | 6 | Add a test for `scripts/reconcile-connections.py` | scripts | medium |
 | 7 | Write a README for `eri-rag-api` | docs | easy |
-| 8 | Write a README for `mem0-ingest` | docs | easy |
+| 8 | Write a README for `eri-brain-ingest` | docs | easy |
 | 9 | Write a README for `code-runner` (ERI Code runner) | docs | medium |
 | 10 | Write `docs/dev/eri-pi.md`: a contributor guide for the `eri` CLI and QuERI | docs | medium |
 | 11 | Add a glossary: `docs/dev/glossary.md` | docs | easy |
@@ -41,7 +41,7 @@ go in the issue or the pull request.
 | 15 | CalDAV: do not mangle a server whose DAV root is not `/dav/` | brain-assist | medium |
 | 16 | Lower the i18n key-order warnings (17 today) to zero | i18n | easy |
 | 17 | Add a French draft of the error texts (`errors.json`, 51 keys) | i18n | easy |
-| 18 | Clean the `unescaped-markup` ratchet in `mem0-dashboard/js/tabs/crm.js` | web | easy |
+| 18 | Clean the `unescaped-markup` ratchet in `eri-brain-dashboard/js/tabs/crm.js` | web | easy |
 | 19 | Settings smoke: add a fixture for the flag-gated "spaces" section | web | medium |
 | 20 | Port the SiYuan source into the `Connector` interface (`list` / `fetch`) | connectors | hard |
 
@@ -94,27 +94,27 @@ go in the issue or the pull request.
 >
 > - `brain-assist/assist/notes_internal.py`
 > - `brain-assist/tests/test_notes_contract.py` (shows how a notes backend is faked)
-> - `mem0-api/notes_store.py`
+> - `eri-brain-api/notes_store.py`
 >
-> **Done when:** A test file that drives `list_notes`, `categories` and the ETag helpers (`_quoted`, `_with_etag`) against a faked mem0-api (`MockTransport`), including a second person who never sees the first person's notes. The error mapping of `_fail` is asserted. Passes offline.
+> **Done when:** A test file that drives `list_notes`, `categories` and the ETag helpers (`_quoted`, `_with_etag`) against a faked eri-brain-api (`MockTransport`), including a second person who never sees the first person's notes. The error mapping of `_fail` is asserted. Passes offline.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
-## 4. Add tests for the shared-services routes of mem0-api
+## 4. Add tests for the shared-services routes of eri-brain-api
 
-- **Suggested labels:** `good first issue`, `mem0-api`, `medium`
-- **Ask:** mem0-api reviewers
+- **Suggested labels:** `good first issue`, `eri-brain-api`, `medium`
+- **Ask:** eri-brain-api reviewers
 
 **Issue body (paste as is)**
 
-> `shared_services.py` (75 lines) exposes admin-configured, shared connector settings. Nothing in `mem0-api/tests` or `tests/` mentions it. The point is the permission matrix, in the style of the existing isolation matrix.
+> `shared_services.py` (75 lines) exposes admin-configured, shared connector settings. Nothing in `eri-brain-api/tests` or `tests/` mentions it. The point is the permission matrix, in the style of the existing isolation matrix.
 >
 > **Files**
 >
-> - `mem0-api/mem0api/shared_services.py`
-> - `mem0-api/tests/conftest.py`
+> - `eri-brain-api/brain_api/shared_services.py`
+> - `eri-brain-api/tests/conftest.py`
 >
-> **Done when:** `mem0-api/tests/test_shared_services.py` checks: any actor can list connectors, only an admin can `GET` or `PATCH` a shared service, and a non-admin gets 403; a bad payload gets 422. Uses the doubles from `tests/conftest.py` (no database).
+> **Done when:** `eri-brain-api/tests/test_shared_services.py` checks: any actor can list connectors, only an admin can `GET` or `PATCH` a shared service, and a non-admin gets 403; a bad payload gets 422. Uses the doubles from `tests/conftest.py` (no database).
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
@@ -163,7 +163,7 @@ go in the issue or the pull request.
 
 **Issue body (paste as is)**
 
-> Most service folders have no README: `eri-rag-api`, `mem0-api`, `mem0-ingest`, `mem0-mcp`, `eri-coding-mcp`, `code-runner`, `chef-agent`, `finance-agent`, `eri-pi`. Open one issue/PR per folder; keep each README under about 100 lines and link to the deeper guide instead of copying it.
+> Most service folders have no README: `eri-rag-api`, `eri-brain-api`, `eri-brain-ingest`, `eri-brain-mcp`, `eri-coding-mcp`, `code-runner`, `chef-agent`, `finance-agent`, `eri-pi`. Open one issue/PR per folder; keep each README under about 100 lines and link to the deeper guide instead of copying it.
 >
 > **Files**
 >
@@ -175,7 +175,7 @@ go in the issue or the pull request.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
-## 8. Write a README for `mem0-ingest`
+## 8. Write a README for `eri-brain-ingest`
 
 - **Suggested labels:** `good first issue`, `docs`, `easy`
 - **Ask:** ingest reviewers
@@ -186,12 +186,12 @@ go in the issue or the pull request.
 >
 > **Files**
 >
-> - `mem0-ingest/` (no README today)
-> - `mem0-ingest/ingest.py`
-> - `mem0-ingest/ingest_core/sources/`
+> - `eri-brain-ingest/` (no README today)
+> - `eri-brain-ingest/ingest.py`
+> - `eri-brain-ingest/ingest_core/sources/`
 > - `docs/dev/connectors.md`
 >
-> **Done when:** `mem0-ingest/README.md` explains: what it ingests and on what schedule, where a source lives (`ingest_core/sources/`), how it gets each person's credentials, how to run `python -m pytest . -q` here, and the fixtures folder (`fixtures/` is excluded from the privacy scan on purpose: say so). No claim without a file reference.
+> **Done when:** `eri-brain-ingest/README.md` explains: what it ingests and on what schedule, where a source lives (`ingest_core/sources/`), how it gets each person's credentials, how to run `python -m pytest . -q` here, and the fixtures folder (`fixtures/` is excluded from the privacy scan on purpose: say so). No claim without a file reference.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
@@ -372,7 +372,7 @@ go in the issue or the pull request.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
-## 18. Clean the `unescaped-markup` ratchet in `mem0-dashboard/js/tabs/crm.js`
+## 18. Clean the `unescaped-markup` ratchet in `eri-brain-dashboard/js/tabs/crm.js`
 
 - **Suggested labels:** `good first issue`, `web`, `easy`
 - **Ask:** dashboard reviewers
@@ -383,11 +383,11 @@ go in the issue or the pull request.
 >
 > **Files**
 >
-> - `mem0-dashboard/js/tabs/crm.js`
+> - `eri-brain-dashboard/js/tabs/crm.js`
 > - `scripts/ui-lint.mjs`
 > - `scripts/ui-lint-baseline.json`
 >
-> **Done when:** `node scripts/ui-lint.mjs` reports fewer `unescaped-markup` hits for `js/tabs/crm.js` (baseline 2 today) because the interpolations are wrapped in `escHtml()` or `t()` where they carry user text, or the hit is shown to be a false positive and left alone with a comment; the baseline is lowered in the same PR (`--update`, then review the diff). `TZ=UTC node --test mem0-dashboard/tests/*.test.mjs` passes.
+> **Done when:** `node scripts/ui-lint.mjs` reports fewer `unescaped-markup` hits for `js/tabs/crm.js` (baseline 2 today) because the interpolations are wrapped in `escHtml()` or `t()` where they carry user text, or the hit is shown to be a false positive and left alone with a comment; the baseline is lowered in the same PR (`--update`, then review the diff). `TZ=UTC node --test eri-brain-dashboard/tests/*.test.mjs` passes.
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
@@ -402,11 +402,11 @@ go in the issue or the pull request.
 >
 > **Files**
 >
-> - `mem0-dashboard/tests/smoke/settings_smoke.py` (the `FLAG_GATED` TODO)
+> - `eri-brain-dashboard/tests/smoke/settings_smoke.py` (the `FLAG_GATED` TODO)
 > - `docs/dev/settings-smoke.md`
-> - `mem0-dashboard/js/tabs/sistema.js`
+> - `eri-brain-dashboard/js/tabs/sistema.js`
 >
-> **Done when:** The smoke run in fixture mode visits the `spazi` settings section too, with a stubbed `/v1/spaces` response and the flag on; the `FLAG_GATED` skip and its TODO are removed; `python3 mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin` passes (needs Playwright, installed from `.github/requirements-smoke.lock`).
+> **Done when:** The smoke run in fixture mode visits the `spazi` settings section too, with a stubbed `/v1/spaces` response and the flag on; the `FLAG_GATED` skip and its TODO are removed; `python3 eri-brain-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard eri-brain-dashboard --persona admin` passes (needs Playwright, installed from `.github/requirements-smoke.lock`).
 >
 > Before you start: read [AGENTS.md](../../AGENTS.md) (hard rules), run `scripts/precheck.sh` before pushing, and use invented data only.
 
@@ -417,12 +417,12 @@ go in the issue or the pull request.
 
 **Issue body (paste as is)**
 
-> About a dozen connector classes (`affine`, `paperless`, `hinotes`, `immich`, `nextcloud`, `monica`, `caldav`...) have stubs whose logic still lives in `mem0-ingest`. SiYuan is a good model: read-only, one HTTP API. Multi-user and secrets rules apply (credentials per person, never logged). Agree the scope in the issue before starting.
+> About a dozen connector classes (`affine`, `paperless`, `hinotes`, `immich`, `nextcloud`, `monica`, `caldav`...) have stubs whose logic still lives in `eri-brain-ingest`. SiYuan is a good model: read-only, one HTTP API. Multi-user and secrets rules apply (credentials per person, never logged). Agree the scope in the issue before starting.
 >
 > **Files**
 >
 > - `packages/brain_core/connectors/siyuan.py` (the `TODO(migration)` stubs raise `NotImplementedError`)
-> - `mem0-ingest/ingest_core/sources/notes.py` (`ingest_siyuan`, line ~55)
+> - `eri-brain-ingest/ingest_core/sources/notes.py` (`ingest_siyuan`, line ~55)
 > - `packages/brain_core/connectors/CONTRIBUTING.md`
 > - `docs/dev/connectors.md`
 >

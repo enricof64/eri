@@ -203,7 +203,7 @@ class WFClient:
             page += 1
 
 
-# ── RAG + markdown (stesso formato di mem0-ingest) ─────────────────────────
+# ── RAG + markdown (stesso formato di eri-brain-ingest) ─────────────────────────
 
 def _md5(t):
     return hashlib.md5(t.encode()).hexdigest()

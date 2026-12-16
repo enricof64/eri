@@ -127,7 +127,7 @@ from local-network hosts at all.
 
 ## Tested and not tested
 
-Tested (2026-11-15): JSON/TOML syntax of the config files; Node tests of the web page (`mem0-dashboard/tests/chat-page.test.mjs`);
+Tested (2026-11-15): JSON/TOML syntax of the config files; Node tests of the web page (`eri-brain-dashboard/tests/chat-page.test.mjs`);
 the real nginx.conf in a throwaway nginx container (`/chat` → `/chat.html` without a port, CSP and MIME types on the page and its
 modules) and `chat.html` in headless Chromium against stubbed 502 backends (the chat renders, no script errors);
 `cargo check` and `cargo test` on macOS arm64 (see the commit message for the exact result).

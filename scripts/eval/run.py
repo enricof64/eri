@@ -205,7 +205,7 @@ def _subset(want: Dict[str, Any], got: Dict[str, Any]) -> bool:
     return all(k in got and fold(got[k]) == fold(v) for k, v in want.items())
 
 
-#: what the real search tools answer when nothing matches (mem0-mcp/server.py NO_MEMORIES / NO_DOCUMENTS;
+#: what the real search tools answer when nothing matches (eri-brain-mcp/server.py NO_MEMORIES / NO_DOCUMENTS;
 #: tests/test_eval_ab.py keeps them equal). A bare `{"ok": true}` is not a search result and made models loop.
 EMPTY_SEARCH = {
     "search_memories": "No relevant memories found. If the user asked about a file, invoice, letter or manual "

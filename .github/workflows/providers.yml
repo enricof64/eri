@@ -70,4 +70,4 @@ jobs:
           nohup python3 -m radicale --config "$d/config" > "$d/log" 2>&1 &
           for _ in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:5233/ && break; sleep 1; done
       - name: CardDAV, CalDAV discovery, guard, plan, vdirsyncer
-        run: PYTHONPATH=packages python3 install/carddav_check.py http://127.0.0.1:5233 alice "$RADICALE_PW" --vdirsyncer
+        run: PYTHONPATH=packages:shared python3 install/carddav_check.py http://127.0.0.1:5233 alice "$RADICALE_PW" --vdirsyncer

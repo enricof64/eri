@@ -33,7 +33,7 @@ def test_connector_registry_row_connected(client, fake):
         "user_id": "alice", "primary": "alice",
         "connectors": [{
             "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
-            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "category": "files", "consumers": ["eri-brain-ingest"], "provided_by": "",
             "reuses": "", "source": "nextcloud",
             "row": True, "missing": [], "env": False,
             "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": False},
@@ -61,7 +61,7 @@ def test_connector_missing_fields_needs_action(client, fake):
         "user_id": "alice", "primary": "alice",
         "connectors": [{
             "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
-            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "category": "files", "consumers": ["eri-brain-ingest"], "provided_by": "",
             "reuses": "", "source": "nextcloud",
             "row": True, "missing": ["url", "username"], "env": False,
             "ingest": None,
@@ -81,7 +81,7 @@ def test_connector_ingest_error_needs_action(client, fake):
         "user_id": "alice", "primary": "alice",
         "connectors": [{
             "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
-            "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+            "category": "files", "consumers": ["eri-brain-ingest"], "provided_by": "",
             "reuses": "", "source": "nextcloud",
             "row": True, "missing": [], "env": False,
             "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": True},
@@ -102,7 +102,7 @@ def test_connector_reuses_primary(client, fake):
         "connectors": [
             {
                 "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
-                "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+                "category": "files", "consumers": ["eri-brain-ingest"], "provided_by": "",
                 "reuses": "", "source": "nextcloud",
                 "row": True, "missing": [], "env": False,
                 "ingest": {"status": "ok", "last_completed_at": "2026-10-27T01:10:00+00:00", "error": False},
@@ -133,7 +133,7 @@ def test_connector_reuses_non_primary(client, fake):
         "connectors": [
             {
                 "key": "nextcloud", "label": "Nextcloud", "icon": "", "scope": "per_user",
-                "category": "files", "consumers": ["mem0-ingest"], "provided_by": "",
+                "category": "files", "consumers": ["eri-brain-ingest"], "provided_by": "",
                 "reuses": "", "source": "nextcloud",
                 "row": True, "missing": [], "env": False,
                 "ingest": None,
@@ -346,9 +346,9 @@ def test_addon_map_tiles_unset(client, fake, monkeypatch):
     assert tiles["reason"] == "not_installed"
 
 
-# ── Test 7: mem0-api down → errors list, other items present ──────────────
+# ── Test 7: eri-brain-api down → errors list, other items present ──────────────
 def test_mem0_down(client, fake):
-    """mem0-api returns 502 → 'registry' in errors, no connector items, other items present."""
+    """eri-brain-api returns 502 → 'registry' in errors, no connector items, other items present."""
     h = _tok(fake, "alice")
     fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(502)
 

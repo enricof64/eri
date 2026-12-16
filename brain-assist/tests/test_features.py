@@ -41,7 +41,7 @@ def test_nextcloud_unlocks_files_notes_and_calendar():
 
 
 def test_an_ingest_status_row_alone_is_not_proof():
-    # mem0-ingest writes a «complete» row for every source, also a skipped one
+    # eri-brain-ingest writes a «complete» row for every source, also a skipped one
     r = by_id(Facts(maybe=frozenset({"caldav", "nextcloud", "paperless"})))
     assert r["calendar"]["state"] == UNKNOWN and r["files"]["state"] == UNKNOWN
     assert r["scans"]["state"] == UNKNOWN and r["photos"]["state"] == MISSING

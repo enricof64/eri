@@ -149,7 +149,7 @@ def test_hardcoded_values_not_present(repo_root):
 def test_pg_container_default_is_the_compose_name(scripts_secrets, monkeypatch):
     """Without configuration the scripts exec into the repo's compose container."""
     monkeypatch.delenv("PG_CONTAINER", raising=False)
-    monkeypatch.delenv("MEM0_PG_CONTAINER", raising=False)
+    monkeypatch.delenv("ERI_POSTGRES_CONTAINER", raising=False)
     assert scripts_secrets.pg_container() == "second_brain-postgres-1"
     monkeypatch.setenv("PG_CONTAINER", "db-test")
     assert scripts_secrets.pg_container() == "db-test"

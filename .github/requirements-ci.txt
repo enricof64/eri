@@ -5,7 +5,7 @@
 # test senza rete e senza database.
 #
 #   pytest   il runner
-#   pytest-xdist  parallelismo (`-n 3`) sulle tre suite grosse in tests.yml (SPEC §703): brain-assist, mem0-api, code-runner
+#   pytest-xdist  parallelismo (`-n 3`) sulle tre suite grosse in tests.yml (SPEC §703): brain-assist, eri-brain-api, code-runner
 #   pytest-timeout  a hard per-test limit (pytest.ini: 120 s, method thread): a test that waits for ever fails in two minutes instead of hanging the whole job
 #   fastapi  packages/brain_core/auth/test_auth.py salta 2 test se manca
 #            (`could not import 'fastapi'`); con fastapi installato passano.
@@ -23,9 +23,9 @@
 #            si salterebbero senza (importorskip). È già nel runtime di
 #            brain-assist (requirements.txt).
 #   pypdfium2, pdfminer.six, pillow, olefile, beautifulsoup4, compressed-rtf,
-#   striprtf  mem0-ingest/test_extractors.py: the PDF/EPUB/.msg extractors run
+#   striprtf  eri-brain-ingest/test_extractors.py: the PDF/EPUB/.msg extractors run
 #            on real fixture files, not on doubles (the point is to measure
-#            the text they produce). Same libraries as mem0-ingest's runtime.
+#            the text they produce). Same libraries as eri-brain-ingest's runtime.
 #   python-docx, openpyxl, python-pptx  brain-assist/tests/test_office_files.py
 #            re-opens the Word/Excel/PowerPoint files create_office_file builds
 #            (SPEC §435); the builders themselves are in brain-assist's runtime.

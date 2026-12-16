@@ -411,7 +411,7 @@ def recover() -> int:
     return len(rows)
 
 
-# ── indice numero → contatto (Monica, via mem0-api) ─────────────────────────
+# ── indice numero → contatto (Monica, via eri-brain-api) ─────────────────────────
 
 _INDEX: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _INTERNAL_TAGS = {"notifica-compleanno"}
@@ -450,7 +450,7 @@ async def phone_index(user_id: str, force: bool = False) -> Dict[str, Any]:
     except ApiError as e:
         if e.status_code == 404:
             raise ApiError(503, "caller.index_unavailable",
-                           "mem0-api has no /v1/crm/phone-index yet (update mem0-api)")
+                           "eri-brain-api has no /v1/crm/phone-index yet (update eri-brain-api)")
         raise
     cc = _cfg()["default_cc"]
     seen, entries = set(), []

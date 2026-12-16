@@ -2,7 +2,7 @@
 """`/v1/internal/tasks/*` (SPEC §36.11): a person's tasks for the OTHER
 services of the install, on that person's own store.
 
-mem0-api uses it for the task layer of `/v1/ask`, the task section of
+eri-brain-api uses it for the task layer of `/v1/ask`, the task section of
 `/v1/today` (the dashboard's Oggi and the phone's Today screen), the KPI of
 `/v1/stats`, `/v1/timeline` and its `/v1/tasks/*` routes (the dashboard's Task
 tab and the MCP task tools). Before 2026-10-13 all of those read ONE Vikunja
@@ -11,7 +11,7 @@ own backend (`resolve.py`: CalDAV by default, or that person's own Vikunja).
 
 Auth: the internal service token (`INTERNAL_TOKEN`, the same one the host's
 cron uses for `/v1/internal/jobs/*`), container to container only. The caller
-decides `user_id` and is trusted to have authorised it (mem0-api clamps it to
+decides `user_id` and is trusted to have authorised it (eri-brain-api clamps it to
 the request's actor with `norm_user` first). Never exposed by the dashboard's
 nginx (`/assist/` allows a fixed list; `/api/v1/internal/` is a 404).
 

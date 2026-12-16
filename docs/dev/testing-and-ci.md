@@ -24,15 +24,15 @@ offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
 | `packages/brain_core` | `cd packages && python -m pytest brain_core -q` | each `test_*.py` |
 | Repo-level (`shared/`, cross-service rules) | `cd tests && PYTHONPATH=$PWD/../shared python -m pytest . -q` | the tests pull functions out of servers by AST |
 | Hermes plugin (optional add-on) | `cd integrations/hermes && python -m pytest tests -q` | stdlib + pytest only; HTTP client and LLM are doubles |
-| Ingest pipeline | `cd mem0-ingest && python -m pytest . -q` | `test_ingest*.py`: an `httpx` that raises, a fake WebDAV, a `psycopg2` that answers by reading the SQL |
+| Ingest pipeline | `cd eri-brain-ingest && python -m pytest . -q` | `test_ingest*.py`: an `httpx` that raises, a fake WebDAV, a `psycopg2` that answers by reading the SQL |
 | RAG search | `cd eri-rag-api && python -m pytest . -q` | `test_search.py` |
-| mem0-api (multi-user isolation matrix) | `cd mem0-api && python -m pytest tests -q` | `tests/conftest.py`: mem0, psycopg2 and the user registry are doubles |
+| eri-brain-api (multi-user isolation matrix) | `cd eri-brain-api && python -m pytest tests -q` | `tests/conftest.py`: mem0, psycopg2 and the user registry are doubles |
 | brain-assist | `cd brain-assist && python -m pytest tests -q` | `tests/conftest.py` `Fake` (routes, LLM replies, tokens), `tests/fake_*.py` |
 | code-runner | `cd code-runner && python -m pytest tests -q` | real `git` on temporary repos, a fake engine and egress |
 | code-docker-proxy | `cd code-docker-proxy && python -m pytest tests -q` | a fake daemon on a unix socket; `DOCKER_PROXY_IT=1` enables a dev-only real-dockerd test |
 | chef / finance / health agents | `cd <x>-agent && python -m pytest tests -q` | `tests/conftest.py`: upstream fakes behind `MockTransport` |
 | noop-bridge | `cd <dir> && python -m pytest tests -q` | |
-| Dashboard | `node --test mem0-dashboard/tests/*.test.mjs` | pure modules, fictional data |
+| Dashboard | `node --test eri-brain-dashboard/tests/*.test.mjs` | pure modules, fictional data |
 | wa-bridge (Go) | `cd wa-bridge && gofmt -l . && go vet ./... && go test ./... -count=1` | a fake WhatsApp, a local ntfy |
 | Android | see [android.md](android.md) | Ktor `MockEngine`, fakes |
 
@@ -53,7 +53,7 @@ comparisons, broken format strings), not style. Its version is pinned
   - is refused, or sees only their own data;
   - never causes the first person's credentials to be used.
 
-  `mem0-api/tests` holds the isolation matrix, and the agents'
+  `eri-brain-api/tests` holds the isolation matrix, and the agents'
   `test_identity.py` files walk every operation.
 - **Assert on what the model receives.** For tools, check the returned text
   and that it stays under the clip limit. For endpoints, check the status and
@@ -196,7 +196,7 @@ These tests only let a number move in the good direction, or pin a surface other
 | `tests/test_import_cycles_ratchet.py` | the module-level import cycles of `assist`, `brain_core`, `code_runner` (number, largest, modules in cycles) | a new top-level import closed a cycle: import lazily inside the function, or move the shared symbol to a leaf module. If you removed a cycle, lower `BASELINE` |
 | `tests/test_reasoning_content_ratchet.py` | no new `content or reasoning_content` fallback; the thought of a thinking model is never an answer | use `brain_core.llm_text.completion_text(message)` |
 | `brain-assist/tests/test_api_routes_snapshot.py` | `METHOD path` of every route in the OpenAPI document (`tests/api_routes.snapshot.txt`) | a route disappeared or was renamed: update the clients (Kotlin, Swift, web), then `UPDATE_ROUTE_SNAPSHOT=1 python -m pytest tests/test_api_routes_snapshot.py`. New routes never fail the test |
-| `mem0-mcp/tests`, `eri-coding-mcp/tests` (`tool_names.snapshot.txt`) | the names of the MCP tools, a description and an object schema for each | `UPDATE_TOOL_SNAPSHOT=1 python -m pytest tests` after a deliberate removal or rename |
+| `eri-brain-mcp/tests`, `eri-coding-mcp/tests` (`tool_names.snapshot.txt`) | the names of the MCP tools, a description and an object schema for each | `UPDATE_TOOL_SNAPSHOT=1 python -m pytest tests` after a deliberate removal or rename |
 | `brain-assist/tests/test_sqlite_schema_reopen.py` | a SQLite store can open its file twice with the same schema | make the DDL idempotent; add your new store to the hand-kept list |
 
 ### Coverage (local, report only)
@@ -206,7 +206,7 @@ CI does not measure coverage and there is no gate. To see the number for a suite
 ```bash
 pip install pytest-cov
 cd brain-assist && python -m pytest tests -q --cov=assist --cov-report=term-missing:skip-covered | tail -40
-cd mem0-mcp && python -m pytest tests -q --cov=. --cov-report=term
+cd eri-brain-mcp && python -m pytest tests -q --cov=. --cov-report=term
 ```
 
 Use it to find the files with no test at all, not to chase a percentage.

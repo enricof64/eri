@@ -21,7 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 // Agent Studio (SPEC §17.7, §19.8) — the pure part, unit-tested without
 // Android: the Studio's lists, the tool picker grouped by source, the portable
 // preset format, tool-source states and templates. Mirrors the web's
-// mem0-dashboard/js/chat/studio.js. The screens are ui/StudioUi.kt.
+// eri-brain-dashboard/js/chat/studio.js. The screens are ui/StudioUi.kt.
 
 enum class StudioTab { AGENTS, PRESETS, SOURCES, SKILLS }
 

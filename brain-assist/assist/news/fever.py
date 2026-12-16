@@ -7,7 +7,7 @@ round trip and no write token), `since_id` for an incremental read and
 The key is `md5("<user>:<api password>")` (FreshRSS → Profile → API password).
 
 Credentials are the CALLER's `freshrss` connector (per person, from the
-mem0-api registry, never from a parameter). The URL is typed by the person,
+eri-brain-api registry, never from a parameter). The URL is typed by the person,
 so every request goes through `netguard` like an MCP server: the LAN is
 allowed only through `MCP_ALLOWED_NETWORKS` / `MCP_ALLOWED_HOSTS`, the
 connection goes to the vetted address, redirects are refused.

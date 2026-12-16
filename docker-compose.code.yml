@@ -161,7 +161,7 @@ services:
       CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
       CODE_PRIORITY_URL: http://brain-assist:8000/v1/code/internal/priority
       CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
-      CODE_MCP_BRAIN_URL: http://mem0-mcp:8766/mcp
+      CODE_MCP_BRAIN_URL: http://eri-brain-mcp:8766/mcp
       CODE_MCP_CODING_URL: http://eri-coding-mcp:8766/mcp
       # 2026-11-14: default 20 -> 50. The F5 benchmark corpus sent 22 images
       # in one request and got rejected (egress.image_too_big); the per-image

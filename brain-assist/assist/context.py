@@ -142,7 +142,7 @@ def _windows(raw: str) -> Dict[str, int]:
 
 
 # Runtime overrides edited by the admin in the web settings (dashboard «Sistema»,
-# mem0-api `/v1/settings/context`, read through `/v1/internal/settings/context`
+# eri-brain-api `/v1/settings/context`, read through `/v1/internal/settings/context`
 # by `refresh_settings`). Only the keys the admin has set; the environment is
 # the default, the built-in values the last resort. Always clamped here too.
 WEB_LIMITS = {"max_tokens": (1024, 1_000_000), "max_tokens_cloud": (1024, 1_000_000),
@@ -167,7 +167,7 @@ async def refresh_settings() -> Dict[str, int]:
         d = await brain._req("GET", brain._m("/v1/internal/settings/context"), timeout=3)
         _WEB.clear()
         _WEB.update(web_overrides(d))
-    except Exception as e:  # noqa: BLE001 — mem0-api without the route, unreachable
+    except Exception as e:  # noqa: BLE001 — eri-brain-api without the route, unreachable
         log.debug("context: web settings not read (%s)", type(e).__name__)
     return dict(_WEB)
 

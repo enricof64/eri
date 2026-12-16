@@ -3,7 +3,7 @@
 
 * offered in a work space only, appended after the role's block; in the
   personal space not offered, and refused if the model calls them anyway;
-* every call goes to mem0-api's internal routes AS THE PERSON (never the
+* every call goes to eri-brain-api's internal routes AS THE PERSON (never the
   space's scope), `via=eri`;
 * writes in two steps: a draft first, the write only after an explicit «sì»
   in a later turn, by the same person in the same space; an update carries
@@ -142,7 +142,7 @@ def test_not_offered_nor_executed_in_the_personal_space(client, fake, world):
     _turn(client, fake, H_ALICE, tool_calls=[("ticket_list", {})])
     assert not set(tt.NAMES) & set(_offered(fake))
     assert "tool not available in this conversation" in _tool_msgs(fake)[0]
-    assert not world["calls"]                                    # mem0-api never asked
+    assert not world["calls"]                                    # eri-brain-api never asked
 
 
 def test_offered_in_a_work_space_after_the_role_block(client, fake, world):
@@ -180,7 +180,7 @@ def test_offer_rule():
 
 
 def test_project_scoped_members_may_use_them():
-    """mem0-api filters by project itself: not in SELECTED_DENIED."""
+    """eri-brain-api filters by project itself: not in SELECTED_DENIED."""
     assert set(tt.NAMES) <= spaces.SPACE_TOOLS
     assert not set(tt.NAMES) & spaces.SELECTED_DENIED
 

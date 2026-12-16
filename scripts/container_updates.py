@@ -4,7 +4,7 @@
 
 Gira sull'HOST (ha il socket Docker), non in un container esposto al web: la
 dashboard legge solo il file JSON che questo script scrive, attraverso
-mem0-api (GET /v1/system/updates, solo amministratori) che lo monta in sola
+eri-brain-api (GET /v1/system/updates, solo amministratori) che lo monta in sola
 lettura. Nessun container web-facing ha bisogno del socket Docker.
 
 Cosa fa, senza mai scaricare un'immagine (niente `docker pull`):

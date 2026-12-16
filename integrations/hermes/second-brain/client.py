@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Unico punto che parla HTTP con mem0-api.
+"""Unico punto che parla HTTP con eri-brain-api.
 
 Se un endpoint del brain cambia, si tocca solo questo file. Il circuit breaker
 si apre sui guasti di trasporto/5xx, NON sui 4xx: un 404 e' una nostra richiesta
 sbagliata, non un brain giu', e non deve zittire il provider per due minuti.
 
-Endpoint usati (tutti di mem0-api, nessuno legacy): GET/POST /v1/memories/,
+Endpoint usati (tutti di eri-brain-api, nessuno legacy): GET/POST /v1/memories/,
 POST /v1/ask, GET /v1/location/current, POST /v1/sessions/.
 """
 import logging
@@ -241,7 +241,7 @@ class BrainClient:
             summary 10.000 char -> 0,7 s
             summary 20.000 char -> 10,7 s
         Col timeout generale di 10 s la sessione piena sforava SEMPRE. E il modo
-        in cui sforava e' il peggiore: mem0-api la scrive comunque (impiega 10,7 s
+        in cui sforava e' il peggiore: eri-brain-api la scrive comunque (impiega 10,7 s
         e risponde 200), ma noi abbiamo gia' mollato, quindi la voce torna in coda
         e al giro dopo si riscrive la stessa sessione. Non un guasto raro: un
         guasto sistematico per ogni conversazione lunga, con duplicati al seguito.
@@ -255,7 +255,7 @@ class BrainClient:
             "tags": [session_type],
             "source_ui": SOURCE_UI,
             "session_id": session_id,
-            # campo dichiarato da SessionRequest (mem0-api): dice "conversazione,
+            # campo dichiarato da SessionRequest (eri-brain-api): dice "conversazione,
             # non sessione di codice" direttamente, senza dedurlo da `project`
             "session_type": session_type,
         }

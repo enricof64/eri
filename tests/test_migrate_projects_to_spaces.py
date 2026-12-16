@@ -2,7 +2,7 @@
 """scripts/migrate-projects-to-spaces.py (SPEC §51): the legacy project registry
 copied into the primary user's personal space. Offline: the cursor is a double
 answering the script's queries; the real SQL runs on Postgres in the
-rehearsal check (mem0-api/tests/pg_spaces_check.py)."""
+rehearsal check (eri-brain-api/tests/pg_spaces_check.py)."""
 from __future__ import annotations
 
 import importlib.util

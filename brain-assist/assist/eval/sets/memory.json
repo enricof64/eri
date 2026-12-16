@@ -1,7 +1,7 @@
 {
  "name": "memory",
  "client": "app",
- "_doc": "Synthetic prompts and memories only. Memories come from `fixtures.memories` (fields of mem0-api: provenance.kind/label), never from the real Brain. SPEC §735.",
+ "_doc": "Synthetic prompts and memories only. Memories come from `fixtures.memories` (fields of eri-brain-api: provenance.kind/label), never from the real Brain. SPEC §735.",
  "cases": [
   {
    "id": "mem-unconfirmed-pref",

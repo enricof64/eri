@@ -12,11 +12,11 @@
 
 Why a window and not a space-bound MCP token for the CLI: a token of that kind (`/v1/work/agent/*`) is a long-lived key
 to a whole space. Here the CLI keeps its ordinary device token and names the space with `X-Brain-Space`, exactly as the
-apps and `eri task` do (§483). `require_principal` has already asked mem0-api whether THIS person is a member of that
+apps and `eri task` do (§483). `require_principal` has already asked eri-brain-api whether THIS person is a member of that
 space (404 `space.not_found` otherwise: a space of someone else is indistinguishable from one that does not exist), so:
 
 - the person is the token's, never a body or query field; there is no route that names another space or person;
-- the space's role and project scope are mem0-api's own (every call goes AS the person, `/v1/internal/...?as_user=`);
+- the space's role and project scope are eri-brain-api's own (every call goes AS the person, `/v1/internal/...?as_user=`);
 - ERI Code's rule for a space applies as for the rest of the CLI (`service.require_code`: an owner/admin or a member
   with the `code` permission, from the person's own client);
 - the space's agent POLICY applies to the writes (allow / approve on the phone / deny, plus the burst rule): the CLI is

@@ -66,7 +66,7 @@ def test_memory_list_filters_type_and_tag_locally(client, fake):
     fake.routes["GET mem0/v1/memories/"] = lst
     r = client.get("/v1/app/memory-list?tag=casa", headers=h)
     assert [m["id"] for m in r.json()["results"]] == ["a"]
-    # il tipo NON va a mem0-api: lassu' scarterebbe le memorie senza `type`
+    # il tipo NON va a eri-brain-api: lassu' scarterebbe le memorie senza `type`
     assert "type" not in got[0]
     r = client.get("/v1/app/memory-list", headers=h)
     assert [m["id"] for m in r.json()["results"]] == ["c", "a"]
@@ -305,7 +305,7 @@ def test_system_survives_ingest_failure(client, fake):
 
 
 def test_memory_search_limit_capped_for_mem0(client, fake):
-    """mem0-api accetta limit <= 100: con il sovra-campionamento (x3) si
+    """eri-brain-api accetta limit <= 100: con il sovra-campionamento (x3) si
     rischiava un 422 a monte (visto sull'emulatore cercando "crossfit")."""
     h = _tok(fake)
     seen = []
