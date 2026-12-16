@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ def load(name, file):
 
 
 chk = load("ios_version_check", "ios-version-check.py")
-sel = load("ios_release_select", "ios-release-select.py")
+sel_mod = load("ios_release_select", "ios-release-select.py")
 
 
 def test_version_file_and_committed_project_agree():
@@ -49,49 +50,130 @@ def test_disagreement_is_detected_and_set_fixes_it(tmp_path, monkeypatch):
     assert chk.main(["x", "--set", "1.2"]) == 2
 
 
-def plan_file(tmp_path, monkeypatch, apps):
-    f = tmp_path / "plan.json"
-    f.write_text(json.dumps({"apps": apps}))
-    monkeypatch.setenv("ERI_RELEASE_PLAN_JSON", str(f))
+ct = load("ios_catalog", "ios-catalog.py")
+tr = load("ios_tag_releases", "ios-tag-releases.py")
 
 
-def test_tag_builds_exactly_its_app():
-    m, _ = sel.select("push", "ios-note-v1.1.25", "", "", False)
-    assert m == [{"app": "note", "version": "1.1.25", "reason": "tag"}]
+def git(repo, *a):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", *a], cwd=repo, check=True,
+                   capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A tiny repo with the REAL planner, catalog and the real module layout (empty files), two commits apart from the first tags."""
+    r = tmp_path / "r"
+    (r / ".github/scripts").mkdir(parents=True)
+    for f in ("release-plan.py", "android-affected.py", "ios-release-select.py"):
+        (r / ".github/scripts" / f).write_text((ROOT / ".github/scripts" / f).read_text())
+    (r / ".github/ios-apps.json").write_text((ROOT / ".github/ios-apps.json").read_text())
+    for p in ("apps/brain-ios/ERIChat/a.swift", "apps/brain-ios/ERINote/a.swift", "apps/brain-ios/ERITask/a.swift", "apps/brain-ios/ERIBrain/a.swift",
+              "apps/brain-ios/scripts/testflight.sh", "apps/brain-android/core/tasks/T.kt", "apps/brain-android/core/chatui/C.kt",
+              "apps/brain-android/core/notes/N.kt", "apps/brain-android/core/finance/F.kt", "docs/a.txt", "server/s.py"):
+        (r / p).parent.mkdir(parents=True, exist_ok=True)
+        (r / p).write_text("x")
+    git(r, "init", "-q", "-b", "main")
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", "base")
+    for a in ct.APPS:
+        git(r, "tag", f"ios-{a}-v1.1.20")
+    return r
+
+
+def commit(r, path):
+    (r / path).write_text("changed")
+    git(r, "add", "-A")
+    git(r, "commit", "-q", "-m", path)
+
+
+def sel(r, apps="auto", version="", event="workflow_dispatch", ref=""):
+    return sel_mod.select(r, event, ref, apps, version)[0]
+
+
+def plan_of(r, **kw):
+    return {c["app"]: c["version"] for c in sel(r, **kw)}
+
+
+def test_docs_and_server_only_release_nothing(repo):
+    commit(repo, "docs/a.txt")
+    commit(repo, "server/s.py")
+    assert sel(repo) == []
+
+
+def test_only_the_apps_that_reach_a_change_are_released(repo):
+    commit(repo, "apps/brain-android/core/tasks/T.kt")   # tasks: used by task, chat, brain (through today/...) but not note
+    got = plan_of(repo)
+    assert "task" in got and "note" not in got
+    commit(repo, "apps/brain-ios/ERINote/a.swift")
+    assert plan_of(repo)["note"] == "1.1.21"
+
+
+def test_core_notes_reaches_note_only(repo):
+    commit(repo, "apps/brain-android/core/notes/N.kt")
+    assert set(plan_of(repo)) == {"note"}
+
+
+def test_global_path_releases_every_app(repo):
+    commit(repo, "apps/brain-ios/scripts/testflight.sh")
+    assert set(plan_of(repo)) == set(ct.APPS)
+
+
+def test_version_aligns_with_android_when_higher(repo):
+    git(repo, "tag", "chat-v1.1.23")
+    commit(repo, "apps/brain-ios/ERIChat/a.swift")
+    assert plan_of(repo) == {"chat": "1.1.23"}                       # planner alone: 1.1.21
+    git(repo, "tag", "chat-v1.1.10")
+    assert plan_of(repo, version="1.2.0") == {"chat": "1.2.0"}      # an explicit version wins
+    with pytest.raises(SystemExit):
+        sel(repo, version="1.1.20")                                  # not higher than the last iOS tag: the planner refuses
+
+
+def test_all_and_lists_override_auto(repo):
+    assert set(plan_of(repo, apps="all")) == set(ct.APPS)
+    assert set(plan_of(repo, apps="note,chat")) == {"note", "chat"}
+    with pytest.raises(SystemExit):
+        sel(repo, apps="chat,tsak")
+
+
+def test_tag_builds_exactly_its_app_and_never_goes_down(repo):
+    git(repo, "tag", "ios-note-v1.1.30")
+    assert sel(repo, event="push", ref="ios-note-v1.1.30") == [{"app": "note", "version": "1.1.30", "reason": "tag"}]
+    with pytest.raises(SystemExit):
+        sel(repo, event="push", ref="ios-note-v1.1.25")
     for bad in ("chat-v1.1.23", "v1.1.23", "ios-phone-v1.0.0", "ios-chat-v1.1"):
         with pytest.raises(SystemExit):
-            sel.select("push", bad, "", "", False)
+            sel(repo, event="push", ref=bad)
 
 
-def test_auto_asks_the_planner_and_may_release_nothing(tmp_path, monkeypatch):
-    plan_file(tmp_path, monkeypatch, [{"app": "task", "version": "1.1.24", "reason": "core/tasks changed"},
-                                      {"app": "chat", "version": "1.1.24", "reason": "x"}])
-    m, _ = sel.select("workflow_dispatch", "main", "auto", "", False)
-    assert [(c["app"], c["version"]) for c in m] == [("chat", "1.1.24"), ("task", "1.1.24")]
-    plan_file(tmp_path, monkeypatch, [])
-    assert sel.select("workflow_dispatch", "main", "auto", "", False)[0] == []
+def test_first_release_without_ios_tags_is_affected(tmp_path, repo):
+    for a in ct.APPS:
+        git(repo, "tag", "-d", f"ios-{a}-v1.1.20")
+    assert set(plan_of(repo)) == set(ct.APPS)
 
 
-def test_explicit_apps_dry_run_and_version(tmp_path, monkeypatch):
-    monkeypatch.delenv("ERI_RELEASE_PLAN_JSON", raising=False)
-    m, _ = sel.select("workflow_dispatch", "main", "note,chat", "", False)
-    assert [(c["app"], c["version"]) for c in m] == [("chat", ""), ("note", "")]
-    m, _ = sel.select("workflow_dispatch", "main", "all", "1.2.0", True)
-    assert [c["app"] for c in m] == ["brain", "chat", "note", "task"] and {c["version"] for c in m} == {"1.2.0"}
-    with pytest.raises(SystemExit):
-        sel.select("workflow_dispatch", "main", "chat,tsak", "", False)
+def test_catalog_is_what_the_gradle_graph_says():
+    assert ct.build() == json.loads((ROOT / ".github/ios-apps.json").read_text())
+    assert ct.main(["x", "--check"]) == 0
 
 
-def test_upload_without_version_needs_the_planner(tmp_path, monkeypatch):
-    plan_file(tmp_path, monkeypatch, [{"app": "chat", "version": "1.1.30"}])
-    assert sel.select("workflow_dispatch", "main", "chat", "", True)[0][0]["version"] == "1.1.30"
-    plan_file(tmp_path, monkeypatch, [])
-    with pytest.raises(SystemExit):
-        sel.select("workflow_dispatch", "main", "chat", "", True)
+def test_catalog_paths_exist_and_cover_each_frameworks_dependencies():
+    for e in json.loads((ROOT / ".github/ios-apps.json").read_text()):
+        for p in e["paths"]:
+            assert (ROOT / p).exists(), f"{e['app']}: {p}"
+        for m in ct.closure(ROOT, e["app"]):
+            assert f"apps/brain-android/{m}" in e["paths"] or m.startswith(":")
+    chat = {e["app"]: e["paths"] for e in json.loads((ROOT / ".github/ios-apps.json").read_text())}["chat"]
+    assert "apps/brain-android/core/chatui" in chat and "apps/brain-android/core/notes" not in chat
 
 
-def test_unreadable_planner_output_never_means_nothing(tmp_path, monkeypatch):
-    (tmp_path / "p.json").write_text('{"apps": [{"app": "chat"}]}')
-    monkeypatch.setenv("ERI_RELEASE_PLAN_JSON", str(tmp_path / "p.json"))
-    with pytest.raises(SystemExit):
-        sel.select("workflow_dispatch", "main", "auto", "", False)
+def test_global_paths_match_the_catalog_generator():
+    assert sel_mod.GLOBAL_PATHS == ct.GLOBAL
+
+
+def test_only_uploaded_apps_get_a_tag():
+    def job(app, concl, upload):
+        return {"name": f"attempt1 ({app}) / ERI {app}", "conclusion": concl,
+                "steps": [{"name": "Upload to TestFlight", "conclusion": upload}]}
+    jobs = [job("chat", "success", "success"), job("note", "success", "skipped"), job("task", "failure", "failure"),
+            job("brain", "cancelled", None)]
+    assert tr.uploaded_apps(jobs) == ["chat"]

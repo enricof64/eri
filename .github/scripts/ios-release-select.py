@@ -2,23 +2,24 @@
 # SPDX-License-Identifier: MPL-2.0
 """Which iOS apps does this run build, and at which version? (ios-testflight.yml, job `plan`)
 
-Owner rule (2026-12-16): never release every app every time. Only an app whose code changed since ITS last iOS release gets a new
-version and a build. That judgement is NOT made here: it belongs to the shared planner `.github/scripts/release-plan.py`
-(`--platform ios`), which also keeps the version aligned with the Android per-app version of the same moment. This script only turns
-the request into the build matrix and is the single place that knows the planner's output shape.
+Owner rule (2026-12-16): never release every app every time. The judgement is the shared planner `.github/scripts/release-plan.py
+--platform ios` (per app: last iOS tag `ios-<app>-vX.Y.Z`, files changed since THAT commit, does one of them reach the app's `paths`
+in `.github/ios-apps.json` or a global path, next version). This script only calls it with the real flags and turns its answer into the
+build matrix, plus one iOS-specific rule: ALIGNMENT with Android.
 
-    ios-release-select.py --event push|workflow_dispatch --ref-name NAME --apps auto|all|chat,note --version X.Y.Z --upload true|false
+    ios-release-select.py --event push|workflow_dispatch --ref-name NAME --apps auto|all|chat,note --version X.Y.Z [--root DIR]
 
-Requests:
-  tag push ios-<app>-vX.Y.Z   that app at that version (an explicit human decision, the planner is not asked)
-  apps=auto (default)         ask the planner, platform ios, over the four apps: it returns the AFFECTED ones with their next version
-  apps=all | a list           those apps; ask the planner with --force for each version unless `version` is given, or the run is a
-                              dry run (upload false) with no version, where the version stays the committed apps/brain-ios/VERSION ('')
-Planner output accepted (JSON on stdout): {"apps": [{"app": "chat", "version": "1.1.24", "reason": "..."}]} (also key "release",
-entries may carry "next_version"). Anything else fails loudly: a plan that cannot be read never turns into "nothing to release".
-Test hook: ERI_RELEASE_PLAN_JSON=<file> is read INSTEAD of running the planner (offline tests; never set in a workflow).
+  tag push ios-<app>-vX.Y.Z   that app at that version (explicit human decision; planner not asked, but the version must be higher
+                              than any other iOS tag of the app: App Store Connect never accepts a lower one)
+  apps=auto (default)         planner mode auto: only the affected apps (first release = no iOS tag yet = affected)
+  apps=all | a list           those apps, whether changed or not
+  version (optional)          passed as the planner's --tag: this version for every released app (must beat each app's last iOS tag)
 
-Outputs (GITHUB_OUTPUT): matrix=[{"app","version"}...], any=true|false. The summary says what was chosen and why, also for "nothing".
+ALIGNMENT: the iOS version of an app is max(planner's next iOS version, the highest Android per-app tag `<app>-vX.Y.Z` of the SAME app),
+so an app released on both platforms in the same moment carries the same number (the first iOS Chat build went out as 0.1.0 and the planner
+alone would continue from 1.0.0). It is never lower than the planner's, so the monotonic App Store rule holds. Nothing to release = `any=false`.
+
+Outputs (GITHUB_OUTPUT): matrix=[{"app","version"}...], any=true|false. The summary shows the planner's table and the alignment.
 """
 from __future__ import annotations
 
@@ -34,75 +35,86 @@ ROOT = Path(__file__).resolve().parents[2]
 APPS = ["brain", "chat", "note", "task"]
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 TAG = re.compile(r"ios-(brain|chat|note|task)-v(\d+\.\d+\.\d+)")
-TAG_SCHEME = "ios-{app}-v{version}"
+TAG_SCHEME = "ios-{prefix}-v{version}"
+CATALOG = ".github/ios-apps.json"
+GLOBAL_PATHS = ["apps/brain-ios/Shared", "apps/brain-ios/ShareExtension", "apps/brain-ios/NotificationService", "apps/brain-ios/Widgets",
+                "apps/brain-ios/scripts", "apps/brain-ios/generate-xcodeproj.rb", "apps/brain-ios/VERSION",
+                "apps/brain-android/build-logic", "apps/brain-android/gradle", "apps/brain-android/build.gradle.kts",
+                "apps/brain-android/settings.gradle.kts", "apps/brain-android/gradle.properties"]  # = GLOBAL of ios-catalog.py (a test compares)
 
 
-def parse_apps(raw: str) -> list[str]:
-    raw = raw.replace(" ", "").lower() or "chat"
-    if raw == "all":
-        return list(APPS)
-    asked = raw.split(",")
-    bad = [a for a in asked if a not in APPS]
+def vt(v: str) -> tuple[int, int, int]:
+    return tuple(int(x) for x in v.split("."))  # type: ignore[return-value]
+
+
+def tags(root: Path) -> list[str]:
+    return subprocess.run(["git", "tag", "-l"], cwd=root, capture_output=True, text=True, check=True).stdout.split()
+
+
+def android_version(all_tags: list[str], app: str) -> str | None:
+    best = None
+    for t in all_tags:
+        m = re.fullmatch(rf"{app}-v(\d+\.\d+\.\d+)", t)
+        if m and (best is None or vt(m.group(1)) > vt(best)):
+            best = m.group(1)
+    return best
+
+
+def parse_apps(raw: str) -> str:
+    raw = raw.replace(" ", "").lower() or "auto"
+    if raw in ("auto", "all"):
+        return raw
+    bad = [a for a in raw.split(",") if a not in APPS]
     if bad:  # a typo must not silently build fewer apps
         raise SystemExit(f"unknown app(s) {bad} (brain,chat,note,task, all or auto)")
-    return [a for a in APPS if a in asked]
+    return raw
 
 
-def run_planner(apps: list[str], force: bool) -> list[dict]:
-    plan_file = os.environ.get("ERI_RELEASE_PLAN_JSON")
-    if plan_file:
-        text = Path(plan_file).read_text()
-    else:
-        script = ROOT / ".github/scripts/release-plan.py"
-        if not script.exists():
-            raise SystemExit("the shared planner .github/scripts/release-plan.py is not in this checkout: cannot choose apps/versions "
-                             "(pass explicit `apps` and `version`, or wait for the planner)")
-        cmd = [sys.executable, str(script), "--platform", "ios", "--apps", ",".join(apps), "--tag-scheme", TAG_SCHEME]
-        if force:
-            cmd.append("--force")
-        text = subprocess.run(cmd, check=True, capture_output=True, text=True, cwd=ROOT).stdout
-    data = json.loads(text)
-    items = data.get("apps", data.get("release")) if isinstance(data, dict) else None
-    if not isinstance(items, list):
-        raise SystemExit("planner output has no 'apps' list")
-    out = []
-    for it in items:
-        if isinstance(it, str):
-            raise SystemExit(f"planner entry '{it}' has no version")
-        app, ver = it.get("app"), it.get("version") or it.get("next_version")
-        if app not in APPS or not SEMVER.fullmatch(str(ver or "")):
-            raise SystemExit(f"planner entry not understood: {it}")
-        out.append({"app": app, "version": ver, "reason": it.get("reason", "")})
-    return out
+def run_planner(root: Path, apps: str, version: str, summary: Path | None) -> dict:
+    cmd = [sys.executable, str(root / ".github/scripts/release-plan.py"), "--platform", "ios", "--apps-json", str(root / CATALOG),
+           "--apps", apps, "--tag-scheme", TAG_SCHEME, "--root", str(root)]
+    for g in GLOBAL_PATHS:
+        cmd += ["--global-path", g]
+    if version:
+        cmd += ["--tag", version]
+    if summary:
+        cmd += ["--summary", str(summary)]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SystemExit((p.stderr.strip() or p.stdout.strip() or "release-plan.py failed").replace("::error::", ""))
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        raise SystemExit("release-plan.py printed no JSON")
 
 
-def select(event: str, ref_name: str, apps_in: str, version: str, upload: bool) -> tuple[list[dict], str]:
+def select(root: Path, event: str, ref_name: str, apps_in: str, version: str, summary: Path | None = None) -> tuple[list[dict], str]:
     if version and not SEMVER.fullmatch(version):
         raise SystemExit(f"version '{version}' must look like 1.2.3")
     if event == "push":
         m = TAG.fullmatch(ref_name)
         if not m:
             raise SystemExit(f"tag '{ref_name}' must be ios-<brain|chat|note|task>-vX.Y.Z")
-        return [{"app": m.group(1), "version": m.group(2), "reason": "tag"}], f"tag {ref_name}"
+        app, ver = m.group(1), m.group(2)
+        higher = [t for t in tags(root) if (x := TAG.fullmatch(t)) and x.group(1) == app and vt(x.group(2)) > vt(ver)]
+        if higher:
+            raise SystemExit(f"{ref_name} is lower than the existing {higher[0]}: App Store Connect never accepts a lower version")
+        return [{"app": app, "version": ver, "reason": "tag"}], f"tag {ref_name}"
     if event != "workflow_dispatch":
         raise SystemExit(f"event '{event}' may not build a store release")
-    mode = (apps_in or "auto").strip().lower()
-    if mode == "auto":
-        plan = run_planner(list(APPS), force=False)
-        picked = [p for a in APPS for p in plan if p["app"] == a]
-        if version:  # an explicit version overrides the planner's, for the apps it chose
-            picked = [{**p, "version": version} for p in picked]
-        return picked, "auto: apps changed since their last iOS release (shared planner)"
-    apps = parse_apps(mode)
-    if version:
-        return [{"app": a, "version": version, "reason": "explicit"} for a in apps], "explicit apps and version"
-    if not upload:  # dry run with the committed VERSION
-        return [{"app": a, "version": "", "reason": "dry run, committed VERSION"} for a in apps], "explicit apps, dry run"
-    plan = {p["app"]: p for p in run_planner(apps, force=True)}
-    missing = [a for a in apps if a not in plan]
-    if missing:
-        raise SystemExit(f"the planner gave no version for {', '.join(missing)}")
-    return [plan[a] for a in apps], "explicit apps, versions from the planner"
+    mode = parse_apps(apps_in)
+    plan = run_planner(root, mode, version, summary)
+    all_tags = tags(root)
+    out = []
+    for a in plan["release"]:
+        app, ver, why = a["app"], a["version"], a["reason"]
+        av = android_version(all_tags, app)
+        if av and not version and vt(av) > vt(ver):
+            why += f"; aligned with Android {app}-v{av} (planner alone: {ver})"
+            ver = av
+        out.append({"app": app, "version": ver, "reason": why})
+    out.sort(key=lambda c: APPS.index(c["app"]))
+    return out, f"apps={mode} (shared planner, platform ios)"
 
 
 def main() -> int:
@@ -111,17 +123,20 @@ def main() -> int:
     ap.add_argument("--ref-name", default="")
     ap.add_argument("--apps", default="auto")
     ap.add_argument("--version", default="")
-    ap.add_argument("--upload", default="false")
+    ap.add_argument("--root", default=str(ROOT))
     a = ap.parse_args()
+    table = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "ios-release-plan.md"
     try:
-        chosen, why = select(a.event, a.ref_name, a.apps, a.version.strip(), a.upload == "true")
-    except SystemExit as e:
+        chosen, why = select(Path(a.root), a.event, a.ref_name, a.apps, a.version.strip(), table)
+    except (SystemExit, subprocess.CalledProcessError) as e:
         print(f"::error::{e}")
         return 1
     matrix = [{"app": c["app"], "version": c["version"]} for c in chosen]
-    lines = [f"### iOS release plan: {why}"] + [f"- {c['app']} {c['version'] or '(committed VERSION)'}: {c.get('reason') or ''}" for c in chosen]
+    lines = [f"### iOS release plan: {why}"] + [f"- {c['app']} {c['version']}: {c.get('reason') or ''}" for c in chosen]
     if not chosen:
         lines.append("- nothing to release: no iOS app changed since its last iOS release. No approval, no macOS job.")
+    if table.exists():
+        lines += ["", table.read_text()]
     print("\n".join(lines))
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:

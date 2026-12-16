@@ -8,8 +8,9 @@
 #       required (given, or the planner's) and the run must be on main or on an ios-<app>-v* tag.
 #   - `auto` = ONLY the apps whose code changed since THEIR last iOS release, each at its own next
 #       version. Owner rule 2026-12-16: never release all the apps every time. The judgement is the
-#       shared planner `.github/scripts/release-plan.py --platform ios` (also keeps the version
-#       aligned with the Android per-app version); .github/scripts/ios-release-select.py turns its
+#       shared planner `.github/scripts/release-plan.py --platform ios` over the catalog
+#       .github/ios-apps.json (paths per app, built by ios-catalog.py); the version is the planner's next
+#       iOS version, raised to the Android per-app version of the same app when that is higher; .github/scripts/ios-release-select.py turns its
 #       answer into the build matrix. Nothing changed = the `plan` job says so and the run ENDS
 #       GREEN without an approval and without a macOS job.
 #   - push of a tag `ios-<app>-vX.Y.Z` (e.g. ios-chat-v1.1.23): that ONE app, version = the
@@ -70,7 +71,7 @@ on:
         default: "auto"
         type: string
       version:
-        description: "Marketing version X.Y.Z for every selected app (empty = the planner's per-app version; with an explicit list and no upload: the committed VERSION)"
+        description: "Marketing version X.Y.Z for every selected app (empty = each app's next version from the planner, aligned with its Android version)"
         required: false
         default: ""
         type: string
@@ -114,10 +115,9 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           IN_APPS: ${{ inputs.apps }}
           IN_VERSION: ${{ inputs.version }}
-          IN_UPLOAD: ${{ inputs.upload }}
         run: |
           python3 .github/scripts/ios-release-select.py --event "$EVENT" --ref-name "$REF_NAME" \
-            --apps "${IN_APPS:-auto}" --version "$IN_VERSION" --upload "${IN_UPLOAD:-false}"
+            --apps "${IN_APPS:-auto}" --version "$IN_VERSION"
 
   # The single approval. No secret is used here: the reviewer of `testflight` clicks once.
   gate:
@@ -346,3 +346,26 @@ jobs:
       - name: Wait before the next attempt
         if: ${{ steps.decide.outputs.retry == 'true' }}
         run: sleep 120
+
+  # Marks what really reached TestFlight so that the next `auto` plan compares with it (tags ios-<app>-vX.Y.Z on this commit).
+  # Only for a dispatch that uploaded; a tag push already has its tag. No secret, no environment.
+  record:
+    name: Record the iOS release tags
+    needs: [plan, attempt1, decide-1, attempt2, decide-2, attempt3, decide-3, attempt4, decide-4, attempt5, decide-5]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.upload && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Tag the apps that were uploaded
+        run: python3 .github/scripts/ios-tag-releases.py --plan "$PLAN_MATRIX"
