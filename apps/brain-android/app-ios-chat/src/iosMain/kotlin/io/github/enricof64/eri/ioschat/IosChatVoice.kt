@@ -31,6 +31,16 @@ class IosChatVoice(
     override val session: StateFlow<VoiceChatSession?> = _session.asStateFlow()
     override val denied: StateFlow<Boolean> = _denied.asStateFlow()
 
+    // the choice is remembered for the next voice chat, as on Android (`voice_route` / `earpiece`)
+    private val prefs = platform.Foundation.NSUserDefaults.standardUserDefaults
+    override val route = object : io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl {
+        private val inner = audio.route
+        override val state get() = inner.state
+        override fun setEarpiece(on: Boolean) { prefs.setBool(on, forKey = EARPIECE_KEY); inner.setEarpiece(on) }
+    }.also { it.setEarpiece(prefs.boolForKey(EARPIECE_KEY)) }
+
+    private companion object { const val EARPIECE_KEY = "eri.voice.route.earpiece" }
+
     override fun start(conversationId: String?) = start(conversationId, null) { _, _ -> }
 
     override fun start(

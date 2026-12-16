@@ -77,7 +77,7 @@ class AgentsArea : PanelArea {
             }
             return
         }
-        val (agentsVm, studioVm) = rememberAgentsAndStudio(source, ctx.backend.studioSource)
+        val (agentsVm, studioVm) = rememberAgentsAndStudio(source, ctx.backend.studioSource, ctx.autonomyCache)
         val errors = rememberChatErrorTexts()
         val errorsNow by rememberUpdatedState(errors)
         val rosterVm = remember(source) { RosterViewModel(source) { e -> errorsNow.text(e) } }

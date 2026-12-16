@@ -32,6 +32,8 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        // CI only: Maven Central answers 429 to shared runners; Google's mirror of Central is asked first (a 404 falls through to Central).
+        if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -41,6 +43,8 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // CI only: Maven Central answers 429 to shared runners; Google's mirror of Central is asked first (a 404 falls through to Central).
+        if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // Solo per android-vad (Silero VAD, MIT), pubblicato su JitPack e non su Maven Central.
         maven("https://jitpack.io") {

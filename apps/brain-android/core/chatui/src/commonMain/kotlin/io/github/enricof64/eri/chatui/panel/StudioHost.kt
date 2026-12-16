@@ -104,10 +104,14 @@ internal fun rememberSharedAccounts(repository: BrainRepository?): List<String> 
 
 /** The view models of the agents and the Studio over [agents] / [studio], their scopes cancelled when the page leaves. */
 @Composable
-internal fun rememberAgentsAndStudio(agents: AgentSource, studio: StudioSource?): Pair<AgentsViewModel, StudioViewModel?> {
+internal fun rememberAgentsAndStudio(
+    agents: AgentSource,
+    studio: StudioSource?,
+    autonomyCache: io.github.enricof64.eri.chat.data.AutonomyCache = io.github.enricof64.eri.chat.data.NoAutonomyCache,
+): Pair<AgentsViewModel, StudioViewModel?> {
     val errors = rememberChatErrorTexts()
     val errorsNow by rememberUpdatedState(errors)
-    val agentsVm = remember(agents) { AgentsViewModel(agents) { e -> errorsNow.text(e) } }
+    val agentsVm = remember(agents) { AgentsViewModel(agents, autonomyCache) { e -> errorsNow.text(e) } }
     val studioVm = remember(studio) { studio?.let { s -> StudioViewModel(s) { e -> errorsNow.text(e) } } }
     DisposableEffect(agentsVm, studioVm) { onDispose { agentsVm.viewModelScope.cancel(); studioVm?.viewModelScope?.cancel() } }
     return agentsVm to studioVm
@@ -120,7 +124,7 @@ internal fun rememberAgentsAndStudio(agents: AgentSource, studio: StudioSource?)
  */
 @Composable
 fun StudioHost(ctx: PanelContext, agentSource: AgentSource, studioSource: StudioSource, repository: BrainRepository?) {
-    val (agentsVm, studioVm) = rememberAgentsAndStudio(agentSource, studioSource)
+    val (agentsVm, studioVm) = rememberAgentsAndStudio(agentSource, studioSource, ctx.autonomyCache)
     requireNotNull(studioVm)
     val errors = rememberChatErrorTexts()
     val errorsNow by rememberUpdatedState(errors)

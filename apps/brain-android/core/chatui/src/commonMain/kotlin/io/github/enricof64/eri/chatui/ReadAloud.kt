@@ -3,6 +3,8 @@ package io.github.enricof64.eri.chatui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -65,6 +67,12 @@ class ReadAloudController(private val out: SpeechOut) : ReadAloud {
         out.stop()
     }
 }
+
+/**
+ * How a screen fetches the server voice for a piece of text (SPEC §853.7): the text and the device language in, PCM clips out as the
+ * server renders them. Provided by `ChatFull` for a host that reads aloud in ERI's own voice (iOS); null = the system voice only.
+ */
+val LocalServerSpeech = staticCompositionLocalOf<((text: String, lang: String?) -> Flow<io.github.enricof64.eri.shared.net.SpeechClip>)?> { null }
 
 /** The read-aloud of this platform, or null where the host does not offer it (the action is then hidden). */
 @Composable

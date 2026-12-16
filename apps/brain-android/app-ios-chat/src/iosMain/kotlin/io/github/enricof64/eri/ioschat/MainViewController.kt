@@ -98,6 +98,8 @@ fun MainViewController(): UIViewController {
         accounts = accounts,
         devPage = dev?.page,
         offline = offlineStorage::forProfile,
+        autonomyCache = offlineStorage::autonomyCache,
+        secureScreen = io.github.enricof64.eri.chatui.ios.iosSecureScreen(),
         offlineRetain = { ids ->
             offlineStorage.retain(ids)
             // a profile that is gone takes its list of work spaces with it

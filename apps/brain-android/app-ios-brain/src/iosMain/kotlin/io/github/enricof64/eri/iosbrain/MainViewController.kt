@@ -113,6 +113,8 @@ fun MainViewController(): UIViewController {
             pdf = io.github.enricof64.eri.chatui.ios.phone.IosPdfPlatform(),
             deviceTools = deviceTools,
             fixture = dev?.fixture == true,
+            secureScreen = io.github.enricof64.eri.chatui.ios.iosSecureScreen(),
+            autonomyCache = if (dev?.fixture == true) null else offlineStorage::autonomyCache,
         ),
         chatTools = io.github.enricof64.eri.chatui.ios.IosComposerTools(canned = false),
         chatComposerPrefs = if (dev?.fixture == true) null else io.github.enricof64.eri.chatui.composer.KeyValueComposerPrefs(UserDefaultsKeyValueStorage()),

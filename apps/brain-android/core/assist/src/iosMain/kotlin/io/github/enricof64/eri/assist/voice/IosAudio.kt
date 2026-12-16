@@ -12,6 +12,7 @@ import io.github.enricof64.eri.shared.assist.voice.OutputLevelTimeline
 import io.github.enricof64.eri.shared.assist.voice.PlaybackReserve
 import io.github.enricof64.eri.shared.assist.voice.Pcm
 import io.github.enricof64.eri.shared.assist.voice.VoiceAudioKit
+import io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl
 import io.github.enricof64.eri.shared.assist.voice.pcm16ToFloat
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -340,6 +341,9 @@ internal class IosPlayback(private val host: IosVoiceEngine, private val log: (S
 class IosVoiceAudio(private val log: (String) -> Unit = {}) {
     private val host = IosVoiceEngine(log)
     val permission = IosMicPermission()
+
+    /** The loudspeaker/earpiece button of the voice screen (the choice applies to the open conversation and the next ones). */
+    val route: VoiceRouteControl get() = host.routeControl
 
     /**
      * A fresh set of ports for ONE conversation: its playback is dead after
