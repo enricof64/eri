@@ -155,6 +155,8 @@ class AndroidChatHomePlatform(private val context: Context) : ChatHomePlatform {
         }
     }
 
+    override val pdfPlatform: io.github.enricof64.eri.chatui.sources.PdfPlatform by lazy { AndroidPdfPlatform(context.applicationContext) }
+
     @Composable
     override fun PdfViewerDialog(v: PdfView, onDismiss: () -> Unit) = io.github.enricof64.eri.chat.ui.PdfViewerDialog(v, onDismiss)
 

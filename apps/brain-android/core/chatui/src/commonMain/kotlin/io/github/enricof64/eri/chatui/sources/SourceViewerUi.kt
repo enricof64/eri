@@ -68,9 +68,9 @@ fun SourceViewerOverlay(model: SourceViewerModel, pdf: PdfPlatform?) {
     }
 }
 
-/** One PDF page with previous / next; the platform draws the page, this draws the bar and the page number. */
+/** One PDF page with previous / next (also the mail card's and the iOS chat's PDF attachment viewer); the platform draws the page, this draws the bar and the page number. */
 @Composable
-private fun PdfPageScreen(v: PdfView, pdf: PdfPlatform, onClose: () -> Unit) {
+fun PdfPageScreen(v: PdfView, pdf: PdfPlatform, onClose: () -> Unit) {
     val c = BrainTheme.colors
     val bytes = v.bytes
     val count = remember(bytes) { bytes?.let { pdf.pageCount(it) } }

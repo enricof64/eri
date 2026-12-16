@@ -363,6 +363,10 @@ class MailCardController(
     suspend fun image(index: Int, variant: String): ByteArray? =
         try { api.attachmentImage(state.id, index, variant) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
 
+    /** The PDF itself of attachment [index] (server variant `preview`), or null: not a PDF, too large, gone. Same owner check as the thumbnail. */
+    suspend fun pdf(index: Int): ByteArray? =
+        image(index, "preview")?.takeIf { io.github.enricof64.eri.chat.conversation.PdfAttachments.acceptable(it) }
+
     suspend fun undoSend() = run("undoing") { state.fold(api.undo(state.id, MailUndoBody(state.nonce)), now()) }
 
     suspend fun rewrite(instruction: String) {

@@ -55,7 +55,7 @@ class MailCardsHttp(
         post("${path(id)}/check", BrainJson.encodeToString(MailCheckBody.serializer(), body), MailCheckResult.serializer()).warnings
 
     override suspend fun attachmentImage(id: String, index: Int, variant: String): ByteArray? {
-        if (variant != "thumb" && variant != "page") return null
+        if (variant != "thumb" && variant != "page" && variant != "preview") return null
         return try {
             val resp = http.get("$baseUrl${path(id)}/attachments/$index/$variant") { bearerAuth(token) }
             if (resp.status.isSuccess()) resp.readRawBytes() else null
