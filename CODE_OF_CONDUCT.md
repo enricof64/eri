@@ -1,6 +1,3 @@
-Versione italiana: si applica il testo inglese; traduzione ufficiale:
-https://www.contributor-covenant.org/it/version/2/1/code_of_conduct/
-
 
 # Contributor Covenant Code of Conduct
 
