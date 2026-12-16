@@ -20,6 +20,8 @@ a movement, and dropping the overlay (the rollback file of each slice) restores 
 
 `FINANCE_WRITES_ENABLED` (brain-assist) lets the agent ask for the writes below as phone cards.
 
+**Host setting.** The plan adds four read-only operations to the finance service (`native_budget_status`, `native_can_i_afford`, `native_subscriptions`, `native_merchant_lookup`), which the finance agent admits through its `native_*` family. They count against the MCP tool cap: set `MCP_MAX_TOOLS` to **105** (it was 101 with the bank-side reads) when you turn the plan on, or the cap silently drops a tool.
+
 1. **Per person.** After the flags, each person turns the plan on from their own Finance setup screen (`PUT native/plan/setting`, `enabled`). Until then every
    route answers 404 and the screens and the agent show nothing: the behaviour is byte-identical to before (a test pins it).
 2. **Schema.** `PgStore.ensure_schema()` applies `schema_plan_b1.sql` ... `schema_plan_b4.sql` (additive, idempotent) only with `FINANCE_PLAN_ENABLED`. Each has a

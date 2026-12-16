@@ -448,6 +448,9 @@ def install(app: Any) -> None:
     from . import plan_env_routes               # SPEC 943 B2/B5/B6: envelopes, daily spend, waterfall, affordability
     app.include_router(plan_env_routes.router)
     plan_env_routes.install_visible(app)
+    from . import plan_rules_routes              # SPEC 943 B3/B4: rules, subscriptions, merchant lookup
+    app.include_router(plan_rules_routes.router)
+    plan_rules_routes.install_visible(app)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):

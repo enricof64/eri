@@ -221,6 +221,14 @@ async def _load_txs(request: Request, who: Caller, dal: date, al: date) -> Tuple
             stats["trasferimenti_abbinati"] = sum(1 for t in txs if t.categoria == cashflow.TRANSFER_CAT) // 2
         except native_store_error:                      # the overlay store is down: fall back to the greedy pairing, never a broken screen
             txs, stats["trasferimenti_abbinati"] = cashflow.pair_transfers(txs)
+    if await plan_runtime.is_on(request, who.user, "RULES"):          # SPEC 943.6: own category > rules > merchant definition
+        from .plan import category_overlay, ops_rules, registry
+        try:
+            subs = (await plan_runtime.store(request, "subs", registry.FACTORIES["subs"])
+                    if await plan_runtime.is_on(request, who.user, "SUBSCRIPTIONS") else None)
+            txs = await category_overlay.apply(txs, who.user, await plan_runtime.store(request, "rules", registry.FACTORIES["rules"]), subs)
+        except native_store_error:
+            pass                                          # the rule store is down: the feed's own categories, never a broken screen
     return txs, stats, conti
 
 

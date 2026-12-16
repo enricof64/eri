@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..identity import Caller
 from ..native.store import StoreError
 from ..plan import loaders, read_transfers, registry, runtime, transfer_service as S
-from ..plan import ops_plan, ops_transfers  # noqa: F401  register the ops and their stores
+from ..plan import ops_plan, ops_rules, ops_transfers  # noqa: F401  register the ops and their stores
 from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 

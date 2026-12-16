@@ -324,6 +324,34 @@ Web: the existing chart helpers and §903's sparkline, donut and Sankey layout c
 
 **Risks**: false positives of the matcher on round recurring amounts (mitigated by the cap, the tie rule, the opt-in and the one-tap undo); descriptors that hide a person's name in a lookup (mitigated by the never-look-up rule and the test on the recorded request); a rule that is too broad (the preview); two budgets in wrapper mode (the capability line); an LLM that makes up a merchant (sources required, otherwise unknown).
 
+#### 943.15.1 Slice B1: status (2026-12-16, built, all behind flags, nothing deployed)
+
+Built: `plan/transfers.py` (pure matcher: hard pair rule, score, evidence override, one-to-one assignment with the tie rule, fee and FX cases, card/investment/sweep kinds, rule learning, stale links, unallocated card settlements), `plan/filters.py` (`exclude_transfers`, the single filter, wired into `app._load_txs` so every view and legacy tool reads it; the greedy `pair_transfers` is skipped only for a person with the feature on), `plan/store_links.py` (Memory + Postgres, per person), `native/schema_plan_b1.sql` + rollback, ops `transfer_link`, `transfer_unlink`, `transfer_mark_external`, `transfer_rule_set`, `transfer_confirm_queue`, `transfer_auto_set` (and `transfer_reject`, screens only), the `GET transfers` route, `python -m finance_agent.plan.run {match,report}`. Deviations: the link row also keeps `amount_cents`, the two account ids and the two booking days (for the lists, rule learning and stale detection; no description); `plan_setting` is created by the B1 file because every slice needs the person's switch; the golden vectors are one file per slice (`golden_vectors_plan_b<N>.json`). **Not verified**: Postgres paths (never run against a database here), real-data hit rate (the operator's `plan.run report` decides the thresholds), the FX path on real feeds (the feed rows carry no currency yet: the engine supports it, the wiring passes the base currency), the Kotlin/web `commonTest` copies of the vectors (stubs only).
+
+#### 943.15.2 Slice B2: status (built)
+
+`plan/envelopes.py` (limits per month, rollover none|carry|cap, pace, projection, suggested limits, uncategorised pot, idempotent closing), `plan/store_env.py`, `native/schema_plan_b2.sql` + rollback, ops `limit_set`, `limit_archive`, `rollover_set`, `limits_apply_suggested`, `plan_setting_set` (never `enabled`, `transfers_auto`, `lookup_allowed`, `require_cards`: those are the person's own switches), the typed optional `Envelope` and `Budget.envelopes` (filled by `/budget` when the plan is on) and the capability flags in `/status`. **Not verified**: Postgres; the default buffer counts all spending as essential (no category carries an essential flag yet: open question).
+
+#### 943.15.3 Slice B3: status (built)
+
+`plan/rules.py` (grouped all/any tree, regex guard, priority, dry run, order of categorisation), `plan/categoriser.py` (closed set, tiers, learning from corrections, local-model gate; the model callable is injected), `plan/store_rules.py`, `native/schema_plan_b3.sql` + rollback, ops `rule_add`, `rule_update`, `rule_delete`, `category_set`, `category_apply_batch`, `plan/category_overlay.py` (applied in `_load_txs`), `GET rules`. The person's own category is an overlay (`finance.category_override`), not a write to `transaction.category` (wrapper mode has no row to write). **Not done**: nothing calls `categoriser.suggest` yet (needs the local-model wiring and a job), and accepting a suggestion has no op. **Not verified**: Postgres, the model path.
+
+#### 943.15.4 Slice B4: status (built)
+
+`plan/merchants.py`, `plan/subscriptions.py` (detector, events, optimisation flags), `plan/lookup.py` (name-only query, recorded request, never-look-up rules, cache, cap), `plan/store_subs.py`, `native/schema_plan_b4.sql` + rollback, ops `merchant_define`, `merchant_alias_delete`, `subscription_set`, `GET subscriptions`, `POST merchants/lookup`, visible reads `native_subscriptions` and `native_merchant_lookup`. **Not done**: the «new payment to <name>» event (needs persisted seen-state), sharing a joint-account definition with the other holder, the production wiring of `app.state.plan_search` / `plan_summarise` (no search or model is called until they are set). **Not verified**: Postgres, any real search result, the thresholds on real data.
+
+#### 943.15.5 Slice B5: status (built)
+
+`plan/afford.py` (pure, read-only), `plan/read_afford.py`, `GET affordability`, visible read `native_can_i_afford`; the recurring terms come from B4's active items when the subscriptions feature is on. In wrapper mode the bank balances are not in the feed, so the answer says so in `missing` instead of using zero. **Not verified**: wrapper/native equality on a real feed.
+
+#### 943.15.6 Slices B6 and B7: status
+
+Server side of B6 built (`GET daily-spend`, `waterfall`, `envelopes`, `transfers`, `rules`, `subscriptions`, the screens' direct `native/plan/{prepare,write}` and `PUT native/plan/setting` forwarded by brain-assist). **The web screens (B6) and the Kotlin core and app screens (B7) are NOT built**: they need design decisions and a phone/browser to verify.
+
+#### 943.15.7 Agent surface: status
+
+Three brain-assist tools `finance_transfer_write`, `finance_plan_write`, `finance_rule_write` (`assist/finance_plan_tools.py`): the finance service validates and freezes a revision (`native/plan/prepare`), a `finance_write` card is shown, the executor sends the frozen arguments and the service refuses stale ones (409). Registered in the idempotency declarations, the eval-coverage exceptions, `undo_log.NO_EFFECT` (the card, not the tool, has the effect, as for the other finance writes: the domain's own undo reverses it) and the sensitive-tool pattern. The four visible reads add four operation ids to the finance OpenAPI document (49 to 53); the agent definition lists the families already, so its `tools` array and prompt are unchanged.
+
 ### 943.16 Owner decisions (2026-12-15: the owner accepted ALL four recommended defaults below)
 
 1. **Auto-link at ≥0.90**: on by default, or only after the person's one-time opt-in. **Recommended: opt-in** (first queue shows the offer; everything is a suggestion until then), with the weekly digest and one-tap undo after.

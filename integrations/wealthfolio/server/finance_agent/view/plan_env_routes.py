@@ -92,6 +92,18 @@ async def _status(request, who, month: str, envelope: str = "") -> Dict[str, Any
     return read_env.status(defs, ov, await _txs(request, who, month), month, R._A().oggi(), envelope)
 
 
+async def _due_items(request, who: Caller, txs: List[PlanTx], today: date) -> List[af.DueItem]:
+    """Active recurring items of the subscriptions slice (B4) as the affordability terms R/E need them; empty when it cannot be read."""
+    from ..plan import ops_rules, read_subs  # noqa: F401  (registers the 'subs' store)
+    try:
+        st = await runtime.store(request, "subs", registry.FACTORIES["subs"])
+        v = await read_subs.subscriptions_view(st, who.user, txs, today, with_flags=False)
+    except Exception:  # noqa: BLE001 - a store that is down leaves the answer to say «no recurring payments known»
+        return []
+    return [af.DueItem(date.fromisoformat(r["next_due"]), cents(r["amount"]), r["state"], "out", r["name"])
+            for r in v["items"] if r.get("next_due") and r["state"] in ("active", "confirmed")]
+
+
 async def _afford(request, who, amount: str, day: str, category: str, with_income: bool) -> Dict[str, Any]:
     try:
         amt = ops_plan.money(amount, "amount")
@@ -108,7 +120,9 @@ async def _afford(request, who, amount: str, day: str, category: str, with_incom
     rows = ev.month_view(defs, txs, month, t, ov)
     env_id = next((d.id for d in defs if category and (d.name.lower() == category.lower() or category in d.category_ids)), "")
     accts, bal, last = await _accounts(request, who)
-    due = list(getattr(request.app.state, "plan_due_items", None) or [])     # the subscriptions slice supplies recurring items here
+    due = list(getattr(request.app.state, "plan_due_items", None) or [])
+    if not due and flags.feature("SUBSCRIPTIONS") and (await runtime.person_setting(request, who.user)).enabled:
+        due = await _due_items(request, who, txs, t)
     inp = read_afford.build(setting, accts, bal, last, txs, rows, t, amt, target, env_id, with_income, due,
                             stale_days=flags.stale_days(), base_currency=native_currency())
     return af.afford(inp)
