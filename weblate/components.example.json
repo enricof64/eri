@@ -1,9 +1,9 @@
 {
-  "$comment": "Example payloads for POST /api/projects/eri/components/ . Not used by CI. Replace nothing secret here: tokens are passed as environment variables by apply.example.sh. Verify field names against the Weblate version you activate.",
+  "$comment": "Example payloads for POST /api/projects/eri/components/ . Not used by CI. No secrets here: tokens are passed as environment variables by apply.example.sh. Applied on hosted Weblate on 2026-12-16; the app components share the repository of 'web' (repo=weblate://eri/web). push_branch is managed by the GitHub app integration and cannot be set through the API on hosted Weblate. 'category' (a list of display names, outermost first) is not an API field: apply.example.sh creates the categories and sends the category URL instead. 'name' is the short name shown inside its category. 'new_base' is left empty on purpose (Weblate's recommendation for these formats: a new language starts as an empty file); 'language_code_style' controls the generated file name (android: values-pt-rBR, bcp: pt-BR).",
   "project": "eri",
   "defaults": {
     "repo": "https://github.com/enricof64/eri.git",
-    "vcs": "github",
+    "vcs": "github-app",
     "branch": "main",
     "push_branch": "weblate/i18n",
     "source_language": "en",
@@ -11,8 +11,20 @@
     "new_lang": "add",
     "license": "MPL-2.0",
     "check_flags": "icu-message-format",
-    "enforced_checks": ["placeholders", "icu_message_format", "icu_message_format_syntax", "plurals"],
-    "commit_pending_age": 24
+    "commit_pending_age": 24,
+    "edit_template": false,
+    "file_format_params": {
+      "json_indent": 2,
+      "json_indent_style": "spaces",
+      "json_sort_keys": "none",
+      "dos_eol": false,
+      "json_use_compact_separators": false
+    },
+    "vcs_params": {
+      "create_merge_request": true,
+      "merge_request_labels": "translations",
+      "merge_request_automerge": false
+    }
   },
   "components": [
     {
@@ -20,15 +32,1168 @@
       "slug": "web",
       "filemask": "i18n/src/*/web.json",
       "template": "i18n/src/en/web.json",
-      "new_base": "i18n/src/en/web.json"
+      "language_code_style": "bcp"
     },
     {
       "name": "Errors (shared)",
       "slug": "errors",
       "filemask": "i18n/src/*/errors.json",
       "template": "i18n/src/en/errors.json",
-      "new_base": "i18n/src/en/errors.json",
-      "$comment": "Safety domain: 100% reviewed required before a language is published. Share the repository of the first component with repo=weblate://eri/web."
+      "$comment": "Safety domain: 100% reviewed required before a language is published. Share the repository of the first component with repo=weblate://eri/web.",
+      "language_code_style": "bcp"
+    }
+  ],
+  "project_settings": {
+    "translation_review": true,
+    "check_flags": "ignore-same",
+    "enforced_checks": [
+      "placeholders",
+      "plurals",
+      "icu_message_format",
+      "icu_message_format_syntax",
+      "begin_space",
+      "end_space",
+      "java_printf_format",
+      "java_format",
+      "c_format",
+      "objc_format",
+      "python_brace_format"
+    ],
+    "addons": [
+      {
+        "component": "web",
+        "name": "weblate.git.squash",
+        "configuration": {
+          "squash": "author",
+          "append_trailers": true
+        }
+      }
+    ]
+  },
+  "app_defaults": {
+    "repo": "weblate://eri/web",
+    "new_lang": "add",
+    "source_language": "en",
+    "edit_template": false,
+    "license": "MPL-2.0",
+    "check_flags": "icu-message-format"
+  },
+  "app_components": [
+    {
+      "name": "main",
+      "slug": "and-androidapp-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/androidApp/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/androidApp/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Brain"
+      ]
+    },
+    {
+      "name": "news",
+      "slug": "and-androidapp-strings-news",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/androidApp/src/main/res/values-*/strings_news.xml",
+      "template": "apps/brain-android/androidApp/src/main/res/values/strings_news.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Brain"
+      ]
+    },
+    {
+      "name": "screens",
+      "slug": "and-androidapp-strings-screens",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/androidApp/src/main/res/values-*/strings_screens.xml",
+      "template": "apps/brain-android/androidApp/src/main/res/values/strings_screens.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Brain"
+      ]
+    },
+    {
+      "name": "speaker",
+      "slug": "and-androidapp-strings-speaker",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/androidApp/src/main/res/values-*/strings_speaker.xml",
+      "template": "apps/brain-android/androidApp/src/main/res/values/strings_speaker.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Brain"
+      ]
+    },
+    {
+      "name": "speaker sync",
+      "slug": "and-androidapp-strings-speaker-sync",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/androidApp/src/main/res/values-*/strings_speaker_sync.xml",
+      "template": "apps/brain-android/androidApp/src/main/res/values/strings_speaker_sync.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Brain"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-auto-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-auto/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-auto/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Auto"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-chat-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-chat/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-chat/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Chat"
+      ]
+    },
+    {
+      "name": "car setup",
+      "slug": "and-app-chat-strings-car-setup",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-chat/src/main/res/values-*/strings_car_setup.xml",
+      "template": "apps/brain-android/app-chat/src/main/res/values/strings_car_setup.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Chat"
+      ]
+    },
+    {
+      "name": "chat context",
+      "slug": "and-app-chat-strings-chat-context",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-chat/src/main/res/values-*/strings_chat_context.xml",
+      "template": "apps/brain-android/app-chat/src/main/res/values/strings_chat_context.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Chat"
+      ]
+    },
+    {
+      "name": "code p3",
+      "slug": "and-app-chat-strings-code-p3",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-chat/src/main/res/values-*/strings_code_p3.xml",
+      "template": "apps/brain-android/app-chat/src/main/res/values/strings_code_p3.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Chat"
+      ]
+    },
+    {
+      "name": "share widget",
+      "slug": "and-app-chat-strings-share-widget",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-chat/src/main/res/values-*/strings_share_widget.xml",
+      "template": "apps/brain-android/app-chat/src/main/res/values/strings_share_widget.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Chat"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-messaggi-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-messaggi/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-messaggi/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Messages"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-notes-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-notes/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-notes/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Note"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-phone-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-phone/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-phone/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Phone"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-app-tasks-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/app-tasks/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/app-tasks/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Task"
+      ]
+    },
+    {
+      "name": "brain",
+      "slug": "cmp-brainshell-brain-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain agenda",
+      "slug": "cmp-brainshell-brain-strings-agenda",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_agenda.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_agenda.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain assist",
+      "slug": "cmp-brainshell-brain-strings-assist",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_assist.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_assist.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain diary",
+      "slug": "cmp-brainshell-brain-strings-diary",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_diary.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_diary.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain finance",
+      "slug": "cmp-brainshell-brain-strings-finance",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_finance.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_finance.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain kanban",
+      "slug": "cmp-brainshell-brain-strings-kanban",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_kanban.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_kanban.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain knowledge",
+      "slug": "cmp-brainshell-brain-strings-knowledge",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_knowledge.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_knowledge.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain life",
+      "slug": "cmp-brainshell-brain-strings-life",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_life.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_life.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain memories",
+      "slug": "cmp-brainshell-brain-strings-memories",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_memories.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_memories.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain news",
+      "slug": "cmp-brainshell-brain-strings-news",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_news.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_news.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain screens",
+      "slug": "cmp-brainshell-brain-strings-screens",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_screens.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_screens.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "brain work forks",
+      "slug": "cmp-brainshell-brain-strings-work-forks",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/brain_strings_work_forks.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/brain_strings_work_forks.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-brainshell-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/brainshell/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Brain shell"
+      ]
+    },
+    {
+      "name": "agents",
+      "slug": "cmp-chatui-agents-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/agents_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/agents_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "artifact",
+      "slug": "cmp-chatui-artifact-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/artifact_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/artifact_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "automations",
+      "slug": "cmp-chatui-automations-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/automations_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/automations_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat",
+      "slug": "cmp-chatui-chat-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat agents roster",
+      "slug": "cmp-chatui-chat-strings-agents-roster",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_agents_roster.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_agents_roster.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat board",
+      "slug": "cmp-chatui-chat-strings-board",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_board.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_board.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat car setup",
+      "slug": "cmp-chatui-chat-strings-car-setup",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_car_setup.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_car_setup.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat chat context",
+      "slug": "cmp-chatui-chat-strings-chat-context",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_chat_context.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_chat_context.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat code activity",
+      "slug": "cmp-chatui-chat-strings-code-activity",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_code_activity.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_code_activity.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat code board",
+      "slug": "cmp-chatui-chat-strings-code-board",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_code_board.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_code_board.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat code forks",
+      "slug": "cmp-chatui-chat-strings-code-forks",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_code_forks.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_code_forks.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat code p3",
+      "slug": "cmp-chatui-chat-strings-code-p3",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_code_p3.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_code_p3.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat context ring",
+      "slug": "cmp-chatui-chat-strings-context-ring",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_context_ring.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_context_ring.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat live",
+      "slug": "cmp-chatui-chat-strings-live",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_live.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_live.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat location",
+      "slug": "cmp-chatui-chat-strings-location",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_location.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_location.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat pdf pages",
+      "slug": "cmp-chatui-chat-strings-pdf-pages",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_pdf_pages.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_pdf_pages.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat picker",
+      "slug": "cmp-chatui-chat-strings-picker",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_picker.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_picker.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat project folders",
+      "slug": "cmp-chatui-chat-strings-project-folders",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_project_folders.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_project_folders.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat redesign",
+      "slug": "cmp-chatui-chat-strings-redesign",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_redesign.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_redesign.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat share widget",
+      "slug": "cmp-chatui-chat-strings-share-widget",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_share_widget.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_share_widget.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat studio",
+      "slug": "cmp-chatui-chat-strings-studio",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_studio.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_studio.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat studio catalog",
+      "slug": "cmp-chatui-chat-strings-studio-catalog",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_studio_catalog.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_studio_catalog.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat temporary",
+      "slug": "cmp-chatui-chat-strings-temporary",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_temporary.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_temporary.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "chat trash",
+      "slug": "cmp-chatui-chat-strings-trash",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/chat_strings_trash.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/chat_strings_trash.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "code cli",
+      "slug": "cmp-chatui-code-cli-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/code_cli_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/code_cli_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "code finish",
+      "slug": "cmp-chatui-code-finish-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/code_finish_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/code_finish_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "code live",
+      "slug": "cmp-chatui-code-live-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/code_live_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/code_live_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "code newproject",
+      "slug": "cmp-chatui-code-newproject-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/code_newproject_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/code_newproject_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "code",
+      "slug": "cmp-chatui-code-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/code_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/code_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "crews",
+      "slug": "cmp-chatui-crews-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/crews_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/crews_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "extras",
+      "slug": "cmp-chatui-extras-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/extras_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/extras_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "list",
+      "slug": "cmp-chatui-list-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/list_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/list_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "mcp",
+      "slug": "cmp-chatui-mcp-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/mcp_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/mcp_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "more",
+      "slug": "cmp-chatui-more-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/more_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/more_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "offline",
+      "slug": "cmp-chatui-offline-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/offline_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/offline_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "panel",
+      "slug": "cmp-chatui-panel-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/panel_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/panel_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "phone",
+      "slug": "cmp-chatui-phone-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/phone_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/phone_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "project folders",
+      "slug": "cmp-chatui-project-folders-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/project_folders_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/project_folders_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "project page",
+      "slug": "cmp-chatui-project-page-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/project_page_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/project_page_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "safety",
+      "slug": "cmp-chatui-safety-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/safety_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/safety_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "secret card",
+      "slug": "cmp-chatui-secret-card-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/secret_card_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/secret_card_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "sources",
+      "slug": "cmp-chatui-sources-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/sources_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/sources_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "spaces",
+      "slug": "cmp-chatui-spaces-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/spaces_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/spaces_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-chatui-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "studio",
+      "slug": "cmp-chatui-studio-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/chatui/src/commonMain/composeResources/values-*/studio_strings.xml",
+      "template": "apps/brain-android/core/chatui/src/commonMain/composeResources/values/studio_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Chat UI"
+      ]
+    },
+    {
+      "name": "kanban",
+      "slug": "cmp-kanban-kanban-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/kanban/src/commonMain/composeResources/values-*/kanban_strings.xml",
+      "template": "apps/brain-android/core/kanban/src/commonMain/composeResources/values/kanban_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Kanban"
+      ]
+    },
+    {
+      "name": "messaggi",
+      "slug": "cmp-messaggi-messaggi-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/messaggi/src/commonMain/composeResources/values-*/messaggi_strings.xml",
+      "template": "apps/brain-android/core/messaggi/src/commonMain/composeResources/values/messaggi_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Messages"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-notes-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/notes/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/notes/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Note"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-onboarding-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/core/onboarding/src/androidMain/res/values-*/strings.xml",
+      "template": "apps/brain-android/core/onboarding/src/androidMain/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Onboarding"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-onboarding-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/onboarding/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/onboarding/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Onboarding"
+      ]
+    },
+    {
+      "name": "code maps",
+      "slug": "cmp-onboarding-strings-code-maps",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/onboarding/src/commonMain/composeResources/values-*/strings_code_maps.xml",
+      "template": "apps/brain-android/core/onboarding/src/commonMain/composeResources/values/strings_code_maps.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Onboarding"
+      ]
+    },
+    {
+      "name": "phone",
+      "slug": "cmp-phone-phone-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/phone/src/commonMain/composeResources/values-*/phone_strings.xml",
+      "template": "apps/brain-android/core/phone/src/commonMain/composeResources/values/phone_strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Phone"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "and-push-strings",
+      "file_format": "aresource",
+      "filemask": "apps/brain-android/core/push/src/main/res/values-*/strings.xml",
+      "template": "apps/brain-android/core/push/src/main/res/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Android",
+        "Push"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-tasks-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/tasks/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/tasks/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Task"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-today-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/today/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/today/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Today"
+      ]
+    },
+    {
+      "name": "today screens",
+      "slug": "cmp-today-today-strings-screens",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/today/src/commonMain/composeResources/values-*/today_strings_screens.xml",
+      "template": "apps/brain-android/core/today/src/commonMain/composeResources/values/today_strings_screens.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Today"
+      ]
+    },
+    {
+      "name": "main",
+      "slug": "cmp-wiki-strings",
+      "file_format": "cmp-resource",
+      "filemask": "apps/brain-android/core/wiki/src/commonMain/composeResources/values-*/strings.xml",
+      "template": "apps/brain-android/core/wiki/src/commonMain/composeResources/values/strings.xml",
+      "language_code_style": "android",
+      "category": [
+        "Compose shared UI",
+        "Wiki"
+      ]
+    },
+    {
+      "name": "InfoPlist",
+      "slug": "ios-eribrain-infoplist",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERIBrain/*.lproj/InfoPlist.strings",
+      "template": "apps/brain-ios/ERIBrain/en.lproj/InfoPlist.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Brain"
+      ]
+    },
+    {
+      "name": "AppShortcuts",
+      "slug": "ios-erichat-appshortcuts",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERIChat/*.lproj/AppShortcuts.strings",
+      "template": "apps/brain-ios/ERIChat/en.lproj/AppShortcuts.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Chat"
+      ]
+    },
+    {
+      "name": "InfoPlist",
+      "slug": "ios-erichat-infoplist",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERIChat/*.lproj/InfoPlist.strings",
+      "template": "apps/brain-ios/ERIChat/en.lproj/InfoPlist.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Chat"
+      ]
+    },
+    {
+      "name": "Localizable",
+      "slug": "ios-erichat-localizable",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERIChat/*.lproj/Localizable.strings",
+      "template": "apps/brain-ios/ERIChat/en.lproj/Localizable.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Chat"
+      ]
+    },
+    {
+      "name": "InfoPlist",
+      "slug": "ios-erinote-infoplist",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERINote/*.lproj/InfoPlist.strings",
+      "template": "apps/brain-ios/ERINote/en.lproj/InfoPlist.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Note"
+      ]
+    },
+    {
+      "name": "InfoPlist",
+      "slug": "ios-eritask-infoplist",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ERITask/*.lproj/InfoPlist.strings",
+      "template": "apps/brain-ios/ERITask/en.lproj/InfoPlist.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "ERI Task"
+      ]
+    },
+    {
+      "name": "Localizable",
+      "slug": "ios-shareextension-localizable",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/ShareExtension/*.lproj/Localizable.strings",
+      "template": "apps/brain-ios/ShareExtension/en.lproj/Localizable.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "Share extension"
+      ]
+    },
+    {
+      "name": "Localizable",
+      "slug": "ios-widgets-localizable",
+      "file_format": "strings",
+      "filemask": "apps/brain-ios/Widgets/*.lproj/Localizable.strings",
+      "template": "apps/brain-ios/Widgets/en.lproj/Localizable.strings",
+      "language_code_style": "bcp",
+      "category": [
+        "iOS",
+        "Widgets"
+      ]
     }
   ]
 }

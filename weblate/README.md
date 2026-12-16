@@ -1,7 +1,7 @@
 # Weblate: hosted (hosted.weblate.org), libre project
 
-Status: **decided, hosted Weblate (libre hosting request), owner activates it.** The repository is public under
-MPL-2.0. Decision and rationale:
+Status: **configured on hosted Weblate; the owner requests the libre-hosting approval.** The project and its
+components exist (see "Applied on hosted Weblate" below) and the repository is public under MPL-2.0. Decision and rationale:
 [`docs/design/2026-11-18-centralized-i18n-community.md`](../docs/design/2026-11-18-centralized-i18n-community.md) §3 and §7.
 The steps for the owner are in [`CHECKLIST.md`](CHECKLIST.md). Nothing in this folder talks to an external service
 by itself.
@@ -72,6 +72,99 @@ and are exported as environment variables only while running the example script.
    reviewed*, and 100% of the safety strings (`errors`, onboarding, approvals).
    `scripts/i18n-check.mjs` already refuses a published language that lacks a
    string of a `safety` domain.
+
+## Applied on hosted Weblate (2026-12-16)
+
+Set up through the REST API on `hosted.weblate.org`, project `eri` (still a
+trial: the libre-hosting request is the owner's). Payloads are in
+[`components.example.json`](components.example.json).
+
+**Components (95 + glossary).** All share the repository of `web`
+(`weblate://eri/web`), so Git is fetched once. `web` and `errors` sit at the
+project root; the 93 app components live in **categories** created through
+`POST /api/categories/` and filled with `PATCH {"category": <url>}`:
+`Android/<app>`, `Compose shared UI/<module>`, `iOS/<app>` (for example
+`Compose shared UI/Chat UI/chat live`). Moving a component does not change its
+slug (`and-*`, `cmp-*`, `ios-*`), only its URL path
+(`/projects/eri/compose-shared-ui/chat-ui/<slug>/`). A category cannot be called
+`web`: the slug clashes with the component.
+
+| Group | Count | Format | Source (base) file |
+|-------|-------|--------|--------------------|
+| `web`, `errors` | 2 | JSON (flat, ICU) | `i18n/src/en/*.json` |
+| Android apps (`app-*`, `androidApp`, `core/push`, `core/onboarding` androidMain) | 17 | Android String Resource | `values/<file>.xml` (English) |
+| Compose shared UI (`core/*/commonMain/composeResources`) | 68 | Compose Multiplatform Resource | `values/<file>.xml` (English) |
+| iOS (`apps/brain-ios/**`) | 8 | iOS strings | `en.lproj/<file>.strings` |
+
+One component per file, because those formats map one file to one language.
+Languages in the repo today: `it` everywhere, `fr` only for `app-messaggi` and
+`core/push`.
+
+Settings common to every component: push through the GitHub app with pull
+requests on (not auto-merge), PR label `translations`, translation flag
+`icu-message-format`, licence `MPL-2.0`, new languages allowed, edit base file
+off. JSON: 2-space indent, keys not sorted, UNIX newlines.
+
+**Left out on purpose.** `docs/**/*.md`; tests and fixtures
+(`brain-assist/tests/golden_prompts*`, `integrations/**/tests/**`);
+`brain-assist/assist/onboarding/assets/*.txt` (LLM prompts, not UI);
+`scripts/voice/cue-phrases` (decision for the owner); `colors.xml`,
+`themes.xml`, `drawables.xml` and resource files with no strings;
+`Localizable.xcstrings` of the desktop writing tools (the format is not
+available in Weblate's API). The iOS `InfoPlist.strings` **are** included: they
+hold the camera, microphone and local-network permission prompts the user sees.
+
+**Project settings.** Review workflow on (suggestions need a second person).
+Enforced checks: placeholders, plurals, ICU MessageFormat and its syntax,
+leading and trailing space, and the Java, C, Objective-C and `{...}` format
+checks. *Unchanged translation* off (`ignore-same`). Add-on *Squash Git
+commits* per author on `web` (the repository owner). Commit messages use the
+project templates, which carry no personal data (the translator is the Git
+author). Machine translation: nothing configured. Glossary: ERI, Brain, Chat,
+Note, Task (kept as is) and Approve, Deny, Grant (safety vocabulary, per
+language). The project is open: not locked.
+
+**New languages.** Weblate decides the file name of a new language from the
+component's *Language code style* and the template. Both are set explicitly:
+*Template for new translations* is empty (Weblate's recommendation for these
+formats: a new language starts as an empty file and fills up as strings are
+translated, instead of shipping a copy of the English text), and the style is
+`android` for Android and Compose (`values-fr`, `values-pt-rBR`) and `bcp` for
+iOS and the JSON domains (`fr.lproj`, `pt-BR.lproj`, `i18n/src/pt-BR/web.json`).
+Two things Weblate cannot know: a new language must also be added to
+`i18n/config.json` as `draft` (its status decides where the language is
+published), and a Weblate-created iOS `<lang>.lproj` folder may still need to be
+registered in the Xcode project by the maintainer.
+
+**Glossary.** Italian is filled: ERI, Brain, Chat, Note, Task unchanged;
+Approve = Approva, Deny = Nega, Grant = Concedi. Each new language needs its own
+row for Approve, Deny and Grant.
+
+**Not in Weblate: `scripts/voice/cue-phrases/*.json`.** They look like per-language
+text but are not translation units: the `id` of every phrase is language
+specific (`guten_morgen`, `buongiorno`) and becomes a file name, so the files
+share no keys and Weblate would see five unrelated sources; the arrays of objects
+are not what its JSON format edits, and a flat re-serialisation would drop the
+`when` day-part tags. A new language is a copy of one file (documented in
+`docs/operate/voices.md`).
+
+**Manual steps for the owner.**
+
+- Request libre hosting for the project (the only thing that is not an API call).
+- The *Push branch* (`weblate/i18n`) is managed by the GitHub app integration:
+  the API refuses to set it and leaves the field empty. Leave it as it is. The
+  first real Weblate pull request shows the branch name Weblate uses; note it
+  here if it differs.
+- Install the GitHub webhook (step 4) if the GitHub app does not already deliver
+  push events.
+- On a Weblate pull request that touches `i18n/src/*/web.json` the maintainer runs
+  `node scripts/i18n-generate.mjs` and pushes the regenerated
+  `eri-brain-dashboard/locales/<lang>.json`: the CI check `i18n central source`
+  requires the generated locales to match.
+- Weblate checks cannot see alerts through the API; open the project page once
+  after the first sync and read the *Alerts* tab of a couple of components.
+- Per language, when it starts: Approve/Deny/Grant in the glossary, the language
+  in `i18n/config.json`, a reviewer.
 
 ## Known open items before activating
 
