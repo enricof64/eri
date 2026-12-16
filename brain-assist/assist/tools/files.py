@@ -125,6 +125,13 @@ def _take_draft(ctx: ToolContext, tool: str, cid: str):
     _purge()
     d = DRAFTS.get(cid)
     p = ctx.principal
+    if d is None:
+        # The model sometimes passes another id (e.g. the mail id) as confirm_id. If this conversation has exactly
+        # ONE live request of this tool, it is the one the user just confirmed (the checks below still apply).
+        mine = [x for x in DRAFTS.values() if x.tool == tool and x.user_id == p.user_id
+                and x.token_name == p.token_name and x.session_id == getattr(ctx.session, "id", None)]
+        if len(mine) == 1:
+            d, cid = mine[0], mine[0].id
     if (d is None or d.tool != tool or d.user_id != p.user_id or d.token_name != p.token_name
             or d.session_id != getattr(ctx.session, "id", None)):
         return None, "Unknown or expired request (10 minutes): prepare a new one."

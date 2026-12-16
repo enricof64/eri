@@ -44,6 +44,8 @@ PLAN_BUDGET_S = 200.0
 RUN_BUDGET_S = 420.0
 _ID = re.compile(r"[A-Za-z0-9._:-]{1,64}")
 TOOL = "mail_save_attachments"
+READ_TOOL = "mail_read_attachment"
+READ_MAX_FILES = 3         # files opened per call
 
 
 def _lab(s: str, n: int = 60) -> str:
@@ -300,6 +302,50 @@ async def _handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return f"Nextcloud: {e}"
 
 
+async def _read_handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    """Read the text of one message's attachments WITHOUT saving anything: each file goes through the gate first,
+    then the same extractor as an uploaded file (PDF text layer / OCR, Office, text). Read-only, no confirmation."""
+    err = ftools._common_checks(ctx)
+    if err:
+        return "Reading attachments is not available from this profile." if err == ftools.DENIED else err
+    accs, why = await mt._accounts_for(ctx, str(args.get("account") or ""))
+    if why:
+        return why
+    if len(accs) != 1 or not str(args.get("account") or "").strip():
+        return "Give the mailbox (account); see mail_accounts."
+    acc = accs[0]
+    mid = str(args.get("id") or "").strip()
+    if not _ID.fullmatch(mid):
+        return "Give the message id (from mail_search / mail_read)."
+    if not attachment_gate.enabled():
+        return "Attachments cannot be read: the attachment gate is not configured (a file is never opened unscanned)."
+    got, why = await _fetch(acc, mid, mt._folder(args))
+    if got is None:
+        return f"Could not download the attachments: {why}"
+    flt = str(args.get("name") or "")
+    names = [n for n in got if _wanted(n, flt)]
+    if not names:
+        return "No attachment matches" + (f" «{_lab(flt, 40)}»." if flt else " in that message.")
+    scanner = mail_profile_attach.default_scanner()
+    out, rest = [], names[READ_MAX_FILES:]
+    for name in names[:READ_MAX_FILES]:
+        data = got[name]
+        o = await asyncio.to_thread(scanner.scan, ctx.principal.user_id, name, data, "", True)
+        if not (o.verdict in ("delivered", "clean") and o.scanned):
+            out.append(f"«{_lab(name, 50)}» NOT READ by the scan — {o.verdict}: {_lab(o.reason or 'not accepted', 40)}")
+            continue
+        try:
+            att = await asyncio.to_thread(attachments.from_bytes, data, name, None)
+        except Exception as e:      # ApiError: empty or too large
+            out.append(f"«{_lab(name, 50)}» cannot be read: {_lab(str(e), 80)}")
+            continue
+        out.append(attachments.turn_block([att]))
+    if rest:
+        out.append("Not read (limit per call): " + "; ".join(f"«{_lab(n, 40)}»" for n in rest[:10]) + " — call again with name.")
+    report(source="mail_read_attachment", results=len(out))
+    return wrap_untrusted("mail attachment content", clip("\n\n".join(out), 12000))
+
+
 TOOLS = [
     ServerTool(TOOL,
                "Save the attachments of the user's mail to their Nextcloud: one message (id), several (ids) or a "
@@ -321,6 +367,17 @@ TOOLS = [
                idempotency="key", idem_fields=("account", "id", "ids", "query", "since", "folder", "page", "name",
                                                 "nextcloud_folder"),
                idem_when=idempotency.unconfirmed),
+    ServerTool(READ_TOOL,
+               "Read the CONTENT of a mail's attachments (PDF, Office, text, images via OCR) without saving them "
+               "anywhere: use it when the user wants to know what a file says. Needs account and id (message id); "
+               "name = optional file-name filter. Every file is scanned by the attachment gate first. Read-only: "
+               "no confirmation needed. Saving to Nextcloud is a different step (mail_save_attachments).",
+               {"type": "object", "properties": {
+                   "account": mt._ACC, "id": {"type": "string"}, "folder": {"type": "string", "description": "mail folder (default INBOX)"},
+                   "name": {"type": "string"}},
+                "required": ["account", "id"]},
+               _read_handler, timeout_s=300, source="mail_read_attachment", allow=mailboxes.offered_to,
+               ability="read mail attachments", idempotency="natural"),
 ]
 MAIL_ATTACH_TOOL_NAMES = [t.name for t in TOOLS]
 

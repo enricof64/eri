@@ -382,3 +382,37 @@ def test_registered_for_the_main_agent_and_the_mail_preset():
     assert "mail_save_attachments" in packs.PACKS["mail"].tools
     preset = json.load(open(os.path.join(os.path.dirname(__file__), "..", "presets", "eri-posta.json")))
     assert "mail_save_attachments*" in preset["tools"]
+
+
+def test_confirm_with_a_wrong_id_still_finds_the_only_live_request(env):
+    dav, _, _ = env
+    sess = orchestrator.Session(id="s1", user_id="erin", token_name="tok")
+    run(mail_attach._handler(_ctx(sess=sess), ARGS))
+    out = run(mail_attach._handler(_ctx("erin", "yes", "t2", sess), {**ARGS, "confirm_id": "1a27e0f64bd8f28f"}))
+    assert "Saved" in out and dav.files                  # the model passed the mail id: the one live draft is used
+    assert ftools.DRAFTS == {}
+
+
+def test_wrong_id_with_two_live_requests_is_refused(env):
+    dav, _, _ = env
+    sess = orchestrator.Session(id="s1", user_id="erin", token_name="tok")
+    run(mail_attach._handler(_ctx(sess=sess), ARGS))
+    run(mail_attach._handler(_ctx(turn="t1b", sess=sess), {**ARGS, "since": "2026-11-04"}))
+    out = run(mail_attach._handler(_ctx("erin", "yes", "t2", sess), {**ARGS, "confirm_id": "nope"}))
+    assert "Unknown or expired" in out and dav.files == {}
+
+
+def test_read_attachment_returns_text_scans_first_and_saves_nothing(env):
+    dav, scanner, store = env
+    store["1"] = {"notes.txt": b"coverage: house 300000 EUR", "bad.exe": b"EICAR x"}
+    out = run(mail_attach._read_handler(_ctx(text="what does it say?"), {"account": "work", "id": "1"}))
+    assert "coverage: house 300000 EUR" in out
+    assert "bad.exe" in out and "NOT READ" in out
+    assert sorted(n for _o, n in scanner.seen) == ["bad.exe", "notes.txt"]
+    assert dav.writes == [] and ftools.DRAFTS == {}
+
+
+def test_read_attachment_gate_off_reads_nothing(env, monkeypatch):
+    monkeypatch.delenv("ATTACH_GATE_URL", raising=False)
+    out = run(mail_attach._read_handler(_ctx(), {"account": "work", "id": "1"}))
+    assert "not configured" in out
