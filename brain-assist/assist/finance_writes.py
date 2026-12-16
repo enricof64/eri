@@ -291,6 +291,38 @@ async def add_account(body: AccountIn, p: Principal = Depends(require_principal)
                        "An account with no bank feed, for statement files you upload. It is yours alone.")
 
 
+class PlanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation: str = Field(max_length=40)
+    args: Dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/plan/prepare")
+async def plan_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+    """The person's own screen asks what a plan change would do (validation, current revision, a safe preview). Writes nothing."""
+    if body.operation not in PLAN_OPS and body.operation != "transfer_reject":
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    return await finance_view._call(p, "native/plan/prepare", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
+@router.post("/plan/write")
+async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
+    """A DIRECT edit of the person's own plan data from their own screen (SPEC 943.11): audited and undoable by the domain, not a card.
+    The agent never uses this route (it asks a card); a person who requires cards for every change is refused by the service (403)."""
+    if body.operation not in PLAN_OPS and body.operation != "transfer_reject":
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    _gate(p)
+    return await finance_view._call(p, "native/plan/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
+@router.put("/plan/setting")
+async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_principal)):
+    """The person's own plan switches (on/off, web lookup allowed, cards required): their Finance setup screen."""
+    if getattr(p, "space", None) is not None or p.unrestricted:
+        raise ApiError(403, "finance.personal_only", "plan settings are changed from your own session")
+    return await finance_view._call(p, "native/plan/setting", {}, "PUT", body)
+
+
 @router.get("/link/{approval_id}")
 async def link_address(approval_id: str, p: Principal = Depends(require_principal)):
     """The bank's consent address of an approved `start_link`, once. 404 when it was already read, expired, or is not yours."""
@@ -315,7 +347,15 @@ PORTFOLIO_OPS = ("finance_activity_create", "finance_activity_supersede", "finan
 _PORTFOLIO_DONE = {"finance_activity_create": "The activity is recorded.", "finance_activity_supersede": "The correction is recorded.",
                    "finance_quote_set": "The quote is saved.", "finance_instrument_map": "The identifier is mapped.",
                    "finance_cost_basis_set": "The cost-basis method is set; the account is recomputed."}
-_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS
+# SPEC 943.10: the approved writes of the plan layer (transfers, limits, rules, merchants, subscriptions). The card is made by
+# `finance_plan_tools` after the finance service validated the request (`native/plan/prepare`) and froze its revision (`rev`); this
+# executor sends the FROZEN arguments back and the service refuses (409) when the data moved since.
+TRANSFER_OPS = ("transfer_link", "transfer_unlink", "transfer_mark_external", "transfer_rule_set", "transfer_confirm_queue", "transfer_auto_set")
+PLAN_WRITE_OPS = ("limit_set", "limit_archive", "rollover_set", "limits_apply_suggested", "plan_setting_set")
+RULE_OPS = ("rule_add", "rule_update", "rule_delete", "category_set", "category_apply_batch", "merchant_define", "merchant_alias_delete",
+            "subscription_set")
+PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -336,6 +376,12 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
                 return False, f"Not done: {label}", "the request is unreadable"
             await _send(owner, "/portfolio/write", json_body={"operation": op, "args": args})
             return True, f"Done: {label}", _PORTFOLIO_DONE[op]
+        if op in PLAN_OPS:
+            args = pl.get("args")
+            if not isinstance(args, dict):
+                return False, f"Not done: {label}", "the request is unreadable"
+            r = await _send(owner, "/plan/write", json_body={"operation": op, "args": args, "via": "card"})
+            return True, f"Done: {label}", str(r.get("message") or "Done.")[:200]
         if op == "import_statement":
             path = _stage_path(str(pl.get("staged") or ""))
             try:
