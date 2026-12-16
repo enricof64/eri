@@ -13,28 +13,34 @@ The repository is public and the owner chose hosted Weblate (libre hosting). Tic
 
 ## Weblate account and project
 
-- [ ] Request libre hosting at hosted.weblate.org (or decide to self-host).
-- [ ] Create the project `eri`; licence `MPL-2.0`; no contributor agreement;
-      source language English.
-- [ ] Create the components `web` and `errors` (UI, or
-      `weblate/apply.example.sh` with `WEBLATE_TOKEN` in your shell only).
-- [ ] Enable the add-ons and enforced checks listed in `weblate/README.md`.
-- [ ] Turn on the review workflow; invite one reviewer per language.
-- [ ] Machine translation: suggestions only, never auto-accepted.
-- [ ] Glossary: ERI, Brain, Chat, Note, Task, approve/deny vocabulary.
+- [ ] Request libre hosting at hosted.weblate.org (the one step left to the owner).
+- [x] Project `eri` (MPL-2.0, no contributor agreement, source English).
+- [x] Components: `web`, `errors` and 93 app components in categories
+      (Android, Compose shared UI, iOS), via the REST API.
+- [x] Add-ons, enforced checks and review workflow (see `weblate/README.md`).
+- [ ] Invite one reviewer per language.
+- [ ] Machine translation: suggestions only, never auto-accepted (none configured).
+- [x] Glossary: ERI, Brain, Chat, Note, Task, Approve/Deny/Grant (Italian filled).
 
 ## GitHub side
 
 - [ ] Give Weblate the credentials it needs to open pull requests (per Weblate's
       GitHub documentation). Store them in Weblate only.
-- [ ] Add the push webhook to `https://hosted.weblate.org/hooks/github/`.
+- [ ] Add the push webhook to `https://hosted.weblate.org/hooks/github/` if the
+      GitHub app does not deliver push events already.
+- [ ] Push branch: managed by the GitHub app integration, leave it empty; the
+      first real Weblate PR shows the branch name.
 - [ ] Decide context notes (plain strings + Explanation field, or export step).
 
 ## First run
 
 - [ ] Open one test PR from Weblate (change one `it` string); check that the diff
       is minimal, CI is green and the commit message has no personal data.
+- [ ] On a PR that touches `i18n/src/*/web.json`, run
+      `node scripts/i18n-generate.mjs` and push the regenerated locales: the CI
+      check `i18n central source` fails otherwise.
 - [ ] Merge it, confirm the webhook refreshes Weblate.
+- [ ] Open the *Alerts* tab of a few components (not readable through the API).
 
 ## French pilot (preparation list, no mass translation yet)
 

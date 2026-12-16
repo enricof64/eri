@@ -80,9 +80,14 @@ trial: the libre-hosting request is the owner's). Payloads are in
 [`components.example.json`](components.example.json).
 
 **Components (95 + glossary).** All share the repository of `web`
-(`weblate://eri/web`), so Git is fetched once. Component names carry a prefix
-(`Android: ...`, `Compose shared UI: ...`, `iOS: ...`) because the API cannot
-create categories (see manual steps).
+(`weblate://eri/web`), so Git is fetched once. `web` and `errors` sit at the
+project root; the 93 app components live in **categories** created through
+`POST /api/categories/` and filled with `PATCH {"category": <url>}`:
+`Android/<app>`, `Compose shared UI/<module>`, `iOS/<app>` (for example
+`Compose shared UI/Chat UI/chat live`). Moving a component does not change its
+slug (`and-*`, `cmp-*`, `ios-*`), only its URL path
+(`/projects/eri/compose-shared-ui/chat-ui/<slug>/`). A category cannot be called
+`web`: the slug clashes with the component.
 
 | Group | Count | Format | Source (base) file |
 |-------|-------|--------|--------------------|
@@ -119,16 +124,47 @@ author). Machine translation: nothing configured. Glossary: ERI, Brain, Chat,
 Note, Task (kept as is) and Approve, Deny, Grant (safety vocabulary, per
 language). The project is open: not locked.
 
+**New languages.** Weblate decides the file name of a new language from the
+component's *Language code style* and the template. Both are set explicitly:
+*Template for new translations* is empty (Weblate's recommendation for these
+formats: a new language starts as an empty file and fills up as strings are
+translated, instead of shipping a copy of the English text), and the style is
+`android` for Android and Compose (`values-fr`, `values-pt-rBR`) and `bcp` for
+iOS and the JSON domains (`fr.lproj`, `pt-BR.lproj`, `i18n/src/pt-BR/web.json`).
+Two things Weblate cannot know: a new language must also be added to
+`i18n/config.json` as `draft` (its status decides where the language is
+published), and a Weblate-created iOS `<lang>.lproj` folder may still need to be
+registered in the Xcode project by the maintainer.
+
+**Glossary.** Italian is filled: ERI, Brain, Chat, Note, Task unchanged;
+Approve = Approva, Deny = Nega, Grant = Concedi. Each new language needs its own
+row for Approve, Deny and Grant.
+
+**Not in Weblate: `scripts/voice/cue-phrases/*.json`.** They look like per-language
+text but are not translation units: the `id` of every phrase is language
+specific (`guten_morgen`, `buongiorno`) and becomes a file name, so the files
+share no keys and Weblate would see five unrelated sources; the arrays of objects
+are not what its JSON format edits, and a flat re-serialisation would drop the
+`when` day-part tags. A new language is a copy of one file (documented in
+`docs/operate/voices.md`).
+
 **Manual steps for the owner.**
 
-- The *Push branch* (`weblate/i18n`) is managed by the GitHub app integration
-  and the API refuses to set it: set it in the component settings (Version
-  control) of `web`; the other components follow.
-- Categories (Android, Compose shared UI, iOS) can only be created in the web
-  UI; then move the components into them.
-- Per-language glossary targets (what to write for Approve/Deny/Grant) and the
-  untranslated-name entries per language: add when the first language starts.
-- Request libre hosting; install the GitHub webhook (step 4).
+- Request libre hosting for the project (the only thing that is not an API call).
+- The *Push branch* (`weblate/i18n`) is managed by the GitHub app integration:
+  the API refuses to set it and leaves the field empty. Leave it as it is. The
+  first real Weblate pull request shows the branch name Weblate uses; note it
+  here if it differs.
+- Install the GitHub webhook (step 4) if the GitHub app does not already deliver
+  push events.
+- On a Weblate pull request that touches `i18n/src/*/web.json` the maintainer runs
+  `node scripts/i18n-generate.mjs` and pushes the regenerated
+  `eri-brain-dashboard/locales/<lang>.json`: the CI check `i18n central source`
+  requires the generated locales to match.
+- Weblate checks cannot see alerts through the API; open the project page once
+  after the first sync and read the *Alerts* tab of a couple of components.
+- Per language, when it starts: Approve/Deny/Grant in the glossary, the language
+  in `i18n/config.json`, a reviewer.
 
 ## Known open items before activating
 
