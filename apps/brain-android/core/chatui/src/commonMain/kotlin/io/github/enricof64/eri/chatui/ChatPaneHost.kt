@@ -107,6 +107,15 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
     val sourceOpener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
     val speaker = stringResource(Res.string.chat_reply_assistant)
     val artifacts = io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current
+    val pdfPlatform = io.github.enricof64.eri.chatui.sources.LocalPdfPlatform.current
+    var openPdf by remember { mutableStateOf<io.github.enricof64.eri.chat.conversation.PdfView?>(null) }
+    val pdfOpen = openPdf
+    if (pdfOpen != null && pdfPlatform != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { openPdf = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            io.github.enricof64.eri.chatui.sources.PdfPageScreen(pdfOpen, pdfPlatform) { openPdf = null }
+        }
+    }
     val attachmentImages = remember(host) { io.github.enricof64.eri.chat.ui.AttachmentImageLoader(local = { host.sentPreview(it) }) { id, thumb -> host.attachmentBytes(id, thumb) } }
     val focusOn = host.focus?.on?.collectAsState()?.value == true
     // SPEC §712: focus mode shows no chips, so the image mode cannot stay on out of sight
@@ -170,7 +179,15 @@ fun ChatPane(host: ChatHost, modifier: Modifier = Modifier) {
         inlineCards = artifacts?.inlineCards,
         imageLoader = if (!cs.offlineCopy) attachmentImages else null,
         onOpenAttachment = if (!cs.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
-            scope.launch {
+            val pdfId = a.id?.takeIf { pdfPlatform != null && a.available && io.github.enricof64.eri.chat.conversation.PdfAttachments.isPdf(a) }
+            // a PDF opens in the app (PDFKit), not in the browser; any failure falls back to the signed link below
+            if (pdfId != null) scope.launch {
+                val bytes = runCatching { host.attachmentBytes(pdfId, false) }.getOrNull()
+                if (io.github.enricof64.eri.chat.conversation.PdfAttachments.acceptable(bytes))
+                    openPdf = io.github.enricof64.eri.chat.conversation.PdfView(a.name, null, loading = false, bytes = bytes)
+                else io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { host.attachmentUrl(it) },
+                    open = { uri.openUri(it) }, unavailable = {})
+            } else scope.launch {
                 io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { host.attachmentUrl(it) },
                     open = { uri.openUri(it) }, unavailable = {})
             }
