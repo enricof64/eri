@@ -518,6 +518,104 @@
    "title": "Dividend",
    "type": "object"
   },
+  "Envelope": {
+   "additionalProperties": false,
+   "description": "A category limit of the month (SPEC 943.7). Optional on `Budget`: a client that does not know it ignores the field.",
+   "properties": {
+    "available": {
+     "title": "Available",
+     "type": "number"
+    },
+    "carried_in": {
+     "default": 0.0,
+     "title": "Carried In",
+     "type": "number"
+    },
+    "category_ids": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Category Ids",
+     "type": "array"
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Id"
+    },
+    "kind": {
+     "default": "flexible",
+     "enum": [
+      "fixed",
+      "flexible",
+      "system"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pace": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Pace"
+    },
+    "projected": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Projected"
+    },
+    "rollover": {
+     "default": "none",
+     "enum": [
+      "none",
+      "carry",
+      "cap"
+     ],
+     "title": "Rollover",
+     "type": "string"
+    },
+    "spent": {
+     "title": "Spent",
+     "type": "number"
+    },
+    "target": {
+     "title": "Target",
+     "type": "number"
+    }
+   },
+   "required": [
+    "name",
+    "target",
+    "spent",
+    "available"
+   ],
+   "title": "Envelope",
+   "type": "object"
+  },
   "Goal": {
    "additionalProperties": false,
    "properties": {
@@ -2404,8 +2502,15 @@
     },
     "envelopes": {
      "items": {
-      "additionalProperties": true,
-      "type": "object"
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Envelope"
+       },
+       {
+        "additionalProperties": true,
+        "type": "object"
+       }
+      ]
      },
      "title": "Envelopes",
      "type": "array"

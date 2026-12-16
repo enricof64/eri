@@ -299,10 +299,31 @@ async def _exec_batch(ctx: Ctx, person: str, a) -> str:
     return f"{done} transfer(s) linked." if done else "Already linked: nothing changed."
 
 
+# ── the auto-link opt-in (943.5.7): the agent may only PROPOSE it, as a card ──────────────────────────────────────────────
+
+def _v_auto(a: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(a.get("on"), bool):
+        raise OpError("on is true or false")
+    return {"on": a["on"]}
+
+
+async def _prep_auto(ctx: Ctx, person: str, a) -> Prepared:
+    store = await ctx.get("links")
+    return Prepared(await store.rev(person), ("Link clear transfers between your own accounts automatically from now on (each one is listed "
+                    "and can be undone with one tap)." if a["on"] else "Stop linking transfers automatically: every match becomes a suggestion."))
+
+
+async def _exec_auto(ctx: Ctx, person: str, a) -> str:
+    st = await ctx.get("settings")
+    await st.put(person, {"transfers_auto": a["on"]})
+    return "Automatic linking is on." if a["on"] else "Automatic linking is off."
+
+
 for _op in (Op("transfer_link", lambda a: _pair(a), _prep_link, _exec_link),
             Op("transfer_unlink", _v_unlink, _prep_unlink, _exec_unlink),
             Op("transfer_reject", _v_reject, _prep_reject, _exec_reject),
             Op("transfer_mark_external", _v_external, _prep_external, _exec_external),
             Op("transfer_rule_set", _v_rule, _prep_rule, _exec_rule),
-            Op("transfer_confirm_queue", _v_batch, _prep_batch, _exec_batch)):
+            Op("transfer_confirm_queue", _v_batch, _prep_batch, _exec_batch),
+            Op("transfer_auto_set", _v_auto, _prep_auto, _exec_auto)):
     registry.register_op(_op)

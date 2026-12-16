@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..identity import Caller
 from ..native.store import StoreError
 from ..plan import loaders, read_transfers, registry, runtime, transfer_service as S
-from ..plan import ops_transfers  # noqa: F401  registers the transfer ops and the 'links' store
+from ..plan import ops_plan, ops_transfers  # noqa: F401  register the ops and their stores
 from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 
@@ -113,3 +113,42 @@ async def plan_write(body: OpIn, request: Request, who: Caller = Depends(_caller
     except StaleRequest as e:
         raise HTTPException(409, "the data changed since the request: " + str(e)[:160])
     return {"ok": True, "message": done}
+
+
+class SettingIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = None            # type: ignore[assignment]
+    lookup_allowed: bool = None     # type: ignore[assignment]
+    require_cards: bool = None      # type: ignore[assignment]
+    transfers_auto: bool = None     # type: ignore[assignment]
+
+
+@router.get("/native/plan/setting", dependencies=[Depends(_on)])
+async def plan_setting_get(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    from dataclasses import asdict
+    from ..plan import flags
+    if not flags.master():
+        raise HTTPException(404, "the plan is not enabled on this server (FINANCE_PLAN_ENABLED)")
+    out = asdict(await runtime.person_setting(request, who.user))
+    out.pop("person", None)
+    return {"available": True, "features": {f.lower(): flags.feature(f) for f in flags.FEATURES}, **out}
+
+
+@router.put("/native/plan/setting", dependencies=[Depends(_on)])
+async def plan_setting_put(body: SettingIn, request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
+    """The person's OWN switches, from their own Finance setup screen (never an agent write: the agent only proposes `transfers_auto`
+    through the card op `transfer_auto_set`). Audited; turning the plan off hides everything again and deletes nothing."""
+    from dataclasses import asdict
+    from ..plan import flags
+    if not flags.master():
+        raise HTTPException(404, "the plan is not enabled on this server (FINANCE_PLAN_ENABLED)")
+    patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    st = await runtime.settings_store(request)
+    try:
+        new = await st.put(who.user, patch)
+        await st.audit("person", who.user, "setting:" + ",".join(sorted(patch)))
+    except ValueError as e:
+        raise HTTPException(422, str(e)[:160])
+    out = asdict(new)
+    out.pop("person", None)
+    return out

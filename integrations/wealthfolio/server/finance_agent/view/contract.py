@@ -21,7 +21,7 @@ Rules the models encode:
 from __future__ import annotations
 
 from datetime import date
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -365,6 +365,24 @@ class Recurring(_M):
     yearly_active: float
 
 
+PLAN_CAPABILITIES = ("transfer_links", "plan_rules", "envelopes", "subscriptions", "affordability", "daily_spend")   # SPEC 943.10: default false
+
+
+class Envelope(_M):
+    """A category limit of the month (SPEC 943.7). Optional on `Budget`: a client that does not know it ignores the field."""
+    id: Optional[str] = None
+    name: str
+    kind: Literal["fixed", "flexible", "system"] = "flexible"
+    target: float
+    carried_in: float = 0.0
+    spent: float
+    available: float
+    pace: Optional[float] = None               # share of the limit spent minus share of the month elapsed (positive = ahead of pace)
+    projected: Optional[float] = None          # projected month-end spend
+    rollover: Literal["none", "carry", "cap"] = "none"
+    category_ids: List[str] = Field(default_factory=list)
+
+
 class Budget(_M):
     """Month overview. `envelopes` is empty until a provider or the native
     store supplies them (capability `envelopes`)."""
@@ -375,7 +393,7 @@ class Budget(_M):
     recurring: float
     savings: float
     savings_ratio: Optional[float] = None
-    envelopes: List[dict] = Field(default_factory=list)
+    envelopes: List[Union[Envelope, dict]] = Field(default_factory=list)
     categories: List[CategorySpend] = Field(default_factory=list)
     basis: TotalBasis
 

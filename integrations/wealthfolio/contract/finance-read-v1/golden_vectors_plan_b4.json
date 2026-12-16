@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "SPEC 943.8 golden vectors, invented data. payments are [day, amount_units]; desc is the bank descriptor.",
+  "normalise": [
+    {"desc": "PAYPAL *EXAMPLEMART 35314369001 FR", "key": "EXAMPLEM", "display": "EXAMPLEMART"},
+    {"desc": "FACTURE CARTE DU 010126 SQ *ACME GYM PARIS 99 CARTE 4000XXXX", "key": "ACME GYM", "display": "ACME GYM"},
+    {"desc": "PRLV SEPA EXAMPLEFLIX MDT/123", "key": "EXAMPLEF", "display": "EXAMPLEFLIX"},
+    {"desc": "VIR SEPA INST EMIS /MOTIF rent", "key": "", "person_like": true}
+  ],
+  "cadence": [
+    {"name": "weekly", "desc": "PRLV SEPA ACME GYM", "payments": [["2026-01-02", 5], ["2026-01-09", 5], ["2026-01-16", 5], ["2026-01-23", 5]], "today": "2026-01-25", "cadence": "weekly", "tier": "active"},
+    {"name": "monthly day-of-month anchor across short months", "desc": "PRLV SEPA EXAMPLEFLIX", "payments": [["2025-12-31", 9.99], ["2026-01-31", 9.99], ["2026-02-28", 9.99], ["2026-03-31", 9.99], ["2026-04-30", 9.99]], "today": "2026-05-02", "cadence": "monthly", "tier": "active", "next_due": "2026-05-31"},
+    {"name": "quarterly", "desc": "PRLV SEPA ACME INSURE", "payments": [["2025-04-10", 40], ["2025-07-10", 40], ["2025-10-10", 40], ["2026-01-10", 40]], "today": "2026-01-15", "cadence": "quarterly"},
+    {"name": "annual needs two with the same amount", "desc": "PRLV SEPA ACME CLOUD", "payments": [["2025-02-01", 99], ["2026-02-01", 99]], "today": "2026-02-05", "cadence": "annual"},
+    {"name": "annual two different amounts is not enough", "desc": "PRLV SEPA ACME CLOUD", "payments": [["2025-02-01", 99], ["2026-02-01", 140]], "today": "2026-02-05", "cadence": null},
+    {"name": "irregular is nothing", "desc": "CARTE ACME CAFE", "payments": [["2026-01-02", 4], ["2026-01-05", 4], ["2026-02-20", 4], ["2026-03-01", 4]], "today": "2026-03-02", "cadence": null}
+  ]
+}
