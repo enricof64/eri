@@ -1,9 +1,8 @@
 # Weblate activation checklist (for the owner)
 
-Do this only when the repository becomes public. Until then everything in
-`weblate/` is dormant. Tick in order.
+The repository is public and the owner chose hosted Weblate (libre hosting). Tick in order.
 
-## Before publishing the repository
+## Before requesting hosting
 
 - [ ] Phase 1 of the i18n plan is done (generator is the edit point for the web
       catalogs), or you accept hand-merging the regenerated catalogs.

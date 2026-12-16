@@ -1,10 +1,10 @@
-# Weblate: ready, but not active
+# Weblate: hosted (hosted.weblate.org), libre project
 
-Status: **prepared, inactive.** Nothing here talks to an external service. The
-repository is private today; Weblate is switched on only when it becomes public
-under MPL-2.0. Decision and rationale:
+Status: **decided, hosted Weblate (libre hosting request), owner activates it.** The repository is public under
+MPL-2.0. Decision and rationale:
 [`docs/design/2026-11-18-centralized-i18n-community.md`](../docs/design/2026-11-18-centralized-i18n-community.md) §3 and §7.
-The steps for the owner are in [`CHECKLIST.md`](CHECKLIST.md).
+The steps for the owner are in [`CHECKLIST.md`](CHECKLIST.md). Nothing in this folder talks to an external service
+by itself.
 
 No secret belongs in this folder. Tokens live in the owner's password manager
 and are exported as environment variables only while running the example script.
@@ -18,7 +18,7 @@ and are exported as environment variables only while running the example script.
   Weblate never pushes to `main`.
 - Run its quality checks and the review workflow.
 
-## Step by step (when the repository is public)
+## Step by step
 
 1. **Project.** Request hosting for a libre project on hosted Weblate
    (`hosted.weblate.org`, "Libre hosting" request). Create the project `eri`
