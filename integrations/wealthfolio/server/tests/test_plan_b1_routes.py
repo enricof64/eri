@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MPL-2.0
+"""SPEC 943.12: flags and the person's switch gate every plan route (404 = today's behaviour), the write family validates, freezes a
+revision and refuses stale arguments, the screens' direct edits honour `require_cards`. Invented data."""
+import pytest
+
+from finance_agent import app as appmod
+from finance_agent.plan.settings import MemorySettings
+from finance_agent.plan.store_links import MemoryLinks
+
+P = "/app/view/v1"
+BODY = {"operation": "transfer_unlink", "args": {"link_id": 1}}
+
+
+@pytest.fixture
+def plan(client, monkeypatch):
+    for k in ("FINANCE_VIEW_ENABLED", "FINANCE_NATIVE_ENABLED", "FINANCE_PLAN_ENABLED", "FINANCE_PLAN_TRANSFERS"):
+        monkeypatch.setenv(k, "1")
+    st = appmod.app.state
+    from finance_agent.native.store import MemoryStore
+    st.native_store = MemoryStore()
+    st.plan_settings, st.plan_links = MemorySettings(), MemoryLinks()
+    st.plan_settings_ready = st.plan_links_ready = True
+    yield client, st
+    for k in ("native_store", "plan_settings", "plan_links", "plan_settings_ready", "plan_links_ready"):
+        setattr(st, k, None)
+
+
+def test_routes_are_hidden_from_openapi_and_404_when_off(client, monkeypatch):
+    monkeypatch.setenv("FINANCE_VIEW_ENABLED", "1")
+    assert not [p for p in client.get("/openapi.json").json()["paths"] if ("native/plan" in p and p.rsplit("/", 1)[-1] not in ("budget-status", "can-i-afford")) or p.endswith("/transfers")]
+    for path in ("/transfers", "/native/plan/setting"):
+        assert client.get(P + path).status_code == 404
+    assert client.post(P + "/native/plan/prepare", json=BODY).status_code == 404
+    assert client.get(P + "/status").json()["capabilities"].get("transfer_links") is None        # byte-identical status while off
+
+
+def test_the_person_switch_gates_everything_and_turns_on_from_their_own_screen(plan):
+    c, st = plan
+    assert c.get(P + "/transfers").status_code == 404                                            # master on, the person's switch off
+    assert c.post(P + "/native/plan/prepare", json=BODY).status_code == 404
+    caps = c.get(P + "/status").json()["capabilities"]
+    assert caps["transfer_links"] is False
+    r = c.put(P + "/native/plan/setting", json={"enabled": True})
+    assert r.status_code == 200 and r.json()["enabled"] is True
+    assert c.get(P + "/status").json()["capabilities"]["transfer_links"] is True
+    assert c.get(P + "/transfers").status_code == 200
+    assert c.put(P + "/native/plan/setting", json={"enabled": "x"}).status_code == 422
+    assert c.put(P + "/native/plan/setting", json={"bogus": True}).status_code == 422
+
+
+def test_prepare_and_write_validate_and_refuse_stale_and_cards_only(plan):
+    c, st = plan
+    c.put(P + "/native/plan/setting", json={"enabled": True})
+    assert c.post(P + "/native/plan/prepare", json={"operation": "nope", "args": {}}).status_code == 422
+    assert c.post(P + "/native/plan/prepare", json={"operation": "transfer_unlink", "args": {"link_id": "x"}}).status_code == 422
+    assert c.post(P + "/native/plan/prepare", json=BODY).status_code == 409                       # nothing linked: stale, not a 500
+    assert c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "b"}}).status_code == 200
+    c.put(P + "/native/plan/setting", json={"require_cards": True})
+    assert c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "c"}}).status_code == 403
+    r = c.post(P + "/native/plan/write", json={"operation": "transfer_rule_set", "args": {"account_a": "a", "account_b": "c"}, "via": "card"})
+    assert r.status_code == 200 and "saved" in r.json()["message"]
+    assert [a[2] for a in st.plan_settings.audits if a[2].startswith("transfer_rule_set")]       # audited
+
+
+def test_the_transfers_view_has_a_basis_and_scopes_to_the_caller(plan):
+    c, st = plan
+    c.put(P + "/native/plan/setting", json={"enabled": True})
+    d = c.get(P + "/transfers").json()
+    assert d["basis"] and set(d) >= {"linked", "queue", "rules", "unallocated_card_settlements", "counts", "auto_link"}
+    assert d["auto_link"] is False

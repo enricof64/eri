@@ -1,0 +1,48 @@
+# ERI Finance, the plan: own-account transfers, spending limits, rules, subscriptions, "can I afford it?"
+
+The plan layer sits on top of the bank feed of both modes (wrapper and native): the same surface for everybody, only the investment side differs.
+Specification: SPEC §943. **Everything is off by default, per feature and per person**; nothing is rewritten: every result is an overlay row that points at
+a movement, and dropping the overlay (the rollback file of each slice) restores today's numbers exactly.
+
+## Switch it on
+
+| Variable (finance-agent) | What |
+|---|---|
+| `FINANCE_PLAN_ENABLED` | master flag: the plan is *available* (it needs `FINANCE_NATIVE_ENABLED` for the store and `FINANCE_VIEW_ENABLED`, not the person's native mode) |
+| `FINANCE_PLAN_TRANSFERS` | B1 reconciliation of transfers between the person's own accounts |
+| `FINANCE_PLAN_ENVELOPES` | B2 monthly category limits with rollover, pace and projection |
+| `FINANCE_PLAN_RULES`, `FINANCE_PLAN_LLM` | B3 categorisation rules; suggestions by the local model |
+| `FINANCE_PLAN_SUBSCRIPTIONS`, `FINANCE_PLAN_WEB_LOOKUP` | B4 subscriptions and merchant knowledge; a web lookup of a merchant *name* only |
+| `FINANCE_PLAN_AFFORD` | B5 the "can I afford X?" answer |
+| `FINANCE_PLAN_CHARTS` | B6 the data routes of the charts (daily spend, waterfall) |
+| `FINANCE_PLAN_STALE_DAYS` | a bank feed older than this many days is said to be stale before any number (default 3) |
+| `FINANCE_HOLIDAYS` | comma-separated ISO days that are not business days for the transfer window (default none) |
+
+`FINANCE_WRITES_ENABLED` (brain-assist) lets the agent ask for the writes below as phone cards.
+
+1. **Per person.** After the flags, each person turns the plan on from their own Finance setup screen (`PUT native/plan/setting`, `enabled`). Until then every
+   route answers 404 and the screens and the agent show nothing: the behaviour is byte-identical to before (a test pins it).
+2. **Schema.** `PgStore.ensure_schema()` applies `schema_plan_b1.sql` ... `schema_plan_b4.sql` (additive, idempotent) only with `FINANCE_PLAN_ENABLED`. Each has a
+   `_rollback.sql` next to it; take a dump first if the links, rules or limits must be kept.
+3. **Transfers.** Two movements on two own accounts with the same amount to the cent (or a small fee / FX difference), within 0 to 3 business days, are scored;
+   `>= 0.90` is linked automatically only after the person's one-time opt-in (`transfers_auto`, offered as a card), `0.60..0.90` is a suggestion with a one-tap
+   confirm, a tie always goes to review. A link is undoable from the list; a rejected or undone pair is never proposed again. Linked movements are neither
+   spending nor income in the cash flow, categories, Sankey, budget, recurring and the charts (one filter, `plan.filters.exclude_transfers`). A deferred-debit
+   card lump with no card account connected is **not** hidden: it stays spending and is listed as an unallocated settlement.
+4. **Keep it current.** Run the matcher after every bank sync, from the same host cron:
+   `docker exec finance-agent /usr/local/bin/python3 -m finance_agent.plan.run match` (`--dry-run` writes nothing). It makes no bank and no model call.
+5. **Before turning anything on: score your own history.** `python -m finance_agent.plan.run report` prints counts and score bands only (no merchant,
+   descriptor, account or amount). Read it, adjust the thresholds if needed, then turn the flag on.
+6. **Writes.** The agent never writes directly: `finance_transfer_write`, `finance_plan_write` and `finance_rule_write` each ask the finance service to validate
+   and freeze a revision, then put a phone card in front of the person; the effect runs only on approval, with exactly the frozen arguments, and is refused
+   if the data moved since. The person's own screens edit directly (audited, undoable) unless `require_cards` is set in their settings.
+
+## Privacy
+
+Nothing about a person leaves the server except, if the person allowed it, the *name* of a merchant in a web lookup (never an amount, date, account or person).
+Suggestions and the lookup summary run on the local model only. No amount or merchant is written to a log line or a notification title.
+
+## Not done, on purpose
+
+ERI never cancels, pauses or contacts a merchant or bank, never moves money, never writes to Wealthfolio, gives no financial advice (the affordability answer
+is arithmetic with its basis). Split transactions, tags, zero-based budgeting and the forecast band are later slices (SPEC §943.17).

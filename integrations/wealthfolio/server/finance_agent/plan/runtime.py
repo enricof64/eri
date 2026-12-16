@@ -58,3 +58,15 @@ async def is_on(request: Request, person: str, feature: str) -> bool:
     if not flags.feature(feature):
         return False
     return (await person_setting(request, person)).enabled
+
+
+CAP_FEATURE = {"transfer_links": "TRANSFERS", "plan_rules": "RULES", "envelopes": "ENVELOPES", "subscriptions": "SUBSCRIPTIONS",
+               "affordability": "AFFORD", "daily_spend": "CHARTS"}
+
+
+async def capabilities(request: Request, person: str) -> Dict[str, bool]:
+    """The plan's capability flags for `/status`. EMPTY while the master flag is off, so the status body is byte-identical to today's."""
+    if not flags.master():
+        return {}
+    on = (await person_setting(request, person)).enabled
+    return {cap: bool(on and flags.feature(f)) for cap, f in CAP_FEATURE.items()}

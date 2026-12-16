@@ -130,6 +130,7 @@ def _has_bank(who: Caller) -> bool:
 @router.get("/status", dependencies=[Depends(_on)])
 async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
     from . import assets_routes, writes          # SPEC §919, 922: imported here, they import this module
+    from ..plan import runtime as plan_runtime   # SPEC 943: capability flags, empty while the plan is off
     A = _A()
     linked = who.wealthfolio() is not None
     st = native.get_store(request)
@@ -138,7 +139,7 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                **writes.capabilities(request)},
+                                **writes.capabilities(request), **await plan_runtime.capabilities(request, who.user)},
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
         label = await _portfolio_label(request, who) if portfolio_enabled() else None
@@ -148,7 +149,7 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
     caps = WealthfolioAdapter(ReadOnlyWealthfolio(object())).meta(A.oggi()).capabilities if linked else {}
     bank_on = _has_bank(who)
     caps = {**caps, "bank_feed": bank_on, "household": await _household_available(request, who), **writes.capabilities(request),
-            **(assets_routes.capabilities() if linked else {})}
+            **(assets_routes.capabilities() if linked else {}), **await plan_runtime.capabilities(request, who.user)}
     return {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": "wealthfolio" if linked else None,
             "mode": "wrapper", "capabilities": caps, "periods": list(PERIODS),
             "reason": None if (linked or bank_on) else "nothing_linked"}
@@ -305,7 +306,16 @@ async def budget(request: Request, month: str = Query("", pattern="^(\\d{4}-\\d{
     txs, stats, _ = await _txs(request, who, engine.month_back(start, 13), t, ambito)
     meta = _bank_meta(t)
     meta.warnings.extend(_note(stats))
-    return bank.budget_view(meta, txs, m, t)
+    out = bank.budget_view(meta, txs, m, t)
+    from ..plan import runtime as plan_runtime
+    if await plan_runtime.is_on(request, who.user, "ENVELOPES"):      # SPEC 943.7: the person's limits, off unless the plan is on for them
+        from . import plan_env_routes
+        try:
+            out.envelopes = (await plan_env_routes._status(request, who, m))["envelopes"]
+            meta.capabilities["envelopes"] = True
+        except StoreError:
+            pass                                                        # a store that is down leaves the budget as it was
+    return out
 
 
 # ── the Today screen ────────────────────────────────────────────────────────
