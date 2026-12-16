@@ -208,4 +208,6 @@ and run it for yourself, your family or your company with no obligation. The cop
 distribute a file of ERI you modified, that file stays MPL-2.0 and you share its source; your own new files can
 have any compatible licence ([what it means in practice](docs/LICENSING.md)). Earlier releases stay MIT for whoever
 has them ([text](LICENSES/MIT-pre-agpl.txt)).
+ERI uses [Weblate](https://hosted.weblate.org/projects/eri/) for translations (project page: placeholder until the project is approved); see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
 Contributions need no signature: you offer them under MPL-2.0 and keep your copyright. See [CONTRIBUTING.md](CONTRIBUTING.md).

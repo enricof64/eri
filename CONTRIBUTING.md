@@ -42,8 +42,10 @@ You do not need Git to translate ERI: edit the files directly (a Weblate setup
 exists in `weblate/` but is not public yet). How it works, in short:
 
 - **Where the strings live.** `i18n/src/<lang>/<domain>.json` (see
-  [`i18n/README.md`](i18n/README.md)). Today the web dashboard still reads
-  `eri-brain-dashboard/locales/*.json`, which stay in sync with it.
+  [`i18n/README.md`](i18n/README.md)). The web dashboard reads
+  `eri-brain-dashboard/locales/*.json`, which are **generated** from it: edit
+  `i18n/src`, then run `node scripts/i18n-generate.mjs` and commit the result
+  (CI fails otherwise). Never edit the locales by hand.
 - **Add a language.** Open an issue "language: xx" (or ask in Weblate); a
   maintainer registers it as `draft` in `i18n/config.json`. Then translate;
   step-by-step: [`docs/translating.md`](docs/translating.md).
@@ -60,8 +62,8 @@ exists in `weblate/` but is not public yet). How it works, in short:
 - **Licence of translations.** By submitting a translation, through Weblate or a
   pull request, you contribute it under the same terms as any other contribution:
   **MPL-2.0** (see below), and you confirm it is your own work.
-- **Check before a pull request:** `node scripts/i18n-check.mjs` and
-  `node scripts/i18n-lint.mjs`.
+- **Check before a pull request:** `node scripts/i18n-generate.mjs --check`,
+  `node scripts/i18n-check.mjs` and `node scripts/i18n-lint.mjs`.
 
 ## Repository map
 

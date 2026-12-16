@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Generate eri-brain-dashboard/locales/<lang>.json from i18n/src. The output is
- * byte-identical to the committed files (the files stay where they are).
+ * Generate eri-brain-dashboard/locales/<lang>.json from i18n/src. Since phase 1
+ * i18n/src is the edit point and the locales are GENERATED: never edit them by hand.
  *
  *   node scripts/i18n-generate.mjs           write the locales
- *   node scripts/i18n-generate.mjs --check   exit 1 if the committed locales differ from i18n/src
+ *   node scripts/i18n-generate.mjs --check   exit 1 if the committed locales differ from what i18n/src generates (CI)
  *   node scripts/i18n-generate.mjs --roundtrip  in memory: import the current locales, generate, compare
  *                                            (proves the format is lossless; does not depend on i18n/src being fresh)
  */
@@ -43,6 +43,6 @@ for (const [lang, obj] of Object.entries(out)) {
   } else writeFileSync(p, text);
 }
 if (check) {
-  if (bad) { console.error('Generated locales do not match the committed ones. Run: node scripts/i18n-import.mjs && node scripts/i18n-generate.mjs'); process.exit(1); }
+  if (bad) { console.error('The committed locales are not what i18n/src generates (edited by hand, or i18n/src changed without regenerating).\nFix: node scripts/i18n-generate.mjs   and commit eri-brain-dashboard/locales/. Edit i18n/src, never the locales.'); process.exit(1); }
   console.log('generated locales match the committed files');
 }

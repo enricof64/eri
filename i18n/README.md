@@ -1,9 +1,9 @@
 # i18n — central translation source
 
-This folder is the future single source of truth for every user-visible string
+This folder is the single source of truth for every user-visible string
 in ERI. Design and rationale:
 [`docs/design/2026-11-18-centralized-i18n-community.md`](../docs/design/2026-11-18-centralized-i18n-community.md).
-Today (phase 0) it holds the web catalogs; Android, backend and desktop follow.
+Today it holds the web catalogs (phase 1: it is the edit point); Android, backend and desktop follow.
 
 ## Layout
 
@@ -15,25 +15,32 @@ i18n/
   src/<lang>/<domain>.json one flat map per language and domain
 ```
 
-## Phase 0 workflow (current)
+## Workflow (phase 1)
 
-The web dashboard still reads `eri-brain-dashboard/locales/{en,it}.json`; those files
-do not move and their content does not change. The new files are derived:
+`i18n/src` is the source. `eri-brain-dashboard/locales/{en,it,...}.json` (what the
+dashboard serves) is **generated** from it and committed; never edit it by hand.
 
 ```
-eri-brain-dashboard/locales/*.json  --import-->  i18n/src/  --generate-->  eri-brain-dashboard/locales/*.json
+i18n/src/<lang>/<domain>.json  --generate-->  eri-brain-dashboard/locales/<lang>.json
 ```
 
-1. Edit `eri-brain-dashboard/locales/*.json` as before (it is still the edit point).
-2. `node scripts/i18n-import.mjs` re-imports into `i18n/src`. It is idempotent
-   and can be re-run after any merge; `context` notes you added are kept.
-3. `node scripts/i18n-generate.mjs --roundtrip` proves the generator reproduces
-   the current locales byte for byte (CI runs it); `--check` compares the
-   committed `i18n/src` against them.
-4. `node scripts/i18n-check.mjs` validates the catalogs (see below).
+1. Edit `i18n/src/<lang>/<domain>.json` (a new key goes in `en` first, then `it`;
+   a new language is a new `i18n/src/<lang>/` folder registered in `config.json`).
+2. Run `node scripts/i18n-generate.mjs` and commit the regenerated locales with
+   your change. The output order is recorded in `legacy/web-order.json`, so only
+   the keys you touched move.
+3. `node scripts/i18n-check.mjs` validates the catalogs (see below).
 
-When the generator becomes the edit point (phase 1), step 1 flips: you edit
-`i18n/src` and run `node scripts/i18n-generate.mjs`.
+CI runs `node scripts/i18n-generate.mjs --check` and fails when the committed
+locales differ from what the generator produces, with the command above in the
+message. A **Weblate PR** only touches `i18n/src`: check it out, run
+`node scripts/i18n-generate.mjs`, push the result to the PR branch (or let the
+maintainer do it), and CI is green. Nothing is pushed from CI and no secret is
+involved.
+
+`node scripts/i18n-import.mjs --check` still compares the locales with `i18n/src`;
+writing (`--force`) goes the wrong way round and exists only to recover from a
+hand edit of the locales.
 
 ## File format
 
@@ -103,9 +110,9 @@ user content (memories, journal, documents).
 
 | Command | Blocks CI when |
 |---|---|
+| `node scripts/i18n-generate.mjs --check` | the committed `eri-brain-dashboard/locales/*.json` differ from what `i18n/src` generates (run `node scripts/i18n-generate.mjs`) |
 | `node scripts/i18n-generate.mjs --roundtrip` | importing then generating the current web catalogs does not reproduce them byte for byte (in memory, so it never depends on `i18n/src` being fresh) |
 | `node scripts/i18n-check.mjs` | a NEW problem appears: invalid ICU, placeholders that differ from `en`, plural categories incomplete for the language (CLDR), duplicate keys, a safety string missing in a published language; or missing/extra/out-of-order keys rise above `baseline.json` |
-| `node scripts/i18n-import.mjs --check` | never blocks yet (warning): `i18n/src` is stale after a hand edit of the locales; run the importer |
 | `node --test scripts/i18n.test.mjs` | the tooling itself breaks |
 
 Legacy problems are listed in `baseline.json` and may only disappear. Run
@@ -117,5 +124,5 @@ against `en.json` and is unchanged.
 
 French is the first outside language (the backend already has FR texts). Nothing
 is translated in bulk yet. Needed before starting: the `i18n/config.json` entry
-as `draft`, a glossary of product terms, a native reviewer, and the generator in
-place for the target (phase 1 for web).
+as `draft`, a glossary of product terms, a native reviewer, and the generator
+(in place for web since phase 1).

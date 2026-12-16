@@ -376,19 +376,18 @@ jobs:
       - name: i18n-lint
         run: node scripts/i18n-lint.mjs
 
-      # Central i18n (i18n/README.md). The generator must reproduce the web
-      # catalogs byte for byte and the checker only fails on NEW problems
-      # (legacy ones are grandfathered in i18n/baseline.json).
+      # Central i18n (i18n/README.md, phase 1). i18n/src is the source and
+      # eri-brain-dashboard/locales/*.json is GENERATED from it: the committed
+      # locales must be exactly what the generator produces (a Weblate PR only
+      # touches i18n/src, so the fix is the one command printed on failure).
+      # The checker only fails on NEW problems (legacy ones are grandfathered
+      # in i18n/baseline.json).
       - name: i18n central source
         run: |
+          node scripts/i18n-generate.mjs --check || { echo "::error::eri-brain-dashboard/locales is out of date with i18n/src. Run 'node scripts/i18n-generate.mjs' and commit the result."; exit 1; }
           node scripts/i18n-generate.mjs --roundtrip
           node scripts/i18n-check.mjs
           node --test scripts/i18n.test.mjs
-      # Not blocking: until the generator is the edit point the locales are
-      # edited by hand, so i18n/src may lag; the fix is one command.
-      - name: i18n/src freshness (warning only)
-        run: |
-          node scripts/i18n-import.mjs --check || echo "::warning::i18n/src is stale: run node scripts/i18n-import.mjs and commit"
 
       # The other dashboard constraints, those not about languages: no CDN, no
       # extra hardcoded colour, no extra unescaped interpolation, and the two

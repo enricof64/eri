@@ -30,6 +30,6 @@ Only as a draft, reviewed by a human before publication.
 
 ## Note on today's web catalogs
 
-Until the generator becomes the edit point, the web dashboard keeps reading
-`eri-brain-dashboard/locales/*.json`; see [`docs/i18n.md`](i18n.md) for the current
+The web dashboard reads `eri-brain-dashboard/locales/*.json`, which are generated
+from `i18n/src` (edit `i18n/src`, run `node scripts/i18n-generate.mjs`); see [`docs/i18n.md`](i18n.md) for the current
 procedure and [`i18n/README.md`](../i18n/README.md) for the central source.

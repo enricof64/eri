@@ -129,7 +129,7 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
 - **Dashboard.** No bundler, no `package.json`, no CDN; libraries are vendored in `eri-brain-dashboard/vendor/`.
   - `js/i18n.js` must not import anything.
   - `js/app.js` has no top-level `await`.
-  - Every new UI string is a key in `locales/en.json`.
+  - Every new UI string is a key in `i18n/src/en/web.json`; `locales/*.json` is generated (`node scripts/i18n-generate.mjs`), never edited by hand.
 - **SPEC.** Anything that changes the contract between brain-assist and its clients (endpoints, WS messages, tools, env vars) updates the SPEC **in the same PR**. The SPEC is one file per numbered section in `docs/brain-assist/spec/` (`NNNN-slug.md`); `docs/brain-assist/SPEC.md` is only a short entry point. **Never edit `SPEC.md` or an index to add a section.**
   - New top-level section: `python3 scripts/spec-new.py "short-slug"` (next free number, reserved on the remote as `refs/spec-numbers/NNNN` so two agents never get the same one; file from a template, heading `## N. Title (YYYY-MM-DD, branch \`feat/…\`)`). Extend an existing feature with `### N.M` sub-sections inside that section's file. `python3 scripts/spec-sections.py --find N` prints the file of `§N`.
   - Numbers (§) are stable and never reused; cite them as `SPEC §N` (no need to name the file).
