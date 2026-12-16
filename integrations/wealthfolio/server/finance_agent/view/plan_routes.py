@@ -22,6 +22,7 @@ from ..plan.opsbase import Ctx, OpError, StaleRequest
 from . import routes as R
 
 router = APIRouter(prefix="/app/view/v1", include_in_schema=False)
+visible = APIRouter()
 log = logging.getLogger("finance-agent.view.plan")
 
 
@@ -152,3 +153,40 @@ async def plan_setting_put(body: SettingIn, request: Request, who: Caller = Depe
     out = asdict(new)
     out.pop("person", None)
     return out
+
+
+# ── the visible read of the transfers queue (SPEC 943.10 `native_transfers_review`) ───────────────────────────────────────
+
+from fastapi import Query  # noqa: E402
+from fastapi.responses import PlainTextResponse  # noqa: E402
+
+
+@visible.get("/native/plan/transfers-review", operation_id="native_transfers_review", response_class=PlainTextResponse,
+             dependencies=[Depends(R._caller)],
+             summary="Transfers between the person's own accounts: suggested pairs waiting for a decision (with the movement ids a write needs), linked pairs, rules")
+async def native_transfers_review(request: Request, state: str = Query("", pattern="^(|queue|linked|rules)$"), limit: int = Query(15, ge=1, le=40),
+                                  who: Caller = Depends(_caller)) -> PlainTextResponse:
+    d = await transfers(request, who)
+    L = [f"Transfers between the person's own accounts (auto-linking {'on' if d['auto_link'] else 'off'}): {d['counts']['linked']} linked, "
+         f"{d['counts']['queue']} waiting, {d['counts']['rules']} rule(s). {d['basis']}."]
+    if state in ("", "queue"):
+        for c in d["queue"][:limit]:
+            for k, opt in enumerate(c["options"][:2]):
+                for p in opt:
+                    L.append(f"- {c['why']}{' option ' + str(k + 1) if len(c['options']) > 1 else ''}: out {p['out']['amount']} on {p['out']['day']} "
+                             f"[{p['out']['id']}] -> in {p['in']['amount']} on {p['in']['day']} [{p['in']['id']}], score {p['score']}, {p['kind']}")
+    if state in ("", "linked"):
+        for l in d["linked"][:limit]:
+            L.append(f"- linked #{l['id']} ({l['status']}, by {l['decided_by']}): {l['amount']} on {l['out_day']}")
+    if state in ("", "rules"):
+        for r in d["rules"][:limit]:
+            L.append(f"- rule #{r['id']}: {r['from']} -> {r['to']}" + (f", {r['amount']}" if r["amount"] else "") + (f", {r['cadence']}" if r["cadence"] else ""))
+    if d["unallocated_card_settlements"]:
+        L.append(f"{len(d['unallocated_card_settlements'])} card settlement(s) with no card account connected stay counted as spending: suggest connecting or importing the card.")
+    L.append("Nothing was changed. To act, use finance_transfer_write with these ids; the person approves on their phone.")
+    return PlainTextResponse("\n".join(L)[:3800])
+
+
+def install_visible(app: Any) -> None:
+    from . import plan_install
+    plan_install.install(app, visible)

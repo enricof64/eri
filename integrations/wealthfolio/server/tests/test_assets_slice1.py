@@ -97,7 +97,7 @@ def test_capability_appears_with_the_flag_and_no_tool_name_is_added(client, worl
     try:
         doc = app.openapi()
         names = {op["operationId"] for item in doc["paths"].values() for op in item.values()}
-        assert "beni" not in names and len(names) == 53                           # the cap on tool names is not touched
+        assert "beni" not in names and len(names) == 49                           # the cap on tool names is not touched
         assert len(doc["paths"]["/patrimonio"]["get"]["summary"]) <= 500
     finally:
         app.openapi_schema = None

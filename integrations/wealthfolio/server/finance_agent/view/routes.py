@@ -445,6 +445,7 @@ def install(app: Any) -> None:
     app.include_router(portfolio_routes.router)
     from . import plan_routes                  # SPEC 943: transfers list and the approved-write family native/plan/{prepare,write}
     app.include_router(plan_routes.router)
+    plan_routes.install_visible(app)
     from . import plan_env_routes               # SPEC 943 B2/B5/B6: envelopes, daily spend, waterfall, affordability
     app.include_router(plan_env_routes.router)
     plan_env_routes.install_visible(app)

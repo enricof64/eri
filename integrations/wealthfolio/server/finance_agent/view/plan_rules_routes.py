@@ -126,7 +126,6 @@ async def native_merchant_lookup(request: Request, name: str = Query(..., min_le
 
 
 def install_visible(app: Any) -> None:
-    """Registered on the app itself, as status_routes does: the connector-optional marker of the OpenAPI document is derived from them."""
-    for r in visible.routes:
-        app.add_api_route(r.path, r.endpoint, methods=sorted(r.methods or {"GET"}), operation_id=r.operation_id, summary=r.summary,
-                          dependencies=list(r.dependencies), response_class=r.response_class)
+    """Registered on the app itself; LISTED in the OpenAPI document only while the plan is on (see `plan_install`)."""
+    from . import plan_install
+    plan_install.install(app, visible)

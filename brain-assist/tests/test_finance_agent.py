@@ -58,7 +58,7 @@ def test_finance_openapi_document_is_read_by_eri():
     assert broker.parse_declaration(doc.get("x-second-brain")) == {"connectors": ["wealthfolio"]}
     ops = openapi.operations(doc)
     names = {op["name"] for op in ops}
-    assert len(ops) == 53 and WEALTHFOLIO <= names   # 47 + native_status, native_institutions (SPEC §936), native_budget_status, native_can_i_afford, native_subscriptions, native_merchant_lookup (SPEC 943)
+    assert len(ops) == 49 and WEALTHFOLIO <= names   # 47 + native_status, native_institutions (SPEC §936); SPEC 943 adds five reads only while FINANCE_PLAN_ENABLED is on
     for op in ops:
         name = op["name"]
         assert len(registry.exposed_name("finance", name, "openapi")) <= 64

@@ -75,7 +75,7 @@ async def _prep_link(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     o, i, _ = await _pair_check(ctx, person, a)
     if {a["out_tx"], a["in_tx"]} & await _live(store, person):
         raise StaleRequest("one of the movements is already in a transfer")
-    return Prepared(await store.rev(person), f"Link a movement of {_money(o.cents)} out of one of your accounts ({o.day.isoformat()}) with "
+    return Prepared(await store.rev(person, txs=[a["out_tx"], a["in_tx"]]), f"Link a movement of {_money(o.cents)} out of one of your accounts ({o.day.isoformat()}) with "
                     f"the {_money(i.cents)} that came into another one ({i.day.isoformat()}). {_effect(o, i)}")
 
 
@@ -89,7 +89,7 @@ async def _link_one(ctx: Ctx, person: str, store, a: Dict[str, str], accts, o, i
 
 async def _exec_link(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     store = await ctx.get("links")
-    if a.get("rev") and a["rev"] != await store.rev(person):
+    if a.get("rev") and a["rev"] != await store.rev(person, txs=[a["out_tx"], a["in_tx"]]):
         existing = [l for l in await store.links(person, ("confirmed", "auto")) if l.out_tx == a["out_tx"] and l.in_tx == a["in_tx"]]
         if existing:
             return "Already linked: nothing changed."
@@ -123,7 +123,7 @@ async def _prep_unlink(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     l = next((x for x in await store.links(person) if x.id == a["link_id"] and x.live), None)
     if l is None:
         raise StaleRequest("that transfer is not linked any more")
-    return Prepared(await store.rev(person), f"Unlink a transfer of {_money(l.amount_cents)}: both movements go back to ordinary spending "
+    return Prepared(await store.rev(person, link_ids=[a["link_id"]]), f"Unlink a transfer of {_money(l.amount_cents)}: both movements go back to ordinary spending "
                     "and income. The pair is remembered and not proposed again.")
 
 
@@ -149,7 +149,7 @@ def _v_reject(a):
 
 async def _prep_reject(ctx: Ctx, person: str, a):
     store = await ctx.get("links")
-    return Prepared(await store.rev(person), "Remember that these two movements are NOT the same money: they will not be proposed again.")
+    return Prepared(await store.rev(person, txs=[a["out_tx"], a["in_tx"]]), "Remember that these two movements are NOT the same money: they will not be proposed again.")
 
 
 async def _exec_reject(ctx: Ctx, person: str, a) -> str:
@@ -179,7 +179,7 @@ async def _prep_external(ctx: Ctx, person: str, a) -> Prepared:
     t = idx.get(a["tx"])
     if t is None or a["tx"] in await _live(store, person):
         raise StaleRequest("that movement is not available any more")
-    return Prepared(await store.rev(person), f"Mark a movement of {_money(t.cents)} ({t.day.isoformat()}) as going to or coming from your own "
+    return Prepared(await store.rev(person, txs=[a["tx"]]), f"Mark a movement of {_money(t.cents)} ({t.day.isoformat()}) as going to or coming from your own "
                     f"account «{a['label']}», which ERI does not read. It stops counting as spending or income.")
 
 
@@ -240,20 +240,26 @@ async def _prep_rule(ctx: Ctx, person: str, a) -> Prepared:
     if a.get("delete"):
         if not any(r.id == a["rule_id"] for r in await store.rules(person)):
             raise StaleRequest("that rule does not exist any more")
-        return Prepared(await store.rev(person), "Delete this transfer rule. Transfers already linked stay linked.")
-    return Prepared(await store.rev(person), "Remember a rule: money that leaves the first account and reaches the second one is a transfer "
+        return Prepared(await store.rev(person, rule_ids=[a["rule_id"]]), "Delete this transfer rule. Transfers already linked stay linked.")
+    return Prepared(await store.rev(person, rule_pairs=[(a["account_a"], a["account_b"])]), "Remember a rule: money that leaves the first account and reaches the second one is a transfer "
                     "between your own accounts (a matching pair scores higher, it is still shown to you unless you turned auto-linking on).")
 
 
 async def _exec_rule(ctx: Ctx, person: str, a) -> str:
     store = await ctx.get("links")
+    rules = await store.rules(person)
     if a.get("delete"):
-        if not await store.delete_rule(person, a["rule_id"]):
+        if not any(r.id == a["rule_id"] for r in rules):
             return "Already deleted: nothing changed."
+        if a.get("rev") and a["rev"] != await store.rev(person, rule_ids=[a["rule_id"]]):
+            raise StaleRequest("the rule changed since the request")
+        await store.delete_rule(person, a["rule_id"])
         return "The rule is deleted. Transfers already linked stay linked."
-    for r in await store.rules(person):
+    for r in rules:
         if (r.account_a, r.account_b, r.text_pattern, r.amount_cents) == (a["account_a"], a["account_b"], a.get("text_pattern", ""), a.get("amount_cents")):
             return "That rule already exists: nothing changed."
+    if a.get("rev") and a["rev"] != await store.rev(person, rule_pairs=[(a["account_a"], a["account_b"])]):
+        raise StaleRequest("the rules of these accounts changed since the request")
     await store.add_rule(person, a, origin="person")
     return "The rule is saved."
 
@@ -279,13 +285,17 @@ async def _prep_batch(ctx: Ctx, person: str, a) -> Prepared:
         if {p["out_tx"], p["in_tx"]} & live:
             raise StaleRequest("one of the pairs is already linked")
         lines.append(f"{_money(o.cents)} ({o.day.isoformat()} / {i.day.isoformat()})")
-    return Prepared(await store.rev(person), f"Confirm {len(lines)} transfer(s) between your own accounts: " + "; ".join(lines) +
+    return Prepared(await store.rev(person, txs=[x for p in a["pairs"] for x in (p["out_tx"], p["in_tx"])]), f"Confirm {len(lines)} transfer(s) between your own accounts: " + "; ".join(lines) +
                     ". They stop counting as spending and income.")
 
 
 async def _exec_batch(ctx: Ctx, person: str, a) -> str:
     store = await ctx.get("links")
     done = 0
+    all_tx = [x for p in a["pairs"] for x in (p["out_tx"], p["in_tx"])]
+    if a.get("rev") and a["rev"] != await store.rev(person, txs=all_tx):
+        if not all(any((l.out_tx, l.in_tx) == (p["out_tx"], p["in_tx"]) for l in await store.links(person, ("confirmed", "auto"))) for p in a["pairs"]):
+            raise StaleRequest("the transfers changed since the request")
     for p in a["pairs"]:
         existing = [l for l in await store.links(person, ("confirmed", "auto")) if (l.out_tx, l.in_tx) == (p["out_tx"], p["in_tx"])]
         if existing:
@@ -309,7 +319,7 @@ def _v_auto(a: Dict[str, Any]) -> Dict[str, Any]:
 
 async def _prep_auto(ctx: Ctx, person: str, a) -> Prepared:
     store = await ctx.get("links")
-    return Prepared(await store.rev(person), ("Link clear transfers between your own accounts automatically from now on (each one is listed "
+    return Prepared("settings", ("Link clear transfers between your own accounts automatically from now on (each one is listed "
                     "and can be undone with one tap)." if a["on"] else "Stop linking transfers automatically: every match becomes a suggestion."))
 
 

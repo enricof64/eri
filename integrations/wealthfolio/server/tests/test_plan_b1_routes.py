@@ -68,3 +68,33 @@ def test_the_transfers_view_has_a_basis_and_scopes_to_the_caller(plan):
     d = c.get(P + "/transfers").json()
     assert d["basis"] and set(d) >= {"linked", "queue", "rules", "unallocated_card_settlements", "counts", "auto_link"}
     assert d["auto_link"] is False
+
+
+def test_visible_reads_are_listed_only_while_the_plan_is_on(client, monkeypatch):
+    """The agent's tool surface (the OpenAPI document) is unchanged with the plan off; with it on the five reads are listed."""
+    from finance_agent.app import app
+    ids = {"native_transfers_review", "native_budget_status", "native_can_i_afford", "native_subscriptions", "native_merchant_lookup"}
+
+    def listed():
+        app.openapi_schema = None
+        try:
+            return {op["operationId"] for item in app.openapi()["paths"].values() for op in item.values()} & ids
+        finally:
+            app.openapi_schema = None
+    for k in ("FINANCE_VIEW_ENABLED", "FINANCE_NATIVE_ENABLED"):
+        monkeypatch.setenv(k, "1")
+    assert listed() == set()
+    monkeypatch.setenv("FINANCE_PLAN_ENABLED", "1")
+    assert listed() == ids
+
+
+def test_the_revision_is_scoped_to_what_the_op_touches():
+    import asyncio
+    from finance_agent.plan.store_links import MemoryLinks
+    from finance_agent.plan.types import Link
+    st = MemoryLinks()
+    r0 = asyncio.run(st.rev("p", txs=["aaaaaaaaaaaa", "bbbbbbbbbbbb"]))
+    asyncio.run(st.save_link("p", Link(0, "p", "cccccccccccc", "dddddddddddd", None, "internal", "auto", 0.9)))     # an unrelated matcher run
+    assert asyncio.run(st.rev("p", txs=["aaaaaaaaaaaa", "bbbbbbbbbbbb"])) == r0
+    asyncio.run(st.save_link("p", Link(0, "p", "aaaaaaaaaaaa", "eeeeeeeeeeee", None, "internal", "auto", 0.9)))     # one of OUR movements got linked
+    assert asyncio.run(st.rev("p", txs=["aaaaaaaaaaaa", "bbbbbbbbbbbb"])) != r0

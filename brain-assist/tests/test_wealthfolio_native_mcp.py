@@ -136,7 +136,7 @@ def test_advisor_token_can_draft_but_has_no_commit(client, fake, env):
 
 # SPEC §879: the preset also offers the generic native writes. Each one is a pair: the preview runs at once, the commit
 # asks on the phone. These are the previews each commit of the preset needs next to it.
-RESERVED_NATIVE_READS = 7        # native_status, native_institutions, native_parity (SPEC §936) + native_budget_status, native_can_i_afford, native_subscriptions, native_merchant_lookup (SPEC 943): what `oapi__finance__native_*` admits
+RESERVED_NATIVE_READS = 3        # native_status, native_institutions, native_parity: the three GETs of SPEC §936 that `oapi__finance__native_*` admits (SPEC 943 adds five only while the plan is on: +5 = 106)
 PARTNER = {"commit_asset_classification_draft": "prepare_asset_classification",
            "commit_categorization_rule": "create_categorization_rule",
            "commit_transaction_categories": "propose_transaction_categories"}
@@ -192,7 +192,7 @@ def test_preset_instructions_fit_say_which_to_use_and_route_the_native_edits():
 
 # The two reads of the native surface (SPEC §936) are the agent's own tools, not Wealthfolio operations:
 # the decision table and the oapi preset cover the 47 Wealthfolio-era operations only.
-NATIVE_SURFACE = {"native_status", "native_institutions", "native_budget_status", "native_can_i_afford", "native_subscriptions", "native_merchant_lookup"}
+NATIVE_SURFACE = {"native_status", "native_institutions"}
 
 
 def test_preset_prunes_exactly_the_replaced_reads_and_keeps_the_rest_of_ours():
@@ -208,9 +208,9 @@ def test_tool_budget_fits_the_production_cap():
     """MCP_MAX_TOOLS counts every MCP tool of the turn, `finance` before `wealthfolio`: 44 + 54 = 98. An agent's list is
     capped at 200 NAMES (agents.service.MAX_TOOLS, AGENT_MAX_TOOLS), so three globs stand for seven read-only finance operations."""
     assert len(preset_oapi()) + len(preset_native()) == 98 <= 200
-    # with the native reads of SPEC §936 and 943 the production MCP_MAX_TOOLS must be 105 (it is 100 today): a host setting, in the
+    # with the three native reads of SPEC §936 the production MCP_MAX_TOOLS must be 101 (it is 100 today): a host setting, in the
     # PR of SPEC §937 and docs/operate/finance-native.md, so the cap never silently drops a Wealthfolio tool
-    assert 98 + RESERVED_NATIVE_READS == 105          # SPEC 943 adds four reads: the host's MCP_MAX_TOOLS must be 105 when the plan is on
+    assert 98 + RESERVED_NATIVE_READS == 101
     assert len(PRESET["tools"]) <= 200 and sum(t.startswith("oapi__finance__") and "*" in t and "native" not in t for t in PRESET["tools"]) == 3
     assert "oapi__finance__native_*" in PRESET["tools"] and "finance_*" in PRESET["tools"]          # the native tools of SPEC §936/§937
 

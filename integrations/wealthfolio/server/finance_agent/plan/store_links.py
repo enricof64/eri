@@ -56,11 +56,14 @@ class LinkStore(abc.ABC):
     async def account_flags(self, person: str) -> Dict[str, Tuple[bool, str]]:
         """{account id: (is_card, liquidity_role or '')} of the person's native accounts (empty in wrapper mode)."""
 
-    async def rev(self, person: str) -> str:
-        rows = await self.links(person)
-        rl = await self.rules(person)
-        h = hashlib.sha256(json.dumps([[l.id, l.status] for l in rows] + [[r.id, r.review_only] for r in rl]).encode()).hexdigest()
-        return h[:16]
+    async def rev(self, person: str, txs: Sequence[str] = (), link_ids: Sequence[int] = (), rule_ids: Sequence[int] = (),
+                  rule_pairs: Sequence[Tuple[str, str]] = ()) -> str:
+        """A revision scoped to WHAT AN OP TOUCHES (943.11): the state of the links that involve the given movements or link ids and of the
+        given rules. Unrelated matcher runs never move it."""
+        ts, ls, rs = set(txs), set(link_ids), set(rule_ids)
+        rows = [[l.id, l.status] for l in await self.links(person) if l.id in ls or l.out_tx in ts or (l.in_tx and l.in_tx in ts)]
+        rules = [[r.id, r.review_only] for r in await self.rules(person) if r.id in rs or (r.account_a, r.account_b) in set(rule_pairs)]
+        return hashlib.sha256(json.dumps([rows, rules, sorted(ts), sorted(ls), sorted(rs)]).encode()).hexdigest()[:16]
 
 
 def _now() -> str:

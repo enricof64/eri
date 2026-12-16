@@ -69,7 +69,7 @@ class PgBase:
         conn = await self._connect(False)
         try:
             async with conn.cursor() as cur:
-                for name in self.schema_files:
+                for name in (("schema.sql",) + tuple(self.schema_files)):      # the base schema first: it is idempotent and the plan files alter it
                     await cur.execute(schema_file(name).read_text(encoding="utf-8"))
             await conn.commit()
         except Exception as e:  # noqa: BLE001

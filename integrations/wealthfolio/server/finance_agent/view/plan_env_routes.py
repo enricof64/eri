@@ -192,8 +192,7 @@ async def native_can_i_afford(request: Request, amount: str = Query(..., max_len
     return "\n".join(out)
 
 
-def install_visible(app) -> None:
-    """Register the visible reads on the app itself (the connector-optional marker derives from the app's own routes)."""
-    for r in visible.routes:
-        app.add_api_route(r.path, r.endpoint, methods=sorted(r.methods or {"GET"}), operation_id=r.operation_id, summary=r.summary,
-                          dependencies=list(r.dependencies), response_class=r.response_class)
+def install_visible(app: Any) -> None:
+    """Registered on the app itself; LISTED in the OpenAPI document only while the plan is on (see `plan_install`)."""
+    from . import plan_install
+    plan_install.install(app, visible)
