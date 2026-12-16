@@ -76,9 +76,18 @@ WORKFLOW = (ROOT / ".github/workflows/android-release.yml").read_text()
 
 
 def test_workflow_publishes_per_app_and_never_copies_old_apks():
-    # one Release per built app, tagged <prefix>-<TAG>; no copy of an earlier APK into a new Release
-    assert 'rtag="$prefix-$TAG"' in WORKFLOW
+    # one Release per built app, tagged by the plan (<prefix>-v<per-app version>); no copy of an earlier APK into a new Release
+    assert ".tag]" in WORKFLOW and "release-plan.py" in WORKFLOW
     assert "--latest=false" in WORKFLOW
     assert "android-release-carry.py fetch" not in WORKFLOW
     assert "carried.txt" not in WORKFLOW
     assert 'gh release create "$TAG"' not in WORKFLOW
+
+
+def test_workflow_is_dispatch_only_and_plans_before_the_release_environment():
+    head = WORKFLOW.split("\njobs:")[0]
+    assert "push:" not in head and "workflow_dispatch:" in head
+    assert "default: auto" in head
+    plan_job, release_job = WORKFLOW.split("\n  release:\n")
+    assert "environment: release" not in plan_job and "secrets." not in plan_job
+    assert "needs.plan.outputs.any == 'true'" in release_job

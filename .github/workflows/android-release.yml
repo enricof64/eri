@@ -2,26 +2,37 @@
 # Android RELEASE: the six apps, R8, signed with the release key, attached to a
 # GitHub Release. This is what Obtainium (and later F-Droid) installs from.
 #
-# Triggers: a pushed tag `v*`, or workflow_dispatch with a tag name (the tag is
-# created on the dispatched commit if it does not exist yet).
+# Trigger: workflow_dispatch ONLY. A pushed tag starts nothing (a stray `v*` tag can no
+# longer release every app). Owner rule 2026-12-16: only the apps that were actually
+# updated get a new version and a release.
+#
+# PLAN (job `plan`, plain ubuntu, no secrets, no `release` environment): for each app the
+# last tag `<app>-vX.Y.Z` (highest version) and the commit it points to; the files changed
+# between THAT commit and the dispatched one; the Gradle module graph decides if the app is
+# reached (.github/scripts/release-plan.py, which reuses android-affected.py; docs, server
+# code, specs, CI, recipes and other apps do not count, a shared core/* module counts for
+# every dependent). Next version = last version with the patch bumped (`bump`), per app.
+# No app affected -> the run ends green with "nothing to release": nothing is built, the
+# `release` job is skipped, no Android minutes are used. The job summary lists, per app,
+# the last tag, the changed-file count, affected yes/no and why, and the next version.
 #
 # ONE GitHub Release PER APP (Obtainium compares the release's version string with the
 # installed versionName, and one release can carry only one version string: a shared
 # release made every app look outdated after a partial release). For each built app:
-#   tag      <app>-<TAG>            e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi)
+#   tag      <app>-v<version>       e.g. chat-v1.1.21 (brain, chat, note, task, phone, messaggi)
 #   title    <ERI name> <version>   e.g. "ERI Chat 1.1.21"
 #   assets   eri-<app>-<versionName>.apk (stable name, one regex per app in Obtainium)
 #            mapping-eri-<app>-<versionName>.txt (R8 mapping, for retrace)
 #            SHA256SUMS (of those two files)
 # Modules: brain=:androidApp, chat=:app-chat, note=:app-notes, task=:app-tasks,
 # phone=:app-phone (ERI Telefono), messaggi=:app-messaggi (ERI Message).
-# The plain `<TAG>` tag is never created by this workflow.
+# The plain `vX.Y.Z` tag is never created by this workflow.
 #
-# Version: the same rule as the debug builds (_android-app.yml, "Version"):
-# versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD`,
-# versionName = the tag without "v" for a vX.Y.Z tag (Obtainium then sees "1.0.8 -> 1.0.9"),
-# else "1.0.<versionCode>". The TAG NAME never changes the versionCode:
-# `v1.0.0` on a fresh repository with BRAIN_VERSION_OFFSET=1000 gives 1.0.1001.
+# Version: versionCode = BRAIN_VERSION_OFFSET + `git rev-list --count HEAD` (global, as the
+# debug builds, _android-app.yml "Version"); versionName = the app's OWN next version
+# (chat 1.1.24 while note stays 1.1.23), so an app that is not released keeps its installed
+# version and Obtainium sees no update for it. The optional dispatch input `tag` forces one
+# version (vX.Y.Z, higher than each released app's last version) for the manual case.
 # A code below FLOOR (above every APK published before the v1.0 reset) fails.
 #
 # Signing: ONLY the release key, from the secrets of the `release` environment:
@@ -34,13 +45,12 @@
 # BRAIN_RELEASE_CERT_SHA256 (the certificate's SHA-256, hex, public): when set,
 # every APK must carry exactly that certificate.
 #
-# PARTIAL RELEASE (workflow_dispatch input `apps`): a comma list from
-# brain,chat,note,task,phone,messaggi, default `all` (a pushed tag always builds all).
-# Only the listed apps are built and released; the others get NO release this time, so
-# their latest release (and the version installed on the phones) stays as it is.
+# Input `apps`: `auto` (default, the plan above), `all`, or a comma list from
+# brain,chat,note,task,phone,messaggi. Only the apps to release are built; the others get
+# NO release this time, so their latest release (and the installed version) stays as it is.
 # Obtainium needs, per app: APK filter `^eri-<app>-`, "Fallback to older releases" ON and
 # the version trim regex `\d+\.\d+\.\d+` (docs/dev/android.md, "Obtainium"). Logic and
-# tests: .github/scripts/android-release-carry.py (`plan`), tests/test_android_release_carry.py.
+# tests: .github/scripts/release-plan.py (tests/test_release_plan.py), android-release-carry.py.
 #
 # Runner: GitHub-hosted ubuntu-24.04 unless the repository variable CI_RUNNER
 # says otherwise (same rule as every other workflow).
@@ -48,18 +58,23 @@
 name: 📦 Android release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: Version tag (e.g. v1.0.1). It sets the versionName; each built app gets its own release and tag <app>-<this tag> (e.g. chat-v1.0.1), created on this commit.
-        required: true
-        type: string
       apps:
-        description: "Apps to build and release, comma list of brain,chat,note,task,phone,messaggi, or all. The others are not touched."
+        description: "auto = only the apps updated since their last release tag; all; or a comma list of brain,chat,note,task,phone,messaggi."
         required: false
-        default: all
+        default: auto
+        type: string
+      bump:
+        description: Which part of each released app's last version to raise.
+        required: false
+        default: patch
+        type: choice
+        options: [patch, minor, major]
+      tag:
+        description: "Manual case only: force this version (e.g. v1.2.0) for every released app. Empty = per app, last version bumped. Must be higher than each app's last version."
+        required: false
+        default: ""
         type: string
       draft:
         description: Create the Release as a draft.
@@ -71,12 +86,48 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release-${{ inputs.tag || github.ref }}
+  group: android-release
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Plan (which apps changed)
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      any: ${{ steps.plan.outputs.any }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      # FULL history and tags: the last tag of each app and the diff from its commit.
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Plan
+        id: plan
+        env:
+          APPS: ${{ inputs.apps || 'auto' }}
+          BUMP: ${{ inputs.bump || 'patch' }}
+          TAG_OVERRIDE: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-plan.py --platform android --apps-json .github/android-apps.json \
+            --apps "$APPS" --bump "$BUMP" --tag "$TAG_OVERRIDE" --head "$GITHUB_SHA" \
+            --summary "$RUNNER_TEMP/summary.md" > "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "any=$(jq -r '.any' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          echo "plan=$(jq -c . "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r '.any' "$RUNNER_TEMP/plan.json")" != true ]; then
+            echo "Nothing to release: no app was updated since its last release tag."
+          fi
+
   release:
     name: Signed APKs → GitHub Release
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
     runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     # The BRAIN_RELEASE_* secrets live in the `release` environment (not at
@@ -87,7 +138,7 @@ jobs:
       # gh release create / upload.
       contents: write
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      PLAN_JSON: ${{ needs.plan.outputs.plan }}
       LANG: C.UTF-8
       LC_ALL: C.UTF-8
       GRADLE_CMD: ./gradlew
@@ -113,7 +164,6 @@ jobs:
             echo "::error::Missing release signing secret(s): ${missing[*]}. Refusing to build a release: it would be unsigned or debug-signed (docs/dev/android.md, 'Release build (signed)')."
             exit 1
           fi
-          case "$TAG" in v*) ;; *) echo "::error::Tag '$TAG' must start with v"; exit 1 ;; esac
 
       # FULL history: versionCode is the commit count.
       - name: Checkout
@@ -121,18 +171,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Which apps are built, which are copied from the previous Release.
+      # The plan computed by the `plan` job (same commit): apps to build, each with its version and tag.
       - name: Plan (apps to build)
-        env:
-          APPS: ${{ inputs.apps || 'all' }}
         run: |
           set -euo pipefail
-          # A pushed tag has no inputs: always everything.
-          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || APPS=all
-          python3 .github/scripts/android-release-carry.py plan --apps "$APPS" \
-            --apps-json .github/android-apps.json > "$RUNNER_TEMP/plan.json"
+          printf '%s' "$PLAN_JSON" > "$RUNNER_TEMP/plan.json"
+          [ "$(jq -r '.head' "$RUNNER_TEMP/plan.json")" = "$GITHUB_SHA" ] || { echo "::error::plan was made for another commit"; exit 1; }
           echo "PLAN_FILE=$RUNNER_TEMP/plan.json" >> "$GITHUB_ENV"
-          echo "build: $(jq -r '[.build[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
+          echo "build: $(jq -r '[.build[] | .public + " " + .version] | join(", ")' "$RUNNER_TEMP/plan.json")"
           echo "not released this time: $(jq -r '[.carry[].public] | join(" ")' "$RUNNER_TEMP/plan.json")"
 
       - name: Version
@@ -150,14 +196,9 @@ jobs:
             echo "::error::versionCode $codice is below $FLOOR: set the repository variable BRAIN_VERSION_OFFSET (docs/dev/android.md)."
             exit 1
           fi
-          # versionName = the release tag without its "v" (v1.0.8 -> 1.0.8), so Obtainium
-          # compares the same string it shows for the release; any other ref keeps 1.0.<code>
-          if [[ "${TAG:-}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then nome="${BASH_REMATCH[1]}"; else nome="1.0.$codice"; fi
-          {
-            echo "codice=$codice"
-            echo "nome=$nome"
-          } >> "$GITHUB_OUTPUT"
-          echo "tag=$TAG versionCode=$codice versionName=$nome commit=$(git rev-parse --short HEAD)"
+          # versionName is PER APP (from the plan): see "assembleRelease" and the verify step.
+          echo "codice=$codice" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$codice commit=$(git rev-parse --short HEAD)"
 
       - name: Setup JDK 17
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
@@ -206,7 +247,6 @@ jobs:
         working-directory: apps/brain-android
         env:
           CODICE: ${{ steps.versione.outputs.codice }}
-          NOME: ${{ steps.versione.outputs.nome }}
           BRAIN_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.BRAIN_RELEASE_KEYSTORE_PASSWORD }}
           BRAIN_RELEASE_KEY_ALIAS: ${{ secrets.BRAIN_RELEASE_KEY_ALIAS }}
           BRAIN_RELEASE_KEY_PASSWORD: ${{ secrets.BRAIN_RELEASE_KEY_PASSWORD }}
@@ -215,18 +255,22 @@ jobs:
           # Never the debug key, whatever the environment says.
           unset BRAIN_RELEASE_SIGN_WITH_DEBUG_KEY BRAIN_DEFAULT_SERVER_URL BRAIN_ASSISTANT_NAME
           [ -n "${BRAIN_RELEASE_KEY_PASSWORD:-}" ] || unset BRAIN_RELEASE_KEY_PASSWORD
-          mapfile -t MODS < <(jq -r '.build[].module' "$PLAN_FILE")
-          TASKS=()
-          for m in "${MODS[@]}"; do TASKS+=(":$m:assembleRelease"); done
-          $GRADLE_CMD "${TASKS[@]}" --no-daemon --stacktrace --max-workers=4 \
-            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
-            -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
+          # One Gradle run per distinct versionName (the property is global to a run):
+          # apps that share a version are built together.
+          for NOME in $(jq -r '[.build[].version] | unique[]' "$PLAN_FILE"); do
+            mapfile -t MODS < <(jq -r --arg v "$NOME" '.build[] | select(.version == $v) | .module' "$PLAN_FILE")
+            TASKS=()
+            for m in "${MODS[@]}"; do TASKS+=(":$m:assembleRelease"); done
+            echo "building ${MODS[*]} as $NOME"
+            $GRADLE_CMD "${TASKS[@]}" --no-daemon --stacktrace --max-workers=4 \
+              -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+              -Pbrain.versionCode="$CODICE" -Pbrain.versionName="$NOME"
+          done
 
       # Collect, rename and VERIFY every APK before anything is published.
       - name: Verify signature and version
         env:
           GH_TOKEN: ${{ github.token }}
-          NOME: ${{ steps.versione.outputs.nome }}
           CODICE: ${{ steps.versione.outputs.codice }}
           CERT_ATTESO: ${{ vars.BRAIN_RELEASE_CERT_SHA256 }}
         run: |
@@ -237,10 +281,10 @@ jobs:
           mkdir -p "$OUT"
           certs=()
           {
-            echo "### 📦 Android release $TAG — $NOME (versionCode $CODICE)"
+            echo "### 📦 Android release (versionCode $CODICE)"
             echo
-            echo "| App | File | Package | Certificate SHA-256 |"
-            echo "|---|---|---|---|"
+            echo "| App | Version | File | Package | Certificate SHA-256 |"
+            echo "|---|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           # Signature rules for every built APK. Sets cert, pkg, vcode, vname.
           check_apk() {
@@ -263,7 +307,7 @@ jobs:
             vname=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$badging")
             case "$pkg" in *.debug) echo "::error::$f is a debug build ($pkg)"; exit 1 ;; esac
           }
-          while IFS=$'\t' read -r nome_app mod; do
+          while IFS=$'\t' read -r nome_app mod NOME; do
             app="$nome_app"
             dir="apps/brain-android/$mod/build/outputs/apk/release"
             if ls "$dir"/*unsigned*.apk > /dev/null 2>&1; then
@@ -282,8 +326,8 @@ jobs:
             check_apk "$dst"
             [ "$vcode" = "$CODICE" ] || { echo "::error::$dst versionCode $vcode != $CODICE"; exit 1; }
             [ "$vname" = "$NOME" ] || { echo "::error::$dst versionName $vname != $NOME"; exit 1; }
-            echo "| $app | \`$(basename "$dst")\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
-          done < <(jq -r '.build[] | [.public, .module] | @tsv' "$PLAN_FILE")
+            echo "| $app | $NOME | \`$(basename "$dst")\` | \`$pkg\` | \`${cert:0:16}…\` |" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.build[] | [.public, .module, .version] | @tsv' "$PLAN_FILE")
 
           # ONE release key for every app (profile sharing, in-place upgrades).
           uniq_certs=$(printf '%s\n' "${certs[@]}" | sort -u | wc -l)
@@ -301,12 +345,11 @@ jobs:
       - name: GitHub Releases (one per app)
         env:
           GH_TOKEN: ${{ github.token }}
-          NOME: ${{ steps.versione.outputs.nome }}
           CODICE: ${{ steps.versione.outputs.codice }}
           DRAFT: ${{ inputs.draft && 'true' || 'false' }}
         run: |
           set -euo pipefail
-          rel_tags=$(jq -r --arg t "$TAG" '.build[] | .tag_prefix + "-" + $t' "$PLAN_FILE")
+          rel_tags=$(jq -r '.build[].tag' "$PLAN_FILE")
           for t in $rel_tags; do
             if gh release view "$t" > /dev/null 2>&1; then
               echo "::error::Release $t already exists: delete it or use a new tag (assets are never overwritten)."
@@ -320,8 +363,7 @@ jobs:
               fi
             fi
           done
-          while IFS=$'\t' read -r app_pub prefix title; do
-            rtag="$prefix-$TAG"
+          while IFS=$'\t' read -r app_pub prefix title NOME rtag; do
             dir="$RUNNER_TEMP/rel-$prefix"
             mkdir -p "$dir"
             cp "$OUT/$app_pub-$NOME.apk" "$OUT/mapping-$app_pub-$NOME.txt" "$dir/"
@@ -342,7 +384,7 @@ jobs:
             # Not the repository's "Latest": the six releases would fight over the badge.
             gh release create "$rtag" "${args[@]}" --latest=false "$dir/$app_pub-$NOME.apk" "$dir/mapping-$app_pub-$NOME.txt" "$dir/SHA256SUMS"
             echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$rtag" >> "$GITHUB_STEP_SUMMARY"
-          done < <(jq -r '.build[] | [.public, .tag_prefix, .title] | @tsv' "$PLAN_FILE")
+          done < <(jq -r '.build[] | [.public, .tag_prefix, .title, .version, .tag] | @tsv' "$PLAN_FILE")
 
       - name: Remove the key
         if: always()
