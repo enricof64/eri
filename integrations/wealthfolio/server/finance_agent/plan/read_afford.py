@@ -12,14 +12,25 @@ from .afford import AfEnvelope, AffordInputs, DueItem, Feed
 from .settings import PlanSetting
 from .types import PlanAccount, PlanTx
 
-ESSENTIAL_NOTE = "essential spend = median of the last three full months of all spending"
+ESSENTIAL_NOTE = "essential spend = median of the last three full months of essential categories (transport is not essential)"
+# Owner decision (SPEC 943 open question 1): housing, utilities, groceries, health, insurance, loans. Transport is NOT essential.
+# Matched case-insensitively as a substring of the category label, English and Italian.
+ESSENTIAL_CATEGORY_WORDS = ("housing", "rent", "mortgage", "casa", "affitto", "mutuo", "utilit", "bollett", "groceries", "food", "spesa",
+                            "aliment", "health", "salute", "farmac", "insurance", "assicuraz", "loan", "rat", "prestit")
+
+
+def is_essential(category: str) -> bool:
+    c = (category or "").lower()
+    return any(w in c for w in ESSENTIAL_CATEGORY_WORDS)
 
 
 def essential_month(txs: Sequence[PlanTx], today: date) -> int:
-    """Median monthly outflow (cents) of the last three full months. No category is flagged «essential» by the spec's data model, so the
-    default uses all spending (open question for the owner)."""
+    """Median monthly outflow (cents) of essential categories over the last three full months. If no transaction matches an essential
+    category (uncategorised history) it falls back to all spending, so the buffer is never silently zero."""
     cur = today.strftime("%Y-%m")
-    per = ev.spend_by_month([t for t in txs if t.tipo in ("uscita", "") and t.cents < 0], None)
+    out = [t for t in txs if t.tipo in ("uscita", "") and t.cents < 0]
+    ess = [t for t in out if is_essential(t.category)]
+    per = ev.spend_by_month(ess or out, None)
     return int(statistics.median([per.get(ev._shift(cur, -k), 0) for k in (1, 2, 3)]))
 
 

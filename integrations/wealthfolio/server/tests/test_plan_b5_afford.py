@@ -93,3 +93,16 @@ def test_it_is_read_only_by_construction():
     assert list(inspect.signature(af.afford).parameters) == ["x"]
     names = {f for f in af.AffordInputs.__dataclass_fields__}
     assert not [n for n in names if "store" in n or "write" in n]
+
+
+def test_essential_month_excludes_transport_and_falls_back_to_all():
+    from finance_agent.plan.read_afford import essential_month, is_essential
+    from finance_agent.plan.types import PlanTx
+    assert is_essential("Groceries") and is_essential("Affitto") and not is_essential("Transport") and not is_essential("Trasporti")
+    today = date(2026, 12, 16)
+
+    def tx(i, m, cents, cat):
+        return PlanTx(id=i, day=date(2026, m, 10), cents=cents, account="a", category=cat, tipo="uscita")
+    rows = [tx(f"{m}g", m, -50000, "Groceries") for m in (9, 10, 11)] + [tx(f"{m}t", m, -30000, "Trasporti") for m in (9, 10, 11)]
+    assert essential_month(rows, today) == 50000
+    assert essential_month([t for t in rows if t.category == "Trasporti"], today) == 30000
