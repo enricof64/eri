@@ -236,44 +236,53 @@ digest:
 $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs <apk>
 ```
 
-**Publishing a release (CI).** `.github/workflows/android-release.yml` runs on
-a pushed tag `v*` (or by hand, `gh workflow run android-release.yml -f tag=v1.0.1`).
-It builds the apps with `assembleRelease` (all of them unless `apps` says otherwise, see below), signs them with the release key
-from the repository secrets `BRAIN_RELEASE_KEYSTORE_B64` (base64 of the
-keystore), `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS` and
-optionally `BRAIN_RELEASE_KEY_PASSWORD`, and attaches them to a GitHub Release
-as `eri-brain-<ver>.apk`, `eri-chat-<ver>.apk`, `eri-note-<ver>.apk`,
-`eri-task-<ver>.apk` plus `SHA256SUMS` (one Release per app, below). Before publishing it checks with
-`apksigner` and `aapt2` that each APK has one non-debug signer, the same
-certificate for all four (and the one in the variable
-`BRAIN_RELEASE_CERT_SHA256`, when set), no `.debug` package and the expected
-versionCode/versionName. Missing secrets fail the job before the build: a
-release is never unsigned or debug-signed. The version follows the debug
-builds (`BRAIN_VERSION_OFFSET` + commit count, `1.0.<code>`); the tag name does
-not change it. Release APKs are generic: `BRAIN_DEFAULT_SERVER_URL` and
-`BRAIN_ASSISTANT_NAME` are not applied.
-
-**One Release per app.** Each built app gets its own GitHub Release: tag
-`<app>-<TAG>` (`chat-v1.1.21`; the prefixes are `brain`, `chat`, `note`, `task`,
-`phone`, `messaggi`), title `ERI Chat 1.1.21`, assets `eri-chat-1.1.21.apk`, its R8
-mapping and a `SHA256SUMS` of those two files. The plain `v1.1.21` tag is not created.
-Why: Obtainium compares one version string per release (the tag) with the installed
-versionName. With one shared release an app that was not rebuilt (copied unchanged,
-still `1.1.16`) was offered as an update to `v1.1.19`. With a release per app it is
-simply not touched.
-
-`workflow_dispatch` has an optional input `apps`: a comma list from
-`brain,chat,note,task,phone,messaggi`, default `all` (a pushed tag always builds all).
-Apps not listed are not built and get no release; their latest release stays as it is.
-Every tag is checked before the first is created. To cut a chat-only release:
+**Publishing a release (CI).** `.github/workflows/android-release.yml` is started **by hand only**
+(`workflow_dispatch`): a pushed tag starts nothing, so nobody can release every app with a stray
+tag. Owner rule: only the apps that were actually updated get a new version and a release.
 
 ```bash
-gh workflow run android-release.yml -f tag=v1.1.22 -f apps=chat
+gh workflow run android-release.yml            # apps=auto, bump=patch
+gh workflow run android-release.yml -f apps=chat,note -f bump=minor
+gh workflow run android-release.yml -f apps=all
 ```
 
-The versionName is the tag without `v` for every app built in that run, so the
-versions of the six apps differ only by which run built them last. Logic and tests:
-`.github/scripts/android-release-carry.py` (`plan`), `tests/test_android_release_carry.py`.
+1. **Plan** (job `plan`, no secrets, no `release` environment, plain ubuntu).
+   `.github/scripts/release-plan.py` finds, per app, its last tag `<app>-vX.Y.Z` (highest version)
+   and the commit it points to, diffs that commit against the dispatched one and asks
+   `android-affected.py` whether the change reaches the app: one of its Gradle modules or declared
+   inputs is in the reverse closure of the change. Docs, server code, specs, CI, recipes and other
+   apps do not count; a shared `core/*` module counts for every app that depends on it; a global
+   input (build-logic, `gradle/`, the catalog...) or a file the analysis cannot place means all.
+   An app with no tag yet is released (first release). The job summary lists per app: last tag,
+   changed files, affected yes/no and why (the module and the first changed file), next version.
+   **If no app is affected the run ends green with "nothing to release"**: the `release` job is
+   skipped, nothing is built.
+2. **Version per app.** Next version = the app's last version with the patch raised (input `bump`
+   `patch|minor|major`); a first release takes the highest version of any app, or `1.0.0`. The
+   optional input `tag` (`v1.2.0`) forces one version for every released app and must be higher
+   than each app's last version. versionName = that version; versionCode stays global
+   (`BRAIN_VERSION_OFFSET` + `git rev-list --count HEAD`). A skipped app keeps its installed
+   version, so Obtainium sees no update for it.
+3. **Build and publish** (job `release`, `release` environment). Apps are built with
+   `assembleRelease` (one Gradle run per distinct versionName), signed with the release key from
+   the repository secrets `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD`,
+   `BRAIN_RELEASE_KEY_ALIAS` and optionally `BRAIN_RELEASE_KEY_PASSWORD`, and attached to their own
+   GitHub Release as `eri-<app>-<ver>.apk` + R8 mapping + `SHA256SUMS`. Before publishing it checks
+   with `apksigner` and `aapt2` that each APK has one non-debug signer, the same certificate for
+   all (and the one in the variable `BRAIN_RELEASE_CERT_SHA256`, when set), no `.debug` package and
+   the expected versionCode/versionName. Missing secrets fail the job before the build: a release
+   is never unsigned or debug-signed. Release APKs are generic: `BRAIN_DEFAULT_SERVER_URL` and
+   `BRAIN_ASSISTANT_NAME` are not applied.
+
+**One Release per app.** Tag `<app>-v<version>` (`chat-v1.1.24`; prefixes `brain`, `chat`, `note`,
+`task`, `phone`, `messaggi`), title `ERI Chat 1.1.24`, assets `eri-chat-1.1.24.apk`, its R8 mapping
+and a `SHA256SUMS`. The plain `v1.1.N` tag is not created (the old `v1.1.x` releases stay as they
+are and are not read by the plan). Every tag is checked before the first is created.
+`apps` also takes `all` or a comma list of `brain,chat,note,task,phone,messaggi`; those apps are
+released whether or not they changed. The planner is reusable for other platforms:
+`release-plan.py --platform android|ios --apps-json FILE --tag-scheme '{prefix}-v{version}'`
+prints the JSON plan (`.github/scripts/release-plan.py --help`). Tests:
+`tests/test_release_plan.py`, `tests/test_android_release_carry.py`, `tests/test_android_affected.py`.
 
 **Obtainium (per app, once).** Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
@@ -287,10 +296,8 @@ from the APK. So set, for each of the six entries:
 | Trim version string with RegEx | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |
 
-When the first release of this kind is cut, cut it with `apps=all`: the older shared
-`v1.1.N` releases still hold copies of apps that were not rebuilt, with a tag newer than
-those apps' installed versions, and keep showing an update until each app has a release
-of its own with a newer version.
+Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
+shows no update.
 
 **What is pinned.** The repo pins every version: Gradle in
 `gradle-wrapper.properties` (with its SHA-256), AGP and Kotlin in

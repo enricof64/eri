@@ -13,7 +13,8 @@
 #   ERI_DIST_P12, ERI_DIST_P12_PASS_FILE   manual: the Apple Distribution .p12 and a file with its password (deleted after the run if ERI_DIST_TEMP=1)
 #   ERI_PROFILES_DIR      manual: folder with the App Store .mobileprovision files, each NAMED as its bundle id in the portal
 #   ERI_ASC_KEY_FILE, ERI_ASC_KEY_ID, ERI_ASC_ISSUER   App Store Connect API key (.p8, key id, issuer id): auto signing, validate, upload
-#   ERI_MARKETING_VERSION  optional, default: the one in the generated project (0.1.0)
+#   ERI_MARKETING_VERSION  optional X.Y.Z, default: apps/brain-ios/VERSION (the ONE source, = the Android release of the moment). It must never go
+#                          DOWN for a bundle id already on App Store Connect; the release workflow writes the tag's version into VERSION
 #   ERI_BUILD_NUMBER       optional, default: minutes since 2026-01-01 UTC (always increasing, same value for the app and its extensions)
 #   ERI_UPLOAD_OK=1        required by `upload`: nothing is sent to App Store Connect without it
 # Output (never committed): $ERI_TF_OUT (default ~/eri-dev/tf/out)/<App>/<build>/{<App>.xcarchive,export/*.ipa,*.log}
@@ -56,6 +57,8 @@ IOS="$(cd "$HERE/.." && pwd)"
 REPO="$(cd "$IOS/../.." && pwd)"
 OUT="${ERI_TF_OUT:-$HOME/eri-dev/tf/out}"
 BUILD="${ERI_BUILD_NUMBER:-$(( ($(date -u +%s) - 1767225600) / 60 ))}"
+VERSION="${ERI_MARKETING_VERSION:-$(tr -d '[:space:]' < "$IOS/VERSION" 2>/dev/null || true)}"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "marketing version '$VERSION' must look like 1.2.3 (apps/brain-ios/VERSION or ERI_MARKETING_VERSION)" >&2; exit 1; }
 STAMP_DIR="$OUT/$NAME"
 # a later step (export, check, validate) works on the newest build of the app unless ERI_BUILD_NUMBER names one
 if [ "$ACTION" != archive ] && [ -z "${ERI_BUILD_NUMBER:-}" ]; then
@@ -148,7 +151,7 @@ do_archive() {
   cd "$IOS"
   # the projects are generated (team, entitlements, icon, privacy manifest); ERIChat.xcodeproj is tracked, so it is put back afterwards
   local aps=development; [ "$SIGNING" = manual ] && aps=production
-  ERI_APPLE_TEAM="$ERI_APPLE_TEAM" ERI_APS_ENV="$aps" ruby generate-xcodeproj.rb "$NAME" 2>&1 | tee "$WORK/generate.log"
+  ERI_APPLE_TEAM="$ERI_APPLE_TEAM" ERI_APS_ENV="$aps" ERI_MARKETING_VERSION="$VERSION" ruby generate-xcodeproj.rb "$NAME" 2>&1 | tee "$WORK/generate.log"
   local sign=()
   if [ "$SIGNING" = none ] || [ "$SIGNING" = manual ]; then
     # manual: the archive is NOT signed by xcodebuild; `export` signs it with codesign (see do_export_manual for why)
@@ -157,7 +160,9 @@ do_archive() {
     # shellcheck disable=SC2046
     sign=(-allowProvisioningUpdates $(auth_args))
   fi
-  local version=(); [ -n "${ERI_MARKETING_VERSION:-}" ] && version=("MARKETING_VERSION=$ERI_MARKETING_VERSION")
+  # always pass it: the app AND every extension carry exactly this version (App Store Connect rejects an extension that differs from its host)
+  local version=("MARKETING_VERSION=$VERSION")
+  echo "marketing version $VERSION, build $BUILD"
   set +e
   xcodebuild archive -project "$NAME.xcodeproj" -scheme "$NAME" -configuration Release -destination 'generic/platform=iOS' \
     -archivePath "$ARCHIVE" "CURRENT_PROJECT_VERSION=$BUILD" ${version[@]+"${version[@]}"} "${sign[@]}" > "$WORK/archive.log" 2>&1

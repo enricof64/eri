@@ -10,12 +10,14 @@ require 'xcodeproj'
 
 class GenerateXcodeprojTest < Minitest::Test
   SCRIPT = File.expand_path('../generate-xcodeproj.rb', __dir__)
+  VERSION_FILE = File.expand_path('../VERSION', __dir__)
   SHARED = '$(AppIdentifierPrefix)io.github.enricof64.eri.shared'
   APPS = %w[ERIBrain ERIChat].freeze
 
-  def generate(dir, group:, push:, team: 'ABCDE12345', apps: APPS)
+  def generate(dir, group:, push:, team: 'ABCDE12345', apps: APPS, extra_env: {})
     FileUtils.cp(SCRIPT, dir)
-    env = { 'ERI_APPLE_TEAM' => team, 'ERI_APP_GROUP' => group, 'ERI_PUSH' => push }.compact
+    FileUtils.cp(VERSION_FILE, dir)
+    env = { 'ERI_APPLE_TEAM' => team, 'ERI_APP_GROUP' => group, 'ERI_PUSH' => push }.compact.merge(extra_env)
     out, st = Open3.capture2e(env, 'ruby', File.join(dir, 'generate-xcodeproj.rb'), *apps)
     assert st.success?, out
   end
@@ -86,6 +88,36 @@ class GenerateXcodeprojTest < Minitest::Test
       target.build_configurations.each do |c|
         assert_equal 'ERIBrain/ERIBrain.entitlements', c.build_settings['CODE_SIGN_ENTITLEMENTS']
       end
+    end
+  end
+
+  # ONE version for the app and every extension: the VERSION file, or ERI_MARKETING_VERSION for a single run
+  def versions(dir, app)
+    Xcodeproj::Project.open(File.join(dir, "#{app}.xcodeproj")).targets.flat_map do |t|
+      t.build_configurations.map { |c| c.build_settings['MARKETING_VERSION'] }
+    end.compact.uniq
+  end
+
+  def test_version_comes_from_the_version_file_for_every_target
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '0', apps: ['ERIChat'])
+      assert_equal [File.read(VERSION_FILE).strip], versions(dir, 'ERIChat')
+    end
+  end
+
+  def test_env_version_overrides_the_file
+    Dir.mktmpdir do |dir|
+      generate(dir, group: '1', push: '0', apps: ['ERIChat'], extra_env: { 'ERI_MARKETING_VERSION' => '9.8.7' })
+      assert_equal ['9.8.7'], versions(dir, 'ERIChat')
+    end
+  end
+
+  def test_a_malformed_version_aborts
+    Dir.mktmpdir do |dir|
+      FileUtils.cp(SCRIPT, dir)
+      FileUtils.cp(VERSION_FILE, dir)
+      _out, st = Open3.capture2e({ 'ERI_MARKETING_VERSION' => '1.2' }, 'ruby', File.join(dir, 'generate-xcodeproj.rb'), 'ERIChat')
+      refute st.success?
     end
   end
 end

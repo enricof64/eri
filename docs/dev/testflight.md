@@ -70,8 +70,13 @@ deleted afterwards (`ERI_DIST_TEMP=1` does the first two); say so in the report 
 ## 3. Build number and version
 
 `CFBundleVersion` = minutes since 2026-01-01 UTC at archive time (about 480 000 in late November 2026): always increasing, the same on the app and its
-extensions, no state to keep. Override with `ERI_BUILD_NUMBER`. `CFBundleShortVersionString` is `MARKETING_VERSION` of the generator (`0.1.0`);
-override with `ERI_MARKETING_VERSION`. App Store Connect wants a build number higher than every earlier upload **of the same version**.
+extensions, no state to keep. Override with `ERI_BUILD_NUMBER`. `CFBundleShortVersionString` is `MARKETING_VERSION`, read from **`apps/brain-ios/VERSION`**
+(the one source for the four apps, the same number as the Android release of the moment; the first iOS build went out as `0.1.0` and that must not
+happen again); override for one run with `ERI_MARKETING_VERSION`. `testflight.sh` refuses a value that is not `X.Y.Z` and passes it to `xcodebuild`,
+so the app and every extension carry it. For a bundle id the version may never go down once a higher one is on App Store Connect, and App Store Connect
+wants a build number higher than every earlier upload **of the same version**. Bump the committed default with
+`python3 .github/scripts/ios-version-check.py --set X.Y.Z` (VERSION and `ERIChat.xcodeproj` together; CI fails if they differ).
+From GitHub the release workflow does it for the run, per app: [`ios-build-ci.md`](ios-build-ci.md), "TestFlight workflow".
 
 ## 4. What is in the repo for the store
 

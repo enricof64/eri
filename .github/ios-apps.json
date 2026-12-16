@@ -1,0 +1,93 @@
+[
+  {
+    "app": "chat",
+    "public": "chat",
+    "tag_prefix": "chat",
+    "name": "ERI Chat",
+    "paths": [
+      "apps/brain-ios/ERIChat",
+      "design/icons/options/png/B-orb-chat-dark.png",
+      "apps/brain-ios/ERIChat.xcodeproj",
+      "apps/brain-android/app-ios-chat",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/chatui",
+      "apps/brain-android/core/assist",
+      "apps/brain-android/core/tasks",
+      "apps/brain-android/core/kanban",
+      "shared/board-golden",
+      "apps/brain-android/core/sync",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/wiki",
+      "apps/brain-android/core/today"
+    ]
+  },
+  {
+    "app": "brain",
+    "public": "brain",
+    "tag_prefix": "brain",
+    "name": "ERI Brain",
+    "paths": [
+      "apps/brain-ios/ERIBrain",
+      "design/icons/options/png/B-orb-brain-dark.png",
+      "apps/brain-android/app-ios-brain",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/assist",
+      "apps/brain-android/core/chatui",
+      "apps/brain-android/core/tasks",
+      "apps/brain-android/core/kanban",
+      "shared/board-golden",
+      "apps/brain-android/core/sync",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/wiki",
+      "apps/brain-android/core/today",
+      "apps/brain-android/core/brainshell",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/finance",
+      "integrations/wealthfolio/contract/finance-read-v1"
+    ]
+  },
+  {
+    "app": "note",
+    "public": "note",
+    "tag_prefix": "note",
+    "name": "ERI Note",
+    "paths": [
+      "apps/brain-ios/ERINote",
+      "design/icons/options/png/B-orb-note-dark.png",
+      "apps/brain-android/app-ios-note",
+      "apps/brain-android/core/wiki",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/sync",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/notes"
+    ]
+  },
+  {
+    "app": "task",
+    "public": "task",
+    "tag_prefix": "task",
+    "name": "ERI Task",
+    "paths": [
+      "apps/brain-ios/ERITask",
+      "design/icons/options/png/B-orb-task-dark.png",
+      "apps/brain-android/app-ios-task",
+      "apps/brain-android/core/sync",
+      "apps/brain-android/core/network",
+      "apps/brain-android/core/model",
+      "apps/brain-android/core/store",
+      "apps/brain-android/core/designsystem",
+      "apps/brain-android/core/onboarding",
+      "apps/brain-android/core/tasks",
+      "apps/brain-android/core/kanban",
+      "shared/board-golden"
+    ]
+  }
+]

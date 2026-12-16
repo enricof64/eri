@@ -1,0 +1,371 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI iOS apps (brain, chat, note, task): archive, sign, check and validate an App Store
+# build of each selected app, and upload it to TestFlight ONLY on an explicit request.
+#
+#   - workflow_dispatch: `apps` (default `auto`; or `all`, or a comma list of brain,chat,note,task),
+#       `version` (X.Y.Z, optional override) and `upload` (default false). Without upload the run
+#       stops after `validate`: nothing reaches App Store Connect. With upload=true a version is
+#       required (given, or the planner's) and the run must be on main or on an ios-<app>-v* tag.
+#   - `auto` = ONLY the apps whose code changed since THEIR last iOS release, each at its own next
+#       version. Owner rule 2026-12-16: never release all the apps every time. The judgement is the
+#       shared planner `.github/scripts/release-plan.py --platform ios` over the catalog
+#       .github/ios-apps.json (paths per app, built by ios-catalog.py); the version is the planner's next
+#       iOS version, raised to the Android per-app version of the same app when that is higher; .github/scripts/ios-release-select.py turns its
+#       answer into the build matrix. Nothing changed = the `plan` job says so and the run ENDS
+#       GREEN without an approval and without a macOS job.
+#   - push of a tag `ios-<app>-vX.Y.Z` (e.g. ios-chat-v1.1.23): that ONE app, version = the
+#       tag's, and it DOES upload (the tag is the explicit request).
+#     Why this tag shape: the Android release (android-release.yml) creates the tags
+#     `<app>-vX.Y.Z` (chat-v1.1.23, ...) itself and a hand-pushed one must stay harmless;
+#     if iOS reused them, every Android tag would upload to TestFlight. `ios-*` also never
+#     matches the Android trigger `v*`. Protect `ios-*-v*` like the other release tags.
+#   NEVER on a pull request: the build job holds the Apple signing material.
+#
+# ONE VERSION SOURCE: apps/brain-ios/VERSION (X.Y.Z) is the committed default (dev builds, the
+# committed ERIChat.xcodeproj). A release is per app: its version comes from the tag or the planner
+# (= the Android per-app version of the same moment) and the run writes it into VERSION (.github/scripts/ios-version-check.py --set); the generator
+# and testflight.sh read it; CI fails when it and ERIChat.xcodeproj disagree
+# (tests/test_ios_version.py). The build number is minutes since 2026-01-01 UTC.
+#
+# All the work is done by apps/brain-ios/scripts/testflight.sh (docs/dev/testflight.md),
+# the same script the owner runs on the Mac; here its configuration comes from the
+# secrets of the GitHub environment `testflight-build` (see "Approval and retries").
+# Secret NAMES only are listed here (the full table: docs/dev/go-public-checklist.md):
+#   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD        Apple Distribution certificate (shared)
+#   APPLE_TEAM_ID                                     10-character team id (shared)
+#   IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64   App Store Connect API key (shared)
+#   IOS_PROFILE_<APP>_<TARGET>_BASE64                 App Store profiles: APP = CHAT NOTE TASK BRAIN,
+#                                                     TARGET = IOS SHARE WIDGETS NSE (brain: IOS, NSE only)
+# Build/Xcode notes: docs/dev/ios-build-ci.md.
+#
+# Approval and retries. GitHub sometimes never gives a macOS runner: the job is cancelled
+# after ~15 minutes ("The job was not acquired by Runner of type hosted even after
+# multiple attempts"). A re-run would ask the reviewer again, so the retries live INSIDE
+# this one run, a chain:
+#   plan (no environment) -> gate (environment `testflight`, required reviewer, NO secrets: ONE
+#         approval for ALL the selected apps; skipped when nothing is to be released)
+#     -> attempt1 -> decide-1 -> attempt2 -> decide-2 -> ... -> attempt5 -> decide-5
+#   attemptN = ios-testflight-build.yml run as a MATRIX over the apps still to build
+#   (environment `testflight-build`: the secrets, no reviewer). decide-N runs only if
+#   attemptN failed/was cancelled and the run was not cancelled by a person; per app it
+#   retries ONLY when that app's macOS job had no runner_name, no step ever started and
+#   carries the "not acquired" annotation (.github/scripts/ios-retry-decide.py, tested in
+#   tests/test_ios_retry_decide.py). attempt(N+1) builds ONLY the apps that got no runner:
+#   an app that succeeded (maybe uploaded) is never built twice, an app that really failed
+#   is final. decide waits 120 s and prints the reasons in its summary. Five attempts
+#   without a runner: decide-5 fails the run with a clear message.
+#   The run badge can stay red/cancelled although a later attempt passed (a failed or
+#   cancelled job stays in the run): read the summaries, the last attempt is the truth.
+#
+# Cost: macOS minutes bill ~10x. One app is roughly 20-40 macOS minutes; `all` is four
+# builds in parallel; a job that never got a runner bills nothing.
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🍎 iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: "auto = only the apps changed since their last iOS release (planner); or all; or a comma list of brain,chat,note,task"
+        required: false
+        default: "auto"
+        type: string
+      version:
+        description: "Marketing version X.Y.Z for every selected app (empty = each app's next version from the planner, aligned with its Android version)"
+        required: false
+        default: ""
+        type: string
+      upload:
+        description: "Upload to TestFlight after validation (the run must be on main)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags: ["ios-*-v*"]
+
+permissions:
+  contents: read
+
+# Never cancel a running build: a half-done archive/upload is worse than a queued one. One group per ref,
+# so two different tags do not replace each other in the queue.
+concurrency:
+  group: testflight-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Which apps, at which versions. No environment, no secret: it may only read the repository. Nothing to release = green end.
+  plan:
+    name: Plan (which apps changed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      any: ${{ steps.select.outputs.any }}
+    steps:
+      - name: Checkout, full history and tags (the planner compares with each last iOS tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Select apps and versions
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_APPS: ${{ inputs.apps }}
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          python3 .github/scripts/ios-release-select.py --event "$EVENT" --ref-name "$REF_NAME" \
+            --apps "${IN_APPS:-auto}" --version "$IN_VERSION"
+
+  # The single approval. No secret is used here: the reviewer of `testflight` clicks once.
+  gate:
+    name: Approval (testflight)
+    needs: plan
+    if: ${{ needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: testflight
+    steps:
+      - name: Decision
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PLAN: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in workflow_dispatch|push) ;; *) echo "::error::event '$EVENT' may not build a store release"; exit 1 ;; esac
+          echo "Approved: $EVENT on $REF, plan $PLAN. Up to 5 attempts if GitHub gives no macOS runner." | tee -a "$GITHUB_STEP_SUMMARY"
+
+  attempt1:
+    name: attempt1 (${{ matrix.app }})
+    needs: [plan, gate]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/ios-testflight-build.yml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-1:
+    name: decide after attempt1
+    needs: [plan, attempt1]
+    if: ${{ !cancelled() && (needs.attempt1.result == 'failure' || needs.attempt1.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Why did attempt1 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 1 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
+
+  attempt2:
+    name: attempt2 (${{ matrix.app }})
+    needs: decide-1
+    if: ${{ needs.decide-1.outputs.retry == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.decide-1.outputs.matrix) }}
+    uses: ./.github/workflows/ios-testflight-build.yml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-2:
+    name: decide after attempt2
+    needs: [plan, attempt2]
+    if: ${{ !cancelled() && (needs.attempt2.result == 'failure' || needs.attempt2.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Why did attempt2 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 2 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
+
+  attempt3:
+    name: attempt3 (${{ matrix.app }})
+    needs: decide-2
+    if: ${{ needs.decide-2.outputs.retry == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.decide-2.outputs.matrix) }}
+    uses: ./.github/workflows/ios-testflight-build.yml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-3:
+    name: decide after attempt3
+    needs: [plan, attempt3]
+    if: ${{ !cancelled() && (needs.attempt3.result == 'failure' || needs.attempt3.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Why did attempt3 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 3 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
+
+  attempt4:
+    name: attempt4 (${{ matrix.app }})
+    needs: decide-3
+    if: ${{ needs.decide-3.outputs.retry == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.decide-3.outputs.matrix) }}
+    uses: ./.github/workflows/ios-testflight-build.yml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-4:
+    name: decide after attempt4
+    needs: [plan, attempt4]
+    if: ${{ !cancelled() && (needs.attempt4.result == 'failure' || needs.attempt4.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Why did attempt4 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 4 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
+
+  attempt5:
+    name: attempt5 (${{ matrix.app }})
+    needs: decide-4
+    if: ${{ needs.decide-4.outputs.retry == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.decide-4.outputs.matrix) }}
+    uses: ./.github/workflows/ios-testflight-build.yml
+    with:
+      app: ${{ matrix.app }}
+      version: ${{ matrix.version }}
+      upload: ${{ inputs.upload && 'true' || 'false' }}
+
+  decide-5:
+    name: decide after attempt5
+    needs: [plan, attempt5]
+    if: ${{ !cancelled() && (needs.attempt5.result == 'failure' || needs.attempt5.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.decide.outputs.retry }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Why did attempt5 not succeed?
+        id: decide
+        run: python3 .github/scripts/ios-retry-decide.py --attempt 5 --max 5
+      - name: Wait before the next attempt
+        if: ${{ steps.decide.outputs.retry == 'true' }}
+        run: sleep 120
+
+  # Marks what really reached TestFlight so that the next `auto` plan compares with it (tags ios-<app>-vX.Y.Z on this commit).
+  # Only for a dispatch that uploaded; a tag push already has its tag. No secret, no environment.
+  record:
+    name: Record the iOS release tags
+    needs: [plan, attempt1, decide-1, attempt2, decide-2, attempt3, decide-3, attempt4, decide-4, attempt5, decide-5]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.upload && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAN_MATRIX: ${{ needs.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Tag the apps that were uploaded
+        run: python3 .github/scripts/ios-tag-releases.py --plan "$PLAN_MATRIX"

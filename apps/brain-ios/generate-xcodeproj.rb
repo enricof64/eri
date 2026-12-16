@@ -3,7 +3,7 @@
 #   ruby apps/brain-ios/generate-xcodeproj.rb            # every app
 #   ruby apps/brain-ios/generate-xcodeproj.rb ERITask    # only the named ones
 # One project per app (ERIChat, ERINote, ERITask, ERIBrain .xcodeproj), each built on the Kotlin framework of its Gradle module.
-# Only ERIChat.xcodeproj is committed; the others are generated on the Mac (docs/dev/ios-mac-verification.md).
+# Version: apps/brain-ios/VERSION. Only ERIChat.xcodeproj is committed; the others are generated on the Mac (docs/dev/ios-mac-verification.md).
 # ERI_SHORTCUTS=0 leaves ERIBrain's AppShortcuts.swift (App Intents, never compiled before the first Mac run) out of the target.
 require 'xcodeproj'
 require 'fileutils'
@@ -22,6 +22,16 @@ push = ENV['ERI_PUSH'] == '1' || (ENV['ERI_PUSH'] != '0' && !team.empty?)
 # (automatic signing rewrites it itself when it signs for distribution). docs/dev/testflight.md.
 aps_env = ENV['ERI_APS_ENV'].to_s.strip.empty? ? 'development' : ENV['ERI_APS_ENV'].strip
 abort 'ERI_APS_ENV must be development or production' unless %w[development production].include?(aps_env)
+# Marketing version (CFBundleShortVersionString) of the app AND its extensions: ONE source, apps/brain-ios/VERSION (X.Y.Z), the same number as
+# the Android release of the moment. ERI_MARKETING_VERSION overrides it for one run (the release workflows write the tag's version into VERSION).
+# Never type a version into this script: tests/test_ios_version.py fails if ERIChat.xcodeproj disagrees with VERSION.
+version_file = File.join(root, 'VERSION')
+from_env = ENV['ERI_MARKETING_VERSION'].to_s.strip
+MARKETING_VERSION = if !from_env.empty? then from_env
+                    elsif File.exist?(version_file) then File.read(version_file).strip
+                    else ''
+                    end
+abort "marketing version must look like 1.2.3 (apps/brain-ios/VERSION or ERI_MARKETING_VERSION), got '#{MARKETING_VERSION}'" unless MARKETING_VERSION.match?(/\A\d+\.\d+\.\d+\z/)
 
 # name/display/bundle/module/framework: one row per app. mic/camera: Info.plist usage texts (nil = the app never asks).
 # ldflags: SQLite, because the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
@@ -150,7 +160,7 @@ def add_widget_extension(project, host, app, root)
     s['GENERATE_INFOPLIST_FILE'] = 'YES'
     s['INFOPLIST_FILE'] = "Widgets/Info-#{kind}.plist"
     s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
-    s['MARKETING_VERSION'] = '0.1.0'
+    s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
     s['TARGETED_DEVICE_FAMILY'] = '1'
@@ -205,7 +215,7 @@ def add_share_extension(project, host, app, root)
     s['GENERATE_INFOPLIST_FILE'] = 'YES'
     s['INFOPLIST_FILE'] = "ShareExtension/Info-#{kind}.plist"
     s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
-    s['MARKETING_VERSION'] = '0.1.0'
+    s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
     s['TARGETED_DEVICE_FAMILY'] = '1'
@@ -244,7 +254,7 @@ def add_nse_extension(project, host, app, root)
     s['GENERATE_INFOPLIST_FILE'] = 'YES'
     s['INFOPLIST_FILE'] = 'NotificationService/Info.plist'
     s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
-    s['MARKETING_VERSION'] = '0.1.0'
+    s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
     s['TARGETED_DEVICE_FAMILY'] = '1'
@@ -356,7 +366,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['INFOPLIST_KEY_NSMicrophoneUsageDescription'] = app[:mic] if app[:mic]
     s['INFOPLIST_KEY_NSCameraUsageDescription'] = app[:camera] if app[:camera]
     s['INFOPLIST_KEY_NSLocationWhenInUseUsageDescription'] = app[:location] if app[:location]
-    s['MARKETING_VERSION'] = '0.1.0'
+    s['MARKETING_VERSION'] = MARKETING_VERSION
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'
     s['TARGETED_DEVICE_FAMILY'] = '1'

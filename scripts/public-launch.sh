@@ -148,7 +148,7 @@ if want ruleset; then
     ]}')
   upsert_ruleset main
   BODY='{"name":"release tags","target":"tag","enforcement":"active",
-    "conditions":{"ref_name":{"include":["refs/tags/v*","refs/tags/desktop-v*","refs/tags/brain-v*","refs/tags/chat-v*","refs/tags/note-v*","refs/tags/task-v*","refs/tags/phone-v*","refs/tags/messaggi-v*"],"exclude":[]}},
+    "conditions":{"ref_name":{"include":["refs/tags/v*","refs/tags/desktop-v*","refs/tags/brain-v*","refs/tags/chat-v*","refs/tags/note-v*","refs/tags/task-v*","refs/tags/phone-v*","refs/tags/messaggi-v*","refs/tags/ios-*-v*"],"exclude":[]}},
     "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}],
     "rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}'
   upsert_ruleset "release tags"
