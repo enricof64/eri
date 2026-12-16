@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Decide whether an iOS TestFlight attempt is worth repeating (ios-testflight-chat.yml).
+"""Decide whether an iOS TestFlight attempt is worth repeating (ios-testflight.yml).
 
 An attempt is retried ONLY when GitHub never gave its macOS job a runner: the
 job ends cancelled/failed with the annotation "The job was not acquired by
@@ -11,7 +11,10 @@ a runner) is final. The reason is printed in the job summary.
     ios-retry-decide.py --attempt N --max 5          # in CI: reads the run through `gh api`
     ios-retry-decide.py --attempt N --jobs FILE      # offline: FILE = {"jobs":[...], "annotations": {"<job id>": [...]}}
 
-Outputs (GITHUB_OUTPUT): retry=true|false, category=<name>, reason=<text>.
+An attempt is a matrix over apps (jobs named `attemptN (<app>) / ...`): each app is judged on its own and the NEXT attempt builds
+only the apps that got no runner (output `apps`, a JSON list), so an app that succeeded (or really failed) is never built again.
+
+Outputs (GITHUB_OUTPUT): retry=true|false, apps=<JSON list of apps to retry>, matrix=<the plan's {app,version} entries of those apps, from env PLAN_MATRIX>, category=<name>, reason=<text>.
 Exit code 1 only when the last attempt was also not acquired (nothing left to try).
 """
 from __future__ import annotations
@@ -19,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -53,20 +57,36 @@ def classify_job(job: dict, annotations: list[dict] | None) -> tuple[str, str]:
                                "(e.g. environment/deployment rule, billing or permission): not retried")
 
 
+APP_IN_NAME = re.compile(r"^attempt\d+ \(([a-z]+)\)")
+
+
 def decide(jobs: list[dict], attempt: int, max_attempts: int, annotations: dict) -> dict:
-    prefix = f"attempt{attempt} / "
-    mine = [j for j in jobs if (j.get("name") or "").startswith(prefix)]
+    prefix = f"attempt{attempt} "
+    mine = [j for j in jobs if (j.get("name") or "").startswith(prefix) or (j.get("name") or "").startswith(f"attempt{attempt}/")]
     if not mine:
-        return {"retry": False, "category": "unknown", "exhausted": False,
-                "reason": f"no job named '{prefix}...' found in the run: not retried"}
-    results = [classify_job(j, annotations.get(str(j["id"]))) for j in mine]
-    for cat, reason in results:  # the first non-"not_acquired" verdict wins: it is final
-        if cat != "not_acquired":
-            return {"retry": False, "category": cat, "exhausted": False, "reason": reason}
+        return {"retry": False, "category": "unknown", "exhausted": False, "apps": [],
+                "reason": f"no job named 'attempt{attempt} ...' found in the run: not retried"}
+    per_app: list[tuple[str, str, str]] = []  # (app, category, reason)
+    for j in mine:
+        m = APP_IN_NAME.match(j.get("name") or "")
+        cat, reason = classify_job(j, annotations.get(str(j["id"])))
+        per_app.append((m.group(1) if m else "?", cat, reason))
+    # only an app that never got a runner is worth another attempt; every other outcome of an app is final
+    again = [app for app, cat, _ in per_app if cat == "not_acquired"]
+    detail = "; ".join(f"{app}: {cat}" for app, cat, _ in per_app)
+    if again and "?" in again:
+        # a job name without the app cannot be rebuilt selectively: do not guess
+        return {"retry": False, "category": "unknown", "exhausted": False, "apps": [],
+                "reason": f"a not-acquired job has no '(<app>)' in its name, cannot retry selectively ({detail})"}
+    if not again:
+        first = next((c for c in per_app if c[1] != "succeeded"), per_app[0])
+        return {"retry": False, "category": first[1], "exhausted": False, "apps": [],
+                "reason": first[2] if len(per_app) == 1 else f"{detail}; first: {first[2]}"}
     if attempt >= max_attempts:
-        return {"retry": False, "category": "not_acquired", "exhausted": True,
-                "reason": f"attempt {attempt} of {max_attempts} also got no macOS runner: giving up"}
-    return {"retry": True, "category": "not_acquired", "exhausted": False, "reason": results[0][1]}
+        return {"retry": False, "category": "not_acquired", "exhausted": True, "apps": again,
+                "reason": f"attempt {attempt} of {max_attempts} also got no macOS runner for {', '.join(again)}: giving up"}
+    return {"retry": True, "category": "not_acquired", "exhausted": False, "apps": again,
+            "reason": f"no macOS runner for {', '.join(again)} ({detail})"}
 
 
 def _gh(path: str) -> str:
@@ -98,6 +118,15 @@ def fetch(repo: str, run_id: str) -> tuple[list[dict], dict]:
     return jobs, ann
 
 
+def retry_matrix(apps: list[str]) -> list[dict]:
+    """The plan's entries (app + its version) of the apps to build again; PLAN_MATRIX is the plan job's `matrix` output."""
+    try:
+        plan = json.loads(os.environ.get("PLAN_MATRIX") or "[]")
+    except ValueError:
+        plan = []
+    return [e for e in plan if e.get("app") in apps]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--attempt", type=int, required=True)
@@ -114,10 +143,10 @@ def main() -> int:
     print(line)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            f.write(f"retry={'true' if r['retry'] else 'false'}\ncategory={r['category']}\nreason={r['reason']}\n")
+            f.write(f"retry={'true' if r['retry'] else 'false'}\napps={json.dumps(r['apps'])}\nmatrix={json.dumps(retry_matrix(r['apps']), separators=(',', ':'))}\ncategory={r['category']}\nreason={r['reason']}\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         if r["retry"]:
-            head = f"Attempt {a.attempt}: no macOS runner, retrying (attempt {a.attempt + 1} of {a.max})"
+            head = f"Attempt {a.attempt}: no macOS runner for {', '.join(r['apps'])}, retrying only those (attempt {a.attempt + 1} of {a.max})"
         elif r["exhausted"]:
             head = f"Attempt {a.attempt}: no macOS runner, FAILED after {a.max} attempts"
         elif r["category"] == "succeeded":

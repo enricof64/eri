@@ -1,24 +1,38 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# ERI Chat for iOS, ONE build attempt (archive, sign, check, validate, maybe upload).
-# Called only by ios-testflight-chat.yml, which repeats it when GitHub gave no macOS
-# runner; it cannot be started on its own (workflow_call only).
+# ERI iOS app (brain, chat, note or task), ONE build attempt of ONE app (archive, sign,
+# check, validate, maybe upload). Called only by ios-testflight.yml, which runs it once per
+# selected app and repeats it when GitHub gave no macOS runner; it cannot be started on its
+# own (workflow_call only).
 #
 # It declares `environment: testflight-build`: environment secrets are read in the job
 # that names the environment, so the Apple secrets live there (no reviewer: the owner
 # already approved once, in the caller's `gate` job on `testflight`). Secret NAMES:
-#   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD, IOS_PROFILE_CHAT_{IOS,SHARE,WIDGETS,NSE}_BASE64,
-#   APPLE_TEAM_ID, IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64
-# Same deployment policy as `testflight`: main and tags chat-v*. Never on a pull request.
+#   shared:   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD, APPLE_TEAM_ID,
+#             IOS_ASC_KEY_ID, IOS_ASC_KEY_ISSUER, IOS_ASC_KEY_P8_BASE64
+#   per app:  IOS_PROFILE_<APP>_<TARGET>_BASE64, APP in CHAT NOTE TASK BRAIN, TARGET in
+#             IOS (the app), SHARE, WIDGETS, NSE. chat, note, task: all four; brain: IOS and NSE only.
+#             Each profile must be NAMED in the portal as its bundle id (testflight.sh matches by Name).
+# Only the profiles of the app being built are required: an app whose profiles are not
+# there yet fails here with the list of the missing names, the other apps are not touched.
+# Version: the tag's (ios-<app>-vX.Y.Z), or the planner's per-app one passed in by the caller, written into apps/brain-ios/VERSION
+# for this run (the ONE source of the iOS version, = the Android release of the moment);
+# with neither, VERSION as committed (no upload then). The build number is minutes since
+# 2026-01-01 UTC (same formula as testflight.sh), always rising.
+# Same deployment policy as `testflight`: main and tags ios-<app>-v*. Never on a pull request.
 # Do NOT add a `concurrency:` block here: the caller's group would deadlock with it.
 # Docs: docs/dev/ios-build-ci.md, docs/dev/go-public-checklist.md.
 # ─────────────────────────────────────────────────────────────────────────────
-name: 🍎 iOS TestFlight (ERI Chat), one attempt
+name: 🍎 iOS TestFlight, one attempt of one app
 
 on:
   workflow_call:
     inputs:
+      app:
+        description: "brain, chat, note or task"
+        required: true
+        type: string
       version:
-        description: "Marketing version X.Y.Z (empty = the project's default)"
+        description: "Marketing version X.Y.Z (empty = apps/brain-ios/VERSION as committed; required for an upload)"
         required: false
         default: ""
         type: string
@@ -33,11 +47,12 @@ permissions:
 
 jobs:
   build:
-    name: ERI Chat, archive to TestFlight
+    name: ERI ${{ inputs.app }}, archive to TestFlight
     runs-on: macos-15
     timeout-minutes: 90
     environment: testflight-build
     env:
+      APP: ${{ inputs.app }}
       GRADLE_DIR: apps/brain-android
       LANG: en_US.UTF-8
     steps:
@@ -46,10 +61,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Version from the tag (chat-vX.Y.Z) or from the input; the build number is
-      # minutes since 2026-01-01 UTC (same formula as testflight.sh), always rising.
+      # Version and upload decision. github.* is the CALLER's context here: only a manual dispatch or an
+      # ios-<app>-vX.Y.Z tag push may get this far, and a tag may only build the app it names.
       - name: Version and upload decision
         env:
+          APP: ${{ inputs.app }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           REF: ${{ github.ref }}
@@ -58,13 +74,14 @@ jobs:
           IN_UPLOAD: ${{ inputs.upload }}
         run: |
           set -euo pipefail
-          # github.* is the CALLER's context here; only a manual dispatch or a chat-v* tag push may get this far.
+          case "$APP" in brain|chat|note|task) ;; *) echo "::error::unknown app '$APP'"; exit 1 ;; esac
           case "$EVENT" in workflow_dispatch|push) ;; *) echo "::error::event '$EVENT' may not build a store release"; exit 1 ;; esac
           version=""; upload=false
           if [ "$EVENT" = push ]; then
             [ "$REF_TYPE" = tag ] || { echo "::error::push without a tag"; exit 1; }
-            case "$REF_NAME" in chat-v*) ;; *) echo "::error::tag '$REF_NAME' must start with chat-v"; exit 1 ;; esac
-            version="${REF_NAME#chat-v}"
+            [[ "$REF_NAME" =~ ^ios-(brain|chat|note|task)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::tag '$REF_NAME' must be ios-<brain|chat|note|task>-vX.Y.Z"; exit 1; }
+            [ "${BASH_REMATCH[1]}" = "$APP" ] || { echo "::error::tag '$REF_NAME' is for ${BASH_REMATCH[1]}, not $APP"; exit 1; }
+            version="${BASH_REMATCH[2]}"
             upload=true
           else
             version="$IN_VERSION"
@@ -74,18 +91,21 @@ jobs:
             echo "::error::version '$version' must look like 1.2.3"; exit 1
           fi
           if [ "$upload" = true ]; then
-            [ -n "$version" ] || { echo "::error::an upload needs an explicit version"; exit 1; }
-            if [ "$REF" != refs/heads/main ] && ! { [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" == chat-v* ]]; }; then
-              echo "::error::an upload runs only from main or from a chat-v* tag (this run: $REF)"; exit 1
+            [ -n "$version" ] || { echo "::error::an upload needs an explicit version (the tag's, or the input)"; exit 1; }
+            if [ "$REF" != refs/heads/main ] && ! { [ "$REF_TYPE" = tag ] && [[ "$REF_NAME" == ios-*-v* ]]; }; then
+              echo "::error::an upload runs only from main or from an ios-<app>-v* tag (this run: $REF)"; exit 1
             fi
           fi
+          # the ONE version source: a release run writes its version into VERSION (and the committed project); then everything must agree
+          if [ -n "$version" ]; then python3 .github/scripts/ios-version-check.py --set "$version"; else python3 .github/scripts/ios-version-check.py; fi
           build=$(( ($(date -u +%s) - 1767225600) / 60 ))
+          version="$(tr -d '[:space:]' < apps/brain-ios/VERSION)"
           {
             echo "ERI_MARKETING_VERSION=$version"
             echo "ERI_BUILD_NUMBER=$build"
             echo "DO_UPLOAD=$upload"
           } >> "$GITHUB_ENV"
-          echo "version=${version:-default} build=$build upload=$upload ref=$REF"
+          echo "app=$APP version=$version build=$build upload=$upload ref=$REF" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Setup JDK 17
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
@@ -137,26 +157,43 @@ jobs:
       # The signing material lives ONLY in $RUNNER_TEMP/tf-secrets (mode 700) and is removed in the last step.
       - name: Decode signing secrets
         env:
+          APP: ${{ inputs.app }}
           IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
           IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
           IOS_PROFILE_CHAT_IOS_BASE64: ${{ secrets.IOS_PROFILE_CHAT_IOS_BASE64 }}
           IOS_PROFILE_CHAT_SHARE_BASE64: ${{ secrets.IOS_PROFILE_CHAT_SHARE_BASE64 }}
           IOS_PROFILE_CHAT_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_CHAT_WIDGETS_BASE64 }}
           IOS_PROFILE_CHAT_NSE_BASE64: ${{ secrets.IOS_PROFILE_CHAT_NSE_BASE64 }}
+          IOS_PROFILE_BRAIN_IOS_BASE64: ${{ secrets.IOS_PROFILE_BRAIN_IOS_BASE64 }}
+          IOS_PROFILE_BRAIN_NSE_BASE64: ${{ secrets.IOS_PROFILE_BRAIN_NSE_BASE64 }}
+          IOS_PROFILE_NOTE_IOS_BASE64: ${{ secrets.IOS_PROFILE_NOTE_IOS_BASE64 }}
+          IOS_PROFILE_NOTE_SHARE_BASE64: ${{ secrets.IOS_PROFILE_NOTE_SHARE_BASE64 }}
+          IOS_PROFILE_NOTE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_NOTE_WIDGETS_BASE64 }}
+          IOS_PROFILE_NOTE_NSE_BASE64: ${{ secrets.IOS_PROFILE_NOTE_NSE_BASE64 }}
+          IOS_PROFILE_TASK_IOS_BASE64: ${{ secrets.IOS_PROFILE_TASK_IOS_BASE64 }}
+          IOS_PROFILE_TASK_SHARE_BASE64: ${{ secrets.IOS_PROFILE_TASK_SHARE_BASE64 }}
+          IOS_PROFILE_TASK_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_TASK_WIDGETS_BASE64 }}
+          IOS_PROFILE_TASK_NSE_BASE64: ${{ secrets.IOS_PROFILE_TASK_NSE_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           IOS_ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID }}
           IOS_ASC_KEY_ISSUER: ${{ secrets.IOS_ASC_KEY_ISSUER }}
           IOS_ASC_KEY_P8_BASE64: ${{ secrets.IOS_ASC_KEY_P8_BASE64 }}
         run: |
           set -euo pipefail
+          # the targets of each app = EXTRAS of testflight.sh (brain has no share extension and no widgets)
+          case "$APP" in
+            brain) targets="IOS NSE" ;;
+            chat|note|task) targets="IOS SHARE WIDGETS NSE" ;;
+            *) echo "::error::unknown app '$APP'"; exit 1 ;;
+          esac
+          profiles=()
+          for t in $targets; do profiles+=("IOS_PROFILE_$(echo "$APP" | tr a-z A-Z)_${t}_BASE64"); done
           missing=()
-          for v in IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD IOS_PROFILE_CHAT_IOS_BASE64 IOS_PROFILE_CHAT_SHARE_BASE64 \
-                   IOS_PROFILE_CHAT_WIDGETS_BASE64 IOS_PROFILE_CHAT_NSE_BASE64 APPLE_TEAM_ID IOS_ASC_KEY_ID \
-                   IOS_ASC_KEY_ISSUER IOS_ASC_KEY_P8_BASE64; do
+          for v in IOS_DIST_P12_BASE64 IOS_DIST_P12_PASSWORD APPLE_TEAM_ID IOS_ASC_KEY_ID IOS_ASC_KEY_ISSUER IOS_ASC_KEY_P8_BASE64 "${profiles[@]}"; do
             [ -n "${!v:-}" ] || missing+=("$v")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing secret(s) in the 'testflight-build' environment: ${missing[*]} (docs/dev/go-public-checklist.md)"; exit 1
+            echo "::error::Missing secret(s) in the 'testflight-build' environment for $APP: ${missing[*]} (docs/dev/go-public-checklist.md)"; exit 1
           fi
           umask 077
           S="$RUNNER_TEMP/tf-secrets"
@@ -165,7 +202,7 @@ jobs:
           printf '%s' "$IOS_DIST_P12_PASSWORD" > "$S/dist.pass"
           printf '%s' "$IOS_ASC_KEY_P8_BASE64" | base64 --decode > "$S/AuthKey_$IOS_ASC_KEY_ID.p8"
           i=0
-          for v in IOS_PROFILE_CHAT_IOS_BASE64 IOS_PROFILE_CHAT_SHARE_BASE64 IOS_PROFILE_CHAT_WIDGETS_BASE64 IOS_PROFILE_CHAT_NSE_BASE64; do
+          for v in "${profiles[@]}"; do
             i=$((i + 1))
             # the file name is irrelevant: testflight.sh matches each profile by the Name inside it (= the bundle id)
             printf '%s' "${!v}" | base64 --decode > "$S/profiles/profile-$i.mobileprovision"
@@ -188,23 +225,23 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Archive
-        run: apps/brain-ios/scripts/testflight.sh chat archive
+        run: apps/brain-ios/scripts/testflight.sh "$APP" archive
 
       - name: Export (sign)
-        run: apps/brain-ios/scripts/testflight.sh chat export
+        run: apps/brain-ios/scripts/testflight.sh "$APP" export
 
       - name: Check
-        run: apps/brain-ios/scripts/testflight.sh chat check
+        run: apps/brain-ios/scripts/testflight.sh "$APP" check
 
       - name: Validate with App Store Connect
-        run: apps/brain-ios/scripts/testflight.sh chat validate
+        run: apps/brain-ios/scripts/testflight.sh "$APP" validate
 
       # The ONLY step that sends anything to App Store Connect.
       - name: Upload to TestFlight
         if: env.DO_UPLOAD == 'true'
         env:
           ERI_UPLOAD_OK: "1"
-        run: apps/brain-ios/scripts/testflight.sh chat upload
+        run: apps/brain-ios/scripts/testflight.sh "$APP" upload
 
       # The .ipa is signed with the distribution identity but holds no secret; the logs are the script's own output.
       - name: Collect ipa and logs
@@ -220,7 +257,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: eri-chat-testflight-${{ github.run_id }}
+          name: eri-${{ inputs.app }}-testflight-${{ github.run_id }}
           path: ${{ runner.temp }}/tf-artifact
           if-no-files-found: ignore
           retention-days: 3

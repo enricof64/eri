@@ -15,11 +15,11 @@ owner is the only maintainer.
 | Environment | Used by | Secrets to move there (from repository secrets) |
 | --- | --- | --- |
 | `release` | `android-release.yml`, `desktop-release.yml` | `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD`, `BRAIN_RELEASE_KEY_ALIAS`, `BRAIN_RELEASE_KEY_PASSWORD`, `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_CONTENT`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
-| `testflight` | `ios-testflight-chat.yml`, job `gate` | none: it is only the approval point (required reviewer = the owner), no secret is read |
-| `testflight-build` | `ios-testflight-chat-build.yml` (called by every attempt) | `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`, `IOS_PROFILE_CHAT_IOS_BASE64`, `IOS_PROFILE_CHAT_SHARE_BASE64`, `IOS_PROFILE_CHAT_WIDGETS_BASE64`, `IOS_PROFILE_CHAT_NSE_BASE64`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`; **no reviewer** |
+| `testflight` | `ios-testflight.yml`, job `gate` | none: it is only the approval point (required reviewer = the owner), no secret is read |
+| `testflight-build` | `ios-testflight-build.yml` (called by every attempt of every app) | shared: `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`, `APPLE_TEAM_ID`, `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`; per app: the profile secrets of the table below; **no reviewer** |
 
 Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
-`main` for manual runs), `testflight` AND `testflight-build` both to `main` and tags `chat-v*`.
+`main` for manual runs), `testflight` AND `testflight-build` both to `main` and tags `ios-*-v*` (the iOS tags `ios-<app>-vX.Y.Z`; never `chat-v*`, those are the Android per-app release tags).
 
 Why two TestFlight environments: the retries on a missing macOS runner run inside one workflow run
 ([`ios-build-ci.md`](ios-build-ci.md), "Automatic retries"); a re-run would ask the reviewer again. So the reviewer sits on
@@ -36,7 +36,7 @@ plan). `desktop-release.yml` does NOT declare it yet (a
 `APPLE_*` and `TAURI_SIGNING_*` secrets into the environment, then add the line
 in a pull request; the other order makes the next desktop release run without
 its secrets.
-`ios-testflight-chat.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`, so it
+`ios-testflight.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`, so it
 stays blocked until both environments exist and `testflight-build` holds the secrets.
 
 Other secrets stay at repository level: `BRAIN_DEBUG_KEYSTORE_B64`,
@@ -52,16 +52,24 @@ Export from the Apple Developer account and Keychain Access on the Mac, then
 
 - the **Apple Distribution** certificate with its private key as `.p12`, with a
   password: `IOS_DIST_P12_BASE64`, `IOS_DIST_P12_PASSWORD`;
-- the four **App Store profiles** of ERI Chat, each *named* in the portal as its
-  bundle id (`io.github.enricof64.eri.chat.ios`, `.share`, `.widgets`, `.nse`
-  appended to it): the `IOS_PROFILE_CHAT_*_BASE64` secrets;
+- the **App Store profiles** of every app to publish, each *named* in the portal as its bundle id, base64 into one secret each
+  (the run builds only the apps it was asked for, so an app can be added later: its missing secrets are listed in the failed run):
+
+  | App | Secret | Profile name (= bundle id) |
+  | --- | --- | --- |
+  | Chat | `IOS_PROFILE_CHAT_IOS_BASE64` / `_SHARE_` / `_WIDGETS_` / `_NSE_BASE64` | `io.github.enricof64.eri.chat.ios` and `.share`, `.widgets`, `.nse` appended |
+  | Brain | `IOS_PROFILE_BRAIN_IOS_BASE64`, `IOS_PROFILE_BRAIN_NSE_BASE64` (no share, no widgets) | `io.github.enricof64.eri.brain.ios`, `…brain.ios.nse` |
+  | Note | `IOS_PROFILE_NOTE_IOS_BASE64` / `_SHARE_` / `_WIDGETS_` / `_NSE_BASE64` | `io.github.enricof64.eri.notes.ios` and `.share`, `.widgets`, `.nse` |
+  | Task | `IOS_PROFILE_TASK_IOS_BASE64` / `_SHARE_` / `_WIDGETS_` / `_NSE_BASE64` | `io.github.enricof64.eri.tasks.ios` and `.share`, `.widgets`, `.nse` |
+
+  (14 profile secrets in all; the certificate, team id and App Store Connect key are shared by the four apps);
 - the 10-character team id: `APPLE_TEAM_ID`;
 - an App Store Connect API key (App Manager role): key id, issuer id and the
   `.p8` as base64: `IOS_ASC_KEY_ID`, `IOS_ASC_KEY_ISSUER`, `IOS_ASC_KEY_P8_BASE64`.
 
-The first run should be a `workflow_dispatch` with `upload` off: it stops after
-`validate`. Upload happens only with `upload` on (from `main`) or on a tag
-`chat-vX.Y.Z`.
+The first run should be a `workflow_dispatch` with `upload` off and `apps` set to one app: it stops after
+`validate`. Upload happens only with `upload` on (from `main`, with a version) or on a tag
+`ios-<app>-vX.Y.Z` (one app per tag).
 
 ## 3. Runners
 
@@ -108,7 +116,7 @@ Settings, Rules, Rulesets (no bypass for anyone except the owner):
 
 - `main`: require a pull request, required status checks (`Checks result` and
   the `Full CI` status), block force pushes and deletions, linear history.
-- Tags `v*`, `desktop-v*`, `chat-v*`: only the owner can create, and no one can
+- Tags `v*`, `desktop-v*`, `chat-v*` (and the other Android per-app tags), `ios-*-v*`: only the owner can create, and no one can
   update or delete (a tag triggers a signed release or a TestFlight upload).
 
 ## 8. One-off full-history privacy scan
