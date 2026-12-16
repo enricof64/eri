@@ -439,6 +439,15 @@ jobs:
           # runs; mirroring it to GitHub's cache would only add upload time.
           cache-disabled: ${{ runner.environment == 'self-hosted' }}
 
+      # Robolectric's android-all jars (see .github/gradle/ci-robolectric.init.gradle): kept between runs on hosted
+      # runners; self-hosted ones keep ~/.m2 on the host already. Key = Robolectric version (gradle/libs.versions.toml).
+      - name: Robolectric jars cache
+        if: runner.environment != 'self-hosted'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('apps/brain-android/gradle/libs.versions.toml') }}
+
       - name: Signing key
         if: steps.versione.outputs.costruisci == 'true' || steps.verifica.outputs.ok == 'false'
         env:
@@ -501,9 +510,9 @@ jobs:
           set -euo pipefail
           # Keep a copy of the output: "Fail-fast" scans it for infrastructure signatures.
           exec > >(tee -a "$RUNNER_TEMP/gradle-step.log") 2>&1
-          INIT=()
+          INIT=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-robolectric.init.gradle")
           if [ -n "${ERI_GRADLE_BUILD_CACHE_DIR:-}" ]; then
-            INIT=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-build-cache.init.gradle")
+            INIT+=(-I "$GITHUB_WORKSPACE/.github/gradle/ci-build-cache.init.gradle")
           fi
           # -Dorg.gradle.jvmargs: gradle.properties says -Xmx3g, enough for one app; R8 of three apps at once ran
           # out of heap on a hosted runner (2026-12-15), so the CI gives the daemon 6 GB.

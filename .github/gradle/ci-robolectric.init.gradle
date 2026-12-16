@@ -1,0 +1,13 @@
+// CI only (passed with -I by _android-app.yml). Robolectric downloads its android-all jar while the tests run, and a
+// shared hosted runner is rate-limited by Maven Central (HTTP 429: "MavenArtifactFetcher ... IOException", every
+// Robolectric class fails at once). Two measures, neither changes what the tests check:
+//   1. the download goes to the same Google-hosted Maven Central mirror as the build (settings.gradle.kts);
+//   2. the fetched jars land in ~/.m2/repository, which the workflow caches between runs (key: Robolectric version),
+//      so after the first run nothing is downloaded at all.
+// Local builds do not load this file.
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty "robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2"
+        systemProperty "robolectric.dependency.repo.id", "ci-central-mirror"
+    }
+}
