@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package io.github.enricof64.eri.chatui.ios
 
 import io.github.enricof64.eri.chatui.secretcard.CoveredSecureScreen
