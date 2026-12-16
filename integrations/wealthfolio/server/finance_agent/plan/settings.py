@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The person's plan switch and knobs (SPEC 943.12, `finance.plan_setting`), plus the audit helper every slice uses.
+
+`enabled` is the per-person switch: the master flag says the plan is AVAILABLE, this says it is ON for this person (default false).
+A store that is down means «off»: the plan layer never takes a screen down."""
+from __future__ import annotations
+
+import abc
+from dataclasses import asdict, dataclass, replace
+from typing import Any, Dict, List, Optional, Tuple
+
+from ..native.store import StoreError
+from .pg import PgBase, stmt
+
+BUFFER_MODES = ("months", "amount")
+
+
+@dataclass(frozen=True)
+class PlanSetting:
+    person: str = ""
+    enabled: bool = False
+    transfers_auto: bool = False
+    buffer_mode: str = "months"
+    buffer_value: float = 1.0
+    afford_include_variable: bool = True
+    afford_include_reserve: bool = False
+    week_start: int = 1
+    lookup_allowed: bool = False
+    require_cards: bool = False
+
+
+FIELDS = tuple(f for f in PlanSetting.__dataclass_fields__ if f != "person")
+
+
+def clean(patch: Dict[str, Any]) -> Dict[str, Any]:
+    """Validated subset of `patch` (unknown keys are refused, not ignored)."""
+    out: Dict[str, Any] = {}
+    for k, v in patch.items():
+        if k not in FIELDS:
+            raise ValueError(f"unknown setting: {k}")
+        if k in ("enabled", "transfers_auto", "afford_include_variable", "afford_include_reserve", "lookup_allowed", "require_cards"):
+            if not isinstance(v, bool):
+                raise ValueError(f"{k} is true or false")
+            out[k] = v
+        elif k == "buffer_mode":
+            if v not in BUFFER_MODES:
+                raise ValueError("buffer_mode is months or amount")
+            out[k] = v
+        elif k == "buffer_value":
+            try:
+                f = round(float(v), 2)
+            except (TypeError, ValueError):
+                raise ValueError("buffer_value is a number") from None
+            if not 0 <= f <= 1_000_000:
+                raise ValueError("buffer_value is between 0 and 1,000,000")
+            out[k] = f
+        elif k == "week_start":
+            if v not in (0, 1):
+                raise ValueError("week_start is 0 (Sunday) or 1 (Monday)")
+            out[k] = int(v)
+    return out
+
+
+class SettingsStore(abc.ABC):
+    @abc.abstractmethod
+    async def ensure_schema(self) -> None: ...
+
+    @abc.abstractmethod
+    async def get(self, person: str) -> PlanSetting: ...
+
+    @abc.abstractmethod
+    async def put(self, person: str, patch: Dict[str, Any]) -> PlanSetting: ...
+
+    @abc.abstractmethod
+    async def audit(self, actor: str, person: str, action: str) -> None:
+        """One row of `finance.audit`: who, whose scope, what (an id and a state, never an amount or a description)."""
+
+
+class MemorySettings(SettingsStore):
+    def __init__(self) -> None:
+        self.rows: Dict[str, PlanSetting] = {}
+        self.audits: List[Tuple[str, str, str]] = []
+
+    async def ensure_schema(self) -> None:
+        return None
+
+    async def get(self, person: str) -> PlanSetting:
+        return self.rows.get(person) or PlanSetting(person=person)
+
+    async def put(self, person: str, patch: Dict[str, Any]) -> PlanSetting:
+        cur = await self.get(person)
+        new = replace(cur, **clean(patch))
+        self.rows[person] = new
+        return new
+
+    async def audit(self, actor: str, person: str, action: str) -> None:
+        self.audits.append((actor, f"person:{person}", action[:120]))
+
+
+SQL_GET = stmt("SELECT person, enabled, transfers_auto, buffer_mode, buffer_value::float8 AS buffer_value, afford_include_variable, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards FROM finance.plan_setting WHERE person = %(person)s")
+SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_auto, buffer_mode, buffer_value, afford_include_variable, "
+               "afford_include_reserve, week_start, lookup_allowed, require_cards) VALUES (%(person)s, %(enabled)s, %(transfers_auto)s, "
+               "%(buffer_mode)s, %(buffer_value)s, %(afford_include_variable)s, %(afford_include_reserve)s, %(week_start)s, "
+               "%(lookup_allowed)s, %(require_cards)s) ON CONFLICT (person) DO UPDATE SET enabled = EXCLUDED.enabled, "
+               "transfers_auto = EXCLUDED.transfers_auto, buffer_mode = EXCLUDED.buffer_mode, buffer_value = EXCLUDED.buffer_value, "
+               "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
+               "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
+               "updated_at = now()")
+SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
+
+
+class PgSettings(PgBase, SettingsStore):
+    schema_files = ("schema_plan_b1.sql",)
+
+    async def get(self, person: str) -> PlanSetting:
+        rows = await self._run([(SQL_GET, {"person": person})], fetch=True)
+        if not rows:
+            return PlanSetting(person=person)
+        r = rows[0]
+        return PlanSetting(**{k: r[k] for k in ("person",) + FIELDS})
+
+    async def put(self, person: str, patch: Dict[str, Any]) -> PlanSetting:
+        new = replace(await self.get(person), **clean(patch))
+        d = asdict(new)
+        d["person"] = person
+        await self._run([(SQL_PUT, d)])
+        return new
+
+    async def audit(self, actor: str, person: str, action: str) -> None:
+        await self._run([(SQL_AUDIT, {"actor": actor[:80], "scope": f"person:{person}", "action": action[:120]})])
