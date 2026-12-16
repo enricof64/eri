@@ -5,8 +5,9 @@ Do this only when the repository becomes public. Until then everything in
 
 ## Before publishing the repository
 
-- [ ] Phase 1 of the i18n plan is done (generator is the edit point for the web
-      catalogs), or you accept hand-merging the regenerated catalogs.
+- [x] Phase 1 of the i18n plan is done: `i18n/src` is the edit point and CI checks
+      the generated web catalogs. A Weblate PR needs one extra commit from the
+      maintainer: `node scripts/i18n-generate.mjs`.
 - [ ] `node scripts/i18n-check.mjs` is green and `i18n/baseline.json` has not grown.
 - [ ] `CONTRIBUTING.md` §Translations is in `main` (it carries the
       MPL-2.0 sentence translators agree to).

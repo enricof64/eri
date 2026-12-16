@@ -18,7 +18,7 @@ eri-brain-dashboard/
 │   ├── tabs/<id>.js    # one module per tab: export init(el), refresh()
 │   └── chat/*.js       # the assistant chat (brain-assist via /assist)
 ├── css/  fonts/  icons/  vendor/      # vendor = d3, leaflet, qrcode… (self-hosted, no CDN)
-├── locales/en.json  locales/it.json   # en.json is the reference
+├── locales/en.json  locales/it.json   # GENERATED from i18n/src (node scripts/i18n-generate.mjs)
 ├── nginx.conf          # rendered with envsubst at start (explicit variable whitelist)
 ├── Dockerfile          # FROM nginx:alpine, build context = repo root
 └── tests/*.test.mjs    # node:test, zero dependencies
@@ -68,7 +68,8 @@ Internal endpoints (`/api/v1/internal/`, RAG job routes) are blocked on purpose.
    `app.js` loads the module lazily (`import('./tabs/<id>.js')`) the first
    time the tab opens.
 3. **Strings.** Add `nav.tab.dispensa` and every `tab.dispensa.*` key to
-   `locales/en.json`, which is the reference, and translate them in `it.json`.
+   `i18n/src/en/web.json` (the reference) and translate them in `i18n/src/it/web.json`,
+   then run `node scripts/i18n-generate.mjs`: `locales/*.json` is generated, never edited by hand.
 4. **Logic.** Put any non-trivial logic in a pure module (`js/tabs/<id>-model.js`
    or `js/chat/<x>.js`) and test it in `tests/<x>.test.mjs`. Existing examples
    are `aggiornamenti-model.js`, `paid-models-model.js` and
