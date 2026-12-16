@@ -589,7 +589,10 @@ fun ChatHome(
         // SPEC §313: a signed link, opened by the system; «no longer available» when it fails
         imageLoader = if (!cs.offlineCopy) attachmentImages else null,
         onOpenAttachment = if (!cs.offlineCopy) { a: io.github.enricof64.eri.shared.history.HistoryAttachment ->
-            scope.launch {
+            if (platform.pdfPlatform != null && io.github.enricof64.eri.chat.conversation.PdfAttachments.isPdf(a) && a.available) {
+                // a PDF opens in the app (same viewer as a cited document), not in the browser
+                conversation.openAttachmentPdf(a)
+            } else scope.launch {
                 io.github.enricof64.eri.chat.conversation.openStoredAttachment(a, link = { conversation.attachmentUrl(it) },
                     open = { uriHandler.openUri(it) }, unavailable = { toast(attachmentGone) })
             }

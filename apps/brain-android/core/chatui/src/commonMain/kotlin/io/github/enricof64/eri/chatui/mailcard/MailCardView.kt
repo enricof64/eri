@@ -318,17 +318,28 @@ private fun AttachmentThumb(f: MailAttachment, controller: MailCardController, m
 
 /**
  * Full screen: the server's raster of the file (an image, or the first page of a PDF its source can render), or the plain
- * message that there is none (a chat PDF has no rasterizer on the server; the web card opens it in a PDF frame).
+ * message that there is none. A PDF is fetched whole and drawn by the platform ([io.github.enricof64.eri.chatui.sources.LocalPdfPlatform]).
  */
 @Composable
 private fun AttachmentPreview(f: MailAttachment, controller: MailCardController, strings: MailCardStrings, onClose: () -> Unit) {
+    val pdfPlatform = io.github.enricof64.eri.chatui.sources.LocalPdfPlatform.current
+    // a PDF is drawn in the app from its bytes (the server has no raster of a chat or mail PDF); without a drawer it stays «no preview»
+    val asPdf = pdfPlatform != null && f.kind == "pdf"
     var bmp by remember(f.i) { mutableStateOf<ImageBitmap?>(null) }
+    var pdf by remember(f.i) { mutableStateOf<ByteArray?>(null) }
     var done by remember(f.i) { mutableStateOf(false) }
     LaunchedEffect(f.i) {
-        bmp = controller.image(f.i, "page")?.let { b -> runCatching { b.decodeToImageBitmap() }.getOrNull() }
+        if (asPdf) pdf = controller.pdf(f.i)
+        else bmp = controller.image(f.i, "page")?.let { b -> runCatching { b.decodeToImageBitmap() }.getOrNull() }
         done = true
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val bytes = pdf
+        if (asPdf && bytes != null && pdfPlatform != null) {
+            io.github.enricof64.eri.chatui.sources.PdfPageScreen(
+                io.github.enricof64.eri.chat.conversation.PdfView(f.name, null, loading = false, bytes = bytes), pdfPlatform, onClose)
+            return@Dialog
+        }
         Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.92f)) {
             Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

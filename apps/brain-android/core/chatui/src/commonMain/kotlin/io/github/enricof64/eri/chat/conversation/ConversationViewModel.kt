@@ -19,6 +19,7 @@ import io.github.enricof64.eri.chat.offline.PendingTurn
 import io.github.enricof64.eri.chat.voice.VoiceChatSink
 import io.github.enricof64.eri.shared.assist.voice.TurnOptions
 import io.github.enricof64.eri.shared.history.AgentTarget
+import io.github.enricof64.eri.shared.history.HistoryAttachment
 import io.github.enricof64.eri.shared.history.AskRequest
 import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPatch
@@ -910,6 +911,28 @@ class ConversationViewModel(
             try {
                 val bytes = source.documentFile(url)
                 if (bytes.size > PDF_MAX_BYTES) throw IllegalStateException("PDF too large")
+                _pdfView.update { cur -> if (cur == null) null else PdfView(cur.title, cur.page, loading = false, bytes = bytes) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _pdfView.value = null
+                _events.tryEmit(ConversationEvent.Notice(texts.sourceUnavailable.ifBlank { describe(e) }))
+            }
+        }
+    }
+
+    /**
+     * A PDF the person sent in the chat: its stored copy is downloaded (token in the header, never a link handed to the browser)
+     * and shown by the same viewer as a cited document. Too large, not a PDF or an error: a notice, nothing opens.
+     */
+    fun openAttachmentPdf(a: HistoryAttachment) {
+        val id = a.id?.takeIf { a.available && it.isNotBlank() } ?: return
+        pdfJob?.cancel()
+        _pdfView.value = PdfView(a.name, null)
+        pdfJob = viewModelScope.launch {
+            try {
+                val bytes = source.attachmentBytes(id, false)
+                if (!PdfAttachments.acceptable(bytes)) throw IllegalStateException("not a usable PDF")
                 _pdfView.update { cur -> if (cur == null) null else PdfView(cur.title, cur.page, loading = false, bytes = bytes) }
             } catch (e: CancellationException) {
                 throw e

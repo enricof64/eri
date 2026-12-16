@@ -592,13 +592,15 @@ private fun ChatApp(
         }
     }
     val secureScreen = LocalContext.current.let { c -> remember(c) { (c as? android.app.Activity)?.let { io.github.enricof64.eri.chat.ui.WindowSecureScreen(it) } } }
+    val homePlatform = LocalContext.current.let { activity -> remember(activity) { io.github.enricof64.eri.chat.ui.AndroidChatHomePlatform(activity) } }
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides mailCards.registry,
         io.github.enricof64.eri.chatui.secretcard.LocalSecretCards provides secretCards,
         io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen provides secureScreen,
+        io.github.enricof64.eri.chatui.sources.LocalPdfPlatform provides homePlatform.pdfPlatform,
     ) {
     ChatHome(
-        platform = LocalContext.current.let { activity -> remember(activity) { io.github.enricof64.eri.chat.ui.AndroidChatHomePlatform(activity) } },
+        platform = homePlatform,
         history = history,
         conversation = conversation,
         artifacts = artifacts,

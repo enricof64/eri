@@ -176,6 +176,7 @@ fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainReposi
         io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts,
         LocalServerSpeech provides serverSpeech,
         io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen provides (env.secureScreen ?: io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen.current),
+        io.github.enricof64.eri.chatui.sources.LocalPdfPlatform provides env.pdf,
         io.github.enricof64.eri.chatui.sources.LocalSourceOpener provides sources?.let { m -> io.github.enricof64.eri.chatui.sources.SourceOpener { s -> m.open(s) } },
     ) {
         val settingsHost = remember(env.account) { io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.account) }

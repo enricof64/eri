@@ -99,6 +99,9 @@ interface ChatHomePlatform : StudioPlatform {
     /** A PDF page of a source (the system's PDF renderer on Android). */
     @Composable fun PdfViewerDialog(v: PdfView, onDismiss: () -> Unit)
 
+    /** The page drawer behind [PdfViewerDialog], also offered to the mail card's attachment preview; null = none. */
+    val pdfPlatform: io.github.enricof64.eri.chatui.sources.PdfPlatform? get() = null
+
     // The Agent Studio's file parts (the system's file pickers) and the skills panel: see [StudioPlatform].
 
     /** A work project's «Apri in ERI Work»: ERI Brain, else the web [webUrl]. False = neither could be opened (Brain not installed, no address). */

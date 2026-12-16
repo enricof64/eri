@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -184,5 +185,38 @@ private fun openWith(context: Context, file: File, title: String, page: Int) {
         }
         context.startActivity(Intent.createChooser(view, title)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+}
+
+/**
+ * The same PdfRenderer behind the common PDF screen ([io.github.enricof64.eri.chatui.sources.PdfPageScreen]): the mail card's PDF
+ * attachment and a PDF sent in the chat. One document is kept open (the last bytes asked for) in its own cache file.
+ */
+class AndroidPdfPlatform(private val context: Context) : io.github.enricof64.eri.chatui.sources.PdfPlatform {
+    private var held: Pair<ByteArray, PdfDoc?>? = null
+
+    @Synchronized
+    private fun docFor(bytes: ByteArray): PdfDoc? {
+        held?.let { (b, d) -> if (b === bytes) return d; d?.close() }
+        val dir = File(context.cacheDir, "pdf-inapp").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val d = runCatching { PdfDoc.open(File(dir, "attachment.pdf").apply { writeBytes(bytes) }) }.getOrNull()
+        held = bytes to d
+        return d
+    }
+
+    override fun pageCount(bytes: ByteArray): Int? = docFor(bytes)?.pageCount?.takeIf { it > 0 }
+
+    @Composable
+    override fun Page(bytes: ByteArray, index: Int, modifier: Modifier) {
+        val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+        val bmp by produceState<Bitmap?>(null, bytes, index, widthPx) {
+            value = withContext(Dispatchers.IO) { runCatching { docFor(bytes)?.render(index, widthPx) }.getOrNull() }
+        }
+        Column(modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            val b = bmp
+            if (b == null) CircularProgressIndicator(Modifier.padding(Space.lg))
+            else Image(b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth())
+        }
     }
 }

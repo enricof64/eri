@@ -128,3 +128,6 @@ fun interface SourceOpener {
 }
 
 val LocalSourceOpener = staticCompositionLocalOf<SourceOpener?> { null }
+
+/** The host's PDF page drawer (Android: PdfRenderer, iOS: PDFKit); null = a PDF cannot be drawn in the app and callers fall back. */
+val LocalPdfPlatform = staticCompositionLocalOf<PdfPlatform?> { null }
