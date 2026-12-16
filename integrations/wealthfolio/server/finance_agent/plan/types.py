@@ -108,6 +108,11 @@ class Link:
     status: str                          # auto|confirmed|rejected|undone|stale
     score: float = 0.0
     reason: Tuple[str, ...] = ()
+    amount_cents: int = 0                # |outflow|
+    out_account: str = ""
+    in_account: str = ""
+    out_day: Optional[date] = None
+    in_day: Optional[date] = None
     fee_cents: int = 0
     fx_rate: Optional[float] = None
     fx_cost_cents: int = 0

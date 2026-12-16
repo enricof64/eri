@@ -72,6 +72,9 @@ class SettingsStore(abc.ABC):
     async def put(self, person: str, patch: Dict[str, Any]) -> PlanSetting: ...
 
     @abc.abstractmethod
+    async def enabled_persons(self) -> List[str]: ...
+
+    @abc.abstractmethod
     async def audit(self, actor: str, person: str, action: str) -> None:
         """One row of `finance.audit`: who, whose scope, what (an id and a state, never an amount or a description)."""
 
@@ -93,6 +96,9 @@ class MemorySettings(SettingsStore):
         self.rows[person] = new
         return new
 
+    async def enabled_persons(self) -> List[str]:
+        return sorted(p for p, r in self.rows.items() if r.enabled)
+
     async def audit(self, actor: str, person: str, action: str) -> None:
         self.audits.append((actor, f"person:{person}", action[:120]))
 
@@ -107,6 +113,7 @@ SQL_PUT = stmt("INSERT INTO finance.plan_setting (person, enabled, transfers_aut
                "afford_include_variable = EXCLUDED.afford_include_variable, afford_include_reserve = EXCLUDED.afford_include_reserve, "
                "week_start = EXCLUDED.week_start, lookup_allowed = EXCLUDED.lookup_allowed, require_cards = EXCLUDED.require_cards, "
                "updated_at = now()")
+SQL_ENABLED = stmt("SELECT person FROM finance.plan_setting WHERE enabled ORDER BY person")
 SQL_AUDIT = stmt("INSERT INTO finance.audit (actor, scope, action) VALUES (%(actor)s, %(scope)s, %(action)s)")
 
 
@@ -126,6 +133,9 @@ class PgSettings(PgBase, SettingsStore):
         d["person"] = person
         await self._run([(SQL_PUT, d)])
         return new
+
+    async def enabled_persons(self) -> List[str]:
+        return [r["person"] for r in await self._run([(SQL_ENABLED, {})], fetch=True)]
 
     async def audit(self, actor: str, person: str, action: str) -> None:
         await self._run([(SQL_AUDIT, {"actor": actor[:80], "scope": f"person:{person}", "action": action[:120]})])

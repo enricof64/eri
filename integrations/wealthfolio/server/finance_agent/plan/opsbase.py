@@ -30,10 +30,27 @@ class Prepared:
 class Ctx:
     """Stores of one request by name. `get` is async because a store may be built lazily (and its schema ensured)."""
 
-    def __init__(self, stores: Optional[Dict[str, Any]] = None, request: Any = None, actor: str = "person"):
+    def __init__(self, stores: Optional[Dict[str, Any]] = None, request: Any = None, actor: str = "person",
+                 tx_loader: Optional[Callable[..., Awaitable[Any]]] = None,
+                 accounts_loader: Optional[Callable[..., Awaitable[Any]]] = None):
         self._stores = dict(stores or {})
         self.request = request
         self.actor = actor                      # 'person' (own screen) | 'agent_card'
+        self.accounts_loader = accounts_loader  # tests inject `async (person) -> Dict[str, PlanAccount]`
+        self.tx_loader = tx_loader              # tests inject `async (person, days) -> List[cashflow.Tx]`
+
+    async def txs(self, person: str, days: int = 400) -> Any:
+        """The person's bank-feed rows (`cashflow.Tx`, after the transfer filter when that flag is on) of the last `days` days, through the
+        same path the screens use. For the dry-run counts of `prepare`."""
+        if self.tx_loader is not None:
+            return await self.tx_loader(person, days)
+        from datetime import timedelta
+        from ..identity import Caller
+        from ..view import routes as R
+        A = R._A()
+        t = A.oggi()
+        rows, _stats, _conti = await A._load_txs(self.request, Caller(user=person), t - timedelta(days=days), t)
+        return rows
 
     async def get(self, name: str) -> Any:
         if name in self._stores:
@@ -51,3 +68,14 @@ class Op:
     validate: Callable[[Dict[str, Any]], Dict[str, Any]]                       # raises OpError; returns the cleaned args
     prepare: Callable[[Ctx, str, Dict[str, Any]], Awaitable[Prepared]]
     execute: Callable[[Ctx, str, Dict[str, Any]], Awaitable[str]]              # returns a plain done-sentence
+
+
+async def _accounts(self: Ctx, person: str) -> Any:
+    """`{account id: PlanAccount}` of the person's scope (names, kind, mask, card/liquidity flags)."""
+    if self.accounts_loader is not None:
+        return await self.accounts_loader(person)
+    from . import loaders
+    return await loaders.accounts_of(self.request, person)
+
+
+Ctx.accounts = _accounts

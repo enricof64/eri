@@ -433,6 +433,8 @@ def install(app: Any) -> None:
     status_routes.install(app)                  # SPEC §936: read-only native status and bank listing, agent tools (visible)
     from . import portfolio_routes             # SPEC 942 slice P6: status, switch, approved writes and export of the native portfolio
     app.include_router(portfolio_routes.router)
+    from . import plan_routes                  # SPEC 943: transfers list and the approved-write family native/plan/{prepare,write}
+    app.include_router(plan_routes.router)
 
     @app.exception_handler(StoreError)
     async def _store_down(request: Request, exc: StoreError):

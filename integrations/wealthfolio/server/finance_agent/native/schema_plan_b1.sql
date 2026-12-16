@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS finance.transfer_link (
   status               text NOT NULL CHECK (status IN ('auto', 'confirmed', 'rejected', 'undone', 'stale')),
   score                numeric(4, 3) NOT NULL DEFAULT 0,
   reason               jsonb NOT NULL DEFAULT '[]',
+  amount_cents         bigint NOT NULL DEFAULT 0,   -- |outflow|, for the lists and for rule learning (no description is kept)
+  out_account          text NOT NULL DEFAULT '',
+  in_account           text NOT NULL DEFAULT '',
+  out_day              date,
+  in_day               date,
   fee_cents            integer NOT NULL DEFAULT 0,
   fx_rate              numeric(16, 8),
   fx_cost_cents        integer NOT NULL DEFAULT 0,
