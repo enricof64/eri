@@ -8,6 +8,8 @@
 dependencyResolutionManagement {
     repositories {
         google()
+        // CI only: Maven Central answers 429 to shared runners; Google's mirror of Central is asked first (a 404 falls through to Central).
+        if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
