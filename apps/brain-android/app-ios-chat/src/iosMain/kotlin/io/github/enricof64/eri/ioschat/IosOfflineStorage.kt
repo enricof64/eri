@@ -3,6 +3,8 @@
 
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.chat.data.AutonomyCache
+import io.github.enricof64.eri.chat.data.BlobAutonomyCache
 import io.github.enricof64.eri.chat.data.BlobChatCache
 import io.github.enricof64.eri.chat.data.BlobStore
 import io.github.enricof64.eri.chatui.ios.toBytes
@@ -58,6 +60,13 @@ internal class IosOfflineStorage(private val kv: KeyValueStorage) {
 
     fun forProfile(profileId: String): OfflineStores =
         OfflineStores(profileId, kv, BlobChatCache(IosFileBlobStore("$root/${safe(profileId)}")))
+
+    /**
+     * The agents' autonomy flags (Crew tile, roster) of one profile, kept in a file of its own folder so a cold start draws the
+     * tiles before the server answers (Android's `autonomyCacheFor`). It lives under the profile's folder: [retain] removes it with it.
+     */
+    fun autonomyCache(profileId: String): AutonomyCache =
+        BlobAutonomyCache(IosFileBlobStore("$root/${safe(profileId)}/agents-meta"))
 
     /**
      * A profile that is gone (signed out, removed) takes its copy of the chats AND its queue with it: its messages could only

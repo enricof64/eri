@@ -64,4 +64,10 @@ class PanelRulesTest {
         assertEquals(6, replaced.areas.size)
         assertTrue(replaced.find("projects") === mine)
     }
+
+    @Test fun theSafetyAreaIsAnExtraTileAfterTheStandardSix() {
+        val withSafety = PanelRegistry.standard(listOf(SafetyArea()))
+        assertEquals(listOf("projects", "code", "artifacts", "scheduled", "agents", "studio", "safety"), withSafety.areas.map { it.id })
+        assertEquals(PanelRegistry.SAFETY, withSafety.find("safety")?.id)
+    }
 }

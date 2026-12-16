@@ -13,6 +13,9 @@ interface ChatVoiceHost : ChatVoiceHook {
     /** The microphone permission was refused: the screen says where to allow it. */
     val denied: StateFlow<Boolean>
 
+    /** The loudspeaker/earpiece choice (Android's `CommunicationRoute`); null = the host has none, the button is hidden. */
+    val route: io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl? get() = null
+
     fun end()
     fun dismissDenied()
 }

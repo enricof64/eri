@@ -16,4 +16,5 @@
     <string name="safety_locked">Always on</string>
     <string name="safety_locked_note">Fixed by ERI, not editable:</string>
     <string name="safety_entry">Safety</string>
+    <string name="safety_empty">Connect to a server to see the safety settings.</string>
 </resources>

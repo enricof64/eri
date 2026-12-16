@@ -30,6 +30,7 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.emitAll
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.Res as ChatRes
 
@@ -61,7 +62,15 @@ class ChatFullEnv(
     val devPage: String? = null,
     val devSource: String? = null,
     val devPhone: String? = null,
+    /** The agents' autonomy flags kept on the device per profile (Crew tile, roster) between launches, as Android's file-backed one; null keeps none. */
+    /** Keeps a secret card out of the app switcher and screen recordings (SPEC §838); null = no protection (the host cannot). */
+    val secureScreen: io.github.enricof64.eri.chatui.secretcard.SecureScreen? = null,
+    val autonomyCache: ((profileId: String) -> io.github.enricof64.eri.chat.data.AutonomyCache)? = null,
 )
+
+/** SPEC §853.7: how the screen fetches the server voice (the streamed read-aloud); null without a repository (the fixture). */
+private fun serverSpeechFetch(repository: BrainRepository?): ((String, String?) -> kotlinx.coroutines.flow.Flow<io.github.enricof64.eri.shared.net.SpeechClip>)? =
+    repository?.let { r -> { text, lang -> kotlinx.coroutines.flow.flow { emitAll(r.sections().speechStream(text, lang)) } } }
 
 /** ERI Code's side-panel area (kept out of the screen so the Artifacts module can register its own area beside it). */
 internal fun codeArea(repository: BrainRepository, fixture: Boolean, scope: CoroutineScope, describe: (Throwable) -> String): CodeArea =
@@ -110,8 +119,14 @@ fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainReposi
     val codeScope = rememberCoroutineScope()
     val codeErrors = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
     val codeArea = remember(backend, env.fixture) { codeArea(repository, env.fixture, codeScope) { e -> codeErrors.text(e) } }
-    val panel = remember(controller, backend, codeArea, artifacts) {
-        backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area))) }
+    val activeProfileId = repository.profiles.state.collectAsState().value.active?.id
+    val autonomyCache = remember(activeProfileId, env.autonomyCache) {
+        activeProfileId?.let { env.autonomyCache?.invoke(it) } ?: io.github.enricof64.eri.chat.data.NoAutonomyCache
+    }
+    // SPEC §853.7: read-aloud in ERI's own voice, streamed; a fixture has no server, so it keeps the system voice
+    val serverSpeech = remember(repository, env.fixture) { serverSpeechFetch(repository.takeUnless { env.fixture }) }
+    val panel = remember(controller, backend, codeArea, artifacts, autonomyCache) {
+        backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area) + io.github.enricof64.eri.chatui.panel.SafetyArea()), autonomyCache) }
     }
     // SPEC 760 (step C2): a Code conversation opens in the chat's own pane with the session's extras
     remember(controller, codeArea) { controller.codeVm = codeArea.vm }
@@ -159,6 +174,8 @@ fun ChatFull(controller: ChatHost, backend: ChatBackend, repository: BrainReposi
     LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
     androidx.compose.runtime.CompositionLocalProvider(
         io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts,
+        LocalServerSpeech provides serverSpeech,
+        io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen provides (env.secureScreen ?: io.github.enricof64.eri.chatui.secretcard.LocalSecureScreen.current),
         io.github.enricof64.eri.chatui.sources.LocalSourceOpener provides sources?.let { m -> io.github.enricof64.eri.chatui.sources.SourceOpener { s -> m.open(s) } },
     ) {
         val settingsHost = remember(env.account) { io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.account) }

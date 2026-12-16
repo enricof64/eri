@@ -16,4 +16,5 @@
     <string name="safety_locked">Sempre attive</string>
     <string name="safety_locked_note">Fisse in ERI, non modificabili:</string>
     <string name="safety_entry">Sicurezza</string>
+    <string name="safety_empty">Collegati a un server per vedere le impostazioni di sicurezza.</string>
 </resources>

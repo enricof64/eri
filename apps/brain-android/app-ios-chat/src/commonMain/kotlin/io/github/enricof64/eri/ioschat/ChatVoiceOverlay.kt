@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -30,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +59,13 @@ import org.jetbrains.compose.resources.stringResource
  * the shared [VoiceChatSession] (the same VAD turn-taking and `/v1/assist/ws` protocol as the Android pill).
  */
 @Composable
-fun ChatVoiceOverlay(session: VoiceChatSession, onEnd: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatVoiceOverlay(
+    session: VoiceChatSession,
+    onEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** The loudspeaker/earpiece choice; null = no button. */
+    route: io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl? = null,
+) {
     val st by session.state.collectAsState()
     val c = BrainTheme.colors
     val v = st.voice
@@ -78,6 +87,7 @@ fun ChatVoiceOverlay(session: VoiceChatSession, onEnd: () -> Unit, modifier: Mod
             else -> stringResource(Res.string.chat_voice_idle)
         }
     }
+    val routeState by (route?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(io.github.enricof64.eri.shared.assist.voice.VoiceRouteState()) }).collectAsState()
     val heard = v.partialTranscript.ifBlank { v.transcript }
     Surface(modifier.fillMaxSize(), color = c.bg) {
         Column(
@@ -102,6 +112,11 @@ fun ChatVoiceOverlay(session: VoiceChatSession, onEnd: () -> Unit, modifier: Mod
                 Round(if (speaking) Icons.Rounded.Stop else Icons.Rounded.Mic,
                     stringResource(if (speaking) Res.string.chat_voice_stop_answer else Res.string.chat_voice_talk), filled = true, size = 72.dp,
                     onClick = if (speaking) session::stopAnswer else session::tapMic)
+                if (route != null && routeState.available) Round(
+                    if (routeState.earpiece) Icons.Rounded.PhoneInTalk else Icons.AutoMirrored.Rounded.VolumeUp,
+                    stringResource(if (routeState.earpiece) Res.string.voice_route_to_speaker else Res.string.voice_route_to_earpiece),
+                    filled = routeState.earpiece, onClick = { route.setEarpiece(!routeState.earpiece) },
+                )
                 Round(Icons.Rounded.Close, stringResource(Res.string.chat_voice_end), filled = false, onClick = onEnd)
             }
         }

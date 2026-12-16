@@ -7,6 +7,10 @@ import io.github.enricof64.eri.shared.assist.voice.AppleAudioNotifications
 import io.github.enricof64.eri.shared.assist.voice.AudioSystemEvent
 import io.github.enricof64.eri.shared.assist.voice.MicPermission
 import io.github.enricof64.eri.shared.assist.voice.MicPermissionState
+import io.github.enricof64.eri.shared.assist.voice.VoiceOutput
+import io.github.enricof64.eri.shared.assist.voice.VoiceRouteControl
+import io.github.enricof64.eri.shared.assist.voice.VoiceRouteState
+import io.github.enricof64.eri.shared.assist.voice.voiceRouteToggleAvailable
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -17,6 +21,8 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.value
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.AVFAudio.AVAudioApplication
 import platform.AVFAudio.AVAudioApplicationRecordPermissionDenied
@@ -31,6 +37,9 @@ import platform.AVFAudio.AVAudioSessionInterruptionNotification
 import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
 import platform.AVFAudio.AVAudioSessionModeVoiceChat
+import platform.AVFAudio.AVAudioSessionPortBuiltInReceiver
+import platform.AVFAudio.AVAudioSessionPortBuiltInSpeaker
+import platform.AVFAudio.AVAudioSessionPortDescription
 import platform.AVFAudio.AVAudioSessionRouteChangeNotification
 import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
 import platform.AVFAudio.AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
@@ -42,6 +51,8 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPhone
 import kotlin.coroutines.resume
 
 /** Runs an Objective-C call that reports failure through `NSError**` and turns a failure into an exception. */
@@ -142,21 +153,56 @@ internal class IosVoiceEngine(private val log: (String) -> Unit) {
 
     val running: Boolean get() = engine?.isRunning() == true
 
+    /** The category with the loudspeaker as the default output, or without it when the person chose the earpiece. */
+    private fun applyCategory() {
+        val options = if (earpiece) AVAudioSessionCategoryOptionAllowBluetooth
+            else AVAudioSessionCategoryOptionDefaultToSpeaker or AVAudioSessionCategoryOptionAllowBluetooth
+        nsCheck("sessione audio") {
+            AVAudioSession.sharedInstance().setCategory(AVAudioSessionCategoryPlayAndRecord, AVAudioSessionModeVoiceChat, options, it)
+        }
+    }
+
+    /** Loudspeaker (default) or earpiece, now if the session is open and for the next one otherwise. */
+    private var earpiece = false
+    private val routeState = MutableStateFlow(VoiceRouteState())
+
+    /** The button of the voice screen: [VoiceRouteState.available] follows the system route, [VoiceRouteControl.setEarpiece] is the person's choice. */
+    val routeControl: VoiceRouteControl = object : VoiceRouteControl {
+        override val state: StateFlow<VoiceRouteState> get() = routeState
+        override fun setEarpiece(on: Boolean) = chooseEarpiece(on)
+    }
+
+    private fun chooseEarpiece(on: Boolean) {
+        lock.lock()
+        try {
+            earpiece = on
+            if (engine != null) runCatching { applyCategory() }.onFailure { log("audio: ${it.message}") }
+        } finally { lock.unlock() }
+        publishRoute()
+    }
+
+    /** Re-reads the route: the toggle is offered on an iPhone with nothing but its own receiver and speaker in use. */
+    private fun publishRoute() {
+        val outputs = AVAudioSession.sharedInstance().currentRoute.outputs.mapNotNull { (it as? AVAudioSessionPortDescription)?.portType }
+        val external = outputs.any { it != AVAudioSessionPortBuiltInReceiver && it != AVAudioSessionPortBuiltInSpeaker }
+        val kinds = buildSet {
+            if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) { add(VoiceOutput.EARPIECE); add(VoiceOutput.SPEAKER) }
+            if (external) add(VoiceOutput.WIRED)
+        }
+        routeState.value = VoiceRouteState(available = voiceRouteToggleAvailable(kinds), earpiece = earpiece)
+    }
+
     private fun open() {
         val s = AVAudioSession.sharedInstance()
         // .voiceChat: the mode that tunes the route for a conversation; the echo
         // canceller is the voice-processing I/O enabled below
-        nsCheck("sessione audio") {
-            s.setCategory(
-                AVAudioSessionCategoryPlayAndRecord, AVAudioSessionModeVoiceChat,
-                AVAudioSessionCategoryOptionDefaultToSpeaker or AVAudioSessionCategoryOptionAllowBluetooth, it,
-            )
-        }
+        applyCategory()
         nsCheck("attivazione della sessione audio") { s.setActive(true, it) }
         val e = AVAudioEngine()
         // before anything else touches the graph: it changes the I/O formats
         runCatching { nsCheck("voice processing") { err -> e.inputNode.setVoiceProcessingEnabled(true, err) } }
             .onFailure { log("audio: senza cancellazione dell'eco (${it.message})") }
+        publishRoute()
         e.mainMixerNode   // connects mixer → output now, so a microphone-only engine has an output side
         engine = e
         val nc = NSNotificationCenter.defaultCenter
@@ -194,6 +240,7 @@ internal class IosVoiceEngine(private val log: (String) -> Unit) {
     private fun onRouteChange(n: NSNotification?) {
         val reason = (n?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? NSNumber)?.longValue ?: return
         AppleAudioNotifications.routeChange(reason)?.let { events.tryEmit(it) }
+        publishRoute()
     }
 
     /**

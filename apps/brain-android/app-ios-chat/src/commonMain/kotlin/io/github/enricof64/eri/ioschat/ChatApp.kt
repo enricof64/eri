@@ -116,6 +116,10 @@ class ChatAppEnv(
     val offline: ((profileId: String) -> io.github.enricof64.eri.chatui.offline.OfflineStores)? = null,
     /** Drops the offline data of profiles that no longer exist. */
     val offlineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
+    /** Keeps a secret card out of the app switcher and screen recordings (SPEC §838); null = none. */
+    val secureScreen: io.github.enricof64.eri.chatui.secretcard.SecureScreen? = null,
+    /** The agents' autonomy flags (Crew tile, roster) kept on the device, per profile; null = none kept. */
+    val autonomyCache: ((profileId: String) -> io.github.enricof64.eri.chat.data.AutonomyCache)? = null,
     /** DEBUG SEAM (with the fixture): the fixture server is unreachable, as in airplane mode. */
     val devAirplane: Boolean = false,
     /** DEBUG SEAM: the fixture server answers again this many seconds after launch. */
@@ -271,12 +275,13 @@ fun ChatApp(env: ChatAppEnv) {
             panelAreas = env.panelAreas, account = env.accounts?.let { m -> { ChatAccountCard(m) } }, fixture = env.devFixture,
             devPanel = env.devPanel, devArtifact = env.devArtifact, devArtifactMode = env.devArtifactMode, devCodeSession = env.devCodeSession,
             devCodeTab = env.devCodeTab, devCodeNew = env.devCodeNew, devPage = env.devPage, devSource = env.devSource, devPhone = env.devPhone,
+            autonomyCache = env.autonomyCache, secureScreen = env.secureScreen,
         ))
         val voice = env.voice
         if (voice != null) {
             val session by voice.session.collectAsState()
             val denied by voice.denied.collectAsState()
-            session?.let { s -> ChatVoiceOverlay(s, onEnd = { voice.end(); controller.refreshList() }) }
+            session?.let { s -> ChatVoiceOverlay(s, onEnd = { voice.end(); controller.refreshList() }, route = voice.route) }
             if (denied) VoiceDenied(onDismiss = voice::dismissDenied)
         }
     }
