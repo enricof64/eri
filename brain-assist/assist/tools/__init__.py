@@ -279,7 +279,7 @@ CANONICAL = ["ask_brain", "remember", "journal_note", "task_list", "task_add",
              "paperless_upload", "nextcloud_upload",
              # Nextcloud files and mail attachments (SPEC §859): in coda, person profiles only
              "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
-             "nextcloud_delete", "mail_save_attachments",
+             "nextcloud_delete", "mail_save_attachments", "mail_read_attachment",
              # Google Drive, read only (SPEC §862): in coda, person profiles only
              "drive_search", "drive_read",
              # the conversation's attachments, opened again (SPEC §868): in coda, person profiles only
