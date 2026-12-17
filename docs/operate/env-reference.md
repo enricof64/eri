@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1810 names: A=678, B=256, C=812, D=14, E=50 (class E is not listed below).
+1813 names: A=679, B=257, C=813, D=14, E=50 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -321,6 +321,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_SECRETS_DIR` | (compose only) | `./secrets/finance` | - |  |
 | `FINANCE_STAGING_DIR` | brain-assist |  | - |  |
 | `FINANCE_URL` | integrations/wealthfolio |  | - |  |
+| `FINANCE_VALUATION_METALS_PRICE_FILE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_VIEW_BASE` | brain-assist |  | - |  |
 | `FINANCE_WEALTHFOLIO_ALLOWED_URLS` | (compose only) |  | - |  |
 | `FINANCE_WEALTHFOLIO_URL` | (compose only) | `http://wealthfolio:8088` | - |  |
@@ -813,6 +814,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FAST_MODEL` | brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `FILE_TEXT_KEEP_CHARS` | brain-assist |  | configuration | System > Instance > Retention |
 | `FINANCE_ASSETS_ENABLED` | brain-assist, integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
+| `FINANCE_ASSETS_VALUATION_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_MARKET_ENABLED` | integrations/wealthfolio | `1` | configuration | Settings > Features (rows driven by features.py) |
 | `FINANCE_NATIVE_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
 | `FINANCE_PLAN_ENABLED` | integrations/wealthfolio |  | - | Settings > Features (rows driven by features.py) |
@@ -1317,6 +1319,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_CHARS` | brain-assist | `48000` | configuration |  |
 | `FILE_TEXT_WINDOW_SHARE` | brain-assist | `0.35` | configuration |  |
 | `FINANCE_ALLOW_UNSIGNED_IDENTITY` | integrations/wealthfolio |  | - |  |
+| `FINANCE_ASSETS_HOUSEHOLD_RULE` | integrations/wealthfolio |  | - |  |
 | `FINANCE_BANK_PROVIDER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |
