@@ -109,10 +109,53 @@ run, not the Team-edition toggle (ROADMAP 2026-12-03).
 ### 950.9 What stays as it was
 The `caldav` Caddy sidecar stays: Radicale 3.9.1 honours its `script_name` only for a request that looks proxied (`X-Forwarded-*`), the DAV consumers read a `/dav/` URL as the
 calendar home, and the alternatives (a route in the dashboard nginx, or another URL convention) are larger than the container (docs/operate/modular-core.md). Not done here, by
-decision: merging `eri-rag-api` into the API, one image with roles for api/rag/dashboard/auth, folding the ingest container anywhere.
+decision: merging `eri-rag-api` into the API process (950.11 runs it as a role of one image, still its own process), folding the ingest container anywhere.
 
 ### 950.10 Tests for the MCP image and the memory profile
 - `eri-mcp/tests/` (listener configuration; one process with two servers: separate tool sets, a narrowed token refused by the brain listener, bearer and OAuth side by side,
   the tool list per `ERI_MODULES`), `tests/test_compose_*` (the overlays parse with `!override`/`!reset`), `eri-brain-api/tests/test_{erase,export,knowledge_wiki}.py`
   (assist off), `.github/workflows/install-smoke.yml` job `memory`. The image was built and run locally (non-root, health, 401 without a token, the `mcp` smoke check and
   `probe-mcp` against a stand-in API). Not verified here: a full `--profile memory` install run (the CI job does it), the headless settings smoke with the memory module set.
+
+### 950.11 The core image with roles (`eri-core`, `ERI_ROLES`)
+One image, `eri-core` (`eri-core/Dockerfile`), whose entry point `python -m eri_core` is a stdlib-only supervisor (`eri-core/eri_core/`: `roles.py` the role table, `supervisor.py`, `health.py`) that starts the roles
+`ERI_ROLES` names: `api` (eri-brain-api, uvicorn :8050, root), `rag` (eri-rag-api, uvicorn :8771), `mcp` (`python -m eri_mcp`, :8766 :8767 :8776 :8777), `dashboard` (nginx :8769 :8770, the same `nginx.conf` and
+`eri-brain-dashboard/start.sh` as the dashboard image: ONE copy of the envsubst allow-list) and `auth` (oauth2-proxy :4180, the pinned binary of the `brain-auth` service). Empty or `all` = `api,rag,dashboard,mcp`;
+`auth` is opt-in and refused unless the five `OIDC_*`/`BRAIN_COOKIE_SECRET` settings are present (a gate is never started half configured). Unknown role names are refused. Ingest (`eri-brain-ingest`) is NOT a role: it parses untrusted
+files with LibreOffice and ffmpeg and stays its own image and container. The three Python roles install one lock, the union of the three services' locks (142 packages, no conflict: `scripts/lock-requirements.sh eri-core`).
+Layout: `/app/packages` (hardcoded by `brain_api/__init__.py`), `/app/rest_auth.py`, `/opt/eri/api`, `/opt/eri/rag` (both are `server.py`: each its own working directory), the MCP exactly as in the `eri-mcp` image under `/app`, the dashboard under `/usr/share/nginx/html` and `/etc/nginx`.
+
+**Supervisor.** Each role in its own session; output copied line by line, prefixed `[role]` (a pipe the role's own account owns, so nginx can open `/dev/stdout` after dropping privileges); a role that exits is restarted with a
+backoff (1 s doubling to 30 s); more than `ERI_ROLE_MAX_RESTARTS` (8) deaths within `ERI_ROLE_RESTART_WINDOW` (300 s) ends the unit with status 1 (the container's restart policy takes over); `SIGTERM`/`SIGINT` stop the roles in
+reverse order (group `SIGTERM`, `ERI_STOP_TIMEOUT` 25 s, `SIGKILL`), exit 0; orphans are reaped. `state.json` (in `ERI_CORE_STATE_DIR`, `/tmp/eri-core`) holds each role's state; `python -m eri_core --check` (the HEALTHCHECK) needs every
+enabled role `running` AND its probe to pass (api and rag `/health`, the dashboard's three pages, every MCP listener, auth `/ping`); `--status` prints the same without failing; `--plan` prints the roles and refuses a bad configuration (exit 2).
+**Accounts and environment.** The supervisor starts as root only to drop: `rag`, `mcp`, `dashboard`, `auth` each run as their own system account (`eri-rag`, `eri-mcp`, `eri-web`, `eri-auth`); `api` stays root (it reads the connector key, mode 600,
+owned by whoever ran the installer). `api` receives the whole environment; the others an allow-list copied from what their own compose service passes (`tests/test_core_overlay.py` fails if a variable of the old service is missing from the core
+one), with the MCP's renamed variables (`MCP_AUTH_MODE` to `AUTH_MODE`, `OIDC_ISSUER_URL` to `OIDC_ISSUER`) and compose defaults applied by `roles.mcp_env`. The MCP role never sees the database password, the admin token or a connector key.
+
+**Compose.** `docker-compose.core.yml` adds `eri-core` (the union of the four services' environment, ports, volumes; `init: true`; `stop_grace_period: 40s`; `mem_limit` `ERI_CORE_MEM_LIMIT`, default 3g; the image's health check), network aliases
+`eri-brain-api`, `eri-rag-api`, `eri-brain-dashboard`, `eri-mcp`, `eri-brain-mcp` and the `mem0-*` names (so ingest, brain-assist, the dashboard's upstreams and every script keep their names), `depends_on: !override` for
+`eri-brain-ingest`, `brain-assist`, `brain-auth`, and moves the four per-service services to the profile `split` (they remain, unchanged, for the per-service topology). `docker-compose.core-mcp.yml` adds `eri-core-mcp` (the same image,
+`ERI_ROLES=mcp`, no `env_file`, only the MCP's variables, `repos`/`graphs` read-only, the MCP ports and the three MCP names) and takes those ports and names off `eri-core` (`ERI_ROLES=api,rag,dashboard`). `docker-compose.mcp-split.yml`
+belongs to the per-service topology and does not combine with the core overlay.
+**Installer.** `ERI_TOPOLOGY=core|split` in `.env`; `--topology core|split`, `--separate-mcp`. Default: core for a NEW memory install (no database yet, no remembered topology, no `--with-models`), split for everything else; an existing
+install is never moved by a plain run. `install/lib.sh: svc_of` maps the role names the scripts speak (`eri-brain-api`, `eri-rag-api`, `eri-brain-dashboard`, `eri-mcp`) to the compose service that runs them (`eri-core`, or `eri-core-mcp` for the MCP when
+the overlay is in `COMPOSE_FILE`); `install.sh`, `harden.sh`, `upgrade.sh` use it, and the dashboard probe falls back from `wget` to `curl` (the core image has no wget).
+
+**Counts.** memory core 2 (`postgres`, `eri-core`), with documents 3, with a separate MCP container +1; memory split 5 (6 with documents); essential core 4 (`postgres`, `eri-core`, `brain-assist`, `eri-brain-ingest`; 3 only if ingest
+were optional in `essential`, which it is not), essential split 7; full core 8 / split 11. The reranker is one more wherever it is enabled.
+**Measured** (the maintainer's production host, per-service images, read-only; a throw-away install of the core image against a stand-in model, empty database). Image sizes on disk: eri-brain-api 442 MB, eri-rag-api 200 MB, eri-mcp 429 MB, eri-brain-dashboard 78 MB (sum 1,149 MB), eri-brain-ingest
+1.16 GB, **eri-core 670 MB**. Python interpreter 12 MB bare, 57 MB with fastapi, uvicorn, psycopg2 and requests. Memory of the running per-service containers (now / `memory.peak`): api 405 / 521 MiB, rag 121 / 169, MCP (brain, coding) 88 / 178 and 73 / 126,
+dashboard 7 / 35, ingest 239 / **1,026**. `eri-core`: 366 MiB at rest, peak 539 MiB over a whole install; per process: supervisor 24, rag 90, api 194, mcp 108, nginx 15 MiB. The processes are the same processes: **the gain is containers (the four become one), about 480 MB of
+image and the operations, not RAM.** Reranker: not a role. It is called over HTTP (`RERANK_URL`); none of the locks has torch or onnxruntime; `BAAI/bge-reranker-v2-m3` is 2.27 GB of fp32 weights; the Infinity image is 4.76 GB compressed (default) or 0.75 GB
+(`-cpu` tag); its RAM was not measured (plan for 3 GB or more). Embedder: remote (`EMBED_BASE_URL`), no model in any image.
+**Costs.** One restart and rollback unit; one memory cgroup (an OOM kill takes every role; a single dying role is restarted); a supervisor to maintain; one trust domain beyond the account split (a public MCP belongs in its own container of the image);
+a larger image than any one service.
+
+### 950.12 Tests for the core image
+`eri-core/tests/` (role selection and refusal of unknown and half-configured roles; the environment each role gets, no connector key in the MCP/RAG/dashboard roles; real child processes: prefixed logs, restart with backoff, a crash loop ends the unit,
+SIGTERM reaches grandchildren, SIGKILL after the grace period, reverse stop order, the account drop and the log pipe; per-role health with a real HTTP server and the supervisor's state), `tests/test_core_overlay.py` (every variable, port, volume and alias of
+the four services reaches `eri-core`; the four are hidden, not removed; dependents wait for `eri-core`; the separate MCP container takes names and ports and holds no secret; the Dockerfile ships exactly the dashboard files the dashboard image ships and has
+one envsubst list), `.github/scripts/image-smoke.sh eri-core` (static imports and real imports of api and rag from their directories, the real CMD with the dashboard and MCP roles healthy, `auth` refused without settings), `.github/workflows/install-smoke.yml`
+job `memory` (matrix core and split: exact service set, MCP handshake and tool list, a killed role restarts, the MCP role has no database password, graceful stop, the MCP in its own container). Built and run locally against a scratch PostgreSQL: yes.
+Not verified: the `auth` role against a real identity provider (only the binary and the refusal), an upgrade of an existing install to the core topology on real data, arm64.

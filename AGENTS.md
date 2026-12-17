@@ -30,6 +30,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `eri-brain-ingest/` | Scheduled ingest of every connector into RAG and memories |
 | `eri-rag-api/` | Document search: chunking, hybrid search, RRF, reranking (port 8771) |
 | `eri-brain-mcp/`, `eri-coding-mcp/`, `eri-mcp/` | The two MCP servers (FastMCP) for personal memory and coding sessions, and the ONE image/process that runs them (`eri-mcp/Dockerfile`, `python -m eri_mcp`, listeners picked by `MCP_ENDPOINTS`) |
+| `eri-core/` | The core image: `eri_core/` is the supervisor that runs the roles `ERI_ROLES` names (api, rag, dashboard, mcp, auth) from one image (`eri-core/Dockerfile`, `docker-compose.core.yml`); the services' own images and compose names stay for the per-service topology |
 | `eri-brain-dashboard/` | Web UI: static ES modules served by nginx, **no build step**. It is also the reverse proxy (8769 LAN/admin, 8770 behind OIDC). |
 | `brain-assist/` | The assistant server: chat/voice turns, built-in tools, custom agents, MCP/OpenAPI tool servers, approvals, history, tasks, ERI Code API. Its contract is [`docs/brain-assist/SPEC.md`](docs/brain-assist/SPEC.md). |
 | `integrations/mealie/`, `integrations/wealthfolio/`, `integrations/open-wearables/` | One directory per external service: the OpenAPI **tool server** (`server/`, images `chef-agent`, `finance-agent`, `health-agent`), the agent preset (`agent/`) and scripts/SQL, for the specialised agents (ERI Chef, Finance, Health) |

@@ -846,7 +846,7 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 
 **Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`,
 `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`. Without the assistant, `./install.sh --profile memory` runs
-five containers (six with the ingest container, `--with-documents`): the memory layer and the MCP endpoint for the AI
+two containers on a new install (PostgreSQL and `eri-core`, the API, search, dashboard and MCP as roles of one image; three with the ingest container, `--with-documents`; five or six with `--topology split`): the memory layer and the MCP endpoint for the AI
 tools you already use ([`install/memory-profile.md`](install/memory-profile.md)). It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
 (`POSTGRES_PASSWORD`, `BRAIN_ADMIN_TOKEN`, `BRAIN_REST_TOKEN`, `LLM_BASE_URL`, `LLM_MODEL`, `EMBED_MODEL`).
@@ -858,8 +858,8 @@ order of results is worse. There is no database-free or single-container mode (Q
 Two core services can be left out on purpose: `brain-assist` (the memory profile, `ERI_MODULES=memory`) and
 `eri-brain-ingest` (no connectors and no folder of notes, so no new documents; the memory profile starts without it
 until `--with-documents`). `eri-mcp` and the dashboard are wired to `eri-brain-api` with health dependencies and are not
-optional. Merging `eri-rag-api` into the API, or the API, RAG and dashboard into one image with roles, is not done and
-not planned before it is measured.
+optional in the per-service topology. The API, RAG, dashboard and MCP also run as roles of one image (`eri-core`, `ERI_ROLES`; measured, with its costs, in
+[`operate/modular-core.md`](operate/modular-core.md#the-core-image-eri_roles)); merging `eri-rag-api` into the API *process* is not done.
 **See** [`self-hosting.md`](self-hosting.md), [`install/models.md`](install/models.md).
 
 ### Q45. Where do I look next?
