@@ -720,7 +720,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `NTFY_PUBLIC_BASE` | no | `https://ntfy.example.com` | UnifiedPush/ntfy server the phone apps register with; empty = push off |
 | `PUSH_ALLOWED_PREFIXES` | no | (empty) | Allowed push endpoint prefixes; empty = NTFY_PUBLIC_BASE |
 | `NOTIFY_APPROVALS_APP` / `NOTIFY_OWNERSHIP` / `NOTIFY_LOCKSCREEN` | no | `chat` / `table` / `generic` | Which app owns approvals (`chat` or `brain`); `legacy` restores the pre-§769 routing by deep link; `full` shows the full text on the Android lock screen (default: generic until unlocked). SPEC §769, [notifications.md](notifications.md) |
-| `NOTIFY_DIGEST` / `NOTIFY_TZ` / `NOTIFY_DEDUPE_S` / `NOTIFY_DEDUPE_KEY_S` | no | `1` / `Europe/Paris` / `120` / `21600` | Digest of non-urgent automatic notes (2 a day, quiet 22:00–07:00), its time zone, and the dedup windows. SPEC §775, [notifications.md](notifications.md) |
+| `NOTIFY_DIGEST` / `NOTIFY_TZ` / `NOTIFY_DEDUPE_S` / `NOTIFY_DEDUPE_KEY_S` | no | `1` / `TZ`, else `UTC` / `120` / `21600` | Digest of non-urgent automatic notes (2 a day, quiet 22:00–07:00), its time zone, and the dedup windows. SPEC §775, [notifications.md](notifications.md) |
 | `WEBPUSH_ENABLED` | no | `0` | Web Push for the web chat (browsers, iPhone/iPad PWA, Mac): off unless `1` (SPEC §434) |
 | `WEBPUSH_VAPID_PRIVATE_KEY_FILE` / `WEBPUSH_VAPID_PRIVATE_KEY` | with Web Push | (empty) | VAPID private key (file preferred, mounted read-only into `brain-assist`); generate with `python3 brain-assist/scripts/webpush_vapid.py --out <dir>`. Never commit it |
 | `WEBPUSH_VAPID_PUBLIC_KEY` | no | derived | Public half; if set it must match the private key |

@@ -14,6 +14,7 @@ it.
 """
 from __future__ import annotations
 
+import os
 from datetime import date, datetime
 from typing import Optional, Union
 from zoneinfo import ZoneInfo
@@ -28,8 +29,8 @@ MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", 
 def tz() -> ZoneInfo:
     try:
         return ZoneInfo(settings().timezone)
-    except Exception:  # noqa: BLE001 — wrong timezone in the environment: better Paris than a crash
-        return ZoneInfo("Europe/Paris")
+    except Exception:  # noqa: BLE001 — wrong timezone in the environment: better UTC than a crash
+        return ZoneInfo(os.getenv("TZ") or "UTC")
 
 
 def _now(now: Optional[datetime], zone: ZoneInfo) -> datetime:

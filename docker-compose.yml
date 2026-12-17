@@ -225,9 +225,8 @@ services:
       EMBED_DIMENSIONS_MODE: ${EMBED_DIMENSIONS_MODE:-}
 
       # ── Reranker ──────────────────────────────────────────────────────────
-      # The default in the code points to `sb-reranker`, which was the name of the
-      # container in production. Here the service is called `reranker`, so
-      # the URL must be given explicitly. If the reranker is off, /v1/ask degrades
+      # The code default is this stack's service name (`reranker`); it is repeated here
+      # so that an empty value can switch it off. If the reranker is off, /v1/ask degrades
       # by itself (the call is in a try/except) and returns the order of the
       # RRF fusion: worse, not broken. `-` and not `:-`: an empty RERANK_URL in
       # .env (install.sh minimal profile, reranker off) stays empty.
@@ -975,8 +974,9 @@ services:
       # ── Auxiliary services not included in the stack ──────────────────────
       # OCR of scanned images, audio transcription and the vision model
       # run on three separate services, not included in the stack. The code's
-      # fallbacks (`ocr-proxy:8091`, `lc-speaches:8000`, `llama-cpp:8082`)
-      # do not exist here: blank them out or point them at your own. Without them, scanned
+      # defaults are empty (the feature is off, with a warning in the log when
+      # a file needs it) and `llama-cpp:8082` does not exist here: point them
+      # at your own. Without them, scanned
       # PDFs come in without text and voice notes without a transcript —
       # the rest of the ingest works.
       OCR_PROXY_URL: ${OCR_PROXY_URL:-}

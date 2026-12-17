@@ -61,9 +61,9 @@ WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato
 
 def _tz() -> ZoneInfo:
     try:
-        return ZoneInfo(os.environ.get("TZ") or "Europe/Paris")
+        return ZoneInfo(os.environ.get("TZ") or "UTC")
     except Exception:  # noqa: BLE001
-        return ZoneInfo("Europe/Paris")
+        return ZoneInfo("UTC")
 
 
 def _today() -> date:

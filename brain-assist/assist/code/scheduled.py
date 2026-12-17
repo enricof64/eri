@@ -78,7 +78,7 @@ def cfg() -> Dict[str, Any]:
             "concurrency": max(1, int(_num("CODE_SCHEDULES_CONCURRENCY", 2))),
             "grace": _num("CODE_SCHEDULES_GRACE_S", 6 * 3600),
             "freeze": os.getenv("CODE_SCHEDULES_FREEZE", "").strip(),
-            "tz": os.getenv("CODE_SCHEDULES_TZ") or os.getenv("SCHEDULES_TZ") or "Europe/Paris"}
+            "tz": os.getenv("CODE_SCHEDULES_TZ") or os.getenv("SCHEDULES_TZ") or os.getenv("TZ") or "UTC"}
 
 
 # ── freeze window ───────────────────────────────────────────────────────────

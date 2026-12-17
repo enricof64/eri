@@ -53,9 +53,9 @@ app = FastAPI(title="ERI Health", version="1.0.0",
 
 def _tz() -> ZoneInfo:
     try:
-        return ZoneInfo(os.environ.get("TZ") or "Europe/Paris")
+        return ZoneInfo(os.environ.get("TZ") or "UTC")
     except Exception:  # noqa: BLE001
-        return ZoneInfo("Europe/Paris")
+        return ZoneInfo("UTC")
 
 
 def oggi() -> date:

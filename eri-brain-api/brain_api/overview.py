@@ -407,15 +407,27 @@ def support_ingest_recent(user_id: str = "", limit: int = 5,
 # Services probed by /v1/health/services. `internal` = reachable only from the
 # Docker network, so the dashboard could not probe it from the browser: that is half the
 # reason this route exists instead of leaving the probes to the client.
-_HEALTH_TARGETS = [
-    ("eri-brain-api",        None),                                  # siamo noi
-    ("eri-rag-api",     f"{RAG_API}/health"),
-    ("postgres",        None),                                  # via query
-    ("siyuan",          f"{SIYUAN_URL}/api/system/version"),
-    ("brain-assist",    f"{ASSIST_URL}/health"),
-    ("monica",          f"{MONICA_URL}/"),
-    ("reranker",        os.getenv("RERANK_URL", "http://sb-reranker:7997") + "/health"),
-]
+def _health_targets() -> list:
+    """The probes for THIS install: what is not configured is not listed, so it can never show red.
+
+    The core three always count. The optional services appear only when the install points at
+    them (a SiYuan token, a Monica URL or token, an assistant URL, a reranker URL); an empty
+    `RERANK_URL` means the reranker is off on purpose."""
+    targets = [
+        ("eri-brain-api", None),                                  # it is us
+        ("eri-rag-api",   f"{RAG_API}/health"),
+        ("postgres",      None),                                  # via query
+    ]
+    if os.getenv("SIYUAN_TOKEN"):
+        targets.append(("siyuan", f"{SIYUAN_URL}/api/system/version"))
+    if os.getenv("ASSIST_URL"):
+        targets.append(("brain-assist", f"{ASSIST_URL}/health"))
+    if os.getenv("MONICA_URL") or os.getenv("MONICA_TOKEN"):
+        targets.append(("monica", f"{MONICA_URL}/"))
+    rerank = os.getenv("RERANK_URL", "http://reranker:7997").strip().rstrip("/")
+    if rerank:
+        targets.append(("reranker", rerank + "/health"))
+    return targets
 
 @router.get("/v1/health/services")
 async def support_health_services(act = Depends(any_actor)):
@@ -463,7 +475,7 @@ async def support_health_services(act = Depends(any_actor)):
             ok = False
         return {"name": name, "ok": ok, "ms": int((time.monotonic() - t0) * 1000)}
 
-    services = await asyncio.gather(*(_probe(n, u) for n, u in _HEALTH_TARGETS))
+    services = await asyncio.gather(*(_probe(n, u) for n, u in _health_targets()))
     services = list(services)
 
     last_ingest = None

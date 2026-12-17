@@ -521,7 +521,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `OAUTH2_PROXY_SKIP_AUTH_STRIP_HEADERS` | (compose only) |  | - |  |
 | `OAUTH2_PROXY_SKIP_PROVIDER_BUTTON` | (compose only) |  | - |  |
 | `OAUTH2_PROXY_UPSTREAMS` | (compose only) |  | - |  |
-| `OCR_PROXY_URL` | brain-assist, eri-brain-api, eri-brain-ingest | `http://ocr-proxy:8091` | - |  |
+| `OCR_PROXY_URL` | brain-assist, eri-brain-api, eri-brain-ingest |  | - |  |
 | `OCR_URL` | eri-brain-ingest |  | - |  |
 | `OIDC_CLIENT_ID` | shared |  | example (commented), configuration |  |
 | `OIDC_CLIENT_SECRET` | shared |  | example (commented), configuration |  |
@@ -582,7 +582,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `REPOS_DIR` | eri-coding-mcp | `/repos` | - |  |
 | `RERANK_HF_MODEL` | (compose only) | `BAAI/bge-reranker-v2-m3` | - |  |
 | `RERANK_PATH` | eri-brain-api, eri-rag-api, install/scripts | `/rerank` | - |  |
-| `RERANK_URL` | docs-index, eri-brain-api, eri-rag-api, install/scripts | `http://sb-reranker:7997` | example (commented), configuration |  |
+| `RERANK_URL` | docs-index, eri-brain-api, eri-rag-api, install/scripts | `http://reranker:7997` | example (commented), configuration |  |
 | `RESEARCH_READER_URL` | brain-assist |  | configuration |  |
 | `REST_AUTH_FAIL_LIMIT` | shared | `60` | - |  |
 | `REST_AUTH_MAX_DB_VERIFY` | shared | `6` | - |  |
@@ -638,7 +638,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `SKILLS_GITHUB_TOKEN` | brain-assist |  | - |  |
 | `SKILLS_HUB_URL` | brain-assist |  | configuration |  |
 | `SKILLS_STORE` | brain-assist | `/data/skills.sqlite` | - |  |
-| `SPEACHES_URL` | eri-brain-ingest | `http://lc-speaches:8000` | - |  |
+| `SPEACHES_URL` | eri-brain-ingest |  | - |  |
 | `STATE_DB` | brain-assist |  | - |  |
 | `STT_BASE` | brain-assist | `TTS_BASE` | - |  |
 | `SUSPENDED_TURNS_STORE` | brain-assist |  | - |  |

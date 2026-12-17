@@ -51,9 +51,9 @@ ALIASES = {"sonno": "sleep_min", "durata sonno": "sleep_min", "efficienza": "eff
 def tz() -> ZoneInfo:
     import os
     try:
-        return ZoneInfo(os.environ.get("TZ") or "Europe/Paris")
+        return ZoneInfo(os.environ.get("TZ") or "UTC")
     except Exception:  # noqa: BLE001
-        return ZoneInfo("Europe/Paris")
+        return ZoneInfo("UTC")
 
 
 def _num(v: Any) -> Optional[float]:

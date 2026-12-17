@@ -106,9 +106,9 @@ class AskRequest(BaseModel):
 ASK_RAG_LIMIT = 6
 
 # Cross-encoder on the memories layer. Same env names as eri-rag-api, so
-# whoever changes the reranker changes it in one place only; the default points to the service
-# on the network (no RERANK_* is set on eri-brain-api today).
-ASK_RERANK_URL = os.getenv("RERANK_URL", "http://sb-reranker:7997").rstrip("/")
+# whoever changes the reranker changes it in one place only; the default is the stack's `reranker`
+# service; an empty RERANK_URL switches it off.
+ASK_RERANK_URL = os.getenv("RERANK_URL", "http://reranker:7997").rstrip("/")
 ASK_RERANK_PATH = os.getenv("RERANK_PATH", "/rerank")
 ASK_RERANK_MODEL = os.getenv("RERANK_MODEL", "reranker")
 # Safety switch: the feature is on by product choice, but
