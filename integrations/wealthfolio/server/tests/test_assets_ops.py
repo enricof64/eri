@@ -208,3 +208,19 @@ def test_validation_is_strict():
 def test_every_agent_op_exists_and_the_screen_only_ops_are_not_proposed():
     from finance_agent.assets.ops_assets import AGENT_OPS
     assert set(AGENT_OPS) <= set(ASSET_OPS) and "asset_delete" not in AGENT_OPS and "asset_liability_terms" not in AGENT_OPS
+
+
+def test_a_replayed_create_card_adds_nothing_and_a_card_body_has_no_figure_or_name():
+    from finance_agent.assets.ops_assets import CARD_TEXT
+    ctx = make_ctx()
+    op = ASSET_OPS["asset_create"]
+    a = op.validate({"name": "Grandma's pearls", "category": "jewellery", "currency": "EUR", "value": 900})
+    p = run(op.prepare(ctx, "alice", a))
+    assert p.rev.startswith("new:ast_")
+    first = run(op.execute(ctx, "alice", {**a, "rev": p.rev}))
+    again = run(op.execute(ctx, "alice", {**a, "rev": p.rev}))
+    s = run(ctx.get("assets"))
+    assert first == "Asset added." and "already" in again and len(run(s.assets("alice"))) == 1 and run(s.assets("alice"))[0].id == p.rev[4:]
+    assert len(run(s.valuations("alice", p.rev[4:]))) == 1
+    for text in CARD_TEXT.values():
+        assert not any(ch.isdigit() for ch in text) and "pearls" not in text

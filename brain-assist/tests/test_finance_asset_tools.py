@@ -42,7 +42,8 @@ def svc(world, fake):
         seen.append({"path": r.url.path, "user": r.headers.get("x-brain-user"), "body": b})
         if state["status"] != 200:
             return httpx.Response(state["status"], json={"detail": "finance.asset_not_found" if state["status"] == 404 and state.get("nf") else "nothing to do here"})
-        return httpx.Response(200, json={"operation": b["operation"], "args": b["args"], "rev": "r9", "preview": "Record a value of 250000.0 EUR for a real estate."})
+        return httpx.Response(200, json={"operation": b["operation"], "args": b["args"], "rev": "r9", "preview": "Record a value of 250000.0 EUR for a real estate.",
+                                         "card": "Record a new value for one of your assets."})
 
     def write(r):
         b = json.loads(r.content)
@@ -91,7 +92,7 @@ def test_a_card_freezes_the_arguments_and_the_revision_and_executes_only_on_appr
     c = cards[0]
     assert c["kind"] == "finance_write" and c["verb"] == "asset_set_value" and "ast_one" not in c["title"]
     pl = json.loads(c["payload"])
-    assert pl["args"] == {**VALUE, "rev": "r9"} and pl["owner"] == "alice" and "250000" in c["body"]
+    assert pl["args"] == {**VALUE, "rev": "r9"} and pl["owner"] == "alice" and "250000" not in c["body"] and not any(ch.isdigit() for ch in c["body"])        # the card body travels in the push: no figure
     ok, title, text = asyncio.run(finance_writes.execute_approved({**c, "owner": "alice", "id": "ap0"}))
     assert ok and "recorded" in text
     last = seen[-1]
@@ -120,3 +121,9 @@ def test_the_screens_read_the_assets_paths_and_nothing_else():
     for p in ("assets/prepare/x", "assets/ast_1/write", "assets/a/b/c", "native/assets/write", "assets/ast_1/valuations/refresh"):
         assert not finance_view.PATH_RX.match(p), p
     assert {"from", "to", "confirmed", "ids"} <= set(finance_view.QUERY_KEYS)
+
+
+def test_a_refused_link_has_its_own_stable_code(svc, client, fake):
+    fake.routes[f"POST {NATIVE}/prepare"] = lambda r: httpx.Response(422, json={"detail": "finance.asset_link_invalid: the shares of one loan add up to more than 100%"})
+    r = client.post("/v1/finance/view/assets/prepare", headers=A, json={"operation": "asset_link_liability", "args": {"asset": "x", "liability": "y"}})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "finance.asset_link_invalid"

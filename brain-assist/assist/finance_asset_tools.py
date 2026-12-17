@@ -6,7 +6,7 @@ written), then puts a `finance_write` approval card in front of the person (same
 and the service refuses it when the data moved since. A typed «yes» approves nothing.
 
 * Off with the rest of the finance writes (`FINANCE_WRITES_ENABLED`) and while the assets are off on the service (404, the tool says so).
-* The card text is made by the SERVICE: a category and the figures to approve, never an asset name. What the model gets back is a plain
+* The card body is ONE generic sentence made by the SERVICE (`card`): the body travels in the push, and SPEC 922.3 keeps values and names out of it. What the model gets back is a plain
   sentence: never a card id, a nonce, or a figure the person did not type.
 * The finance AGENT PROMPT is not touched: the guidance lives in this description (no new name beyond this one in the agent's tools)."""
 from __future__ import annotations
@@ -43,8 +43,9 @@ async def _asset(ctx: ToolContext, a: Dict[str, Any]) -> str:
         return NOT_ON if e.code in ("finance.asset_disabled", "finance.not_found", "finance.view_disabled") else f"Not done: {msg or 'the request is not valid'}."
     frozen = dict(prep.get("args") or {})
     frozen["rev"] = str(prep.get("rev") or "")
-    preview = _text(prep.get("preview"), 600)
-    return await _ask(ctx, who, op, "Assets", op + "|" + str(sorted(frozen.items()))[:90], frozen, "Assets?", preview)
+    # the card body travels in the push: ONE generic sentence from the service, never the preview with its figures (SPEC 922.3)
+    body = _text(prep.get("card"), 200) or "Approve a change to your assets."
+    return await _ask(ctx, who, op, "Assets", op + "|" + str(sorted(frozen.items()))[:90], frozen, "Assets?", body)
 
 
 FINANCE_ASSET_WRITE = register(ServerTool(

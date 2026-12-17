@@ -11,7 +11,7 @@ const h = makeH('en');
 const hi = makeH('it');
 const meta = { provider: 'eri', as_of: '2026-10-12', currency: 'EUR', capabilities: { assets: true, asset_valuations: true } };
 const basis = { includes: ['Seaside flat (2026-10-01)'], excludes: ['liabilities'], source: 'ERI assets', as_of: '2026-10-01', note: '' };
-const flat = { id: 'ast_1', name: 'Seaside flat', category: 'real_estate', subtype: 'rental', currency: 'EUR', status: 'held', value: 150000, value_total: 300000, value_as_of: '2026-10-01',
+const flat = { scope: 'person:alice', id: 'ast_1', name: 'Seaside flat', category: 'real_estate', subtype: 'rental', currency: 'EUR', status: 'held', value: 150000, value_total: 300000, value_as_of: '2026-10-01',
   value_kind: 'declared', stale: false, my_share_percent: 50, debt: 80000, equity: 70000, ltv: 53.33,
   pending_estimate: { id: 7, date: '2026-10-10', amount: 160000, currency: 'EUR', source: 'provider:x', kind: 'estimate', accepted: false, low: 150000, high: 170000 } };
 const watch = { id: 'ast_2', name: 'Dive watch', category: 'watch', currency: 'CHF', status: 'held', value: null, value_as_of: null, stale: true };
@@ -47,6 +47,8 @@ test('one asset: value, estimate banner with approve and ignore, debt block, ren
     'data-fx-as-confirm', 'To confirm', 'Unpaid', 'data-fx-as-pay="paperless:1|t9"', 'A linked document is unavailable', 'data-fx-as-setvalue']) assert.ok(html.includes(t), t);
   assert.match(html, /—/);
   assert.doesNotMatch(renderDetail({ asset: { ...flat, subtype: 'residence_primary', pending_estimate: null, debt: null }, valuations: null }, {}, h), /Rent received|Debt|data-fx-as-accept/);
+  // a Wealthfolio asset without ERI details (no scope): nothing that writes is offered
+  assert.doesNotMatch(renderDetail({ asset: { ...flat, scope: undefined }, valuations: null }, {}, h), /data-fx-as-setvalue|data-fx-as-accept/);
 });
 
 test('the household block: owners who did not agree have no figure', () => {
@@ -63,6 +65,7 @@ test('paths: the reads of one asset, the reconciliation and the two writes; noth
   assert.equal(viewPath('assets/ast_1/profitability', { from: '2026-01-01', to: '2026-12-31', junk: 1 }), '/v1/finance/view/assets/ast_1/profitability?from=2026-01-01&to=2026-12-31');
   assert.equal(viewPath('assets/ast_1/transactions', { confirmed: false }), '/v1/finance/view/assets/ast_1/transactions?confirmed=false');
   assert.equal(viewPath('assets/reconciliation', { asset: 'ast_1' }), '/v1/finance/view/assets/reconciliation?asset=ast_1');
+  assert.equal(viewPath('assets/household'), '/v1/finance/view/assets/household');
   assert.equal(viewPath('assets/write'), '/v1/finance/view/assets/write');
   assert.equal(viewPath('assets/prepare'), '/v1/finance/view/assets/prepare');
   assert.throws(() => viewPath('assets/a/b/c'));

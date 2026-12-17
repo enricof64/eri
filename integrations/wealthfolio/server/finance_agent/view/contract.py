@@ -467,6 +467,13 @@ class HouseholdAsset(_M):
     counted: Optional[float] = None           # counted once: the shares of the owners who agreed (or of all of them, with the `all` rule)
 
 
+class HouseholdAssets(_M):
+    """`GET assets/household` (SPEC 922.3): the co-owned assets of the household, a response of its own so the §917 household body is unchanged."""
+    meta: Meta
+    household_id: str
+    assets: List[HouseholdAsset]
+
+
 class Household(_M):
     meta: Meta
     household_id: str
@@ -474,7 +481,6 @@ class Household(_M):
     members: List[HouseholdMember]
     totals: List[TotalLine]               # of what is shared: the members who agreed and the joint accounts all holders agreed to
     joint: List[HouseholdJoint]
-    assets: List[HouseholdAsset] = Field(default_factory=list)       # SPEC 922.3, empty unless FINANCE_ASSETS_ENABLED
 
 
 # ── shared expenses, split rule and settle-up (SPEC §920) ───────────────────
@@ -765,7 +771,7 @@ class Reconciliation(_M):
 
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
           Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
-          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation)
+          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets)
 
 
 def json_schema() -> dict:

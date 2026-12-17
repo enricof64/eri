@@ -20,8 +20,23 @@ def mtx(day, amount, desc, account="a1"):
                        "entrata" if amount > 0 else "uscita")
 
 
+def _pg_store():
+    """`ASSETS_TEST_PG_DSN` (a throw-away Postgres): the ops tests then run against the REAL store, tables emptied first."""
+    import os
+    dsn = os.environ.get("ASSETS_TEST_PG_DSN", "")
+    if not dsn:
+        return None
+    import psycopg
+    from finance_agent.assets.store import PgAssets
+    s = PgAssets(dsn)
+    run(s.ensure_schema())
+    with psycopg.connect(dsn) as c:
+        c.execute("TRUNCATE finance.asset, finance.asset_link, finance.liability_terms, finance.valuation_audit CASCADE")
+    return s
+
+
 def make_ctx(store=None, rows=None, joint=(), loans=None, accounts=("a1", "a2"), actor="agent_card"):
-    store = store or MemoryAssets()
+    store = store or _pg_store() or MemoryAssets()
     rows = rows or []
     ctx = Ctx({"assets": store}, actor=actor)
 
@@ -56,6 +71,7 @@ async def apply(name, ctx, person, args):
 
 async def make_asset(ctx, person="alice", **kw):
     args = {"name": "Seaside flat", "category": "real_estate", "currency": "EUR", **kw}
-    await apply("asset_create", ctx, person, args)
     s = await ctx.get("assets")
-    return (await s.assets(person))[-1]
+    before = {a.id for a in await s.assets(person)}
+    await apply("asset_create", ctx, person, args)
+    return next(a for a in await s.assets(person) if a.id not in before)

@@ -151,7 +151,8 @@ def _v_create(a: Dict[str, Any]) -> Dict[str, Any]:
 @_wrap
 async def _p_create(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     f = _fields(a, person)
-    return await _prep(ctx, person, None, f"Add a {f['category'].replace('_', ' ')}" + (f" with a first value of {M.money(a['value'], 'value')} {M.currency(a['currency'])}" if a.get("value") not in (None, "") else "") + ".")
+    pv = await _prep(ctx, person, None, f"Add a {f['category'].replace('_', ' ')}" + (f" with a first value of {M.money(a['value'], 'value')} {M.currency(a['currency'])}" if a.get("value") not in (None, "") else "") + ".")
+    return Prepared(rev="new:" + M.new_id(), preview=pv.preview)          # the id the asset WILL have is frozen on the card: a replay finds it and adds nothing
 
 
 @_wrap
@@ -164,12 +165,16 @@ async def _x_create(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     scope = a.get("scope") or ("person:" + person if len(owners) == 1 else "joint:" + "+".join(sorted(o.person for o in owners)))
     if scope.startswith("joint:") and len(owners) < 2:
         raise ValueError("a joint asset has at least two owners")
+    rid = str(a.get("rev") or "")
+    new_id = rid[4:] if rid.startswith("new:") and M.ID.match(rid[4:]) else M.new_id()
+    if await s.asset(person, new_id) is not None:
+        return "That asset was already added."                          # idempotent: the same frozen card twice changes nothing
     pid = str(a.get("provider_asset_id") or "").strip() or None
     if pid:
         got = await s.by_provider(person, "wealthfolio", pid)
         if got is not None:
             return "That asset already has its ERI details."          # idempotent: the same call twice changes nothing
-    rec = M.AssetRec(id=M.new_id(), scope=scope, person=person, name=f["name"], category=f["category"], currency=M.currency(a["currency"]),
+    rec = M.AssetRec(id=new_id, scope=scope, person=person, name=f["name"], category=f["category"], currency=M.currency(a["currency"]),
                      owners=owners, provider="wealthfolio" if pid else None, provider_asset_id=pid,
                      **{k: v for k, v in f.items() if k not in ("name", "category")})
     await s.save_asset(person, rec)
@@ -760,3 +765,18 @@ _ALL = [Op("asset_create", _val(_v_create), _p_create, _x_create), Op("asset_upd
 ASSET_OPS: Dict[str, Op] = {o.name: o for o in _ALL}      # its OWN table: the plan routes never see (nor gate) these
 # the ops the AGENT may propose (a card): the rest (delete, terms, rule delete) are the person's own screens
 AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
+
+
+# What a phone approval card says. The card's body travels in the push, and SPEC 922.3 keeps values, debts and names out of every push, so
+# this is ONE generic sentence per operation: no figure, no name. The figures are in the preview, which only the person's own screens show.
+CARD_TEXT = {
+    "asset_create": "Add an asset to your assets.", "asset_update": "Change the details of one of your assets.", "asset_delete": "Remove one of your assets.",
+    "asset_set_value": "Record a new value for one of your assets.", "asset_accept_estimate": "Approve an estimate for one of your assets.",
+    "asset_ignore_estimate": "Discard an estimate for one of your assets.", "asset_link_liability": "Link a loan to one of your assets.",
+    "asset_liability_terms": "Save the terms of one of your loans.", "asset_link_transaction": "Link movements to one of your assets.",
+    "asset_account_default": "Propose the movements of an account for one of your assets.", "asset_rule_set": "Change a movement rule of one of your assets.",
+    "asset_confirm_links": "Confirm proposed movements of one of your assets.", "asset_link_document": "Link a document to one of your assets.",
+    "asset_link_project": "Link a project to one of your assets.", "asset_confirm_payment": "Mark an invoice of one of your assets as paid.",
+    "asset_estimate_setting": "Change how estimates are handled for one of your assets.",
+}
+assert set(CARD_TEXT) == set(ASSET_OPS)

@@ -123,16 +123,18 @@ export function renderDetail(d, st, h) {
     `<p class="fx-muted">${escHtml(cat(a.category, h))}${a.subtype ? ' · ' + escHtml(h.t(`finance.as.sub.${a.subtype}`)) : ''}${a.my_share_percent && a.my_share_percent < 100 ? ' · ' + escHtml(h.t('finance.as.share', { pct: a.my_share_percent })) : ''}</p>` +
     `<div class="fx-grp fx-grp-h"><h3>${escHtml(h.t('finance.as.val'))}</h3><span class="fx-num">${escHtml(num(a.value, a.currency, h))}</span></div>` +
     `<p class="fx-muted">${escHtml(a.value_as_of ? h.t('finance.as.asof', { date: h.day(a.value_as_of, 'medium') }) : h.t('finance.as.novalue'))} · ${escHtml(kind)}${a.stale ? ` · ${escHtml(h.t('finance.as.overdue'))}` : ''}</p>` +
-    note(st) + estimateBanner(a, h);
+    note(st) + (a.scope ? estimateBanner(a, h) : '');
   if (a.debt !== null && a.debt !== undefined) {
     html += `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.debt'))}</span></div><div class="fx-r"><span class="fx-num fx-dn">${escHtml(num(a.debt, a.currency, h))}</span></div></div>` +
       `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.equity'))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(num(a.equity, a.currency, h))}</span></div></div>` +
       `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.ltv'))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(pct(a.ltv, h))}</span></div></div>`;
   }
-  html += `<div class="fx-form"><h3>${escHtml(h.t('finance.as.setvalue.title'))}</h3>` +
+  // a Wealthfolio asset with no ERI details yet has no `scope`: every write would be refused (404), so the controls are not offered
+  const formHtml = a.scope ? `<div class="fx-form"><h3>${escHtml(h.t('finance.as.setvalue.title'))}</h3>` +
     `<label class="fx-lbl" for="fx-as-amt">${escHtml(h.t('finance.as.f.value'))}</label><input id="fx-as-amt" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
     `<label class="fx-lbl" for="fx-as-vdate">${escHtml(h.t('finance.as.f.date'))}</label><input id="fx-as-vdate" class="fx-field" type="date">` +
-    `<button type="button" class="fx-btn" data-fx-as-setvalue>${escHtml(h.t('finance.as.setvalue.save'))}</button></div></section>`;
+    `<button type="button" class="fx-btn" data-fx-as-setvalue>${escHtml(h.t('finance.as.setvalue.save'))}</button></div>` : '';
+  html += `${formHtml}</section>`;
   const vals = (d.valuations && d.valuations.valuations) || [];
   if (vals.length) {
     html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.history'))}</h2></div>` + vals.slice(0, 30).map(v =>

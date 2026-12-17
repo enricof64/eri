@@ -307,7 +307,8 @@ async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_ca
         prep = await op.prepare(ctx, who.user, clean)
     except (OpError, StaleRequest, StoreError) as e:
         raise _err(e) from None
-    return {"operation": op.name, "args": {k: v for k, v in clean.items() if k != "rev"}, "rev": prep.rev, "preview": prep.preview}
+    return {"operation": op.name, "args": {k: v for k, v in clean.items() if k != "rev"}, "rev": prep.rev, "preview": prep.preview,
+            "card": ops_assets.CARD_TEXT[op.name]}
 
 
 @router.post("/native/assets/write", dependencies=[Depends(R._on), Depends(_on)], include_in_schema=False)
@@ -383,6 +384,15 @@ async def resolve(request: Request, ids: str = Query("", max_length=1200), who: 
         r = snap.rec(i) if snap else None
         out[i] = {"available": True, "name": r.name, "category": r.category} if r else {"available": False}
     return {"assets": out}
+
+
+@router.get("/assets/household", dependencies=[Depends(R._on), Depends(_on)], response_model=C.HouseholdAssets)
+async def household_assets(request: Request, who: Caller = Depends(_caller)):
+    """SPEC 922.3: the co-owned assets of the caller's household, for the household screen. A route of its own, so the household body of §917 is untouched."""
+    st, _sc, (hid, members) = R._household_ctx(request, who)
+    shares = {s.person: s for s in await st.household_shares(list(members))}
+    rows = await household_block(request, members, {m for m, s in shares.items() if s.include})
+    return C.HouseholdAssets(meta=C.Meta(provider="eri-household", as_of=R._A().oggi(), currency=_base(), capabilities=_caps(request)), household_id=hid, assets=rows)
 
 
 @router.get("/assets/providers", dependencies=[Depends(R._on), Depends(_on)])

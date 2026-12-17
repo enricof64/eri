@@ -3740,13 +3740,6 @@
   "Household": {
    "additionalProperties": false,
    "properties": {
-    "assets": {
-     "items": {
-      "$ref": "#/$defs/HouseholdAsset"
-     },
-     "title": "Assets",
-     "type": "array"
-    },
     "household_id": {
      "title": "Household Id",
      "type": "string"
@@ -3789,6 +3782,33 @@
     "joint"
    ],
    "title": "Household",
+   "type": "object"
+  },
+  "HouseholdAssets": {
+   "additionalProperties": false,
+   "description": "`GET assets/household` (SPEC 922.3): the co-owned assets of the household, a response of its own so the \u00a7917 household body is unchanged.",
+   "properties": {
+    "assets": {
+     "items": {
+      "$ref": "#/$defs/HouseholdAsset"
+     },
+     "title": "Assets",
+     "type": "array"
+    },
+    "household_id": {
+     "title": "Household Id",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "household_id",
+    "assets"
+   ],
+   "title": "HouseholdAssets",
    "type": "object"
   },
   "HouseholdSplit": {

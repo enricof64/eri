@@ -105,6 +105,8 @@ def _raise(r: httpx.Response) -> None:
             raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on the finance service")
         raise ApiError(404, "finance.not_found", d)
     if r.status_code in (400, 422):
+        if "asset_link_invalid" in d:                                       # SPEC 922.1: a stable code for the screens
+            raise ApiError(422, "finance.asset_link_invalid", d)
         raise ApiError(422, "finance.invalid", d)
     if r.status_code == 401 and "not linked" in d:
         raise ApiError(409, "finance.not_linked", "Wealthfolio is not linked for you: Settings → Connected modules")

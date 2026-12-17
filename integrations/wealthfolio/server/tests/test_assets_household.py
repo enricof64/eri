@@ -4,7 +4,8 @@ import json
 
 import pytest
 from native_fixtures import CAROL
-from test_household import DAVE, ERIN, P, SCOPES, get, run, world
+from test_household import DAVE, ERIN, P, SCOPES, run, world
+from finance_agent.view import contract as C
 
 from finance_agent import scopes
 from finance_agent.assets.store import MemoryAssets
@@ -29,6 +30,14 @@ def hh(client, monkeypatch):
     del appmod.app.state.assets_store
     del appmod.app.state.assets_store_ready
     scopes.bind({})
+
+
+def get(c, who=CAROL, status=200):
+    r = c.get(P + "/assets/household", headers=who)
+    assert r.status_code == status, r.text[:300]
+    if status == 200:
+        C.HouseholdAssets.model_validate(r.json())
+    return r.json()
 
 
 def write(c, who, name, args):
@@ -72,8 +81,12 @@ def test_the_all_rule_counts_it_only_when_every_owner_agreed(hh, monkeypatch):
     assert get(c, CAROL)["assets"][0]["counted"] == 100000.0
 
 
-def test_flag_off_the_household_body_is_what_it_was(hh, monkeypatch):
+def test_flag_off_the_household_body_is_what_it_was_and_the_new_route_is_404(hh, monkeypatch):
     c, _ = hh
     consent(c, CAROL)
     monkeypatch.delenv("FINANCE_ASSETS_ENABLED")
-    assert get(c, CAROL)["assets"] == []
+    assert "assets" not in c.get(P + "/household", headers=CAROL).json()
+    assert get(c, CAROL, 404)["detail"].startswith("assets are off")
+    monkeypatch.setenv("FINANCE_ASSETS_ENABLED", "1")
+    assert "assets" not in c.get(P + "/household", headers=CAROL).json()           # not even with the flag on: the §917 body never changes
+    assert get(c, ERIN, 404)

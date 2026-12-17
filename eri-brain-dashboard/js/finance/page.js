@@ -68,7 +68,7 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   const assetsTab = createAssetsTab({ client, st, h, get: (n, p) => get(n, p), reload: () => load() });
   function paintHousehold() {
     if (st.view !== 'household' || !data.household) return;
-    paint(renderHousehold(data.household, st, h) + renderHouseholdAssets(data.household.assets, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
+    paint(renderHousehold(data.household, st, h) + renderHouseholdAssets(data.hhAssets && data.hhAssets.assets, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
   }
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
@@ -146,6 +146,8 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         data.household = await get('household');
         if (mine !== seq) return;
         currency = data.household.meta.currency;
+        data.hhAssets = null;                                // SPEC 922.3: the co-owned assets, a read of their own (the §917 body is untouched)
+        if (st.caps && st.caps.assets === true) { try { data.hhAssets = await get('assets/household'); } catch (e) { if (e && e.name === 'AbortError') throw e; } }
         try { data.split = await get('household/split'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.split = null; }
         if (mine !== seq) return;
         paintHousehold();

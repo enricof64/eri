@@ -366,6 +366,8 @@ class PgAssets(PgBase, AssetStore):
         steps += [(SQL_O_ADD, {"id": rec.id, "person": person, "owner": o.person, "share": o.share_percent}) for o in owners]
         steps.append((SQL_O_PRUNE, {"id": rec.id, "person": person, "keep": [o.person for o in owners]}))
         await self._run(steps)
+        if await self.asset(person, rec.id) is None:                # every guarded statement was a no-op: the id is somebody else's
+            raise StoreError("not your asset")
         return rec
 
     async def delete_asset(self, person, asset_id):

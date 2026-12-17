@@ -103,15 +103,74 @@ def test_live_assets_schema_applies_twice_rolls_back_and_the_store_works():
             await conn.commit()
         finally:
             await conn.close()
+        from finance_agent.assets.model import Rule, Terms
         pgs = S.PgAssets(DSN)
         await pgs.ensure_schema()
+        await pgs.ensure_schema()                                                         # idempotent through the store as well
         await pgs.save_asset("alice", rec("live-1"))
         await pgs.save_asset("alice", rec("live-2", ("alice", "bob")))
-        assert [a.id for a in await pgs.assets("bob")] == ["live-2"]
-        v = await pgs.add_valuation("alice", Valuation("live-1", date(2026, 1, 1), 5.0, "EUR", "provider:x", "estimate", False))
+        assert [a.id for a in await pgs.assets("bob")] == ["live-2"] and await pgs.asset("bob", "live-1") is None
+        with pytest.raises(StoreError):
+            await pgs.save_asset("bob", rec("live-1", ("bob",)))                         # cannot take over somebody else's id
+        assert [a.id for a in await pgs.assets("alice")] == ["live-1", "live-2"] and [o.person for o in (await pgs.asset("alice", "live-1")).owners] == ["alice"]
+        # an update replaces the fields and prunes an owner who is no longer listed
+        two = rec("live-2", ("alice", "bob"))
+        two.name, two.rental, two.attributes, two.purchase = "Renamed", {"rent_expected_monthly": 10.0}, {"k": "v"}, {"price": 5.0}
+        two.owners = (Owner("alice", 100.0),)
+        await pgs.save_asset("alice", two)
+        got = await pgs.asset("alice", "live-2")
+        assert got.name == "Renamed" and got.rental == {"rent_expected_monthly": 10.0} and got.purchase == {"price": 5.0} and [o.person for o in got.owners] == ["alice"]
+        assert await pgs.asset("bob", "live-2") is None
+        # valuations: append, pending, accept, drop
+        v = await pgs.add_valuation("alice", Valuation("live-1", date(2026, 1, 1), 5.0, "EUR", "provider:x", "estimate", False, low=4.0, high=6.0, method="m"))
+        w = await pgs.add_valuation("alice", Valuation("live-1", date(2026, 2, 1), 7.0, "EUR", "provider:x", "estimate", False))
+        assert [x.low for x in await pgs.valuations("alice", "live-1")][:1] == [4.0] and await pgs.valuations("bob", "live-1") == []
         assert await pgs.accept_valuation("alice", "live-1", v.id) and await pgs.accept_valuation("bob", "live-1", v.id) is False
-        await pgs.add_link("alice", Link("transaction", "t-live", "live-1", cost_kind="rent"))
+        assert await pgs.drop_pending("alice", "live-1", v.id) is False and await pgs.drop_pending("bob", "live-1", w.id) is False
+        assert await pgs.drop_pending("alice", "live-1", w.id) is True
+        with pytest.raises(StoreError):
+            await pgs.add_valuation("bob", Valuation("live-1", date(2026, 1, 1), 1.0, "EUR"))
+        # liability terms (no foreign key: a provider id)
+        await pgs.put_terms("alice", Terms("loan-x", "alice", 100.0, 90.0, date(2026, 10, 1), 3.5, "fixed", 700.0, "month", date(2040, 1, 1), date(2026, 11, 1), "manual"))
+        await pgs.put_terms("alice", Terms("loan-x", "alice", 100.0, 80.0, date(2026, 10, 2)))
+        t = (await pgs.terms("alice"))["loan-x"]
+        assert t.principal_residual == 80.0 and t.rate_annual is None and await pgs.terms("bob") == {}
+        # links: one transaction, one asset; idempotent; confirm; delete; an orphan invoice_payment is the caller's own
+        a1 = await pgs.add_link("alice", Link("transaction", "t-live", "live-1", cost_kind="rent", origin="rule", confirmed=False))
+        assert (await pgs.add_link("alice", Link("transaction", "t-live", "live-1", cost_kind="rent"))).id == a1.id
         with pytest.raises(StoreError):
             await pgs.add_link("alice", Link("transaction", "t-live", "live-2", cost_kind="rent"))
-        assert await pgs.delete_asset("alice", "live-1") and await pgs.delete_asset("alice", "live-2")
+        with pytest.raises(StoreError):
+            await pgs.add_link("bob", Link("transaction", "t-other", "live-1", cost_kind="rent"))
+        assert await pgs.set_confirmed("bob", a1.id, True) is False and await pgs.set_confirmed("alice", a1.id, True)
+        await pgs.add_link("alice", Link("liability", "loan-x", "live-1", allocation_percent=60.0))
+        await pgs.add_link("alice", Link("invoice_payment", "doc|t-live", None))
+        assert [(l.kind, l.confirmed) for l in await pgs.links("alice", "live-1")] == [("transaction", True), ("liability", True)]
+        assert len(await pgs.links("alice")) == 3 and await pgs.links("bob") == []
+        assert await pgs.delete_link("bob", a1.id) is False and await pgs.delete_link("alice", a1.id) is True
+        # rules
+        r = await pgs.add_rule("alice", Rule("live-1", "alice", {"contains": "rent"}, "rent"))
+        assert [x.id for x in await pgs.rules("alice", "live-1")] == [r.id] and await pgs.rules("bob") == []
+        assert await pgs.delete_rule("bob", r.id) is False and await pgs.delete_rule("alice", r.id) is True
+        # provider settings and the audit row
+        await pgs.put_val_setting("alice", "live-1", "metals", True, False)
+        await pgs.put_val_setting("alice", "live-1", "metals", True, True)
+        await pgs.val_result("live-1", "metals", False, "boom")
+        st = (await pgs.val_settings("alice", "live-1"))[0]
+        assert st["auto_accept"] is True and st["last_error"] == "boom" and await pgs.val_settings("bob", "live-1") == []
+        await pgs.val_result("live-1", "metals", True)
+        assert (await pgs.val_settings("alice", "live-1"))[0]["last_error"] == "" and (await pgs.val_settings("alice", "live-1"))[0]["last_ok_at"]
+        with pytest.raises(StoreError):
+            await pgs.put_val_setting("bob", "live-1", "metals", True, False)
+        # the household read: co-owned assets only, every owner a member
+        await pgs.save_asset("alice", rec("live-3", ("alice", "bob")))
+        await pgs.add_valuation("alice", Valuation("live-3", date(2026, 3, 1), 200.0, "EUR"))
+        hh = await pgs.household_assets(["alice", "bob"])
+        assert [(h["id"], h["value_total"], sorted(o for o, _ in h["owners"])) for h in hh] == [("live-3", 200.0, ["alice", "bob"])]
+        assert await pgs.household_assets(["alice"]) == [] and await pgs.household_assets(["carol", "dave"]) == []
+        # removing an asset removes its links, rules and valuations, never anything else
+        assert await pgs.delete_asset("alice", "live-1") and await pgs.delete_asset("alice", "live-2") and await pgs.delete_asset("alice", "live-3")
+        left = await pgs.links("alice")
+        assert await pgs.assets("alice") == [] and [(l.kind, l.asset_id) for l in left] == [("invoice_payment", None)]      # the orphan link is the caller's own
+        assert await pgs.delete_link("alice", left[0].id) and await pgs.links("alice") == []
     asyncio.run(go())

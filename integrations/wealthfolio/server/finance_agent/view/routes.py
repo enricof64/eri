@@ -415,10 +415,7 @@ async def _publish(request: Request, who: Caller, w: Optional[Wealthfolio], st, 
 async def _household_view(request: Request, who: Caller, st, hid: str, members, t: date) -> Household:
     shares = {s.person: s for s in await st.household_shares(list(members))}
     meta = Meta(provider="eri-household", as_of=t, currency=os.environ.get("FINANCE_BASE_CURRENCY") or "EUR")
-    out = household.build(meta, hid, members, who.user, shares, t)
-    from . import assets_native
-    out.assets = await assets_native.household_block(request, members, {m for m, s in shares.items() if s.include})       # SPEC 922.3
-    return out
+    return household.build(meta, hid, members, who.user, shares, t)
 
 
 @router.get("/household", dependencies=[Depends(_on)], response_model=Household)
