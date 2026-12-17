@@ -48,7 +48,7 @@ decides what they may see.
 | Home Assistant | Home tools: state, control, camera snapshots, with the person's own HA token |
 | Mealie | The Chef agent |
 | Jellyfin, Radarr, Sonarr, Prowlarr, SABnzbd, Deluge, Aurral, slskd, Navidrome, Jellyseerr, Audiobookshelf | The media agent |
-| Tasks | Which task store a person uses: CalDAV VTODO by default (bundled Radicale, Nextcloud or any CalDAV server). Optional, for whoever already runs Vikunja: in *Connected modules*, connector `tasks`, set `backend = vikunja` plus `vikunja_url` and `vikunja_token`; it then takes precedence over CalDAV for that person only (the URL can also default install-wide through the `VIKUNJA_URL` env of brain-assist). The old install-wide Vikunja account (`TASKS_LEGACY_VIKUNJA`) was removed on 2026-10-13 |
+| Tasks | Which task store a person uses (stores register themselves, see *Adding a Task Backend*): CalDAV VTODO by default (bundled Radicale, Nextcloud or any CalDAV server). Optional, for whoever already runs Vikunja: in *Connected modules*, connector `tasks`, set `backend = vikunja` plus `vikunja_url` and `vikunja_token`; it then takes precedence over CalDAV for that person only (the URL can also default install-wide through the `VIKUNJA_URL` env of brain-assist). The old install-wide Vikunja account (`TASKS_LEGACY_VIKUNJA`) was removed on 2026-10-13 |
 
 Credentials go in the dashboard (**Settings → My connections**) or in the
 environment. The resolution order is always registry first, environment second,
@@ -73,6 +73,33 @@ A fully commented template, the house rules, and the traps worth knowing are in
 > Point Claude Code, Cursor or Gemini CLI at `CONTRIBUTING.md` and an example such as
 > [`miniflux.py`](../../packages/brain_core/connectors/miniflux.py), and ask: *«write a single-file ERI connector
 > for `YOUR-SERVICE`»*. The template, the traps and the offline-test style are all in those two files.
+
+### Adding a Task Backend (2 files)
+
+A task store (Todoist, Microsoft To Do, ...) is an adapter plus, if it needs its own credentials,
+a connector. Nothing else is edited (no resolver, route, feature list or Dockerfile line).
+
+1. **The adapter**: `brain-assist/assist/tasks/<slug>.py`, a class with the
+   `TaskBackend` methods (`assist/tasks/backend.py`) and, at the bottom, the registration:
+
+   ```python
+   async def _build(ctx):                      # ctx.cfg = the person's `tasks` connector
+       token = str(ctx.cfg.get("myservice_token") or "").strip()   # or: await ctx.conf("myservice")
+       return MyBackend(token, ctx.tz) if token else None          # None = not linked
+
+   STORE = StoreSpec("myservice", "My Service", _build)
+   ```
+
+   Declare what it cannot do in `Capabilities` (the app hides it; the API answers 501
+   `tasks.unsupported`). The slug is public API: it never changes once shipped.
+2. **The connector** (only if it has its own credentials):
+   `packages/brain_core/connectors/<slug>.py`, as in "Adding a connector is one file". The person
+   then sets `backend = <slug>` in *Attivita (ERI Task)*.
+
+[`vikunja.py`](../../brain-assist/assist/tasks/vikunja.py) is the reference (adapter, mapping,
+`_build`, `STORE`). Run `tests/test_tasks_registry.py` (a module that is neither an adapter nor
+listed in `registry._SKIP` fails it) and add the store to `BACKENDS` in
+`tests/test_tasks_contract.py`. Details: SPEC 36.12.
 
 Want to try ERI on your own notes with nothing else to install? The
 [`local_folder`](../../packages/brain_core/connectors/local_folder.py) connector reads a plain

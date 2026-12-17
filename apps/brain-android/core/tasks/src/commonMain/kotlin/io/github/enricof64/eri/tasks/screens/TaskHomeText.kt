@@ -77,7 +77,12 @@ fun homeBanner(status: SyncStatus, online: Boolean): String? = when {
 /** «Synced with Nextcloud · 2 min ago», «Offline · 3 to send»... [relativeAgo] formats the last sync (epoch ms) the phone's way. */
 @Composable
 fun homeSyncLine(status: SyncStatus, online: Boolean, backend: String?, relativeAgo: (Long) -> String): String {
-    val store = stringResource(if (backend?.startsWith("vikunja") == true) Res.string.sync_store_vikunja else Res.string.sync_store_nextcloud)
+    // an unknown store (a backend registered later) shows its own slug, not "Nextcloud"
+    val store = when {
+        backend.isNullOrBlank() || backend == "caldav" -> stringResource(Res.string.sync_store_nextcloud)
+        backend.startsWith("vikunja") -> stringResource(Res.string.sync_store_vikunja)
+        else -> backend.replaceFirstChar { it.uppercase() }
+    }
     val ago = status.lastSyncAt?.let(relativeAgo)
     return when {
         status.error == "tasks.not_configured" -> stringResource(Res.string.sync_not_linked)

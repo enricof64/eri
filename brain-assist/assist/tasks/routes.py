@@ -20,7 +20,7 @@ from ..dates import tz as home_tz
 from ..errors import ApiError, body
 from ..lang import default_lang
 from . import nlparse, planner, resolve, service, shared, shopping
-from .backend import ConflictError
+from .backend import ConflictError, can_share
 
 router = APIRouter(prefix="/v1/tasks")
 BODY_MAX = 200_000
@@ -59,15 +59,15 @@ async def status(p: Principal = Depends(require_principal)):
     touches the store itself."""
     r = await resolve.resolve(p.user_id)
     caps = r.backend.capabilities.to_json() if r.backend else None
-    await _pending_for(p.user_id, r.kind)
+    await _pending_for(p.user_id, r.backend)
     return {"configured": r.backend is not None, "backend": r.kind or None, "reason": r.reason,
             "user_id": p.user_id, "capabilities": caps}
 
 
-async def _pending_for(user_id: str, kind: str) -> None:
+async def _pending_for(user_id: str, backend: Optional[object]) -> None:
     """A list shared with this person while they had no Nextcloud linked:
     applied as soon as they open ERI Task with a linked store (§36.9)."""
-    if kind != "caldav":
+    if not can_share(backend):
         return
     try:
         if shared.has_pending(user_id):
@@ -80,7 +80,7 @@ async def _pending_for(user_id: str, kind: str) -> None:
 @router.get("/lists")
 async def lists(p: Principal = Depends(require_principal)):
     ctx = await service.for_principal(p)
-    await _pending_for(p.user_id, ctx.kind)
+    await _pending_for(p.user_id, ctx.backend)
     ls = await shared.decorate(ctx, await ctx.backend.lists())
     default = await service.default_list(ctx, ls) if ls else None
     return {"lists": [tl.to_json() for tl in ls], "default_list_id": default.id if default else None}
@@ -141,7 +141,7 @@ async def sync(known: str = Query("", max_length=20_000), p: Principal = Depends
         if ":" in part:
             lid, ctag = part.split(":", 1)
             seen[lid.strip()] = ctag.strip()
-    await _pending_for(p.user_id, ctx.kind)
+    await _pending_for(p.user_id, ctx.backend)
     ls = await shared.decorate(ctx, await ctx.backend.lists())
     stale = [tl for tl in ls if not tl.ctag or seen.get(tl.id) != tl.ctag]
     results = await asyncio.gather(*(ctx.backend.tasks(tl.id) for tl in stale), return_exceptions=True)
@@ -264,7 +264,7 @@ async def _principal_of(user_id: str, origin: Optional[str] = None) -> Optional[
     server than `origin` (a share only works inside one Nextcloud)."""
     r = await resolve.resolve(user_id)
     b = r.backend
-    if r.kind != "caldav" or b is None:
+    if b is None or not can_share(b):
         return None
     if origin and getattr(b, "origin", None) != origin:
         return None

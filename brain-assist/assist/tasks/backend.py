@@ -2,8 +2,10 @@
 """The `TaskBackend` interface: what ERI needs from a task store.
 
 Adapters: `caldav.CalDavBackend` (default), `vikunja.VikunjaBackend`
-(optional integration: a person who already uses Vikunja links their own). A new store (Todoist, Microsoft To Do…) is one more class with
-these methods; routes, tools and the brief do not change.
+(optional integration: a person who already uses Vikunja links their own). A new store
+(Todoist, Microsoft To Do…) is one more adapter file with these methods and a
+module-level `STORE = StoreSpec(...)` (`registry.py`); resolve, routes, tools
+and the brief do not change.
 
 Error contract (ApiError codes the app and the tools rely on):
 `tasks.not_found` 404, `tasks.conflict` 412 (carries `current`),
@@ -52,7 +54,7 @@ class ConflictError(ApiError):
 
 
 class TaskBackend(Protocol):
-    name: str                      # "caldav" | "vikunja"
+    name: str                      # the store slug (see registry.py)
     capabilities: Capabilities
 
     async def lists(self) -> List[TaskList]: ...
@@ -68,6 +70,14 @@ class TaskBackend(Protocol):
     async def shares(self, list_id: str) -> List[Share]: ...
     async def share(self, list_id: str, principal: str, write: bool) -> None: ...
     async def unshare(self, list_id: str, principal: str) -> None: ...
+
+
+def can_share(backend: Optional[object]) -> bool:
+    """Whether a store has shared lists: `Capabilities.sharing`, not its name.
+    (The share code also reads `origin`/`user` off the adapter, via getattr;
+    a future store with sharing but no such account would need its own flag.)"""
+    caps = getattr(backend, "capabilities", None)
+    return bool(getattr(caps, "sharing", False))
 
 
 def unsupported(what: str) -> ApiError:
