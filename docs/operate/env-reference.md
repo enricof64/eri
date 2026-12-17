@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1823 names: A=681, B=258, C=817, D=14, E=53 (class E is not listed below).
+1824 names: A=682, B=258, C=817, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -458,6 +458,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_AUTH_MODE` | (compose only) | `bearer` | - |  |
 | `MCP_BROKER_KEY_FILE` | brain-assist |  | configuration |  |
 | `MCP_BROKER_TRUSTED` | brain-assist |  | configuration |  |
+| `MCP_EXTRA_TEMPLATES_FILE` | brain-assist |  | - |  |
 | `MCP_OAUTH_ALLOW_HTTP` | brain-assist |  | - |  |
 | `MCP_OAUTH_MODE` | (compose only) | `oidc` | - |  |
 | `MCP_OWNERS` | brain-assist |  | configuration |  |
