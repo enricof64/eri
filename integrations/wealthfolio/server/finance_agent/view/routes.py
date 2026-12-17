@@ -77,11 +77,17 @@ def _is_native(request: Request, who: Caller, w: Optional[Wealthfolio]) -> bool:
     return native.get_store(request) is not None and native.mode_for(who.user, w is not None) == "native"
 
 
+def _assets_nw(request: Request):
+    from . import assets_native
+    return assets_native.net_worth_source(request)
+
+
 def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAdapter:
     """Wrapper (the person's Wealthfolio) or native (ERI's own store): one contract, two backends (SPEC §904)."""
     if _is_native(request, who, w):
         return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR",
-                             portfolio=portfolio_source(request))      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
+                             portfolio=portfolio_source(request),      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
+                             assets=_assets_nw(request))              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
     return _adapter(w)
 
 
@@ -139,7 +145,8 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                **writes.capabilities(request), **await plan_runtime.capabilities(request, who.user)},
+                                **writes.capabilities(request), **assets_routes.capabilities(),
+                                **await plan_runtime.capabilities(request, who.user)},
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
         label = await _portfolio_label(request, who) if portfolio_enabled() else None

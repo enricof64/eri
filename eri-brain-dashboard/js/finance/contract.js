@@ -47,6 +47,9 @@ export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [
 /** The approval ids are 32 hex characters; the bank's consent address of an approved link is read once at `link/<id>`. */
 /** The household's shared-expense writes (SPEC §920): who calls them is the signed caller; ids are plain integers. */
 const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;
+/** SPEC 922.8: the person's own direct edits of their assets (the agent asks a card instead). */
+const ASSET_WRITE = /^assets\/(prepare|write)$/;
+const ASSET_PARTS = { valuations: [], profitability: ['from', 'to'], transactions: ['confirmed'], documents: [] };
 const LINK_ADDRESS = /^link\/([0-9a-f]{32})$/;
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
@@ -60,6 +63,19 @@ export function viewPath(name, params = {}) {
   if (Object.prototype.hasOwnProperty.call(WRITES, path)) return '/v1/finance/view/' + path;
   if (SPLIT_WRITE.test(path)) return '/v1/finance/view/' + path;
   if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
+  if (ASSET_WRITE.test(path)) return '/v1/finance/view/' + path;
+  const sub = /^assets\/([^/]+)\/(valuations|profitability|transactions|documents)$/.exec(path);
+  if (sub) {                                                // SPEC 922: the ERI store's reads of one asset
+    const keys = ASSET_PARTS[sub[2]];
+    const q = keys.filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
+    return `/v1/finance/view/assets/${encodeURIComponent(decodeURIComponent(sub[1]))}/${sub[2]}` + (q.length ? '?' + q.join('&') : '');
+  }
+  if (path === 'assets/providers') {
+    const q = ['category', 'asset'].filter(k => params[k]).map(k => `${k}=${encodeURIComponent(String(params[k]))}`);
+    return '/v1/finance/view/assets/providers' + (q.length ? '?' + q.join('&') : '');
+  }
+  if (path === 'assets/resolve') return '/v1/finance/view/assets/resolve' + (params.ids ? '?ids=' + encodeURIComponent(String(params.ids)) : '');
+  if (path === 'assets/reconciliation') return '/v1/finance/view/assets/reconciliation' + (params.asset ? '?asset=' + encodeURIComponent(String(params.asset)) : '');
   const one = /^assets\/([^/]+)$/.exec(path);
   if (one) return '/v1/finance/view/assets/' + encodeURIComponent(decodeURIComponent(one[1]));
   const acc = /^accounts\/([^/]+)\/(investment|bank)$/.exec(path);
