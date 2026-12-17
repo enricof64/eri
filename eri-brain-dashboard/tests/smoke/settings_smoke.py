@@ -50,6 +50,9 @@ def fixtures(persona):
         "/v1/connectors": {"connectors": {}, "actor": me},
         "/v1/users/": {"results": [me, other]},
         "/v1/integrations": {"items": [], "web_base": ""},
+        # an install that has every module (SPEC §950): the settings pages and the shell must be what they were without the route
+        "/v1/capabilities": {"version": 1, "modules": {k: True for k in ("assist", "finance", "health", "crm", "map", "news", "wiki", "mail", "crews", "work", "tasks", "needs_you")},
+                             "sources": {}, "addons": [], "assist": {"reachable": True}, "categories": ["personal", "work"], "categories_configured": False},
         "/v1/health/services": {"services": [{"name": "eri-brain-api", "ok": True}]},
         "/v1/ingest/overview": {"sources": [], "totals": {}, "distill_totals": {}, "recent_failures": [], "memories_by_user": {}},
     }

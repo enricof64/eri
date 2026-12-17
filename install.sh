@@ -41,6 +41,7 @@ CORE="postgres eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-da
 BUILT="eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+ADD_NAME=; ADD_URL=; ADD_TOKEN_FILE=
 HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
 DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
 MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
@@ -90,6 +91,8 @@ Usage: ./install.sh [options]
       --force-demo        with --demo: add it anyway; still touches only the demo accounts
       --demo-reset        only remove what --demo created (demo-* accounts), then stop
       --demo-ask WHO Q    search as alice or bob (their scope + the family) and show the sources, then stop
+      --add NAME          register an add-on (finance, health, chef...) with --addon-url URL [--addon-token-file FILE]
+                          (writes .env and brain-assist.env, starts nothing; docs/design SPEC «Add-on manifest»)
       --wait SECONDS      how long to wait for the health checks (default 420)
   -h, --help              this help
 
@@ -132,6 +135,9 @@ while [ $# -gt 0 ]; do
     --force-demo) DEMO_FORCE=1 ;;
     --demo-reset) DEMO_RESET=1 ;;
     --demo-ask) shift; DEMO_ASK="${1:?--demo-ask needs alice or bob, then the question}"; shift; DEMO_Q="${1:?--demo-ask needs the question}" ;;
+    --add) shift; ADD_NAME="${1:?--add needs the add-on name}" ;;
+    --addon-url) shift; ADD_URL="${1:?--addon-url needs an address}" ;;
+    --addon-token-file) shift; ADD_TOKEN_FILE="${1:?--addon-token-file needs a file}" ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -139,6 +145,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 # --wait feeds shell arithmetic: a word there used to abort in step 5, after everything was started.
+if [ -n "$ADD_NAME" ]; then
+  [ -f "$ROOT/install/add-addon.sh" ] || { echo "run ./install.sh --add from a clone of the repository." >&2; exit 1; }
+  ADD_NAME="$ADD_NAME" ADD_URL="$ADD_URL" ADD_TOKEN_FILE="$ADD_TOKEN_FILE" ROOT="$ROOT" exec sh "$ROOT/install/add-addon.sh"
+fi
 if [ -n "$APPLY_CHANGES" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "--apply-changes needs python3." >&2; exit 1; }
   [ -f "$ROOT/install/apply_changes.py" ] || { echo "run ./install.sh --apply-changes from a clone of the repository." >&2; exit 1; }

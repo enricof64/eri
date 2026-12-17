@@ -10,6 +10,7 @@ import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner } from '../ui.js';
 import { t } from '../i18n.js';
 import { isLinked } from '../welcome-model.js';
+import * as Caps from '../capabilities.js';
 import * as P from './settings-pages-model.js';
 
 let env = null;                 // {root, host, me, spacesOn, renderLegacyInto, focusService, reload}
@@ -17,7 +18,7 @@ const st = { page: null, open: new Set(), loaded: new Set(), query: '', notice: 
 
 const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches;
 const has = key => { const v = t(key); return v && v !== key; };
-const pages = () => P.visiblePages(env.me, env.spacesOn);
+const pages = () => P.visiblePages(env.me, env.spacesOn, Caps.modules());
 const pageTitle = id => t(`settings2.page.${id}.title`);
 // `keywords` (optional, translated): the names of what lives INSIDE a card, so «Gmail» finds Connections
 const keywordsOf = id => has(`settings2.card.${id}.keywords`) ? t(`settings2.card.${id}.keywords`) : '';
@@ -145,7 +146,7 @@ async function openFlow(step) {
 /** An old section id (buttons inside legacy cards still emit `set-section`): lands on its card. */
 export async function openLegacy(section, focus) {
   if (!env) return;
-  const l = P.locate(section, focus, env.me, env.spacesOn);
+  const l = P.locate(section, focus, env.me, env.spacesOn, Caps.modules());
   if (l.notice) st.notice = l.notice;
   await openCard(l.page, l.card, { focus, step: l.step });
 }
@@ -234,7 +235,7 @@ export async function mountShell(host, e) {
   draw();
   loadInfo().catch(() => {});
   if (section) {
-    const l = P.locate(section, focus, env.me, env.spacesOn);
+    const l = P.locate(section, focus, env.me, env.spacesOn, Caps.modules());
     st.notice = notice === 'unknown' ? 'unknown' : (l.notice || notice);
     await openCard(l.page, l.card, { focus, step: l.step });
   } else if (last && pages().some(p => p.id === last)) {

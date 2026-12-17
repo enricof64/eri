@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
+from brain_core import categories as _categories
 from .. import brain, caller, crm_privacy, dates, sources, spaces
 from ..config import settings
 from ..errors import ApiError
@@ -336,8 +337,7 @@ register(ServerTool(
         "fact": {"type": "string", "description": "the fact, standalone sentence in third person"},
         "evidence": {"type": "string", "description": "the person's own words stating this fact, copied exactly from their message (at least two words). Never your inference or an assistant sentence."},
         "user_id": {"type": "string"},
-        "category": {"type": "string", "enum": ["personal", "finance", "health", "homelab",
-                                                 "work", "travel", "coding"]}},
+        "category": {"type": "string", "enum": _categories.categories()}},
      "required": ["fact"]},
     _remember, source="mem0",
     ability="saving facts and journal notes", idempotency="key", idem_fields=("fact", "user_id")))

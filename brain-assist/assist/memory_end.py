@@ -81,11 +81,15 @@ from .skills import learn
 from .config import settings
 from .errors import ApiError
 from .history import service as history
+from brain_core import categories as _categories
 from brain_core.llm_text import completion_text
 
 log = logging.getLogger("brain-assist.memory_end")
 
-VALID_CATEGORIES = {"personal", "finance", "health", "homelab", "work", "travel", "coding"}
+# One install setting, ERI_CATEGORIES (brain_core/categories.py); unset = five generic buckets. Read per call: a category
+# outside the list lands in the fallback bucket, never in a made-up one.
+def valid_categories():
+    return set(_categories.categories())
 # Actions that make a conversation worth remembering even if short.
 SUBSTANTIVE_TOOLS = {"remember", "journal_note", "task_add", "task_update", "calendar_list",
                      "delegate_task"}
@@ -354,6 +358,11 @@ def has_substance(turns: List[Dict[str, Any]]) -> bool:
     return sum(1 for t in turns if t.get("user") and not _trivial_turn(t)) >= 2
 
 
+def with_categories(prompt: str) -> str:
+    """The install's category list in the extraction prompt (`<personal|work|...>`)."""
+    return prompt.replace("<<categories>>", _categories.pipe())
+
+
 # ── estrazione ──────────────────────────────────────────────────────────────
 
 PROMPT = """You are the memory of a personal assistant. Read the conversation below
@@ -362,7 +371,7 @@ PROMPT = """You are the memory of a personal assistant. Read the conversation be
 {{"summary": "<summary in <<language>>, 1-3 sentences, third person, no ephemeral details>",
   "facts": [{{"text": "<durable fact, a self-contained sentence in <<language>> in the third person>",
              "fact_key": "<snake_case slug of the SUBJECT if the fact has a single value, otherwise null>",
-             "category": "<personal|finance|health|homelab|work|travel|coding>",
+             "category": "<<<categories>>>",
              "evidence": "<the EXACT words of {who} (copied from a line starting with «{who}:») that state this fact>"}}],
   "people": ["<names of the people mentioned>"]}}
 
@@ -531,7 +540,7 @@ def parse(raw: str, max_facts: int = 6) -> Dict[str, Any]:
             key = ""
         cat = str(it.get("category") or "personal").strip().lower()
         out["facts"].append({"text": text, "fact_key": key or None,
-                             "category": cat if cat in VALID_CATEGORIES else "personal",
+                             "category": cat if cat in valid_categories() else _categories.fallback(),
                              "evidence": _clip(str(it.get("evidence") or ""), 300)})
         if len(out["facts"]) >= max_facts:
             break
@@ -769,7 +778,7 @@ async def process(row: Dict[str, Any]) -> Dict[str, Any]:
                  len(full), PROMPT_CHARS, STATS["transcripts_clipped"], STATS["transcripts"])
     keys = await _fact_keys(uid, conversation)
     proj = _project_of_episode(row)
-    prompt = localize(PROMPT).format(
+    prompt = with_categories(localize(PROMPT)).format(
         who=who, conversation=conversation,
         keys=("Keys already in use: " + ", ".join(keys[:60]) + "\n") if keys else "",
         already=("Already saved during the conversation (do NOT repeat them): "

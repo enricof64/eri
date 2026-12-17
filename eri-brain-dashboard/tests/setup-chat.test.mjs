@@ -24,7 +24,7 @@ test('the follow-up after a card carries only the card id, never text', () => {
 
 test('the Settings page has the chat as a card in Connections, for everyone', () => {
   const pages = readFileSync(new URL('../js/tabs/settings-pages-model.js', import.meta.url), 'utf8');
-  assert.match(pages, /\{ id: 'setup', legacy: 'setup' \}/);
+  assert.match(pages, /\{ id: 'setup', legacy: 'setup', needs: \['assist'\] \}/);
   const sis = readFileSync(new URL('../js/tabs/sistema.js', import.meta.url), 'utf8');
   assert.match(sis, /\{ id: 'setup',\s+admin: false, group: 'personale' \}/);
 });

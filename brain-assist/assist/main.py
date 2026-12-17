@@ -35,12 +35,10 @@ from .tickets import inbox as _ticket_open  # noqa: F401  SPEC §880 `ticket_ope
 from .tools import attachment_view as _attachment_view, drive as _drive, mail_attach as _mail_attach, nextcloud as _nextcloud  # noqa: F401  SPEC §859 tools register here, not in tools/__init__, to keep the import-cycle ratchet
 from .tools import share as _share  # noqa: F401  SPEC §861 share-link tools, same reason
 from .hub import tools as _hub_tools  # noqa: F401  registers hub_search/describe/propose_install (SPEC §852); here, not in tools/, to keep the import-cycle ratchet
-from . import finance_agent_tools as _finance_agent_tools  # noqa: F401  registers the Finance agent's bank/split tools and the finance_write executor (SPEC §936); here, not in tools/, like the hub tools
 from .webpush import router as webpush_router
 from .apns import router as apns_router
 from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
-from .finance_view import router as finance_view_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
 from .locked_ask import router as locked_ask_router
@@ -78,12 +76,6 @@ from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .crews.routes import router as crews_router
 from .graph_refresh import router as graph_refresh_router
-from .finance_writes import router as finance_writes_router
-from .finance_source import router as finance_source_router
-from .finance_portfolio_switch import router as finance_portfolio_switch_router  # SPEC 942.11: the investment-source switch card and the portfolio export
-from . import finance_plan_tools as _finance_plan_tools  # noqa: F401  registers the three plan write tools (SPEC 943.10)
-from . import finance_asset_tools as _finance_asset_tools  # noqa: F401  registers the assets write tool (SPEC 922.8)
-from . import finance_portfolio_tools as _finance_portfolio_tools  # noqa: F401  registers the five portfolio write tools (SPEC 942.8.2); here, not in tools/, like the other finance tools
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router
 from .agents.tool_modes import router as agent_tool_modes_router
@@ -110,6 +102,12 @@ from .agenda.routes import router as agenda_router
 from .news.routes import router as news_router
 from . import code as code_mod
 from . import paid_models
+from . import modules as _modules
+from .capabilities import router as capabilities_router
+
+# Optional modules (assist/modules.py): finance (1.9k lines of routers and tools) loads only when its switch or ERI_MODULES says so. The finance
+# tool modules register on import, the routers are included below in the order they always had (writes BEFORE the view's catch-all GET).
+_FINANCE_ROUTERS = _modules.load("finance")  # SPEC §900, §919, §936, §937, §942, §943
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 # httpx logs every request URL at INFO: query strings carry coordinates
@@ -304,10 +302,8 @@ app.add_middleware(secure_defaults.SecurityHeaders)
 app.add_middleware(ratelimit.IpLimit)  # SPEC §909: the opt-in per-address tier (off by default)
 app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
-app.include_router(finance_source_router)  # the person's own wrapper/native choice behind a phone approval (SPEC §937)
-app.include_router(finance_writes_router)  # writes from the apps after a phone approval (SPEC §919): BEFORE the view's catch-all GET
-app.include_router(finance_portfolio_switch_router)  # SPEC 942.11
-app.include_router(finance_view_router)  # the finance read contract for the screens, off by default (SPEC §900)
+for _finance_router in _FINANCE_ROUTERS:  # source (SPEC §937), writes (§919, BEFORE the view's catch-all GET), portfolio switch (§942.11), view (§900)
+    app.include_router(_finance_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)
 app.include_router(code_maps_router)  # code maps of a work project, the «Mappe» tab (SPEC §181)
@@ -351,6 +347,7 @@ app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
 app.include_router(inbox.router)        # notification archive («Notifiche» section)
 app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push (legacy-compatible route), jobs, status
+app.include_router(capabilities_router)  # modular core: the switches and add-ons eri-brain-api merges into GET /v1/capabilities
 from .erase import router as erase_router  # noqa: E402
 app.include_router(erase_router)       # GDPR art. 17: sweep of the SQLite stores for eri-brain-api's /v1/admin/erase
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
