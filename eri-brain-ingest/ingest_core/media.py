@@ -62,6 +62,9 @@ async def _media_to_wav(src_path: str, dst_path: str, fname: str) -> bool:
     return ok and os.path.exists(dst_path) and os.path.getsize(dst_path) > 1000
 
 async def _transcribe_audio_path(path: str, fname: str) -> str:
+    if not SPEACHES_URL:
+        log.warning(f"audio transcription is off (SPEACHES_URL is not set): '{fname}' is indexed without a transcript")
+        return ""
     try:
         async with httpx.AsyncClient(timeout=MEDIA_TRANSCRIBE_TIMEOUT) as c:
             with open(path, 'rb') as f:

@@ -210,6 +210,7 @@ def test_health_marks_siyuan_retired_only_when_fully_replaced(client, monkeypatc
             calls.append(url)
             raise RuntimeError("down")
     monkeypatch.setattr(srv.httpx, "AsyncClient", _F)
+    monkeypatch.setenv("SIYUAN_TOKEN", "t")             # siyuan is probed only when configured
     monkeypatch.setenv("KNOWLEDGE_BACKEND", "wiki")
     monkeypatch.setenv("WIKI_SIYUAN_SOURCE", "off")
     r = client.get("/v1/health/services", headers=H).json()

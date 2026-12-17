@@ -408,3 +408,25 @@ def test_ingest_sends_rendered_pages_of_a_scanned_pdf_to_ocr():
     assert text == "pagina 1\n\npagina 2"
     assert len(posted) == 2
     assert all(url.endswith("/ocr") and body.startswith(b"\x89PNG") for url, body in posted)
+
+
+def test_without_ocr_url_an_image_is_skipped_with_a_clear_log(caplog):
+    TI = _ingest()
+    ING = TI.load_ingest(OCR_PROXY_URL="")
+    called = []
+    ING.httpx = mock.Mock(AsyncClient=lambda *a, **k: called.append(1))
+    with caplog.at_level("WARNING", logger="ingest"):
+        text = TI._run(ING._extract_image_ocr(b"\x89PNG", "scan.png"))
+    assert text == "" and not called
+    assert "OCR_PROXY_URL is not set" in caplog.text
+
+
+def test_without_stt_url_audio_is_skipped_with_a_clear_log(caplog):
+    TI = _ingest()
+    ING = TI.load_ingest(SPEACHES_URL="")
+    called = []
+    ING.httpx = mock.Mock(AsyncClient=lambda *a, **k: called.append(1))
+    with caplog.at_level("WARNING", logger="ingest"):
+        text = TI._run(ING._transcribe_audio_path("/nonexistent.wav", "note.wav"))
+    assert text == "" and not called
+    assert "SPEACHES_URL is not set" in caplog.text

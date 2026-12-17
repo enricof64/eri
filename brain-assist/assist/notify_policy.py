@@ -9,7 +9,7 @@ Three small rules, all defaults the person can replace (`notify.user_section(uid
   sender that fires twice. The second call returns the first one's id and sends nothing.
 - **Digest.** What the server says on its own and nobody is waiting for — proactive infrastructure
   notes (`proactive:*`) and script/diun/n8n pushes (`push:*`) of category `job` — is held and summed up in
-  at most two pushes a day (`09:30` and `18:30`, Europe/Paris), never between `22:00` and `07:00`.
+  at most two pushes a day (`09:30` and `18:30`, in the instance time zone), never between `22:00` and `07:00`.
   Immediate, always: approvals, answers, timers, alarms (category `alert` or priority `warning`/`critical`),
   reminders, check-ins, the briefing, the newsletter. `NOTIFY_DIGEST=0` turns the digest off.
 - **Quiet hours** only delay the digest: it waits for the first slot after 07:00. Nothing else is held.
@@ -24,7 +24,7 @@ from typing import Any, Dict, Optional, Tuple
 DIGEST_HEADS = ("proactive", "push")
 DEFAULT_TIMES = ("09:30", "18:30")
 DEFAULT_QUIET = ("22:00", "07:00")
-DEFAULT_TZ = "Europe/Paris"
+DEFAULT_TZ = os.getenv("TZ") or "UTC"
 
 
 def _f(name: str, default: float) -> float:

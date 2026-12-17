@@ -21,7 +21,7 @@ ERI_BRAIN_API_URL        = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "
 HC_PING_URL     = os.getenv("HC_PING_URL",           "")
 
 # OCR via ocr-proxy: single place that owns prompt, bbox/preamble cleanup, temp 0
-OCR_PROXY_URL   = os.getenv("OCR_PROXY_URL",         "http://ocr-proxy:8091")
+OCR_PROXY_URL   = os.getenv("OCR_PROXY_URL",         "").strip().rstrip("/")
 
 OCR_METADATA = contextvars.ContextVar("ocr_metadata", default={})
 
@@ -81,7 +81,7 @@ OCR_MODEL       = os.getenv("OCR_MODEL",             LLM_MODEL)
 
 LLM_API_KEY     = os.getenv("LLM_API_KEY",           "dummy")
 
-SPEACHES_URL    = os.getenv("SPEACHES_URL",          "http://lc-speaches:8000")
+SPEACHES_URL    = os.getenv("SPEACHES_URL",          "").strip().rstrip("/")
 
 ASR_MODEL       = os.getenv("ASR_MODEL",             "deepdml/faster-whisper-large-v3-turbo-ct2")
 
