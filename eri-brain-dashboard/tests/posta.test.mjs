@@ -131,11 +131,11 @@ test('the sources have no write call, no innerHTML, no eval and no token in the 
 test('shell: Posta is not in the static menu; it appears after Messaggi only when the server has it on', () => {
   assert.ok(!SM.TABS.some(x => x.id === 'posta'));
   assert.deepEqual(SM.navGroups(false).find(g => g.group === 'persone').items.map(x => x.id), ['crm', 'messaggi', 'mappa']);
-  const on = SM.navGroups(false, false, false, true).find(g => g.group === 'persone').items;
+  const on = SM.navGroups(false, { mail: true }).find(g => g.group === 'persone').items;
   assert.deepEqual(on.map(x => x.id), ['crm', 'messaggi', 'posta', 'mappa']);
   assert.equal(on[2].icon, 'mail'); assert.equal(on[2].beta, true);
   assert.ok(SM.tabAllowed('posta') && SM.tabDef('posta').id === 'posta');
-  assert.ok(SM.sheetItems(false, false, false, true).some(x => x.id === 'posta') && !SM.sheetItems(false).some(x => x.id === 'posta'));
+  assert.ok(SM.sheetItems(false, { mail: true }).some(x => x.id === 'posta') && !SM.sheetItems(false).some(x => x.id === 'posta'));
 });
 
 test('strings: every key the page and the shell use exists in English and Italian, and both languages have the same keys', () => {

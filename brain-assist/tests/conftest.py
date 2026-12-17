@@ -35,6 +35,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "packages"))
 
+# The finance module mounts only behind FINANCE_VIEW_ENABLED or ERI_MODULES (assist/modules.py). The suite exercises the whole
+# HTTP surface (route snapshot, finance routers, tools), so it declares finance; tests of the table itself pass their own env.
+os.environ.setdefault("ERI_MODULES", "finance")
+
 # CI's Italian sanity step runs the whole process on `it`, import-time constants included
 # (e.g. `assist.prompt.LANGUAGE`); every other run leaves the language unset = the product default, English.
 if os.environ.get("ASSIST_TEST_LANG"):

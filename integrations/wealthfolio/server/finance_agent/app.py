@@ -105,6 +105,10 @@ async def _raw_unavailable(_: Request, e: RawLedgerUnavailable):
     return JSONResponse({"detail": e.message, "code": e.code}, status_code=503)
 
 
+from . import addon as _addon  # noqa: E402  the add-on manifest, /.well-known/eri-addon.json (SPEC «Add-on manifest»)
+app.include_router(_addon.router)
+
+
 @app.get("/health", include_in_schema=False)
 async def health() -> Dict[str, str]:
     """`wf_mcp`: off | on | unreadable (FINANCE_WF_MCP_TOKEN_FILE is set but the file cannot be read: REST is used, loudly)."""

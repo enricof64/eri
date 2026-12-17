@@ -39,6 +39,8 @@ import time
 from collections import defaultdict, deque
 from typing import Any, Deque, Dict, List, Optional
 
+from brain_core import categories as _categories
+
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -363,7 +365,7 @@ async def agenda(request: Request, start: str = Query("", pattern=_DAY), end: st
 class RememberIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fact: str = Field(min_length=3, max_length=500)
-    category: Optional[str] = Field(None, pattern=r"^(personal|finance|health|homelab|work|travel|coding)$")
+    category: Optional[str] = Field(None, pattern=_categories.pattern())
     # SPEC §498: a fact about a PROJECT is work-tier (no personal switch needed): filed under that project, category coding
     project: Optional[str] = Field(None, min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._-]+$")
 

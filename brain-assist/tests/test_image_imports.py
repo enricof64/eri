@@ -29,6 +29,7 @@ IMAGE_CORE += ("llm_text",)      # its own COPY line too: the one reading of a c
 IMAGE_CORE += ("prom",)          # its own COPY line too (/metrics, reliability audit 2026-12-04)
 IMAGE_CORE += ("llm_guard",)     # and this one (audit Q4-1)
 IMAGE_CORE += ("compat_env",)    # and this one (SPEC 947.2.1: old env names, stdlib only)
+IMAGE_CORE += ("categories", "modules", "addons")   # SPEC 950: the category list, the module table, the add-on manifest reader (stdlib only)
 
 
 def _brain_core_imports(tree: ast.AST):

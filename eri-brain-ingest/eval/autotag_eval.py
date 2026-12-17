@@ -50,7 +50,17 @@ JSON object only:"""
 def new_prompt() -> str:
     src = (HERE.parent / "ingest_core" / "autotag.py").read_text(encoding="utf-8")
     m = re.search(r'AUTOTAG_PROMPT = """(.*?)"""', src, re.DOTALL)
-    return m.group(1)
+    # the template is filled with the install's categories; the eval measures the historical seven
+    seven = ("personal", "finance", "health", "homelab", "work", "travel", "coding")
+    fields = {"categories": "|".join(seven), "count": "seven", "fallback": "personal",
+              "category_help": ("finance = money, banking, tax, insurance, bills, payslips; health = medical, fitness and wellbeing; "
+                                "homelab = servers, networks and self-hosted tech at home; work = employer, clients, professional projects; "
+                                "travel = trips, bookings, itineraries; coding = software development; "
+                                "personal = everything else (family, home, admin, hobbies)")}
+    out = m.group(1)
+    for k, v in fields.items():
+        out = out.replace("{" + k + "}", v)
+    return out
 
 
 def fold(s):

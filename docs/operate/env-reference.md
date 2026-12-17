@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1820 names: A=681, B=258, C=815, D=14, E=52 (class E is not listed below).
+1823 names: A=681, B=258, C=817, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1290,6 +1290,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `EMBED_TIMEOUT` | eri-rag-api | `240` | - |  |
 | `EMBED_TOTAL_DEADLINE_S` | eri-rag-api | `300` | - |  |
 | `EPHEMERAL_TTL_S` | brain-assist | `300` | - |  |
+| `ERI_ADDONS` | brain_core |  | - |  |
 | `ERI_APP_OIDC_ICON` | brain-assist |  | - |  |
 | `ERI_CAPTURE` | integrations/eri-capture |  | - |  |
 | `ERI_CAPTURE_BIN` | integrations/eri-capture |  | - |  |
@@ -1297,12 +1298,13 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_CAPTURE_HOME` | integrations/eri-capture |  | - |  |
 | `ERI_CAPTURE_MIN_TURNS` | integrations/eri-capture | `6` | - |  |
 | `ERI_CAPTURE_PYTHON` | integrations/eri-capture |  | - |  |
+| `ERI_CATEGORIES` | brain_core, eri-brain-mcp, install/scripts |  | example (commented) |  |
 | `ERI_DISCOVERY_ROOTS` | install/scripts |  | - |  |
 | `ERI_HOST_PLATFORM` | code-docker-proxy, code-runner, eri-pi | `generic` | - |  |
 | `ERI_KNOWN_NETWORKS` | install/scripts |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
 | `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented) |  |
-| `ERI_MODULES` | eri-brain-api |  | - |  |
+| `ERI_MODULES` | brain_core, eri-brain-api |  | - |  |
 | `ERI_OWNER` | integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_POSTGRES_CONTAINER` | install/scripts |  | - |  |
 | `ERI_PROJECT_PERMISSIONS` | eri-pi |  | - |  |

@@ -83,6 +83,10 @@ async def _store_error(_: Request, e: store.StoreUnavailable):
     return JSONResponse({"detail": str(e)}, status_code=503)
 
 
+from . import addon as _addon  # noqa: E402  the add-on manifest, /.well-known/eri-addon.json (SPEC «Add-on manifest»)
+app.include_router(_addon.router)
+
+
 @app.get("/health", include_in_schema=False)
 async def health() -> Dict[str, str]:
     return {"ok": "yes"}

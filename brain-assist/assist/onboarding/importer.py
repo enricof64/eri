@@ -59,7 +59,7 @@ PROJECT_STATUSES = ("active", "paused", "done", "unknown")
 SCOPES = ("always", "situational")
 FORGET_REASONS = ("user_asked_to_forget", "outdated", "corrected")
 
-# the categories mem0 knows (memory_end.VALID_CATEGORIES): work and projects
+# the categories mem0 knows (memory_end.valid_categories()): work and projects
 # are `work`, everything else a person says about themselves is `personal`
 _MEMORY_CATEGORY = {"work": "work", "projects": "work"}
 

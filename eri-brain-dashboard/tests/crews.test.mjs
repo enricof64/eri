@@ -74,11 +74,11 @@ test('run view: rows in crew order with the lead last, the gate, the direct mess
 
 test('the menu lists Crew only while the server has it on, right after the chat', () => {
   const ids = g => g.flatMap(x => x.items.map(i => i.id));
-  assert.equal(ids(SM.navGroups(false, false)).includes('crews'), false);               // off = today's shell
-  const on = ids(SM.navGroups(false, false, true));
+  assert.equal(ids(SM.navGroups(false)).includes('crews'), false);               // off = today's shell
+  const on = ids(SM.navGroups(false, { crews: true }));
   assert.equal(on[on.indexOf('chat') + 1], 'crews');
-  assert.equal(SM.sheetItems(false, false, true).some(x => x.id === 'crews'), true);
-  assert.equal(SM.sheetItems(false, false).some(x => x.id === 'crews'), false);
+  assert.equal(SM.sheetItems(false, { crews: true }).some(x => x.id === 'crews'), true);
+  assert.equal(SM.sheetItems(false).some(x => x.id === 'crews'), false);
   assert.equal(SM.tabDef('crews').id, 'crews');
 });
 

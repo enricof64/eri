@@ -76,7 +76,7 @@ jobs:
         run: |
           tar cf - install.sh install .github/install-smoke |
             docker run -i --rm "$BASH32" sh -c \
-              'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash -n /w/install/lib.sh && bash -n /w/install/harden.sh && bash -n /w/install/upgrade.sh && bash -n /w/install/models.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
+              'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash -n /w/install/lib.sh && bash -n /w/install/harden.sh && bash -n /w/install/upgrade.sh && bash -n /w/install/models.sh && sh -n /w/install/add-addon.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
 
       # The project network is created here with compose's labels, so that the
       # fake endpoint sits inside it with the name `fake-llm` and compose reuses it.
