@@ -136,7 +136,7 @@ def cloud_allowed() -> bool:
 # on a non-local model the tool is refused unless the install allowed cloud models for private data.
 _SENSITIVE_TOOL = re.compile(r"^(?:oapi|mcp)__(?:finance|health|wealth|eri-finance|eri-health)__"
                              r"|^(?:terapia_pianifica|aderenza_terapia|terapia_annulla)$"
-                             r"|^finance_(?:link_start|link_complete|adopt_session|add_account|import_statement|sync_now|split_write|activity_create|activity_supersede|quote_set|instrument_map|cost_basis_set|transfer_write|plan_write|rule_write|asset_write)$")
+                             r"|^finance_(?:link_start|link_complete|adopt_session|add_account|import_statement|sync_now|split_write|activity_create|activity_supersede|quote_set|instrument_map|cost_basis_set|transfer_write|plan_write|rule_write|asset_write|entity_write)$")
 
 
 def sensitive_tool(name: Optional[str]) -> bool:
