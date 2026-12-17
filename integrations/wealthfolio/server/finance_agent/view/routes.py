@@ -77,11 +77,17 @@ def _is_native(request: Request, who: Caller, w: Optional[Wealthfolio]) -> bool:
     return native.get_store(request) is not None and native.mode_for(who.user, w is not None) == "native"
 
 
+def _assets_nw(request: Request):
+    from . import assets_native
+    return assets_native.net_worth_source(request)
+
+
 def _provider(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ViewAdapter:
     """Wrapper (the person's Wealthfolio) or native (ERI's own store): one contract, two backends (SPEC §904)."""
     if _is_native(request, who, w):
         return NativeAdapter(native.get_store(request), who.user, os.environ.get("FINANCE_BASE_CURRENCY") or "EUR",
-                             portfolio=portfolio_source(request))      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
+                             portfolio=portfolio_source(request),      # None unless FINANCE_PORTFOLIO_ENABLED (SPEC 942)
+                             assets=_assets_nw(request))              # None unless FINANCE_ASSETS_ENABLED (SPEC 922)
     return _adapter(w)
 
 
@@ -409,7 +415,10 @@ async def _publish(request: Request, who: Caller, w: Optional[Wealthfolio], st, 
 async def _household_view(request: Request, who: Caller, st, hid: str, members, t: date) -> Household:
     shares = {s.person: s for s in await st.household_shares(list(members))}
     meta = Meta(provider="eri-household", as_of=t, currency=os.environ.get("FINANCE_BASE_CURRENCY") or "EUR")
-    return household.build(meta, hid, members, who.user, shares, t)
+    out = household.build(meta, hid, members, who.user, shares, t)
+    from . import assets_native
+    out.assets = await assets_native.household_block(request, members, {m for m, s in shares.items() if s.include})       # SPEC 922.3
+    return out
 
 
 @router.get("/household", dependencies=[Depends(_on)], response_model=Household)

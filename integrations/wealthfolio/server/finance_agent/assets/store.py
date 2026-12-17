@@ -11,7 +11,7 @@ import hashlib
 import json
 from dataclasses import replace
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from ..native.store import StoreError
 from ..plan.pg import PgBase, stmt
@@ -65,6 +65,11 @@ class AssetStore(abc.ABC):
     async def put_val_setting(self, person: str, asset_id: str, provider: str, enabled: bool, auto_accept: bool) -> None: ...
     @abc.abstractmethod
     async def val_result(self, asset_id: str, provider: str, ok: bool, error: str = "") -> None: ...
+
+    @abc.abstractmethod
+    async def household_assets(self, members: Sequence[str]) -> List[Dict[str, Any]]:
+        """CO-OWNED assets whose owners are ALL household members (SPEC 922.3): `{id, name, category, currency, value_total, as_of, owners:
+        [(person, share)]}`. The only read that is not filtered by the caller, and it returns nothing but this: no note, no document, no link."""
 
     async def by_provider(self, person: str, provider: str, pid: str) -> Optional[AssetRec]:
         return next((a for a in await self.assets(person) if a.provider == provider and a.provider_asset_id == pid), None)
@@ -221,6 +226,16 @@ class MemoryAssets(AssetStore):
         self._r.pop(rule_id)
         return True
 
+    async def household_assets(self, members):
+        from .service import current_valuation
+        out = []
+        for a in sorted(self._a.values(), key=lambda x: x.id):
+            if len(a.owners) >= 2 and a.status == "held" and all(o.person in members for o in a.owners):
+                cur, _ = current_valuation(self._v.get(a.id, []))
+                out.append({"id": a.id, "name": a.name, "category": a.category, "currency": a.currency, "value_total": cur.amount if cur else None,
+                            "as_of": cur.on_date if cur else None, "owners": [(o.person, o.share_percent) for o in a.owners]})
+        return out
+
     async def val_settings(self, person, asset_id):
         if not self._vis(person, asset_id):
             return []
@@ -301,6 +316,13 @@ SQL_R = stmt("SELECT id, asset_id, person, match, cost_kind, enabled FROM financ
 SQL_R_ADD = stmt("INSERT INTO finance.asset_rule (asset_id, person, match, cost_kind, enabled) SELECT %(asset)s::text, %(person)s::text, %(match)s::jsonb, %(cost_kind)s::text, "
                  "%(enabled)s::boolean WHERE %(asset)s IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
 SQL_R_DEL = stmt("DELETE FROM finance.asset_rule WHERE id = %(id)s AND asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) RETURNING id")
+SQL_HH = stmt("SELECT a.id, a.name, a.category, a.currency, "
+              "(SELECT v.amount::float8 FROM finance.asset_valuation v WHERE v.asset_id = a.id AND v.accepted ORDER BY v.on_date DESC, v.id DESC LIMIT 1) AS value_total, "
+              "(SELECT v.on_date FROM finance.asset_valuation v WHERE v.asset_id = a.id AND v.accepted ORDER BY v.on_date DESC, v.id DESC LIMIT 1) AS as_of, "
+              "(SELECT json_agg(json_build_object('person', o.person, 'share', o.share_percent::float8)) FROM finance.asset_owner o WHERE o.asset_id = a.id) AS owners "
+              "FROM finance.asset a WHERE a.status = 'held' AND (SELECT count(*) FROM finance.asset_owner o WHERE o.asset_id = a.id) >= 2 "
+              "AND NOT EXISTS (SELECT 1 FROM finance.asset_owner o WHERE o.asset_id = a.id AND o.person <> ALL(%(members)s)) "
+              "AND EXISTS (SELECT 1 FROM finance.asset_owner o WHERE o.asset_id = a.id AND o.person = ANY(%(members)s)) ORDER BY a.id")
 SQL_S = stmt("SELECT provider, enabled, auto_accept, last_ok_at::text AS last_ok_at, COALESCE(last_error, '') AS last_error FROM finance.valuation_setting "
              "WHERE asset_id = %(id)s AND asset_id IN (SELECT asset_id FROM finance.asset_owner WHERE person = %(person)s) ORDER BY provider")
 SQL_S_PUT = stmt("INSERT INTO finance.valuation_setting (asset_id, provider, enabled, auto_accept) SELECT %(id)s::text, %(provider)s::text, %(enabled)s::boolean, %(auto)s::boolean "
@@ -416,6 +438,11 @@ class PgAssets(PgBase, AssetStore):
 
     async def delete_rule(self, person, rule_id):
         return bool(await self._run([(SQL_R_DEL, {"person": person, "id": rule_id})], fetch=True))
+
+    async def household_assets(self, members):
+        return [{"id": r["id"], "name": r["name"], "category": r["category"], "currency": r["currency"].strip(), "value_total": r["value_total"],
+                 "as_of": r["as_of"], "owners": [(o["person"], float(o["share"])) for o in (_j(r["owners"]) or [])]}
+                for r in await self._run([(SQL_HH, {"members": list(members)})], fetch=True)]
 
     async def val_settings(self, person, asset_id):
         return [dict(r) for r in await self._run([(SQL_S, {"person": person, "id": asset_id})], fetch=True)]

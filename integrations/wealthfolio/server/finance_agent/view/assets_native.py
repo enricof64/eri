@@ -87,6 +87,34 @@ async def store_of(request: Request) -> Optional[AssetStore]:
     return s
 
 
+def net_worth_source(request: Request):
+    """The assets for the NATIVE net worth, or None while the flag is off (then the adapter is exactly what it was)."""
+    if not enabled():
+        return None
+    from ..assets.networth import AssetsNetWorth
+
+    async def get():
+        try:
+            return await store_of(request)
+        except HTTPException:
+            return None
+    return AssetsNetWorth(get, _base())
+
+
+async def household_block(request: Request, members, agreed) -> List[C.HouseholdAsset]:
+    """The co-owned assets of the household for the household screen; empty with the flag off, no store or a store that is down."""
+    if not enabled() or not agreed:
+        return []
+    try:
+        s = await store_of(request)
+        if s is None:
+            return []
+        from ..assets import household as H
+        return H.block(await s.household_assets(list(members)), set(agreed), H.rule())
+    except (HTTPException, StoreError):
+        return []
+
+
 async def _caller(request: Request) -> Caller:
     return R._A().identity.identify(request)
 
@@ -339,6 +367,20 @@ async def reconciliation(request: Request, asset: str = Query("", max_length=100
     return C.Reconciliation(meta=_meta(request, snap.today), asset_id=(recs[0].provider_asset_id or recs[0].id) if asset else None,
                             pairs=[C.ReconciliationPair(**p) for p in pairs], unpaid_documents=unpaid, unmatched_transactions=unmatched,
                             tolerance_percent=tolerance, window_days=window)
+
+
+@router.get("/assets/resolve", dependencies=[Depends(R._on), Depends(_on)])
+async def resolve(request: Request, ids: str = Query("", max_length=1200), who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
+    """SPEC 922.3/922.6, for the project page and the Brain: what a link to an asset reads as FOR THE CALLER. An asset of the caller gives its name
+    and category (never a value); anything else, missing or somebody else's, reads the same «unavailable», so existence is not revealed.
+    A project member who is not an owner therefore gets only the fact of a link (stricter than the spec's optional «name visible to members»)."""
+    want = [i for i in (x.strip() for x in ids.split(",")) if i][:50]
+    snap = await _guard(snapshot(request, who, w))
+    out = {}
+    for i in want:
+        r = snap.rec(i) if snap else None
+        out[i] = {"available": True, "name": r.name, "category": r.category} if r else {"available": False}
+    return {"assets": out}
 
 
 @router.get("/assets/providers", dependencies=[Depends(R._on), Depends(_on)])

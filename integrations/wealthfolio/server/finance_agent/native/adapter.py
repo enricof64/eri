@@ -61,8 +61,10 @@ def _dates(start: date, end: date) -> List[date]:
 class NativeAdapter(ViewAdapter):
     id = "eri-native"
 
-    def __init__(self, store: NativeStore, person: str, currency: str = "EUR", portfolio: Optional[PortfolioSource] = None):
+    def __init__(self, store: NativeStore, person: str, currency: str = "EUR", portfolio: Optional[PortfolioSource] = None,
+                 assets: Any = None):
         self.store, self.person, self.currency = store, person, currency
+        self._assets = assets                       # SPEC 922: `assets.networth.AssetsNetWorth`, or None (flag off: nothing below changes)
         # SPEC 942 (slice P4): the portfolio hook. `portfolio` is None unless FINANCE_PORTFOLIO_ENABLED is on (the route
         # decides), and `_pf` stays None until the source has data for THIS person: then nothing below differs from before.
         self._pf_source = portfolio
@@ -141,6 +143,16 @@ class NativeAdapter(ViewAdapter):
                                        manual=a.manual and not self._pf_has(a)))
             if a.balance_at is not None and not a.manual and not self._pf_has(a) and (today - a.balance_at).days >= STALE_BALANCE_DAYS:
                 stale.append(StaleItem(label=a.name, days=(today - a.balance_at).days))
+        held, asset_notes, asset_excl = [], [], []
+        if self._assets is not None:                # SPEC 922.1: the person's share of each held asset, in the base currency only
+            held, asset_notes = await self._assets.load(self.person)
+            for rec, vals, share in held:
+                v = self._assets.value_on(vals, share, today)
+                if v is None or rec.currency != self.currency:
+                    asset_excl.append(rec.name + (" (other currency)" if v is not None else " (no value)"))
+                    continue
+                comps.append(Component(key="asset:" + rec.id, label=rec.name, kind="asset", value=round(v, 2), manual=True))
+            warnings += asset_notes
         assets = [c for c in comps if c.kind == "asset"]
         liabs = [c for c in comps if c.kind == "liability"]
         total_assets = round(sum(c.value for c in assets), 2)
@@ -150,7 +162,7 @@ class NativeAdapter(ViewAdapter):
         note = ("Balances typed or read from a statement file are as of that file." if any(a.manual for a in accs) else "")
         totals = [
             TotalLine(view="total", value=total_assets,
-                      basis=TotalBasis(includes=[c.label for c in assets], excludes=[c.label for c in liabs] or ["liabilities"],
+                      basis=TotalBasis(includes=[c.label for c in assets], excludes=[c.label for c in liabs] + asset_excl or ["liabilities"],
                                        source=src, as_of=today, note=note)),
             TotalLine(view="net", value=round(total_assets - total_liab, 2),
                       basis=TotalBasis(includes=[c.label for c in assets] + [f"- {c.label}" for c in liabs], excludes=[],
@@ -161,6 +173,12 @@ class NativeAdapter(ViewAdapter):
                                        source=src, as_of=today)),
         ]
         hist = await self._history(accs, period, today)
+        if held:                                    # the assets enter the history at the value they had on each day
+            shifted = []
+            for h in hist:
+                add = sum(x for x in (self._assets.value_on(v, sh, h.date) for r, v, sh in held if r.currency == self.currency) if x is not None)
+                shifted.append(h.model_copy(update={"assets": round(h.assets + add, 2), "net": round(h.net + add, 2)}))
+            hist = shifted
         change_abs = change_ratio = None
         if len(hist) >= 2:
             a, b = hist[0], hist[-1]

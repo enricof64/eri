@@ -823,7 +823,10 @@ LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo", "chat_folder",
                                "tracker",
                                # SPEC §62: a folder of ERI Note (a Nextcloud Notes category of
                                # the SPACE's account), next to `nextcloud_folder` (WebDAV)
-                               "note_folder")
+                               "note_folder",
+                               # SPEC 922.2/922.6: a Finance asset («Beni») linked to the project; the ref is the asset id, resolved at read
+                               # time through the caller's own identity (a member without access to the asset sees only that a link exists)
+                               "finance_asset")
 #: Link kinds that make a project a CODE project (a code base is linked).
 CODE_LINK_KINDS: Tuple[str, ...] = ("repo", "code_path", "graph_repo")
 

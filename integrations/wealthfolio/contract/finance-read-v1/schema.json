@@ -1212,6 +1212,112 @@
    "title": "HistoryPoint",
    "type": "object"
   },
+  "HouseholdAsset": {
+   "additionalProperties": false,
+   "description": "A CO-OWNED asset in the household (SPEC 922.3): name, category and share-weighted values only. Optional, additive.",
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "category": {
+     "title": "Category",
+     "type": "string"
+    },
+    "counted": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Counted"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "owners": {
+     "items": {
+      "$ref": "#/$defs/HouseholdAssetOwner"
+     },
+     "title": "Owners",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "category",
+    "currency",
+    "owners"
+   ],
+   "title": "HouseholdAsset",
+   "type": "object"
+  },
+  "HouseholdAssetOwner": {
+   "additionalProperties": false,
+   "properties": {
+    "person": {
+     "title": "Person",
+     "type": "string"
+    },
+    "share_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Share Percent"
+    },
+    "shared": {
+     "title": "Shared",
+     "type": "boolean"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value"
+    }
+   },
+   "required": [
+    "person",
+    "shared"
+   ],
+   "title": "HouseholdAssetOwner",
+   "type": "object"
+  },
   "HouseholdJoint": {
    "additionalProperties": false,
    "description": "A joint account, listed once whoever of the holders published it.",
@@ -3634,6 +3740,13 @@
   "Household": {
    "additionalProperties": false,
    "properties": {
+    "assets": {
+     "items": {
+      "$ref": "#/$defs/HouseholdAsset"
+     },
+     "title": "Assets",
+     "type": "array"
+    },
     "household_id": {
      "title": "Household Id",
      "type": "string"

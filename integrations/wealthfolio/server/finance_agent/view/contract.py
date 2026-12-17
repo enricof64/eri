@@ -449,6 +449,24 @@ class HouseholdJoint(_M):
     reason: str = ""                      # `not_all_holders_shared` when it is left out of the totals
 
 
+class HouseholdAssetOwner(_M):
+    person: str
+    share_percent: Optional[float] = None     # absent for an owner who did not agree to share
+    shared: bool
+    value: Optional[float] = None
+
+
+class HouseholdAsset(_M):
+    """A CO-OWNED asset in the household (SPEC 922.3): name, category and share-weighted values only. Optional, additive."""
+    id: str
+    name: str
+    category: str
+    currency: str
+    as_of: Optional[date] = None
+    owners: List[HouseholdAssetOwner]
+    counted: Optional[float] = None           # counted once: the shares of the owners who agreed (or of all of them, with the `all` rule)
+
+
 class Household(_M):
     meta: Meta
     household_id: str
@@ -456,6 +474,7 @@ class Household(_M):
     members: List[HouseholdMember]
     totals: List[TotalLine]               # of what is shared: the members who agreed and the joint accounts all holders agreed to
     joint: List[HouseholdJoint]
+    assets: List[HouseholdAsset] = Field(default_factory=list)       # SPEC 922.3, empty unless FINANCE_ASSETS_ENABLED
 
 
 # ── shared expenses, split rule and settle-up (SPEC §920) ───────────────────

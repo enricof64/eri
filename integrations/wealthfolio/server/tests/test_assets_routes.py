@@ -243,3 +243,37 @@ def test_wrapper_sidecar_completes_the_wealthfolio_asset(client, fake, monkeypat
     finally:
         del appmod.app.state.assets_store
         del appmod.app.state.assets_store_ready
+
+
+def test_native_net_worth_includes_my_share_of_each_asset_and_names_them(env):
+    c = env
+    before = {t["view"]: t for t in c.get(P + "/net-worth?period=3M", headers=CAROL).json()["totals"]}
+    make(c, value=100000, value_date="2026-10-01", owners=[{"person": "carol", "share_percent": 50}, {"person": "dave", "share_percent": 50}])
+    make(c, name="Swiss watch", category="watch", currency="CHF", value=4000, value_date="2026-10-01")
+    d = c.get(P + "/net-worth?period=3M", headers=CAROL).json()
+    by = {t["view"]: t for t in d["totals"]}
+    assert by["total"]["value"] == before["total"]["value"] + 50000 and by["net"]["value"] == before["net"]["value"] + 50000
+    assert "Seaside flat" in by["total"]["basis"]["includes"] and "Swiss watch (other currency)" in by["total"]["basis"]["excludes"]
+    assert by["financial"]["value"] == before["financial"]["value"]                                    # a flat is not a financial asset
+    h = d["history"]
+    assert h[-1]["net"] == by["net"]["value"] and h[0]["net"] == pytest.approx(by["net"]["value"] - d["change_abs"], abs=0.01)
+
+
+def test_native_net_worth_is_unchanged_while_the_flag_is_off(env, monkeypatch):
+    c = env
+    make(c, value=100000, value_date="2026-10-01")
+    on = c.get(P + "/net-worth", headers=CAROL).json()
+    monkeypatch.delenv("FINANCE_ASSETS_ENABLED")
+    off = c.get(P + "/net-worth", headers=CAROL).json()
+    by = {t["view"]: t["value"] for t in off["totals"]}
+    assert by["total"] == 17500 and by["net"] == -72500 and all(not x["key"].startswith("asset:") for x in off["components"])
+    assert {t["view"]: t["value"] for t in on["totals"]}["total"] == 117500
+
+
+def test_a_link_to_an_asset_reads_as_unavailable_unless_it_is_yours(env):
+    c = env
+    a = make(c, value=1000)
+    ok = c.get(f"{P}/assets/resolve", params={"ids": f"{a['id']},ast_zzz"}, headers=CAROL).json()["assets"]
+    assert ok[a["id"]] == {"available": True, "name": "Seaside flat", "category": "real_estate"} and ok["ast_zzz"] == {"available": False}
+    other = c.get(f"{P}/assets/resolve", params={"ids": a["id"]}, headers=DAVE).json()["assets"]
+    assert other[a["id"]] == {"available": False} and "Seaside" not in json.dumps(other) and "1000" not in json.dumps(ok)
