@@ -16,11 +16,13 @@ they are built on your machine. Web search is optional and has its own page:
 ## Core, full, or one piece at a time
 
 ERI is modular. Start from the **core** and add pieces; **full** is the
-shortcut that adds every piece needing nothing of yours.
+shortcut that adds every piece needing nothing of yours. If you only want the
+memory layer for the AI tools you already use (no chat, no agents), see
+[the memory profile](memory-profile.md): `./install.sh --profile memory`.
 
 | | Services | What it gives |
 |---|---|---|
-| **core** (default) | `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`, `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
+| **core** (default) | `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`, `brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
 | **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
 | **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`: image ~5 GB, amd64 only, plus ~2 GB of model weights at first start). |
 
@@ -87,7 +89,7 @@ The services of the minimal profile:
 | `eri-brain-api` | Memories, journal, users, `/v1/ask` |
 | `eri-rag-api` | Document search |
 | `eri-brain-ingest` | Pulls your connected services (calendar, files…) on a schedule |
-| `eri-brain-mcp` | MCP server, to use your memories from Claude, Cursor… |
+| `eri-mcp` | MCP server (Brain, and with `--with-coding-mcp` the Coding one), to use your memories from Claude, Cursor… |
 | `postgres` | The database (pgvector) |
 
 Not in the minimal profile, and how to add them later: web search

@@ -62,11 +62,14 @@ and open the dashboard at `http://localhost:8769`. From there: connect your
 services under **Settings → My connections**, confirm the model configuration,
 and trigger the first ingest.
 
-That starts eight containers: PostgreSQL, the two APIs, the ingest
-scheduler, the dashboard, the two MCP servers and brain-assist (port `8790`;
+That starts seven containers: PostgreSQL, the two APIs, the ingest
+scheduler, the dashboard, `eri-mcp` (the Brain and the Coding MCP servers in
+one container: `MCP_ENDPOINTS`, default both) and brain-assist (port `8790`;
 its model, voice and search settings go in an optional `brain-assist.env`, see
 the comments in `docker-compose.yml`). The guided install's minimal profile
-starts seven: the same without the coding MCP server (`eri-coding-mcp`).
+starts the same seven but serves the Brain MCP only (`MCP_ENDPOINTS=brain`);
+`--with-coding-mcp` adds the Coding one. Without the assistant:
+[the memory profile](memory-profile.md).
 Nothing else is needed to have a working brain. Optional profiles sit on top:
 
 ```bash

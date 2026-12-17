@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1825 names: A=681, B=258, C=819, D=14, E=53 (class E is not listed below).
+1831 names: A=683, B=260, C=821, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -77,7 +77,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ATTACH_STATE_DIR` | attachment-gate |  | - |  |
 | `ATTACH_STORE` | brain-assist | `1` | - |  |
 | `ATTACH_TRUSTED_MODE` | brain_core | `av_only` | example (commented) |  |
-| `AUTH_MODE` | shared | `bearer` | - |  |
+| `AUTH_MODE` | eri-mcp, shared | `bearer` | - |  |
 | `AUTOTAG_API_KEY` | eri-brain-ingest |  | - |  |
 | `AUTOTAG_BASE_URL` | eri-brain-ingest |  | - |  |
 | `BACKFILL_PAGES_STATE` | eri-brain-ingest | `/tmp/backfill-pages.json` | - |  |
@@ -100,7 +100,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BRAIN_INSTALL_DIR` | eri-brain-api |  | configuration |  |
 | `BRAIN_MARKDOWN_DIR` | eri-brain-api, install/scripts |  | configuration |  |
 | `BRAIN_MCP_OWNERS` | eri-brain-mcp |  | - |  |
-| `BRAIN_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
+| `BRAIN_MCP_PUBLIC_URL` | eri-mcp |  | example (commented) |  |
 | `BRAIN_PRIMARY_USER` | eri-brain-api, install/scripts | `owner` | configuration |  |
 | `BRAIN_PROXY_SECRET` | brain_core | `${ASSIST_PROXY_SECRET:-}` | example (commented) |  |
 | `BRAIN_REST_TOKEN` | brain-assist, brain_core, eri-brain-api, eri-brain-ingest, eri-brain-mcp, eri-coding-mcp, eri-rag-api, install/scripts, noop-bridge, shared, vdirsyncer |  | .env.example, configuration |  |
@@ -194,8 +194,9 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_TOKEN_NAMES` | brain-assist |  | configuration |  |
 | `CODE_TOOLCHAINS_DIR` | code-runner |  | configuration |  |
 | `CODE_TOOLCHAINS_RUNNER_DIR` | code-runner |  | configuration |  |
-| `CODING_MCP_PUBLIC_URL` | (compose only) |  | example (commented) |  |
+| `CODING_MCP_PUBLIC_URL` | eri-mcp |  | example (commented) |  |
 | `CODING_OWNERS` | eri-coding-mcp |  | - |  |
+| `COMPOSE_FILE` | install/scripts | `docker-compose.yml:docker-compose.memory.yml` | example (commented) |  |
 | `COMPOSE_PROFILES` | brain-assist, install/scripts | `rerank` | example (commented), configuration |  |
 | `COMPOSE_PROJECT_NAME` | (none) | `eri` | example (commented) |  |
 | `CONNECTOR_KEY` | brain_core |  | - |  |
@@ -267,6 +268,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_INFRA_URL` | install/scripts |  | - |  |
 | `ERI_MODELS_IMAGE` | (compose only) | `ghcr.io/mostlygeek/llama-swap:v278-cuda-b12921@sha256:de7c94` | - |  |
 | `ERI_PLATFORMS_FILE` | code-docker-proxy, code-runner |  | - |  |
+| `ERI_PROFILE` | (compose only) | `memory` | example (commented) |  |
 | `ERI_PROJECT_SECRETS` | eri-pi |  | - |  |
 | `ERI_PUSH_SECRET` | brain_core, install/scripts | `HERMES_PUSH_SECRET` | example (commented), configuration |  |
 | `ERI_PUSH_URL` | brain_core, eri-brain-api, install/scripts | `HERMES_PUSH_URL` | example (commented), configuration |  |
@@ -459,7 +461,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_BROKER_KEY_FILE` | brain-assist |  | configuration |  |
 | `MCP_BROKER_TRUSTED` | brain-assist |  | configuration |  |
 | `MCP_OAUTH_ALLOW_HTTP` | brain-assist |  | - |  |
-| `MCP_OAUTH_MODE` | (compose only) | `oidc` | - |  |
+| `MCP_OAUTH_MODE` | eri-mcp | `oidc` | - |  |
 | `MCP_OWNERS` | brain-assist |  | configuration |  |
 | `MCP_SECRET_FILES_DIR` | brain-assist |  | - |  |
 | `MCP_SECRET_KEY` | brain-assist |  | configuration |  |
@@ -526,12 +528,12 @@ to move class B into the admin UI is SPEC section "env audit".
 | `OAUTH2_PROXY_UPSTREAMS` | (compose only) |  | - |  |
 | `OCR_PROXY_URL` | brain-assist, eri-brain-api, eri-brain-ingest |  | - |  |
 | `OCR_URL` | eri-brain-ingest |  | - |  |
-| `OIDC_CLIENT_ID` | shared |  | example (commented), configuration |  |
+| `OIDC_CLIENT_ID` | eri-mcp, shared |  | example (commented), configuration |  |
 | `OIDC_CLIENT_SECRET` | shared |  | example (commented), configuration |  |
 | `OIDC_COOKIE_SECURE` | (compose only) | `true` | - |  |
 | `OIDC_DEFAULT_SCOPE` | shared |  | example (commented), configuration |  |
 | `OIDC_EMAIL_DOMAINS` | install/scripts | `unset.invalid` | configuration |  |
-| `OIDC_ISSUER` | shared |  | - |  |
+| `OIDC_ISSUER` | eri-mcp, shared |  | - |  |
 | `OIDC_ISSUER_URL` | (compose only) |  | example (commented) |  |
 | `OIDC_REDIRECT_URL` | (compose only) |  | example (commented) |  |
 | `OIDC_REQUIRE_SUB` | shared | `0` | example (commented), configuration |  |
@@ -574,7 +576,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `PRIVACY_GUARD_SALT_FILE` | install/scripts |  | - |  |
 | `PROACTIVE_STORE` | brain-assist | `/data/proactive.sqlite` | - |  |
 | `PROJECT_MOVES_STORE` | brain-assist |  | configuration |  |
-| `PUBLIC_BASE_URL` | shared |  | - |  |
+| `PUBLIC_BASE_URL` | eri-mcp, shared |  | - |  |
 | `PUBLIC_NEXTCLOUD_URL` | brain-assist |  | - |  |
 | `PUBLIC_PAPERLESS_URL` | brain-assist |  | - |  |
 | `PUSH_ENCRYPT` | brain-assist |  | - |  |
@@ -753,6 +755,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `BRAIN_DISPLAY_NAME` | eri-brain-api, eri-brain-mcp |  | configuration | System > Instance |
 | `BRAIN_INSIGHTS_ENABLED` | eri-brain-api, install/scripts | `0` | example (commented), configuration | Settings > Features (rows driven by features.py) |
 | `BRAIN_LIVE` | brain-assist, install/scripts |  | - | Settings > Features row `live_brain` (admin toggle) |
+| `BRAIN_MCP_SERVER_NAME` | eri-mcp |  | - | System > Instance |
 | `BRAIN_OWNER_NAME` | brain-assist, install/scripts |  | configuration | System > Instance |
 | `BRAIN_PRIMARY_NAME` | eri-brain-api |  | .env.example, configuration | System > Instance |
 | `BRAIN_REFLECT_ENABLED` | brain_core |  | - | Settings > Features (rows driven by features.py) |
@@ -792,6 +795,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `CODE_SCHEDULES_WORKER` | brain-assist | `1` | - | System > Jobs (schedules) |
 | `CODE_TASK_DEFAULT_MODE` | brain-assist | `semi_auto` | - | Settings > Features (rows driven by features.py) |
 | `CODING_DISPLAY_NAME` | eri-coding-mcp |  | configuration | System > Instance |
+| `CODING_MCP_SERVER_NAME` | eri-mcp |  | - | System > Instance |
 | `CONDENSE_MODEL` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
 | `CONSOLIDATE_EMPTY_ALARM_DAYS` | install/scripts | `7` | configuration | System > Instance > Retention |
 | `CONTEXT_KEEP_TURNS` | brain-assist |  | configuration | System > Instance > Retention |
@@ -876,7 +880,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_TRIAGE_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MATRIX_MONICA_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `MCP_ENABLED` | brain-assist | `1` | configuration | Settings > Features (rows driven by features.py) |
-| `MCP_SERVER_NAME` | eri-brain-mcp, eri-coding-mcp | `second-brain` | example (commented), configuration | System > Instance |
+| `MCP_SERVER_NAME` | eri-brain-mcp, eri-coding-mcp, eri-mcp | `second-brain` | example (commented), configuration | System > Instance |
 | `MEMORY_END_SESSION_MODE` | brain-assist |  | - | Settings > Features (rows driven by features.py) |
 | `MEMORY_END_SESSION_MODEL` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MODEL_BYOK` | brain-assist |  | configuration | Settings > Models (model registry) / Instance settings |
@@ -1306,7 +1310,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_LEGACY_FEEDS` | eri-brain-api |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
 | `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented) |  |
-| `ERI_MODULES` | brain_core, eri-brain-api |  | - |  |
+| `ERI_MODULES` | brain_core, eri-brain-api | `memory` | example (commented) |  |
 | `ERI_OWNER` | integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_POSTGRES_CONTAINER` | install/scripts |  | - |  |
 | `ERI_PROJECT_PERMISSIONS` | eri-pi |  | - |  |
@@ -1461,7 +1465,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_QUEUE_TIMEOUT_S` | brain-assist | `90` | - |  |
 | `LOCATION_LOOKUP_LOG` | brain-assist | `/data/location_lookups.jsonl` | - |  |
 | `LOCATION_SHARE_DEFAULT_USERS` | brain-assist |  | configuration |  |
-| `LOG_LEVEL` | browser-agent, noop-bridge, wa-bridge | `INFO` | - |  |
+| `LOG_LEVEL` | browser-agent, eri-mcp, noop-bridge, wa-bridge | `INFO` | - |  |
 | `LOG_STT_TEXT` | brain-assist |  | - |  |
 | `LOOP_LAG_WORKER` | brain-assist | `1` | - |  |
 | `MAIL_ALLOW_PRIVATE_CIDRS` | brain_core |  | - |  |
@@ -1504,8 +1508,10 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MCP_ALLOWED_HOSTS` | brain_core, install/scripts | `None` | configuration |  |
 | `MCP_BROKER_IDENTITY` | brain-assist | `all` | configuration |  |
 | `MCP_BROKER_TTL_S` | brain-assist | `120` | configuration |  |
+| `MCP_ENDPOINTS` | eri-mcp, install/scripts | `brain,coding` | example (commented) |  |
 | `MCP_MAX_RESPONSE_BYTES` | brain-assist | `2000000` | configuration |  |
 | `MCP_MAX_TOOLS` | brain-assist |  | configuration |  |
+| `MCP_OAUTH` | eri-mcp | `auto` | example (commented) |  |
 | `MCP_RESULT_MAX_CHARS` | brain-assist |  | configuration |  |
 | `MCP_SCHEMA_MAX_CHARS` | brain-assist |  | configuration |  |
 | `MCP_SESSION_TTL_S` | brain-assist | `600` | configuration |  |

@@ -693,8 +693,8 @@ Before you do, know what it means:
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
-| `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for `search_offline_docs` / `read_offline_doc` (Stack Exchange programming sites, Arch Wiki, DevDocs) and ERI Code's `docs_search` / `docs_read`; empty = tools not registered. Set it in the `environment` of the `eri-coding-mcp` service (e.g. a compose overlay): that service does not read `.env` wholesale |
-| `DOCS_INDEX_URL` | no | (empty) | The local docs index service (SPEC §781, e.g. `http://docs-index:8780`). When set, eri-coding-mcp registers `docs_search` / `docs_open` / `docs_sources` (and keeps `search_offline_docs` / `read_offline_doc` as deprecated aliases of them); `KIWIX_URL` then only serves old Kiwix paths. Budget per turn: 4 searches, 3 opens, ~4k tokens; 60 calls per session |
+| `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for `search_offline_docs` / `read_offline_doc` (Stack Exchange programming sites, Arch Wiki, DevDocs) and ERI Code's `docs_search` / `docs_read`; empty = tools not registered. Set it in the `environment` of the `eri-mcp` service (e.g. a compose overlay): that service does not read `.env` wholesale |
+| `DOCS_INDEX_URL` | no | (empty) | The local docs index service (SPEC §781, e.g. `http://docs-index:8780`). When set, the Coding MCP (in `eri-mcp`) registers `docs_search` / `docs_open` / `docs_sources` (and keeps `search_offline_docs` / `read_offline_doc` as deprecated aliases of them); `KIWIX_URL` then only serves old Kiwix paths. Budget per turn: 4 searches, 3 opens, ~4k tokens; 60 calls per session |
 | `DOCS_INDEX_TOKEN` | no | (empty) | Bearer token the docs-index service requires (`DOCS_INDEX_TOKEN` there too); empty = no token (private network only) |
 
 ### docs-index service and nightly build (SPEC §781, optional, off unless you deploy it)
@@ -735,7 +735,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `ERI_SOURCE_URL` | no | `https://github.com/enricof64/eri` | Where this install offers its corresponding source (a courtesy link under MPL-2.0): `/v1/about` of eri-brain-api and the RAG API. Set it to your fork if you modify ERI |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |
 | `CODING_DISPLAY_NAME` | no | `ERI Coding` | Name the coding MCP presents itself with (OAuth metadata) |
-| `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where eri-brain-api, eri-brain-mcp, eri-brain-ingest and brain-assist reach the RAG service |
+| `RAG_API_URL` | no | `http://eri-rag-api:8771` | Where eri-brain-api, eri-mcp, eri-brain-ingest and brain-assist reach the RAG service |
 | `RAG_UPSTREAM` | no | `http://eri-rag-api:8771` | The same, for the dashboard's nginx (`/rag/`) |
 | `OPS_RAG_CONTAINER` | no | `eri-rag-api` | brain-assist: container name of the RAG service for the ops tools (status, logs, restart) |
 | `OPS_CONTAINERS`, `OPS_LOG_KEYS`, `OPS_SCRIPT_KEYS`, `OPS_HEALTH_KEYS` | no | empty | brain-assist, `stato_server` (read-only ops): comma lists copied from the host broker's whitelists (containers, log keys, readable scripts, health keys). Empty = the tool accepts none of that kind and says so |
@@ -750,7 +750,7 @@ Build: `python -m docs_index.build --out <index dir> --zim-dir <zims> --src-dir 
 | `HYGIENE_ARCHIVE` | no | (empty) | Host script `memory-hygiene.py`: `1` lets the monthly decay pass really soft-archive obsolete memories (tag `archived`, never deleted, undo at `POST /v1/memories/<id>/unarchive`); unset = it only reports. `MAX_ARCHIVE` (10) caps a run, `ARCHIVE_MONTHS` (6) is the age floor (SPEC §244) |
 | `FULL_MAX_SUPERSEDED` | no | `200` | Host script `full-consolidation.py`: cap on rows marked superseded per weekly run; when hit it stops cleanly and reports «cap reached, N pending» (SPEC §244) |
 | `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Host script `consolidate.py`: it exits 1 and notifies when the nightly input was empty for more than this many consecutive days (SPEC §244) |
-| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (empty) / `eri-coding-mcp` | Image `update-graphs.sh` runs graphify in: the exact image, or else the image of the first running container listed; no image = the job fails |
+| `GRAPHIFY_IMAGE` / `GRAPHIFY_IMAGE_CONTAINERS` | no | (empty) / `eri-mcp eri-coding-mcp` | Image `update-graphs.sh` runs graphify in: the exact image, or else the image of the first running container listed; no image = the job fails |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (empty) | SiYuan notebook (by name) for notes written without one; empty = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Install directory shown in Sistema, Automazioni |
 | `BRAIN_COMPOSE_DIR` | no | `/srv/second-brain` | Compose directory shown in Sistema, Automazioni |

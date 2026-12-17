@@ -92,7 +92,7 @@ weak_secret() {
 # ERI_ALLOW_WEAK_SECRETS=1 downgrades everything to a warning (throw-away test stacks).
 check_weak_secrets() {
   _env="$1"; _first="$2"; _bad=0
-  for _k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
+  for _k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN BRAIN_PROXY_SECRET ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
     _val="$(get_kv "$_env" "$_k")"
     [ -n "$_val" ] || continue
     if _why="$(weak_secret "$_val")"; then
@@ -109,4 +109,48 @@ check_weak_secrets() {
   if [ "$_bad" = 1 ]; then
     die "refusing to start with example or weak secrets. Delete the line(s) above from .env and run ./install.sh again: it generates a strong value. For BRAIN_REST_TOKEN on a stack that is already running, run ./install.sh --harden afterwards so the new token is registered (otherwise REST auth in enforce blocks the containers' own traffic). Throw-away test stack only: ERI_ALLOW_WEAK_SECRETS=1."
   fi
+}
+
+# ── the four MCP containers that became `eri-mcp` ───────────────────────────
+# An install made before the merge has eri-brain-mcp (and maybe eri-coding-mcp, brain-mcp-oauth, coding-mcp-oauth) running
+# on the host ports 8767/8768/8777/8778 that eri-mcp now publishes. Left alone they make `up` fail with "port is already
+# allocated", and they are orphans: `compose ps --services` lists them and `compose pull/up <name>` then says "no such service".
+# retire_old_mcp_containers PROJECT: stops and removes THIS project's containers of those four services (by compose label,
+# never by name pattern), and sets OLD_CODING_MCP=1 when the coding one was running (the person used it: keep serving it).
+retire_old_mcp_containers() {
+  _p="$1"; OLD_CODING_MCP=0; OLD_MCP_RETIRED=""
+  for _s in eri-brain-mcp eri-coding-mcp brain-mcp-oauth coding-mcp-oauth; do
+    _ids="$(docker ps -aq --filter "label=com.docker.compose.project=$_p" --filter "label=com.docker.compose.service=$_s" 2>/dev/null || true)"
+    [ -n "$_ids" ] || continue
+    if [ "$_s" = eri-coding-mcp ] && [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$_p" --filter "label=com.docker.compose.service=$_s" 2>/dev/null)" ]; then
+      OLD_CODING_MCP=1
+    fi
+    # shellcheck disable=SC2086
+    docker stop $_ids >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    docker rm $_ids >/dev/null 2>&1 || true
+    OLD_MCP_RETIRED="$OLD_MCP_RETIRED $_s"
+  done
+}
+
+# keep_known_services "a b c" -> the words that are services of the current compose configuration
+keep_known_services() {
+  _known="$(docker compose config --services 2>/dev/null | tr '\n' ' ')"
+  [ -n "$_known" ] || { echo "$1"; return 0; }
+  _out=""
+  for _s in $1; do case " $_known " in *" $_s "*) _out="$_out $_s" ;; esac; done
+  echo "${_out# }"
+}
+
+# modules_without_memory LIST -> the ERI_MODULES list of a memory install turned into an essential one: `memory` removed,
+# and `assist` added when something else is left (a list without `assist` would hide the assistant that now runs).
+modules_without_memory() {
+  _l="$(printf '%s' "$1" | tr ';' ',' | tr ' ' ',' | tr -s ',' | tr 'A-Z' 'a-z')"
+  _out=""
+  _oldifs="$IFS"; IFS=','
+  for _w in $_l; do
+    case "$_w" in ""|memory) ;; *) _out="${_out:+$_out,}$_w" ;; esac
+  done
+  IFS="$_oldifs"
+  case "$_out" in ""|all) echo "" ;; *",assist,"*|"assist,"*|*",assist"|assist) echo "$_out" ;; *) echo "$_out,assist" ;; esac
 }

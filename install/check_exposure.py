@@ -74,6 +74,17 @@ def check(env: Dict[str, str]) -> List[Tuple[str, str]]:
             found.append((sev, f"{var}={spec}: {what} is reachable from the network. "
                                "Put TLS and authentication in front of it, or set it back to "
                                f"{default} (docs/operate/hardening.md)."))
+    # eri-mcp: the Brain and the Coding listener share ONE process (the coding one mounts the repos and runs
+    # graphify). A Brain listener published beyond loopback should not live there: docker-compose.mcp-split.yml.
+    endpoints = [w.strip() for w in (get("MCP_ENDPOINTS", "brain,coding") or "brain,coding").replace(" ", ",").split(",") if w.strip()]
+    split = "docker-compose.mcp-split.yml" in get("COMPOSE_FILE", "")
+    if "coding" in endpoints and "brain" in endpoints and not split:
+        for var in ("SB_BRAIN_MCP_PORT", "SB_BRAIN_MCP_OAUTH_PORT"):
+            if not is_loopback_publish(get(var, PORTS[var][0])):
+                found.append(("warning", f"{var} is published beyond loopback while the Brain and the Coding MCP run in the same "
+                                         "container (MCP_ENDPOINTS=brain,coding): run them apart with "
+                                         "COMPOSE_FILE=docker-compose.yml:docker-compose.mcp-split.yml, or set MCP_ENDPOINTS=brain "
+                                         "(docs/operate/modular-core.md)."))
     mode = (get("REST_AUTH_MODE", "enforce") or "enforce").lower()
     if mode != "enforce":
         found.append(("warning", f"REST_AUTH_MODE={mode}: requests without a token are not refused. "

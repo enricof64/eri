@@ -73,7 +73,7 @@ the code. Each Python suite runs **from its own directory**.
 
 Same shape for `code-docker-proxy`, `chef-agent`, `finance-agent`,
 `health-agent`, `noop-bridge`, `browser-agent`,
-`eri-brain-mcp`, `eri-coding-mcp`: `cd <dir> && python -m pytest tests -q`.
+`eri-brain-mcp`, `eri-coding-mcp`, `eri-mcp`: `cd <dir> && python -m pytest tests -q`.
 Run one file or one test while you work: `python -m pytest tests/test_x.py -q -k name`.
 
 Lint (what CI runs):

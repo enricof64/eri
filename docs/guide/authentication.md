@@ -85,7 +85,7 @@ token you create in the dashboard:
 
 They work with Claude Code, the Claude desktop and web clients, and any other
 MCP client. Remote clients that want OAuth with dynamic client registration use
-the `auth` profile's `brain-mcp-oauth` and `coding-mcp-oauth` instead. A good
+the OAuth fronts of `eri-mcp` (ports 8777 and 8778, started when `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `BRAIN_MCP_PUBLIC_URL` / `CODING_MCP_PUBLIC_URL` are set) instead. A good
 client calls `how_this_brain_works` once to learn the conventions,
 `search_memories` at the start of a conversation, and `log_coding_session` at
 the end of a development session.

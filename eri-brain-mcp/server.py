@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_access_token
 from brain_auth import safe_id, quote_segment, token_scopes, token_writable, effective_user, effective_writer, caller_person
 from brain_oauth import build_auth, register_oauth_routes
+from mcp_factory import ToolRegistry
 import compat_env
 
 ERI_BRAIN_API_URL = compat_env.get("ERI_BRAIN_API_URL", "MEM0_API_URL", "MEM0_API", default="http://eri-brain-api:8050") # compat:old-name
@@ -32,7 +33,6 @@ _REST_H = ({"Authorization": f"Bearer {os.getenv('BRAIN_REST_TOKEN', '')}"}
 # un impianto esistente lo fissa per non disorientare i client già collegati.
 BRAIN_DISPLAY_NAME = (os.getenv("BRAIN_DISPLAY_NAME") or "ERI Brain").strip()
 MCP_SERVER_NAME = (os.getenv("MCP_SERVER_NAME") or "second-brain").strip()
-auth = build_auth(BRAIN_DISPLAY_NAME, bearer_scopes=["brain"])
 
 
 # ── Owner-only tools (multi-user audit 2026-10-11, finding 7) ───────────────
@@ -230,25 +230,49 @@ When two memories conflict, trust the newer one — and fix the old one with
 `update_memory` instead of adding a duplicate.
 """
 
-mcp = FastMCP(
-    MCP_SERVER_NAME,
-    auth=auth,
-    instructions=(
-        f"Persistent second brain, one archive per registered user "
-        f"(default user_id '{DEFAULT_USER}', shared scope '{SHARED_SCOPE}'). "
-        "Two layers: personal memories (search_memories/add_memory) and document RAG "
-        "(search_documents/get_document). Journal for episodic events (add_journal_entry/get_journal). "
-        "Coding sessions are in the eri-coding MCP. "
-        "Call how_this_brain_works for the full guide. Always search memories at "
-        "conversation start; always pass source_ui identifying your client app when writing."
-    ),
+INSTRUCTIONS = (
+    f"Persistent second brain, one archive per registered user "
+    f"(default user_id '{DEFAULT_USER}', shared scope '{SHARED_SCOPE}'). "
+    "Two layers: personal memories (search_memories/add_memory) and document RAG "
+    "(search_documents/get_document). Journal for episodic events (add_journal_entry/get_journal). "
+    "Coding sessions are in the eri-coding MCP. "
+    "Call how_this_brain_works for the full guide. Always search memories at "
+    "conversation start; always pass source_ui identifying your client app when writing."
 )
 
-register_oauth_routes(mcp)
+# The tools are declared here and registered on a FastMCP instance by build_server(): the auth mode and
+# the public URL belong to a listener, not to the module, so one process can hold several (`eri-mcp`).
+# `@tool("<module>")` names the optional module a tool needs (brain_core.modules): when the install does
+# not have it the tool is not advertised.
+_tool_registry = ToolRegistry()
+tool = _tool_registry.tool
+
+
+def build_server(mode=None, public_base_url=None, *, name=None, enabled=None) -> FastMCP:
+    """A FastMCP with this server's tools. `mode`/`public_base_url`: the auth of THIS listener (default:
+    AUTH_MODE / PUBLIC_BASE_URL of the process); `enabled(group)`: False leaves out a module's tools."""
+    mcp = FastMCP(
+        name or MCP_SERVER_NAME,
+        auth=build_auth(BRAIN_DISPLAY_NAME, bearer_scopes=["brain"], mode=mode, public_base_url=public_base_url),
+        instructions=INSTRUCTIONS,
+    )
+    register_oauth_routes(mcp, mode, public_base_url)
+    _tool_registry.register(mcp, enabled)
+    return mcp
+
+
+def __getattr__(attr):
+    """`server.mcp`: the server of the process-wide AUTH_MODE, built on first use (tests, `python server.py`)."""
+    if attr == "mcp":
+        mcp = build_server()
+        globals()["mcp"] = mcp
+        return mcp
+    raise AttributeError(attr)
+
 
 # ── Meta ───────────────────────────────────────────────────────────────────
 
-@mcp.tool()
+@tool()
 async def how_this_brain_works() -> str:
     """Full guide to this second brain: layers, conventions (user_ids, tags,
     categories, projects) and the recommended retrieval strategy. Call this
@@ -266,7 +290,7 @@ NO_MEMORIES = ("No relevant memories found. If the user asked about a file, invo
 NO_DOCUMENTS = ("No relevant documents found. If the user asked about their own life "
                 "(preferences, people, plans, health), try search_memories.")
 
-@mcp.tool()
+@tool()
 async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) -> str:
     """One-shot search across ALL layers of the brain at once: memories,
     journal, coding sessions, documents (incl. the SiYuan wiki), knowledge,
@@ -331,7 +355,7 @@ async def ask_brain(query: str, user_id: str = DEFAULT_USER, limit: int = 12) ->
             lines.append(f"[{h['layer']}{shared}]{when} ({ref})\n{h['text'][:400]}")
         return head + "\n\n---\n\n".join(lines)
 
-@mcp.tool()
+@tool()
 async def explore_entity(name: str, user_id: str = DEFAULT_USER) -> str:
     """Explore a person, place, project, technology or concept in the semantic
     knowledge graph: who/what it is connected to (typed relations) and the
@@ -361,7 +385,7 @@ async def explore_entity(name: str, user_id: str = DEFAULT_USER) -> str:
 
 # ── Memory tools (mem0) ────────────────────────────────────────────────────
 
-@mcp.tool()
+@tool()
 async def add_memory(content: str, user_id: str = DEFAULT_USER, source_ui: str = "unknown",
                      tags: Optional[list] = None, category: str = "",
                      project: str = "") -> str:
@@ -404,7 +428,7 @@ def _add_memory_reply(data: dict) -> str:
             "database did not change. If the fact must be kept, rephrase it as "
             "a declarative statement (subject + fact) and retry.")
 
-@mcp.tool()
+@tool()
 async def search_memories(query: str, user_id: str = DEFAULT_USER, limit: int = 10,
                           category: str = "", project: str = "",
                           tags: Optional[list] = None,
@@ -441,7 +465,7 @@ async def search_memories(query: str, user_id: str = DEFAULT_USER, limit: int = 
     lines.sort(key=lambda x: x[0], reverse=True)
     return "\n".join(l for _, l in lines[:limit])
 
-@mcp.tool()
+@tool()
 async def get_all_memories(user_id: str = DEFAULT_USER, category: str = "",
                            project: str = "") -> str:
     """List all stored personal memories for a user, optionally filtered by
@@ -459,7 +483,7 @@ async def get_all_memories(user_id: str = DEFAULT_USER, category: str = "",
         lines = [f"[{m.get('id','?')}] {m.get('memory', str(m))}" for m in results]
         return f"{len(results)} memories for '{user_id}':\n" + "\n".join(lines)
 
-@mcp.tool()
+@tool()
 async def update_memory(memory_id: str, new_content: str) -> str:
     """Rewrite an existing memory in place (e.g. a fact changed or was wrong).
     Prefer this over add_memory when correcting something already stored —
@@ -472,7 +496,7 @@ async def update_memory(memory_id: str, new_content: str) -> str:
                           json={"memory": new_content})
         return "Updated." if r.status_code == 200 else f"Error {r.status_code}."
 
-@mcp.tool()
+@tool()
 async def delete_memory(memory_id: str) -> str:
     """Delete a specific personal memory by its ID."""
     memory_id = safe_id(memory_id, "memory id")
@@ -484,7 +508,7 @@ async def delete_memory(memory_id: str) -> str:
 
 # ── Journal (episodic / time layer) ────────────────────────────────────────
 
-@mcp.tool()
+@tool()
 async def add_journal_entry(text: str = "", date: str = "", tags: Optional[list] = None,
                             user_id: str = DEFAULT_USER, source_ui: str = "unknown",
                             content: str = "", metadata: Optional[dict] = None) -> str:
@@ -505,7 +529,7 @@ async def add_journal_entry(text: str = "", date: str = "", tags: Optional[list]
         r.raise_for_status()
         return f"Journal entry saved{f' for {date}' if date else ''}."
 
-@mcp.tool()
+@tool()
 async def add_journal_audio(audio_b64: str, filename: str = "diary.m4a",
                             date: str = "", user_id: str = DEFAULT_USER,
                             analyze: bool = True) -> str:
@@ -532,7 +556,7 @@ async def add_journal_audio(audio_b64: str, filename: str = "diary.m4a",
         if d.get("facts_stored"): parts.append(f"{d['facts_stored']} fact(s) saved to memory.")
         return "\n".join(parts)
 
-@mcp.tool()
+@tool()
 async def get_journal(date_from: str = "", date_to: str = "",
                       user_id: str = DEFAULT_USER, limit: int = 30,
                       include_shared: bool = True) -> str:
@@ -571,7 +595,7 @@ async def get_journal(date_from: str = "", date_to: str = "",
 # l'ingest non ha nulla da importare — e in questo periodo non ha nulla,
 # perche' il rilevamento delle soste sul telefono e' di fatto spento.
 
-@mcp.tool()
+@tool("map")
 async def where_am_i(user_id: str = DEFAULT_USER) -> str:
     """
     Where the person is right now, according to their phone's GPS (Dawarich).
@@ -595,7 +619,7 @@ async def where_am_i(user_id: str = DEFAULT_USER) -> str:
             f"Recorded: {d.get('age_human', '?')} — {d.get('at', '?')}\n"
             f"Accuracy: {d.get('accuracy_m', '?')} m")
 
-@mcp.tool()
+@tool("map")
 async def where_was_i(start: str = "", end: str = "", user_id: str = DEFAULT_USER) -> str:
     """
     The GPS track between two dates (YYYY-MM-DD), from Dawarich.
@@ -634,7 +658,7 @@ async def where_was_i(start: str = "", end: str = "", user_id: str = DEFAULT_USE
 
 # ── RAG document search ────────────────────────────────────────────────────
 
-@mcp.tool()
+@tool()
 async def search_documents(query: str, source: str = "", user_id: str = DEFAULT_USER, limit: int = 8) -> str:
     """Search the files ingested from Paperless, Nextcloud and AFFiNE: invoices, contracts, letters, mails, manuals, notes. Use it ONLY when the user asks about a document or file. Not for facts about the user's life: those are in search_memories, search it first.
 
@@ -695,7 +719,7 @@ def paginate_document_text(title: str, source: str, text: str, offset: int = 0,
     return out
 
 
-@mcp.tool()
+@tool()
 async def get_document(doc_id: str, user_id: str = DEFAULT_USER, offset: int = 0,
                        max_chars: int = DOC_PAGE_DEFAULT) -> str:
     """Read the text of one indexed document by its doc_id (from search_documents or
@@ -775,7 +799,7 @@ def _doc_notes_mcp(d: dict) -> list:
     return []
 
 
-@mcp.tool()
+@tool()
 async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: int = 50,
                          order: str = "recent", title_contains: str = "",
                          indexed_from: str = "", indexed_to: str = "", date_from: str = "",
@@ -841,7 +865,7 @@ async def list_documents(user_id: str = DEFAULT_USER, source: str = "", limit: i
         return "\n\n".join(lines)
 
 
-@mcp.tool()
+@tool()
 async def count_documents(user_id: str = DEFAULT_USER, source: str = "", category: str = "",
                           tag: str = "", title_contains: str = "", indexed_from: str = "",
                           indexed_to: str = "", date_from: str = "", date_to: str = "",
@@ -882,7 +906,7 @@ async def count_documents(user_id: str = DEFAULT_USER, source: str = "", categor
 
 # ── Project registry ──────────────────────────────────────────────────────────
 
-@mcp.tool()
+@tool("work")
 async def list_projects(status: str = "") -> str:
     """List all projects in the registry with their Forgejo/GitHub URLs.
     Call this before tagging a memory with project= to verify the slug exists.
@@ -909,7 +933,7 @@ async def list_projects(status: str = "") -> str:
     return f"{len(projects)} projects:\n" + "\n".join(lines)
 
 
-@mcp.tool()
+@tool("work")
 async def create_project(slug: str, name: str, forgejo_url: str = "",
                           github_url: str = "", description: str = "",
                           language: str = "") -> str:
@@ -932,7 +956,7 @@ async def create_project(slug: str, name: str, forgejo_url: str = "",
 
 # ── Personal/family knowledge base (SiYuan) ─────────────────────────────────
 
-@mcp.tool()
+@tool("wiki")
 async def search_knowledge(query: str, limit: int = 10) -> str:
     """Search the personal/household knowledge base (SiYuan wiki) — brain-dump
     notes, ideas, how-tos. Shared across the deployment, not user-scoped."""
@@ -947,7 +971,7 @@ async def search_knowledge(query: str, limit: int = 10) -> str:
             f"[{b.get('id','?')}] {b.get('hPath','')}\n{(b.get('content') or '')[:400]}"
             for b in blocks)
 
-@mcp.tool()
+@tool("wiki")
 async def save_note(path: str, markdown: str) -> str:
     """Create a new note in the personal knowledge base. path: e.g.
     '/ideas/kitchen-renovation' (folders via slashes)."""
@@ -957,7 +981,7 @@ async def save_note(path: str, markdown: str) -> str:
         r.raise_for_status()
         return f"Note created: {path} (id: {r.json().get('data')})"
 
-@mcp.tool()
+@tool("wiki")
 async def append_note(doc_id: str, markdown: str) -> str:
     """Append content to an existing note/document by its SiYuan block id
     (from search_knowledge)."""
@@ -1037,7 +1061,7 @@ def _live_user(requested: str) -> str:
     return u
 
 
-@mcp.tool()
+@tool("tasks")
 async def list_task_projects(user_id: str = "") -> str:
     """List the person's task lists (their own task store). Each list's id can
     be passed to list_tasks / create_task."""
@@ -1054,7 +1078,7 @@ async def list_task_projects(user_id: str = "") -> str:
                      + (" (read-only)" if tl.get("readonly") else "") for tl in lists)
 
 
-@mcp.tool()
+@tool("tasks")
 async def list_tasks(list_id: str = "", done: bool = False, user_id: str = "") -> str:
     """List the person's tasks, optionally only one list (id from
     list_task_projects). done=False (default) shows only open tasks."""
@@ -1072,7 +1096,7 @@ async def list_tasks(list_id: str = "", done: bool = False, user_id: str = "") -
     return "\n".join(_task_line(t) for t in tasks)
 
 
-@mcp.tool()
+@tool("tasks")
 async def create_task(title: str, list_id: str = "", notes: str = "", due: str = "",
                       priority: int = 0, user_id: str = "") -> str:
     """Create a task in the person's own task store. list_id: from
@@ -1092,7 +1116,7 @@ async def create_task(title: str, list_id: str = "", notes: str = "", due: str =
     return f"Task created: {_task_line(data)}"
 
 
-@mcp.tool()
+@tool("tasks")
 async def update_task(task_id: str, title: str = "", done: Optional[bool] = None,
                       due: str = "", notes: str = "", priority: int = -1,
                       clear_due: bool = False, list_id: str = "", user_id: str = "") -> str:
@@ -1121,7 +1145,7 @@ async def update_task(task_id: str, title: str = "", done: Optional[bool] = None
 
 # ── People / CRM (Monica) ────────────────────────────────────────────────────
 
-@mcp.tool()
+@tool("crm")
 async def list_contacts(query: str = "", limit: int = 20, user_id: str = "") -> str:
     """List/search people in the personal CRM (Monica). Pass query to filter by
     name. Returns each contact's id (use it with the other crm tools)."""
@@ -1135,7 +1159,7 @@ async def list_contacts(query: str = "", limit: int = 20, user_id: str = "") -> 
         return "\n".join(f"[{x['id']}] {x['name']}" + (f" — {x['description']}" if x.get('description') else "")
                          for x in contacts)
 
-@mcp.tool()
+@tool("crm")
 async def get_contact(contact_id: int, user_id: str = "") -> str:
     """Full detail for one CRM contact (fields, addresses, description)."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
@@ -1148,7 +1172,7 @@ async def get_contact(contact_id: int, user_id: str = "") -> str:
                            "description": d.get("description"),
                            "information": d.get("information")}, ensure_ascii=False)[:1500]
 
-@mcp.tool()
+@tool("crm")
 async def log_interaction(contact_id: int, summary: str, description: str = "",
                           happened_at: str = "", user_id: str = "") -> str:
     """Log an interaction/activity with a person (e.g. 'called mum', 'lunch with
@@ -1161,7 +1185,7 @@ async def log_interaction(contact_id: int, summary: str, description: str = "",
         r.raise_for_status()
         return f"Interaction logged for contact {contact_id}."
 
-@mcp.tool()
+@tool("crm")
 async def add_contact_note(contact_id: int, body: str, user_id: str = "") -> str:
     """Attach a free-text note to a CRM contact."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
@@ -1171,7 +1195,7 @@ async def add_contact_note(contact_id: int, body: str, user_id: str = "") -> str
         r.raise_for_status()
         return f"Note added to contact {contact_id}."
 
-@mcp.tool()
+@tool("crm")
 async def create_reminder(contact_id: int, title: str, initial_date: str,
                           frequency_type: str = "one_time", frequency_number: int = 1,
                           user_id: str = "") -> str:
@@ -1188,4 +1212,5 @@ async def create_reminder(contact_id: int, title: str, initial_date: str,
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http", host="0.0.0.0", port=8766)
+    # Standalone: one listener, the process-wide AUTH_MODE. The image runs `python -m eri_mcp` instead.
+    __getattr__("mcp").run(transport="streamable-http", host="0.0.0.0", port=8766)
