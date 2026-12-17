@@ -3,6 +3,7 @@
 import pytest
 
 from assist import features
+from assist.tasks import registry
 from assist.features import Facts, MISSING, PARTIAL, READY, UNKNOWN
 from conftest import bearer
 
@@ -101,7 +102,7 @@ def test_gather_survives_a_dead_registry(fake, monkeypatch):
     config.reset()
     f = asyncio.run(features.gather(p))
     assert isinstance(f, Facts) and f.flags["searxng"] is False
-    assert f.task_backend in ("", "caldav", "vikunja")
+    assert f.task_backend in ("", *registry.slugs())
 
 
 def test_notes_are_ready_on_the_internal_store_without_nextcloud():

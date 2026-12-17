@@ -44,6 +44,7 @@ from .. import http
 from ..errors import ApiError
 from . import ical, vtodo
 from .backend import Capabilities, ConflictError, Share
+from .registry import BuildCtx, StoreSpec
 from .model import Task, TaskList, apply_changes
 
 NS = {"d": "DAV:", "c": "urn:ietf:params:xml:ns:caldav", "cs": "http://calendarserver.org/ns/",
@@ -576,3 +577,25 @@ class CalDavBackend:
         await self._share_post(list_id, (
             '<?xml version="1.0"?><oc:share xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><oc:remove>'
             f'<d:href>principal:principals/users/{xml_escape(principal)}</d:href></oc:remove></oc:share>'))
+
+
+# ── registration (registry.py) ──────────────────────────────────────────────
+
+def _caldav_creds(*cfgs: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
+    """First config with url+user+password; `tasks` uses url/user/password too."""
+    for c in cfgs:
+        url, user, pwd = (str(c.get(k) or "").strip() for k in ("url", "user", "password"))
+        if url and user and pwd:
+            return url.rstrip("/"), user, pwd
+    return None
+
+
+async def _build(ctx: BuildCtx) -> Optional[CalDavBackend]:
+    """The person's `tasks` connector, else their `caldav`, else their `nextcloud` one."""
+    creds = _caldav_creds(ctx.cfg, await ctx.conf("caldav"), await ctx.conf("nextcloud"))
+    if not creds:
+        return None
+    return await CalDavBackend(*creds, tz=ctx.tz).discover()
+
+
+STORE = StoreSpec("caldav", "CalDAV", _build, default=True, order=0)

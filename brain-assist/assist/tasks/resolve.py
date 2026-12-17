@@ -4,12 +4,12 @@
 Order (first match wins):
 
 1. connector `tasks` of the person (`packages/brain_core/connectors/tasks.py`):
-   - `backend = vikunja` → their own Vikunja (`vikunja_url` + `vikunja_token`);
-     without a token → not configured;
-   - `backend = caldav` or empty → CalDAV with the `tasks` connector's
-     url/user/password, else the person's `caldav` connector, else their
-     `nextcloud` connector (same per-person credentials as the calendar);
-2. none of these → not configured (`reason: not_linked`).
+   `backend` names a registered store (`registry.py`, each adapter declares
+   its own `STORE`): the store's builder reads the person's connectors (e.g.
+   vikunja: `vikunja_url` + `vikunja_token`, without a token → not configured,
+   never a fallback; caldav: `tasks`, else `caldav`, else `nextcloud`
+   connector); an empty or unknown `backend` uses the default store (caldav);
+2. the builder returns nothing → not configured (`reason: not_linked`).
 
 The install's single legacy Vikunja account (eri-brain-api's `VIKUNJA_TOKEN`,
 `TASKS_LEGACY_VIKUNJA`) is no longer a task store here: removed on
@@ -20,22 +20,24 @@ a fallback folder inside somebody else's Nextcloud is never used here.
 """
 from __future__ import annotations
 
-import os
+import logging
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from .. import docstores
 from ..dates import tz as home_tz
+from . import registry
 from .backend import TaskBackend
-from .caldav import CalDavBackend
-from .vikunja import DirectVikunja, VikunjaBackend
+from .caldav import _caldav_creds  # noqa: F401 — migrate.py
+
+log = logging.getLogger("brain-assist.tasks")
 
 
 @dataclass
 class Resolved:
     backend: Optional[TaskBackend]
-    kind: str                       # caldav | vikunja | ""
+    kind: str                       # a registered store slug | ""
     reason: Optional[str] = None    # not_linked | ... when backend is None
     default_list: str = ""          # list NAME preferred for new tasks (connector field)
 
@@ -44,15 +46,6 @@ async def _conf(service: str, user_id: str) -> Dict[str, Any]:
     d = await docstores._connection(service)
     cfg = (d.get("users") or {}).get(user_id) or {}
     return cfg if isinstance(cfg, dict) else {}
-
-
-def _caldav_creds(*cfgs: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
-    """First config with url+user+password; `tasks` uses url/user/password too."""
-    for c in cfgs:
-        url, user, pwd = (str(c.get(k) or "").strip() for k in ("url", "user", "password"))
-        if url and user and pwd:
-            return url.rstrip("/"), user, pwd
-    return None
 
 
 _CACHE: Dict[str, Tuple[float, Resolved]] = {}
@@ -78,14 +71,16 @@ async def _resolve(user_id: str) -> Resolved:
     choice = str(tasks_cfg.get("backend") or "").strip().lower()
     default_list = str(tasks_cfg.get("default_list") or "").strip()
 
-    if choice == "vikunja":
-        url = str(tasks_cfg.get("vikunja_url") or os.getenv("VIKUNJA_URL") or "").strip()
-        token = str(tasks_cfg.get("vikunja_token") or "").strip()
-        if url and token:
-            return Resolved(VikunjaBackend(DirectVikunja(url, token), tz), "vikunja", None, default_list)
-        return Resolved(None, "", "not_linked")
+    spec = registry.get(choice)
+    if spec is None:
+        if choice:
+            log.warning("unknown task store %r for %s: using %s", choice, user_id, registry.default().slug)
+        spec = registry.default()
 
-    creds = _caldav_creds(tasks_cfg, await _conf("caldav", user_id), await _conf("nextcloud", user_id))
-    if creds:
-        return Resolved(await CalDavBackend(*creds, tz=tz).discover(), "caldav", None, default_list)
-    return Resolved(None, "", "not_linked")
+    async def conf(service: str) -> Dict[str, Any]:
+        return await _conf(service, user_id)
+
+    backend = await spec.build(registry.BuildCtx(user_id, tz, tasks_cfg, conf))
+    if backend is None:
+        return Resolved(None, "", "not_linked")
+    return Resolved(backend, spec.slug, None, default_list)

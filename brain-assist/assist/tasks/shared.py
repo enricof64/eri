@@ -47,6 +47,7 @@ from .. import notify as notify_mod
 from ..auth import Principal
 from ..errors import ApiError
 from . import resolve
+from .backend import can_share
 from .model import Task, TaskList
 
 log = logging.getLogger("brain-assist.tasks.shared")
@@ -181,7 +182,7 @@ async def caldav_account(user_id: str) -> Optional[Tuple[str, str]]:
     except ApiError:
         return None
     b = r.backend
-    if r.kind != "caldav" or b is None:
+    if b is None or not can_share(b):
         return None
     return getattr(b, "origin", ""), getattr(b, "user", "")
 
@@ -253,7 +254,7 @@ async def members(ctx, tl: TaskList) -> List[Dict[str, Any]]:
     """`[{user_id, display_name, initials, owner, write, pending}]` of a shared
     list, owner first. Read from the OWNER's calendar (only the owner sees
     the full share list on Nextcloud); cached `MEMBERS_TTL_S`."""
-    if not is_shared(tl) or getattr(ctx.backend, "name", "") != "caldav":
+    if not is_shared(tl) or not can_share(ctx.backend):
         return []
     hit = _MEMBERS.get(tl.key)       # type: ignore[arg-type]
     if hit and hit[0] > time.time():
