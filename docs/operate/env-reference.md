@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1827 names: A=681, B=259, C=820, D=14, E=53 (class E is not listed below).
+1828 names: A=681, B=260, C=820, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -864,6 +864,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_MODEL` | brain_core, code-runner, docs, eri-brain-api, eri-brain-ingest, install/scripts, integrations/mealie | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
 | `LOCAL_MODELS` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
+| `MAIL_ASSIST_LOCAL_MODELS` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ASSIST_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_AUTOREPLY_` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |

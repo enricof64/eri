@@ -59,7 +59,8 @@ facts in SPEC §941.2.5 are marked not verified until tested with a real account
 | `MAIL_SYNC_MAX_JOBS` | backfill jobs at once per installation, for the worker (default 2) |
 | `MAIL_WORKER` | `inline` (default): the chat process runs a backfill itself. `external`: only a separate worker runs jobs (`python -m assist.mailclient.worker`, same image; there is no compose service for it in this repository, add one that runs that command with the same environment and the same store mount) |
 | `MAIL_CLIENT_WRITES` | `1` lets a person turn on organising for a mailbox (archive, star, read, trash, spam, rule actions that move or flag). Default off: with it off no route can change a mailbox, whatever a person ticks |
-| `MAIL_ASSIST_MODEL` | the model of the writing assistant (default `MAIL_MODEL`, else the batch model). A cloud model is used only for a mailbox whose audience allows `ai_cloud` |
+| `MAIL_ASSIST_MODEL` | the model of the writing assistant (default `MAIL_MODEL`, else the batch model). A model counts as **local** only if the model registry says it is not a paid one, or it starts with `local`, or it is listed in `MAIL_ASSIST_LOCAL_MODELS`; anything else (an unknown alias too) is treated as cloud and is used only for a mailbox whose audience allows `ai_cloud` |
+| `MAIL_ASSIST_LOCAL_MODELS` | comma-separated model names to treat as local for the assistant (an alias of a model that runs on your own server) |
 
 Limits to know before you enable it: the search index keeps the searchable words **unencrypted** (use disk encryption on the store directory if that matters); Gmail through the API needs **your own**
 Google OAuth client (see [google-gmail.md](google-gmail.md)); Gmail through IMAP has a daily download cap, so use the API for a large mailbox; a work or shared mailbox stays `live` and out of the

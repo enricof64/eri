@@ -20,6 +20,8 @@ class FakeBackend:
         self.fail = {}           # id -> list of error codes to raise, one per attempt
         self.fail_list = []
         self.write_log = []
+        self.seq = 0
+        self.added = {}          # id -> seq
         self.write_fail = set()
         self.cap_write = write
         if write:
@@ -41,6 +43,8 @@ class FakeBackend:
                        has_attachment=bool(atts), containers=list(containers or [container]),
                        size=size if size is not None else len(raw), message_id=msgid)
         self.raws[mid], self.envs[mid] = raw, e
+        self.seq += 1
+        self.added[mid] = self.seq
         return e
 
     # ── read half ──────────────────────────────────────────────────────────
@@ -89,7 +93,9 @@ class FakeBackend:
         return B.Page([], None)
 
     async def changes(self, since):
-        return B.Changes(cursor="1")
+        if since is None:
+            return B.Changes(cursor=str(self.seq))
+        return B.Changes(cursor=str(self.seq), added=[m for m, n in self.added.items() if n > int(since)])
 
     async def estimate(self):
         return B.Estimate(messages=len(self.envs), threads=len(self.envs), bytes=sum(len(r) for r in self.raws.values()))

@@ -102,17 +102,27 @@ async def apply_one(box: V.Box, st: Any, rule: Dict[str, Any], limit: int = 2000
     return await execute(box, st, _by_action(await asyncio.to_thread(R.listing, st), items, only=rule["id"]))
 
 
+def mark_now(st: Any) -> None:
+    """Everything stored so far is old mail for the rules: only what arrives after this point is theirs to touch."""
+    top = st.meta.execute("SELECT COALESCE(MAX(row), 0) FROM message").fetchone()[0]
+    st.set_state(rules_row=str(top))
+
+
 async def run_new(box: V.Box, st: Any) -> int:
     """After a sync: the enabled rules over mail that arrived since the last pass (a high-water row mark in the store)."""
     rules = [r for r in await asyncio.to_thread(R.listing, st) if r["enabled"]]
     if not rules:
+        return 0
+    if not st.get_state("rules_row"):                  # no mark yet: everything stored now is the BACKLOG, which only «Apply to existing mail» may touch
+        await asyncio.to_thread(mark_now, st)
         return 0
     last = int(st.get_state("rules_row", "0") or 0)
     rows = await asyncio.to_thread(lambda: [dict(r) for r in st.meta.execute(
         "SELECT row, mid FROM message WHERE row > ? AND own=0 ORDER BY row LIMIT 500", (last,))])
     if not rows:
         return 0
-    items = [x for x in (await asyncio.to_thread(st.get, r["mid"]) for r in rows) if x]
+    got = await asyncio.to_thread(lambda: [st.get(r["mid"]) for r in rows])
+    items = [x for x in got if x]
     out = await execute(box, st, _by_action(rules, items))
     await asyncio.to_thread(st.set_state, rules_row=str(rows[-1]["row"]))
     return sum(out["touched"].values())

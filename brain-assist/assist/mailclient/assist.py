@@ -22,7 +22,7 @@ from ..untrusted import wrap_untrusted
 
 TASKS = ("draft", "polish", "translate", "shorten", "lengthen", "options", "summary", "owed")
 MAX_INSTRUCTION, MAX_TEXT, CONTEXT_CAP = 400, 8000, 6000
-_CLOUD = ("claude", "gpt", "gemini", "grok", "mistral-large", "deepseek")
+_LOCAL_PREFIX = ("local",)                      # the operator's local aliases (`local-nothink`, `local-dense`...)
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 _SYSTEM = {
@@ -43,7 +43,21 @@ def model_name() -> str:
 
 
 def is_cloud(name: str) -> bool:
-    return name.lower().split("/")[-1].startswith(_CLOUD)
+    """Fails CLOSED: a model is local only when the model registry says it is not a paid one, or the operator lists it
+    (`MAIL_ASSIST_LOCAL_MODELS`), or it is one of the `local*` aliases. Anything else, an unknown alias included, may be a cloud model
+    behind a neutral name, so it needs the mailbox's `ai_cloud`."""
+    n = (name or "").strip().lower()
+    listed = {x.strip().lower() for x in (os.getenv("MAIL_ASSIST_LOCAL_MODELS") or "").split(",") if x.strip()}
+    if n in listed or n.split("/")[-1].startswith(_LOCAL_PREFIX):
+        return False
+    try:
+        from .. import model_registry
+        m = model_registry.load().models.get(name)
+        if m is not None:
+            return bool(m.paid)
+    except Exception:  # noqa: BLE001 - an unreadable registry says nothing: closed
+        pass
+    return True
 
 
 def _json(text: str) -> Dict[str, Any]:

@@ -139,7 +139,12 @@ async def rule_action(mailbox: str, rid: str, action: str, p: Principal = Depend
         raise ApiError(404, "mail.not_found", "not found")
     box, st = await _st(uid, mailbox)
     if action in ("enable", "disable"):
-        return await _rule(R.set_enabled, st, rid, action == "enable")
+        if action == "enable":                          # a rule turned on works on mail that arrives from now on, never on the backlog
+            await _guard(rules_run.run_new(box, st))    # first finish the rules already on, up to this moment
+        out = await _rule(R.set_enabled, st, rid, action == "enable")
+        if action == "enable":
+            await asyncio.to_thread(rules_run.mark_now, st)
+        return out
     rule = await _rule(R.get, st, rid)
     try:
         if action == "preview":

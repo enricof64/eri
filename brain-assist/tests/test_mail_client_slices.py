@@ -420,3 +420,30 @@ def test_owed_lists_threads_waiting_for_an_answer_without_a_model(client, fb, mo
 def test_compose_takes_an_accepted_proposal_above_the_quote(client, fb):
     r = post(client, f"/mailboxes/{IM.name}/compose", {"mode": "new", "body": "Thanks, Friday works.", "subject": "Friday"}).json()
     assert r["card"]["body"].startswith("Thanks, Friday works.") and r["card"]["subject"] == "Friday"
+
+
+def test_a_rule_turned_on_never_touches_the_backlog_only_what_arrives_after(client, on, monkeypatch):
+    rid = post(client, f"/mailboxes/{IM.name}/rules", RULE).json()["id"]
+    post(client, f"/mailboxes/{IM.name}/rules/{rid}/preview")
+    assert post(client, f"/mailboxes/{IM.name}/rules/{rid}/enable").json()["enabled"] is True
+    s = post(client, f"/mailboxes/{IM.name}/sync", {"force": True})
+    assert s.status_code == 200
+    got = get(client, f"/mailboxes/{IM.name}/messages", params={"limit": 100}).json()["items"]
+    assert not any(i["tags"] for i in got) and on.write_log == []                       # the 12 messages already there are untouched
+    on.add("f:new", subject="Arrived after", frm="Anna Rossi <anna@example.test>", container="INBOX")
+    on.envs["f:new"].date = "2026-12-20T09:00:00+00:00"
+    post(client, f"/mailboxes/{IM.name}/sync", {"force": True})
+    for _ in range(60):
+        if on.write_log:
+            break
+        time.sleep(0.05)
+    assert on.write_log == [("archive", "f:new", None)]          # the message that arrived was archived by the rule; nothing else was
+    assert on.envs["f:new"].containers == ["ARCHIVE"] and all(on.envs[f"f:{i}"].containers == ["INBOX"] for i in range(12))
+
+
+def test_the_assistant_fails_closed_for_a_model_it_cannot_prove_local(monkeypatch):
+    from assist.mailclient import assist as AI
+    monkeypatch.delenv("MAIL_ASSIST_LOCAL_MODELS", raising=False)
+    assert AI.is_cloud("local-nothink") is False and AI.is_cloud("some-neutral-alias") is True and AI.is_cloud("claude-sonnet-4-6") is True
+    monkeypatch.setenv("MAIL_ASSIST_LOCAL_MODELS", "house-model")
+    assert AI.is_cloud("house-model") is False
