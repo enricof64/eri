@@ -49,7 +49,7 @@ export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [
 const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;
 /** SPEC 922.8: the person's own direct edits of their assets (the agent asks a card instead). */
 const ASSET_WRITE = /^assets\/(prepare|write)$/;
-const ASSET_PARTS = { valuations: [], profitability: ['from', 'to'], transactions: ['confirmed'], documents: [] };
+const ASSET_PARTS = { valuations: [], profitability: ['from', 'to'], transactions: ['confirmed'], documents: [], stake: [], 'shareholder-loans': [] };
 const LINK_ADDRESS = /^link\/([0-9a-f]{32})$/;
 const ACCOUNT_PARTS = { investment: ['period'], bank: ['q', 'category', 'direction', 'dal', 'al', 'limit', 'offset'] };
 
@@ -64,12 +64,15 @@ export function viewPath(name, params = {}) {
   if (SPLIT_WRITE.test(path)) return '/v1/finance/view/' + path;
   if (LINK_ADDRESS.test(path)) return '/v1/finance/view/' + path;
   if (ASSET_WRITE.test(path)) return '/v1/finance/view/' + path;
-  const sub = /^assets\/([^/]+)\/(valuations|profitability|transactions|documents)$/.exec(path);
+  const sub = /^assets\/([^/]+)\/(valuations|profitability|transactions|documents|stake|shareholder-loans)$/.exec(path);
   if (sub) {                                                // SPEC 922: the ERI store's reads of one asset
     const keys = ASSET_PARTS[sub[2]];
     const q = keys.filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
     return `/v1/finance/view/assets/${encodeURIComponent(decodeURIComponent(sub[1]))}/${sub[2]}` + (q.length ? '?' + q.join('&') : '');
   }
+  if (path === 'entities') return '/v1/finance/view/entities';                    // SPEC 926: participations and companies (capability `entities`)
+  const ent = /^entities\/([^/]+)(\/(register|accounts))?$/.exec(path);
+  if (ent) return '/v1/finance/view/entities/' + encodeURIComponent(decodeURIComponent(ent[1])) + (ent[3] ? '/' + ent[3] : '');
   if (path === 'assets/providers') {
     const q = ['category', 'asset'].filter(k => params[k]).map(k => `${k}=${encodeURIComponent(String(params[k]))}`);
     return '/v1/finance/view/assets/providers' + (q.length ? '?' + q.join('&') : '');
@@ -118,7 +121,8 @@ export function classifyError(e) {
   if (code === 'finance.timeout' || status === 504) return 'timeout';
   if (code === 'finance.provider_error' || status === 502) return 'provider';
   if (code === 'finance.not_found' || code === 'finance.asset_not_found') return 'not_found';
-  if (code === 'finance.asset_disabled') return 'disabled';
+  if (code === 'finance.asset_disabled' || code === 'finance.entity_disabled') return 'disabled';
+  if (code === 'finance.entity_not_found') return 'not_found';
   if (status === 404) return 'disabled';
   return 'error';
 }

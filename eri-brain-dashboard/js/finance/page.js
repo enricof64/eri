@@ -14,6 +14,7 @@ import { classifyError } from './contract.js';
 import { createDataTab } from './data-tab.js';
 import { renderSplit, createSplit } from './split-tab.js';
 import { isRich as assetsRich, renderList as renderAssetList, renderDetail as renderAssetDetail, renderHouseholdAssets, createAssetsTab } from './assets-tab.js';
+import { hasEntities, renderEntities, renderEntity, renderStakeBlocks, createEntitiesTab } from './entities-tab.js';
 import { planViews, MONTH_VIEWS } from './plan-screens.js';
 import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderAssets, renderState } from './screens.js';
 
@@ -67,6 +68,7 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   const todayIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
   const split = createSplit({ client, st, h, setData: d => { data.split = d; }, repaint: () => paintHousehold() });
   const assetsTab = createAssetsTab({ client, st, h, get: (n, p) => get(n, p), reload: () => load() });
+  const entitiesTab = createEntitiesTab({ client, st, h, get: (n, p) => get(n, p), reload: () => load() });     // SPEC 926: participations and companies, behind `capabilities.entities`
   function paintHousehold() {
     if (st.view !== 'household' || !data.household) return;
     paint(renderHousehold(data.household, st, h) + renderHouseholdAssets(data.hhAssets && data.hhAssets.assets, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
@@ -141,7 +143,20 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         try { data.liabilities = await get('liabilities'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.liabilities = null; }
         if (mine !== seq) return;
         if (assetsRich(data.assets)) {                      // SPEC 922: the ERI store answers (valuations, debt, links): the rich screens
-          if (st.as && st.as.open) { data.asset = await assetsTab.loadExtra(st.as.open); if (mine !== seq) return; paint(renderAssetDetail(data.asset, st, h)); } else paint(renderAssetList(data, st, h));
+          if (st.as && st.as.open) {
+            data.asset = await assetsTab.loadExtra(st.as.open);
+            if (data.asset.asset.stake) Object.assign(data.asset, await entitiesTab.loadStake(data.asset.asset, todayIso()));      // SPEC 926: the returns and the loans of a stake
+            if (mine !== seq) return;
+            paint(renderAssetDetail(data.asset, st, h) + renderStakeBlocks(data.asset, st, h));
+          } else if (hasEntities(data.assets) && st.en && st.en.open) {
+            data.entity = await entitiesTab.loadEntity(st.en.open);
+            if (mine !== seq) return;
+            paint(renderEntity(data.entity.detail, st, h));
+          } else {
+            data.entities = hasEntities(data.assets) ? await entitiesTab.loadEntities() : null;
+            if (mine !== seq) return;
+            paint(renderAssetList(data, st, h) + renderEntities(data.entities, st, h));
+          }
         } else paint(renderAssets(data.assets, data.liabilities, st, h));
       } else if (st.view === 'household') {
         data.household = await get('household');
@@ -308,6 +323,7 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     const q = sel => e.target.closest(sel);
     let n;
     if (assetsTab.handle(e)) { /* SPEC 922: an action of the Assets tab */ }
+    else if (entitiesTab.handle(e)) { /* SPEC 926: an action of the participations card */ }
     else if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
     else if ((n = q('[data-fx-period]'))) { st.period = n.dataset.fxPeriod; load(); }
     else if ((n = q('[data-fx-nw]'))) { st.nw = n.dataset.fxNw; redraw(); }

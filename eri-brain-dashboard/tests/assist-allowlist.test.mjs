@@ -201,7 +201,11 @@ const SAMPLES = {
   // SPEC §902: every path the Finance page can ask (contract.js ALLOWED + the two per-account reads)
   'js/finance/contract.js': ['status', 'overview', 'net-worth', 'allocation', 'accounts', 'accounts/0b1f3c9a-1234-4abc-8def-0123456789ab/investment',
     'accounts/c1/bank', 'accounts/a%2Fb/bank', 'movers', 'goals', 'attention', 'cashflow', 'categories', 'sankey', 'recurring', 'budget',
-    'envelopes', 'daily-spend', 'waterfall', 'transfers', 'subscriptions', 'affordability', 'daily-spend/day', 'plan/prepare', 'plan/write', 'plan/setting'].map(p => `/v1/finance/view/${p}`),
+    'envelopes', 'daily-spend', 'waterfall', 'transfers', 'subscriptions', 'affordability', 'daily-spend/day', 'plan/prepare', 'plan/write', 'plan/setting',
+    // SPEC 922 and 926: the assets, the stakes and the entities (reads), and the person's own direct edits (POST)
+    'liabilities', 'assets', 'assets/ast_1', 'assets/ast_1/valuations', 'assets/ast_1/profitability', 'assets/ast_1/transactions', 'assets/ast_1/documents', 'assets/ast_1/stake',
+    'assets/ast_1/shareholder-loans', 'assets/reconciliation', 'assets/providers', 'assets/resolve', 'assets/household', 'assets/prepare', 'assets/write',
+    'entities', 'entities/ent_1', 'entities/ent_1/register', 'entities/ent_1/accounts'].map(p => `/v1/finance/view/${p}`),
   // SPEC §941: every path the Posta page can ask (js/mail/client.js), with an IMAP-style and a Gmail-style message id
   'js/mail/client.js': ['/v1/mail/mailboxes', '/v1/mail/providers', '/v1/mail/discover',
     ...['folders', 'messages', 'usage', 'sync', 'changes'].map(p => `/v1/mail/mailboxes/gmail-a1b2c3/${p}`),
