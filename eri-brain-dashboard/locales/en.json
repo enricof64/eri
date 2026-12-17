@@ -9128,7 +9128,8 @@
         "collection": "Collectible",
         "jewellery": "Jewellery",
         "business": "Business",
-        "other": "Other"
+        "other": "Other",
+        "equity_stake": "Stake in a company"
       },
       "overdue": "Value overdue",
       "estimate": {
@@ -9938,6 +9939,121 @@
         "title": "Spending on {day}",
         "none": "Nothing spent on this day.",
         "more": "{n} more not shown."
+      }
+    },
+    "en": {
+      "title": "Participations and companies",
+      "add": "Add a company",
+      "empty": "No company yet. Add one to record your stake in it.",
+      "invited": "Invitation",
+      "accept": "Accept",
+      "decline": "Decline",
+      "back": "Back",
+      "kind": {
+        "company": "Company",
+        "vehicle": "Holding vehicle",
+        "partnership": "Partnership",
+        "other": "Other"
+      },
+      "role": {
+        "owner": "Owner",
+        "member": "Member"
+      },
+      "status": {
+        "active": "Active",
+        "closed": "Closed"
+      },
+      "f": {
+        "name": "Name",
+        "kind": "Kind",
+        "currency": "Currency",
+        "equity": "Declared net equity",
+        "equity_as_of": "Equity as of",
+        "mypercent": "My share of the entity (%)",
+        "label": "Label (optional)",
+        "holder": "Kind of holder",
+        "percent": "Percent",
+        "person": "ERI person",
+        "save": "Save",
+        "cancel": "Cancel"
+      },
+      "noequity": "No equity declared",
+      "equity": "Declared net equity",
+      "equity_asof": "as of {date}",
+      "register": "Register",
+      "col": {
+        "holder": "Holder",
+        "kind": "Kind",
+        "percent": "Percent"
+      },
+      "holder": {
+        "me": "You",
+        "eri_member": "ERI member",
+        "external": "External holder",
+        "treasury": "Treasury shares"
+      },
+      "third_party": "third party",
+      "unlisted": "Not listed: {pct}%",
+      "chart": "Register of {name}: {summary}",
+      "members": "Members",
+      "invite": "Invite an ERI person",
+      "leave": "Leave this entity",
+      "row": {
+        "title": "Your row and the register",
+        "set": "Set my row",
+        "external": "Add an external holder or treasury shares",
+        "add": "Add the row"
+      },
+      "held": {
+        "title": "What the entity holds",
+        "note": "Information beside your totals: it is counted through your stake and never added to them. You see only your own items.",
+        "asset": "Asset",
+        "account": "Account",
+        "other": "An item of another member",
+        "total": "Total ({count} of yours)"
+      },
+      "unhold": "Stop counting as held",
+      "saved": "Saved.",
+      "failed": "This could not be saved.",
+      "moved": "The data changed meanwhile: please check and try again.",
+      "forbidden": "That row is not yours to edit.",
+      "invalid": "The register would add up to more than 100%, so nothing was changed.",
+      "stake": {
+        "title": "Stake",
+        "entity": "Entity",
+        "percent": "Stake in the entity",
+        "basis": "Cost basis",
+        "method_label": "Valuation",
+        "method": {
+          "stake_value": "Value of the stake, as declared",
+          "net_equity": "Net equity (an estimate you approve)",
+          "historical_cost": "Historical cost"
+        },
+        "once": "Counted once: the value of the holding times your owner share ({pct}%), never times the stake percentage as well.",
+        "ne": "From the declared equity and your stake: {amount} (never below zero). It counts only once you approve it.",
+        "ne_go": "Propose this value"
+      },
+      "returns": {
+        "title": "Returns",
+        "distributions": "Distributions received",
+        "yoc": "Yield on cost",
+        "yov": "Yield on value",
+        "gain": "Total gain",
+        "multiple": "Multiple",
+        "mwr": "Money-weighted return (per year)",
+        "counted": "{count} confirmed movement(s) in the period"
+      },
+      "loans": {
+        "title": "Shareholder loans",
+        "note": "A receivable listed apart: not discounted, with the credit risk of the company. It is in no total.",
+        "residual": "Still owed to you",
+        "initial": "Initial principal",
+        "as_of": "Residual as of",
+        "total": "Total still owed",
+        "sub": "subordinated",
+        "stale": "residual overdue",
+        "add": "Add the loan",
+        "remove": "Remove"
       }
     }
   }

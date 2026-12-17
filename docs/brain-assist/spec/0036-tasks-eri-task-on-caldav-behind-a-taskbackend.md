@@ -6,7 +6,7 @@ adapters, resolution, service, routes, NL fallback). Tests: `tests/test_tasks_*.
 Nextcloud (`tests/fake_caldav.py`) and a mocked Vikunja.
 
 ### 36.1 Which store (per person, never by name)
-`tasks.resolve`: (1) the person's `tasks` connector (`backend` = `caldav`|`vikunja`|empty; CalDAV
+`tasks.resolve`: (1) the person's `tasks` connector (`backend` = a registered store slug (§36.12; `caldav`, `vikunja`) or empty; CalDAV
 url/user/app-password optional, default list name, Vikunja url+token); (2) CalDAV with the
 `tasks`, else `caldav`, else `nextcloud` connector credentials; (3) nothing → `not_linked`.
 The legacy path (install's primary user → the single Vikunja account through mem0-api,
@@ -25,7 +25,7 @@ preserved on every update.
 ### 36.3 API (Bearer `sbmcp_*`, always the token's own user)
 | Method and path | |
 |---|---|
-| `GET /v1/tasks/status` | `{configured, backend: caldav\|vikunja\|null, reason, user_id, capabilities}` |
+| `GET /v1/tasks/status` | `{configured, backend: <store slug>\|null, reason, user_id, capabilities}` |
 | `GET /v1/tasks/lists` | `{lists: [{id, name, color, ctag, readonly, shared, owner, shared_out}], default_list_id}` |
 | `POST /v1/tasks/lists` · `PATCH /v1/tasks/lists/{id}` | create `{name, color?}` / rename, recolor |
 | `DELETE /v1/tasks/lists/{id}` | delete a list and its tasks (204) — own lists only: a list shared WITH me → 403 `tasks.not_owner` (its owner decides); its pending shares are dropped (§36.10) |
@@ -319,3 +319,35 @@ dashboard, `/v1/today` and the MCP tools then use it like any other store (no sh
 longer ships or expects a `vikunja` service. `assist/tasks/migrate.py` (§36.7) stays for whoever
 moves from Vikunja to CalDAV.
 
+### 36.12 Task stores register themselves (2026-12-17, branch `feat/task-backend-registry`)
+A store is **two files at most, both additive**: an adapter in `brain-assist/assist/tasks/` and,
+only if it needs credentials the existing `tasks` connector does not have, a connector in
+`packages/brain_core/connectors/<slug>.py` (the Settings form, encrypted storage and masking come
+from the connector registry; brain-assist does not import it). `resolve.py`, `features.py`,
+`routes.py` and `shared.py` are not edited.
+
+- The adapter ends with a module-level `STORE = StoreSpec(slug, label, build, default=False)`
+  (`assist/tasks/registry.py`). `build(ctx)` gets `ctx.cfg` (the person's `tasks` connector),
+  `await ctx.conf("<service>")` (any other of their connectors), `ctx.tz`, `ctx.user_id`, and
+  returns the adapter, or `None` when the person has not linked it (`reason: not_linked`).
+- Discovery is lazy (first use). Modules of the package that are not adapters are in a frozen
+  `registry._SKIP`; a guard test fails when a module is neither listed nor declares a `STORE`.
+  A duplicate slug, a second default or a module that fails to import raises at first use, naming
+  the module.
+- **The slug is public API**: stored in `tasks.backend` and returned as `backend` by
+  `/v1/tasks/status` and the sync response. `caldav` and `vikunja` never change.
+- Exactly one store is `default=True` (`caldav`). It serves an empty `backend` and an **unknown**
+  one (logged as a warning). A KNOWN slug whose builder returns `None` is `not_linked`, never a
+  fallback: vikunja without a token does not silently show the CalDAV store.
+- What an adapter can do is read from its `Capabilities`, not from its name: shared lists
+  (`/v1/tasks/lists/{id}/shares`, pending shares, members) require `Capabilities.sharing`, and
+  then the adapter's `origin` / `user` attributes (read with `getattr`: a sharing store without
+  them degrades to "no principal", it does not crash). Error codes are the contract of
+  `backend.py` (`tasks.not_found` 404, `tasks.conflict` 412 with `current`, `tasks.unsupported`
+  501, `tasks.invalid` 422, …) and are the same for every store.
+- The `backend` connector field stays free text (no dropdown yet): a store with its own connector
+  is selected by typing its slug; `vikunja_url` / `vikunja_token` stay in the `tasks` connector
+  (no migration of stored data).
+- Tests: `tests/test_tasks_registry.py` (discovery, guard, a dummy store found without touching
+  core files) and `tests/test_tasks_contract.py` (one `/v1/tasks/*` suite run against every store).
+- Out of scope: notes backends (a stateful per-person choice, not a builder), CONTRIBUTING.md.

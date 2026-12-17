@@ -9242,7 +9242,8 @@
         "collection": "Oggetto da collezione",
         "jewellery": "Gioielli",
         "business": "Attività",
-        "other": "Altro"
+        "other": "Altro",
+        "equity_stake": "Quota in una società"
       },
       "overdue": "Valore da aggiornare",
       "estimate": {
@@ -10052,6 +10053,121 @@
         "title": "Spesa del {day}",
         "none": "Niente speso in questo giorno.",
         "more": "Altri {n} non mostrati."
+      }
+    },
+    "en": {
+      "title": "Partecipazioni e società",
+      "add": "Aggiungi una società",
+      "empty": "Nessuna società per ora. Aggiungine una per registrare la tua quota.",
+      "invited": "Invito",
+      "accept": "Accetta",
+      "decline": "Rifiuta",
+      "back": "Indietro",
+      "kind": {
+        "company": "Società",
+        "vehicle": "Veicolo di partecipazione",
+        "partnership": "Società di persone",
+        "other": "Altro"
+      },
+      "role": {
+        "owner": "Titolare",
+        "member": "Membro"
+      },
+      "status": {
+        "active": "Attiva",
+        "closed": "Chiusa"
+      },
+      "f": {
+        "name": "Nome",
+        "kind": "Tipo",
+        "currency": "Valuta",
+        "equity": "Patrimonio netto dichiarato",
+        "equity_as_of": "Patrimonio netto al",
+        "mypercent": "La mia quota della società (%)",
+        "label": "Etichetta (facoltativa)",
+        "holder": "Tipo di socio",
+        "percent": "Percentuale",
+        "person": "Persona ERI",
+        "save": "Salva",
+        "cancel": "Annulla"
+      },
+      "noequity": "Nessun patrimonio dichiarato",
+      "equity": "Patrimonio netto dichiarato",
+      "equity_asof": "al {date}",
+      "register": "Libro soci",
+      "col": {
+        "holder": "Socio",
+        "kind": "Tipo",
+        "percent": "Percentuale"
+      },
+      "holder": {
+        "me": "Tu",
+        "eri_member": "Membro ERI",
+        "external": "Socio esterno",
+        "treasury": "Azioni proprie"
+      },
+      "third_party": "terza parte",
+      "unlisted": "Non elencato: {pct}%",
+      "chart": "Libro soci di {name}: {summary}",
+      "members": "Membri",
+      "invite": "Invita una persona ERI",
+      "leave": "Esci da questa società",
+      "row": {
+        "title": "La tua riga e il libro soci",
+        "set": "Imposta la mia riga",
+        "external": "Aggiungi un socio esterno o azioni proprie",
+        "add": "Aggiungi la riga"
+      },
+      "held": {
+        "title": "Cosa possiede la società",
+        "note": "Informazione accanto ai tuoi totali: è contata attraverso la tua quota e non viene mai sommata. Vedi solo i tuoi elementi.",
+        "asset": "Bene",
+        "account": "Conto",
+        "other": "Un elemento di un altro membro",
+        "total": "Totale ({count} tuoi)"
+      },
+      "unhold": "Non contare più come posseduto",
+      "saved": "Salvato.",
+      "failed": "Non è stato possibile salvare.",
+      "moved": "I dati sono cambiati nel frattempo: controlla e riprova.",
+      "forbidden": "Quella riga non è tua da modificare.",
+      "invalid": "Il libro soci supererebbe il 100%, quindi non è stato cambiato nulla.",
+      "stake": {
+        "title": "Quota",
+        "entity": "Società",
+        "percent": "Quota nella società",
+        "basis": "Costo di carico",
+        "method_label": "Valutazione",
+        "method": {
+          "stake_value": "Valore della quota, come dichiarato",
+          "net_equity": "Patrimonio netto (una stima che approvi)",
+          "historical_cost": "Costo storico"
+        },
+        "once": "Contata una sola volta: il valore della partecipazione per la tua quota di proprietà ({pct}%), mai anche per la percentuale della quota.",
+        "ne": "Dal patrimonio dichiarato e dalla tua quota: {amount} (mai sotto zero). Conta solo dopo la tua approvazione.",
+        "ne_go": "Proponi questo valore"
+      },
+      "returns": {
+        "title": "Rendimenti",
+        "distributions": "Distribuzioni ricevute",
+        "yoc": "Rendimento sul costo",
+        "yov": "Rendimento sul valore",
+        "gain": "Guadagno totale",
+        "multiple": "Multiplo",
+        "mwr": "Rendimento ponderato per i flussi (annuo)",
+        "counted": "{count} movimento/i confermato/i nel periodo"
+      },
+      "loans": {
+        "title": "Finanziamenti soci",
+        "note": "Un credito elencato a parte: non scontato, con il rischio di credito della società. Non è in nessun totale.",
+        "residual": "Ancora dovuto a te",
+        "initial": "Capitale iniziale",
+        "as_of": "Residuo al",
+        "total": "Totale ancora dovuto",
+        "sub": "postergato",
+        "stale": "residuo da aggiornare",
+        "add": "Aggiungi il finanziamento",
+        "remove": "Rimuovi"
       }
     }
   }

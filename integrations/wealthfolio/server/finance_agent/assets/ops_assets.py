@@ -78,6 +78,12 @@ def today(ctx: Ctx) -> date:
     return f() if f else date.today()
 
 
+def _not_stake(rec: M.AssetRec) -> None:
+    """SPEC 926: a stake's movements are dividends, contributions and the like (`stake_link_transaction`); the rental cost kinds and rules are not for it."""
+    if rec.category == M.STAKE_CATEGORY:
+        raise ValueError("a stake takes its movements with the stake operations")
+
+
 async def _check_rev(ctx: Ctx, person: str, rec: M.AssetRec, a: Dict[str, Any]) -> None:
     if a.get("rev") and a["rev"] != await (await _store(ctx)).rev(person, rec.id):
         raise StaleRequest("the asset changed since the request")
@@ -98,8 +104,10 @@ def _fields(a: Dict[str, Any], person: str, base: Optional[M.AssetRec] = None) -
     if "name" in a:
         out["name"] = M.text(a["name"], "name", 120)
     if "category" in a:
-        if a["category"] not in M.CATEGORIES:
+        if a["category"] not in M.allowed_categories():
             raise ValueError("category: " + " | ".join(M.CATEGORIES))
+        if a["category"] == M.STAKE_CATEGORY or (base is not None and base.category == M.STAKE_CATEGORY):
+            raise ValueError("a stake is created and changed with the stake operations (SPEC 926)")
         out["category"] = a["category"]
     if "subtype" in a:
         if a["subtype"] not in (None, "") and a["subtype"] not in M.SUBTYPES:
@@ -443,6 +451,7 @@ async def _eligible(ctx: Ctx, person: str, rec: M.AssetRec, ids: List[str]):
 @_wrap
 async def _p_tx(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     rows = await _eligible(ctx, person, rec, a["transactions"])
     if not a.get("remove"):
         _kind_sign(a["cost_kind"], rows)
@@ -463,6 +472,7 @@ def _kind_sign(kind: str, rows) -> None:
 @_wrap
 async def _x_tx(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     s = await _store(ctx)
     mine = {l.target_id: l for l in await s.links(person, rec.id, "transaction")}
     if a.get("remove"):
@@ -503,6 +513,7 @@ async def _readable_account(ctx: Ctx, person: str, rec: M.AssetRec, account: str
 @_wrap
 async def _p_default(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     await _readable_account(ctx, person, rec, a["account"])
     return await _prep(ctx, person, rec, ("Stop" if a.get("remove") else "Start") + f" treating the movements of one account as {a.get('cost_kind', 'linked')} of a {rec.category.replace('_', ' ')}; each one waits for your confirmation.")
 
@@ -510,6 +521,7 @@ async def _p_default(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
 @_wrap
 async def _x_default(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     s = await _store(ctx)
     await _readable_account(ctx, person, rec, a["account"])
     cur = next((l for l in await s.links(person, rec.id, "account") if l.target_id == str(a["account"])), None)
@@ -570,6 +582,7 @@ def rule_matches(m: Dict[str, Any], t: Any) -> bool:
 @_wrap
 async def _p_rule(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     if a.get("delete_rule") is not None:
         return await _prep(ctx, person, rec, "Delete a movement rule of a " + rec.category.replace("_", " ") + ".")
     if a.get("account"):
@@ -604,6 +617,7 @@ async def _count(ctx, person, rec, m, kind) -> int:
 @_wrap
 async def _x_rule(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     rec = await _rec(ctx, person, a["asset"])
+    _not_stake(rec)
     s = await _store(ctx)
     if a.get("delete_rule") is not None:
         await s.delete_rule(person, int(a["delete_rule"]))

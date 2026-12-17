@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import os
 import re
 from datetime import date, datetime, time
 from typing import Any, Dict, List, Optional, Protocol
@@ -27,6 +28,7 @@ import httpx
 from .. import http
 from ..errors import ApiError
 from .backend import Capabilities, ConflictError, Share, unsupported
+from .registry import BuildCtx, StoreSpec
 from .model import Reminder, Task, TaskList, apply_changes, format_when, parse_when
 
 TIMEOUT_S = 20.0
@@ -366,3 +368,18 @@ class VikunjaBackend:
 
     async def unshare(self, list_id: str, principal: str) -> None:
         raise unsupported("sharing lists (move them to CalDAV)")
+
+
+# ── registration (registry.py): the reference for a new store ───────────────
+
+async def _build(ctx: BuildCtx) -> Optional[VikunjaBackend]:
+    """Their own Vikunja from the `tasks` connector; no token -> not linked
+    (never a fallback to CalDAV)."""
+    url = str(ctx.cfg.get("vikunja_url") or os.getenv("VIKUNJA_URL") or "").strip()
+    token = str(ctx.cfg.get("vikunja_token") or "").strip()
+    if not (url and token):
+        return None
+    return VikunjaBackend(DirectVikunja(url, token), ctx.tz)
+
+
+STORE = StoreSpec("vikunja", "Vikunja", _build, order=10)

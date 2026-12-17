@@ -43,7 +43,7 @@ class Facts:
     # server». Not proof: those rows are `unknown`, never `ready`.
     maybe: FrozenSet[str] = frozenset()
     tools: FrozenSet[str] = frozenset()          # tool-server slugs that are on
-    task_backend: str = ""                       # caldav | vikunja | ""
+    task_backend: str = ""                       # a registered task store slug | ""
     flags: Dict[str, bool] = field(default_factory=dict)
 
 
@@ -91,7 +91,7 @@ def rows(f: Facts) -> List[Dict[str, Any]]:
     out.append(_row("web_search", READY if flag("searxng") else MISSING,
                     _profile("search", SEARXNG_URL="http://searxng:8080"), needs="search_service",
                     full=True))
-    tasks_ok = f.task_backend in ("caldav", "vikunja")
+    tasks_ok = bool(f.task_backend)
     out.append(_row("tasks", READY if tasks_ok else MISSING, _profile("calendar"),
                     needs="task_store", full=True))
     out.append(_row("calendar", _conn(f, "caldav", "nextcloud"), _profile("calendar"), needs="caldav",

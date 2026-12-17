@@ -11,6 +11,7 @@ their own connectors (`resolve.py`); nothing here names a person.
     ical.py     a small iCalendar codec that keeps what it does not understand
     vtodo.py    Task <-> VTODO (CATEGORIES, RELATED-TO, VALARM, RRULE…)
     recur.py    next occurrence of a recurring task (complete = move forward)
+    registry.py task stores register themselves: `STORE = StoreSpec(...)` per adapter (§36.12)
     service.py  what routes and tools call (gate, default list, summary)
     routes.py   /v1/tasks/* for the app
     nlparse.py  «pagare bolletta venerdì alle 18 #casa» via the LLM (fallback)

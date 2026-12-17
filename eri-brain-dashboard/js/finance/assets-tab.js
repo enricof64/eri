@@ -12,7 +12,8 @@ import { escHtml } from './esc.js';
 import { basisHtml } from './screens.js';
 
 const DASH = '—';
-const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other'];
+const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other', 'equity_stake'];
+const ADD_CATS = CATS.filter(c => c !== 'equity_stake');   // a stake is added from the participations card (SPEC 926), never as a plain asset
 const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'land', 'other'];
 const COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'mortgage_principal', 'agency_fee', 'other'];
 
@@ -39,7 +40,7 @@ function addForm(h) {
   const opt = (v, label, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' : ''}>${escHtml(label)}</option>`;
   return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.addtitle'))}</h2></div><div class="fx-form">` +
     `<label class="fx-lbl" for="fx-as-name">${escHtml(h.t('finance.as.f.name'))}</label><input id="fx-as-name" class="fx-field" maxlength="120" autocomplete="off">` +
-    `<label class="fx-lbl" for="fx-as-cat">${escHtml(h.t('finance.as.f.category'))}</label><select id="fx-as-cat" class="fx-field">${String(CATS.map(c => opt(c, h.t(`finance.as.cat.${c}`), c === 'real_estate')).join(''))}</select>` +
+    `<label class="fx-lbl" for="fx-as-cat">${escHtml(h.t('finance.as.f.category'))}</label><select id="fx-as-cat" class="fx-field">${String(ADD_CATS.map(c => opt(c, h.t(`finance.as.cat.${c}`), c === 'real_estate')).join(''))}</select>` +
     `<label class="fx-lbl" for="fx-as-sub">${escHtml(h.t('finance.as.f.subtype'))}</label><select id="fx-as-sub" class="fx-field">${String(opt('', DASH, true))}${String(SUBTYPES.map(c => opt(c, h.t(`finance.as.sub.${c}`))).join(''))}</select>` +
     `<label class="fx-lbl" for="fx-as-ccy">${escHtml(h.t('finance.as.f.currency'))}</label><input id="fx-as-ccy" class="fx-field" maxlength="3" value="EUR" autocomplete="off">` +
     `<label class="fx-lbl" for="fx-as-val">${escHtml(h.t('finance.as.f.value'))}</label><input id="fx-as-val" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
