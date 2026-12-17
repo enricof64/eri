@@ -97,6 +97,10 @@ guaranteed, this page says so.
   reports), notes, SMS, tokens and settings, and keeps a tombstone so the id cannot be reused.
   What it cannot reach is in every answer (`not_erased`): backups, what the person put in a
   shared scope, and the source systems. Details: [retention and erasure](privacy/retention-and-erasure.md).
+  A module that is not installed (brain-assist absent: `ERI_MODULES` without `assist`, or an empty
+  `ASSIST_URL`) is reported under `skipped` and does not make the run `partial`; a module that is
+  configured but unreachable still does, and holds the tombstone back. Export does the same
+  (`skipped` in `MANIFEST.json`).
 - **Export.** `GET /v1/me/export` returns your data as one ZIP (access and portability,
   GDPR art. 15 and 20); an administrator can do it for a person at `/v1/admin/export/user/{id}`.
 - **Correcting or deleting a memory** does not copy its text anywhere: the change log only says

@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from .config import RAG_API, _REST_H
-from .erase import ID_RE, Unreachable, _assist_token, _audit_row, _call, _err, resolve_target
+from .erase import ASSIST_ABSENT, ID_RE, Unreachable, assist_base, module_enabled, _assist_token, _audit_row, _call, _err, resolve_target
 from .identity import _lc, registry
 from .store import get_pg_conn
 
@@ -107,8 +107,7 @@ def _documents(scopes: List[str]) -> Iterator[Dict[str, Any]]:
 
 
 def _assist(scopes: List[str]) -> Dict[str, Any]:
-    import os
-    base = (os.getenv("ASSIST_URL") or "http://brain-assist:8000").rstrip("/")
+    base = assist_base()
     tok = _assist_token()
     if not tok:
         raise Unreachable("brain-assist: ASSIST_INTERNAL_TOKEN is not configured on eri-brain-api")
@@ -129,7 +128,7 @@ def build_zip(person: str, scopes: List[str]):
     """The archive as a rewound temporary file, plus its manifest."""
     spool = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
     manifest: Dict[str, Any] = {"person": person, "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                                "scopes": scopes, "files": {}, "errors": {}}
+                                "scopes": scopes, "files": {}, "errors": {}, "skipped": {}}
     S = (scopes,)
 
     def layer(name: str, fn):
@@ -178,6 +177,9 @@ def build_zip(person: str, scopes: List[str]):
         layer("settings", settings)
 
         def assist():
+            if not module_enabled("assist"):
+                manifest["skipped"]["assist"] = ASSIST_ABSENT
+                return
             stores = _assist(scopes)
             zf.writestr("assist.json", json.dumps(stores, ensure_ascii=False, default=str))
             manifest["files"]["assist.json"] = sum(len(t) for s in stores.values() for t in (s.values() if isinstance(s, dict) else []))

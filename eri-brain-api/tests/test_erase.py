@@ -297,3 +297,35 @@ def test_every_table_and_column_of_the_erase_sql_exists_in_the_migrations():
             assert re.search(rf"^\s*{col}\s", blocks[table], re.M), f"{layer}: {table} has no column {col}"
         for sub_table, sub_col in re.findall(r"FROM (\w+) WHERE (\w+) =", where):
             assert re.search(rf"^\s*{sub_col}\s", blocks[sub_table], re.M), f"{layer}: {sub_table} has no column {sub_col}"
+
+
+def test_erase_completes_and_writes_the_tombstone_when_assist_is_not_installed(client, world, monkeypatch):
+    monkeypatch.setenv("ASSIST_URL", "")                    # module off: nothing to reach, nothing failed
+    monkeypatch.setattr(E, "_assist_token", lambda: "")
+    r = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"})
+    body = r.json()
+    assert body["status"] == "erased" and body["failed"] == {}
+    assert "assist_stores" in body["skipped"] and body["layers"]["assist_stores"] == 0
+    assert "/v1/internal/erase" not in [c[0] for c in world]
+    assert any("UPDATE brain_users" in q for q in _deletes())               # the registry tombstone was written
+
+
+def test_eri_modules_without_assist_skips_it_and_a_listed_assist_still_runs(client, world, monkeypatch):
+    monkeypatch.setenv("ERI_MODULES", "memory,rag")
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert body["status"] == "erased" and "assist_stores" in body["skipped"]
+    monkeypatch.setenv("ERI_MODULES", "memory,assist")
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert "assist_stores" not in body["skipped"] and "/v1/internal/erase" in [c[0] for c in world]
+
+
+def test_assist_configured_but_down_is_still_partial_and_holds_the_tombstone(client, world, monkeypatch):
+    monkeypatch.setenv("ASSIST_URL", "http://brain-assist:8000")
+    def down(base, path, headers, body, who):
+        if who == "brain-assist":
+            raise E.Unreachable("brain-assist unreachable (ConnectError)")
+        return {"removed": 1}
+    monkeypatch.setattr(E, "_call", down)
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert body["status"] == "partial" and "assist_stores" in body["failed"] and "assist_stores" not in body["skipped"]
+    assert not any("UPDATE brain_users" in q for q in _deletes())
