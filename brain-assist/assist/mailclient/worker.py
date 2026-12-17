@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MPL-2.0
+"""The optional backfill worker (SPEC §941.4.4, §941.11 decision 1): `python -m assist.mailclient.worker`.
+
+The same image as brain-assist, run as a second process so a multi-hour backfill never shares the chat process. The job
+table in each mailbox's `meta.db` is the whole contract: the worker takes a lease on a due job (a `queued` one, or a
+`running` one whose lease expired), runs it, and goes back to sleep. A job the person paused is never taken. With the
+worker, set `MAIL_WORKER=external` in the chat process so it does not run jobs itself.
+
+At most `MAIL_SYNC_MAX_JOBS` (default 2) jobs run at once per installation. There is no compose service for it in this
+repository yet: an operator who wants one adds a service with this command to the brain-assist image.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import sys
+from typing import Any, Awaitable, Callable, Iterable, List, Optional
+
+from .. import mailboxes
+from . import jobs, manage
+from . import service as V
+
+log = logging.getLogger("brain-assist.mailclient.worker")
+
+
+def max_jobs() -> int:
+    try:
+        return max(1, min(8, int(os.getenv("MAIL_SYNC_MAX_JOBS") or 2)))
+    except ValueError:
+        return 2
+
+
+async def run_pass(users: Iterable[str]) -> List[str]:
+    """One sweep: find due jobs of these people's mailboxes and run up to `max_jobs()` of them. Returns the job ids run."""
+    todo = []
+    for u in users:
+        for box in await V.boxes_of(u):
+            if not box.supported or V.mode_of(box)[0] not in ("index", "full"):
+                continue
+            st = await asyncio.to_thread(V.store_for, box)
+            jid = await asyncio.to_thread(jobs.due, st)
+            if jid:
+                todo.append((box, jid))
+    ran: List[str] = []
+    for i in range(0, len(todo), max_jobs()):
+        chunk = todo[i:i + max_jobs()]
+        await asyncio.gather(*(manage.run_job(b, j) for b, j in chunk), return_exceptions=True)
+        ran += [j for _b, j in chunk]
+    return ran
+
+
+async def main(sleep_s: float = 30.0, users: Optional[Callable[[], Iterable[str]]] = None,
+               stop: Optional[Callable[[], bool]] = None) -> None:
+    from .. import mailclient
+    if not mailclient.enabled():
+        log.warning("MAIL_CLIENT_ENABLED is off: the worker has nothing to do")
+        return
+    while not (stop and stop()):
+        try:
+            await run_pass(list((users or mailboxes.known_users)()))
+        except Exception as e:  # noqa: BLE001 - the loop outlives any one failure
+            log.warning("mail worker sweep failed (%s)", type(e).__name__)
+        await asyncio.sleep(sleep_s)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

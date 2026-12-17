@@ -25,73 +25,40 @@ from ..errors import ApiError
 from . import audience as A
 from . import backend as B
 from . import crypto, discovery, enabled, service as V
+from . import settings as cfg
+from .write import actions as W
+from .routes_common import _STATUS, _MSG, _person, _rate, _err, _box, _check_ref, _guard  # noqa: F401
 from . import store as S
 
 log = logging.getLogger("brain-assist.mailclient")
 router = APIRouter(prefix="/v1/mail")
 
-_STATUS = {"mail.not_found": 404, "mail.bad_cursor": 400, "mail.needs_reauth": 409, "mail.rate_limited": 429,
-           "mail.not_enabled": 403, "mail.login_failed": 502, "mail.unreachable": 502, "mail.provider": 502,
-           "mail.tls_required": 502, "mail.attachment_too_large": 413}
-_MSG = {"mail.needs_reauth": "the provider no longer accepts this connection: reconnect the mailbox in Settings",
-        "mail.rate_limited": "the provider asked to slow down: try again in a minute",
-        "mail.login_failed": "the mail server refused the login: check the app password in Settings",
-        "mail.unreachable": "the mail server could not be reached", "mail.provider": "the provider did not answer correctly",
-        "mail.not_found": "not found", "mail.bad_cursor": "this page cursor does not fit this list",
-        "mail.not_enabled": "mail access is not enabled for this account",
-        "mail.attachment_too_large": "this attachment is over the size limit"}
 _RISKY = {"exe", "scr", "bat", "cmd", "com", "msi", "js", "jse", "vbs", "vbe", "wsf", "ps1", "jar", "apk", "dmg", "app",
           "lnk", "hta", "cpl", "reg", "sh", "bin", "pkg", "iso", "docm", "xlsm", "pptm"}
 
 
-def _person(p: Principal) -> str:
-    if not enabled():
-        raise ApiError(404, "mail.disabled", "ERI Mail is not enabled on this server")
-    return mail_card.require_person(p)
-
-
-def _rate(uid: str, what: str, per_min: int) -> None:
-    if not af.rate_ok(f"mailclient:{what}:{uid}", per_min):
-        raise ApiError(429, "mail.rate", "too many requests, slow down")
-
-
-def _err(e: B.MailError) -> ApiError:
-    return ApiError(_STATUS.get(e.code, 502), e.code, _MSG.get(e.code, "the mail request failed"))
-
-
-async def _box(uid: str, mailbox_id: str) -> V.Box:
-    box = await V.box_of(uid, mailbox_id)
-    if box is None:
-        raise ApiError(404, "mail.mailbox", "that mailbox is not yours")
-    if not box.supported:
-        raise ApiError(409, "mail.unsupported", "this mailbox is set up on the server itself, not through your connections, so it cannot be opened here yet")
-    return box
-
-
-def _check_ref(v: str, rx: str = r"^[A-Za-z0-9_.:~=-]{1,300}$") -> str:
-    if not re.match(rx, v or ""):
-        raise ApiError(404, "mail.not_found", "not found")
-    return v
-
-
-async def _guard(coro):
-    try:
-        return await coro
-    except B.MailError as e:
-        raise _err(e) from None
-    except crypto.StoreUnavailable as e:
-        raise ApiError(503, "mail.store_unavailable", "the mail store is not available: live mailboxes keep working") from None
-
-
 # ── the person's mailboxes ──────────────────────────────────────────────────
+
+def copy_modes(box: V.Box) -> List[str]:
+    """The copy modes this mailbox can be switched to now: only a personal mailbox connected in Settings, and only with a usable store."""
+    if not box.supported or box.kind != "personal" or box.is_agent or V.store_ready() is not None:
+        return ["live"]
+    return ["live", "index", "full"]
+
 
 def _box_json(box: V.Box) -> Dict[str, Any]:
     mode, why = V.mode_of(box)
+    sett = cfg.get(box.user, box.id)
+    wr = {"operator": W.operator_released(), "enabled": sett["write_enabled"], "supported": bool(box.supported and not box.is_agent),
+          "available": bool(W.operator_released() and box.supported and not box.is_agent)}
     aud = box.audience
     out: Dict[str, Any] = {
         "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": box.kind,
-        "owner_kind": "agent" if box.is_agent else "person", "mode": mode, "mode_note": why, "depth": "connect",
-        "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())), "write_enabled": False, "rag": False,
+        "owner_kind": "agent" if box.is_agent else "person", "mode": mode, "mode_note": why,
+        "depth": "organise" if wr["available"] and wr["enabled"] else "connect",
+        "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())
+                                             | ({"write"} if wr["available"] else set())),
+        "write_enabled": wr["enabled"], "write": wr, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,
         "audience": {"chat": aud["chat"], "agents": sorted(aud["agents"]), "ai_cloud": aud["ai_cloud"], "legacy": aud["legacy"],
                      "label": A.label_key(box.acc.audience)},
         "consent": None, "supported": box.supported, "status": {"state": "live" if mode == "live" else "idle"},
@@ -108,10 +75,12 @@ async def mailboxes_list(p: Principal = Depends(require_principal)):
     out = []
     for box in await V.boxes_of(uid):
         j = _box_json(box)
-        st = V._STORES.get((uid, box.id)) if j["mode"] == "index" else None     # never opens (or creates) a store just to list
+        st = V._STORES.get((uid, box.id)) if j["mode"] in ("index", "full") else None     # never opens (or creates) a store just to list
         if st is not None:
             j["status"] = V.status_of(st)
             j["usage"] = {"messages": await asyncio.to_thread(lambda: st.meta.execute("SELECT COUNT(*) FROM message").fetchone()[0])}
+            from . import jobs
+            j["job"] = await asyncio.to_thread(jobs.latest, st)
         out.append(j)
     return {"mailboxes": out}
 
@@ -272,3 +241,11 @@ async def discover(req: DiscoverIn, p: Principal = Depends(require_principal)):
     uid = _person(p)
     _rate(uid, "discover", 20)
     return discovery.discover(req.address)
+
+
+# slices 2-5: the copy, organise/compose/assist and rules routes share this prefix and the same gate (`routes_common`)
+from . import routes_copy, routes_rules, routes_write  # noqa: E402
+
+router.include_router(routes_copy.router)
+router.include_router(routes_write.router)
+router.include_router(routes_rules.router)

@@ -1,0 +1,16 @@
+{
+ "action": {
+  "addLabelNames": [
+   "Newsletters"
+  ],
+  "removeLabelIds": [
+   "INBOX",
+   "UNREAD"
+  ]
+ },
+ "criteria": {
+  "query": "(from:(@news.example.test) (subject:(weekly) OR list:(news.example.test)))",
+  "size": 5000000,
+  "sizeComparison": "larger"
+ }
+}

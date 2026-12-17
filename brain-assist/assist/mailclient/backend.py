@@ -2,8 +2,10 @@
 """The `MailBackend` contract (SPEC §941.2): ONE read interface, adapters per protocol.
 
 The UI, the store and the sync know only this module. They never branch on a provider name, only on `caps`.
-Slice 1 declares the READ side only; the write side of the spec (`set_flags`, `move`, `submit`...) is absent on
-purpose, so nothing in this slice can change a mailbox.
+The READ side is `MailBackend`: the read adapters (`adapters/`) implement only it and a source scan keeps them free of any
+write verb. The WRITE side (slice 3) is `MailWriter`, below: one `apply(ops)` that lives ONLY in `write/` and is reached ONLY
+through `write/actions.py`, which checks the three conditions (operator flag, the person's own `write_enabled`, the provider's
+scope) before it asks the writer to do anything. A backend object never has both halves.
 """
 from __future__ import annotations
 
@@ -14,6 +16,15 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional, Protocol
 
 ROLES = ("inbox", "sent", "drafts", "trash", "spam", "archive", "all", "important", "starred", "none")
 CAPS_READ = frozenset({"read", "search_server", "raw_fetch"})
+CAPS_WRITE = frozenset({"write"})
+#: What a person may ask the client to do to a selection of messages (SPEC §941.7). Permanent delete is not among them.
+WRITE_OPS = ("read", "unread", "star", "unstar", "archive", "unarchive", "trash", "restore", "spam", "not_spam", "move",
+             "label_add", "label_remove")
+NEEDS_TARGET = ("move", "label_add", "label_remove")
+#: The undo of each op (the id list is the same; `move` is undone by a `move` back, see `write/actions.py`).
+INVERSE = {"read": "unread", "unread": "read", "star": "unstar", "unstar": "star", "archive": "unarchive", "unarchive": "archive",
+           "trash": "restore", "restore": "trash", "spam": "not_spam", "not_spam": "spam", "label_add": "label_remove",
+           "label_remove": "label_add", "move": "move"}
 
 
 class MailError(Exception):
@@ -127,6 +138,16 @@ class MailBackend(Protocol):
     async def search(self, q: Any, cursor: Optional[str], limit: int) -> Page: ...
     async def changes(self, since: Optional[str]) -> Changes: ...
     async def estimate(self) -> Estimate: ...
+
+
+class MailWriter(Protocol):
+    """The write half of one provider (SPEC §941.2.4). `apply` takes `[{op, ids, target?}]` and returns
+    `{"applied": [id], "failed": [{"id", "code"}], "moved": {old_id: new_id}}`. It never raises for one message: a message
+    that failed is in `failed` with a stable code. A provider-wide refusal (scope, auth) is a `MailError`."""
+    kind: str
+    caps: FrozenSet[str]
+
+    async def apply(self, ops: List[Dict[str, Any]]) -> Dict[str, Any]: ...
 
 
 # ── opaque cursors: only valid for the scope they were made for ─────────────
