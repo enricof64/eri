@@ -30,7 +30,7 @@ import importlib
 import importlib.util
 import pkgutil
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 from zoneinfo import ZoneInfo
