@@ -99,3 +99,11 @@ def test_impersonation_cannot_reach_either_export_but_the_admin_route_is_the_adm
 
 def test_the_primary_user_can_be_exported_though_not_erased(client, world):
     assert client.get("/v1/admin/export/user/alice", headers=ALICE).status_code == 200
+
+
+def test_assist_not_installed_is_skipped_in_the_manifest_not_an_error(client, world, monkeypatch):
+    monkeypatch.setenv("ASSIST_URL", "")
+    r = client.get("/v1/me/export", headers=BOB)
+    z = _zip(r)
+    man = json.loads(z.read("MANIFEST.json"))
+    assert "assist" not in man["errors"] and "assist" in man["skipped"] and "assist.json" not in z.namelist()
