@@ -196,7 +196,7 @@ These tests only let a number move in the good direction, or pin a surface other
 | `tests/test_import_cycles_ratchet.py` | the module-level import cycles of `assist`, `brain_core`, `code_runner` (number, largest, modules in cycles) | a new top-level import closed a cycle: import lazily inside the function, or move the shared symbol to a leaf module. If you removed a cycle, lower `BASELINE` |
 | `tests/test_reasoning_content_ratchet.py` | no new `content or reasoning_content` fallback; the thought of a thinking model is never an answer | use `brain_core.llm_text.completion_text(message)` |
 | `brain-assist/tests/test_api_routes_snapshot.py` | `METHOD path` of every route in the OpenAPI document (`tests/api_routes.snapshot.txt`) | a route disappeared or was renamed: update the clients (Kotlin, Swift, web), then `UPDATE_ROUTE_SNAPSHOT=1 python -m pytest tests/test_api_routes_snapshot.py`. New routes never fail the test |
-| `eri-brain-mcp/tests`, `eri-coding-mcp/tests` (`tool_names.snapshot.txt`) | the names of the MCP tools, a description and an object schema for each | `UPDATE_TOOL_SNAPSHOT=1 python -m pytest tests` after a deliberate removal or rename |
+| `eri-brain-mcp/tests`, `eri-coding-mcp/tests` (`tool_names.snapshot.txt`), `eri-mcp/tests` (both servers in one process: listeners, auth per listener, tools per `ERI_MODULES`) | the names of the MCP tools, a description and an object schema for each | `UPDATE_TOOL_SNAPSHOT=1 python -m pytest tests` after a deliberate removal or rename |
 | `brain-assist/tests/test_sqlite_schema_reopen.py` | a SQLite store can open its file twice with the same schema | make the DDL idempotent; add your new store to the hand-kept list |
 
 ### Coverage (local, report only)

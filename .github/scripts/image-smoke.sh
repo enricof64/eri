@@ -117,6 +117,8 @@ case "$SVC" in
     timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -m eri_mcp --plan
     timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -c \
       "from eri_mcp import __main__ as m, config, gating; ls,_=config.listeners(); s=m.build_all(ls, gating.enabled_fn()); print('built', sorted(s))"
+    # the real CMD: both bearer listeners up, then the image's own health check (every listener accepts a connection)
+    start "${FAKE[@]}"
     ;;
   eri-rag-api)
     imports --path /app/packages server
