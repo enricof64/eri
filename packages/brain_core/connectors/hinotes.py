@@ -23,6 +23,9 @@ class HiNotes(Connector):
     ]
     env = {"url": "HINOTES_URL", "email": "HINOTES_EMAIL", "password": "HINOTES_PASSWORD"}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("hinotes", "ingest_core.sources.feeds:ingest_hinotes", 40),
+    )
 
     # TODO(migration): port `ingest_hinotes` here. Session authentication
     # (email/password login → token), so log in once in `list()` and pass the

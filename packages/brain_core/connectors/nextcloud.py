@@ -32,6 +32,10 @@ class Nextcloud(Connector):
                "help": "Es. la cartella «Alice» assegna i suoi file a alice. "
                        "Tutto il resto va all'utente predefinito."}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("nextcloud", "ingest_core.sources.nextcloud:ingest_nextcloud", 30),
+        ("notes", "ingest_core.sources.notes:ingest_notes", 60),
+    )
 
     # TODO(migration): port `_ingest_nextcloud_one` here. Two traps already
     # paid for: `Depth: infinity` is truncated or refused by WebDAV servers

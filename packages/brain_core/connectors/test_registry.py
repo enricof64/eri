@@ -613,3 +613,20 @@ class TestEveryConnectorIsExplained(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ── ingest sources declared by connectors ───────────────────────────────────
+
+def test_ingest_sources_are_unique_ordered_and_well_formed():
+    sources = registry.ingest_sources()
+    ids = [s[0] for s in sources]
+    assert len(ids) == len(set(ids))
+    assert [s[2] for s in sources] == sorted(s[2] for s in sources)
+    for sid, target, order, key in sources:
+        assert target.count(":") == 1 and target.startswith("ingest_core.sources.")
+        assert key in registry.CONNECTORS
+
+
+def test_ask_terms_do_not_leak_into_the_catalog():
+    assert "ask_terms" not in registry.CONNECTORS["wealthfolio"]
+    assert "ingest_sources" not in registry.CONNECTORS["paperless"]

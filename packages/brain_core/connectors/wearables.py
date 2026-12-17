@@ -25,6 +25,9 @@ class Wearables(Connector):
     env = {"url": "WEARABLES_URL", "token": "WEARABLES_TOKEN",
            "user_id": "WEARABLES_USER_ID", "days": "WEARABLES_DAYS"}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("wearables", "ingest_core.sources.feeds:ingest_wearables", 110),
+    )
 
     # TODO(migration): port `ingest_wearables` here. One DocRef per day;
     # `user_id` is the identifier on the platform, not the Brain user.

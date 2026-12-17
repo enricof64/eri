@@ -26,6 +26,9 @@ class Paperless(Connector):
                "label": "Paperless tag",
                "help": "A document tagged «maria» goes to the user maria."}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("paperless", "ingest_core.sources.paperless:ingest_paperless", 10),
+    )
     testable = True
 
     def probe(self, cfg: dict):
