@@ -20,15 +20,21 @@ const sha = s => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
 /* ── flag off: today's screens, byte for byte ───────────────────────────────────────────────────── */
 
-// the hashes were taken from the screens BEFORE slice B6 touched them (the same demo data, the same state)
+// The hashes were taken from the screens BEFORE slice B6 touched them (the base commit's screens.js, the same demo data, the same state).
+// Money, percentages and days go through a plain formatter so the hash cannot move with the Node/ICU version, the locale data or the time zone:
+// what is pinned is the MARKUP the Budget draws, which is what B6 could have changed.
 const BASELINE = {
-  en: { overview: '6864c2717a73323a', categories: 'fdd9f79d267cb226', flows: '2f7c145332bbdad1', recurring: '369cffa1a488f8a1', shell: 'e22f4836fb7b1419' },
-  it: { overview: '71ec9551b705e380', categories: '85bea661e7699e2d', flows: 'c1e0d13964c7c42a', recurring: '75d6bf934ffd323f', shell: '9f7294584d3e9e7f' },
+  en: { overview: 'ce008a9e32fce3af', categories: '12eeb2b9d9ec1ec3', flows: 'b5c8a9b35ae294c8', recurring: '7d9aac7fe02988b4', shell: 'f8a3d5e494bb3adb' },
+  it: { overview: 'ddc10a11c0a1db4f', categories: 'b2e9c04708055c38', flows: '490950dbb0a3f544', recurring: 'b0229fd18d42ed04', shell: 'f5015e3a9a68d018' },
 };
+const plain = hh => ({ ...hh,
+  money: (v, o = {}) => (o.signed && v > 0 ? '+' : '') + (o.compact ? Math.round(v) : Number(v).toFixed(o.decimals ?? 0)) + ' EUR',
+  pct: (r, o = {}) => (o.signed !== false && r > 0 ? '+' : '') + (r * 100).toFixed(o.digits ?? 2) + '%',
+  day: (iso, style) => String(iso) + ':' + style });
 test('flag off (no plan capability, or all false): the Budget and its shell are byte-identical to before B6', () => {
   const d = { budget: demoGet('budget', { month: '2026-12' }), cashflow: demoGet('cashflow', {}), sankey: demoGet('sankey', { dal: '2026-12-01', al: '2026-12-28' }), recurring: demoGet('recurring', {}) };
   for (const [lang, want] of Object.entries(BASELINE)) {
-    const hh = makeH(lang);
+    const hh = plain(makeH(lang));
     for (const caps of [undefined, {}, { envelopes: false, daily_spend: false, transfer_links: false, subscriptions: false, affordability: false }]) {
       for (const bd of ['overview', 'categories', 'flows', 'recurring']) assert.equal(sha(renderBudget(d, { view: 'budget', bd, month: '2026-12', cat: '', caps }, hh)), want[bd], `${lang} ${bd}`);
       assert.equal(sha(renderShell({ view: 'budget', caps: caps || {} }, d.budget, hh)), want.shell);
