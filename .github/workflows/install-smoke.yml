@@ -406,9 +406,12 @@ jobs:
           [ "$(svc docker-compose.yml)" = "brain-assist eri-brain-api eri-brain-dashboard eri-brain-ingest eri-mcp eri-rag-api postgres" ]
           [ "$(svc docker-compose.yml:docker-compose.mcp-split.yml)" = "brain-assist eri-brain-api eri-brain-dashboard eri-brain-ingest eri-mcp eri-mcp-coding eri-rag-api postgres" ]
           COMPOSE_FILE=docker-compose.yml:docker-compose.memory.yml:docker-compose.mcp-split.yml docker compose config --services > /dev/null
+          # `config -q` loads the required `.env` of the services that read it; the install step below creates the real one
+          [ -e .env ] || { : > .env; made_env=1; }
           for cf in docker-compose.yml:docker-compose.core.yml docker-compose.yml:docker-compose.memory.yml:docker-compose.core.yml:docker-compose.core-mcp.yml; do
             for pr in "" auth,documents,search,calendar,convert,rerank; do COMPOSE_PROFILES=$pr COMPOSE_FILE=$cf docker compose config -q 2>/dev/null; done
           done
+          [ -z "${made_env:-}" ] || rm -f .env
 
       - name: bash 3.2 (macOS)
         run: |
