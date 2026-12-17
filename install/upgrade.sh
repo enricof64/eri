@@ -20,7 +20,7 @@ set -o pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 ENV_FILE="$ROOT/.env"
-BUILT="eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 YES=0; WANT=""; CHECK_NAMES=0
 for a in "$@"; do
   case "$a" in
@@ -79,6 +79,15 @@ if [ "$CHECK_NAMES" = 1 ]; then
 fi
 [ -f "$ENV_FILE" ] || die ".env is missing: this is not an installed stack."
 command -v docker >/dev/null 2>&1 || die "Docker is missing."
+
+# Only the images this install runs: a memory install (docker-compose.memory.yml in COMPOSE_FILE) has no brain-assist, and
+# no eri-brain-ingest until `documents` is on. `docker compose config --services` already knows (profiles, overlays).
+_active="$(docker compose config --services 2>/dev/null | tr '\n' ' ' || true)"
+if [ -n "$_active" ]; then
+  _b=""
+  for s in $BUILT; do case " $_active " in *" $s "*) _b="$_b $s" ;; esac; done
+  [ -z "$_b" ] || BUILT="${_b# }"
+fi
 
 PREFIX="$(get_kv "$ENV_FILE" SB_IMAGE_PREFIX)"; PREFIX="${PREFIX:-ghcr.io/enricof64/eri}"
 OLD="$(get_kv "$ENV_FILE" SB_TAG)"; OLD="${OLD:-latest}"

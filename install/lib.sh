@@ -92,7 +92,7 @@ weak_secret() {
 # ERI_ALLOW_WEAK_SECRETS=1 downgrades everything to a warning (throw-away test stacks).
 check_weak_secrets() {
   _env="$1"; _first="$2"; _bad=0
-  for _k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
+  for _k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN BRAIN_PROXY_SECRET ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
     _val="$(get_kv "$_env" "$_k")"
     [ -n "$_val" ] || continue
     if _why="$(weak_secret "$_val")"; then

@@ -170,7 +170,7 @@ def scan() -> dict[str, Var]:
         if not text:
             continue
         is_compose = Path(path).name.startswith("docker-compose") and suffix in (".yml", ".yaml")
-        is_example = Path(path).name in (".env.example", "minimal.env.example", "second-brain-host.env.example")
+        is_example = Path(path).name in (".env.example", "minimal.env.example", "memory.env.example", "second-brain-host.env.example")
         if suffix == ".md":
             if path == "docs/operate/env-reference.md":
                 continue
