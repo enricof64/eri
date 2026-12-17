@@ -55,7 +55,7 @@ def _box_json(box: V.Box) -> Dict[str, Any]:
     out: Dict[str, Any] = {
         "id": box.id, "label": box.label, "address": box.address, "provider": box.provider, "kind": box.kind,
         "owner_kind": "agent" if box.is_agent else "person", "mode": mode, "mode_note": why,
-        "depth": "organise" if wr["available"] and wr["enabled"] else "connect",
+        "depth": "organize" if wr["available"] and wr["enabled"] else "connect",
         "host_variant": None, "caps": sorted(B.CAPS_READ | ({"labels"} if box.provider == "gmail_api" else set())
                                              | ({"write"} if wr["available"] else set())),
         "write_enabled": wr["enabled"], "write": wr, "limits": sett["limits"], "copy_modes": copy_modes(box), "rag": False,

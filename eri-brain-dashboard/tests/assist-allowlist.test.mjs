@@ -212,7 +212,14 @@ const SAMPLES = {
     '/v1/mail/mailboxes/work-imap/threads/0a1b2c3d~PHJvb3Q', '/v1/mail/mailboxes/gmail-a1b2c3/threads/18c0ffee',
     ...['g:18c0ffee', 'i:0a1b2c3d.7.42'].flatMap(m => [`/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}`,
       `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/html`, `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/source`,
-      `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p0/preview`, `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p12/download`])],
+      `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p0/preview`, `/v1/mail/mailboxes/gmail-a1b2c3/messages/${m}/attachments/p12/download`]),
+    // slices 2-5: the copy, organise, compose, assist and the rules (a second nginx location), with a job, an undo, an export and a rule id
+    '/v1/mail/mailboxes/work-imap',
+    ...['estimate', 'backfill', 'jobs', 'export', 'data', 'actions', 'compose', 'assist', 'rules', 'rules/order', 'rules/export', 'rules/import',
+      'jobs/j0123456789abcdef', 'jobs/j0123456789abcdef/start', 'jobs/j0123456789abcdef/pause', 'jobs/j0123456789abcdef/resume',
+      'jobs/j0123456789abcdef/cancel', 'jobs/j0123456789abcdef/retry', 'actions/u0123456789abcdef/undo', 'exports/x0123456789abcdef',
+      'rules/r0123456789ab', 'rules/r0123456789ab/enable', 'rules/r0123456789ab/disable', 'rules/r0123456789ab/preview', 'rules/r0123456789ab/apply',
+      'rules/r0123456789ab/compile/sieve', 'rules/r0123456789ab/compile/gmail'].map(p => `/v1/mail/mailboxes/work-imap/${p}`)],
   // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
   'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
     '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/projects/0123456789abcdef/share-candidates',

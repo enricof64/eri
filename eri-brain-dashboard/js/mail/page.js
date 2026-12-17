@@ -14,10 +14,13 @@
 import * as M from './model.js';
 import { attachmentUrl, htmlUrl } from './client.js';
 import { keyAction, SHORTCUTS } from './shortcuts.js';
+import { makeEl } from './dom.js';
+import { createOrganise } from './organise-ui.js';
+import * as O from './organise-model.js';
 
 const POLL_MS = 60000;
 
-export function mount(root, { client, t, lang = 'en', doc = document, win = window, gotoSettings } = {}) {
+export function mount(root, { client, t, lang = 'en', doc = document, win = window, gotoSettings, cards = null } = {}) {
   let s = M.initialState();
   const el = (tag, props = {}, ...kids) => {
     const n = doc.createElement(tag);
@@ -34,6 +37,13 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   const icon = name => el('span', { class: 'ms', 'aria-hidden': 'true', text: name });
   const htmlOn = new Set();
   let timer = null, seq = '', helpOpen = false, gen = 0, destroyed = false;
+  let screen = 'mail', sub = null;                       // 'mail' | 'copy' | 'rules': the screens of slices 2-5 replace the three panes
+  const h = makeEl(doc);
+  const org = createOrganise({ h, t, client, win, getBox: () => box(), getMailbox: () => s.mailbox, cards, redraw: () => render(),
+    afterAction: (action, item) => {
+      if (item && O.leavesList(action)) { s = M.reduce(s, { type: 'pane', pane: 'list' }); s = { ...s, selected: '', thread: null }; }
+      loadFolders(); loadList(); if (item && !O.leavesList(action)) refreshThread();
+    } });
   const box = () => (s.mailboxes || []).find(m => m.id === s.mailbox) || null;
   const dispatch = a => { s = M.reduce(s, a); render(); };
   const errKey = e => (e && e.code && ['mail.needs_reauth', 'mail.rate_limited', 'mail.login_failed', 'mail.unreachable', 'mail.store_unavailable', 'mail.unsupported'].includes(e.code)) ? e.code.replace('mail.', '') : 'generic';
@@ -44,12 +54,16 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   const syncText = el('span', { class: 'pm-sync', role: 'status' });
   const refreshBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.refresh'), 'aria-label': t('tab.posta.refresh'), onclick: () => doSync() }, icon('refresh'));
   const menuBtn = el('button', { type: 'button', class: 'btn pm-iconbtn pm-menubtn', title: t('tab.posta.mailboxes'), 'aria-label': t('tab.posta.mailboxes'), onclick: () => dispatch({ type: 'pane', pane: 'sidebar' }) }, icon('menu'));
-  const head = el('div', { class: 'pm-head' }, menuBtn, search, syncText, refreshBtn);
+  const composeBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.org.compose'), 'aria-label': t('tab.posta.org.compose'), onclick: () => { setScreen('mail'); org.openCompose('new'); } }, icon('edit'));
+  const copyBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.copy.open'), 'aria-label': t('tab.posta.copy.open'), onclick: () => setScreen(screen === 'copy' ? 'mail' : 'copy') }, icon('lock'));
+  const rulesBtn = el('button', { type: 'button', class: 'btn pm-iconbtn', title: t('tab.posta.rules.open'), 'aria-label': t('tab.posta.rules.open'), onclick: () => setScreen(screen === 'rules' ? 'mail' : 'rules') }, icon('filter_list'));
+  const head = el('div', { class: 'pm-head' }, menuBtn, search, syncText, composeBtn, copyBtn, rulesBtn, refreshBtn);
   const side = el('nav', { class: 'pm-side', 'aria-label': t('tab.posta.mailboxes') });
   const list = el('section', { class: 'pm-list', 'aria-label': t('tab.posta.messages') });
   const pane = el('section', { class: 'pm-thread', 'aria-label': t('tab.posta.thread') });
   const body = el('div', { class: 'pm-body' }, side, list, pane);
-  const page = el('div', { class: 'pm', 'data-pane': 'list' }, head, body);
+  const screenRoot = el('div', { class: 'pm-screen' });
+  const page = el('div', { class: 'pm', 'data-pane': 'list' }, head, body, screenRoot);
   root.textContent = '';
   root.appendChild(page);
 
@@ -175,11 +189,25 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     clear(pane);
     pane.appendChild(el('div', { class: 'pm-thead' }, el('button', { type: 'button', class: 'btn pm-iconbtn pm-back', title: t('tab.posta.back'), 'aria-label': t('tab.posta.back'), onclick: () => dispatch({ type: 'back' }) }, icon('arrow_back')),
       el('span', { class: 'pm-ttitle', text: s.thread && s.thread.messages.length ? (s.thread.messages[s.thread.messages.length - 1].subject || t('tab.posta.no_subject')) : '' })));
-    if (!s.selected) { pane.appendChild(el('div', { class: 'empty', text: t('tab.posta.pick') })); return; }
+    if (!s.selected) {
+      for (const x of org.notice()) pane.appendChild(x);
+      const cmp = org.composer();
+      pane.appendChild(cmp || el('div', { class: 'empty', text: t('tab.posta.pick') }));
+      return;
+    }
     if (!s.thread) { pane.appendChild(el('div', { class: 'empty' }, el('div', { class: 'spinner' }))); return; }
     if (s.thread.truncated) pane.appendChild(el('div', { class: 'pm-note', text: t('tab.posta.thread_truncated') }));
     const n = s.thread.messages.length;
+    const lastMsg = n ? s.thread.messages[n - 1] : null;
+    if (lastMsg && box() && box().supported && box().owner_kind !== 'agent') {
+      pane.appendChild(org.toolbar(lastMsg));
+      const ta = org.threadAssist(lastMsg);
+      if (ta) pane.appendChild(ta);
+    }
+    for (const x of org.notice()) pane.appendChild(x);
     s.thread.messages.forEach((m, i) => pane.appendChild(messageView(m, i === n - 1)));
+    const cmp = org.composer();
+    if (cmp) pane.appendChild(cmp);
   }
 
   function renderHead() {
@@ -191,7 +219,31 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   function render() {
     if (destroyed) return;
     page.setAttribute('data-pane', s.pane);
+    page.setAttribute('data-screen', screen);
+    const b = box();
+    const usable = !!(b && b.supported && b.owner_kind !== 'agent');
+    for (const x of [composeBtn, copyBtn, rulesBtn]) x.className = 'btn pm-iconbtn' + (usable ? '' : ' pm-off');
     renderHead(); renderSide(); renderList(); renderThread();
+  }
+
+  // ── the screens of slices 2-5: the copy of the mailbox and the rules (js/mail/copy-ui.js, rules-ui.js) ──────────────
+  async function setScreen(next) {
+    if (sub) { sub.destroy(); sub = null; }
+    screen = next;
+    h.clear(screenRoot);
+    if (next !== 'mail' && box()) {
+      const mod = next === 'copy' ? await import('./copy-ui.js') : await import('./rules-ui.js');
+      if (destroyed || screen !== next) return;
+      const deps = { client, t, doc, win, box: box(), onChange: () => loadMailboxes() };
+      sub = next === 'copy' ? mod.mountCopy(screenRoot, deps) : mod.mountRules(screenRoot, deps);
+    }
+    render();
+  }
+  async function refreshThread() {
+    if (!s.selected || !s.thread) return;
+    const first = s.thread.messages[0] || {};
+    const d = await guard(() => client.thread(s.mailbox, first.thread_id || s.selected));
+    if (d) { s = M.reduce(s, { type: 'thread', forId: s.selected, thread: d }); render(); }
   }
 
   // ── actions ───────────────────────────────────────────────────────────────
@@ -224,7 +276,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     render();
     if (d.status && d.status.state === 'syncing') setTimeout(() => { if (!destroyed) poll(); }, 3000);
   }
-  function selectMailbox(id) { dispatch({ type: 'select-mailbox', id }); search.value = ''; loadFolders(); loadList(); }
+  function selectMailbox(id) { if (screen !== 'mail') setScreen('mail'); dispatch({ type: 'select-mailbox', id }); search.value = ''; loadFolders(); loadList(); }
   async function openThread(r) {
     dispatch({ type: 'open', id: r.id });
     const my = r.id;
@@ -294,7 +346,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
   loadMailboxes();
   return {
     refresh: () => loadMailboxes(),
-    destroy() { destroyed = true; win.clearInterval(timer); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVis); },
+    destroy() { destroyed = true; if (sub) sub.destroy(); win.clearInterval(timer); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVis); },
     get state() { return s; },
   };
 }

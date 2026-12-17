@@ -77,3 +77,43 @@
   .pm-sync { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pm * { transition: none !important; animation: none !important; } }
+
+/* Slices 2-5 (SPEC §941): the copy, the rules, organise, compose, the assistant. Same tokens; every state is also written in words. */
+.pm-off { display: none; }
+.pm[data-screen="copy"] .pm-body, .pm[data-screen="rules"] .pm-body { display: none; }
+.pm:not([data-screen="copy"]):not([data-screen="rules"]) .pm-screen { display: none; }
+.pm-screen { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; flex: 1 1 auto; }
+.pm-screen-title { margin: 0; font-size: 18px; }
+.pm-card { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pm-card h3, .pm-card h4 { margin: 0; font-size: 14px; }
+.pm-danger { border-color: var(--rose); }
+.pm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pm-modes { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pm-mode { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-input); cursor: pointer; min-height: 44px; }
+.pm-mode.on { border-color: var(--line2); background: var(--s2); }
+.pm-mode.off { opacity: .6; cursor: default; }
+.pm-mode-name { font-weight: 600; } .pm-mode-desc { grid-column: 2; font-size: 12.5px; color: var(--t2); }
+.pm-plan { border: 1px solid var(--line2); border-radius: var(--r-input); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pm-bar { height: 10px; border-radius: var(--r-pill); background: var(--s2); overflow: hidden; }
+.pm-bar-fill { height: 100%; background: var(--lilac); }
+.pm-jobline { margin: 0; font-weight: 600; }
+.pm-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; align-items: end; }
+.pm-field { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--t2); }
+.pm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pm-table th, .pm-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.pm-table thead th { font-size: 11.5px; color: var(--t2); font-weight: 600; }
+.pm-rowactions { display: flex; flex-wrap: wrap; gap: 4px; }
+.pm-rowactions .btn { min-height: 36px; }
+.pm-conds { display: flex; flex-direction: column; gap: 6px; }
+.pm-cond { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pm-editor fieldset { border: 1px solid var(--line); border-radius: var(--r-input); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pm-code { background: var(--s2); padding: 8px; border-radius: var(--r-input); overflow: auto; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; }
+.pm-json { font-family: var(--font-mono); font-size: 12px; width: 100%; }
+.pm-sample { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--t2); }
+.pm-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0 8px; }
+.pm-toast { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-input); background: var(--s2); font-size: 13px; }
+.pm-composer { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pm-assist, .pm-proposal { border: 1px solid var(--line); border-radius: var(--r-input); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pm-proposal h5 { margin: 0; font-size: 12.5px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 720px) { .pm-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .pm-table tr { display: block; border-bottom: 1px solid var(--line); padding: 6px 0; } .pm-table td, .pm-table th { display: block; border: 0; padding: 2px 8px; } }

@@ -75,7 +75,8 @@ async def patch_mailbox(mailbox: str, req: SettingsIn, p: Principal = Depends(re
     except crypto.StoreUnavailable:
         raise ApiError(503, "mail.store_unavailable", "the mail store is not available") from None
     box = await _box(uid, mailbox)
-    out.update(mode=V.mode_of(box)[0], settings=cfg.get(uid, mailbox))
+    out["mode"] = V.mode_of(box)[0]
+    out["settings"] = cfg.get(uid, mailbox)
     return out
 
 

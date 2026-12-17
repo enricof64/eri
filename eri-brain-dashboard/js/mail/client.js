@@ -4,7 +4,8 @@
  *
  * No browser global is read at import time and the transport is injected, so the node tests drive it with a fake. In the
  * page `createClient()` is called with no arguments and uses `assist()` of the chat client (same-origin, the identity
- * comes from the proxy: no token lives in the browser). Slice 1 is READ ONLY: there is no write call in this file.
+ * comes from the proxy: no token lives in the browser). Slices 2-5 add the person's copy (mode, backfill, export), organise
+ * with undo, compose (a card of the card store), rules and the writing assistant: every one is the person's own session.
  * Every call is `space: false`: mail is the person's own, never a work space's archive.
  */
 const enc = encodeURIComponent;
@@ -47,7 +48,36 @@ export function createClient({ transport } = {}) {
     sync: (id, opts) => call(`${box(id)}/sync`, { method: 'POST', body: { force: true }, ...opts }),
     changes: (id, cursor, opts) => call(`${box(id)}/changes${qs({ cursor })}`, opts),
     usage: (id, opts) => call(`${box(id)}/usage`, opts),
+    // slice 2: the copy of a mailbox (SPEC §941.3-§941.4)
+    settings: (id, body, opts) => call(box(id), { method: 'PATCH', body, ...opts }),
+    estimate: (id, opts) => call(`${box(id)}/estimate`, opts),
+    backfill: (id, body, opts) => call(`${box(id)}/backfill`, { method: 'POST', body, ...opts }),
+    job: (id, jid, opts) => call(`${box(id)}/jobs/${enc(jid)}`, opts),
+    latestJob: (id, opts) => call(`${box(id)}/jobs`, opts),
+    jobAction: (id, jid, action, params, opts) => call(`${box(id)}/jobs/${enc(jid)}/${enc(action)}${qs(params)}`, { method: 'POST', ...opts }),
+    jobLimits: (id, jid, limits, opts) => call(`${box(id)}/jobs/${enc(jid)}`, { method: 'PATCH', body: { limits }, ...opts }),
+    exportCopy: (id, format, opts) => call(`${box(id)}/export`, { method: 'POST', body: { format }, ...opts }),
+    deleteData: (id, confirm, opts) => call(`${box(id)}/data`, { method: 'DELETE', body: { confirm }, ...opts }),
+    // slice 3: organise, compose, assist
+    actions: (id, ops, key, opts) => call(`${box(id)}/actions`, { method: 'POST', body: { ops, idempotency_key: key || undefined }, ...opts }),
+    undo: (id, undoId, opts) => call(`${box(id)}/actions/${enc(undoId)}/undo`, { method: 'POST', ...opts }),
+    compose: (id, body, opts) => call(`${box(id)}/compose`, { method: 'POST', body, ...opts }),
+    assist: (id, body, opts) => call(`${box(id)}/assist`, { method: 'POST', body, ...opts }),
+    // slices 3 and 5: rules
+    rules: (id, opts) => call(`${box(id)}/rules`, opts),
+    saveRule: (id, rule, rid, opts) => call(rid ? `${box(id)}/rules/${enc(rid)}` : `${box(id)}/rules`, { method: rid ? 'PUT' : 'POST', body: rule, ...opts }),
+    deleteRule: (id, rid, opts) => call(`${box(id)}/rules/${enc(rid)}`, { method: 'DELETE', ...opts }),
+    ruleAction: (id, rid, action, opts) => call(`${box(id)}/rules/${enc(rid)}/${enc(action)}`, { method: 'POST', ...opts }),
+    orderRules: (id, ids, opts) => call(`${box(id)}/rules/order`, { method: 'POST', body: { ids }, ...opts }),
+    exportRules: (id, opts) => call(`${box(id)}/rules/export`, opts),
+    importRules: (id, body, opts) => call(`${box(id)}/rules/import`, { method: 'POST', body, ...opts }),
+    compileRule: (id, rid, dialect, opts) => call(`${box(id)}/rules/${enc(rid)}/compile/${enc(dialect)}`, opts),
     providers: opts => call('/providers', opts),
     discover: (address, opts) => call('/discover', { method: 'POST', body: { address }, ...opts }),
   };
+}
+
+/** The URL of a finished export (a download for the same session, kept 24 hours). */
+export function exportUrl(mailbox, exportId, { base = '/assist' } = {}) {
+  return `${base}${PREFIX}/mailboxes/${enc(mailbox)}/exports/${enc(exportId)}`;
 }

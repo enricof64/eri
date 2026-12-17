@@ -370,7 +370,8 @@ def import_plan(st: Any, doc: Any) -> Dict[str, Any]:
     clean = []
     for raw in doc["rules"][:MAX_RULES]:
         try:
-            r = validate(dict(raw, enabled=False), rid=str((raw or {}).get("id") or "")[:40] or None)
+            rid = str((raw or {}).get("id") or "") if isinstance(raw, dict) else ""
+            r = validate(dict(raw, enabled=False), rid=rid if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", rid) else None)
         except RuleError as e:
             bad.append({"name": _text((raw or {}).get("name") if isinstance(raw, dict) else "", 60), "code": e.code})
             continue

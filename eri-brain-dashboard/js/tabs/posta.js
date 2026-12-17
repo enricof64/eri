@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 /**
- * Posta: the native mail client (SPEC §941), READ ONLY in this slice. A thin tab: the code lives in js/mail/. Off unless
- * the server has `MAIL_CLIENT_ENABLED` on: the menu does not list the section then (js/app.js probes `probe()`).
+ * Posta: the native mail client (SPEC §941). A thin tab: the code lives in js/mail/. Off unless the server has
+ * `MAIL_CLIENT_ENABLED` on: the menu does not list the section then (js/app.js probes `probe()`). The composer is the card of the
+ * chat (js/chat/mail-card-ui.js), mounted here with the chat's own client.
  */
 import { t, lang } from '../i18n.js';
 import { showTab } from '../app.js';
@@ -21,6 +22,8 @@ export async function probe() {
 export async function init(el) {
   if (page) { page.destroy(); page = null; }
   const { mount } = await import('../mail/page.js');
-  page = mount(el, { client, t, lang, gotoSettings: () => showTab('sistema') });
+  const [{ mountMailCards }, { assist }, { toast }] = await Promise.all([import('../chat/mail-card-ui.js'), import('../chat/client.js'), import('../ui.js')]);
+  const cards = { mount: mountMailCards, deps: { assist, t, toast, readOnly: () => false } };
+  page = mount(el, { client, t, lang, gotoSettings: () => showTab('sistema'), cards });
 }
 export function refresh() { if (page) page.refresh(); }

@@ -57,7 +57,7 @@ async def list_rules(mailbox: str, p: Principal = Depends(require_principal)):
     w = W.operator_released()
     return {"rules": await asyncio.to_thread(R.listing, st),
             "fields": list(R.FIELDS), "actions": list(R.ACTIONS), "local_actions": list(R.LOCAL_ACTIONS),
-            "depth": "organise" if w else "connect"}
+            "depth": "organize" if w else "connect"}
 
 
 @router.post("/mailboxes/{mailbox}/rules")

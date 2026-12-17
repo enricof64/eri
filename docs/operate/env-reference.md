@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1823 names: A=681, B=258, C=817, D=14, E=53 (class E is not listed below).
+1827 names: A=681, B=259, C=820, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -864,6 +864,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `LLM_MODEL` | brain_core, code-runner, docs, eri-brain-api, eri-brain-ingest, install/scripts, integrations/mealie | `local-nothink` | .env.example, configuration | Settings > Models (model registry) / Instance settings |
 | `LOCAL_MODELS` | brain-assist, brain_core |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_ACCOUNTS_ENABLED` | brain-assist |  | - | Settings > My connections > E-mail |
+| `MAIL_ASSIST_MODEL` | brain-assist |  | - | Settings > Models (model registry) / Instance settings |
 | `MAIL_AUTOREPLY_` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNT` | brain-assist |  | configuration | Settings > My connections > E-mail |
 | `MAIL_AUTOREPLY_ACCOUNTS` | brain-assist |  | - | Settings > My connections > E-mail |
@@ -1477,6 +1478,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_AUTOREPLY_STATE` | (tests only) |  | - |  |
 | `MAIL_CARD_SENDS_PER_MIN` | brain-assist |  | - |  |
 | `MAIL_CARD_WINDOW_S` | brain-assist |  | - |  |
+| `MAIL_CLIENT_WRITES` | brain-assist |  | - |  |
 | `MAIL_EXTRA_IMAP_PORTS` | brain_core |  | configuration |  |
 | `MAIL_EXTRA_SMTP_PORTS` | brain_core |  | configuration |  |
 | `MAIL_HIMALAYA_CONFIG` | brain-assist |  | - |  |
@@ -1489,9 +1491,11 @@ to move class B into the admin UI is SPEC section "env audit".
 | `MAIL_STORE_ALLOW_ROOTFS` | brain-assist |  | - |  |
 | `MAIL_STORE_MIN_FREE_GB` | brain-assist |  | - |  |
 | `MAIL_SYNC_FIRST_N` | brain-assist | `300` | - |  |
+| `MAIL_SYNC_MAX_JOBS` | brain-assist |  | - |  |
 | `MAIL_TEXT_CLEAN` | brain-assist | `on` | - |  |
 | `MAIL_TRIAGE_L3_CAP` | brain-assist | `200` | - |  |
 | `MAIL_TRIAGE_PAUSE_S` | brain-assist | `0.4` | - |  |
+| `MAIL_WORKER` | brain-assist |  | - |  |
 | `MAP_BASEMAP_PUBLIC_PREFIX` | brain-assist | `/assist` | configuration |  |
 | `MATRIX_HOMESERVER` | brain-assist |  | - |  |
 | `MATRIX_MONICA_OWNER_MXID` | (tests only) |  | - |  |

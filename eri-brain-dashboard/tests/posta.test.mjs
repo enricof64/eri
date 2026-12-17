@@ -117,11 +117,11 @@ test('client: the read routes, ids encoded, no write verb besides the refresh', 
   assert.match(attachmentUrl('gmail-a1', 'g:1', 'p0', 'download', { confirm: true }), /\/download\?confirm=true$/);
 });
 
-test('the sources have no write call, no innerHTML, no eval and no token in the browser', () => {
-  for (const f of ['client.js', 'page.js', 'model.js', 'shortcuts.js']) {
+test('the sources have no innerHTML, no eval and no token in the browser; only the client names a verb', () => {
+  for (const f of ['client.js', 'page.js', 'model.js', 'shortcuts.js', 'dom.js', 'copy-ui.js', 'copy-model.js', 'rules-ui.js', 'rules-model.js', 'organise-ui.js', 'organise-model.js']) {
     const src = read(`../js/mail/${f}`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|localStorage|sessionStorage/.test(src), f);
-    assert.ok(!/method:\s*'(PUT|PATCH|DELETE)'/.test(src), f);
+    if (f !== 'client.js') assert.ok(!/method:\s*'(POST|PUT|PATCH|DELETE)'/.test(src), f + ': a screen asks the client, it never names a verb');
   }
   const page = read('../js/mail/page.js');
   assert.ok(!/allow-scripts|allow-same-origin|srcdoc:/.test(page), 'the frame must stay fully sandboxed and load by src');
