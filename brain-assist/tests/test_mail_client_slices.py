@@ -14,12 +14,10 @@ from assist.mailclient import manage, service as V
 from conftest import bearer
 from _mailbackend import FakeBackend
 from test_mail_client_routes import AG, FM, GM, IM, get  # noqa: F401 - the helpers of the read routes
-from test_mail_client_routes import env as read_routes_env  # noqa: F401 - their fixture: fake providers, a store, the people
+from test_mail_client_routes import env  # noqa: F401 - their fixture (fake providers, a store, the people), used by every test below
 
 
-@pytest.fixture
-def env(read_routes_env):
-    return read_routes_env
+pytestmark = pytest.mark.usefixtures("env")
 
 
 def post(client, path, body=None, tok="sbmcp_erin", **kw):
@@ -40,7 +38,8 @@ def wait_job(client, mailbox, jid, want=("done", "done_with_gaps", "paused", "fa
 
 
 @pytest.fixture
-def fb(env, monkeypatch):
+def fb(request, monkeypatch):
+    env = request.getfixturevalue("env")
     """The work mailbox (IMAP, connector) served by an in-memory backend with 12 invented messages, and a writer for it."""
     be = FakeBackend(12, folders=("INBOX", "ARCHIVE", "TRASH", "SPAM"), write=True, own="erin@work.example.org")
     be.add("f:own", subject="Re: Invented subject 3", frm="Erin <erin@work.example.org>", container="INBOX", thread="t-f:3")
@@ -60,7 +59,7 @@ def fb(env, monkeypatch):
 
 # ── the copy: mode switch is a plan then a commit, nothing starts by itself ─────────
 
-def test_switching_to_full_is_a_plan_then_a_paused_job(client, env, fb):
+def test_switching_to_full_is_a_plan_then_a_paused_job(client, fb):
     r = patch(client, f"/mailboxes/{IM.name}", {"mode": "full"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "mail.confirm_required"
     plan = r.json()["plan"]
@@ -77,7 +76,7 @@ def test_switching_to_full_is_a_plan_then_a_paused_job(client, env, fb):
     assert not any(c[0] == "raw" for c in fb.calls)
 
 
-def test_start_runs_the_backfill_and_full_mode_reads_offline(client, env, fb):
+def test_start_runs_the_backfill_and_full_mode_reads_offline(client, fb):
     tok = patch(client, f"/mailboxes/{IM.name}", {"mode": "full"}).json()["confirm_token"]
     jid = patch(client, f"/mailboxes/{IM.name}", {"mode": "full", "confirm_token": tok}).json()["switch"]["job_id"]
     assert post(client, f"/mailboxes/{IM.name}/jobs/{jid}/start").json()["state"] in ("queued", "running", "done")
@@ -95,14 +94,14 @@ def test_start_runs_the_backfill_and_full_mode_reads_offline(client, env, fb):
     assert get(client, f"/mailboxes/{IM.name}/messages").json()["items"]                  # the list works from the store
 
 
-def test_a_second_job_while_one_is_live_is_refused_with_its_id(client, env, fb):
+def test_a_second_job_while_one_is_live_is_refused_with_its_id(client, fb):
     a = post(client, f"/mailboxes/{IM.name}/backfill", {}).json()
     assert a["job_id"] and a["estimate"]["messages"] == 13
     r = post(client, f"/mailboxes/{IM.name}/backfill", {})
     assert r.status_code == 409 and r.json()["error"]["code"] == "mail.job_exists" and r.json()["job_id"] == a["job_id"]
 
 
-def test_job_controls_pause_resume_cancel_and_a_wrong_state(client, env, fb):
+def test_job_controls_pause_resume_cancel_and_a_wrong_state(client, fb):
     jid = post(client, f"/mailboxes/{IM.name}/backfill", {"rate_per_s": 50}).json()["job_id"]
     assert post(client, f"/mailboxes/{IM.name}/jobs/{jid}/pause").json()["state"] == "paused"
     assert post(client, f"/mailboxes/{IM.name}/jobs/{jid}/start").json()["state"] in ("queued", "running", "done")
@@ -113,7 +112,7 @@ def test_job_controls_pause_resume_cancel_and_a_wrong_state(client, env, fb):
     assert patch(client, f"/mailboxes/{IM.name}/jobs/{jid}", {"limits": {"rate_per_s": 5}}).json()["params"]["limits"]["rate_per_s"] == 5
 
 
-def test_export_round_trip_mbox_and_ndjson_for_the_index(client, env, fb):
+def test_export_round_trip_mbox_and_ndjson_for_the_index(client, fb):
     r = post(client, f"/mailboxes/{IM.name}/export", {"format": "mbox"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "mail.export_needs_full"
     tok = patch(client, f"/mailboxes/{IM.name}", {"mode": "full"}).json()["confirm_token"]
@@ -134,7 +133,7 @@ def test_export_round_trip_mbox_and_ndjson_for_the_index(client, env, fb):
     assert get(client, f"/mailboxes/{IM.name}/exports/x0000000000000000").status_code == 404
 
 
-def test_full_to_index_frees_the_blobs_and_to_live_deletes_everything(client, env, fb):
+def test_full_to_index_frees_the_blobs_and_to_live_deletes_everything(client, fb):
     tok = patch(client, f"/mailboxes/{IM.name}", {"mode": "full"}).json()["confirm_token"]
     jid = patch(client, f"/mailboxes/{IM.name}", {"mode": "full", "confirm_token": tok}).json()["switch"]["job_id"]
     post(client, f"/mailboxes/{IM.name}/jobs/{jid}/start")
@@ -153,7 +152,7 @@ def test_full_to_index_frees_the_blobs_and_to_live_deletes_everything(client, en
     assert get(client, "/mailboxes").json()["mailboxes"][1]["mode"] == "live"
 
 
-def test_delete_all_needs_the_mailbox_name(client, env, fb):
+def test_delete_all_needs_the_mailbox_name(client, fb):
     get(client, f"/mailboxes/{IM.name}/messages")
     r = client.request("DELETE", f"/v1/mail/mailboxes/{IM.name}/data", json={"confirm": "nope"}, headers=bearer("sbmcp_erin"))
     assert r.status_code == 422 and r.json()["error"]["code"] == "mail.confirm_label"
@@ -161,7 +160,7 @@ def test_delete_all_needs_the_mailbox_name(client, env, fb):
     assert ok.status_code == 200 and ok.json()["mode"] == "live"
 
 
-def test_the_new_routes_are_the_persons_own_session_and_never_another_persons(client, env, fb):
+def test_the_new_routes_are_the_persons_own_session_and_never_another_persons(client, fb):
     ok_rule = {"name": "x", "when": {"field": "subject", "op": "is", "value": "x"}, "then": [{"action": "star"}]}
     calls = [("post", f"/mailboxes/{IM.name}/backfill", {}), ("post", f"/mailboxes/{IM.name}/actions", ops({"op": "read", "message_ids": ["f:1"]})),
              ("post", f"/mailboxes/{IM.name}/compose", {"mode": "new"}), ("post", f"/mailboxes/{IM.name}/assist", {"task": "owed"}),
@@ -178,7 +177,7 @@ def test_the_new_routes_are_the_persons_own_session_and_never_another_persons(cl
     assert fb.write_log == [] and not any(c[0] == "raw" for c in fb.calls)
 
 
-def test_a_work_mailbox_and_a_google_mailbox_keep_no_copy(client, env, fb, monkeypatch):
+def test_a_work_mailbox_and_a_google_mailbox_keep_no_copy(client, fb, monkeypatch):
     async def rows(user):
         return {IM.name: {"kind": "work"}}
     monkeypatch.setattr(mailboxes, "_connector_rows", rows)
@@ -194,7 +193,7 @@ def ops(*o):
     return {"ops": list(o)}
 
 
-def test_nothing_is_written_without_all_three_conditions(client, env, fb, monkeypatch):
+def test_nothing_is_written_without_all_three_conditions(client, fb, monkeypatch):
     body = ops({"op": "read", "message_ids": ["f:1"]})
     r = post(client, f"/mailboxes/{IM.name}/actions", body)
     assert r.status_code == 403 and r.json()["error"]["code"] == "mail.write_disabled"
@@ -209,7 +208,7 @@ def test_nothing_is_written_without_all_three_conditions(client, env, fb, monkey
 
 
 @pytest.fixture
-def on(client, env, fb, monkeypatch):
+def on(client, fb, monkeypatch):
     monkeypatch.setenv("MAIL_CLIENT_WRITES", "1")
     patch(client, f"/mailboxes/{IM.name}", {"write_enabled": True})
     get(client, f"/mailboxes/{IM.name}/messages")                                           # fills the index
@@ -226,7 +225,7 @@ def item_of(client, mid):
             return i
 
 
-def test_mark_read_archive_and_undo_keep_provider_and_store_in_step(client, env, on):
+def test_mark_read_archive_and_undo_keep_provider_and_store_in_step(client, on):
     assert "seen" not in item_of(client, "f:2")["flags"]
     r = post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "read", "message_ids": ["f:2"]}, {"op": "archive", "message_ids": ["f:3"]})).json()
     assert r["applied"] == ["f:2", "f:3"] and r["failed"] == [] and r["undo_id"]
@@ -240,14 +239,14 @@ def test_mark_read_archive_and_undo_keep_provider_and_store_in_step(client, env,
     assert post(client, f"/mailboxes/{IM.name}/actions/u0000/undo").status_code == 404
 
 
-def test_a_provider_failure_leaves_the_store_unchanged_and_is_reported(client, env, on):
+def test_a_provider_failure_leaves_the_store_unchanged_and_is_reported(client, on):
     on.write_fail.add("f:5")
     r = post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "star", "message_ids": ["f:4", "f:5"]})).json()
     assert r["applied"] == ["f:4"] and r["failed"] == [{"id": "f:5", "code": "mail.provider"}]
     assert "flagged" in item_of(client, "f:4")["flags"] and "flagged" not in item_of(client, "f:5")["flags"]
 
 
-def test_trash_has_no_permanent_delete_and_move_needs_a_target(client, env, on):
+def test_trash_has_no_permanent_delete_and_move_needs_a_target(client, on):
     assert post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "delete", "message_ids": ["f:1"]})).status_code == 422
     assert post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "move", "message_ids": ["f:1"]})).status_code == 422
     r = post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "trash", "message_ids": ["f:1"]})).json()
@@ -257,7 +256,7 @@ def test_trash_has_no_permanent_delete_and_move_needs_a_target(client, env, on):
     assert on.envs["f:1"].containers == ["INBOX"]
 
 
-def test_bulk_limit_and_idempotency_key(client, env, on):
+def test_bulk_limit_and_idempotency_key(client, on):
     r = post(client, f"/mailboxes/{IM.name}/actions", ops({"op": "read", "message_ids": [f"f:{i}" for i in range(201)]}))
     assert r.status_code == 422
     body = ops({"op": "star", "message_ids": ["f:6"]})
@@ -270,7 +269,7 @@ def test_bulk_limit_and_idempotency_key(client, env, on):
     assert c.status_code == 422 and c.json()["error"]["code"] == "mail.idempotency_mismatch"
 
 
-def test_the_provider_refusing_the_scope_changes_nothing(client, env, on):
+def test_the_provider_refusing_the_scope_changes_nothing(client, on):
     from assist.mailclient import backend as B
 
     async def refuse(ops):
@@ -283,7 +282,7 @@ def test_the_provider_refusing_the_scope_changes_nothing(client, env, on):
 
 # ── compose ─────────────────────────────────────────────────────────────────────────
 
-def test_compose_reply_builds_a_card_with_the_thread_headers_and_no_send(client, env, fb):
+def test_compose_reply_builds_a_card_with_the_thread_headers_and_no_send(client, fb):
     fb.add("f:cc", subject="Planning", frm="Anna Rossi <anna@example.test>", text="Can we meet?", container="INBOX", msgid="<plan1@example.test>")
     fb.envs["f:cc"].cc = ["bob@example.test", "erin@work.example.org"]
 
@@ -310,7 +309,7 @@ RULE = {"name": "Invented lists", "when": {"field": "sender_domain", "op": "is",
         "then": [{"action": "label", "target": "Lists"}, {"action": "archive"}], "stop": False}
 
 
-def test_a_rule_is_previewed_before_it_is_enabled_and_applies_locally_at_connect_depth(client, env, fb):
+def test_a_rule_is_previewed_before_it_is_enabled_and_applies_locally_at_connect_depth(client, fb):
     get(client, f"/mailboxes/{IM.name}/messages")
     for _ in range(100):
         if get(client, f"/mailboxes/{IM.name}/changes").json()["status"].get("last_sync"):
@@ -331,7 +330,7 @@ def test_a_rule_is_previewed_before_it_is_enabled_and_applies_locally_at_connect
     assert sum(1 for i in got if "label:Lists" in i["tags"]) == 12 and all("INBOX" in i["containers"] for i in got)
 
 
-def test_with_writes_on_a_rule_goes_to_the_provider_first_and_is_undoable(client, env, on):
+def test_with_writes_on_a_rule_goes_to_the_provider_first_and_is_undoable(client, on):
     rid = post(client, f"/mailboxes/{IM.name}/rules", RULE).json()["id"]
     post(client, f"/mailboxes/{IM.name}/rules/{rid}/preview")
     ap = post(client, f"/mailboxes/{IM.name}/rules/{rid}/apply").json()
@@ -340,7 +339,7 @@ def test_with_writes_on_a_rule_goes_to_the_provider_first_and_is_undoable(client
     assert not any("ARCHIVE" in e.containers for e in on.envs.values())
 
 
-def test_the_refused_actions_never_reach_the_store(client, env, fb):
+def test_the_refused_actions_never_reach_the_store(client, fb):
     get(client, f"/mailboxes/{IM.name}/messages")
     for act in ("trash", "delete", "forward", "reply"):
         r = post(client, f"/mailboxes/{IM.name}/rules", dict(RULE, then=[{"action": act, "target": "x"}]))
@@ -348,7 +347,7 @@ def test_the_refused_actions_never_reach_the_store(client, env, fb):
     assert get(client, f"/mailboxes/{IM.name}/rules").json()["rules"] == []
 
 
-def test_rules_need_a_copy_and_belong_to_one_person(client, env, fb, monkeypatch):
+def test_rules_need_a_copy_and_belong_to_one_person(client, fb, monkeypatch):
     r = get(client, f"/mailboxes/{IM.name}/rules")
     assert r.status_code == 200
     monkeypatch.delenv("MAIL_STORE_DIR")
@@ -356,7 +355,7 @@ def test_rules_need_a_copy_and_belong_to_one_person(client, env, fb, monkeypatch
     assert r.status_code == 409 and r.json()["error"]["code"] == "mail.rules_need_copy"
 
 
-def test_rule_export_import_preview_then_commit_and_compile(client, env, fb):
+def test_rule_export_import_preview_then_commit_and_compile(client, fb):
     get(client, f"/mailboxes/{IM.name}/messages")
     rid = post(client, f"/mailboxes/{IM.name}/rules", RULE).json()["id"]
     doc = get(client, f"/mailboxes/{IM.name}/rules/export").json()
@@ -374,7 +373,7 @@ def test_rule_export_import_preview_then_commit_and_compile(client, env, fb):
 
 # ── the assistant ────────────────────────────────────────────────────────────────────
 
-def test_the_assistant_proposes_text_wraps_the_mail_as_data_and_changes_nothing(client, env, fb, monkeypatch):
+def test_the_assistant_proposes_text_wraps_the_mail_as_data_and_changes_nothing(client, fb, monkeypatch):
     seen = {}
 
     async def chat(messages, tools, model, max_tokens, timeout):
@@ -395,7 +394,7 @@ def test_the_assistant_proposes_text_wraps_the_mail_as_data_and_changes_nothing(
     assert post(client, f"/mailboxes/{IM.name}/assist", {"task": "nope"}).status_code == 422
 
 
-def test_a_cloud_model_needs_the_mailbox_to_allow_it(client, env, fb, monkeypatch):
+def test_a_cloud_model_needs_the_mailbox_to_allow_it(client, fb, monkeypatch):
     from assist import llm
 
     async def chat(*a, **k):
@@ -406,7 +405,7 @@ def test_a_cloud_model_needs_the_mailbox_to_allow_it(client, env, fb, monkeypatc
     assert r.status_code == 403 and r.json()["error"]["code"] == "mail.ai_cloud_off"
 
 
-def test_owed_lists_threads_waiting_for_an_answer_without_a_model(client, env, fb, monkeypatch):
+def test_owed_lists_threads_waiting_for_an_answer_without_a_model(client, fb, monkeypatch):
     get(client, f"/mailboxes/{IM.name}/messages")
     for _ in range(100):
         if get(client, f"/mailboxes/{IM.name}/changes").json()["status"].get("last_sync"):
@@ -418,6 +417,6 @@ def test_owed_lists_threads_waiting_for_an_answer_without_a_model(client, env, f
     assert d["model"] is None and all(p["kind"] == "owed" for p in d["proposals"])
 
 
-def test_compose_takes_an_accepted_proposal_above_the_quote(client, env, fb):
+def test_compose_takes_an_accepted_proposal_above_the_quote(client, fb):
     r = post(client, f"/mailboxes/{IM.name}/compose", {"mode": "new", "body": "Thanks, Friday works.", "subject": "Friday"}).json()
     assert r["card"]["body"].startswith("Thanks, Friday works.") and r["card"]["subject"] == "Friday"
