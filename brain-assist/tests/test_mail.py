@@ -636,6 +636,30 @@ def test_legacy_env_names_are_read_as_fallback(monkeypatch):
     assert mail_autoreply.mode() == "dry_run"
 
 
+def test_legacy_names_log_one_deprecation_line(monkeypatch, caplog):
+    monkeypatch.delenv("MAIL_AUTOREPLY_MODE", raising=False)
+    monkeypatch.setenv(mail_autoreply.LEGACY_PREFIX + "MODE", "live")
+    monkeypatch.setattr(mail_autoreply, "_WARNED", set())
+    with caplog.at_level("WARNING", logger="brain-assist.mail-autoreply"):
+        mail_autoreply.mode()
+        mail_autoreply.mode()
+    lines = [r.getMessage() for r in caplog.records if "deprecated" in r.getMessage()]
+    assert len(lines) == 1 and "MAIL_AUTOREPLY_MODE" in lines[0]
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "dry_run")           # the neutral name: nothing logged
+    caplog.clear()
+    mail_autoreply.mode()
+    assert not caplog.records
+
+
+def test_the_job_alias_logs_a_deprecation_line(caplog):
+    from assist import jobs
+    alias = next(iter(jobs.DEPRECATED_JOBS))
+    assert jobs.DEPRECATED_JOBS == {alias: "mail-autoreply"}
+    with caplog.at_level("WARNING"):
+        run(jobs.run(alias, {}))
+    assert any(f"deprecated: job {alias}" in r.getMessage() for r in caplog.records)
+
+
 def test_legacy_state_file_is_kept_when_present(tmp_path, monkeypatch):
     monkeypatch.delenv("MAIL_AUTOREPLY_STATE", raising=False)
     monkeypatch.delenv("MAIL_JARVIS_STATE", raising=False)
