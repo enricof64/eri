@@ -139,7 +139,8 @@ async def status(request: Request, who: Caller = Depends(_caller)) -> Dict[str, 
         await nat.prepare(A.oggi())               # capabilities flip only when this person has portfolio data
         out = {"enabled": True, "contract_version": CONTRACT_VERSION, "provider": nat.id, "mode": "native",
                "capabilities": {**nat.meta(A.oggi()).capabilities, "household": await _household_available(request, who),
-                                **writes.capabilities(request), **await plan_runtime.capabilities(request, who.user)},
+                                **writes.capabilities(request), **assets_routes.capabilities(),
+                                **await plan_runtime.capabilities(request, who.user)},
                "periods": list(PERIODS),
                "reason": None if await st.accounts(who.user) else "nothing_linked"}
         label = await _portfolio_label(request, who) if portfolio_enabled() else None

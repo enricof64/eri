@@ -32,6 +32,15 @@ def _wrap(fn):
     return run
 
 
+def _val(fn):
+    def run(a):
+        try:
+            return fn(a)
+        except ValueError as e:
+            raise OpError(str(e)[:200]) from None
+    return run
+
+
 def _only(a: Dict[str, Any], allowed: set, required: set = frozenset()) -> Dict[str, Any]:
     extra = set(a) - allowed - {"rev"}
     if extra:
@@ -740,14 +749,14 @@ async def _x_est(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
     return "Estimate setting saved."
 
 
-_ALL = [Op("asset_create", _v_create, _p_create, _x_create), Op("asset_update", _v_update, _p_update, _x_update),
-       Op("asset_delete", _v_delete, _p_delete, _x_delete), Op("asset_set_value", _v_value, _p_value, _x_value),
-       Op("asset_accept_estimate", _v_accept, _p_accept, _x_accept), Op("asset_ignore_estimate", _v_accept, _p_ignore, _x_ignore),
-       Op("asset_link_liability", _v_liab, _p_liab, _x_liab), Op("asset_liability_terms", _v_terms, _p_terms, _x_terms),
-       Op("asset_link_transaction", _v_tx, _p_tx, _x_tx), Op("asset_account_default", _v_default, _p_default, _x_default),
-       Op("asset_rule_set", _v_rule, _p_rule, _x_rule), Op("asset_confirm_links", _v_confirm, _p_confirm, _x_confirm),
-       Op("asset_confirm_payment", _v_pay, _p_pay, _x_pay), Op("asset_link_document", _v_doc, _p_doc, _x_doc), Op("asset_link_project", _v_project, _p_proj, _x_proj),
-       Op("asset_estimate_setting", _v_est, _p_est, _x_est)]
+_ALL = [Op("asset_create", _val(_v_create), _p_create, _x_create), Op("asset_update", _val(_v_update), _p_update, _x_update),
+       Op("asset_delete", _val(_v_delete), _p_delete, _x_delete), Op("asset_set_value", _val(_v_value), _p_value, _x_value),
+       Op("asset_accept_estimate", _val(_v_accept), _p_accept, _x_accept), Op("asset_ignore_estimate", _val(_v_accept), _p_ignore, _x_ignore),
+       Op("asset_link_liability", _val(_v_liab), _p_liab, _x_liab), Op("asset_liability_terms", _val(_v_terms), _p_terms, _x_terms),
+       Op("asset_link_transaction", _val(_v_tx), _p_tx, _x_tx), Op("asset_account_default", _val(_v_default), _p_default, _x_default),
+       Op("asset_rule_set", _val(_v_rule), _p_rule, _x_rule), Op("asset_confirm_links", _val(_v_confirm), _p_confirm, _x_confirm),
+       Op("asset_confirm_payment", _val(_v_pay), _p_pay, _x_pay), Op("asset_link_document", _val(_v_doc), _p_doc, _x_doc), Op("asset_link_project", _val(_v_project), _p_proj, _x_proj),
+       Op("asset_estimate_setting", _val(_v_est), _p_est, _x_est)]
 ASSET_OPS: Dict[str, Op] = {o.name: o for o in _ALL}      # its OWN table: the plan routes never see (nor gate) these
 # the ops the AGENT may propose (a card): the rest (delete, terms, rule delete) are the person's own screens
 AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
