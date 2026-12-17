@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1825 names: A=681, B=258, C=818, D=14, E=54 (class E is not listed below).
+1825 names: A=681, B=258, C=819, D=14, E=53 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -1303,6 +1303,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_EXTRA_CONNECTORS` | brain_core |  | - |  |
 | `ERI_HOST_PLATFORM` | code-docker-proxy, code-runner, eri-pi | `generic` | - |  |
 | `ERI_KNOWN_NETWORKS` | install/scripts |  | - |  |
+| `ERI_LEGACY_FEEDS` | eri-brain-api |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
 | `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented) |  |
 | `ERI_MODULES` | brain_core, eri-brain-api |  | - |  |
