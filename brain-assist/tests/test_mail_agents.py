@@ -13,7 +13,7 @@ import pytest
 
 from assist import mail_agent_ledger as L, himalaya, mail_profile_run as mr, mail_profiles as mp
 from conftest import bearer
-from test_mail_profile_run import AUTH, VERDICT, go, setup_profile, w  # noqa: F401 - the fake world of the profile tests, and its fixture
+from test_mail_profile_run import AUTH, VERDICT, go, setup_profile, w  # noqa: F401 - the fake world of the profile tests and its fixture
 from test_mail_autoreply_hardening import box  # noqa: F401 - the fake mailbox of the assistant's own address
 
 MARK_SUBJECT, MARK_ADDR, MARK_BODY = "QUASARSUBJECT", "pulsaraddr@sender.example", "NEBULABODYWORDS"
@@ -48,9 +48,9 @@ def rows(path=None):
         c.close()
 
 
-def start(w, **kw):
+def start(wd, **kw):
     setup_profile(**kw)
-    go(w)                       # the baseline run on an empty mailbox
+    go(wd)                       # the baseline run on an empty mailbox
 
 
 # ── what the ledger keeps ────────────────────────────────────────────────────
@@ -258,14 +258,14 @@ def test_an_entry_shows_the_mail_as_text_only_and_a_hostile_one_stays_inert(worl
     keyfile(tmp_path, monkeypatch)
     start(world)
     evil = ('<script>alert(1)</script><img src="http://tracker.example.net/p.gif"> click https://evil.example.net/login?x=1 now '
-            "‮evil‬ \x07bell")
+            "\u202eevil\u202c \x07bell")
     world.add(1, subject="<b>Hi</b> http://t.example.net/x", frm=MARK_ADDR, body=evil)
     go(world)
     key = rows()[0]["key"]
     d = get(http, f"/agents/profile:support/entries/{key}").json()
     m = d["message"]
     assert m["available"] is True and "[link: evil.example.net]" in m["text"] and "https://" not in m["text"] and "http://" not in m["subject"]
-    assert "‮" not in m["text"] and "\x07" not in m["text"]
+    assert "\u202e" not in m["text"] and "\x07" not in m["text"]
     assert d["texts_kept"] is True and d["summary"] == "wants help" and "<html" not in json.dumps(d).lower()
     assert "html" not in m and not any(k in m for k in ("html", "images", "links"))
 

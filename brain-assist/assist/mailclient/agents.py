@@ -24,7 +24,7 @@ from .. import authz, himalaya, mail_agent_ledger as ledger, mail_autoreply as m
 
 log = logging.getLogger("brain-assist.mailclient.agents")
 FILTERS = ("pending", "shadow", "replied", "drafted", "filed", "proposed", "task", "notified", "received", "discarded", "deferred", "failed")
-_BIDI = "‪‫‬‭‮⁦⁧⁨⁩​‎‏﻿"
+_BIDI = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200b\u200e\u200f\ufeff"
 
 
 # ── who may see what ────────────────────────────────────────────────────────
@@ -51,8 +51,8 @@ def _mode() -> str:
 
 def _agent_name(aid: str) -> str:
     try:
-        from ..agents import service as svc
-        a = svc.store().get(aid)
+        from ..agents.service import store as agent_store
+        a = agent_store().get(aid)
         return str((a or {}).get("name") or "") or aid
     except Exception:  # noqa: BLE001 - the agent store unavailable: the id is a fine label
         return aid
