@@ -32,6 +32,7 @@ import {
 import { openTicket, newTicket } from '../work/ticket-ui.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as PT from '../work/project-tasks.js';
+import { assetRefs, mountProjectAssets } from '../finance/project-assets.js';
 import { mountBoard } from '../kanban/ui.js';
 import * as F from '../chat/forks.js';
 import * as FG from '../chat/fork-graph.js';
@@ -350,7 +351,10 @@ async function tabOverview() {
   // my own tasks filed under this project (personal even here); every project has them, base ones have nothing else
   const tasksHtml = card('task_alt', t('tab.progetti.tasks_title'), '', '<div data-ptasks></div>');
   setTimeout(() => PT.mount(root && root.querySelector('[data-ptasks]'), p.id, appState.user), 0);
-  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${facesHtml}${tasksHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
+  // SPEC 922.6: linked Finance assets, resolved through the caller's own identity (hidden when the project links none)
+  const assetsHtml = assetRefs(p).length ? `<div data-passets-card>${card('account_balance', t('finance.as.proj.title'), '', '<div data-passets></div>')}</div>` : '';
+  if (assetsHtml) setTimeout(() => import('../chat/client.js').then(m => mountProjectAssets(root && root.querySelector('[data-passets]'), p, { assist: m.assist, t })), 0);
+  return `${gridHtml}<div class="wk-grid"><div class="wk-col">${statusHtml}${facesHtml}${assetsHtml}${tasksHtml}${mineHtml}${activityHtml}</div><div class="wk-col">${decisionsHtml}</div></div>`;
 }
 
 // Project faces (SPEC §846): what the project is, and what that adds. The card hides itself on a server that

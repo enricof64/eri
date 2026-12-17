@@ -39,7 +39,7 @@ class Module:
 TABLE: Dict[str, Module] = {
     "finance": Module("finance", "FINANCE_VIEW_ENABLED",
                       routers=("finance_source", "finance_writes", "finance_portfolio_switch", "finance_view"),
-                      registers=("finance_agent_tools", "finance_plan_tools", "finance_portfolio_tools")),
+                      registers=("finance_agent_tools", "finance_plan_tools", "finance_asset_tools", "finance_portfolio_tools")),
     "mail": Module("mail", "MAIL_CLIENT_ENABLED"),
     "crews": Module("crews", "CREWS"),
     "needs_you": Module("needs_you", "NEEDS_YOU_ENABLED"),

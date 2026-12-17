@@ -315,6 +315,23 @@ async def plan_write(body: PlanIn, p: Principal = Depends(require_principal)):
     return await finance_view._call(p, "native/plan/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
 
 
+@router.post("/assets/prepare")
+async def assets_prepare(body: PlanIn, p: Principal = Depends(require_principal)):
+    """The person's own screen asks what an assets change would do (validation, current revision, a safe preview). Writes nothing."""
+    if body.operation not in ASSET_OPS:
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    return await finance_view._call(p, "native/assets/prepare", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
+@router.post("/assets/write")
+async def assets_write(body: PlanIn, p: Principal = Depends(require_principal)):
+    """A DIRECT edit of the person's own assets from their own screen (SPEC 922.8): the agent never uses this route (it asks a card)."""
+    if body.operation not in ASSET_OPS:
+        raise ApiError(422, "finance.invalid", "unknown operation")
+    _gate(p)
+    return await finance_view._call(p, "native/assets/write", {}, "POST", {"operation": body.operation, "args": body.args, "via": "screen"})
+
+
 @router.put("/plan/setting")
 async def plan_setting(body: Dict[str, Any], p: Principal = Depends(require_principal)):
     """The person's own plan switches (on/off, web lookup allowed, cards required): their Finance setup screen."""
@@ -355,7 +372,13 @@ PLAN_WRITE_OPS = ("limit_set", "limit_archive", "rollover_set", "limits_apply_su
 RULE_OPS = ("rule_add", "rule_update", "rule_delete", "category_set", "category_apply_batch", "merchant_define", "merchant_alias_delete",
             "subscription_set")
 PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
-_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS
+# SPEC 922.8: the approved writes of the assets («Beni») layer, `native/assets/{prepare,write}` on the finance service. The agent proposes the
+# first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.
+ASSET_AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
+ASSET_OPS = ASSET_AGENT_OPS + ("asset_update", "asset_delete", "asset_ignore_estimate", "asset_liability_terms", "asset_account_default",
+                               "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting",
+                               "asset_refresh_estimates")
+_OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + ASSET_OPS
 
 
 async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
@@ -376,6 +399,12 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
                 return False, f"Not done: {label}", "the request is unreadable"
             await _send(owner, "/portfolio/write", json_body={"operation": op, "args": args})
             return True, f"Done: {label}", _PORTFOLIO_DONE[op]
+        if op in ASSET_OPS:
+            args = pl.get("args")
+            if not isinstance(args, dict):
+                return False, f"Not done: {label}", "the request is unreadable"
+            r = await _send(owner, "/assets/write", json_body={"operation": op, "args": args, "via": "card"})
+            return True, f"Done: {label}", str(r.get("message") or "Done.")[:200]
         if op in PLAN_OPS:
             args = pl.get("args")
             if not isinstance(args, dict):

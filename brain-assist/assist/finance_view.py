@@ -41,9 +41,10 @@ UPSTREAM = "/app/view/v1"
 # the whole surface: the contract's GETs and nothing else
 PATH_RX = re.compile(
     r"^(status|schema|overview|net-worth|allocation|accounts|movers|goals|cashflow|categories|sankey|recurring|"
-    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|native/plan/setting|transfers|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
+    r"budget|attention|household|household/split|native/institutions|native/portfolio/status|native/plan/setting|transfers|envelopes|daily-spend|waterfall|daily-spend/day|affordability|rules|subscriptions|assets|liabilities|assets/[A-Za-z0-9_.\-]{1,100}|assets/[A-Za-z0-9_.\-]{1,100}/(valuations|profitability|transactions|documents)|accounts/[A-Za-z0-9_.\-]{1,100}/(investment|bank))$")
 QUERY_KEYS = ("status", "period", "dimension", "dal", "al", "ambito", "conto", "q", "category", "direction", "limit",
-              "offset", "month", "day", "top", "country", "amount", "date", "with_income", "envelope", "state")
+              "offset", "month", "day", "top", "country", "amount", "date", "with_income", "envelope", "state", "from", "to", "confirmed", "asset",
+              "tolerance", "window", "ids")
 
 
 def enabled() -> bool:
@@ -104,6 +105,8 @@ def _raise(r: httpx.Response) -> None:
             raise ApiError(404, "finance.view_disabled", "the finance screens are not enabled on the finance service")
         raise ApiError(404, "finance.not_found", d)
     if r.status_code in (400, 422):
+        if "asset_link_invalid" in d:                                       # SPEC 922.1: a stable code for the screens
+            raise ApiError(422, "finance.asset_link_invalid", d)
         raise ApiError(422, "finance.invalid", d)
     if r.status_code == 401 and "not linked" in d:
         raise ApiError(409, "finance.not_linked", "Wealthfolio is not linked for you: Settings → Connected modules")

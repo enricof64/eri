@@ -454,3 +454,34 @@ def test_card_freezes_the_transaction_and_is_never_batched(monkeypatch):
     assert res["status"] == "created" and seen["kind"] == mi.KIND and seen["user"] == "alice" and not seen["unrestricted"]
     assert seen["payload"]["args"] == args and seen["payload"]["tool"] == mi.TOOL and "conferma" not in seen["payload"]["args"]
     assert approval_batch.no_batch_reason(mi.KIND, "mail_intake", "x", False, {})
+
+
+# ── SPEC 922.7: a filed document may belong to an asset: proposed in the reply, never linked ─────────────────────────
+def test_the_reply_proposes_an_asset_without_naming_it_or_linking_anything(w, monkeypatch):
+    class Hints:
+        def __init__(self, n):
+            self.n, self.seen = n, []
+
+        async def hint(self, person, subject):
+            self.seen.append((person, subject))
+            return self.n
+    h = Hints(1)
+    monkeypatch.setattr(mi, "SINKS", {**mi.SINKS, "assets": h})
+    with_pdf(w, monkeypatch)
+    w.add(1, atts=["inv.pdf"])
+    go(w)
+    body = w.sent[0].get_content()
+    assert h.seen == [("alice", "s1")] and "may belong to one of your assets (1 match)" in body and "nothing is linked yet" in body
+    assert w.fin.calls == [] and w.ap.proposed == []                       # no card, no link: only the sentence
+    assert all("Seaside" not in str(n) for n in w.notes)
+
+
+def test_no_asset_sentence_without_a_match_or_when_nothing_was_filed(w, monkeypatch):
+    class Hints:
+        async def hint(self, person, subject):
+            return 0
+    monkeypatch.setattr(mi, "SINKS", {**mi.SINKS, "assets": Hints()})
+    with_pdf(w, monkeypatch)
+    w.add(1, atts=["inv.pdf"])
+    go(w)
+    assert "assets" not in w.sent[0].get_content()

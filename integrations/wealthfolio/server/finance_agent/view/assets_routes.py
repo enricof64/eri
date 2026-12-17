@@ -26,6 +26,7 @@ from . import routes as R
 from .adapters import ReadOnlyWealthfolio
 from .assets import CATEGORY, read_asset, read_assets, read_liabilities
 from .contract import AssetDetail, Assets, Liabilities
+from . import assets_native as N
 
 router = APIRouter(prefix="/app/view/v1", include_in_schema=False)
 CATEGORIES = tuple(sorted(set(CATEGORY.values())))
@@ -36,8 +37,18 @@ def enabled() -> bool:
 
 
 def capabilities() -> Dict[str, bool]:
-    """Merged into `/status`: present (true) only when the flag is on; absent when off, so an old client and a flag-off body are unchanged."""
-    return {"assets": True, "liabilities": True} if enabled() else {}
+    """Merged into `/status`: present (true) only when the flag is on; absent when off, so an old client and a flag-off body are unchanged.
+    With the ERI store (a native database DSN) the valuation history and the rental figures are declared too (SPEC 922.1)."""
+    if not enabled():
+        return {}
+    out = {"assets": True, "liabilities": True}
+    from ..native.store import dsn_from_env
+    if dsn_from_env():
+        out.update({"asset_valuations": True, "rental_profitability": True})
+        from ..assets import valuation
+        if valuation.enabled() and valuation.REGISTRY:
+            out["valuation_providers"] = True
+    return out
 
 
 async def _on() -> None:
@@ -46,8 +57,6 @@ async def _on() -> None:
 
 
 def _ro(request: Request, who: Caller, w: Optional[Wealthfolio]) -> ReadOnlyWealthfolio:
-    if R._is_native(request, who, w):
-        raise HTTPException(501, "assets are read from Wealthfolio: not available in native mode yet")
     if w is None:
         raise HTTPException(401, "Wealthfolio is not linked for this person: link it in Settings → Connected modules")
     return ReadOnlyWealthfolio(w)
@@ -64,6 +73,17 @@ async def _guard(coro):
         raise HTTPException(502, f"Wealthfolio refused the read ({e.status})") from None
 
 
+async def _snap(request: Request, who: Caller, w: Optional[Wealthfolio]):
+    """The ERI store's view of the caller, or None. A WRAPPER person whose store is down still gets the plain pass-through of slice 1;
+    a native person gets the 503."""
+    try:
+        return await _guard(N.snapshot(request, who, w))
+    except HTTPException as e:
+        if e.status_code == 503 and not R._is_native(request, who, w):
+            return None
+        raise
+
+
 @router.get("/assets", dependencies=[Depends(R._on), Depends(_on)], response_model=Assets)
 async def assets_list(request: Request, category: str = Query("", max_length=20), status: str = Query("", max_length=10),
                       who: Caller = Depends(R._caller), w: Optional[Wealthfolio] = Depends(R._wf)):
@@ -71,20 +91,36 @@ async def assets_list(request: Request, category: str = Query("", max_length=20)
         raise HTTPException(400, "category: " + " | ".join(CATEGORIES))
     if status and status not in ("held", "sold", "archived"):
         raise HTTPException(400, "status: held | sold | archived")
-    return await _guard(read_assets(_ro(request, who, w), R._A().oggi(), _base(), category, status))
+    snap = await _snap(request, who, w)
+    if snap is not None and snap.native:                 # SPEC 922: the native store supplies the assets (no longer 501)
+        return await _guard(N.list_native(request, snap, category, status))
+    if snap is None and R._is_native(request, who, w):
+        raise HTTPException(503, "the assets store is not available: FINANCE_NATIVE_PG_DSN is not set")
+    base = await _guard(read_assets(_ro(request, who, w), R._A().oggi(), _base(), category, status))
+    return await _guard(N.list_overlay(request, snap, base, category, status)) if snap is not None else base
 
 
 @router.get("/assets/{asset_id}", dependencies=[Depends(R._on), Depends(_on)], response_model=AssetDetail)
 async def asset_one(request: Request, asset_id: str, who: Caller = Depends(R._caller), w: Optional[Wealthfolio] = Depends(R._wf)):
-    got = await _guard(read_asset(_ro(request, who, w), asset_id, R._A().oggi(), _base()))
-    if got is None:
+    got = await assets_list(request, "", "", who, w)
+    hit = next((a for a in got.assets if a.id == asset_id), None)
+    if hit is None:
         raise HTTPException(404, "finance.asset_not_found")
-    return got
+    return AssetDetail(meta=got.meta, asset=hit)
 
 
 @router.get("/liabilities", dependencies=[Depends(R._on), Depends(_on)], response_model=Liabilities)
 async def liabilities_list(request: Request, who: Caller = Depends(R._caller), w: Optional[Wealthfolio] = Depends(R._wf)):
-    return await _guard(read_liabilities(_ro(request, who, w), R._A().oggi(), _base()))
+    snap = await _snap(request, who, w)
+    if snap is not None and snap.native:
+        return await N.liabilities_view(request, snap)
+    if snap is None and R._is_native(request, who, w):
+        raise HTTPException(503, "the assets store is not available: FINANCE_NATIVE_PG_DSN is not set")
+    base = await _guard(read_liabilities(_ro(request, who, w), R._A().oggi(), _base()))
+    if snap is None or not snap.links and not snap.terms:
+        return base
+    rows = await N.liabilities_view(request, snap)           # the provider's rows completed by the person's terms and links
+    return base.model_copy(update={"liabilities": rows.liabilities})
 
 
 # ── the agent tool ──────────────────────────────────────────────────────────
@@ -133,5 +169,8 @@ async def agent_block(w: Any, today: date, cerca: str = "") -> str:
     return ("Beni e passività uno per uno:\n" if not cerca else "") + render(a, l, cerca, "")
 
 
+
+
 def install(app: Any) -> None:
+    N.install(app)                  # first: `assets/reconciliation` and `assets/providers` must match before `assets/{asset_id}`
     app.include_router(router)
