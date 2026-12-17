@@ -298,6 +298,8 @@ services:
       # (never those of another user).
       ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
       ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
+      # Optional modules that exist (comma list, e.g. "assist"); empty = all. Erase/export skip the absent ones.
+      ERI_MODULES: ${ERI_MODULES:-}
       # Here too the fallback is BRAIN_DEFAULT_USER (see eri-brain-ingest for the long
       # explanation): it must point to a user that exists in the registry.
       WEARABLES_OWNER: ${WEARABLES_OWNER:-${BRAIN_DEFAULT_USER:-owner}}

@@ -288,10 +288,32 @@ def _rag_layer() -> Layer:
                  external=True)
 
 
+def module_enabled(name: str) -> bool:
+    """Is an optional module (e.g. `assist`) installed in this deployment? `ERI_MODULES` (comma-separated) lists the
+    modules that exist; unset or empty means all of them (the historical behaviour). `assist` is also off when
+    `ASSIST_URL` is SET but empty."""
+    name = name.strip().lower()
+    listed = [m.strip().lower() for m in (os.getenv("ERI_MODULES") or "").split(",") if m.strip()]
+    if listed and name not in listed:
+        return False
+    if name == "assist" and os.getenv("ASSIST_URL") is not None and not os.getenv("ASSIST_URL", "").strip():
+        return False
+    return True
+
+
+ASSIST_ABSENT = "brain-assist is not installed here (ERI_MODULES / empty ASSIST_URL): its layer was skipped"
+
+
+def assist_base() -> str:
+    return (os.getenv("ASSIST_URL") or "http://brain-assist:8000").rstrip("/")
+
+
 def _assist_layer() -> Layer:
-    base = (os.getenv("ASSIST_URL") or "http://brain-assist:8000").rstrip("/")
+    base = assist_base()
 
     def go(t: Target, dry: bool) -> int:
+        if not module_enabled("assist"):
+            raise Skipped(ASSIST_ABSENT)
         tok = _assist_token()
         if not tok:
             raise Unreachable("brain-assist: ASSIST_INTERNAL_TOKEN is not configured on eri-brain-api")
@@ -527,7 +549,7 @@ def run(t: Target, live: bool, actor: str = "system", via: str = "") -> Dict[str
     todo = [l for l in layers() if t.kind in l.kinds]
     report: Dict[str, Any] = {"target": {"kind": t.kind, "id": t.id, "scopes": t.scopes,
                                          **({"project": t.slug} if t.slug else {})},
-                              "mode": "live" if live else "dry_run", "layers": {}, "failed": {},
+                              "mode": "live" if live else "dry_run", "layers": {}, "failed": {}, "skipped": {},
                               "not_erased": list(NOT_ERASED_BASE)}
     if not live:
         for l in todo:
@@ -535,6 +557,7 @@ def run(t: Target, live: bool, actor: str = "system", via: str = "") -> Dict[str
                 report["layers"][l.name] = l.count(t)
             except Skipped as e:
                 report["layers"][l.name] = 0
+                report["skipped"][l.name] = str(e)
                 report["not_erased"].append(str(e))
             except Unreachable as e:
                 report["layers"][l.name] = None
@@ -554,6 +577,7 @@ def run(t: Target, live: bool, actor: str = "system", via: str = "") -> Dict[str
             report["layers"].update(_ret.purge_layers(None, [(name, fn)]))
         except Skipped as e:
             report["layers"][name] = 0
+            report["skipped"][name] = str(e)
             report["not_erased"].append(str(e))
         except Unreachable as e:
             report["failed"][name] = str(e)
