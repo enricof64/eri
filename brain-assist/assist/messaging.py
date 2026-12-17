@@ -1000,7 +1000,7 @@ async def messaging_inbox_ask(body: InboxAskBody,
 # ── preferred login for an ambiguous portal (#268 follow-up) ───────────────
 #
 # #268 ("stop guessing which WA account a shared group is sending from") made
-# the app show an honest "WA FR + WA IT" instead of picking one at random for
+# the app show an honest combined label (e.g. "WA 1 + WA 2") instead of picking one at random for
 # a room bridged on more than one of the owner's numbers. The real fact —
 # mautrix-whatsapp's own `!wa set-preferred-login`, stored as
 # `user_portal.preferred` — is not published anywhere a Matrix client can
