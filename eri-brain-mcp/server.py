@@ -196,7 +196,7 @@ It has three layers:
    notes about them, reminders. Use `list_contacts` / `get_contact` to look up
    a person, `add_contact_note` / `log_interaction` to record something, and
    `create_reminder` for a follow-up. CRM contacts also surface in `ask_brain`.
-8. LOCATION (Dawarich) — where the person is and has been. `where_am_i` for the
+8. LOCATION (phone GPS, e.g. via Dawarich; only when a location source is connected) — where the person is and has been. `where_am_i` for the
    current position, `where_was_i` for a date range. Unlike every other layer
    here these read the phone's GPS live, not the indexed archive.
    ALWAYS report how old the reading is: the phone does not track continuously,
@@ -582,8 +582,8 @@ async def where_am_i(user_id: str = DEFAULT_USER) -> str:
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.get(f"{ERI_BRAIN_API_URL}/v1/location/current",
                         params={"user_id": _live_user(user_id)})
-        if r.status_code == 503:
-            return "Location unavailable: no Dawarich account configured for this profile."
+        if r.status_code in (404, 503):
+            return "Location unavailable: no location source (phone or Dawarich connector) is configured for this profile."
         if r.status_code == 502:
             return "Location unavailable: the Dawarich server did not answer."
         r.raise_for_status()
@@ -609,8 +609,8 @@ async def where_was_i(start: str = "", end: str = "", user_id: str = DEFAULT_USE
     if end:   params["end"] = end
     async with httpx.AsyncClient(headers=_REST_H, timeout=90) as c:
         r = await c.get(f"{ERI_BRAIN_API_URL}/v1/location/points", params=params)
-        if r.status_code == 503:
-            return "Location unavailable: no Dawarich account configured for this profile."
+        if r.status_code in (404, 503):
+            return "Location unavailable: no location source (phone or Dawarich connector) is configured for this profile."
         if r.status_code == 502:
             return "Location unavailable: the Dawarich server did not answer."
         r.raise_for_status()
