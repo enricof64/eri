@@ -21,13 +21,16 @@ before you have data worth restoring.
 
 ## What is in the compose files, and what is optional
 
-`docker-compose.yml` is the core: PostgreSQL, eri-brain-api, eri-rag-api, eri-brain-mcp,
-eri-coding-mcp, brain-assist, eri-brain-dashboard, eri-brain-ingest. Everything else is
-off until you ask for it.
+`docker-compose.yml` is the core: PostgreSQL, eri-brain-api, eri-rag-api, eri-mcp (the Brain
+and the Coding MCP servers, one container), brain-assist, eri-brain-dashboard,
+eri-brain-ingest. Everything else is off until you ask for it. Overlay files change the set:
+`docker-compose.memory.yml` (no assistant: [`../install/memory-profile.md`](../install/memory-profile.md)),
+`docker-compose.mcp-split.yml` (the two MCP servers in two containers, for split exposure:
+[`../operate/modular-core.md`](../operate/modular-core.md)).
 
 | How you turn it on | Services | What for |
 |---|---|---|
-| `--profile auth` | `brain-auth`, `brain-mcp-oauth`, `coding-mcp-oauth` | OIDC login, MCP over OAuth ([`oidc.md`](oidc.md)) |
+| `--profile auth` | `brain-auth` (and the OAuth fronts of `eri-mcp`, which start by themselves when `OIDC_*` and the public URLs are set) | OIDC login, MCP over OAuth ([`oidc.md`](oidc.md)) |
 | `--profile rerank` | `reranker` | cross-encoder rerank of search results |
 | `--profile code` | `codegraph` | code graph for the coding MCP |
 | `--profile whatsapp` | `wa-bridge` | WhatsApp channel ([`../brain-assist/whatsapp-pairing.md`](../brain-assist/whatsapp-pairing.md)) |

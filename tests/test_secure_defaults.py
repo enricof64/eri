@@ -224,13 +224,15 @@ def test_compose_defaults_of_the_second_phase():
     text = (ROOT / "docker-compose.yml").read_text()
     assert text.count("REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}") == 2          # eri-brain-api, eri-rag-api
     svc = yaml.safe_load(text)["services"]
-    for name, spec in (("brain-auth", "4180"), ("brain-mcp-oauth", "8777"), ("coding-mcp-oauth", "8778")):
-        ports = svc[name]["ports"]
-        assert len(ports) == 1 and ":-127.0.0.1:%s}" % spec in ports[0], (name, ports)
+    ports = svc["brain-auth"]["ports"]
+    assert len(ports) == 1 and ":-127.0.0.1:4180}" in ports[0], ports
+    # the MCP OAuth fronts live in eri-mcp (one process, four listeners): loopback by default, on the historical host ports
+    mcp_ports = svc["eri-mcp"]["ports"]
+    for spec, target in (("8777", "8776"), ("8778", "8777")):
+        assert any(("127.0.0.1:%s}" % spec) in p and p.endswith(":" + target) for p in mcp_ports), (spec, mcp_ports)
     env = svc["brain-auth"]["environment"]
     assert env["OAUTH2_PROXY_EMAIL_DOMAINS"] == "${OIDC_EMAIL_DOMAINS:-unset.invalid}"   # never `*` by default
-    for name in ("brain-mcp-oauth", "coding-mcp-oauth"):
-        assert svc[name]["environment"]["OIDC_REQUIRE_VERIFIED_EMAIL"] == "${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}"
+    assert svc["eri-mcp"]["environment"]["OIDC_REQUIRE_VERIFIED_EMAIL"] == "${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}"
 
 
 def test_the_whole_compose_still_parses_without_the_oidc_variables():

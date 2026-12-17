@@ -75,7 +75,7 @@ One repository, one folder per part. The long version, with the files that matte
 | `brain-assist/` | The assistant: chat, agents, tools, voice, skills, mail and channels (the OpenAI-compatible API) |
 | `eri-brain-api/` | The REST API of the Second Brain: people, tokens, scopes, memories, journal, notes, projects |
 | `eri-brain-ingest/` | Scheduled import of every connected service into search and memory |
-| `eri-brain-mcp/`, `eri-coding-mcp/` | The two MCP servers: personal memory, and coding sessions with the code graph |
+| `eri-brain-mcp/`, `eri-coding-mcp/`, `eri-mcp/` | The two MCP servers (personal memory; coding sessions with the code graph) and `eri-mcp`, the one image that runs them |
 | `eri-rag-api/` | Document search: chunking, vector + full-text search, reranking |
 | `eri-brain-dashboard/` | The web dashboard (served as static files, no build step) |
 | `packages/` | Shared Python library `brain_core`: auth, scopes, connectors (one file per service), migrations, retrieval |

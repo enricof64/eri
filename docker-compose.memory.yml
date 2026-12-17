@@ -1,0 +1,33 @@
+# The `memory` profile: ERI Brain without the assistant.
+#
+#   ./install.sh --profile memory [--with-coding-mcp] [--with-documents]
+#
+# The installer writes  COMPOSE_FILE=docker-compose.yml:docker-compose.memory.yml  and  ERI_MODULES=memory  to .env, so
+# every later `docker compose ...` (and a re-run of ./install.sh) sees the same stack. By hand:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.memory.yml docker compose up -d
+#
+# What runs: postgres, eri-brain-api, eri-rag-api, eri-brain-dashboard, eri-mcp. That is the memory layer: memories,
+# journal, hybrid document search, the dashboard and the MCP endpoint your AI clients plug into. Opt-in:
+#
+#   documents   eri-brain-ingest (profile `documents`): the connectors and the folder of notes that FILL the
+#               document store. It is a separate container with its own heavy image (LibreOffice, ffmpeg) on purpose:
+#               it parses untrusted files. --with-documents adds the profile to COMPOSE_PROFILES.
+#   assist      brain-assist (profile `assist`): the chat, the agents, tasks, voice. Leave it out and nothing here
+#               calls it: ERI_MODULES=memory tells the API, the dashboard and the MCP tool list so.
+#
+# `!override` is needed: a plain `profiles:` here would be MERGED with the (empty) list of the base file's service.
+# Needs Docker Compose 2.24 or newer (install.sh already requires it).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  brain-assist:
+    logging: *default-logging
+    profiles: !override ["assist"]
+  eri-brain-ingest:
+    logging: *default-logging
+    profiles: !override ["documents"]

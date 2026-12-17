@@ -51,13 +51,12 @@ unless you change them; "none" means nothing is published on the host.
 | `eri-brain-api` | 8050 | People, tokens, scopes, memories, journal, `/v1/ask` | Hub every other service depends on (Q7) |
 | `eri-rag-api` | none | Chunks, hybrid search, rerank | Split not recorded (Q8) |
 | `eri-brain-ingest` | none | Scheduled connector import | Background job (Q9) |
-| `eri-brain-mcp` | 8767 | MCP server: personal memory, bearer tokens | Entry point for outside AI clients (Q12, Q13) |
-| `eri-coding-mcp` | 8768 | MCP server: coding sessions and code graph, bearer tokens | Owner-only, other tools (Q12, Q13) |
+| `eri-mcp` | 8767 (Brain), 8768 (Coding) | The two MCP servers in one container and one process (`MCP_ENDPOINTS`): personal memory, and coding sessions + code graph; bearer tokens | Entry point for outside AI clients; run it twice for split exposure (Q12, Q13) |
 | `brain-assist` | 8790 | The assistant and the gateway the apps talk to | Single harness (Q21) |
 | `eri-brain-dashboard` | 8769 (8770 internal) | Web UI and nginx reverse proxy | Identity by listening port (Q10) |
 | `wa-bridge` (profile `whatsapp`) | none | WhatsApp linked device, Go | Own lifecycle (Q24) |
 | `browser-agent` + `browser-egress` (profile `browser`) | none | Headless browser and its vetting proxy | Keeps a browser out of the process holding tokens (Q11) |
-| `brain-auth`, `brain-mcp-oauth`, `coding-mcp-oauth` (profile `auth`) | 4180, 8777, 8778 | OIDC login; the same two MCP servers started in OAuth mode | One process has one auth mode (Q13) |
+| `brain-auth` (profile `auth`) | 4180 | OIDC login in front of the dashboard | The only place identity headers are believed (Q10). The OAuth fronts of the MCP servers (8777, 8778) are listeners of `eri-mcp`, not containers (Q13) |
 | `code-runner`, `code-docker-proxy`, `code-egress`, `code-sandbox` (overlay) | internal | ERI Code | Each holds one power (Q31) |
 | `code-hostd` (overlay, profile `code-host`) | none | Root broker for server tools | Off by default, root (Q33) |
 
@@ -275,22 +274,30 @@ would be simpler for the client.
 **Not recorded:** an explicit statement that access, volumes or something else is why they were split.
 **See** the `eri-brain-mcp` and `eri-coding-mcp` blocks of [`../docker-compose.yml`](../docker-compose.yml).
 
-### Q13. Why are there four MCP containers, and how do I publish the servers?
+### Q13. How are the MCP servers run, and how do I publish them?
 
-**Topology, as the compose file defines it.** Two servers, two images, four containers:
+**Topology, as the compose file defines it.** Two servers, ONE image (`eri-mcp`), one container, one process, up to
+four listeners (`python -m eri_mcp`; `MCP_ENDPOINTS` names the servers, default `brain,coding`):
 
-| Server | Container (profile) | Image | Auth mode | Host port (default `127.0.0.1`) |
-|---|---|---|---|---|
-| Memory | `eri-brain-mcp` (no profile) | `eri-brain-mcp` | `bearer` | 8767 |
-| Memory | `brain-mcp-oauth` (`auth`) | the same `eri-brain-mcp` image | OIDC OAuth | 8777 |
-| Code | `eri-coding-mcp` (no profile) | `eri-coding-mcp` | `bearer` | 8768 |
-| Code | `coding-mcp-oauth` (`auth`) | the same `eri-coding-mcp` image | OIDC OAuth | 8778 |
+| Listener | Auth mode | Container port | Host port (default `127.0.0.1`) |
+|---|---|---|---|
+| `brain` (memory) | `bearer` | 8766 | 8767 |
+| `coding` (code) | `bearer` | 8767 | 8768 |
+| `brain-oauth` | OIDC OAuth, only when configured | 8776 | 8777 |
+| `coding-oauth` | OIDC OAuth, only when configured | 8777 | 8778 |
 
-**Why two containers per server.** A remote client such as claude.ai's custom connector wants OAuth with
-Dynamic Client Registration; local clients (Claude Code, scripts) want a bare bearer; "a single process
-cannot serve both, because the mode is chosen at startup (`AUTH_MODE`)", so the same image is started
-twice with two configurations. These servers also "do NOT read the whole .env", only the variables listed
-for them (compose comment).
+**Why one process can hold both modes now.** A remote client such as claude.ai's custom connector wants OAuth
+with Dynamic Client Registration; local clients (Claude Code, scripts) want a bare bearer. Until 2026-12 that took
+four containers, because the auth mode was a process-wide global chosen at startup (`AUTH_MODE`). Each server is now
+built by a factory with its own auth, so the two modes (and the two servers) are listeners of one process. The host
+ports and the tokens are unchanged: no client is reconfigured. This server also "does NOT read the whole .env",
+only the variables listed for it (compose comment).
+
+**What sharing a process costs, and the way out.** The network boundary is still per listener (publish only the
+ports you want), but the process boundary is not: the coding listener mounts the repos and the graphs and runs
+graphify. If the Brain listener is exposed to the internet, run the same image twice
+(`docker-compose.mcp-split.yml`: `MCP_ENDPOINTS=brain` without the volumes, and `MCP_ENDPOINTS=coding`). A server that is
+not named is never imported.
 
 **Authentication, as documented.**
 1. Bearer mode: the client sends `Authorization: Bearer sbmcp_...`; the server verifies it by calling
@@ -335,7 +342,7 @@ lists them and a snapshot script that copies them
 **Trade-off.** The major version is a hard constraint (a different PostgreSQL major does not read the
 data directory; a dump and restore is needed), and the embedding width is fixed at install. There is no
 SQLite-only or otherwise lighter mode for the memory layer: the smallest install is still the PostgreSQL
-container plus the core services (Q44).
+container plus the memory services (Q44, [`install/memory-profile.md`](install/memory-profile.md)).
 **Not recorded:** a comparison with a dedicated vector database, and any evaluation of a single-file mode.
 **See** [`operate/upgrade.md`](operate/upgrade.md), [`deploy/backup-restore.md`](deploy/backup-restore.md).
 
@@ -837,8 +844,10 @@ Finance, Health and Chef agents, ERI Code, the phone's offline mode
 
 ### Q44. How do I run it with fewer services?
 
-**Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`,
-`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`. It needs only Docker and an OpenAI-compatible endpoint;
+**Answer.** The default install is the essential profile: `postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`,
+`brain-assist`, `eri-brain-dashboard`, `eri-brain-ingest`. Without the assistant, `./install.sh --profile memory` runs
+five containers (six with the ingest container, `--with-documents`): the memory layer and the MCP endpoint for the AI
+tools you already use ([`install/memory-profile.md`](install/memory-profile.md)). It needs only Docker and an OpenAI-compatible endpoint;
 no GPU and no local model. Six variables are mandatory, and compose refuses to start without them
 (`POSTGRES_PASSWORD`, `BRAIN_ADMIN_TOKEN`, `BRAIN_REST_TOKEN`, `LLM_BASE_URL`, `LLM_MODEL`, `EMBED_MODEL`).
 Start from [`../.env.essential`](../.env.essential) and `./install.sh`. Add pieces with profiles
@@ -846,9 +855,11 @@ Start from [`../.env.essential`](../.env.essential) and `./install.sh`. Add piec
 ([`install/quickstart.md`](install/quickstart.md)).
 **Trade-off.** The core has no web search, calendar or tasks store; the reranker is off, so the final
 order of results is worse. There is no database-free or single-container mode (Q14).
-**Not recorded:** whether any single core service (for example `eri-brain-mcp` or `eri-brain-ingest`) can be
-removed from the core; the compose file wires `eri-brain-ingest` and the MCP servers to `eri-brain-api` with health
-dependencies, and no supported "core minus one" is documented.
+Two core services can be left out on purpose: `brain-assist` (the memory profile, `ERI_MODULES=memory`) and
+`eri-brain-ingest` (no connectors and no folder of notes, so no new documents; the memory profile starts without it
+until `--with-documents`). `eri-mcp` and the dashboard are wired to `eri-brain-api` with health dependencies and are not
+optional. Merging `eri-rag-api` into the API, or the API, RAG and dashboard into one image with roles, is not done and
+not planned before it is measured.
 **See** [`self-hosting.md`](self-hosting.md), [`install/models.md`](install/models.md).
 
 ### Q45. Where do I look next?

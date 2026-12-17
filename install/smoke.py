@@ -5,6 +5,8 @@
     docker compose exec -T brain-assist python - deep   < install/smoke.py
     docker compose exec -T eri-brain-api     python - embed  < install/smoke.py
     docker compose exec -T eri-brain-api     python - memory < install/smoke.py
+    docker compose exec -T eri-brain-api     python - llm    < install/smoke.py   (`--profile memory`: no brain-assist)
+    docker compose exec -T eri-mcp           python - mcp    < install/smoke.py   (after REST auth is enforced)
 
 Running inside the container tests what the services really use: the URL as
 the container resolves it (host.docker.internal, a LAN name) and the key from
@@ -54,13 +56,15 @@ def bearer(key):
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
-def chat():
-    base = os.environ.get("LITELLM_BASE", "").rstrip("/")
-    model = os.environ.get("ASSIST_MODEL", "")
+def chat(base=None, model=None, key=None):
+    # brain-assist's names by default; `llm()` passes the ones eri-brain-api has (no brain-assist in a memory install)
+    base = (base if base is not None else os.environ.get("LITELLM_BASE", "")).rstrip("/")
+    model = model if model is not None else os.environ.get("ASSIST_MODEL", "")
+    key = key if key is not None else os.environ.get("LITELLM_KEY", "")
     status, body, ms = call("POST", f"{base}/chat/completions", {
         "model": model, "max_tokens": 400,
         "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
-    }, bearer(os.environ.get("LITELLM_KEY", "")), timeout=120)
+    }, bearer(key), timeout=120)
     if status != 200:
         return f"FAIL chat model={model}: HTTP {status} {clean(body)}"
     try:
@@ -69,6 +73,66 @@ def chat():
     except (KeyError, IndexError, TypeError):
         return f"FAIL chat model={model}: unexpected answer {clean(body)}"
     return f"ok chat model={model} {ms} ms: {clean(text)[:40]!r}"
+
+
+def llm():
+    """The chat model, as eri-brain-api reaches it: what extracts the memories. The `chat` check for an install without
+    brain-assist (`--profile memory`)."""
+    return chat(os.environ.get("LLM_BASE_URL", ""), os.environ.get("LLM_MODEL", ""), os.environ.get("LLM_API_KEY", ""))
+
+
+def _mcp_post(url, token, payload, session=None):
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+               "MCP-Protocol-Version": "2025-06-18"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if session:
+        headers["Mcp-Session-Id"] = session
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw, status, sid = r.read().decode("utf-8", "replace"), r.status, r.headers.get("Mcp-Session-Id")
+    except urllib.error.HTTPError as e:
+        return e.code, None, None
+    body = None
+    for line in raw.splitlines():                       # the answer is JSON or one SSE `data:` line
+        line = line.strip()
+        if line.startswith("data:"):
+            line = line[5:].strip()
+        if line.startswith("{"):
+            try:
+                body = json.loads(line)
+            except ValueError:
+                continue
+            break
+    return status, body, sid
+
+
+def mcp():
+    """The MCP endpoint of this install: a handshake and the tool list with the service token (run in eri-mcp, after
+    REST auth is enforced: only then BRAIN_REST_TOKEN is a registered token). In a memory install the tools that
+    need the assistant must not be advertised."""
+    token = os.environ.get("BRAIN_REST_TOKEN", "")
+    first = (os.environ.get("MCP_ENDPOINTS") or "brain,coding").replace(" ", ",").split(",")[0].strip() or "brain"
+    url = f"http://127.0.0.1:{8767 if first == 'coding' else 8766}/mcp"
+    status, _, _ = _mcp_post(url, "", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    if status != 401:
+        return f"FAIL mcp {first}: a request without a token answered HTTP {status}, wanted 401"
+    status, body, sid = _mcp_post(url, token, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "install-check", "version": "0"}}})
+    if status != 200 or not isinstance(body, dict):
+        return f"FAIL mcp {first}: handshake with the service token answered HTTP {status} (REST auth not enforced yet?)"
+    _mcp_post(url, token, {"jsonrpc": "2.0", "method": "notifications/initialized"}, sid)
+    status, body, _ = _mcp_post(url, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, sid)
+    try:
+        names = sorted(t["name"] for t in body["result"]["tools"])
+    except (KeyError, TypeError):
+        return f"FAIL mcp {first}: tools/list answered HTTP {status} {clean(body)}"
+    need = {"brain": ("search_memories", "add_memory"), "coding": ("recall_coding_sessions", "log_coding_session")}[first]
+    missing = [n for n in need if n not in names]
+    if missing:
+        return f"FAIL mcp {first}: tools missing: {', '.join(missing)}"
+    return f"ok mcp {first}: handshake and {len(names)} tools ({', '.join(need)} among them)"
 
 
 def deep():
@@ -150,7 +214,7 @@ def memory():
     return f"ok memory write → search → delete (user={user}, search {ms} ms)"
 
 
-CHECKS = {"chat": chat, "deep": deep, "embed": embed, "memory": memory}
+CHECKS = {"chat": chat, "llm": llm, "mcp": mcp, "deep": deep, "embed": embed, "memory": memory}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

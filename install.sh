@@ -14,7 +14,9 @@
 #   3. gets the images: pull from the registry, or build them here when the
 #      pull is refused (or with --build);
 #   4. starts the minimal profile: postgres, eri-brain-api, eri-rag-api,
-#      eri-brain-mcp, brain-assist, eri-brain-dashboard, eri-brain-ingest;
+#      eri-mcp, brain-assist, eri-brain-dashboard, eri-brain-ingest
+#      (`--profile memory`: the same without brain-assist, and without
+#      eri-brain-ingest unless --with-documents: docs/install/memory-profile.md);
 #   5. waits for every health check, then runs the smoke checks
 #      (install/smoke.py inside the containers: model, embeddings, a memory
 #      written, found and deleted);
@@ -37,11 +39,12 @@ BA_FILE="$ROOT/brain-assist.env"
 TEMPLATE="$ROOT/install/minimal.env.example"
 SMOKE="$ROOT/install/smoke.py"
 
-CORE="postgres eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
-BUILT="eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+CORE="postgres eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 ADD_NAME=; ADD_URL=; ADD_TOKEN_FILE=
+MEMORY=0; WITH_CODING_MCP=0; WITH_DOCUMENTS=0
 HARDEN=auto; HARDEN_ONLY=0; DISCOVER=0; DISCOVER_ROOT=; APPLY_CHANGES=
 DEMO=0; DEMO_RESET=0; DEMO_FORCE=0; DEMO_ASK=""; DEMO_Q=""
 MODELS=0; WITH_EMB=0; EMBED_ONLY=0; VOICE=0; MODELS_TIER_ARG=""; MODELS_NO_GPU=0; MODELS_ADD=""; MODELS_ACCEPT_ARG=""
@@ -56,7 +59,12 @@ Usage: ./install.sh [options]
       --profile NAME      what to install: essential (the default; `core` is accepted as an old name: ERI Brain alone),
                           full (essential + web search, calendar and tasks on a
                           bundled CalDAV server, file conversion: nothing of
-                          yours behind them) or custom (asks one by one)
+                          yours behind them), custom (asks one by one) or
+                          memory (the memory layer without the assistant:
+                          memories, document search, dashboard and the MCP
+                          endpoint for your AI clients; docs/install/memory-profile.md)
+      --with-coding-mcp   also serve the Coding MCP (code graph, coding sessions) from the eri-mcp container
+      --with-documents    with --profile memory: also start the ingest container (connectors, folder of notes)
       --with-rerank       also start the reranker (~5 GB, amd64 only)
       --with-convert      also start file conversion (PDF and Office, ~1 GB)
       --with-search       also start SearXNG, so ERI can search the web
@@ -112,7 +120,9 @@ while [ $# -gt 0 ]; do
     -y|--non-interactive) INTERACTIVE=0 ;;
     --build) MODE=build ;;
     --pull) MODE=pull ;;
-    --profile) shift; CHOICE="${1:?--profile needs essential, full or custom}" ;;
+    --profile) shift; CHOICE="${1:?--profile needs essential, full, custom or memory}" ;;
+    --with-coding-mcp) WITH_CODING_MCP=1 ;;
+    --with-documents) WITH_DOCUMENTS=1 ;;
     --with-rerank) RERANK=1 ;;
     --with-convert) CONVERT=1 ;;
     --with-search) SEARCH=1 ;;
@@ -167,7 +177,7 @@ if [ "$LAN" = 1 ] && [ "$HARDEN" = 0 ]; then
 fi
 case "$MODELS_TIER_ARG" in ""|tiny|cpu|cpu-moe|8gb|16gb|24gb|32gb) ;; *) echo "Unknown --models-tier '$MODELS_TIER_ARG' (tiny, cpu, cpu-moe, 8gb, 16gb, 24gb or 32gb)" >&2; exit 2 ;; esac
 [ "$CHOICE" = core ] && CHOICE=essential   # `core` is the former name of `essential`, still accepted
-case "$CHOICE" in ""|essential|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (essential, full or custom)" >&2; exit 2 ;; esac
+case "$CHOICE" in ""|essential|full|custom|memory) ;; *) echo "Unknown --profile '$CHOICE' (essential, full, custom or memory)" >&2; exit 2 ;; esac
 NO_TTY=0
 if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
 
@@ -185,6 +195,20 @@ die()  { echo; echo "${R}STOP:${N} $*" >&2; exit 1; }
 . "$ROOT/install/lib.sh"
 . "$ROOT/install/models.sh"
 . "$ROOT/install/demo.sh"
+
+# The profile is remembered: re-running ./install.sh (how a change is applied) must not turn a memory install into an
+# essential one and start brain-assist. An explicit --profile of another kind switches it (below, in step 2).
+PERSISTED_PROFILE="$(get_kv "$ENV_FILE" ERI_PROFILE)"
+[ -n "$CHOICE" ] || CHOICE="$PERSISTED_PROFILE"
+[ "$CHOICE" = core ] && CHOICE=essential
+case "$CHOICE" in ""|essential|full|custom|memory) ;; *) die "ERI_PROFILE='$CHOICE' in .env is not one of essential, full, custom, memory." ;; esac
+[ "$CHOICE" = memory ] && MEMORY=1
+if [ "$MEMORY" = 1 ]; then
+  TEMPLATE="$ROOT/install/memory.env.example"
+  CORE="postgres eri-brain-api eri-rag-api eri-mcp eri-brain-dashboard"
+  BUILT="eri-brain-api eri-rag-api eri-mcp eri-brain-dashboard"
+  [ "$SEARCH$CALENDAR$CONVERT" = 000 ] || die "--with-search, --with-calendar and --with-convert belong to the assistant, which a memory install does not run. Use --profile essential or full."
+fi
 
 # ask VAR "question" DEFAULT [secret]
 # Precedence: environment > .env > answer > DEFAULT. Writes the result to .env.
@@ -284,15 +308,39 @@ if [ -f "$ENV_FILE" ]; then
   say ".env exists: keeping every value in it, filling only what is empty."
 else
   cp "$TEMPLATE" "$ENV_FILE"; chmod 600 "$ENV_FILE"
-  ok "created .env from install/minimal.env.example"
+  ok "created .env from install/$(basename "$TEMPLATE")"
 fi
 umask 077
+
+# ── profile bookkeeping: what this install IS lives in .env (ERI_PROFILE, COMPOSE_FILE, ERI_MODULES, MCP_ENDPOINTS) ──
+MEMORY_OVERLAY="docker-compose.memory.yml"
+_cf="$(get_kv "$ENV_FILE" COMPOSE_FILE)"; _cf="${_cf:-${COMPOSE_FILE:-docker-compose.yml}}"   # a COMPOSE_FILE of your shell is kept
+if [ "$MEMORY" = 1 ]; then
+  [ -f "$ROOT/$MEMORY_OVERLAY" ] || die "$MEMORY_OVERLAY is missing: run ./install.sh from a clone of the repository."
+  case ":$_cf:" in *":$MEMORY_OVERLAY:"*) ;; *) _cf="$_cf:$MEMORY_OVERLAY" ;; esac
+  set_kv "$ENV_FILE" ERI_PROFILE memory
+  set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
+  has_key "$ENV_FILE" ERI_MODULES && [ -n "$(get_kv "$ENV_FILE" ERI_MODULES)" ] || set_kv "$ENV_FILE" ERI_MODULES memory
+  # no assistant: no token to reach it with (the erase and export layers key off it); `essential` generates a new one
+  [ -z "$(get_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN)" ] || { set_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN ""; say "memory profile: ASSIST_INTERNAL_TOKEN cleared (no brain-assist here; stop the old container with: docker compose stop brain-assist)"; }
+  export COMPOSE_FILE="$_cf"
+elif [ "$PERSISTED_PROFILE" = memory ]; then
+  # `--profile essential|full|custom` on a memory install: the assistant comes back (its secrets are generated below)
+  _cf="$(echo ":$_cf:" | sed "s#:$MEMORY_OVERLAY:#:#; s#^:##; s#:\$##")"
+  set_kv "$ENV_FILE" COMPOSE_FILE "${_cf:-docker-compose.yml}"
+  set_kv "$ENV_FILE" ERI_PROFILE ""
+  set_kv "$ENV_FILE" ERI_MODULES "$(modules_without_memory "$(get_kv "$ENV_FILE" ERI_MODULES)")"
+  export COMPOSE_FILE="${_cf:-docker-compose.yml}"
+  warn "switching from the memory profile to $CHOICE: brain-assist starts too (ERI_MODULES cleared)."
+fi
 
 FIRST_DB=1
 # (grep without -q: with pipefail an early exit of grep fails the pipe)
 PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
 if docker volume ls -q 2>/dev/null | grep -x "${PROJECT}_postgres-data" > /dev/null; then FIRST_DB=0; fi
-for k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN; do
+SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRET ASSIST_INTERNAL_TOKEN"
+[ "$MEMORY" = 1 ] && SECRET_KEYS="POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN BRAIN_PROXY_SECRET"
+for k in $SECRET_KEYS; do
   if [ -z "$(get_kv "$ENV_FILE" "$k")" ]; then
     [ "$k" = POSTGRES_PASSWORD ] && [ "$FIRST_DB" = 0 ] && \
       warn "a postgres-data volume already exists: a NEW password will not match it (see quickstart, 'Start over')."
@@ -302,6 +350,12 @@ done
 # A value already in .env (copied from a tutorial, a test stack) is kept as it is... unless it is an
 # example or weak: the stack would run in production with it. Refuse, and say how to fix it.
 check_weak_secrets "$ENV_FILE" "$FIRST_DB"
+
+# Which MCP servers the eri-mcp container holds. The compose default is both (what a bare `docker compose up -d` always
+# started); an install made by this script has always started the Brain MCP alone, so a NEW database gets `brain`, and
+# --with-coding-mcp (on any profile) adds the Coding MCP. An existing install is never changed unless asked.
+if [ "$WITH_CODING_MCP" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS "brain,coding"; ok "MCP: Brain and Coding servers (MCP_ENDPOINTS=brain,coding)"
+elif [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ] && [ "$FIRST_DB" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS brain; fi
 
 # The connector key (credentials of the connected modules, encrypted at rest).
 # Only for a NEW database: an existing install adopts it with `./install.sh --harden`.
@@ -395,7 +449,8 @@ set_kv "$ENV_FILE" LLM_BASE_URL "$LLM_BASE_URL"
 ask LLM_API_KEY "API key (input hidden; empty if the endpoint needs none)" "" secret
 ask LLM_MODEL "Chat model name, as the endpoint calls it" ""
 [ -n "$LLM_MODEL" ] || die "LLM_MODEL is required (the model name your endpoint expects)."
-ask LLM_MODEL_DEEP "Reasoning model (Enter = same as chat)" "$LLM_MODEL"
+if [ "$MEMORY" = 1 ]; then LLM_MODEL_DEEP="$LLM_MODEL"   # the reasoning model belongs to the assistant: not asked
+else ask LLM_MODEL_DEEP "Reasoning model (Enter = same as chat)" "$LLM_MODEL"; fi
 ask LLM_MODEL_FAST "Fast model for background tasks (Enter = same as chat)" "$LLM_MODEL"
 # Embeddings (SPEC §830.1). The template carries EMBED_MODEL=bge-m3, so `ask` would never
 # stop here: on a NEW database, with a terminal and nothing chosen yet, offer the paths that
@@ -474,8 +529,12 @@ say "user id: $BRAIN_DEFAULT_USER"
 BRAIN_PRIMARY_NAME="${ERI_NAME:-${BRAIN_PRIMARY_NAME:-}}"
 ask BRAIN_PRIMARY_NAME "Your name" "$BRAIN_DEFAULT_USER"
 BRAIN_PRIMARY_EMAIL="${ERI_EMAIL:-${BRAIN_PRIMARY_EMAIL:-}}"
-ask BRAIN_PRIMARY_EMAIL "Your e-mail (only used to recognise you in the web chat)" "${BRAIN_DEFAULT_USER}@localhost.localdomain"
-set_kv "$ENV_FILE" ASSIST_LAN_EMAIL "$BRAIN_PRIMARY_EMAIL"
+if [ "$MEMORY" = 1 ]; then
+  ask BRAIN_PRIMARY_EMAIL "Your e-mail (names you in the registry; maps a sign-in to you with the auth profile)" "${BRAIN_DEFAULT_USER}@localhost.localdomain"
+else
+  ask BRAIN_PRIMARY_EMAIL "Your e-mail (only used to recognise you in the web chat)" "${BRAIN_DEFAULT_USER}@localhost.localdomain"
+  set_kv "$ENV_FILE" ASSIST_LAN_EMAIL "$BRAIN_PRIMARY_EMAIL"
+fi
 
 if [ -z "${TZ:-}" ] && [ -z "$(get_kv "$ENV_FILE" TZ)" ]; then
   TZ="$(readlink /etc/localtime 2>/dev/null | sed -n 's#.*zoneinfo/##p')"
@@ -489,7 +548,8 @@ if [ "$LAN" = 1 ]; then
     k="${kd%%:*}"; d="${kd##*:}"
     v="$(get_kv "$ENV_FILE" "$k")"; set_kv "$ENV_FILE" "$k" "$(port_of "${v:-$d}")"
   done
-  warn "--lan: the dashboard port gives ADMIN rights to anyone on your network, and ASSIST_LAN_IDENTITY lets them chat as you (docs/deploy/reverse-proxy.md, docs/operate/hardening.md)."
+  if [ "$MEMORY" = 1 ]; then warn "--lan: the dashboard port gives ADMIN rights to anyone on your network (docs/deploy/reverse-proxy.md, docs/operate/hardening.md)."
+  else warn "--lan: the dashboard port gives ADMIN rights to anyone on your network, and ASSIST_LAN_IDENTITY lets them chat as you (docs/deploy/reverse-proxy.md, docs/operate/hardening.md)."; fi
   warn "--lan: Docker-published ports bypass ufw/firewalld: restrict them with the DOCKER-USER chain or a router rule."
 fi
 # COMPOSE_PROFILES is a comma list: the flags ADD to what .env already has
@@ -531,6 +591,14 @@ case "$CHOICE" in
     else say "--profile custom needs a terminal: use --with-search, --with-calendar, --with-convert, --with-rerank."; fi ;;
   essential|"") : ;;
 esac
+# memory profile: documents (the ingest container) is an add-on. The flag, or the answer here on a first install, adds it.
+if [ "$MEMORY" = 1 ]; then
+  if [ "$WITH_DOCUMENTS" = 0 ] && ! has_profile documents && [ "$INTERACTIVE" = 1 ] && [ "$FIRST_DB" = 1 ]; then
+    ask_yn "Index documents and notes too (adds the ingest container: connectors, a folder of notes; ~1.2 GB image)?" y && WITH_DOCUMENTS=1
+  fi
+  [ "$WITH_DOCUMENTS" = 1 ] && add_profile documents
+  if has_profile documents; then CORE="$CORE eri-brain-ingest"; BUILT="$BUILT eri-brain-ingest"; fi
+fi
 [ "$CONVERT" = 1 ] && add_profile convert
 [ "$MODELS" = 1 ] && add_profile models
 [ "$VOICE" = 1 ] && add_profile voice
@@ -569,7 +637,8 @@ for k in SB_API_PORT SB_DASHBOARD_PORT SB_BRAIN_ASSIST_PORT SB_BRAIN_MCP_PORT SB
   is_loopback_spec "$_v" || EXPOSED=1
 done
 _li="$(get_kv "$ENV_FILE" ASSIST_LAN_IDENTITY)"
-if [ -z "$_li" ] && [ "$EXPOSED" = 0 ]; then
+if [ "$MEMORY" = 1 ]; then :   # no web chat in a memory install: nothing to switch on
+elif [ -z "$_li" ] && [ "$EXPOSED" = 0 ]; then
   set_kv "$ENV_FILE" ASSIST_LAN_IDENTITY 1
   ok "web chat enabled for this machine (ASSIST_LAN_IDENTITY=1: every port is loopback-only, so only you reach it)"
 elif [ "$EXPOSED" = 1 ] && [ "${_li:-0}" != 0 ]; then
@@ -577,7 +646,8 @@ elif [ "$EXPOSED" = 1 ] && [ "${_li:-0}" != 0 ]; then
 elif [ "$EXPOSED" = 1 ] && [ -z "$_li" ]; then
   say "ports are not loopback-only (or the auth profile is on): ASSIST_LAN_IDENTITY stays off; sign in through your identity provider (docs/deploy/oidc.md)."
 fi
-if [ -n "$PROFILES" ]; then say "installing: essential + $PROFILES"; else say "installing: essential"; fi
+_base=essential; [ "$MEMORY" = 1 ] && _base=memory
+if [ -n "$PROFILES" ]; then say "installing: $_base + $PROFILES"; else say "installing: $_base"; fi
 if [ -z "$PROFILES" ] && [ "$INTERACTIVE" = 0 ] && [ -z "$CHOICE" ]; then
   say "(unattended installs take essential: no web search, calendar or tasks. --profile full adds them, ~1.9 GB more RAM limits.)"
 fi
@@ -624,43 +694,50 @@ case "$FOLDERS_DIR" in
   *) warn "ERI_FOLDERS_DIR must be an absolute path (e.g. /srv/notes); got '$FOLDERS_DIR'" ;;
 esac
 
-# brain-assist reads its own env file. The keys below are DERIVED from .env and
-# rewritten on every run; any other line you add to brain-assist.env is kept.
-[ -f "$BA_FILE" ] || { printf '# brain-assist settings. Keys marked in install.sh are rewritten from .env on every run.\n' > "$BA_FILE"; chmod 600 "$BA_FILE"; }
-LLM_API_KEY="$(get_kv "$ENV_FILE" LLM_API_KEY)"
-set_kv "$BA_FILE" LITELLM_BASE "$LLM_BASE_URL"
-set_kv "$BA_FILE" LITELLM_KEY "$LLM_API_KEY"
-set_kv "$BA_FILE" INTERNAL_TOKEN "$(get_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN)"
-set_kv "$BA_FILE" ASSIST_MODEL "$LLM_MODEL"
-set_kv "$BA_FILE" ASSIST_MODEL_DEEP "$LLM_MODEL_DEEP"
-if [ "$LLM_MODEL_DEEP" = "$LLM_MODEL" ]; then set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL"
-else set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL,$LLM_MODEL_DEEP"; fi
-# The aliases of the reference deployment (eri-nothink, eri-high…) mapped to
-# your models: every role that has its own variable gets one of the three.
-for k in CALLS_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
-set_kv "$BA_FILE" BG_MODEL "$LLM_MODEL_DEEP"
-# Every batch/background job (summaries, triage, titles, news...): the fast tier, never a name the gateway lacks.
-set_kv "$BA_FILE" BATCH_MODEL "$LLM_MODEL_FAST"
-set_kv "$BA_FILE" ASSIST_TZ "$TZ"
-# Web search and research need services the minimal profile does not run:
-# empty = off (your own SearXNG / Firecrawl can go here later).
-has_key "$BA_FILE" SEARXNG_URL || set_kv "$BA_FILE" SEARXNG_URL ""
-# The `search` profile ships one: point ERI at it (an URL of your own that was
-# already there is kept).
-if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$BA_FILE" SEARXNG_URL)" ]; then
-  set_kv "$BA_FILE" SEARXNG_URL "http://searxng:8080"
+if [ "$MEMORY" = 0 ]; then
+  # brain-assist reads its own env file. The keys below are DERIVED from .env and
+  # rewritten on every run; any other line you add to brain-assist.env is kept.
+  [ -f "$BA_FILE" ] || { printf '# brain-assist settings. Keys marked in install.sh are rewritten from .env on every run.\n' > "$BA_FILE"; chmod 600 "$BA_FILE"; }
+  LLM_API_KEY="$(get_kv "$ENV_FILE" LLM_API_KEY)"
+  set_kv "$BA_FILE" LITELLM_BASE "$LLM_BASE_URL"
+  set_kv "$BA_FILE" LITELLM_KEY "$LLM_API_KEY"
+  set_kv "$BA_FILE" INTERNAL_TOKEN "$(get_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN)"
+  set_kv "$BA_FILE" ASSIST_MODEL "$LLM_MODEL"
+  set_kv "$BA_FILE" ASSIST_MODEL_DEEP "$LLM_MODEL_DEEP"
+  if [ "$LLM_MODEL_DEEP" = "$LLM_MODEL" ]; then set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL"
+  else set_kv "$BA_FILE" ASSIST_MODELS_ALLOWED "$LLM_MODEL,$LLM_MODEL_DEEP"; fi
+  # The aliases of the reference deployment (eri-nothink, eri-high…) mapped to
+  # your models: every role that has its own variable gets one of the three.
+  for k in CALLS_MODEL CODE_MODEL; do set_kv "$BA_FILE" "$k" "$LLM_MODEL_FAST"; done
+  set_kv "$BA_FILE" BG_MODEL "$LLM_MODEL_DEEP"
+  # Every batch/background job (summaries, triage, titles, news...): the fast tier, never a name the gateway lacks.
+  set_kv "$BA_FILE" BATCH_MODEL "$LLM_MODEL_FAST"
+  set_kv "$BA_FILE" ASSIST_TZ "$TZ"
+  # Web search and research need services the minimal profile does not run:
+  # empty = off (your own SearXNG / Firecrawl can go here later).
+  has_key "$BA_FILE" SEARXNG_URL || set_kv "$BA_FILE" SEARXNG_URL ""
+  # The `search` profile ships one: point ERI at it (an URL of your own that was
+  # already there is kept).
+  if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$BA_FILE" SEARXNG_URL)" ]; then
+    set_kv "$BA_FILE" SEARXNG_URL "http://searxng:8080"
+  fi
+  has_key "$BA_FILE" FIRECRAWL_URL || set_kv "$BA_FILE" FIRECRAWL_URL ""
+  # Memory at the end of a conversation (SPEC §830.2). The code default is `dry_run` (log what it
+  # would save) and an EXISTING install is never changed: this runs only for a NEW database and
+  # only while the line is absent, so a value you set by hand (either way) is kept on every re-run.
+  # No other switch is touched (mail replies, check-ins, triage stay as their defaults).
+  if [ "$FIRST_DB" = 1 ] && ! has_key "$BA_FILE" MEMORY_END_SESSION_MODE; then
+    set_kv "$BA_FILE" MEMORY_END_SESSION_MODE live
+    MEMORY_LIVE_NEW=1
+  fi
 fi
-has_key "$BA_FILE" FIRECRAWL_URL || set_kv "$BA_FILE" FIRECRAWL_URL ""
-# Memory at the end of a conversation (SPEC §830.2). The code default is `dry_run` (log what it
-# would save) and an EXISTING install is never changed: this runs only for a NEW database and
-# only while the line is absent, so a value you set by hand (either way) is kept on every re-run.
-# No other switch is touched (mail replies, check-ins, triage stay as their defaults).
-if [ "$FIRST_DB" = 1 ] && ! has_key "$BA_FILE" MEMORY_END_SESSION_MODE; then
-  set_kv "$BA_FILE" MEMORY_END_SESSION_MODE live
-  MEMORY_LIVE_NEW=1
+if [ "$MEMORY" = 1 ]; then
+  ok ".env ready (mode 600, not printed); no brain-assist.env: this install has no assistant"
+  say "chat=$LLM_MODEL fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
+else
+  ok ".env and brain-assist.env ready (mode 600, not printed)"
+  say "chat=$LLM_MODEL deep=$LLM_MODEL_DEEP fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
 fi
-ok ".env and brain-assist.env ready (mode 600, not printed)"
-say "chat=$LLM_MODEL deep=$LLM_MODEL_DEEP fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
 say "endpoint=$LLM_BASE_URL${EMBED_BASE_URL:+ embeddings endpoint=$EMBED_BASE_URL}"
 
 SERVICES="$CORE"
@@ -730,6 +807,18 @@ fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 step "4/6 Starting: $SERVICES"
+# containers of the pre-merge MCP services hold the ports eri-mcp publishes (install/lib.sh)
+retire_old_mcp_containers "$PROJECT"
+if [ -n "$OLD_MCP_RETIRED" ]; then
+  say "replaced by eri-mcp:$OLD_MCP_RETIRED"
+  if [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+    if [ "$OLD_CODING_MCP" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS "brain,coding"; say "the Coding MCP was running: MCP_ENDPOINTS=brain,coding"
+    else set_kv "$ENV_FILE" MCP_ENDPOINTS brain; fi
+  fi
+elif [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+  # an existing install without a value: the installer never served the Coding MCP; do not start serving it now
+  set_kv "$ENV_FILE" MCP_ENDPOINTS brain
+fi
 # A first start can trip over itself (a dependency still creating its tables
 # when the next one checks it): `restart: unless-stopped` heals that, so retry
 # `up` a few times before calling it broken.
@@ -777,22 +866,26 @@ done
 # "healthy" only says each process answers. brain-assist can be up yet attached to the internal network alone (a failed
 # first `up`), so it cannot reach the model and every chat fails. Ask from INSIDE the container: any HTTP answer from the
 # endpoint (even 401) proves the route; a connection error does not.
+# A memory install has no brain-assist: the same probe runs in eri-brain-api, which is what calls the model there
+# (it extracts the memories), with the variable names it has.
 LLM_PROBE='import os,sys,urllib.request,urllib.error
-b=os.environ.get("LITELLM_BASE","").rstrip("/")
+b=(os.environ.get("LITELLM_BASE") or os.environ.get("LLM_BASE_URL") or "").rstrip("/")
 try: urllib.request.urlopen(b+"/models",timeout=8)
 except urllib.error.HTTPError: pass
 except Exception as e: print(type(e).__name__+": "+str(e)[:160]); sys.exit(1)'
+PROBE_SVC=brain-assist; [ "$MEMORY" = 1 ] && PROBE_SVC=eri-brain-api
 llm_ok=0; llm_err=""
 for _i in 1 2 3 4 5 6; do
-  if llm_err="$(compose exec -T brain-assist python -c "$LLM_PROBE" 2>&1)"; then llm_ok=1; break; fi
+  if llm_err="$(compose exec -T "$PROBE_SVC" python -c "$LLM_PROBE" 2>&1)"; then llm_ok=1; break; fi
   sleep 5
 done
 if [ "$llm_ok" = 0 ]; then
-  warn "brain-assist cannot reach the model endpoint ($LLM_BASE_URL) from inside its container: $llm_err"
-  say "networks of brain-assist: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q brain-assist | head -1)" 2>/dev/null)"
-  die "the services run but the chat cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate brain-assist. An endpoint on this machine: use host.docker.internal, not localhost."
+  warn "$PROBE_SVC cannot reach the model endpoint ($LLM_BASE_URL) from inside its container: $llm_err"
+  say "networks of $PROBE_SVC: $(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q "$PROBE_SVC" | head -1)" 2>/dev/null)"
+  die "the services run but they cannot reach the LLM. A published port already in use (SB_HOOKS_PUBLISH 8791, SB_BRAIN_ASSIST_PORT 8790...)? Free it or set another in .env, then: docker compose up -d --force-recreate $PROBE_SVC. An endpoint on this machine: use host.docker.internal, not localhost."
 fi
-ok "all services healthy; brain-assist reaches the model endpoint"
+if [ "$MEMORY" = 1 ]; then ok "all services healthy; eri-brain-api reaches the model endpoint"
+else ok "all services healthy; brain-assist reaches the model endpoint"; fi
 
 # ── database schema ───────────────────────────────────────────────────────────
 # Nothing starts the versioned migrations (packages/brain_core/db/migrations) by itself: eri-brain-api only logs "N PENDING DATABASE
@@ -873,11 +966,14 @@ if [ "$SMOKE_ON" = 1 ]; then
     out="$(compose exec -T "$1" python - "$2" < "$SMOKE" 2>&1 | tail -1)" || true
     case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
   }
-  run_check brain-assist deep
-  run_check brain-assist chat
+  if [ "$MEMORY" = 1 ]; then run_check eri-brain-api llm
+  else
+    run_check brain-assist deep
+    run_check brain-assist chat
+  fi
   run_check eri-brain-api embed
   run_check eri-brain-api memory
-  if [ "$CALENDAR" = 1 ]; then
+  if [ "$CALENDAR" = 1 ] && [ "$MEMORY" = 0 ]; then
     user="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"
     for c in "eri-brain-api events" "brain-assist tasks"; do
       out="$(compose exec -T ${c% *} python - ${c#* } "$user" < "$ROOT/install/calendar_check.py" 2>&1 | tail -1)" || true
@@ -913,6 +1009,17 @@ if [ "$HARD_STATE" != enforce ]; then
   fi
 fi
 
+# The MCP endpoint is what a memory install is FOR: prove it (handshake + tool list with the service token, which
+# is a registered token only once REST auth is enforced).
+if [ "$MEMORY" = 1 ] && [ "$SMOKE_ON" = 1 ]; then
+  if [ "$HARD_STATE" = enforce ]; then
+    _out="$(compose exec -T eri-mcp python - mcp < "$SMOKE" 2>&1 | tail -1)" || true
+    case "$_out" in ok*) ok "${_out#ok }" ;; *) warn "$_out"; FAIL=1 ;; esac
+  else
+    say "MCP check skipped: it needs REST auth enforced (./install.sh --harden, then ./install.sh re-checks)."
+  fi
+fi
+
 if [ "$DEMO" = 1 ]; then
   step "Demo data (synthetic household: Alice, Bob, a shared family scope)"
   if [ "$FAIL" != 0 ]; then warn "skipped: the checks above failed, fix them first."
@@ -938,6 +1045,41 @@ fi
 echo
 if [ "$FAIL" = 0 ]; then echo "${G}${B}ERI is running${N}  ($(( $(date +%s) - T0 )) s)"
 else echo "${Y}${B}ERI is running, but some checks failed${N} (see the !! lines above; quickstart → Troubleshooting)"; fi
+if [ "$MEMORY" = 1 ]; then
+  MCP_BRAIN="$(port_of "$(get_kv "$ENV_FILE" SB_BRAIN_MCP_PORT)")"; MCP_BRAIN="${MCP_BRAIN:-8767}"
+  MCP_CODING="$(port_of "$(get_kv "$ENV_FILE" SB_CODING_MCP_PORT)")"; MCP_CODING="${MCP_CODING:-8768}"
+  _coding=""
+  case ",$(get_kv "$ENV_FILE" MCP_ENDPOINTS)," in *,coding,*) _coding="
+  Coding MCP     http://localhost:$MCP_CODING/mcp   (code graph and coding sessions: add it the same way, name it eri-coding)" ;; esac
+  _docs="not installed (./install.sh --profile memory --with-documents adds the connectors and the folder of notes)"
+  has_profile documents && _docs="running (eri-brain-ingest: connectors and ERI_FOLDERS_DIR)"
+  cat <<EOF
+
+  Dashboard      http://localhost:$DASH        (memories, documents, search, journal, graph)
+  MCP endpoint   http://localhost:$MCP_BRAIN/mcp   (streamable-http, Bearer token)$_coding
+  Token          Dashboard -> Settings -> Memory, access & spaces -> MCP tokens -> new token (shown once, one per client).
+                 Then, for example:
+                   claude mcp add --transport http eri-brain http://localhost:$MCP_BRAIN/mcp --header "Authorization: Bearer <token>"
+                 or, in a client that reads a JSON file (.mcp.json, Cursor, Pi):
+                   {"mcpServers": {"eri-brain": {"type": "http", "url": "http://localhost:$MCP_BRAIN/mcp",
+                                                  "headers": {"Authorization": "Bearer <token>"}}}}
+                 Call how_this_brain_works first, then search_memories (docs/guide/authentication.md).
+  REST API       http://127.0.0.1:8050 (loopback only; Authorization: Bearer <token>)
+  Documents      $_docs
+  Assistant      not installed (this is the memory profile): no chat, agents, tasks or voice.
+                 Switch later:  ./install.sh --profile essential
+  Status         docker compose ps
+  Logs           docker compose logs -f eri-brain-api eri-mcp
+  Stop / start   docker compose stop   |   ./install.sh  (re-checks everything)
+  Settings       .env (secrets: never share it)
+  REST auth      ${HARD_STATE:-log}      Images  SB_TAG=$(get_kv "$ENV_FILE" SB_TAG)
+  Connector key  $([ -s "${CONNECTOR_SECRETS_DIR:-$ROOT/secrets/connectors}/connector.key" ] && echo "secrets/connectors/connector.key  <- BACK IT UP (lost = stored credentials lost)" || echo "none (credentials stored in clear): ./install.sh --harden")
+  Guide          docs/install/memory-profile.md
+
+  Next steps: create a token, plug your AI client in, ask it to remember something.
+EOF
+  exit "$FAIL"
+fi
 cat <<EOF
 
   Open           http://localhost:$DASH        (dashboard and Chat tab)

@@ -78,3 +78,41 @@ Salute (`health`), CRM (`crm`), Mappa (`map`), News (`news`), Wiki (`wiki`), the
   `tests/test_add_addon.py`, `eri-brain-dashboard/tests/capabilities.test.mjs` (all-present = today's shell item for item; each absent module hides only its tab).
 - The golden `eri-brain-api/tests/golden_flag_off.json` changes in one place: the `/v1/about` conventions text, which now lists the install's category list.
 - Not verified: a live install, the headless settings smoke (the fixture gained a `/v1/capabilities` answer; Playwright was not available where this was written).
+
+### 950.7 One MCP image (`eri-mcp`)
+`eri-brain-mcp` and `eri-coding-mcp` (and the OAuth copies `brain-mcp-oauth`, `coding-mcp-oauth`) are one image, one compose service (`eri-mcp`) and one process:
+`python -m eri_mcp` (`eri-mcp/eri_mcp/`). Each server module declares its tools with `@tool(group)` (`shared/mcp_factory.py`) and exposes
+`build_server(mode, public_base_url, name=, enabled=)`, which creates a fresh FastMCP with that listener's auth; `server.mcp` is still there (built on first use) for tests
+and `python server.py`. `MCP_ENDPOINTS` (`brain`, `coding`; default both) picks the servers (a server not named is never imported); the listeners are fixed:
+`brain` 8766, `coding` 8767, `brain-oauth` 8776, `coding-oauth` 8777 (container ports; host ports `SB_BRAIN_MCP_PORT` 8767, `SB_CODING_MCP_PORT` 8768,
+`SB_BRAIN_MCP_OAUTH_PORT` 8777, `SB_CODING_MCP_OAUTH_PORT` 8778, unchanged). An OAuth front starts when `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `BRAIN_MCP_PUBLIC_URL` /
+`CODING_MCP_PUBLIC_URL` are set and `MCP_OAUTH` is not `off`. Bearer verification, the owner gates and narrowed-token handling are the per-server code, unchanged
+(a narrowed token is refused by the brain listener of the merged process: tested). The image is non-root and its health check is `python -m eri_mcp --check` (every
+listener of the configuration accepts a connection). `docker-compose.mcp-split.yml` runs the same image twice (`MCP_ENDPOINTS=brain` without volumes, and `coding`)
+for split exposure: the coding listener mounts `repos`/`graphs` and runs graphify, so the process boundary is not per listener. There is deliberately no
+`eri-coding-mcp` network alias (the name meant port 8766).
+Tools of an optional module carry a group (`tasks`, `crm`, `wiki`, `map`, `work` in the Brain MCP; `assist` for the ticket tools of the Coding MCP) and are not advertised
+when `brain_core.modules` says the module is off: the same table as 950.3 with no signals (so `ERI_MODULES` unset shows every tool, as before).
+
+### 950.8 The memory profile
+`./install.sh --profile memory [--with-coding-mcp] [--with-documents]`: the memory layer without brain-assist. `docker-compose.memory.yml` (overlay) moves `brain-assist` to
+the profile `assist` and `eri-brain-ingest` to `documents` (`!override`); the installer persists `ERI_PROFILE=memory`, `COMPOSE_FILE=docker-compose.yml:docker-compose.memory.yml`
+and `ERI_MODULES=memory` in `.env` (a re-run stays a memory install; an explicit `--profile essential|full|custom` switches back and clears them). Services: postgres,
+eri-brain-api, eri-rag-api, eri-brain-dashboard, eri-mcp (+ eri-brain-ingest with `--with-documents`, which the interactive install offers). It generates `BRAIN_PROXY_SECRET`
+instead of the assistant's secrets, writes no `brain-assist.env`, does not ask for the reasoning model, probes the model from eri-brain-api, runs the `llm`, `embed` and
+`memory` smoke checks and then `mcp` (handshake and tool list with the service token, after REST auth is enforced). `harden.sh` builds its list from the running services
+(no `brain-assist` health wait or `probe-peer`; `probe-mcp` for `eri-mcp`), `upgrade.sh` checks only the images this install runs. `search`, `calendar` and `convert` belong to
+the assistant and are refused. Backend: with `assist` off the erase layer `assist_stores` is `Skipped` (the registry tombstone is written; before it the erase stayed
+`partial`), the export leaves out `assist.json` and says so in `MANIFEST.json`, `/v1/health/services` does not list brain-assist. This is an install-time choice of which services
+run, not the Team-edition toggle (ROADMAP 2026-12-03).
+
+### 950.9 What stays as it was
+The `caldav` Caddy sidecar stays: Radicale 3.9.1 honours its `script_name` only for a request that looks proxied (`X-Forwarded-*`), the DAV consumers read a `/dav/` URL as the
+calendar home, and the alternatives (a route in the dashboard nginx, or another URL convention) are larger than the container (docs/operate/modular-core.md). Not done here, by
+decision: merging `eri-rag-api` into the API, one image with roles for api/rag/dashboard/auth, folding the ingest container anywhere.
+
+### 950.10 Tests for the MCP image and the memory profile
+- `eri-mcp/tests/` (listener configuration; one process with two servers: separate tool sets, a narrowed token refused by the brain listener, bearer and OAuth side by side,
+  the tool list per `ERI_MODULES`), `tests/test_compose_*` (the overlays parse with `!override`/`!reset`), `eri-brain-api/tests/test_{erase,export,knowledge_wiki}.py`
+  (assist off), `.github/workflows/install-smoke.yml` job `memory`. The image was built and run locally (non-root, health, 401 without a token, the `mcp` smoke check and
+  `probe-mcp` against a stand-in API). Not verified here: a full `--profile memory` install run (the CI job does it), the headless settings smoke with the memory module set.

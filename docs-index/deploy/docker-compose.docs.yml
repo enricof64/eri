@@ -8,8 +8,8 @@
 #  The service only reads the shards the job wrote, read-only, and starts (empty) without them.
 #
 #  Required in .env:  DOCS_INDEX_DIR  folder with the shards, on fast local storage (never a FUSE share)
-#  Optional:          DOCS_INDEX_TOKEN  bearer token (same value in eri-coding-mcp), RERANK_URL
-#  And in the environment of eri-coding-mcp: DOCS_INDEX_URL=http://docs-index:8780 (+ DOCS_INDEX_TOKEN).
+#  Optional:          DOCS_INDEX_TOKEN  bearer token (same value in eri-mcp), RERANK_URL
+#  And in the environment of eri-mcp: DOCS_INDEX_URL=http://docs-index:8780 (+ DOCS_INDEX_TOKEN).
 #
 #  Image: built from docs-index/deploy/Dockerfile.example (the catalogue entry, the hash lock and the
 #  smoke test of the image pipeline are the step that turns this into a published image).

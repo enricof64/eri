@@ -74,9 +74,9 @@ def test_lan_loop_covers_the_webhook_port_with_its_own_default():
 def test_retry_recreates_and_health_is_not_declared_before_the_llm_check():
     assert "up -d --force-recreate $SERVICES" in INSTALL
     assert 'ok "all services healthy"; break' not in INSTALL          # the old unconditional message
-    a, b = INSTALL.index("brain-assist cannot reach the model endpoint"), INSTALL.index('ok "all services healthy; brain-assist reaches')
+    a, b = INSTALL.index("$PROBE_SVC cannot reach the model endpoint"), INSTALL.index('ok "all services healthy; brain-assist reaches')
     assert a < b                                                       # the failure path comes first and dies
-    assert "die \"the services run but the chat cannot reach the LLM" in INSTALL
+    assert "die \"the services run but they cannot reach the LLM" in INSTALL
 
 
 def test_migrations_run_after_start_and_before_smoke_and_hardening():

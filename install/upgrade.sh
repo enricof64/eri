@@ -20,7 +20,7 @@ set -o pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 ENV_FILE="$ROOT/.env"
-BUILT="eri-brain-api eri-rag-api eri-brain-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 YES=0; WANT=""; CHECK_NAMES=0
 for a in "$@"; do
   case "$a" in
@@ -80,6 +80,15 @@ fi
 [ -f "$ENV_FILE" ] || die ".env is missing: this is not an installed stack."
 command -v docker >/dev/null 2>&1 || die "Docker is missing."
 
+# Only the images this install runs: a memory install (docker-compose.memory.yml in COMPOSE_FILE) has no brain-assist, and
+# no eri-brain-ingest until `documents` is on. `docker compose config --services` already knows (profiles, overlays).
+_active="$(docker compose config --services 2>/dev/null | tr '\n' ' ' || true)"
+if [ -n "$_active" ]; then
+  _b=""
+  for s in $BUILT; do case " $_active " in *" $s "*) _b="$_b $s" ;; esac; done
+  [ -z "$_b" ] || BUILT="${_b# }"
+fi
+
 PREFIX="$(get_kv "$ENV_FILE" SB_IMAGE_PREFIX)"; PREFIX="${PREFIX:-ghcr.io/enricof64/eri}"
 OLD="$(get_kv "$ENV_FILE" SB_TAG)"; OLD="${OLD:-latest}"
 if [ -n "$WANT" ]; then
@@ -108,9 +117,15 @@ if [ "$YES" != 1 ]; then
   IFS= read -r ans < /dev/tty || ans=""
   [ "$ans" = yes ] || die "not confirmed."
 fi
+# MCP containers of the pre-merge compose (eri-brain-mcp...) hold eri-mcp's ports and are orphans: replace them first
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
+retire_old_mcp_containers "$PROJECT"
+if [ -n "$OLD_MCP_RETIRED" ] && [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+  if [ "$OLD_CODING_MCP" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS "brain,coding"; else set_kv "$ENV_FILE" MCP_ENDPOINTS brain; fi
+fi
 # Only what is running: a bare `up -d` would also start services of the full stack
 # that were stopped on purpose (or never started by the minimal install).
-RUNNING="$(docker compose ps --services --status running | tr '\n' ' ')"
+RUNNING="$(keep_known_services "$(docker compose ps --services --status running | tr '\n' ' ')")"
 [ -n "$RUNNING" ] || die "no service is running: start the stack first (./install.sh)."
 umask 077
 rm -f "$ENV_FILE.pre-upgrade"   # cp onto an existing file keeps ITS mode, whatever the umask

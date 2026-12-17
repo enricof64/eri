@@ -295,6 +295,10 @@ def module_enabled(name: str) -> bool:
     name = name.strip().lower()
     listed = [m.strip().lower() for m in (os.getenv("ERI_MODULES") or "").split(",") if m.strip()]
     if listed and name not in listed:
+        # a configured ASSIST_INTERNAL_TOKEN means an assistant IS reachable (an essential install with ERI_MODULES=finance
+        # names no `assist` and still holds chats): its layer must run. Skipped only with no token AND no `assist`.
+        if name == "assist" and _assist_token():
+            return True
         return False
     if name == "assist" and os.getenv("ASSIST_URL") is not None and not os.getenv("ASSIST_URL", "").strip():
         return False

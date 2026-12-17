@@ -1,0 +1,44 @@
+# Split exposure for the MCP servers: the SAME eri-mcp image, run twice.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mcp-split.yml up -d
+#   # or persist it:  COMPOSE_FILE=docker-compose.yml:docker-compose.mcp-split.yml  in .env
+#
+# Why: `eri-mcp` normally holds the Brain and the Coding server in ONE process. That is fine while both are
+# exposed the same way (loopback, LAN, one VPN). The coding listener, though, mounts the repos and the graphs
+# and runs graphify as a child process, so a Brain listener you publish to the internet (OAuth, a Claude.ai
+# connector) should not live in that process: a bug reachable through the public endpoint would land next to
+# the repositories. With this overlay:
+#
+#   eri-mcp          MCP_ENDPOINTS=brain    no repos, no graphs. Ports 8767 (bearer) and 8777 (OAuth front).
+#   eri-mcp-coding   MCP_ENDPOINTS=coding   repos + graphs (read only). Ports 8768 and 8778.
+#
+# Host ports, tokens and OAuth URLs are the ones clients already know: nothing to reconfigure.
+# In-network: the coding server is `eri-mcp-coding:8767`. Publish only what you want exposed (override `ports:`
+# of either service in your own overlay) and keep the coding listener on loopback or a private network.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  eri-mcp:
+    logging: *default-logging
+    environment:
+      MCP_ENDPOINTS: brain
+    volumes: !reset []
+    ports: !override
+      - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
+      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8776"  # compat:old-name
+
+  eri-mcp-coding:
+    logging: *default-logging
+    extends:
+      file: docker-compose.yml
+      service: eri-mcp
+    networks: !reset null
+    environment:
+      MCP_ENDPOINTS: coding
+    ports: !override
+      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8767"
+      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8777"
