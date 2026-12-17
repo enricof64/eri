@@ -694,6 +694,28 @@ _p_doc, _x_doc = _simple_link("document", "document", "document")
 _p_proj, _x_proj = _simple_link("project", "project", "project")
 
 
+# ── ask the providers the person opted into ────────────────────────────────
+
+def _v_refresh(a: Dict[str, Any]) -> Dict[str, Any]:
+    return _only(a, {"asset"}, {"asset"})
+
+
+@_wrap
+async def _p_refresh(ctx: Ctx, person: str, a: Dict[str, Any]) -> Prepared:
+    rec = await _rec(ctx, person, a["asset"])
+    return await _prep(ctx, person, rec, "Ask the estimate providers you turned on for a " + rec.category.replace("_", " ") + ". Nothing counts until you approve it.")
+
+
+@_wrap
+async def _x_refresh(ctx: Ctx, person: str, a: Dict[str, Any]) -> str:
+    from . import valuation
+    if not valuation.enabled():
+        raise ValueError("valuation providers are off on this server")
+    rec = await _rec(ctx, person, a["asset"])
+    r = await valuation.refresh(await _store(ctx), person, rec, today(ctx))
+    return f"{r['added']} new estimate(s)" + (f", {r['errors']} provider(s) did not answer" if r["errors"] else "") + "."
+
+
 # ── invoice <-> payment (SPEC 922.7) ────────────────────────────────────────
 
 def _v_pay(a: Dict[str, Any]) -> Dict[str, Any]:
@@ -760,7 +782,7 @@ _ALL = [Op("asset_create", _val(_v_create), _p_create, _x_create), Op("asset_upd
        Op("asset_link_liability", _val(_v_liab), _p_liab, _x_liab), Op("asset_liability_terms", _val(_v_terms), _p_terms, _x_terms),
        Op("asset_link_transaction", _val(_v_tx), _p_tx, _x_tx), Op("asset_account_default", _val(_v_default), _p_default, _x_default),
        Op("asset_rule_set", _val(_v_rule), _p_rule, _x_rule), Op("asset_confirm_links", _val(_v_confirm), _p_confirm, _x_confirm),
-       Op("asset_confirm_payment", _val(_v_pay), _p_pay, _x_pay), Op("asset_link_document", _val(_v_doc), _p_doc, _x_doc), Op("asset_link_project", _val(_v_project), _p_proj, _x_proj),
+       Op("asset_refresh_estimates", _val(_v_refresh), _p_refresh, _x_refresh), Op("asset_confirm_payment", _val(_v_pay), _p_pay, _x_pay), Op("asset_link_document", _val(_v_doc), _p_doc, _x_doc), Op("asset_link_project", _val(_v_project), _p_proj, _x_proj),
        Op("asset_estimate_setting", _val(_v_est), _p_est, _x_est)]
 ASSET_OPS: Dict[str, Op] = {o.name: o for o in _ALL}      # its OWN table: the plan routes never see (nor gate) these
 # the ops the AGENT may propose (a card): the rest (delete, terms, rule delete) are the person's own screens
@@ -777,6 +799,7 @@ CARD_TEXT = {
     "asset_account_default": "Propose the movements of an account for one of your assets.", "asset_rule_set": "Change a movement rule of one of your assets.",
     "asset_confirm_links": "Confirm proposed movements of one of your assets.", "asset_link_document": "Link a document to one of your assets.",
     "asset_link_project": "Link a project to one of your assets.", "asset_confirm_payment": "Mark an invoice of one of your assets as paid.",
+    "asset_refresh_estimates": "Ask the estimate providers for one of your assets.",
     "asset_estimate_setting": "Change how estimates are handled for one of your assets.",
 }
 assert set(CARD_TEXT) == set(ASSET_OPS)

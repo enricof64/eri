@@ -18,7 +18,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | D | read nowhere, or a duplicate: a candidate for deletion |
 | E | developer or test knob (benchmarks, golden files, test doubles): not a deployment setting, left out of this page, see [Developer knobs](../dev/developer-knobs.md) |
 
-1814 names: A=679, B=257, C=813, D=14, E=51 (class E is not listed below).
+1817 names: A=680, B=257, C=814, D=14, E=52 (class E is not listed below).
 
 ## A. Must stay in the environment
 
@@ -291,6 +291,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FINANCE_AGENT_FILE` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_API_KEY` | integrations/wealthfolio |  | - |  |
 | `FINANCE_API_KEY_FILE` | (compose only) |  | - |  |
+| `FINANCE_ASSETS_PAPERLESS_TOKEN_FILE` | (tests only) |  | - |  |
 | `FINANCE_BROKER_JWKS` | integrations/wealthfolio | `http://brain-assist:8000/v1/broker/jwks` | - |  |
 | `FINANCE_CATEGORIES_FILE` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_EB_KEY_FILE` | integrations/wealthfolio |  | - |  |
@@ -1320,6 +1321,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `FILE_TEXT_WINDOW_SHARE` | brain-assist | `0.35` | configuration |  |
 | `FINANCE_ALLOW_UNSIGNED_IDENTITY` | integrations/wealthfolio |  | - |  |
 | `FINANCE_ASSETS_HOUSEHOLD_RULE` | integrations/wealthfolio |  | - |  |
+| `FINANCE_ASSETS_PROVIDER_MAP` | integrations/wealthfolio |  | - |  |
 | `FINANCE_BANK_PROVIDER` | integrations/wealthfolio |  | - |  |
 | `FINANCE_BASE_CURRENCY` | integrations/wealthfolio |  | configuration |  |
 | `FINANCE_BROKER_AUDIENCE` | integrations/wealthfolio | `http://finance-agent:8000` | - |  |

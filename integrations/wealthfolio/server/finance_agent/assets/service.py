@@ -142,3 +142,20 @@ def liabilities(loans: Dict[str, LoanInfo], terms: Dict[str, Terms], links: Sequ
             instalment_every=t.instalment_every if t else None, maturity_date=t.maturity_date if t else None,  # type: ignore[arg-type]
             next_due=t.next_due if t else None, asset_ids=sorted(set(to_assets.get(lid, [])))))
     return out
+
+
+def average_equity(vals: Sequence[Valuation], share: Optional[float], debt: Optional[float], start: date, end: date) -> Optional[float]:
+    """SPEC 922.5: the average of `value (my share) - debt` over the period, sampled on the first day of each month (and the last day).
+    The value on a day is the latest ACCEPTED valuation on or before it; a day before the first valuation is not sampled. The debt is
+    TODAY's residual for every sample (the residual's own history is not stored), which the basis note says. `None` without a sample."""
+    ok = [v for v in vals if v.accepted]
+    days = [date(y, m, 1) for y, m in ((int(k[:4]), int(k[5:])) for k in calc.month_keys(start, end))]
+    days = [d for d in days if d >= start] + [end]
+    out = []
+    for d in days:
+        got = [v for v in ok if v.on_date <= d]
+        if not got:
+            continue
+        mine = calc.my_share(max(got, key=lambda v: (v.on_date, v.id)).amount, 100.0 if share is None else share)
+        out.append(mine - (debt or 0.0))
+    return round(sum(out) / len(out), 2) if out else None

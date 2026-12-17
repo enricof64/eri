@@ -31,7 +31,7 @@ def _pg_store():
     s = PgAssets(dsn)
     run(s.ensure_schema())
     with psycopg.connect(dsn) as c:
-        c.execute("TRUNCATE finance.asset, finance.asset_link, finance.liability_terms, finance.valuation_audit CASCADE")
+        c.execute("TRUNCATE finance.asset, finance.asset_link, finance.liability_terms, finance.valuation_audit, finance.provider_health CASCADE")
     return s
 
 

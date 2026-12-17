@@ -85,3 +85,47 @@ test('the actions: one assets/write each, a 409 says the data moved, and the scr
   assert.match(st.as.msg, /changed meanwhile/); assert.equal(reloads, 2);
   assert.equal(tab.handle({ target: { closest: () => null } }), false);
 });
+
+test('a Wealthfolio asset without ERI details offers to attach them, and nothing that writes before', () => {
+  const wf = { id: 'p1', name: 'City garage', category: 'real_estate', currency: 'EUR', value: 18000, value_as_of: '2026-10-01', stale: false };
+  const html = renderDetail({ asset: wf }, {}, h);
+  for (const t of ['Add your own details', 'data-fx-as-attach="p1"', 'data-fx-as-aname="City garage"', 'Main home']) assert.ok(html.includes(t), t);
+  assert.doesNotMatch(html, /data-fx-as-setvalue/);
+  assert.doesNotMatch(renderDetail({ asset: { ...wf, category: 'watch' } }, {}, h), /Main home/);                // a subtype is for property only
+  assert.doesNotMatch(renderDetail({ asset: flat }, {}, h), /data-fx-as-attach/);
+});
+
+test('the attach action creates the sidecar from the asset shown, with its Wealthfolio id', async () => {
+  const sent = []; const st = { as: { open: 'p1' } };
+  const tab = createAssetsTab({ st, h, get: async () => ({}), reload: async () => {}, client: { post: async (n, b) => { sent.push([n, b]); return {}; } } });
+  const btn = { dataset: { fxAsAttach: 'p1', fxAsAname: 'City garage', fxAsAcat: 'real_estate', fxAsAccy: 'EUR' } };
+  assert.equal(tab.handle({ target: { closest: sel => (sel === '[data-fx-as-attach]' ? btn : null) } }), true);
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual(sent[0], ['assets/write', { operation: 'asset_create', args: { name: 'City garage', category: 'real_estate', currency: 'EUR', provider_asset_id: 'p1' } }]);
+});
+
+test('estimates: only when the server has providers on; suggested, health, per-asset turn on and off, ask now', () => {
+  const prov = { enabled: true, providers: [{ id: 'metals', categories: ['precious_metal'], needs: ['metal', 'weight_g'], suggested: true, on: true, health: { state: 'error', last_error: 'RateLimited' } },
+    { id: 'other', categories: ['precious_metal'], needs: [], suggested: false, on: false, health: null }] };
+  const html = renderDetail({ asset: flat, providers: prov }, {}, h);
+  for (const t of ['Estimates', 'Suggested', 'Not answering', 'data-fx-as-est="metals|off"', 'data-fx-as-est="other|on"', 'data-fx-as-refresh', 'needs: metal, weight_g']) assert.ok(html.includes(t), t);
+  assert.doesNotMatch(renderDetail({ asset: flat, providers: { enabled: false, providers: prov.providers } }, {}, h), /data-fx-as-refresh/);
+  assert.doesNotMatch(renderDetail({ asset: flat, providers: { enabled: true, providers: [{ ...prov.providers[1] }] } }, {}, h), /data-fx-as-refresh/);
+  assert.equal(viewPath('assets/providers', { category: 'watch', asset: 'a 1' }), '/v1/finance/view/assets/providers?category=watch&asset=a%201');
+});
+
+test('the project block: refs of the finance_asset links, names for the own, a neutral line for the rest', async () => {
+  const { assetRefs, renderProjectAssets, mountProjectAssets } = await import('../js/finance/project-assets.js');
+  const t = (k) => h.t(k);
+  const project = { links: [{ kind: 'repo', ref: 'x' }, { kind: 'finance_asset', ref: 'ast_1' }, { kind: 'finance_asset', ref: 'ast_1' }, { kind: 'finance_asset', ref: 'ast_2' }] };
+  assert.deepEqual(assetRefs(project), ['ast_1', 'ast_2']); assert.deepEqual(assetRefs({}), []);
+  const html = renderProjectAssets(['ast_1', 'ast_2'], { ast_1: { available: true, name: 'Seaside flat', category: 'real_estate' }, ast_2: { available: false } }, t);
+  assert.ok(html.includes('Seaside flat') && html.includes('Property') && html.includes('A linked asset you cannot see'));
+  assert.doesNotMatch(html, /ast_2|NaN|undefined/);
+  assert.equal(renderProjectAssets([], {}, t), '');
+  let asked; const el = { innerHTML: '', closest: () => ({}) };
+  await mountProjectAssets(el, project, { t, assist: async p => { asked = p; return { assets: { ast_1: { available: true, name: 'Seaside flat', category: 'real_estate' } } }; } });
+  assert.equal(asked, '/v1/finance/view/assets/resolve?ids=ast_1%2Cast_2'); assert.match(el.innerHTML, /Seaside flat/);
+  const card = { hidden: false }; await mountProjectAssets({ innerHTML: '', closest: () => card }, project, { t, assist: async () => { throw new Error('404'); } });
+  assert.equal(card.hidden, true);                                                                           // no assets on this server: the block hides
+});

@@ -75,3 +75,18 @@ def pair(docs: Sequence[DocRef], txs: Sequence[PayTx], paid: Set[Tuple[str, str]
     unpaid = [d.id for d in docs if d.amount and d.id not in paired_docs]
     unmatched = [t.id for t in txs if t.id not in used and t.id not in done_tx]
     return pairs, unpaid, unmatched
+
+
+def name_matches(subject: str, names: Dict[str, str]) -> List[str]:
+    """SPEC 922.7 (§858 mail-intake hint): ids of the assets whose NAME the mail subject names: the whole name is in the subject, or at least
+    two of its words (4+ letters) are, or a one-word name of 5+ letters is. Only the caller's own assets are passed in. Never links anything."""
+    subj = " ".join(sorted(_tokens(subject))) and subject.lower()
+    st = _tokens(subject)
+    out = []
+    for i, n in names.items():
+        words = _tokens(n)
+        if not words:
+            continue
+        if n.strip().lower() in subj or len(words & st) >= 2 or (len(words) == 1 and len(next(iter(words))) >= 5 and words <= st):
+            out.append(i)
+    return out

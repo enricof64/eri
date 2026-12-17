@@ -119,9 +119,21 @@ async def _caller(request: Request) -> Caller:
     return R._A().identity.identify(request)
 
 
+def _reader(request: Request):
+    """The document reader: one injected on `app.state.assets_documents` (tests), else the Paperless one the operator opted into, else None."""
+    st = request.app.state
+    r = getattr(st, "assets_documents", None)
+    if r is None:
+        from ..assets import paperless
+        r = paperless.from_env()
+        if r is not None:
+            st.assets_documents = r
+    return r
+
+
 def _caps(request: Request) -> Dict[str, bool]:
     return {"assets": True, "liabilities": True, "asset_valuations": True, "rental_profitability": True,
-            "asset_documents": getattr(request.app.state, "assets_documents", None) is not None,
+            "asset_documents": _reader(request) is not None,
             "valuation_providers": valuation.enabled() and bool(valuation.REGISTRY)}
 
 
@@ -348,7 +360,7 @@ async def reconciliation(request: Request, asset: str = Query("", max_length=100
     recs = [snap.rec(asset)] if asset else list(snap.recs)
     if asset and recs[0] is None:
         raise HTTPException(404, "finance.asset_not_found")
-    reader = getattr(request.app.state, "assets_documents", None)
+    reader = _reader(request)
     idx = await _tx_index(request, who, snap.today - timedelta(days=800), snap.today)
     docs: List[recon.DocRef] = []
     txs: List[recon.PayTx] = []
@@ -395,10 +407,42 @@ async def household_assets(request: Request, who: Caller = Depends(_caller)):
     return C.HouseholdAssets(meta=C.Meta(provider="eri-household", as_of=R._A().oggi(), currency=_base(), capabilities=_caps(request)), household_id=hid, assets=rows)
 
 
+class HintIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    subject: str = Field(max_length=200)
+
+
+@router.post("/assets/intake-hint", dependencies=[Depends(R._on), Depends(_on)])
+async def intake_hint(body: HintIn, request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
+    """SPEC 922.7 (§858): how many of the CALLER'S OWN assets does a forwarded mail's subject name? A count, never a name or an id: the mail
+    reply and its notification must carry no asset name. Reads only; nothing is linked (a link is a card the person approves)."""
+    snap = await _guard(snapshot(request, who, w))
+    if snap is None:
+        return {"matches": 0}
+    return {"matches": len(recon.name_matches(body.subject, {r.id: r.name for r in snap.recs}))}
+
+
 @router.get("/assets/providers", dependencies=[Depends(R._on), Depends(_on)])
-async def providers(request: Request, who: Caller = Depends(_caller)) -> Dict[str, Any]:
-    return {"enabled": valuation.enabled(), "providers": [{"id": p.id, "categories": list(p.categories), "needs": list(p.needs)}
-                                                           for _, p in sorted(valuation.REGISTRY.items())]}
+async def providers(request: Request, category: str = Query("", max_length=20), asset: str = Query("", max_length=100), who: Caller = Depends(_caller),
+                    w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
+    """The installed providers (what each needs, whether the installer suggests it for a category, its last health) and the switch state."""
+    health = {}
+    try:
+        s = await store_of(request)
+        health = {h["provider"]: h for h in (await s.provider_health())} if s is not None else {}
+    except (HTTPException, StoreError):
+        pass
+    pm = valuation.provider_map()
+    on: Dict[str, Dict[str, Any]] = {}
+    if asset:                                              # this asset's own opt-ins (a missing or foreign asset: none)
+        snap = await _guard(snapshot(request, who, w))
+        r = snap.rec(asset) if snap else None
+        on = {x["provider"]: x for x in (await snap.store.val_settings(who.user, r.id) if r else [])}
+    return {"enabled": valuation.enabled(), "providers": [
+        {"id": p.id, "categories": list(p.categories), "needs": list(p.needs), "suggested": bool(category) and p.id in pm.get(category, []),
+         "on": bool(on.get(p.id, {}).get("enabled")), "auto_accept": bool(on.get(p.id, {}).get("auto_accept")),
+         "health": {k: health[p.id][k] for k in ("state", "last_ok_at", "last_error")} if p.id in health else None}
+        for _, p in sorted(valuation.REGISTRY.items()) if not category or category in p.categories]}
 
 
 @router.get("/assets/{asset_id}/valuations", dependencies=[Depends(R._on), Depends(_on)], response_model=C.AssetValuations)
@@ -458,15 +502,16 @@ async def profit_of(request: Request, snap: Snap, who: Caller, r: AssetRec, d1: 
         entries.append(calc.Entry(got[0], amt, l.cost_kind))
     rental = r.rental or {}
     pu = r.purchase or {}
+    avg = service.average_equity(snap.vals.get(r.id, []), a.my_share_percent, a.debt, d1, d2)
     p = calc.profitability(entries, d1, d2, a.value, pu.get("price"), pu.get("down_payment"), a.equity, rental.get("rent_expected_monthly") if r.subtype == "rental" else None,
-                           service.calc_day(rental.get("lease_start")), service.calc_day(rental.get("lease_end")))
+                           service.calc_day(rental.get("lease_start")), service.calc_day(rental.get("lease_end")), avg)
     warns = list(p.warnings)
     if n_un:
         warns.append(f"{n_un} proposed movement(s) are not confirmed and are left out")
     if r.currency != _base():
         warns.append("movements are in the base currency and are not converted to the asset's currency")
     basis = C.TotalBasis(includes=[f"{len(entries)} confirmed movement(s)"], excludes=[f"{n_un} unconfirmed movement(s)", "tax"], source="ERI asset links", as_of=snap.today,
-                         note="yields are on " + (p.reference or "no reference") + "; mortgage principal is a transfer, not a cost; no tax is computed (verify with a tax advisor)")
+                         note="yields are on " + (p.reference or "no reference") + "; cash-on-cash is on the " + (p.cash_base or "no base").replace("_", " ") + (" (the debt is today's residual for every month)" if p.cash_base == "average_equity" else "") + "; mortgage principal is a transfer, not a cost; no tax is computed (verify with a tax advisor)")
     return C.AssetProfitability(meta=_meta(request, snap.today, warns), asset_id=a.id, date_from=d1, date_to=d2, currency=r.currency,
                                 rent_received=p.rent_received, costs_by_kind=p.costs_by_kind, noi=p.noi, gross_yield=p.gross_yield, net_yield=p.net_yield,
                                 gross_yield_purchase=p.gross_yield_purchase, net_yield_purchase=p.net_yield_purchase, cash_on_cash=p.cash_on_cash,
@@ -494,7 +539,7 @@ async def asset_profitability(request: Request, asset_id: str, d_from: str = Que
 
 
 async def docs_of(request: Request, snap: Snap, who: Caller, r: AssetRec) -> List[C.AssetDocument]:
-    reader = getattr(request.app.state, "assets_documents", None)
+    reader = _reader(request)
     links = [l for l in snap.links if l.asset_id == r.id]
     dl = [l for l in links if l.kind == "document"]
     got = await reader.refs([l.target_id for l in dl]) if reader is not None and dl else {}

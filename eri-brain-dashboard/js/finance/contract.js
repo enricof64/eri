@@ -62,6 +62,11 @@ export function viewPath(name, params = {}) {
     const q = keys.filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '').map(k => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`);
     return `/v1/finance/view/assets/${encodeURIComponent(decodeURIComponent(sub[1]))}/${sub[2]}` + (q.length ? '?' + q.join('&') : '');
   }
+  if (path === 'assets/providers') {
+    const q = ['category', 'asset'].filter(k => params[k]).map(k => `${k}=${encodeURIComponent(String(params[k]))}`);
+    return '/v1/finance/view/assets/providers' + (q.length ? '?' + q.join('&') : '');
+  }
+  if (path === 'assets/resolve') return '/v1/finance/view/assets/resolve' + (params.ids ? '?ids=' + encodeURIComponent(String(params.ids)) : '');
   if (path === 'assets/reconciliation') return '/v1/finance/view/assets/reconciliation' + (params.asset ? '?asset=' + encodeURIComponent(String(params.asset)) : '');
   const one = /^assets\/([^/]+)$/.exec(path);
   if (one) return '/v1/finance/view/assets/' + encodeURIComponent(decodeURIComponent(one[1]));

@@ -34,7 +34,7 @@ def test_profitability(v):
     es = [calc.Entry(date.fromisoformat(e["day"]), e["amount"], e["kind"]) for e in v["entries"]]
     ld = lambda k: date.fromisoformat(v[k]) if v.get(k) else None            # noqa: E731
     p = calc.profitability(es, date.fromisoformat(v["period"][0]), date.fromisoformat(v["period"][1]), v["value"], v["purchase_price"], v["down_payment"],
-                           v["equity_now"], v["rent_expected_monthly"], ld("lease_start"), ld("lease_end"))
+                           v["equity_now"], v["rent_expected_monthly"], ld("lease_start"), ld("lease_end"), v.get("equity_avg"))
     for k, want in v["expect"].items():
         assert getattr(p, k) == (pytest.approx(want, abs=0.005) if isinstance(want, float) else want), k
     if not v["entries"]:
@@ -45,3 +45,12 @@ def test_mortgage_principal_is_a_transfer_not_a_cost():
     es = [calc.Entry(date(2026, 3, 1), 1000.0, "rent"), calc.Entry(date(2026, 3, 2), 700.0, "mortgage_principal")]
     p = calc.profitability(es, date(2026, 1, 1), date(2026, 12, 31), 100000.0, None, None, None)
     assert p.operating_costs == 0 and p.noi == 1000.0 and "mortgage_principal" in p.costs_by_kind
+
+
+@pytest.mark.parametrize("v", V["average_equity"], ids=lambda v: v["name"])
+def test_average_equity(v):
+    from finance_agent.assets import service
+    from finance_agent.assets.model import Valuation
+    vals = [Valuation("a", date.fromisoformat(d), amt, "EUR", id=i) for i, (d, amt) in enumerate(v["valuations"], 1)]
+    got = service.average_equity(vals, v["share_percent"], v["debt"], date.fromisoformat(v["period"][0]), date.fromisoformat(v["period"][1]))
+    assert got == (pytest.approx(v["expect"], abs=0.01) if v["expect"] is not None else None)

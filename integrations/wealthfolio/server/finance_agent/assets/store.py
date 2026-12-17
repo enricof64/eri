@@ -71,6 +71,12 @@ class AssetStore(abc.ABC):
         """CO-OWNED assets whose owners are ALL household members (SPEC 922.3): `{id, name, category, currency, value_total, as_of, owners:
         [(person, share)]}`. The only read that is not filtered by the caller, and it returns nothing but this: no note, no document, no link."""
 
+    @abc.abstractmethod
+    async def provider_result(self, provider: str, ok: bool, error: str = "") -> None:
+        """The health row of a valuation PROVIDER (global, not a person's data): state, last success, last error text (a class name, never a body)."""
+    @abc.abstractmethod
+    async def provider_health(self) -> List[Dict[str, Any]]: ...
+
     async def by_provider(self, person: str, provider: str, pid: str) -> Optional[AssetRec]:
         return next((a for a in await self.assets(person) if a.provider == provider and a.provider_asset_id == pid), None)
 
@@ -104,6 +110,7 @@ class MemoryAssets(AssetStore):
         self._s: Dict[tuple, Dict[str, Any]] = {}
         self._n = 0
         self.results: List[tuple] = []
+        self._ph: Dict[str, Dict[str, Any]] = {}
 
     def _id(self) -> int:
         self._n += 1
@@ -236,6 +243,14 @@ class MemoryAssets(AssetStore):
                             "as_of": cur.on_date if cur else None, "owners": [(o.person, o.share_percent) for o in a.owners]})
         return out
 
+    async def provider_result(self, provider, ok, error=""):
+        cur = self._ph.get(provider, {"provider": provider, "last_ok_at": None})
+        self._ph[provider] = {"provider": provider, "state": "ok" if ok else "error", "last_ok_at": _now() if ok else cur["last_ok_at"],
+                              "last_error": "" if ok else error[:120]}
+
+    async def provider_health(self):
+        return [dict(v) for _, v in sorted(self._ph.items())]
+
     async def val_settings(self, person, asset_id):
         if not self._vis(person, asset_id):
             return []
@@ -330,6 +345,10 @@ SQL_S_PUT = stmt("INSERT INTO finance.valuation_setting (asset_id, provider, ena
                  "ON CONFLICT (asset_id, provider) DO UPDATE SET enabled = EXCLUDED.enabled, auto_accept = EXCLUDED.auto_accept RETURNING asset_id")
 SQL_S_RES = stmt("UPDATE finance.valuation_setting SET last_ok_at = CASE WHEN %(ok)s THEN now() ELSE last_ok_at END, "
                  "last_error = CASE WHEN %(ok)s THEN '' ELSE %(error)s END WHERE asset_id = %(id)s AND provider = %(provider)s")
+SQL_PH_PUT = stmt("INSERT INTO finance.provider_health (provider, state, last_ok_at, checked_at, last_error) VALUES (%(provider)s, CASE WHEN %(ok)s THEN 'ok' ELSE 'error' END, "
+                  "CASE WHEN %(ok)s THEN now() END, now(), CASE WHEN %(ok)s THEN '' ELSE %(error)s END) ON CONFLICT (provider) DO UPDATE SET state = EXCLUDED.state, "
+                  "last_ok_at = COALESCE(EXCLUDED.last_ok_at, finance.provider_health.last_ok_at), checked_at = now(), last_error = EXCLUDED.last_error")
+SQL_PH = stmt("SELECT provider, state, last_ok_at::text AS last_ok_at, COALESCE(last_error, '') AS last_error FROM finance.provider_health ORDER BY provider")
 SQL_AUDIT = stmt("INSERT INTO finance.valuation_audit (asset_id, provider, ok) VALUES (%(id)s, %(provider)s, %(ok)s)")
 
 
@@ -445,6 +464,12 @@ class PgAssets(PgBase, AssetStore):
         return [{"id": r["id"], "name": r["name"], "category": r["category"], "currency": r["currency"].strip(), "value_total": r["value_total"],
                  "as_of": r["as_of"], "owners": [(o["person"], float(o["share"])) for o in (_j(r["owners"]) or [])]}
                 for r in await self._run([(SQL_HH, {"members": list(members)})], fetch=True)]
+
+    async def provider_result(self, provider, ok, error=""):
+        await self._run([(SQL_PH_PUT, {"provider": provider, "ok": ok, "error": error[:120]})])
+
+    async def provider_health(self):
+        return [dict(r) for r in await self._run([(SQL_PH, {})], fetch=True)]
 
     async def val_settings(self, person, asset_id):
         return [dict(r) for r in await self._run([(SQL_S, {"person": person, "id": asset_id})], fetch=True)]

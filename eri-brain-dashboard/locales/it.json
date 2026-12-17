@@ -9335,7 +9335,27 @@
       },
       "saved": "Salvato.",
       "moved": "I dati sono cambiati nel frattempo: nulla è stato salvato. Riprova.",
-      "failed": "Non è andato a buon fine."
+      "failed": "Non è andato a buon fine.",
+      "attach": {
+        "title": "Aggiungi i tuoi dettagli",
+        "body": "Questo bene arriva da Wealthfolio. Aggiungi i dettagli di ERI (proprietari, affitto, collegamenti, stime) senza modificare Wealthfolio.",
+        "go": "Aggiungi dettagli"
+      },
+      "prov": {
+        "title": "Stime",
+        "body": "Attiva un fornitore per questo bene: riceve solo i dettagli descrittivi che hai inserito e una stima conta solo dopo la tua approvazione.",
+        "needs": "richiede: {needs}",
+        "suggested": "Consigliato",
+        "ok": "Funziona",
+        "error": "Non risponde",
+        "turn_on": "Attiva",
+        "turn_off": "Disattiva",
+        "refresh": "Chiedi ora"
+      },
+      "proj": {
+        "title": "Beni collegati",
+        "hidden": "Un bene collegato che non puoi vedere"
+      }
     },
     "mode": {
       "region": "Da dove arrivano i numeri",

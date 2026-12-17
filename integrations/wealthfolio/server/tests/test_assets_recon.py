@@ -30,3 +30,13 @@ def test_confirmed_payments_are_skipped_and_documents_without_an_amount_are_neve
     txs = [T("t1", 50.0, "2026-03-04", "WATER BILL")]
     pairs, unpaid, unmatched = R.pair(docs, txs, {("d1", "t1")})
     assert pairs == [] and unpaid == [] and unmatched == []
+
+
+def test_a_subject_names_an_asset_by_its_whole_name_two_words_or_one_long_word():
+    names = {"a1": "Seaside flat", "a2": "Dive watch", "a3": "Mazda", "a4": "Old van", "a5": "Big blue boat"}
+    m = R.name_matches
+    assert m("Invoice for the Seaside flat roof", names) == ["a1"]
+    assert m("Re: service of your dive and watch collection", names) == ["a2"]            # two of its words
+    assert m("Mazda service invoice", names) == ["a3"]                                   # a one-word name of 5+ letters
+    assert m("A van invoice", names) == [] and m("flat", names) == [] and m("", names) == []
+    assert m("blue boat insurance", names) == ["a5"]

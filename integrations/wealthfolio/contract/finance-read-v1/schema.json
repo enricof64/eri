@@ -426,18 +426,34 @@
      "title": "Date"
     },
     "due_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
      "default": null,
-     "title": "Due Date",
-     "type": "null"
+     "title": "Due Date"
     },
     "id": {
      "title": "Id",
      "type": "string"
     },
     "paid_on": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
      "default": null,
-     "title": "Paid On",
-     "type": "null"
+     "title": "Paid On"
     },
     "role": {
      "default": "other",
@@ -3145,6 +3161,7 @@
      "anyOf": [
       {
        "enum": [
+        "average_equity",
         "down_payment",
         "equity"
        ],

@@ -90,7 +90,8 @@ class Profit:
 
 def profitability(entries: Sequence[Entry], start: date, end: date, value: Optional[float], purchase_price: Optional[float],
                   down_payment: Optional[float], equity_now: Optional[float], rent_expected_monthly: Optional[float] = None,
-                  lease_start: Optional[date] = None, lease_end: Optional[date] = None) -> Profit:
+                  lease_start: Optional[date] = None, lease_end: Optional[date] = None,
+                  equity_avg: Optional[float] = None) -> Profit:
     """SPEC 922.5 over the CONFIRMED entries of the period. `mortgage_principal` is a transfer, never a cost."""
     p = Profit()
     es = [e for e in entries if start <= e.day <= end]
@@ -110,10 +111,11 @@ def profitability(entries: Sequence[Entry], start: date, end: date, value: Optio
         p.gross_yield, p.net_yield = round(p.rent_received / ref * 100, 2), round(p.noi / ref * 100, 2)
     if purchase_price and purchase_price > 0:
         p.gross_yield_purchase, p.net_yield_purchase = round(p.rent_received / purchase_price * 100, 2), round(p.noi / purchase_price * 100, 2)
-    base, p.cash_base = (down_payment, "down_payment") if down_payment and down_payment > 0 else (
-        (equity_now, "equity") if equity_now and equity_now > 0 else (None, None))
+    # SPEC 922.5: the base is the average equity over the period (monthly samples, see `service.average_equity`), else the down payment, else today's equity
+    base, p.cash_base = ((equity_avg, "average_equity") if equity_avg and equity_avg > 0 else (down_payment, "down_payment") if down_payment and down_payment > 0
+                         else (equity_now, "equity") if equity_now and equity_now > 0 else (None, None))
     if base is None:
-        p.warnings.append("no down payment and no positive equity: cash-on-cash is not computed")
+        p.warnings.append("no positive equity and no down payment: cash-on-cash is not computed")
     else:
         flow = p.noi - p.costs_by_kind.get("mortgage_interest", 0.0) - p.costs_by_kind.get("mortgage_principal", 0.0)
         p.cash_on_cash = round(flow / base * 100, 2)

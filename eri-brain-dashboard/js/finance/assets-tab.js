@@ -115,6 +115,24 @@ function docsCard(docs, recon, h) {
   }).join('') + '</section>';
 }
 
+function attachCard(a, h) {
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.attach.title'))}</h2></div><p class="fx-muted">${escHtml(h.t('finance.as.attach.body'))}</p>` +
+    `<div class="fx-form"><label class="fx-lbl" for="fx-as-asub">${escHtml(h.t('finance.as.f.subtype'))}</label><select id="fx-as-asub" class="fx-field"><option value="">—</option>` +
+    (a.category === 'real_estate' ? SUBTYPES.map(c => `<option value="${escHtml(c)}">${escHtml(h.t(`finance.as.sub.${c}`))}</option>`).join('') : '') + '</select>' +
+    `<button type="button" class="fx-btn" data-fx-as-attach="${escHtml(a.id)}" data-fx-as-aname="${escHtml(a.name)}" data-fx-as-acat="${escHtml(a.category)}" data-fx-as-accy="${escHtml(a.currency)}">${escHtml(h.t('finance.as.attach.go'))}</button></div></section>`;
+}
+
+function estimatesCard(p, h) {
+  const rows = (p && p.providers) || [];
+  if (!p || !p.enabled || !rows.length) return '';
+  const health = x => (x.health ? `<span class="fx-chip${x.health.state === 'ok' ? ' fx-chip-ok' : ' fx-chip-warn'}">${escHtml(h.t(`finance.as.prov.${x.health.state}`))}</span>` : '');
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.prov.title'))}</h2></div><p class="fx-muted">${escHtml(h.t('finance.as.prov.body'))}</p>` + rows.map(x =>
+    `<div class="fx-row"><div class="fx-l"><span>${escHtml(x.id)}</span><span class="fx-muted">${escHtml(h.t('finance.as.prov.needs', { needs: (x.needs || []).join(', ') }))}</span>` +
+    (x.suggested ? `<span class="fx-chip">${escHtml(h.t('finance.as.prov.suggested'))}</span>` : '') + health(x) + `</div>` +
+    `<div class="fx-r"><button type="button" class="fx-btn" data-fx-as-est="${escHtml(x.id)}|${x.on ? 'off' : 'on'}">${escHtml(h.t(x.on ? 'finance.as.prov.turn_off' : 'finance.as.prov.turn_on'))}</button></div></div>`).join('') +
+    (rows.some(x => x.on) ? `<button type="button" class="fx-btn" data-fx-as-refresh>${escHtml(h.t('finance.as.prov.refresh'))}</button>` : '') + '</section>';
+}
+
 /** One asset's page. `d` = `{ asset, valuations, profitability, transactions, documents, reconciliation }` (each may be null). */
 export function renderDetail(d, st, h) {
   const a = d.asset;
@@ -143,7 +161,7 @@ export function renderDetail(d, st, h) {
       `</div><div class="fx-r"><span class="fx-num">${escHtml(h.money(v.amount, { currency: v.currency }))}</span></div></div>`).join('') + basisHtml(d.valuations.basis, h) + '</section>';
   }
   if (a.subtype === 'rental') html += profitCard(d.profitability, a, h);
-  html += txCard(d.transactions, h) + docsCard(d.documents, d.reconciliation, h);
+  html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + docsCard(d.documents, d.reconciliation, h);
   return html;
 }
 
@@ -178,6 +196,7 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     const asset = (await get(base)).asset;
     const out = { asset, valuations: await safe(`${base}/valuations`), profitability: null, transactions: await safe(`${base}/transactions`),
       documents: await safe(`${base}/documents`), reconciliation: null };
+    out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
     if (asset.subtype === 'rental') out.profitability = await safe(`${base}/profitability`);
     if (out.documents && out.documents.documents.length) out.reconciliation = await safe('assets/reconciliation', { asset: id });
     return out;
@@ -200,6 +219,13 @@ export function createAssetsTab({ client, st, h, get, reload }) {
     else if (q('[data-fx-as-setvalue]')) { const args = { asset: st.as.open, amount: val('fx-as-amt') }; if (val('fx-as-vdate')) args.date = val('fx-as-vdate'); write('asset_set_value', args); }
     else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
     else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });
+    else if ((n = q('[data-fx-as-attach]'))) {
+      const args = { name: n.dataset.fxAsAname, category: n.dataset.fxAsAcat, currency: n.dataset.fxAsAccy, provider_asset_id: n.dataset.fxAsAttach };
+      if (val('fx-as-asub')) args.subtype = val('fx-as-asub');
+      write('asset_create', args);
+    }
+    else if ((n = q('[data-fx-as-est]'))) { const [provider, to] = n.dataset.fxAsEst.split('|'); write('asset_estimate_setting', { asset: st.as.open, provider, enabled: to === 'on' }); }
+    else if (q('[data-fx-as-refresh]')) write('asset_refresh_estimates', { asset: st.as.open });
     else if (q('[data-fx-as-confirm]')) write('asset_confirm_links', { asset: st.as.open });
     else if ((n = q('[data-fx-as-pay]'))) { const [document, transaction] = n.dataset.fxAsPay.split('|'); write('asset_confirm_payment', { asset: st.as.open, document, transaction }); }
     else return false;

@@ -52,6 +52,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
               "fr": "Classé dans Paperless : {names}."},
     "processing": {"en": "Sent to Paperless, still being processed: {names}.", "it": "Inviato a Paperless, ancora in elaborazione: {names}.",
                    "fr": "Envoyé à Paperless, en cours de traitement : {names}."},
+    "asset_hint": {"en": "It may belong to one of your assets ({n} match): tell me to link it and I will ask for your approval; nothing is linked yet.",
+                   "it": "Potrebbe riguardare uno dei tuoi beni ({n} corrispondenza): dimmi di collegarlo e ti chiedo l'approvazione; per ora non è collegato nulla.",
+                   "fr": "Cela peut concerner l'un de vos biens ({n} correspondance) : dites-moi de le lier et je demanderai votre accord ; rien n'est lié pour l'instant."},
     "paperless_dup": {"en": "Paperless already has: {names}.", "it": "Paperless ha già: {names}.",
                       "fr": "Paperless a déjà : {names}."},
     "paperless_failed": {"en": "Paperless did not take: {names}.", "it": "Paperless non ha accettato: {names}.",
@@ -229,6 +232,23 @@ class FinanceSink(Protocol):
 
 class PaperlessSink(Protocol):
     async def archive(self, person: str, name: str, data: bytes, title: str, correspondent: str) -> Dict[str, Any]: ...
+
+
+class AssetHintSink(Protocol):
+    async def hint(self, person: str, subject: str) -> int: ...
+
+
+class FinanceAssetHints:
+    """SPEC 922.7: does the subject name one of the person's assets? The finance service answers how many of THEIR OWN match (nothing about which:
+    the reply and its notification carry no asset name, SPEC 922.3). Best effort: any failure, or assets switched off, is «none»."""
+
+    async def hint(self, person: str, subject: str) -> int:
+        try:
+            from . import finance_view
+            r = await finance_view._call(_principal(person), "assets/intake-hint", {}, "POST", {"subject": subject[:200]})
+            return min(9, max(0, int(r.get("matches") or 0)))
+        except Exception:  # noqa: BLE001
+            return 0
 
 
 class ApprovalSink(Protocol):
@@ -548,6 +568,10 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
                 item.setdefault("would_archive", []).append(name)
         if "unconfigured" in up:
             lines.append(tx("paperless_off", lang))
+        if live and (up.get("filed") or up.get("processing")) and env.subject:
+            n = await (sinks.get("assets") or FinanceAssetHints()).hint(person, env.subject)     # SPEC 922.7: proposed, never linked silently
+            if n:
+                lines.append(tx("asset_hint", lang, n=n))
         for st, key in (("filed", "filed"), ("processing", "processing"), ("duplicate", "paperless_dup"), ("failed", "paperless_failed")):
             if up.get(st):
                 lines.append(tx(key, lang, names=_names(up[st])))

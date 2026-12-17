@@ -376,7 +376,8 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.
 ASSET_AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
 ASSET_OPS = ASSET_AGENT_OPS + ("asset_update", "asset_delete", "asset_ignore_estimate", "asset_liability_terms", "asset_account_default",
-                               "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting")
+                               "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting",
+                               "asset_refresh_estimates")
 _OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + ASSET_OPS
 
 

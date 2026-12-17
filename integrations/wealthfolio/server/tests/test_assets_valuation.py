@@ -107,3 +107,32 @@ def test_nothing_is_shipped_enabled():
     assert V.enabled({}) is False
     with pytest.raises(V.NotConfigured):
         V.read_secret("nothing", {})
+
+
+def test_provider_health_is_recorded_per_provider_and_the_installer_map_only_suggests(on, monkeypatch):
+    ctx, a, spy = setup(boom=V.RateLimited("slow"))
+    s = run(ctx.get("assets"))
+    run(V.refresh(s, "alice", a, TODAY))
+    h = run(s.provider_health())
+    assert [(x["provider"], x["state"], x["last_error"]) for x in h] == [("spy", "error", "RateLimited")]
+    spy.boom, spy.est = None, V.Estimate(1.0, "EUR", date(2026, 10, 1), "m", "s")
+    run(V.refresh(s, "alice", a, TODAY))
+    assert run(s.provider_health())[0]["state"] == "ok" and run(s.provider_health())[0]["last_ok_at"]
+    V.register(V.MetalsProvider())
+    monkeypatch.setenv("FINANCE_ASSETS_PROVIDER_MAP", '{"precious_metal": ["metals", "ghost"], "art": ["metals"], "real_estate": "metals"}')
+    assert V.provider_map() == {"precious_metal": ["metals"]}               # unknown ids, wrong categories and bad shapes are dropped
+    monkeypatch.setenv("FINANCE_ASSETS_PROVIDER_MAP", "not json")
+    assert V.provider_map() == {}
+    monkeypatch.delenv("FINANCE_ASSETS_PROVIDER_MAP")
+    assert V.provider_map() == {}
+
+
+def test_refresh_op_asks_only_opted_in_providers_and_is_off_without_the_flag(on, monkeypatch):
+    ctx, a, spy = setup(V.Estimate(6000.0, "EUR", date(2026, 10, 1), "m", "s"))
+    pv, done = run(apply("asset_refresh_estimates", ctx, "alice", {"asset": a.id}))
+    assert "1 new estimate" in done and "6000" not in pv
+    assert "0 new" in run(apply("asset_refresh_estimates", ctx, "alice", {"asset": a.id}))[1]
+    monkeypatch.delenv("FINANCE_ASSETS_VALUATION_ENABLED")
+    from finance_agent.plan.opsbase import OpError
+    with pytest.raises(OpError):
+        run(apply("asset_refresh_estimates", ctx, "alice", {"asset": a.id}))

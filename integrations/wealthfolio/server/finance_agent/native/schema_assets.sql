@@ -117,4 +117,14 @@ CREATE TABLE IF NOT EXISTS finance.valuation_audit (
   ok       boolean NOT NULL
 );
 
+-- the health of a valuation PROVIDER (not of an account, so not `finance.data_health`, whose key is an account): one row per provider id,
+-- written by every refresh; a failing provider shows here and blocks nothing.
+CREATE TABLE IF NOT EXISTS finance.provider_health (
+  provider   text PRIMARY KEY,
+  state      text NOT NULL DEFAULT 'ok' CHECK (state IN ('ok', 'error')),
+  last_ok_at timestamptz,
+  checked_at timestamptz NOT NULL DEFAULT now(),
+  last_error text NOT NULL DEFAULT ''
+);
+
 INSERT INTO finance.schema_version (version) VALUES (922) ON CONFLICT DO NOTHING;

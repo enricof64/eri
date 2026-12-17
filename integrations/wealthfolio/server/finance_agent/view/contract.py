@@ -704,7 +704,7 @@ class AssetProfitability(_M):
     gross_yield_purchase: Optional[float] = None
     net_yield_purchase: Optional[float] = None
     cash_on_cash: Optional[float] = None
-    cash_base: Optional[Literal["down_payment", "equity"]] = None
+    cash_base: Optional[Literal["average_equity", "down_payment", "equity"]] = None
     versus_expected: Optional[float] = None   # a ratio: 0.05 = 5 % above the expected rent
     reference: Optional[Literal["value", "purchase"]] = None
     vacancy_months: List[str] = Field(default_factory=list)
@@ -739,9 +739,9 @@ class AssetDocument(_M):
     title: Optional[str] = None
     date: Optional[Day] = None
     amount: Optional[float] = None
-    due_date: Optional[date] = None
+    due_date: Optional[Day] = None            # `Day`, not `date`: a field called `date` hides the type inside this class
     state: Optional[Literal["paid", "unpaid"]] = None
-    paid_on: Optional[date] = None
+    paid_on: Optional[Day] = None
 
 
 class AssetDocuments(_M):

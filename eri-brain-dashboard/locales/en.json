@@ -9221,7 +9221,27 @@
       },
       "saved": "Saved.",
       "moved": "The data changed meanwhile: nothing was saved. Try again.",
-      "failed": "It did not work."
+      "failed": "It did not work.",
+      "attach": {
+        "title": "Add your own details",
+        "body": "This asset comes from Wealthfolio. Add ERI details (owners, rental, links, estimates) without changing Wealthfolio.",
+        "go": "Add details"
+      },
+      "prov": {
+        "title": "Estimates",
+        "body": "Turn a provider on for this asset: it only receives the descriptive details you entered, and an estimate counts only after you approve it.",
+        "needs": "needs: {needs}",
+        "suggested": "Suggested",
+        "ok": "Working",
+        "error": "Not answering",
+        "turn_on": "Turn on",
+        "turn_off": "Turn off",
+        "refresh": "Ask now"
+      },
+      "proj": {
+        "title": "Linked assets",
+        "hidden": "A linked asset you cannot see"
+      }
     },
     "mode": {
       "region": "Where the numbers come from",

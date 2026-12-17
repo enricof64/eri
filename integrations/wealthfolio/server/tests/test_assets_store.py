@@ -29,7 +29,7 @@ def test_the_schema_file_is_additive_idempotent_and_has_a_rollback():
     assert c.count("CREATE INDEX") + c.count("CREATE UNIQUE INDEX") == c.count("INDEX IF NOT EXISTS")
     assert not re.search(r"\bDROP\b|\bTRUNCATE\b|\bDELETE FROM\b|\bUPDATE finance\.|\bALTER\b", c)
     down = code("schema_assets_rollback.sql")
-    for t in ("asset", "asset_owner", "asset_valuation", "liability_terms", "asset_link", "asset_rule", "valuation_setting", "valuation_audit"):
+    for t in ("asset", "asset_owner", "asset_valuation", "liability_terms", "asset_link", "asset_rule", "valuation_setting", "valuation_audit", "provider_health"):
         assert f"DROP TABLE IF EXISTS finance.{t};" in down and f"finance.{t}" in c
     assert "version = 922" in down and "(922)" in c
     assert "REFERENCES finance.account" not in c                              # a wrapper liability is not an account row
@@ -44,13 +44,13 @@ def test_the_flag_off_ensure_schema_runs_exactly_what_it_always_ran():
 
 def test_every_statement_is_vetted_bound_and_filtered_by_the_caller():
     mine = [v for k, v in vars(S).items() if k.startswith("SQL_") and isinstance(v, str)]
-    assert len(mine) >= 20
+    assert len(mine) >= 22
     for s in mine:
         assert s in pg._ALLOWED and "%s" not in s and "{" not in s
         assert not re.search(r"\b(DROP|TRUNCATE|ALTER|GRANT)\b", s.upper())
-        assert s.upper().startswith("INSERT") or "WHERE" in s
+        assert s.upper().startswith("INSERT") or "WHERE" in s or s is S.SQL_PH
         if s.startswith(("SELECT", "UPDATE", "DELETE")) or "RETURNING" in s:
-            assert "person" in s or s is S.SQL_S_RES or s is S.SQL_AUDIT, s[:60]
+            assert "person" in s or s in (S.SQL_S_RES, S.SQL_AUDIT, S.SQL_PH, S.SQL_PH_PUT), s[:60]       # the provider rows are global, not a person's
 
 
 def rec(i, owners=("alice",), scope=None):
@@ -158,6 +158,11 @@ def test_live_assets_schema_applies_twice_rolls_back_and_the_store_works():
         await pgs.val_result("live-1", "metals", False, "boom")
         st = (await pgs.val_settings("alice", "live-1"))[0]
         assert st["auto_accept"] is True and st["last_error"] == "boom" and await pgs.val_settings("bob", "live-1") == []
+        await pgs.provider_result("metals", False, "NotConfigured")
+        await pgs.provider_result("metals", True)
+        await pgs.provider_result("metals", False, "RateLimited")
+        ph = (await pgs.provider_health())[0]
+        assert ph["provider"] == "metals" and ph["state"] == "error" and ph["last_error"] == "RateLimited" and ph["last_ok_at"]       # the last success is kept
         await pgs.val_result("live-1", "metals", True)
         assert (await pgs.val_settings("alice", "live-1"))[0]["last_error"] == "" and (await pgs.val_settings("alice", "live-1"))[0]["last_ok_at"]
         with pytest.raises(StoreError):

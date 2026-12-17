@@ -137,6 +137,22 @@ class MetalsProvider(ValuationProvider):
         return Estimate(round(w * f / 1000.0 * price, 2), ref.currency, day, "weight x fineness x spot price", "spot price file")
 
 
+def provider_map(env: Optional[Dict[str, str]] = None) -> Dict[str, List[str]]:
+    """The installer's category -> providers mapping (`FINANCE_ASSETS_PROVIDER_MAP`, JSON `{"precious_metal": ["metals"]}`). It only SUGGESTS: a provider
+    is called for an asset only after the person opted in for that asset. Unknown ids, other categories and bad JSON are dropped; empty by default."""
+    raw = ((os.environ if env is None else env).get("FINANCE_ASSETS_PROVIDER_MAP") or "").strip()
+    try:
+        doc = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    out: Dict[str, List[str]] = {}
+    for cat, ids in (doc.items() if isinstance(doc, dict) else []):
+        ok = [i for i in (ids if isinstance(ids, list) else []) if isinstance(i, str) and i in REGISTRY and str(cat) in REGISTRY[i].categories]
+        if ok:
+            out[str(cat)] = ok
+    return out
+
+
 def installed_for(category: str) -> List[str]:
     return sorted(i for i, p in REGISTRY.items() if category in p.categories)
 
@@ -157,13 +173,16 @@ async def refresh(store: Any, person: str, rec: AssetRec, today: date) -> Dict[s
             est = await p.valuate(AssetRef(rec.category, rec.currency, {k: v for k, v in rec.attributes.items() if k in p.needs}), today)
         except ProviderError as e:
             await store.val_result(rec.id, p.id, False, type(e).__name__)
+            await store.provider_result(p.id, False, type(e).__name__)
             out["errors"] += 1
             continue
         except Exception:                                                # noqa: BLE001 - a provider bug must not break a screen
             await store.val_result(rec.id, p.id, False, "error")
+            await store.provider_result(p.id, False, "error")
             out["errors"] += 1
             continue
         await store.val_result(rec.id, p.id, True)
+        await store.provider_result(p.id, True)
         if est is None or est.currency != rec.currency or (cur is not None and est.as_of < cur.on_date):
             out["skipped"] += 1
             continue

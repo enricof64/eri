@@ -122,7 +122,7 @@ def test_profitability_counts_only_confirmed_movements(env):
     r = c.get(f"{P}/assets/{a['id']}/profitability", params={"from": "2026-01-01", "to": "2026-12-31"}, headers=CAROL)
     d = C.AssetProfitability.model_validate(r.json())
     assert d.costs_by_kind == {"maintenance": 1900.0} and d.rent_received == 0 and d.noi == -1900.0 and d.n_confirmed == 2
-    assert d.gross_yield == 0 and d.reference == "value" and d.cash_base == "down_payment" and d.versus_expected == -1.0
+    assert d.gross_yield == 0 and d.reference == "value" and d.cash_base == "average_equity" and d.versus_expected == -1.0
     assert c.get(f"{P}/assets/{a['id']}/profitability?from=2026-12-01&to=2026-01-01", headers=CAROL).status_code == 422
     t = C.AssetTransactions.model_validate(c.get(f"{P}/assets/{a['id']}/transactions", headers=CAROL).json())
     assert t.n_confirmed == 2 and t.n_unconfirmed == 0 and all(x.amount == -950.0 for x in t.transactions)
@@ -277,3 +277,45 @@ def test_a_link_to_an_asset_reads_as_unavailable_unless_it_is_yours(env):
     assert ok[a["id"]] == {"available": True, "name": "Seaside flat", "category": "real_estate"} and ok["ast_zzz"] == {"available": False}
     other = c.get(f"{P}/assets/resolve", params={"ids": a["id"]}, headers=DAVE).json()["assets"]
     assert other[a["id"]] == {"available": False} and "Seaside" not in json.dumps(other) and "1000" not in json.dumps(ok)
+
+
+def test_the_intake_hint_counts_only_the_callers_own_assets_and_never_names_one(env):
+    c = env
+    make(c, name="Seaside flat", value=1)
+    make(c, name="Garage box", value=1)
+    r = c.post(f"{P}/assets/intake-hint", json={"subject": "Insurance for the Seaside flat"}, headers=CAROL)
+    assert r.json() == {"matches": 1}
+    assert c.post(f"{P}/assets/intake-hint", json={"subject": "Insurance for the Seaside flat"}, headers=DAVE).json() == {"matches": 0}
+    assert c.post(f"{P}/assets/intake-hint", json={"subject": "x" * 300}, headers=CAROL).status_code == 422
+
+
+def test_paperless_documents_resolve_through_the_opt_in_adapter(env, tmp_path, monkeypatch):
+    from finance_agent import app as appmod
+    from finance_agent.assets import paperless
+    c = env
+    a = make(c)
+    op(c, "asset_link_document", {"asset": a["id"], "document": "paperless:11", "role": "invoice"})
+    tok = tmp_path / "tok"
+    tok.write_text("secret-token")
+    monkeypatch.setenv("FINANCE_ASSETS_PAPERLESS_URL", "http://paperless.test")
+    monkeypatch.setenv("FINANCE_ASSETS_PAPERLESS_TOKEN_FILE", str(tok))
+    assert paperless.from_env() is not None
+    paths = []
+
+    def handler(req):
+        import httpx
+        paths.append((req.url.path, req.headers.get("authorization")))
+        if req.url.path == "/api/custom_fields/":
+            return httpx.Response(200, json={"results": [{"id": 1, "name": "amount"}, {"id": 2, "name": "due_date"}]})
+        return httpx.Response(200, json={"results": [{"id": 11, "title": "Plumber invoice", "created": "2026-10-01", "tags": [3],
+                                                      "custom_fields": [{"field": 1, "value": "EUR80.50"}, {"field": 2, "value": "2026-10-20"}]}]})
+    import httpx
+    real = paperless.PaperlessReader
+    monkeypatch.setattr(paperless, "PaperlessReader", lambda *a, **k: real(*a, transport=httpx.MockTransport(handler), **k))
+    d = C.AssetDocuments.model_validate(c.get(f"{P}/assets/{a['id']}/documents", headers=CAROL).json())
+    assert d.documents[0].available and d.documents[0].amount == 80.5 and str(d.documents[0].due_date) == "2026-10-20" and d.documents[0].title == "Plumber invoice"
+    assert [p for p, _ in paths] == ["/api/custom_fields/", "/api/documents/"] and paths[0][1] == "Token secret-token"      # metadata only: no download, no preview
+    assert "secret-token" not in json.dumps(d.model_dump(mode="json"))
+    delattr(appmod.app.state, "assets_documents")
+    monkeypatch.delenv("FINANCE_ASSETS_PAPERLESS_URL")
+    assert paperless.from_env() is None
