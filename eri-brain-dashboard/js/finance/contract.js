@@ -31,11 +31,18 @@ const ALLOWED = {
   'household/split': [],
   assets: ['category', 'status'],   // SPEC 922 slice 1: present only where the server answers `capabilities.assets`
   liabilities: [],
+  // SPEC 943 (B6): the plan layer's reads, each answered only where its capability is declared (404 otherwise: the page never asks)
+  envelopes: ['month'],
+  transfers: [],
+  subscriptions: ['state'],
+  'daily-spend': ['month'],
+  waterfall: ['month'],
+  affordability: ['amount', 'date', 'category', 'with_income'],
 };
 /** The one write of the contract (SPEC §911): the person's own sharing switch for the household. */
 export const WRITES = { 'household/consent': [] };
 /** The writes of SPEC §919 (statement upload, bank link, an account with no feed): each answers `202 approval_pending` and waits for the phone. */
-export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [] };
+export const POSTS = { statement: ['account', 'format', 'filename'], accounts: [], 'link/start': [], 'link/complete': [], 'plan/prepare': [], 'plan/write': [] };   // plan/*: SPEC 943.11, the person's own screen edits (prepare freezes a revision, write applies it)
 /** The approval ids are 32 hex characters; the bank's consent address of an approved link is read once at `link/<id>`. */
 /** The household's shared-expense writes (SPEC §920): who calls them is the signed caller; ids are plain integers. */
 const SPLIT_WRITE = /^household\/(split\/settings|split\/settings\/agree|split\/income|common|split\/settle|common\/[0-9]{1,9}|split\/settle\/[0-9]{1,9})$/;
