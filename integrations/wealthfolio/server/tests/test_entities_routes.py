@@ -388,3 +388,50 @@ def test_the_visible_read_joins_the_tool_list_only_with_both_flags_and_a_store(c
     assert names() - base == {"native_entities"}
     monkeypatch.delenv("FINANCE_ASSETS_ENABLED")
     assert "native_entities" not in names()                      # the entities need the assets
+
+
+def test_holders_added_from_a_screen_never_overwrite_each_other(env):
+    c = env
+    e = entity(c, register=[])
+    op(c, "shareholder_set", {"entity": e["id"], "holder": "external", "percent": 10})                       # no label, no id: a new holder each time
+    op(c, "shareholder_set", {"entity": e["id"], "holder": "external", "percent": 20})
+    op(c, "shareholder_set", {"entity": e["id"], "holder": "external", "label": "same", "percent": 5})
+    op(c, "shareholder_set", {"entity": e["id"], "holder": "external", "label": "same", "percent": 6})
+    op(c, "shareholder_set", {"entity": e["id"], "holder": "treasury", "percent": 7})                        # a treasury row after unlabeled external ones
+    reg = c.get(f"{P}/entities/{e['id']}/register", headers=CAROL).json()
+    assert sorted(r["percent"] for r in reg["register"]) == [5.0, 6.0, 7.0, 10.0, 20.0] and reg["unlisted_percent"] == 52.0
+    # a card freezes the id: the same approved card twice adds ONE row
+    p = op(c, "shareholder_set", {"entity": e["id"], "holder": "external", "percent": 1}, path="prepare")
+    for _ in range(2):
+        op(c, "shareholder_set", {**p["args"], "rev": p["rev"]})
+    assert len(c.get(f"{P}/entities/{e['id']}/register", headers=CAROL).json()["register"]) == 6
+
+
+def test_an_account_an_entity_holds_leaves_the_allocation_too(env):
+    c = env
+    e = entity(c)
+    tot = lambda: sum(s["value"] for s in c.get(P + "/allocation?dimension=asset", headers=CAROL).json()["slices"])         # noqa: E731
+    before = tot()
+    op(c, "entity_hold", {"entity": e["id"], "account": "acc-sav"})
+    assert before - tot() == 5000.0
+    op(c, "entity_hold", {"entity": e["id"], "account": "acc-sav", "remove": True})
+    assert tot() == before
+
+
+def test_the_plain_asset_writes_do_not_need_the_entities_store(env, monkeypatch):
+    from finance_agent import app as appmod
+    appmod.app.state.entities_store, appmod.app.state.entities_store_ready = None, False
+    monkeypatch.delenv("FINANCE_NATIVE_PG_DSN", raising=False)
+    monkeypatch.delenv("FINANCE_NATIVE_PG_DSN_FILE", raising=False)
+    op(c := env, "asset_create", {"name": "Plain car", "category": "vehicle", "currency": "EUR"})            # an unavailable entities store does not stop it
+    op(c, "entity_create", {"name": "x", "currency": "EUR"}, status=503)
+
+
+def test_an_approved_loan_card_replayed_adds_nothing(env):
+    c = env
+    s = stake(c, entity(c))
+    args = {"asset": s["id"], "principal_initial": 1000, "principal_residual": 800, "residual_as_of": "2026-09-01"}
+    p = op(c, "shareholder_loan_set", args, path="prepare")
+    for _ in range(2):
+        op(c, "shareholder_loan_set", {**p["args"], "rev": p["rev"]})
+    assert len(c.get(f"{P}/assets/{s['id']}/shareholder-loans", headers=CAROL).json()["loans"]) == 1

@@ -110,6 +110,12 @@ class NativeAdapter(ViewAdapter):
     async def _mine(self) -> List[StoredAccount]:
         return [a for a in await self.store.accounts(self.person) if a.active]
 
+    async def _held_accounts(self) -> set:
+        """The accounts an entity holds (SPEC 926): empty unless the entities hook is installed, so with the flag off nothing is filtered."""
+        if self._assets is not None and hasattr(self._assets, "held_accounts"):
+            return await self._assets.held_accounts(self.person)
+        return set()
+
     def _value(self, a: StoredAccount) -> float:
         if self._pf_has(a):                         # one helper: net worth, accounts, allocation, goals all agree
             return self._pf.value(a.id)             # type: ignore[union-attr]
@@ -128,9 +134,8 @@ class NativeAdapter(ViewAdapter):
     async def net_worth(self, period: str, today: date) -> NetWorth:
         await self.prepare(today)
         accs = await self._mine()
-        if self._assets is not None and hasattr(self._assets, "held_accounts"):      # SPEC 926: an account an entity holds is counted through the stake
-            held_acc = await self._assets.held_accounts(self.person)
-            accs = [a for a in accs if a.id not in held_acc]
+        held_acc = await self._held_accounts()                    # SPEC 926: an account an entity holds is counted through the stake
+        accs = [a for a in accs if a.id not in held_acc]
         comps: List[Component] = []
         warnings: List[str] = []
         stale: List[StaleItem] = []
@@ -148,7 +153,7 @@ class NativeAdapter(ViewAdapter):
                 stale.append(StaleItem(label=a.name, days=(today - a.balance_at).days))
         held, asset_notes, asset_excl = [], [], []
         if self._assets is not None:                # SPEC 922.1: the person's share of each held asset, in the base currency only
-            held, asset_notes = await self._assets.load(self.person)
+            held, asset_notes = await self._assets.load(self.person, today)
             for rec, vals, share in held:
                 v = self._assets.value_on(vals, share, today)
                 if v is None or rec.currency != self.currency:
@@ -157,7 +162,7 @@ class NativeAdapter(ViewAdapter):
                 comps.append(Component(key="asset:" + rec.id, label=rec.name, kind="asset", value=round(v, 2), manual=True))
             warnings += asset_notes
             if hasattr(self._assets, "entity_excludes"):
-                asset_excl += await self._assets.entity_excludes(self.person)
+                asset_excl += await self._assets.entity_excludes(self.person, today)
         assets = [c for c in comps if c.kind == "asset"]
         liabs = [c for c in comps if c.kind == "liability"]
         total_assets = round(sum(c.value for c in assets), 2)
@@ -289,7 +294,8 @@ class NativeAdapter(ViewAdapter):
     async def allocation(self, dimension: str, today: date) -> Allocation:
         await self.prepare(today)
         dim = dimension.lower()
-        accs = [a for a in await self._mine() if a.kind != "loan"]
+        held_acc = await self._held_accounts()
+        accs = [a for a in await self._mine() if a.kind != "loan" and a.id not in held_acc]
         if self._pf is not None and dim in ("asset", "currency", "type", "class", "region", "sector"):
             return self._pf_allocation(dim, accs, today)
         if dim == "asset":

@@ -253,7 +253,9 @@ async def _put_row(ctx: Ctx, person: str, eid: str, row: Dict[str, Any], idx: in
         row = {**row, "person": row.get("person") or person}
     if row["kind"] == "eri_member" and row.get("person") != person:
         raise OpError(FORBIDDEN)                                      # each ERI member edits only their own row
-    sid = row.get("id") or (_det_id("shr", eid, row["kind"], row.get("person") or "") if row["kind"] == "eri_member" else frozen or _det_id("shr", eid, str(idx), row.get("label") or ""))
+    # an ERI member's row has one id for life; any other row is a NEW holder unless it names its id (a card freezes the new one in its revision, a
+    # direct edit mints one): two unlabeled holders must never overwrite each other
+    sid = row.get("id") or (_det_id("shr", eid, row["kind"], row.get("person") or "") if row["kind"] == "eri_member" else frozen or E.new_id("shr"))
     if row["remove"]:
         return "Row removed." if await s.delete_shareholder(person, eid, sid) else "Nothing to remove."
     got = next((r for r in cur if r.id == sid), None)
@@ -292,6 +294,8 @@ async def _x_shareholder(ctx, person, a):
     if ":new:" in rev:
         rev, frozen = rev.split(":new:", 1)
         a = {**a, "rev": rev}
+        if any(r.id == frozen for r in await (await _es(ctx)).register(person, rec.id)):
+            return "That row was already added."                         # idempotent: the same frozen card twice adds nothing
     await _check_ent_rev(ctx, person, rec.id, a)
     row = E.clean_register_row({k: v for k, v in a.items() if k not in ("entity", "rev")})
     if row["kind"] != "eri_member" and m.role != "owner":
@@ -603,6 +607,8 @@ async def _x_loan(ctx, person, a):
         a = {**a, "rev": rev}
     rec, st = await _stake_of(ctx, person, a["asset"])
     es = await _es(ctx)
+    if frozen and any(l.id == frozen for l in await es.loans(person, rec.id)):
+        return "Loan saved."                                          # idempotent: the same frozen card twice changes nothing
     if a.get("remove"):
         return "Loan removed." if await es.delete_loan(person, str(a["loan"])) else "Nothing to remove."
     await _stake_rev_check(ctx, person, rec, a)

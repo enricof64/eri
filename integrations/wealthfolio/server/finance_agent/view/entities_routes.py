@@ -113,7 +113,7 @@ class EntitiesNetWorth:
     def __init__(self, get_store):
         self._get = get_store
 
-    async def adjust(self, person: str, recs):
+    async def adjust(self, person: str, recs, today: Optional[date] = None):
         """`(ids of held assets, {asset id: [synthetic valuation]})`."""
         s = await self._get()
         if s is None:
@@ -123,7 +123,7 @@ class EntitiesNetWorth:
         extra: Dict[str, list] = {}
         for r in recs:
             st = stakes.get(r.id)
-            v = S.historical_cost_valuation(r, st, [f for f in flows if f.asset_id == r.id], date.today()) if st else None
+            v = S.historical_cost_valuation(r, st, [f for f in flows if f.asset_id == r.id], today or date.today()) if st else None
             if v is not None:
                 extra[r.id] = [v]
         return held, extra

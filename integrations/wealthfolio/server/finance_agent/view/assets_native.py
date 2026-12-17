@@ -278,13 +278,13 @@ class OpIn(BaseModel):
     via: str = Field(default="screen", pattern="^(screen|card)$")
 
 
-async def _ctx(request: Request, who: Caller, w: Optional[Wealthfolio], store: AssetStore, via: str) -> Ctx:
+async def _ctx(request: Request, who: Caller, w: Optional[Wealthfolio], store: AssetStore, via: str, entities: bool = False) -> Ctx:
     A = R._A()
     nat = R._is_native(request, who, w)
     today = A.oggi()
     stores: Dict[str, Any] = {"assets": store}
     from . import entities_routes as ER
-    if ER.enabled():                                         # SPEC 926: the entity ops find their store by name
+    if entities and ER.enabled():                            # SPEC 926: the entity ops find their store by name (the plain asset ops never touch it)
         stores["entities"] = await ER._need(request)
     ctx = Ctx(stores, request=request, actor="agent_card" if via == "card" else "person")
 
@@ -331,6 +331,11 @@ def _err(e: Exception) -> HTTPException:
     return HTTPException(code, msg)
 
 
+def _entity_op_names():
+    from ..entities import ops as _eops
+    return _eops.ENTITY_OPS
+
+
 def _entity_card(name: str) -> str:
     from ..entities import ops as _eops
     return _eops.CARD_TEXT[name]
@@ -347,7 +352,7 @@ async def _need_store(request: Request) -> AssetStore:
 @router.post("/assets/prepare", dependencies=[Depends(R._on), Depends(_on)])
 async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
     op = _op(body.operation)
-    ctx = await _ctx(request, who, w, await _need_store(request), body.via)
+    ctx = await _ctx(request, who, w, await _need_store(request), body.via, op.name in _entity_op_names())
     try:
         clean = op.validate(dict(body.args))
         prep = await op.prepare(ctx, who.user, clean)
@@ -361,7 +366,7 @@ async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_ca
 @router.post("/assets/write", dependencies=[Depends(R._on), Depends(_on)])
 async def assets_write(body: OpIn, request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
     op = _op(body.operation)
-    ctx = await _ctx(request, who, w, await _need_store(request), body.via)
+    ctx = await _ctx(request, who, w, await _need_store(request), body.via, op.name in _entity_op_names())
     try:
         rev = body.args.get("rev")
         clean = op.validate({k: v for k, v in body.args.items() if k != "rev"})

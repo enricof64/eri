@@ -17,7 +17,7 @@ class AssetsNetWorth:
         self._get, self.currency = get_store, currency
         self._ent = entities                       # SPEC 926: `view.entities_routes.EntitiesNetWorth`, or None (flag off: nothing below changes)
 
-    async def load(self, person: str) -> Tuple[List[Tuple[AssetRec, List[Valuation], float]], List[str]]:
+    async def load(self, person: str, today: Optional[date] = None) -> Tuple[List[Tuple[AssetRec, List[Valuation], float]], List[str]]:
         """`([(asset, accepted valuations, share%)], notes)`; never raises: a store that is down leaves the net worth as it was, with a note."""
         try:
             s = await self._get()
@@ -28,7 +28,7 @@ class AssetsNetWorth:
             held, extra, notes = set(), {}, []
             if self._ent is not None:              # SPEC 926: what an entity holds is counted through the stake; a historical-cost stake has its basis as value
                 try:
-                    held, extra = await self._ent.adjust(person, recs)
+                    held, extra = await self._ent.adjust(person, recs, today)
                 except Exception:                  # noqa: BLE001
                     notes = ["entities are unavailable right now: what an entity holds may be counted twice"]
             for a in recs:
@@ -44,7 +44,7 @@ class AssetsNetWorth:
         got = [v for v in vals if v.on_date <= day]
         return my_share(max(got, key=lambda v: (v.on_date, v.id)).amount, share) if got else None
 
-    async def entity_excludes(self, person: str) -> List[str]:
+    async def entity_excludes(self, person: str, today: Optional[date] = None) -> List[str]:
         """What the entities layer leaves out of the total, for `basis.excludes` (empty with the flag off)."""
         if self._ent is None:
             return []
@@ -52,7 +52,7 @@ class AssetsNetWorth:
             s = await self._get()
             if s is None:
                 return []
-            held = await self._ent.adjust(person, await s.assets(person))
+            held = await self._ent.adjust(person, await s.assets(person), today)
             names = [a.name + " (held by an entity: counted through the stake)" for a in await s.assets(person) if a.id in held[0]]
             return names + (["accounts held by an entity (counted through the stake)"] if await self._ent.held_accounts(person) else [])
         except Exception:                          # noqa: BLE001
