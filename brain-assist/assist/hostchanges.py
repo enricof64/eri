@@ -36,14 +36,13 @@ OVERRIDE = "docker-compose.override.yml"
 
 # The ERI services a change may name: the base compose's own (a test pins this list to docker-compose.yml).
 ERI_SERVICES = frozenset({
-    "postgres", "eri-brain-api", "eri-rag-api", "reranker", "eri-brain-mcp", "brain-assist", "eri-coding-mcp", "eri-brain-dashboard", "eri-brain-ingest",
-    "brain-auth", "brain-mcp-oauth", "coding-mcp-oauth", "codegraph", "chef-agent", "finance-agent", "health-agent", "gotenberg",
+    "postgres", "eri-brain-api", "eri-rag-api", "reranker", "eri-mcp", "brain-assist", "eri-brain-dashboard", "eri-brain-ingest",
+    "brain-auth", "codegraph", "chef-agent", "finance-agent", "health-agent", "gotenberg",
     "radicale", "caldav", "searxng", "browser-agent", "browser-egress", "wa-bridge", "radicale-config", "caldav-proxy",
     "searxng-settings", "browser", "attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "attachment-sandbox",
     "attachments"})
 # Never published on a host port (databases and internal buses), never given a new mount.
-NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "eri-brain-mcp",
-                           "eri-coding-mcp", "brain-mcp-oauth", "coding-mcp-oauth"})
+NEVER_PUBLISH = frozenset({"attachment-gate", "attachment-clamav", "attachment-freshclam", "attachment-docker-proxy", "postgres", "radicale-config", "searxng-settings", "browser-egress", "caldav-proxy", "eri-mcp"})
 MOUNT_SERVICES = frozenset({"eri-brain-ingest"})                    # the folder-of-notes connector reads /data/folders
 PUBLISH_SERVICES = frozenset({"eri-brain-dashboard"})
 PROFILES = frozenset({"search", "calendar", "convert", "rerank"})     # `code-host` and every host profile are NEVER here

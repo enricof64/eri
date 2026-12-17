@@ -56,16 +56,7 @@ external services you can plug in. Why it is built this way, question by questio
 > - **Open WebUI and any OpenAI-compatible client**: ERI's assistant is an OpenAI-compatible API
 >   (`/v1/chat/completions` on `brain-assist`), and the MCP endpoints above also work as tool servers.
 >
-> ERI's own assistant, apps and voice are optional. **Memory only, no assistant:**
->
-> ```bash
-> git clone --depth 1 https://github.com/enricof64/eri.git && cd eri
-> ./install.sh --profile memory          # 5 containers: Postgres, API, search, dashboard, MCP
-> # --with-documents adds the ingest container (connectors, a folder of notes); --with-coding-mcp the Coding MCP on :8768
-> ```
->
-> It asks for a model endpoint, checks the MCP endpoint end to end and prints the URL and how to mint a token.
-> What runs and what is left out: [the memory profile](docs/install/memory-profile.md).
+> ERI's own assistant, apps and voice are optional.
 
 <p align="center">
   <img src="docs/assets/live-brain.webp" width="720" alt="The Live Brain View: memories lighting up on the graph while the assistant answers (synthetic demo data)">
@@ -137,9 +128,10 @@ and trigger the first ingest. No services to connect? The
 [`local_folder`](packages/brain_core/connectors/local_folder.py) connector indexes a plain folder
 ([Obsidian, Logseq, a NAS share](docs/install/quickstart.md#index-a-folder-of-notes-obsidian-logseq-nas)).
 
-Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; seven
-containers), `--profile memory` (no assistant: five, [details](docs/install/memory-profile.md)), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
+Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; eight
+containers), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
 file conversion), `--profile custom` with `--with-search --with-calendar --with-convert --with-rerank`,
+`--profile memory` (no assistant: only the memory layer and the MCP endpoint, [details](docs/install/memory-profile.md)),
 and `--with-models` to run local models (hardware tiers in [docs/install/models.md](docs/install/models.md)).
 The reranker is optional and large (about 5 GB image, amd64 only, about 2 GB of weights at first
 start). `-y` never asks and installs ERI essential. A casual visitor can keep the download small with
@@ -183,7 +175,7 @@ with every provider and the stable/experimental policy: [What ERI can do](docs/g
 | **ERI Chat**, **ERI Brain**, **ERI Note**, **ERI Task** (Android) | CI-built and signed; install from [GitHub Releases](https://github.com/enricof64/eri/releases) with [Obtainium](https://github.com/ImranR98/Obtainium) |
 | Desktop (macOS, Windows): **ERI Chat**, **ERI Brain**, **ERI Note**, **ERI Task** | unsigned pre-releases, four native shells around the web clients your server already serves ([`apps/eri-desktop`](apps/eri-desktop/README.md)) |
 | iOS apps | in internal TestFlight testing on physical devices; not on the App Store yet |
-| `eri` CLI, MCP clients (Claude Code, Cursor…) | endpoints `:8767/mcp` (personal) and `:8768/mcp` (coding; both served by the one `eri-mcp` container), bearer token from the dashboard |
+| `eri` CLI, MCP clients (Claude Code, Cursor…) | endpoints `:8767/mcp` (personal) and `:8768/mcp` (coding), bearer token from the dashboard |
 
 Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentication.md#connecting-an-ai-client).
 

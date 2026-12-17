@@ -117,9 +117,15 @@ if [ "$YES" != 1 ]; then
   IFS= read -r ans < /dev/tty || ans=""
   [ "$ans" = yes ] || die "not confirmed."
 fi
+# MCP containers of the pre-merge compose (eri-brain-mcp...) hold eri-mcp's ports and are orphans: replace them first
+PROJECT="${COMPOSE_PROJECT_NAME:-$(get_kv "$ENV_FILE" COMPOSE_PROJECT_NAME)}"; PROJECT="${PROJECT:-second_brain}"
+retire_old_mcp_containers "$PROJECT"
+if [ -n "$OLD_MCP_RETIRED" ] && [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+  if [ "$OLD_CODING_MCP" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS "brain,coding"; else set_kv "$ENV_FILE" MCP_ENDPOINTS brain; fi
+fi
 # Only what is running: a bare `up -d` would also start services of the full stack
 # that were stopped on purpose (or never started by the minimal install).
-RUNNING="$(docker compose ps --services --status running | tr '\n' ' ')"
+RUNNING="$(keep_known_services "$(docker compose ps --services --status running | tr '\n' ' ')")"
 [ -n "$RUNNING" ] || die "no service is running: start the stack first (./install.sh)."
 umask 077
 rm -f "$ENV_FILE.pre-upgrade"   # cp onto an existing file keeps ITS mode, whatever the umask

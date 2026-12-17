@@ -196,7 +196,7 @@ cmd_auth() {
   cur="$(effective_mode eri-brain-api)"
   # Only what is running now: a bare `up -d` would also start the services of the
   # full stack that this install never started (or that the operator stopped).
-  RUNNING="$(compose ps --services --status running | tr '\n' ' ')"
+  RUNNING="$(keep_known_services "$(compose ps --services --status running | tr '\n' ' ')")"
   [ -n "$RUNNING" ] || die "no service is running."
 
   # 1-2. the service token

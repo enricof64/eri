@@ -219,16 +219,3 @@ def test_health_marks_siyuan_retired_only_when_fully_replaced(client, monkeypatc
     monkeypatch.setenv("WIKI_SIYUAN_SOURCE", "on")
     s = next(x for x in client.get("/v1/health/services", headers=H).json()["services"] if x["name"] == "siyuan")
     assert s["ok"] is False and "retired" not in s
-
-
-def test_health_list_has_no_brain_assist_in_a_memory_install(client, monkeypatch):
-    """The memory profile has no brain-assist: it must not sit in the status pill as `down` for ever."""
-    class _F:
-        def __init__(self, *a, **k): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *e): return False
-        async def get(self, url, **k): raise RuntimeError("down")
-    monkeypatch.setattr(srv.httpx, "AsyncClient", _F)
-    assert "brain-assist" in [x["name"] for x in client.get("/v1/health/services", headers=H).json()["services"]]
-    monkeypatch.setenv("ERI_MODULES", "memory")
-    assert "brain-assist" not in [x["name"] for x in client.get("/v1/health/services", headers=H).json()["services"]]

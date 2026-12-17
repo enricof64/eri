@@ -151,3 +151,28 @@ def test_without_eri_modules_every_tool_is_advertised_and_with_memory_the_option
     _, cl = _clients({"ERI_MODULES": "memory,tasks"})
     with cl["brain"] as brain:
         assert {"list_tasks", "create_task"} <= _tools(brain)
+
+
+def test_two_oidc_fronts_in_one_process_each_serve_their_own_issuer(env):
+    """The default OAuth mode is `oidc` (OAuthProxy). Two of them in one process must not share state: each announces
+    its own public URL and has its own client registry."""
+    try:                                            # fastmcp 3.4.x (the CI lock) cannot even import it here; the image's 4.x can
+        from fastmcp.server.auth import OAuthProxy  # noqa: F401
+    except TypeError:
+        pytest.skip("OAuthProxy is not importable with the installed fastmcp")
+    for k, v in {"OIDC_ISSUER": "https://id.example", "OIDC_CLIENT_ID": "cid", "OIDC_CLIENT_SECRET": "s",
+                 "OIDC_AUTHORIZATION_ENDPOINT": "https://id.example/authorize",
+                 "OIDC_TOKEN_ENDPOINT": "https://id.example/token", "OIDC_JWKS_URI": "https://id.example/jwks",
+                 "BRAIN_MCP_PUBLIC_URL": "https://brain.example", "CODING_MCP_PUBLIC_URL": "https://code.example"}.items():
+        env.setenv(k, v)
+    ls, cl = _clients()
+    assert [x.id for x in ls] == ["brain", "coding", "brain-oauth", "coding-oauth"]
+    metas = {}
+    with cl["brain-oauth"] as b, cl["coding-oauth"] as c:
+        for name, client in (("brain", b), ("coding", c)):
+            r = client.get("/.well-known/oauth-authorization-server")
+            assert r.status_code == 200, r.text
+            metas[name] = r.json()
+        assert metas["brain"]["issuer"].rstrip("/") == "https://brain.example"
+        assert metas["coding"]["issuer"].rstrip("/") == "https://code.example"
+        assert b.post("/mcp", json={}).status_code == 401 and c.post("/mcp", json={}).status_code == 401

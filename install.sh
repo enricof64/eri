@@ -321,13 +321,15 @@ if [ "$MEMORY" = 1 ]; then
   set_kv "$ENV_FILE" ERI_PROFILE memory
   set_kv "$ENV_FILE" COMPOSE_FILE "$_cf"
   has_key "$ENV_FILE" ERI_MODULES && [ -n "$(get_kv "$ENV_FILE" ERI_MODULES)" ] || set_kv "$ENV_FILE" ERI_MODULES memory
+  # no assistant: no token to reach it with (the erase and export layers key off it); `essential` generates a new one
+  [ -z "$(get_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN)" ] || { set_kv "$ENV_FILE" ASSIST_INTERNAL_TOKEN ""; say "memory profile: ASSIST_INTERNAL_TOKEN cleared (no brain-assist here; stop the old container with: docker compose stop brain-assist)"; }
   export COMPOSE_FILE="$_cf"
 elif [ "$PERSISTED_PROFILE" = memory ]; then
   # `--profile essential|full|custom` on a memory install: the assistant comes back (its secrets are generated below)
   _cf="$(echo ":$_cf:" | sed "s#:$MEMORY_OVERLAY:#:#; s#^:##; s#:\$##")"
   set_kv "$ENV_FILE" COMPOSE_FILE "${_cf:-docker-compose.yml}"
   set_kv "$ENV_FILE" ERI_PROFILE ""
-  [ "$(get_kv "$ENV_FILE" ERI_MODULES)" != memory ] || set_kv "$ENV_FILE" ERI_MODULES ""
+  set_kv "$ENV_FILE" ERI_MODULES "$(modules_without_memory "$(get_kv "$ENV_FILE" ERI_MODULES)")"
   export COMPOSE_FILE="${_cf:-docker-compose.yml}"
   warn "switching from the memory profile to $CHOICE: brain-assist starts too (ERI_MODULES cleared)."
 fi
@@ -805,6 +807,18 @@ fi
 
 # ═════════════════════════════════════════════════════════════════════════════
 step "4/6 Starting: $SERVICES"
+# containers of the pre-merge MCP services hold the ports eri-mcp publishes (install/lib.sh)
+retire_old_mcp_containers "$PROJECT"
+if [ -n "$OLD_MCP_RETIRED" ]; then
+  say "replaced by eri-mcp:$OLD_MCP_RETIRED"
+  if [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+    if [ "$OLD_CODING_MCP" = 1 ]; then set_kv "$ENV_FILE" MCP_ENDPOINTS "brain,coding"; say "the Coding MCP was running: MCP_ENDPOINTS=brain,coding"
+    else set_kv "$ENV_FILE" MCP_ENDPOINTS brain; fi
+  fi
+elif [ -z "$(get_kv "$ENV_FILE" MCP_ENDPOINTS)" ]; then
+  # an existing install without a value: the installer never served the Coding MCP; do not start serving it now
+  set_kv "$ENV_FILE" MCP_ENDPOINTS brain
+fi
 # A first start can trip over itself (a dependency still creating its tables
 # when the next one checks it): `restart: unless-stopped` heals that, so retry
 # `up` a few times before calling it broken.
