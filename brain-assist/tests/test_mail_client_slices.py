@@ -39,13 +39,13 @@ def wait_job(client, mailbox, jid, want=("done", "done_with_gaps", "paused", "fa
 
 @pytest.fixture
 def fb(request, monkeypatch):
-    env = request.getfixturevalue("env")
     """The work mailbox (IMAP, connector) served by an in-memory backend with 12 invented messages, and a writer for it."""
+    e2e = request.getfixturevalue("env")
     be = FakeBackend(12, folders=("INBOX", "ARCHIVE", "TRASH", "SPAM"), write=True, own="erin@work.example.org")
     be.add("f:own", subject="Re: Invented subject 3", frm="Erin <erin@work.example.org>", container="INBOX", thread="t-f:3")
     be.envs["f:own"].seen = True
-    env.fb = be
-    monkeypatch.setattr(V, "backend_factory", lambda user, acc, row: be if acc.name == IM.name else env.adapters[(user, acc.name)])
+    e2e.fb = be
+    monkeypatch.setattr(V, "backend_factory", lambda user, acc, row: be if acc.name == IM.name else e2e.adapters[(user, acc.name)])
     monkeypatch.setattr(V, "writer_factory", lambda user, acc, row: be if acc.name == IM.name else None)
     monkeypatch.setenv("MAIL_WORKER", "inline")
     yield be
