@@ -118,6 +118,6 @@ def test_screens_direct_routes_forward_as_the_person(svc, client):
 
 
 def test_the_screens_read_the_plan_paths_and_nothing_else():
-    for p in ("transfers", "envelopes", "daily-spend", "waterfall", "affordability", "rules", "subscriptions", "native/plan/setting"):
+    for p in ("transfers", "envelopes", "daily-spend", "waterfall", "daily-spend/day", "affordability", "rules", "subscriptions", "native/plan/setting"):
         assert finance_view.PATH_RX.match(p), p
     assert not finance_view.PATH_RX.match("native/plan/write")

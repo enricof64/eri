@@ -208,6 +208,22 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else paintPlan();
   }
 
+  let dayToken = 0;
+  /** The movements behind one heatmap cell: its own request, its own loading and error state; an older answer never lands on a newer day. */
+  async function readDay(day) {
+    const mine = ++dayToken, plan = data.plan || (data.plan = {});
+    plan.dayMov = undefined; paintPlan();
+    try { plan.dayMov = await get('daily-spend/day', { day }); } catch (e) { if (e && e.name === 'AbortError') return; plan.dayMov = sectionError(e); }
+    if (mine === dayToken && st.day === day) paintPlan();
+  }
+
+  /** The person's own auto-link switch (SPEC 943.5.7): ERI links the sure pairs by itself, each one listed with one-tap undo. */
+  async function setAutoLink(on) {
+    ++seq;
+    try { await client.put('plan/setting', { transfers_auto: on }); st.planMsg = { text: '' }; } catch (e) { st.planMsg = { error: true, text: e && e.status === 403 ? t('finance.plan.needs_card') : '' }; }
+    load();
+  }
+
   /** «Can I afford it?»: arithmetic with its basis, read only. */
   async function askAfford(amount, date) {
     const clean = String(amount || '').trim().replace(',', '.');
@@ -300,12 +316,18 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
       st.cat = st.cat === n.dataset.fxCat ? '' : n.dataset.fxCat; data.drill = null;
       if (st.cat) { paint(renderBudget({ budget: data.budget, drill: null }, st, h)); loadDrill(); } else { drillSeq++; paint(renderBudget({ budget: data.budget }, st, h)); }
     }
-    else if ((n = q('[data-fx-day]'))) { st.day = st.day === n.dataset.fxDay ? '' : n.dataset.fxDay; paintPlan(); }
+    else if ((n = q('[data-fx-day]'))) { st.day = st.day === n.dataset.fxDay ? '' : n.dataset.fxDay; if (st.day) readDay(st.day); else { dayToken++; paintPlan(); } }
+    else if ((n = q('[data-fx-autolink]'))) setAutoLink(n.dataset.fxAutolink === 'on');
     else if ((n = q('[data-fx-plan]'))) {
       const op = n.dataset.fxPlan, d = n.dataset;
       if (op === 'transfer_link' || op === 'transfer_reject') planWrite(op, { out_tx: d.fxOut, in_tx: d.fxIn });
       else if (op === 'transfer_unlink') planWrite(op, { link_id: Number(d.fxLink) });
       else if (op === 'transfer_rule_set') planWrite(op, { delete: true, rule_id: Number(d.fxRule) });
+      else if (op === 'limit_set') {
+        const inp = document.getElementById('fx-lim-' + d.fxEnvid), v = String((inp && inp.value) || '').trim().replace(',', '.');
+        if (!/^\d{1,9}(\.\d{1,2})?$/.test(v) || Number(v) <= 0) { st.planMsg = { error: true, text: t('finance.plan.edit.bad') }; paintPlan(); }
+        else planWrite(op, { id: d.fxEnvid, target: Number(v) });
+      }
       else if (op === 'limits_apply_suggested') planWrite(op, { items: [{ category: d.fxSugcat, target: Number(d.fxSugtarget) }] });
     }
     else if (q('[data-fx-stmt-send]')) dataTab.sendStatement(document.getElementById('fx-stmt-acc') && document.getElementById('fx-stmt-acc').value);

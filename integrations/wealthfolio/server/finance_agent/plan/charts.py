@@ -36,6 +36,17 @@ def daily_spend(txs: Iterable[PlanTx], month: str, week_start: int = 1) -> Dict:
             "basis": "booked outflows of the month; linked transfers between own accounts excluded"}
 
 
+def day_movements(txs: Iterable[PlanTx], day: str, names: Dict[str, str] = None, limit: int = 100) -> Dict:
+    """The booked outflows of ONE day, the ones the heatmap cell adds up (same predicate as `daily_spend`: linked transfers never arrive here).
+    Newest id last, capped; `total` and `count` are of the whole day even when the list is capped."""
+    names = names or {}
+    rows = [t for t in txs if t.day.isoformat() == day and not t.pending and t.cents < 0 and t.tipo in ("uscita", "")]
+    items = [{"id": t.id, "amount_cents": -t.cents, "description": t.desc[:80], "category": t.category or None, "account": names.get(t.account, t.account)}
+             for t in rows[:limit]]
+    return {"day": day, "items": items, "total": sum(-t.cents for t in rows), "count": len(rows),
+            "basis": "booked outflows of the day; linked transfers between own accounts excluded"}
+
+
 def waterfall(txs: Sequence[PlanTx], month: str, fixed_categories: Iterable[str] = (), recurring_keys: Iterable[str] = (),
               groups: Dict[str, str] = None, top: int = 6) -> Dict:
     """income -> fixed -> recurring -> variable (by category group) -> savings/invested -> remaining (or a deficit step)."""

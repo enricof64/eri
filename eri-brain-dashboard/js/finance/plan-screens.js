@@ -13,7 +13,7 @@
 import { escHtml } from './esc.js';
 import { arrow, DASH, monthLabel } from './format.js';
 import { dataTable } from './charts.js';
-import { paceBar, elapsedShare, heatmap, heatLegend, heatLevel, stepChart, priceTimeline } from './plan-charts.js';
+import { paceBar, stackBar, elapsedShare, heatmap, heatLegend, heatLevel, stepChart, priceTimeline } from './plan-charts.js';
 
 /** The budget views the plan adds, each behind its own capability. */
 export const PLAN_VIEWS = [
@@ -90,7 +90,9 @@ export function renderLimits(env, budget, st, h) {
         return `<div class="fx-env"><div class="fx-grp"><span>${escHtml(r.name)}</span><span class="fx-muted">${escHtml(kind + roll)}</span></div>` +
           paceBar(r, elapsed, { label, gid: `pb${i}` }) +
           `<div class="fx-grp"><span class="fx-num">${escHtml(money(h, r.spent))} / ${escHtml(money(h, num(r.target) && num(r.carried_in) ? r.target + r.carried_in : r.target))}</span><span class="fx-num">${escHtml(leftText)}</span></div>` +
-          `<p class="fx-muted">${escHtml(paceText(r, h))} · ${escHtml(h.t('finance.plan.projected', { amount: money(h, r.projected) }))}</p></div>`;
+          `<p class="fx-muted">${escHtml(paceText(r, h))} · ${escHtml(h.t('finance.plan.projected', { amount: money(h, r.projected) }))}</p>` +
+          (r.kind !== 'system' && r.id ? `<div class="fx-af"><label>${escHtml(h.t('finance.plan.edit.label', { name: r.name }))} <input id="fx-lim-${escHtml(r.id)}" inputmode="decimal" autocomplete="off" value="${escHtml(num(r.target) ? String(r.target) : '')}"></label>` +
+            `<button type="button" class="fx-btn" data-fx-plan="limit_set" data-fx-envid="${escHtml(r.id)}">${escHtml(h.t('finance.plan.edit.save'))}</button></div>` : '') + '</div>';
       }).join('');
       html += `<p class="fx-legendline"><i class="fx-lg fx-lg-carried"></i>${escHtml(h.t('finance.plan.legend.carried'))} <i class="fx-lg fx-lg-tick"></i>${escHtml(h.t('finance.plan.legend.limit'))} <i class="fx-lg fx-lg-marker"></i>${escHtml(h.t('finance.plan.legend.elapsed'))}</p>`;
       html += dataTable({
@@ -107,7 +109,23 @@ export function renderLimits(env, budget, st, h) {
     }
     return html + statusLine(st, h) + noLinks(h) + basisLine(e.basis, h);
   };
-  return section(h.t('finance.plan.limits.title'), env, h, body);
+  return section(h.t('finance.plan.limits.title'), env, h, body) + renderRollover(env, h);
+}
+
+/** The rollover / sinking-fund picture (SPEC 943.14): for the limits that carry over, carried-in + this month's limit stacked, and spent under it. */
+export function renderRollover(env, h) {
+  const body = e => {
+    const rows = (e.envelopes || []).filter(r => ROLLOVER.has(r.rollover) && r.rollover !== 'none');
+    if (!rows.length) return empty(h, 'finance.plan.roll.none');
+    const label = h.t('finance.plan.chart.roll');
+    return `<p class="fx-muted">${escHtml(h.t('finance.plan.roll.hint'))}</p>` + rows.map((r, i) => {
+      const lab = h.t('finance.plan.roll.label', { name: r.name, carried: money(h, r.carried_in), target: money(h, r.target), spent: money(h, r.spent) });
+      return `<div class="fx-env"><div class="fx-grp"><span>${escHtml(r.name)}</span><span class="fx-muted">${escHtml(h.t(`finance.plan.rollover.${r.rollover}`))}</span></div>${stackBar(r, { label: lab, gid: `sb${i}` })}` +
+        `<p class="fx-muted fx-num">${escHtml(sgn(h, r.carried_in))} ${escHtml(h.t('finance.plan.roll.carried'))} \u00b7 ${escHtml(money(h, r.target))} ${escHtml(h.t('finance.plan.roll.target'))} \u00b7 ${escHtml(money(h, r.spent))} ${escHtml(h.t('finance.plan.col.spent').toLowerCase())}</p></div>`;
+    }).join('') + dataTable({ caption: label, columns: [h.t('finance.col.name'), h.t('finance.plan.col.carried'), h.t('finance.plan.col.target'), h.t('finance.plan.col.spent'), h.t('finance.plan.col.available')],
+      rows: rows.map(r => [r.name, sgn(h, r.carried_in), money(h, r.target), money(h, r.spent), sgn(h, r.available)]) });
+  };
+  return section(h.t('finance.plan.roll.title'), env, h, body);
 }
 
 /* ── the month: heatmap and waterfall ───────────────────────────────────────────────────────────── */
@@ -122,7 +140,7 @@ export function waterfallSteps(wf, h) {
   });
 }
 
-export function renderHeatmap(d, st, h) {
+export function renderHeatmap(d, st, h, mov) {
   const body = x => {
     if (!x.days || !x.days.length || !x.total) return empty(h, 'finance.plan.heat.none') + noLinks(h);
     const wdBase = [1, 2, 3, 4, 5, 6, 7];   // Monday .. Sunday; the column order follows the server's week start
@@ -136,13 +154,24 @@ export function renderHeatmap(d, st, h) {
     const ranges = [h.t('finance.plan.heat.l0')].concat([1, 2, 3, 4].map(i => `≤ ${h.money(max * i / 4, { compact: true })}`));
     const sel = st.day && x.days.find(y => y.day === st.day);
     const detail = sel ? `<p class="fx-hint" role="status">${escHtml(sel.count ? h.t('finance.plan.heat.cell', { day: h.day(sel.day, 'medium'), amount: h.money(cents(sel.spent), { decimals: 2 }), n: sel.count }) : h.t('finance.plan.heat.cell0', { day: h.day(sel.day, 'medium') }))}</p>` : `<p class="fx-hint">${escHtml(h.t('finance.plan.heat.hint'))}</p>`;
-    return heatmap(x, { weekdays: cols, cell, selected: st.day || '' }) + heatLegend(ranges) + detail +
+    return heatmap(x, { weekdays: cols, cell, selected: st.day || '' }) + heatLegend(ranges) + detail + (sel ? dayMovements(mov, sel.day, h) : '') +
       `<p class="fx-muted fx-num">${escHtml(h.t('finance.plan.heat.total', { amount: h.money(cents(x.total), { decimals: 2 }), n: x.days.length - (x.empty_days || 0) }))}</p>` +
       dataTable({ caption: h.t('finance.plan.chart.heat'), columns: [h.t('finance.col.date'), h.t('finance.plan.col.spent'), h.t('finance.plan.col.payments'), h.t('finance.plan.col.level')],
         rows: x.days.map(y => [h.day(y.day, 'medium'), h.money(cents(y.spent), { decimals: 2 }), String(y.count), String(heatLevel(y.spent, x.max))]) }) +
       noLinks(h) + basisLine(x.basis, h);
   };
   return section(h.t('finance.plan.heat.title'), d, h, body);
+}
+
+/** The outflows behind the chosen day (`daily-spend/day`): undefined = loading, `{__error}` = error, otherwise a list with its own table. */
+export function dayMovements(m, day, h) {
+  const title = `<h3>${escHtml(h.t('finance.plan.day.title', { day: h.day(day, 'medium') }))}</h3>`;
+  if (m === undefined || m === null) return `${String(title)}<p class="fx-muted" role="status" aria-busy="true">${escHtml(h.t('finance.plan.loading'))}</p>`;
+  if (m.__error) return `${String(title)}<p role="alert">${escHtml(h.t('finance.state.error.body'))}</p><button type="button" class="fx-btn" data-fx-retry>${escHtml(h.t('finance.state.retry'))}</button>`;
+  if (!m.items || !m.items.length) return `${String(title)}${empty(h, 'finance.plan.day.none')}`;
+  const more = m.count > m.items.length ? `<p class="fx-hint">${escHtml(h.t('finance.plan.day.more', { n: m.count - m.items.length }))}</p>` : '';
+  return title + m.items.map(i => `<div class="fx-tx"><div class="fx-d">${escHtml(i.description)}<div class="fx-muted">${escHtml([i.account, i.category].filter(Boolean).join(' \u00b7 '))}</div></div><div class="fx-num">${escHtml(sgn(h, -cents(i.amount_cents)))}</div></div>`).join('') + more +
+    dataTable({ caption: h.t('finance.plan.day.title', { day: h.day(day, 'medium') }), columns: [h.t('finance.col.name'), h.t('finance.plan.col.amount')], rows: m.items.map(i => [i.description, sgn(h, -cents(i.amount_cents))]) });
 }
 
 function weekdayName(n, h) {
@@ -179,7 +208,9 @@ function pairHtml(p, h, { actions = true } = {}) {
 
 export function renderTransfers(d, st, h) {
   const body = x => {
-    let html = `<p class="fx-muted">${escHtml(h.t('finance.plan.tr.hint'))}</p>`;
+    let html = `<p class="fx-muted">${escHtml(h.t('finance.plan.tr.hint'))}</p>` +
+      `<div class="fx-grp"><span>${escHtml(h.t('finance.plan.tr.auto.title'))}</span><button type="button" class="fx-btn" data-fx-autolink="${x.auto_link ? 'off' : 'on'}" aria-pressed="${x.auto_link === true}">${escHtml(x.auto_link ? h.t('finance.plan.tr.auto.on') : h.t('finance.plan.tr.auto.off'))}</button></div>` +
+      `<p class="fx-hint">${escHtml(h.t('finance.plan.tr.auto.hint'))}${x.offer_auto_link && !x.auto_link ? ' ' + escHtml(h.t('finance.plan.tr.auto.offer')) : ''}</p>`;
     const q = x.queue || [];
     html += `<h3>${escHtml(h.t('finance.plan.tr.queue.title', { n: q.length }))}</h3>`;
     html += q.length ? q.map(c => `<div class="fx-card-in"><p class="fx-muted">${escHtml(c.why === 'review' || !c.why ? h.t('finance.plan.tr.why.review') : c.why)}</p>` +
@@ -309,7 +340,7 @@ export function planMonthTitle(month, h) { return monthLabel(month, h.loc); }
 export function renderPlanView(view, plan, budget, st, h) {
   switch (view) {
     case 'limits': return renderLimits(plan.envelopes, budget, st, h);
-    case 'month': return renderHeatmap(plan.daily, st, h) + renderWaterfall(plan.waterfall, st, h);
+    case 'month': return renderHeatmap(plan.daily, st, h, plan.dayMov) + renderWaterfall(plan.waterfall, st, h);
     case 'transfers': return renderTransfers(plan.transfers, st, h);
     case 'subscriptions': return renderSubscriptions(plan.subs, st, h);
     case 'afford': return renderAfford(plan.afford, st, h);

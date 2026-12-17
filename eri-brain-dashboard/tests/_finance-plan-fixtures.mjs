@@ -59,3 +59,12 @@ export const afford = {
     { term: 'safe', label: 'safe', cents: 62000 }, { term: 'X', label: 'the amount', cents: -50000 }, { term: 'after', label: 'after', cents: 12000 },
   ],
 };
+
+export const dayMov = { day: '2026-12-03', items: [
+  { id: 'm1', amount_cents: 5000, description: 'Market <i>stall</i>', category: 'groceries', account: 'Everyday' },
+  { id: 'm2', amount_cents: 3000, description: 'Bakery', category: null, account: 'Everyday' }], total: 8000, count: 2,
+  basis: 'booked outflows of the day; linked transfers between own accounts excluded' };
+
+export const envelopesRoll = { ...envelopes, envelopes: [
+  ...envelopes.envelopes,
+  { id: 'e4', name: 'Holiday fund', kind: 'flexible', target: 100, carried_in: -30, spent: 20, available: 50, pace: 0.1, projected: 80, rollover: 'cap', category_ids: ['travel'], remaining_ratio: 0.7 }] };

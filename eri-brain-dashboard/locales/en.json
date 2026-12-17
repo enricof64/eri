@@ -9650,7 +9650,8 @@
         "wf": "From income to what is left",
         "transfers": "Transfers between your accounts",
         "subs": "Subscriptions and recurring payments",
-        "afford": "From what you have to what is left after the purchase"
+        "afford": "From what you have to what is left after the purchase",
+        "roll": "Carried in, limit and spent for the limits that roll over"
       },
       "col": {
         "target": "Limit",
@@ -9729,6 +9730,13 @@
         "status": {
           "linked": "linked",
           "review": "to review"
+        },
+        "auto": {
+          "title": "Link sure matches automatically",
+          "on": "On",
+          "off": "Off",
+          "hint": "When on, ERI links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
+          "offer": "There are pairs waiting: you can turn this on to save the taps."
         }
       },
       "sub": {
@@ -9800,6 +9808,24 @@
           "X": "The purchase",
           "after": "After"
         }
+      },
+      "edit": {
+        "label": "Limit for {name}",
+        "save": "Save limit",
+        "bad": "Type an amount above zero, for example 250 or 250.50."
+      },
+      "roll": {
+        "title": "Rollover and sinking funds",
+        "none": "No limit carries over yet. Ask ERI to set a rollover on a limit.",
+        "hint": "Top bar: what was carried in, then this month's limit. Bottom bar: what you spent. A hatched start means last month's overspend is already used.",
+        "label": "{name}: carried in {carried}, limit {target}, spent {spent}",
+        "carried": "carried in",
+        "target": "limit"
+      },
+      "day": {
+        "title": "Spending on {day}",
+        "none": "Nothing spent on this day.",
+        "more": "{n} more not shown."
       }
     }
   }

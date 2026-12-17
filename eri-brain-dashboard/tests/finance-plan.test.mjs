@@ -8,8 +8,8 @@ import { makeH } from './_finance-h.mjs';
 import { demoGet } from '../js/finance/demo.js';
 import { renderBudget, renderShell } from '../js/finance/screens.js';
 import { viewPath } from '../js/finance/contract.js';
-import { renderLimits, renderHeatmap, renderWaterfall, renderTransfers, renderSubscriptions, renderAfford, planViews, waterfallSteps, affordSteps } from '../js/finance/plan-screens.js';
-import { paceBar, elapsedShare, heatLevel, stepChart } from '../js/finance/plan-charts.js';
+import { renderRollover, dayMovements, renderLimits, renderHeatmap, renderWaterfall, renderTransfers, renderSubscriptions, renderAfford, planViews, waterfallSteps, affordSteps } from '../js/finance/plan-screens.js';
+import { stackBar, paceBar, elapsedShare, heatLevel, stepChart } from '../js/finance/plan-charts.js';
 import * as F from './_finance-plan-fixtures.mjs';
 
 const h = makeH('en'), hi = makeH('it');
@@ -52,6 +52,8 @@ test('the contract lets the plan reads through with their keys, and nothing else
   assert.equal(viewPath('affordability', { amount: '50.00', date: '', evil: 'x' }), '/v1/finance/view/affordability?amount=50.00');
   assert.equal(viewPath('transfers'), '/v1/finance/view/transfers');
   assert.equal(viewPath('plan/write'), '/v1/finance/view/plan/write');
+  assert.equal(viewPath('daily-spend/day', { day: '2026-12-03', x: 1 }), '/v1/finance/view/daily-spend/day?day=2026-12-03');
+  assert.equal(viewPath('plan/setting'), '/v1/finance/view/plan/setting');
   assert.throws(() => viewPath('plan/other'));
 });
 
@@ -199,4 +201,40 @@ test('no bank name, logo or personal data sits in the new files', () => {
     assert.ok(!/<img|\.png|\.svg\b|logo/i.test(src.replace(/no logos|logos/gi, '')), f);
     assert.ok(!/\bIBAN\b|FR76|IT\d\d[A-Z]\d{10}/.test(src), f);
   }
+});
+
+test('Limits: a target field and a save button for every limit except the system pot', () => {
+  const html = renderLimits(F.envelopes, F.budget, st(), h);
+  assert.match(html, /id="fx-lim-e1"[^>]*value="400"/); assert.match(html, /data-fx-plan="limit_set" data-fx-envid="e3"/);
+  const sys = renderLimits({ ...F.envelopes, envelopes: [{ id: '_uncategorised', name: 'uncategorised', kind: 'system', target: 0, carried_in: 0, spent: 5, available: -5, pace: null, projected: 5, rollover: 'none', category_ids: [] }] }, F.budget, st(), h);
+  assert.ok(!/data-fx-envid/.test(sys));
+});
+
+test('Transfers: the auto-link switch says its state and what pressing it does; the offer shows only while off with pairs waiting', () => {
+  const off = renderTransfers(F.transfers, st({ bd: 'transfers' }), h);
+  assert.match(off, /data-fx-autolink="on" aria-pressed="false">Off/); assert.match(off, /pairs waiting/);
+  const on = renderTransfers({ ...F.transfers, auto_link: true, offer_auto_link: false }, st(), h);
+  assert.match(on, /data-fx-autolink="off" aria-pressed="true">On/); assert.ok(!/pairs waiting/.test(on));
+});
+
+test('Rollover picture: only limits that carry over, a hatched start for a negative carried-in, a table, none and error states', () => {
+  const html = renderRollover(F.envelopesRoll, h);
+  clean(html, 'rollover');
+  assert.equal((html.match(/class="fx-chart fx-stack"/g) || []).length, 2);
+  assert.match(html, /aria-label="Holiday fund: carried in €-30\.00|aria-label="Holiday fund: carried in -€30\.00/);
+  assert.match(html, /url\(#sb1\)/); assert.ok(!/url\(#sb0\)/.test(html));
+  assert.match(html, /<table class="fx-sr"><caption>Carried in, limit and spent/); assert.match(html, /▼ -€30\.00/);
+  assert.match(renderRollover({ month: 'x', envelopes: [{ ...F.envelopes.envelopes[2] }] }, h), /No limit carries over yet/);
+  assert.match(renderRollover({ __error: 'error' }, h), /role="alert"/); assert.match(renderRollover(undefined, h), /aria-busy/);
+  assert.equal(stackBar({ target: 0, carried_in: 0, spent: 0 }), '');
+});
+
+test('Day movements: loading, error, none, a list with signs, escaped descriptions, the table, a count beyond the cap', () => {
+  const ok = dayMovements(F.dayMov, '2026-12-03', h);
+  clean(ok, 'day'); assert.match(ok, /▼ -€50\.00/); assert.match(ok, /Market &lt;i&gt;stall/); assert.ok(!ok.includes('<i>stall'));
+  assert.match(ok, /<table class="fx-sr">/);
+  assert.match(dayMovements(undefined, '2026-12-03', h), /aria-busy="true"/); assert.match(dayMovements({ __error: 'x' }, '2026-12-03', h), /role="alert"/);
+  assert.match(dayMovements({ items: [], count: 0, total: 0 }, '2026-12-03', h), /Nothing spent on this day/);
+  assert.match(dayMovements({ ...F.dayMov, count: 5 }, '2026-12-03', h), /3 more not shown/);
+  assert.match(renderHeatmap(F.daily, st({ bd: 'month', day: '2026-12-03' }), h, F.dayMov), /Spending on Dec 3, 2026/);
 });

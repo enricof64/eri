@@ -144,3 +144,27 @@ export function priceTimeline(history, { width = 220, height = 44, label = '', m
   });
   return s + '</svg>';
 }
+
+/**
+ * The rollover / sinking-fund picture of one limit: a stacked bar of what is available (`carried_in` then this month's `target`) and, under it,
+ * the `spent` bar on the same scale. A NEGATIVE carried-in (last month's overspend) is drawn hatched over the start of the target: it is
+ * already used. The tick marks the end of what is available. Returns '' when there is nothing to draw.
+ */
+export function stackBar(e, { width = 320, label = '', gid = 'sb' } = {}) {
+  const target = isNum(e.target) ? Math.max(0, e.target) : 0;
+  const carried = isNum(e.carried_in) ? e.carried_in : 0;
+  const spent = isNum(e.spent) ? Math.max(0, e.spent) : 0;
+  const cap = Math.max(0, target + carried);
+  const total = Math.max(target + Math.max(0, carried), spent);
+  if (!total) return '';
+  const pad = 2, x = v => r1(pad + (width - 2 * pad) * v / (total * 1.04));
+  const pos = Math.max(0, carried);
+  let s = `<svg class="fx-chart fx-stack" viewBox="0 0 ${Number(width)} 40" width="100%" role="img" aria-label="${escHtml(label)}">` +
+    `<defs><pattern id="${escHtml(gid)}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="var(--rose)"/></pattern></defs>`;
+  if (pos > 0) s += `<rect x="${Number(pad)}" y="3" width="${Number(r1(x(pos) - pad))}" height="14" rx="3" class="fx-carried"/>`;
+  s += `<rect x="${Number(x(pos))}" y="3" width="${Number(r1(Math.max(0, x(pos + target) - x(pos))))}" height="14" rx="3" class="fx-track"/>`;
+  if (carried < 0 && target > 0) s += `<rect x="${Number(x(0))}" y="3" width="${Number(r1(Math.max(0, x(Math.min(-carried, target)) - x(0))))}" height="14" rx="3" fill="url(#${escHtml(gid)})" stroke="var(--rose)" stroke-width="1"/>`;
+  if (spent > 0) s += `<rect x="${Number(pad)}" y="22" width="${Number(r1(Math.max(2, x(spent) - pad)))}" height="12" rx="3" fill="${String(spent > cap ? 'var(--rose)' : 'var(--amber)')}"/>`;
+  s += `<line x1="${Number(x(pos + target + (carried < 0 ? carried : 0)))}" x2="${Number(x(pos + target + (carried < 0 ? carried : 0)))}" y1="0" y2="38" class="fx-tick"/>`;
+  return s + '</svg>';
+}

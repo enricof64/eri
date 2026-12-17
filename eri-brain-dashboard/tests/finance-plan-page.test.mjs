@@ -28,7 +28,7 @@ function host() {
 const tick = () => new Promise(r => setTimeout(r, 0));
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 const CAPS = { envelopes: true, daily_spend: true, transfer_links: true, subscriptions: true, affordability: true };
-const BASE = { 'budget': F.budget, 'envelopes': F.envelopes, 'daily-spend': F.daily, 'waterfall': F.waterfall, 'transfers': F.transfers, 'subscriptions': F.subs, 'affordability': F.afford,
+const BASE = { 'budget': F.budget, 'envelopes': F.envelopes, 'daily-spend': F.daily, 'waterfall': F.waterfall, 'transfers': F.transfers, 'subscriptions': F.subs, 'affordability': F.afford, 'daily-spend/day': F.dayMov,
   'overview': { meta: { provider: 'native', as_of: '2026-12-15', currency: 'EUR' }, net_worth: { totals: [], history: [] }, goals: [], movers: [], attention: [] } };
 
 function client(over = {}, posts = []) {
@@ -49,9 +49,12 @@ test('Month: heatmap and waterfall are read separately; one failing leaves the o
   const c = client({ waterfall: () => { throw Object.assign(new Error('x'), { status: 502 }); } }); const { body, click } = await open(c, 'month');
   assert.deepEqual(c.calls.slice(-2).map(x => x[0]), ['daily-spend', 'waterfall']);
   assert.match(body.innerHTML, /class="fx-hm"/); assert.match(body.innerHTML, /role="alert"/);
+  click({ 'fx-day': '2026-12-03' }); await settle();
+  assert.deepEqual(c.calls.at(-1), ['daily-spend/day', { day: '2026-12-03' }]);
+  assert.match(body.innerHTML, /Dec 3, 2026: €80\.00 in 2 payments/); assert.match(body.innerHTML, /Spending on Dec 3, 2026/); assert.match(body.innerHTML, /Bakery/);
   const n = c.calls.length;
   click({ 'fx-day': '2026-12-03' }); await settle();
-  assert.equal(c.calls.length, n); assert.match(body.innerHTML, /Dec 3, 2026: €80\.00 in 2 payments/);
+  assert.equal(c.calls.length, n, 'closing the day asks nothing'); assert.ok(!/Spending on Dec 3/.test(body.innerHTML));
 });
 
 test('Transfers and Subscriptions ask their own route and no month', async () => {
@@ -104,4 +107,24 @@ test('flags off: the Budget makes exactly the requests it made before, and has n
   assert.deepEqual(c.calls.map(r => r[0]), ['overview', 'budget', 'cashflow']);
   assert.ok(!/data-fx-bd="(limits|month|transfers|subscriptions|afford)"/.test(x.body.innerHTML));
   assert.equal(c.posts.length, 0);
+});
+
+test('a limit target typed on the screen: validated, then prepare and write with the id and the number; a bad amount sends nothing', async () => {
+  const posts = []; const c = client({}, posts); const { click, body } = await open(c, 'limits');
+  globalThis.__inputs = { 'fx-lim-e1': { value: 'abc' } };
+  click({ 'fx-plan': 'limit_set', 'fx-envid': 'e1' }); await settle();
+  assert.equal(posts.length, 0); assert.match(body.innerHTML, /Type an amount above zero/);
+  globalThis.__inputs = { 'fx-lim-e1': { value: '450,5' } };
+  click({ 'fx-plan': 'limit_set', 'fx-envid': 'e1' }); await settle();
+  assert.deepEqual(posts.map(p => [p[0], p[1].operation, p[1].args]), [['plan/prepare', 'limit_set', { id: 'e1', target: 450.5 }], ['plan/write', 'limit_set', { id: 'e1', target: 450.5, rev: 'r1' }]]);
+});
+
+test('the auto-link switch sends the person\'s own setting and reloads; a refusal is said', async () => {
+  const puts = []; const c = client(); c.put = async (n, b) => { puts.push([n, b]); };
+  const { click } = await open(c, 'transfers');
+  click({ 'fx-autolink': 'on' }); await settle();
+  assert.deepEqual(puts, [['plan/setting', { transfers_auto: true }]]);
+  const d = client(); d.put = async () => { throw Object.assign(new Error('x'), { status: 403 }); };
+  const x = await open(d, 'transfers'); x.click({ 'fx-autolink': 'on' }); await settle();
+  assert.match(x.body.innerHTML, /phone approval/);
 });
