@@ -140,8 +140,8 @@ describe("eri (built): what a person sees", { timeout: 120_000 }, () => {
     assert.match(r.out, /\n {2}eri install <source>/);
     assert.match(r.out, /eri about/);
     assert.doesNotMatch(r.out, /AI coding assistant with read, bash/);
-    // the only «pi» left are Pi's own environment variables
-    for (const line of r.out.split("\n")) assert.doesNotMatch(line.replace(/\bPI_[A-Z_]+/g, "").replace(/https?:\/\/\S+/g, ""), /\bpi\b/i, line);
+    // the only «pi» left are Pi's own environment variables (their names, and the line that describes one)
+    for (const line of r.out.split("\n").filter((l) => !/^\s+PI_[A-Z_]+\s/.test(l))) assert.doesNotMatch(line.replace(/\bPI_[A-Z_]+/g, "").replace(/https?:\/\/\S+/g, ""), /\bpi\b/i, line);
   });
   it("about and --version --verbose carry the credit; about --license prints the texts", async () => {
     const a = await eri(["about"]);
