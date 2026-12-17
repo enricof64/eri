@@ -118,7 +118,7 @@ def _ensure_users_tables():
                 if DAWARICH_TOKEN:
                     seed_services.append((owner, "dawarich", {"token": DAWARICH_TOKEN}))
                 _wf = _wealthfolio_password_seed()
-                if _wf:
+                if _wf and WEALTHFOLIO_URL:
                     seed_services.append((owner, "wealthfolio", {"password": _wf, "url": WEALTHFOLIO_URL}))
                 _push_url = os.getenv("ERI_PUSH_URL", "") or os.getenv("HERMES_PUSH_URL", "")
                 if _push_url:

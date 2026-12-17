@@ -26,6 +26,9 @@ class Immich(Connector):
     ]
     env = {"url": "IMMICH_URL", "token": "IMMICH_API_KEY", "days": "IMMICH_DAYS"}
     consumers = ["eri-brain-ingest"]
+    ingest_sources = (
+        ("immich", "ingest_core.sources.immich:ingest_immich", 90),
+    )
 
     # TODO(migration): port `_ingest_immich_one` here. Careful:
     # `/api/search/metadata` omits exif and people unless `withExif`/`withPeople`

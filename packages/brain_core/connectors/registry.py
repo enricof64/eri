@@ -18,6 +18,8 @@ runs it offline.
 """
 
 import importlib
+import importlib.util
+import logging
 import os
 import pkgutil
 import re
@@ -68,7 +70,48 @@ def _discover() -> dict:
                         f"e {attr.__module__}")
                 found[attr.key] = attr
     # `order` decides the position in the UI; on a tie, alphabetical order.
+    _discover_extra(found)
     return dict(sorted(found.items(), key=lambda kv: (kv[1].order, kv[0])))
+
+
+def _extra_dirs() -> list:
+    """Directories named by ERI_EXTRA_CONNECTORS (colon-separated): where an add-on ships its own
+    connector files (one `Connector` subclass per `*.py`; helper modules start with `_`, which discovery
+    skips). Missing directories are ignored."""
+    raw = os.environ.get("ERI_EXTRA_CONNECTORS", "")
+    return [Path(p) for p in raw.split(os.pathsep) if p.strip() and Path(p).is_dir()]
+
+
+def _discover_extra(found: dict) -> None:
+    import sys
+    for folder in _extra_dirs():
+        if str(folder) not in sys.path:
+            sys.path.insert(0, str(folder))          # so an `module:function` entry of the add-on imports
+        for info in pkgutil.iter_modules([str(folder)]):
+            name = info.name
+            if name.startswith(("_", "test_")):
+                continue
+            spec = importlib.util.spec_from_file_location(f"_eri_extra_connector_{name}",
+                                                          folder / f"{name}.py")
+            if spec is None or spec.loader is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            try:
+                spec.loader.exec_module(module)
+            except Exception as e:
+                # An add-on's broken file must not take the core's registry (and the ingest) down.
+                logging.getLogger("brain_core.connectors").warning(
+                    "extra connector %r skipped: %s: %s", name, type(e).__name__, e)
+                continue
+            for attr in vars(module).values():
+                if (isinstance(attr, type) and issubclass(attr, Connector)
+                        and attr is not Connector and attr.key
+                        and attr.__module__ == module.__name__):
+                    if attr.key in found:           # never shadow a built-in or an earlier add-on
+                        logging.getLogger("brain_core.connectors").warning(
+                            "extra connector %r skipped: key %r already registered", name, attr.key)
+                        continue
+                    found[attr.key] = attr
 
 
 def reload() -> dict:
@@ -106,6 +149,23 @@ def instance(key: str):
     stateless by contract, so sharing or not sharing them is irrelevant."""
     cls = _classes.get(key)
     return cls() if cls else None
+
+
+def ingest_sources() -> list:
+    """The sources the connectors bring into the ingest cycle, in cycle order.
+
+    `[(source_id, "package.module:function", order, connector_key), ...]`, sorted by `order` (then
+    source id). A source id declared twice is a bug in a connector file and raises, because the
+    status of one source would silently overwrite the other's."""
+    out, seen = [], {}
+    for key, cls in _classes.items():
+        for entry in getattr(cls, "ingest_sources", ()) or ():
+            sid, target, order = entry
+            if sid in seen:
+                raise ValueError(f"sorgente di ingest duplicata '{sid}': {seen[sid]} e {key}")
+            seen[sid] = key
+            out.append((sid, target, int(order), key))
+    return sorted(out, key=lambda e: (e[2], e[0]))
 
 
 def known_images() -> dict:
