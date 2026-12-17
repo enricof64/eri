@@ -992,6 +992,47 @@
    "title": "DayGroup",
    "type": "object"
   },
+  "DayMovement": {
+   "additionalProperties": false,
+   "properties": {
+    "account": {
+     "title": "Account",
+     "type": "string"
+    },
+    "amount_cents": {
+     "title": "Amount Cents",
+     "type": "integer"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Category"
+    },
+    "description": {
+     "title": "Description",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "amount_cents",
+    "description",
+    "account"
+   ],
+   "title": "DayMovement",
+   "type": "object"
+  },
   "Dividend": {
    "additionalProperties": false,
    "properties": {
@@ -3731,6 +3772,45 @@
     "basis"
    ],
    "title": "Categories",
+   "type": "object"
+  },
+  "DayMovements": {
+   "additionalProperties": false,
+   "description": "SPEC 943.14: the outflows behind one cell of the daily-spend heatmap (additive, optional route `daily-spend/day`).",
+   "properties": {
+    "basis": {
+     "title": "Basis",
+     "type": "string"
+    },
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "day": {
+     "format": "date",
+     "title": "Day",
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/$defs/DayMovement"
+     },
+     "title": "Items",
+     "type": "array"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "items",
+    "total",
+    "count",
+    "basis"
+   ],
+   "title": "DayMovements",
    "type": "object"
   },
   "Goals": {

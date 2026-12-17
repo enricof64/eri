@@ -18,6 +18,7 @@ import { escHtml } from './esc.js';
 import { initials, hashIndex, clamp01, trend, arrow, DASH, fmtNum, monthLabel, monthShort, shiftMonth } from './format.js';
 import { PERIODS, NW_VIEWS, ALLOC_DIMS, can, totalFor, seriesFor, seriesChange, groupAccounts, liabilitiesOf } from './contract.js';
 import { lineArea, donut, bars, sparkline, sankey, dataTable, colorAt } from './charts.js';
+import { planViews, MONTH_VIEWS, renderPlanView } from './plan-screens.js';
 
 const AVATAR_COLORS = ['#F4B860', '#B3A6FF', '#7FD6C8', '#FF8A80', '#E0C48A', '#8AB4F8'];
 
@@ -373,9 +374,16 @@ function monthBar(b, h) {
 }
 
 export function renderBudget(d, st, h) {
-  const view = BUDGET_VIEWS.includes(st.bd) ? st.bd : 'overview';
-  const seg = segment(BUDGET_VIEWS.map(v => ({ value: v, label: h.t(`finance.budget.view.${v}`) })), view, 'fx-bd', h.t('finance.budget.region'), h);
+  // SPEC 943: the plan's views exist only where the server declared their capability; with none declared this is today's screen, byte for byte
+  const extra = planViews(st.caps);
+  const views = extra.length ? BUDGET_VIEWS.concat(extra) : BUDGET_VIEWS;
+  const view = views.includes(st.bd) ? st.bd : 'overview';
+  const seg = segment(views.map(v => ({ value: v, label: h.t(`finance.budget.view.${v}`) })), view, 'fx-bd', h.t('finance.budget.region'), h);
   if (view === 'recurring') return `<section class="fx-card">${String(seg)}</section>` + renderRecurring(d.recurring, h);
+  if (extra.includes(view)) {
+    const month = MONTH_VIEWS.has(view) && d.budget ? monthBar(d.budget, h) : '';
+    return `<section class="fx-card">${String(month)}${String(seg)}</section>` + renderPlanView(view, d.plan || {}, d.budget, st, h);
+  }
   const b = d.budget;
   const head = `<section class="fx-card">${String(monthBar(b, h))}${String(seg)}</section>`;
   if (view === 'categories') return head + renderCategories(b, d.drill, st, h);

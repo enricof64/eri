@@ -7,7 +7,7 @@ import { PERIODS, NW_VIEWS, ALLOC_DIMS } from '../js/finance/contract.js';
 
 const dir = new URL('../js/finance/', import.meta.url);
 // contract.js / client.js hold the server's error CODES (`finance.view_disabled`…), which are not catalog keys: only the files that call t() are scanned.
-const SRC = ['screens.js', 'page.js', 'data-tab.js', 'split-tab.js'].map(f => readFileSync(new URL(f, dir), 'utf8')).join('\n')
+const SRC = ['screens.js', 'plan-screens.js', 'page.js', 'data-tab.js', 'split-tab.js'].map(f => readFileSync(new URL(f, dir), 'utf8')).join('\n')
   + readFileSync(new URL('../js/tabs/finanza.js', import.meta.url), 'utf8');
 
 test('every literal finance.* key used in the code exists in English AND Italian', () => {
@@ -23,7 +23,15 @@ test('the dynamic key families are complete in both languages', () => {
     'finance.inv.tab.': ['positions', 'performance', 'lots', 'movements', 'dividends'],
     'finance.attention.kind.': ['stale_prices', 'frozen_account', 'consent_expiring', 'anomaly', 'missing_price', 'negative_cash'],
     'finance.severity.': ['alert', 'warn', 'info'],
-    'finance.budget.view.': ['overview', 'categories', 'flows', 'recurring'],
+    'finance.budget.view.': ['overview', 'categories', 'flows', 'recurring', 'limits', 'month', 'transfers', 'subscriptions', 'afford'],
+    'finance.plan.wf.': ['income', 'fixed', 'recurring', 'variable', 'invested', 'remaining', 'deficit'],
+    'finance.plan.kind.': ['fixed', 'flexible', 'system'],
+    'finance.plan.rollover.': ['carry', 'cap'],
+    'finance.plan.af.verdict.': ['room', 'tight', 'buffer', 'no', 'unknown'],
+    'finance.plan.af.term.': ['L', 'I', 'B', 'R', 'E', 'V', 'C', 'safe', 'X', 'after'],
+    'finance.plan.sub.cad.': ['weekly', 'biweekly', 'monthly', 'quarterly', 'semiannual', 'annual'],
+    'finance.plan.sub.state.': ['paused', 'ended', 'maybe'],
+    'finance.plan.sub.ev.': ['price_up', 'price_down', 'late', 'ended_candidate', 'renewal', 'trial_to_paid', 'overlap'],
     'finance.cadence.': ['weekly', 'monthly', 'quarterly', 'yearly'],
     'finance.nav.': ['today', 'portfolio', 'budget', 'household', 'data', 'assets'],
     'finance.as.cat.': ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other'],
@@ -53,4 +61,6 @@ test('no string is hard-coded in the screens: every visible text goes through t(
   const screens = readFileSync(new URL('screens.js', dir), 'utf8');
   const stray = [...screens.matchAll(/>([A-Za-z][A-Za-z ]{3,})</g)].map(m => m[1]);
   assert.deepEqual(stray, []);
+  const plan = readFileSync(new URL('plan-screens.js', dir), 'utf8') + readFileSync(new URL('plan-charts.js', dir), 'utf8');
+  assert.deepEqual([...plan.matchAll(/>([A-Za-z][A-Za-z ]{3,})</g)].map(m => m[1]), []);
 });

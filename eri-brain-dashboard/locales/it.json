@@ -9609,7 +9609,12 @@
         "overview": "Panoramica",
         "categories": "Categorie",
         "flows": "Flussi",
-        "recurring": "Ricorrenti"
+        "recurring": "Ricorrenti",
+        "limits": "Limiti",
+        "month": "Mese",
+        "transfers": "Giroconti",
+        "subscriptions": "Abbonamenti",
+        "afford": "Posso permettermelo?"
       },
       "prev": "Mese precedente",
       "next": "Mese successivo",
@@ -9825,6 +9830,228 @@
         "generic": "Non è stato possibile salvare. Riprova.",
         "amount": "Scrivi un importo maggiore di zero.",
         "income": "Scrivi il tuo reddito mensile."
+      }
+    },
+    "plan": {
+      "loading": "Caricamento…",
+      "excludes_links": "I giroconti tra i tuoi conti che hai collegato sono esclusi.",
+      "write_done": "Fatto. Puoi annullare da questo elenco.",
+      "write_failed": "Non sono riuscito a salvare la modifica.",
+      "needs_card": "Le tue impostazioni richiedono l'approvazione dal telefono per ogni modifica: chiedilo a ERI in chat.",
+      "stale": "I dati sono cambiati nel frattempo: la schermata è stata ricaricata, riprova.",
+      "limits": {
+        "title": "Limiti del mese",
+        "none": "Nessun limite per ora. Chiedi a ERI di fissarne uno per una categoria, o accetta un suggerimento qui sotto.",
+        "hint": "Ogni barra è quanto hai speso rispetto al limite. La linea verticale è quanto del mese è trascorso: una barra oltre la linea è in anticipo sul calendario."
+      },
+      "kind": {
+        "fixed": "fisso",
+        "flexible": "flessibile",
+        "system": "tutto il resto"
+      },
+      "rollover": {
+        "carry": "si riporta",
+        "cap": "si riporta, con tetto"
+      },
+      "left": "restano {amount}",
+      "over": "{amount} oltre",
+      "projected": "Previsto a fine mese: {amount}",
+      "pace": {
+        "none": "Ritmo non ancora calcolabile",
+        "on": "In linea",
+        "ahead": "{n} punti avanti al calendario",
+        "behind": "{n} punti indietro rispetto al calendario"
+      },
+      "bar": {
+        "label": "{name}: speso {spent} su {target}"
+      },
+      "legend": {
+        "carried": "riportato",
+        "limit": "fine del limite",
+        "elapsed": "quota di mese trascorsa"
+      },
+      "chart": {
+        "limits": "Limiti e spesa",
+        "heat": "Spesa per giorno",
+        "wf": "Dal reddito a quello che resta",
+        "transfers": "Giroconti tra i tuoi conti",
+        "subs": "Abbonamenti e pagamenti ricorrenti",
+        "afford": "Da quello che hai a quello che resta dopo l'acquisto",
+        "roll": "Riportato, limite e speso dei limiti che si riportano"
+      },
+      "col": {
+        "target": "Limite",
+        "carried": "Riportato",
+        "spent": "Speso",
+        "available": "Disponibile",
+        "pace": "Ritmo",
+        "projected": "Previsto",
+        "level": "Intensità (da 0 a 4)",
+        "payments": "Pagamenti",
+        "from": "Da",
+        "to": "A",
+        "amount": "Importo",
+        "status": "Stato",
+        "cadence": "Cadenza",
+        "yearly": "Ogni anno",
+        "next": "Prossima scadenza"
+      },
+      "suggested": {
+        "title": "Limiti suggeriti",
+        "row": "ora {current}, la mediana degli ultimi tre mesi interi suggerisce {suggested}",
+        "set": "Imposta {amount}"
+      },
+      "heat": {
+        "title": "Spesa per giorno",
+        "none": "Nessuna spesa registrata in questo mese.",
+        "hint": "Scegli un giorno per leggerne il totale.",
+        "l0": "niente",
+        "cell": "{day}: {amount} in {n} pagamenti",
+        "cell0": "{day}: niente speso",
+        "total": "Totale {amount} in {n} giorni"
+      },
+      "wf": {
+        "title": "Cascata del mese",
+        "none": "Troppi pochi movimenti in questo mese per disegnarla.",
+        "left": "Resta a fine mese",
+        "income": "Entrate",
+        "fixed": "Fisse",
+        "recurring": "Ricorrenti",
+        "variable": "Variabili",
+        "invested": "Investito",
+        "remaining": "Resta",
+        "deficit": "Ammanco"
+      },
+      "uncategorised": "Senza categoria",
+      "tr": {
+        "title": "Giroconti tra i tuoi conti",
+        "hint": "I soldi che sposti tra i tuoi conti non sono né spesa né entrata. I due movimenti restano come li ha dati la banca; il collegamento li tiene solo fuori dai totali.",
+        "queue": {
+          "title": "Da controllare ({n})",
+          "none": "Niente da controllare."
+        },
+        "why": {
+          "review": "Serve una tua decisione"
+        },
+        "option": "Opzione {n}",
+        "score": "corrispondenza {n}%",
+        "fee": "commissione {amount}",
+        "link": "Collega come giroconto",
+        "reject": "Non sono gli stessi soldi",
+        "linked": {
+          "title": "Collegati ({n})",
+          "none": "Nessun giroconto collegato per ora."
+        },
+        "external": "fuori dai tuoi conti",
+        "by_engine": "collegato da ERI",
+        "by_you": "collegato da te",
+        "undo": "Annulla collegamento",
+        "rules": {
+          "title": "Regole ({n})",
+          "none": "Nessuna regola appresa per ora."
+        },
+        "rule_delete": "Elimina regola",
+        "review_only": "solo da controllare",
+        "unallocated": "Addebiti carta non abbinati ({n})",
+        "status": {
+          "linked": "collegato",
+          "review": "da controllare"
+        },
+        "auto": {
+          "title": "Collega da solo gli abbinamenti sicuri",
+          "on": "Attivo",
+          "off": "Spento",
+          "hint": "Se attivo, ERI collega solo le coppie di cui è molto sicura e le elenca qui con un annulla. Quelle incerte aspettano sempre te.",
+          "offer": "Ci sono coppie in attesa: puoi attivarlo per risparmiare i tocchi."
+        }
+      },
+      "sub": {
+        "title": "Abbonamenti e pagamenti ricorrenti",
+        "none": "Nessun pagamento ricorrente rilevato per ora.",
+        "yearly": "Circa {amount} l'anno",
+        "calendar": {
+          "title": "Calendario delle scadenze",
+          "none": "Nessuna prossima scadenza nota."
+        },
+        "ranking": "Costo all'anno",
+        "price": {
+          "title": "Variazioni di prezzo",
+          "none": "Nessuna variazione di prezzo vista.",
+          "label": "{name}: da {from} a {to}"
+        },
+        "events": "Da guardare",
+        "maybe": "Forse ricorrenti ({n})",
+        "note": "ERI riferisce quello che vede. Non disdice, non sospende e non contatta nessuno.",
+        "cad": {
+          "weekly": "settimanale",
+          "biweekly": "ogni due settimane",
+          "monthly": "mensile",
+          "quarterly": "trimestrale",
+          "semiannual": "due volte l'anno",
+          "annual": "annuale"
+        },
+        "state": {
+          "paused": "in pausa",
+          "ended": "terminato",
+          "maybe": "forse"
+        },
+        "ev": {
+          "price_up": "Prezzo aumentato",
+          "price_down": "Prezzo diminuito",
+          "late": "Pagamento in ritardo",
+          "ended_candidate": "Sembra interrotto",
+          "renewal": "Rinnovo in arrivo",
+          "trial_to_paid": "La prova è diventata a pagamento",
+          "overlap": "Servizi sovrapposti"
+        }
+      },
+      "af": {
+        "question": "Posso permettermelo?",
+        "title": "La risposta",
+        "amount": "Importo",
+        "date": "Fino al (facoltativo)",
+        "go": "Controlla",
+        "ask": "Scrivi un importo per vedere cosa resterebbe.",
+        "buffer": "il tuo margine",
+        "verdict": {
+          "room": "Sì, con margine",
+          "tight": "Sì, ma stretto",
+          "buffer": "Solo usando il tuo margine",
+          "no": "No",
+          "unknown": "Non posso dirlo: mancano dei dati"
+        },
+        "after": "Resta dopo l'acquisto: {amount}, fino al {date}.",
+        "note": "È un'aritmetica sui tuoi dati, non una consulenza finanziaria.",
+        "term": {
+          "L": "Quello che hai",
+          "I": "Entrate previste",
+          "B": "Margine",
+          "R": "Scadenze",
+          "E": "Limiti ancora da spendere",
+          "V": "Spesa abituale",
+          "C": "Addebiti carta",
+          "safe": "Spendibile in sicurezza",
+          "X": "L'acquisto",
+          "after": "Dopo"
+        }
+      },
+      "edit": {
+        "label": "Limite per {name}",
+        "save": "Salva limite",
+        "bad": "Scrivi un importo sopra zero, per esempio 250 o 250,50."
+      },
+      "roll": {
+        "title": "Riporto e fondi accantonati",
+        "none": "Nessun limite si riporta per ora. Chiedi a ERI di impostare un riporto su un limite.",
+        "hint": "Barra in alto: quanto è stato riportato, poi il limite di questo mese. Barra in basso: quanto hai speso. Un inizio tratteggiato significa che lo sforamento del mese scorso è già usato.",
+        "label": "{name}: riportato {carried}, limite {target}, speso {spent}",
+        "carried": "riportato",
+        "target": "limite"
+      },
+      "day": {
+        "title": "Spesa del {day}",
+        "none": "Niente speso in questo giorno.",
+        "more": "Altri {n} non mostrati."
       }
     }
   }

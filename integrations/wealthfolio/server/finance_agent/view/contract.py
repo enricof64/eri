@@ -769,9 +769,28 @@ class Reconciliation(_M):
     window_days: int
 
 
+
+
+class DayMovement(_M):
+    id: str
+    amount_cents: int                          # positive: money that left
+    description: str
+    category: Optional[str] = None
+    account: str
+
+
+class DayMovements(_M):
+    """SPEC 943.14: the outflows behind one cell of the daily-spend heatmap (additive, optional route `daily-spend/day`)."""
+    day: date
+    items: List[DayMovement]
+    total: int                                 # cents, the whole day even when `items` is capped
+    count: int
+    basis: str
+
+
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
           Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
-          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets)
+          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements)
 
 
 def json_schema() -> dict:
