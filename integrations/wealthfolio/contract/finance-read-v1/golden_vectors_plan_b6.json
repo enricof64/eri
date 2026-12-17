@@ -1,0 +1,17 @@
+{
+  "contract_version": "1",
+  "note": "INVENTED, hand-worked (SPEC 943.14, B6). Transactions as [id, day, cents (negative = out), tipo, pending]. `day_movements(day)` lists the booked outflows of that day; total and count are of the whole day. Read by tests/test_plan_b6_charts.py; Kotlin and web are TODO copies.",
+  "txs": [
+    ["a", "2026-03-02", -1000, "uscita", false],
+    ["b", "2026-03-02", -500, "uscita", false],
+    ["c", "2026-03-02", 2500, "entrata", false],
+    ["d", "2026-03-02", -700, "uscita", true],
+    ["e", "2026-03-02", -9000, "investimento", false],
+    ["f", "2026-03-03", -200, "uscita", false]
+  ],
+  "cases": [
+    {"day": "2026-03-02", "ids": ["a", "b"], "total": 1500, "count": 2},
+    {"day": "2026-03-03", "ids": ["f"], "total": 200, "count": 1},
+    {"day": "2026-03-04", "ids": [], "total": 0, "count": 0}
+  ]
+}

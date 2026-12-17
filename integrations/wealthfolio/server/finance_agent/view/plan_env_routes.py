@@ -140,6 +140,14 @@ async def daily_spend(request: Request, month: str = Query("", pattern=f"^({_MON
     return charts.daily_spend(await _txs(request, who, m, 1), m, s.week_start)
 
 
+@router.get("/daily-spend/day", dependencies=[Depends(_gate("CHARTS"))])
+async def daily_spend_day(request: Request, day: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$"), who: Caller = Depends(_caller)):
+    """The movements behind one heatmap cell. Same transactions, same single transfer filter as `daily-spend`."""
+    m = day[:7]
+    accts, _, _ = await _accounts(request, who)
+    return charts.day_movements(await _txs(request, who, m, 1), day, {a.id: a.name for a in accts})
+
+
 @router.get("/waterfall", dependencies=[Depends(_gate("CHARTS"))])
 async def waterfall(request: Request, month: str = Query("", pattern=f"^({_MONTH[1:-1]})?$"), who: Caller = Depends(_caller)):
     m = _month(month)
