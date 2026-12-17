@@ -236,6 +236,13 @@ jobs:
         working-directory: eri-mcp
         run: python -m pytest tests -q -ra --tb=short
 
+      # eri-core: the supervisor of the core image (ERI_ROLES): role selection, the environment each role is given,
+      # real child processes (prefixed logs, restart with backoff, crash loop, graceful stop, the account drop) and the
+      # per-role health report. Standard library only; no network.
+      - name: Test eri-core
+        working-directory: eri-core
+        run: python -m pytest tests -q -ra --tb=short
+
       # attachment-gate: the HTTP front of the e-mail attachment pipeline. The pipeline itself
       # (policy, extractors, clamd client, store) is tested in packages/brain_core/test_attachments.py.
       # clamd is a fake that speaks the real INSTREAM protocol; the sandbox runs in-process.
@@ -272,6 +279,7 @@ jobs:
             echo "| Test eri-brain-mcp | \`cd eri-brain-mcp && python -m pytest tests -q\` |"
             echo "| Test eri-coding-mcp | \`cd eri-coding-mcp && python -m pytest tests -q\` |"
             echo "| Test eri-mcp | \`cd eri-mcp && python -m pytest tests -q\` |"
+            echo "| Test eri-core | \`cd eri-core && python -m pytest tests -q\` |"
             echo
             echo "None of the suites uses the network or the database: if they pass"
             echo "locally and fail here, suspect a dependency not"

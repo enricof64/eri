@@ -12,6 +12,8 @@ docker-compose.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own im
 docker-compose.code.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.contacts.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.matrix.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
+docker-compose.core.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
+docker-compose.core-mcp.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own images: release selector SB_TAG, pin it in .env (see «Versioni» in the file)
 docker-compose.models.yml | image-floating | eri\}/[\w-]+:\$\{SB_TAG:-latest\} | own image (eri-brain-api reused by the one-shot models-init): release selector SB_TAG
 noop-bridge/compose.example.yml | image-floating | eri/noop-bridge:latest | example snippet of an own image; production uses sha- tags (SB_TAG)
 

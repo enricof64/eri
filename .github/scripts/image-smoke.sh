@@ -120,6 +120,28 @@ case "$SVC" in
     # the real CMD: both bearer listeners up, then the image's own health check (every listener accepts a connection)
     start "${FAKE[@]}"
     ;;
+  eri-core)
+    # One image, five roles. Offline, each role is checked as far as it can go without a database:
+    #  api   statically (it connects to Postgres at import) and imported for real with mem0.Memory stubbed;
+    #  rag   statically and imported for real;
+    #  mcp + dashboard   the real CMD: the supervisor starts both, nginx renders its configuration and listens, the
+    #        MCP listeners accept connections, and the image's own health check (`python -m eri_core --check`) passes;
+    #  auth  refused without its settings (a gate is never started half configured).
+    imports --path /app/packages --path /opt/eri/api --path /app server
+    imports --path /app/packages --path /opt/eri/rag --path /app server
+    imports --path /app eri_core.__main__ eri_mcp.__main__ brain_auth brain_oauth mcp_factory brain_modules
+    say "import: api (mem0.Memory stubbed) and rag, each from its own directory"
+    timeout "$T" docker run --rm --network none -w /opt/eri/api "${FAKE[@]}" --entrypoint python "$IMG" -c \
+      "from unittest import mock; import mem0; mem0.Memory.from_config = classmethod(lambda c, cfg: mock.MagicMock()); import server; print('import ok: api server')"
+    timeout "$T" docker run --rm --network none -w /opt/eri/rag "${FAKE[@]}" --entrypoint python "$IMG" -c "import server; print('import ok: rag server')"
+    say "plan: the default roles, and auth refused without OIDC settings"
+    timeout "$T" docker run --rm --network none --entrypoint python "$IMG" -m eri_core --plan
+    if timeout "$T" docker run --rm --network none -e ERI_ROLES=auth --entrypoint python "$IMG" -m eri_core --plan; then
+      say "role auth started without its settings"; exit 1
+    fi
+    timeout "$T" docker run --rm --network none --entrypoint sh "$IMG" -c 'oauth2-proxy --version && id eri-rag && id eri-mcp && id eri-web && id eri-auth'
+    start -e ERI_ROLES=dashboard,mcp -e ASSIST_URL=http://127.0.0.1:9 -e VOICE_URL=http://127.0.0.1:9 "${FAKE[@]}"
+    ;;
   eri-rag-api)
     imports --path /app/packages server
     import_ "${FAKE[@]}" -- server
