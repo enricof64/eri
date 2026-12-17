@@ -77,7 +77,8 @@ jobs:
       # Verified on 2026-10-06 line by line against the COPYs:
       #   eri-brain-api       → packages/, shared/rest_auth.py
       #   eri-brain-ingest    → packages/, scripts/, eri-brain-ingest/extractors/
-      #   eri-brain-mcp, eri-coding-mcp → shared/brain_auth.py, shared/brain_oauth.py
+      #   eri-mcp (the two MCP servers) → eri-brain-mcp/, eri-coding-mcp/, shared/brain_auth.py,
+      #                     shared/brain_oauth.py, shared/mcp_factory.py, packages/brain_core/modules.py
       #   eri-rag-api → shared/rest_auth.py
       #   code-runner    → code-runner/code_runner (+ its requirements)
       #   code-sandbox   → code-sandbox/ + the requirements it preinstalls

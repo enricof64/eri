@@ -6,6 +6,7 @@
     docker compose exec -T eri-brain-api python - probe-mem0 < install/harden_token.py
     docker compose exec -T eri-brain-api python - probe-rag  < install/harden_token.py
     docker compose exec -T brain-assist python - probe-peer < install/harden_token.py
+    docker compose exec -T eri-mcp python - probe-mcp < install/harden_token.py
 
 verify      is the service token of this container (BRAIN_REST_TOKEN) a valid,
             never-expiring, scope-`all` row of mcp_tokens? Prints valid/invalid.
@@ -117,7 +118,38 @@ def probe_peer():
     ])
 
 
-CMDS = {"verify": verify, "mint": mint, "probe-mem0": probe_mem0, "probe-rag": probe_rag, "probe-peer": probe_peer}
+def probe_mcp():
+    """The MCP listener answers like a server that checks tokens: 401 without one and with a wrong one, a
+    handshake with the service token (a registered scope-`all` token is a valid MCP token). Runs in the
+    eri-mcp container, against its first configured listener (brain 8766, else coding 8767)."""
+    first = (os.environ.get("MCP_ENDPOINTS") or "brain,coding").replace(" ", ",").split(",")[0].strip() or "brain"
+    url = f"http://127.0.0.1:{8767 if first == 'coding' else 8766}/mcp"
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "install", "version": "0"}}}
+    accept = {"Accept": "application/json, text/event-stream"}
+
+    def post(token):
+        h = dict(accept)
+        if token:
+            h["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(url, data=json.dumps(init).encode(), method="POST",
+                                     headers=dict(h, **{"Content-Type": "application/json"}))
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except (urllib.error.URLError, OSError):
+            return 0
+    return _checks([
+        (f"eri-mcp ({first}) without a token", post(""), 401),
+        (f"eri-mcp ({first}) with a wrong token", post("sbmcp_not-a-real-token"), 401),
+        (f"eri-mcp ({first}) handshake with the service token", post(REST), 200),
+    ])
+
+
+CMDS = {"verify": verify, "mint": mint, "probe-mem0": probe_mem0, "probe-rag": probe_rag, "probe-peer": probe_peer,
+        "probe-mcp": probe_mcp}
 
 if __name__ == "__main__":
     name = sys.argv[1] if len(sys.argv) > 1 else ""

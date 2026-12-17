@@ -28,8 +28,27 @@ PRIVILEGE_EXCEPTIONS: dict[str, str] = {
 }
 
 
+class _ComposeLoader(yaml.SafeLoader):
+    """Compose's `!override` and `!reset` tags (docker-compose.memory.yml, docker-compose.mcp-split.yml): read the value as is."""
+
+
+def _tagged(loader, tag_suffix, node):
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node)
+    return loader.construct_scalar(node)
+
+
+_ComposeLoader.add_multi_constructor("!", _tagged)
+
+
+def load_compose(text):
+    return yaml.load(text, Loader=_ComposeLoader)
+
+
 def _services(path=COMPOSE):
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = load_compose(path.read_text(encoding="utf-8"))
     return data.get("services") or {}
 
 
@@ -69,7 +88,7 @@ def test_no_privileged_no_cap_add_and_no_docker_socket():
 # Images that run as a non-root USER (security audit 2026-12-04). They keep no state and mount nothing
 # writable. The others still run as root and are listed, with the reason, in the owner's host notes
 # (they own volumes created by root or need a privileged helper): do not add a name here without a USER line.
-NON_ROOT_IMAGES = ("eri-brain-mcp", "eri-rag-api", "browser-agent", "matrix-login-proxy")
+NON_ROOT_IMAGES = ("eri-mcp", "eri-rag-api", "browser-agent", "matrix-login-proxy")
 
 
 def test_stateless_images_run_non_root():

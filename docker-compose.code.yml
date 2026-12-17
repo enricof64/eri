@@ -127,7 +127,7 @@ services:
       CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?openssl rand -hex 32}
       CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
       CODE_ASSIST_URL: http://brain-assist:8000
-      CODE_GRAPH_MCP_URL: http://eri-coding-mcp:8766/mcp
+      CODE_GRAPH_MCP_URL: http://eri-mcp:8767/mcp   # the coding listener of eri-mcp (`eri-mcp-coding:8767` with docker-compose.mcp-split.yml)
       # Server tools through code-hostd (only with --profile code-host; without
       # it the runner reports them unavailable).
       CODE_HOSTD_SOCKET: /run/code-hostd/hostd.sock
@@ -161,8 +161,8 @@ services:
       CODE_EGRESS_KEY: ${CODE_EGRESS_KEY:?openssl rand -hex 32}
       CODE_PRIORITY_URL: http://brain-assist:8000/v1/code/internal/priority
       CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
-      CODE_MCP_BRAIN_URL: http://eri-brain-mcp:8766/mcp
-      CODE_MCP_CODING_URL: http://eri-coding-mcp:8766/mcp
+      CODE_MCP_BRAIN_URL: http://eri-mcp:8766/mcp
+      CODE_MCP_CODING_URL: http://eri-mcp:8767/mcp
       # 2026-11-14: default 20 -> 50. The F5 benchmark corpus sent 22 images
       # in one request and got rejected (egress.image_too_big); the per-image
       # (CODE_EGRESS_MAX_IMAGE_MB=8) and total-body (CODE_EGRESS_MAX_BODY_MB=32)

@@ -312,9 +312,11 @@ def test_erase_completes_and_writes_the_tombstone_when_assist_is_not_installed(c
 
 def test_eri_modules_without_assist_skips_it_and_a_listed_assist_still_runs(client, world, monkeypatch):
     monkeypatch.setenv("ERI_MODULES", "memory,rag")
+    monkeypatch.setattr(E, "_assist_token", lambda: "")          # no token: nothing reaches an assistant
     body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
     assert body["status"] == "erased" and "assist_stores" in body["skipped"]
     monkeypatch.setenv("ERI_MODULES", "memory,assist")
+    monkeypatch.setattr(E, "_assist_token", lambda: "tok")
     body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
     assert "assist_stores" not in body["skipped"] and "/v1/internal/erase" in [c[0] for c in world]
 
@@ -329,3 +331,10 @@ def test_assist_configured_but_down_is_still_partial_and_holds_the_tombstone(cli
     body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
     assert body["status"] == "partial" and "assist_stores" in body["failed"] and "assist_stores" not in body["skipped"]
     assert not any("UPDATE brain_users" in q for q in _deletes())
+
+
+def test_a_list_without_assist_never_skips_the_layer_when_the_assistant_is_configured(client, world, monkeypatch):
+    """`ERI_MODULES=finance` on an essential install names no `assist`, but brain-assist holds chats and has a token."""
+    monkeypatch.setenv("ERI_MODULES", "finance")
+    body = client.post("/v1/admin/erase", headers=ADMIN, json={"kind": "user", "id": "bob", "confirm": "bob"}).json()
+    assert "assist_stores" not in body["skipped"] and "/v1/internal/erase" in [c[0] for c in world]

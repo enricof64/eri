@@ -8,7 +8,7 @@
 #
 # Image: GRAPHIFY_IMAGE if set; otherwise the image the running coding-MCP
 # container uses (GRAPHIFY_IMAGE_CONTAINERS, space-separated container names,
-# default eri-coding-mcp). Asking the live container is deliberate: an image
+# default eri-mcp). The throwaway container runs as root (--user 0:0): the eri-mcp image itself is non-root, this job writes the graphs. Asking the live container is deliberate: an image
 # that no container uses is removed by the first `docker image prune`, and a
 # tag written by hand goes stale when the service moves to a newer one. If
 # neither gives an image the job fails loudly instead of guessing.
@@ -93,7 +93,7 @@ if [ -n "${GRAPHIFY_IMAGE:-}" ]; then
   IMMAGINE="$GRAPHIFY_IMAGE"
 else
   IMMAGINE=""
-  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-coding-mcp}; do
+  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-mcp eri-coding-mcp}; do
     IMMAGINE=$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null) && [ -n "$IMMAGINE" ] && break
     IMMAGINE=""
   done
@@ -121,7 +121,7 @@ export OLLAMA_API_KEY="$GRAPHIFY_LLM_KEY"
 JOB_SECONDS="${GRAPHIFY_JOB_SECONDS:-5400}"
 export GRAPHIFY_DEADLINE=$(( $(date +%s) + JOB_SECONDS - 900 ))
 timeout --foreground --signal=TERM --kill-after=15 "${JOB_SECONDS}s" \
- docker run --rm -i --name "$JOB_NAME" --label eri.graphify.update=1 \
+ docker run --rm -i --user 0:0 --name "$JOB_NAME" --label eri.graphify.update=1 \
   -v "$SCRIPT_DIR/graphify_guard.py:/opt/graphify_guard.py:ro" \
   -e PYTHONHASHSEED=0 \
   -e GRAPHIFY_RUN_ID \

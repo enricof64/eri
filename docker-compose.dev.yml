@@ -49,36 +49,16 @@ services:
       - ${BRAIN_SRC_DIR:-.}/shared/rest_auth.py:/app/rest_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/packages:/app/packages:ro
 
-  eri-brain-mcp:
+  # One image, both MCP servers and the entrypoint: override the files you are working on.
+  eri-mcp:
     logging: *default-logging
     volumes:
-      - ${BRAIN_SRC_DIR:-.}/eri-brain-mcp/server.py:/app/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-brain-mcp/server.py:/app/brain_mcp/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/coding_mcp/server.py:ro
+      - ${BRAIN_SRC_DIR:-.}/eri-mcp/eri_mcp:/app/eri_mcp:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
       - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
-
-  # Same image and same code as eri-brain-mcp: if you override one you override the
-  # other too, otherwise two diverging versions of the same server run against
-  # the same eri-brain-api.
-  brain-mcp-oauth:
-    logging: *default-logging
-    volumes:
-      - ${BRAIN_SRC_DIR:-.}/eri-brain-mcp/server.py:/app/server.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
-
-  eri-coding-mcp:
-    logging: *default-logging
-    volumes:
-      - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
-
-  coding-mcp-oauth:
-    logging: *default-logging
-    volumes:
-      - ${BRAIN_SRC_DIR:-.}/eri-coding-mcp/server.py:/app/server.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_auth.py:/app/brain_auth.py:ro
-      - ${BRAIN_SRC_DIR:-.}/shared/brain_oauth.py:/app/brain_oauth.py:ro
+      - ${BRAIN_SRC_DIR:-.}/shared/mcp_factory.py:/app/mcp_factory.py:ro
 
   eri-brain-ingest:
     logging: *default-logging

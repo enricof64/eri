@@ -109,9 +109,16 @@ case "$SVC" in
     timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -c \
       "from unittest import mock; import mem0; mem0.Memory.from_config = classmethod(lambda c, cfg: mock.MagicMock()); import server; print('import ok: server')"
     ;;
-  eri-brain-mcp | eri-coding-mcp)
-    imports server
-    import_ "${FAKE[@]}" -- server
+  eri-mcp)
+    # One image, two servers: both are imported for real through the entrypoint's own loader, and the
+    # entrypoint's health check must pass with the default listeners up (run offline, placeholders only).
+    imports --path /app eri_mcp.__main__ brain_auth brain_oauth mcp_factory brain_modules
+    say "import: both servers through python -m eri_mcp --plan"
+    timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -m eri_mcp --plan
+    timeout "$T" docker run --rm --network none "${FAKE[@]}" --entrypoint python "$IMG" -c \
+      "from eri_mcp import __main__ as m, config, gating; ls,_=config.listeners(); s=m.build_all(ls, gating.enabled_fn()); print('built', sorted(s))"
+    # the real CMD: both bearer listeners up, then the image's own health check (every listener accepts a connection)
+    start "${FAKE[@]}"
     ;;
   eri-rag-api)
     imports --path /app/packages server
