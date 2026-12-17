@@ -553,21 +553,23 @@ jobs:
           for r in supervisor rag api mcp dashboard; do grep -q "\[$r\] " <<<"$logs" || { echo "::error::no [$r] lines"; exit 1; }; done
           # the exposed role cannot see the database password: its own account, its own environment
           docker compose exec -T eri-core python - <<'PY'
-          import os, glob
-          seen = {}
-          for p in glob.glob('/proc/[0-9]*'):
-              try:
-                  cmd = open(p + '/cmdline').read().replace('\0', ' ')
-                  uid = [l for l in open(p + '/status') if l.startswith('Uid:')][0].split()[1]
-                  env = open(p + '/environ').read().split('\0') if os.access(p + '/environ', os.R_OK) else None
-              except OSError:
-                  continue
-              if 'eri_mcp' in cmd and 'eri_core' not in cmd:
-                  seen['mcp'] = (uid, env)
-          uid, env = seen['mcp']
-          assert uid != '0', uid
-          assert env is not None and not any(e.startswith(('POSTGRES_PASSWORD=', 'BRAIN_ADMIN_TOKEN=')) for e in env), 'the MCP role holds a secret it should not'
-          print('mcp role: uid', uid, 'and no database password in its environment')
+          import json, os
+          from eri_core import roles
+          st = json.load(open('/tmp/eri-core/state.json'))['roles']['mcp']
+          pid = st['pid']
+          assert st['state'] == 'running' and pid > 0, st
+          uid = [l for l in open(f'/proc/{pid}/status') if l.startswith('Uid:')][0].split()[1]
+          assert uid != '0', 'the MCP role runs as root'
+          # what the supervisor hands the role (the same function it calls)
+          given = roles.mcp_env(os.environ)
+          assert not any(k in given for k in ('POSTGRES_PASSWORD', 'BRAIN_ADMIN_TOKEN', 'BRAIN_PROXY_SECRET')), 'the MCP role is given a secret it should not have'
+          # and what the process really holds, when the container lets root read it (it needs CAP_SYS_PTRACE, which Docker does not grant by default)
+          try:
+              env = open(f'/proc/{pid}/environ').read().split('\0')
+              assert not any(e.startswith(('POSTGRES_PASSWORD=', 'BRAIN_ADMIN_TOKEN=')) for e in env), 'the MCP role holds a secret'
+              print('mcp role: uid', uid, 'environment read from /proc: no database password')
+          except PermissionError:
+              print('mcp role: uid', uid, 'environment not readable from here (isolated); the allow-list gives it no database password')
           PY
           # kill the rag role: the supervisor restarts it, the others never notice
           docker compose exec -T eri-core python - <<'PY'
