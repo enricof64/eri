@@ -227,6 +227,12 @@ def test_a_profile_owner_who_is_not_the_job_owner_sees_profile_mailboxes_but_not
     assert "a" * 24 not in {i["id"] for i in get(http, "/agents/profile:support/timeline", "sbmcp_frank").json()["items"]}
     assert get(http, f"/agents/assistant:assistant/timeline", "sbmcp_frank").status_code == 404
     assert get(http, f"/agents/assistant:assistant/entries/{'a' * 24}", "sbmcp_frank").status_code == 404
+    # the document intake of a person is theirs: a profile owner does not see it, the person and an administrator do
+    L.record_items("profile", "erin", "assistant", [{"lk": "d" * 24, "via": "intake", "kind": "document", "action": "intake", "filed": {"filed": 1}, "from_domain": "alice.example"}], shadow=False)
+    assert get(http, f"/agents/intake:assistant/entries/{'d' * 24}", "sbmcp_frank").status_code == 404
+    assert "intake:assistant" not in [x["id"] for x in get(http, "/agents", "sbmcp_frank").json()["agents"]]
+    assert get(http, f"/agents/intake:assistant/entries/{'d' * 24}", "sbmcp_erin").status_code == 200
+    assert get(http, f"/agents/intake:assistant/entries/{'d' * 24}", "sbmcp_amy").status_code == 200
 
 
 def test_no_agent_mail_no_screen_and_the_flag_off_is_404(world, http, monkeypatch):

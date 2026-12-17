@@ -35,8 +35,12 @@ class Scope:
     def __init__(self, uid: str, admin: bool, profile_owner: bool):
         self.uid, self.admin, self.profile_owner = uid, admin, profile_owner
 
-    def may(self, source: str, owner: str) -> bool:
-        return self.admin or (bool(owner) and owner == self.uid) or (source == "profile" and self.profile_owner)
+    def may(self, source: str, owner: str, agent: str = "") -> bool:
+        """The row's person and an administrator always; the profile owners for the profile mailboxes, but NOT for the document intake of a
+        person (it is that person's own forwarding address: its rows are theirs, whatever job wrote them)."""
+        if self.admin or (bool(owner) and owner == self.uid):
+            return True
+        return source == "profile" and self.profile_owner and not agent.startswith("intake:")
 
 
 async def scope_of(p: Any, uid: str) -> Scope:
@@ -61,7 +65,7 @@ def _agent_name(aid: str) -> str:
 async def agents_for(sc: Scope) -> List[Dict[str, Any]]:
     """Every agent mailbox this person may see, with its counts. Empty = the install has no agent mail for them (the API answers 404)."""
     seen = await asyncio.to_thread(ledger.distinct_agents)
-    visible = {a: (s, ac, o) for a, s, ac, o in seen if sc.may(s, o)}
+    visible = {a: (s, ac, o) for a, s, ac, o in seen if sc.may(s, o, a)}
     out: List[Dict[str, Any]] = []
     doc = mp.load()
     for pid, prof in sorted(doc["profiles"].items()):
@@ -74,7 +78,7 @@ async def agents_for(sc: Scope) -> List[Dict[str, Any]]:
     profiled = {p["account"] for p in doc["profiles"].values() if p["account"]}
     for acct in himalaya.autoreply_accounts():                       # the assistant's own address, single-address job (only while no profile runs it)
         aid = f"assistant:{acct}"
-        if aid in have or (mp.active() and acct in profiled) or not sc.may("assistant", _cfg_owner()):
+        if aid in have or (mp.active() and acct in profiled) or not sc.may("assistant", _cfg_owner(), aid):
             continue
         acc = himalaya.account(acct)
         out.append({"id": aid, "kind": "assistant", "label": acct, "address": getattr(acc, "email", "") or "", "account": acct, "preset": "",
@@ -134,14 +138,14 @@ def _public(e: Dict[str, Any], pending: Dict[str, Dict[str, Any]], audit: List[D
     return d
 
 
-def timeline(agent_ids: List[str], *, outcome: str = "", before: Optional[float] = None, limit: int = 50) -> Dict[str, Any]:
+def timeline(sc: Scope, agent_ids: List[str], *, outcome: str = "", before: Optional[float] = None, limit: int = 50) -> Dict[str, Any]:
     """Newest first. `outcome` is one of FILTERS (`pending` = a reply draft still waiting for the owner; `shadow` = what a dry run would have done)."""
     pend = {d["id"]: d for d in _pending_drafts()}
     audit = mp.audit_tail(500)
     limit = max(1, min(100, limit))
     outs = None if outcome in ("", "pending") else [outcome]
     rows = ledger.entries(agents=agent_ids, outcomes=outs, before=before, limit=limit * 4 if outcome == "pending" else limit)
-    items = [_public(e, pend, audit) for e in rows]
+    items = [_public(e, pend, audit) for e in rows if sc.may(e["source"], e["owner"], e["agent"])]      # a row of someone else under a shared id stays unseen
     if outcome == "pending":
         items = [i for i in items if i["pending"]][:limit]
     return {"items": items, "next_before": items[-1]["ts"] if len(items) >= limit else None}
@@ -152,7 +156,7 @@ def timeline(agent_ids: List[str], *, outcome: str = "", before: Optional[float]
 async def entry_view(sc: Scope, entry_id: str) -> Optional[Dict[str, Any]]:
     """None = not found OR not this person's (the caller answers 404 for both: nothing tells the two apart)."""
     e = await asyncio.to_thread(ledger.get, entry_id)
-    if e is None or not sc.may(e["source"], e["owner"]):
+    if e is None or not sc.may(e["source"], e["owner"], e["agent"]):
         return None
     pend = {d["id"]: d for d in await asyncio.to_thread(_pending_drafts)}
     audit = await asyncio.to_thread(mp.audit_tail, 500)
@@ -183,7 +187,7 @@ async def _message(e: Dict[str, Any]) -> Dict[str, Any]:
         return {"available": False}
     try:
         msg = await himalaya.read_message(e["account"], e["ref"])
-    except himalaya.MailError:
+    except Exception:  # noqa: BLE001 - MailError (moved, deleted, unreachable) or anything else: the row still tells what happened
         return {"available": False, "gone": True}                    # moved or deleted since: the row still tells what happened
     h = msg.headers
     return {"available": True, "from": mail_rules.clean_text(h.get("from", ""), 200), "to": mail_rules.clean_text(h.get("to", ""), 200),

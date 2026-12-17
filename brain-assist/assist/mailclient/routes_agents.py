@@ -45,7 +45,7 @@ async def agent_timeline(agent_id: str, outcome: str = Query("", max_length=12),
     mine = {a["id"] for a in await AG.agents_for(sc)}
     if agent_id not in mine:
         raise ApiError(404, "mail.no_agents", "there is no such agent mailbox")           # another person's agent looks exactly like none
-    return AG.timeline([agent_id], outcome=outcome, before=before, limit=limit)
+    return AG.timeline(sc, [agent_id], outcome=outcome, before=before, limit=limit)
 
 
 @router.get("/agents/{agent_id}/entries/{entry_id}")
