@@ -1,0 +1,63 @@
+{
+  "_doc": "SPEC 922.11 golden vectors for the assets arithmetic. INVENTED numbers. Shared by the Python tests today and the Kotlin commonTest later, so the implementations cannot drift. Money in one currency; yields and LTV are percentages, versus_expected a ratio.",
+  "equity_ltv": [
+    {"name": "one loan, whole", "value_my_share": 300000.0, "debt": [[120000.0, null]], "debt_total": 120000.0, "equity": 180000.0, "ltv": 40.0},
+    {"name": "split loan, 60 percent on this asset", "value_my_share": 200000.0, "debt": [[100000.0, 60.0]], "debt_total": 60000.0, "equity": 140000.0, "ltv": 30.0},
+    {"name": "two loans on one asset", "value_my_share": 250000.0, "debt": [[80000.0, null], [20000.0, 50.0]], "debt_total": 90000.0, "equity": 160000.0, "ltv": 36.0},
+    {"name": "no value", "value_my_share": null, "debt": [[50000.0, null]], "debt_total": 50000.0, "equity": null, "ltv": null},
+    {"name": "underwater", "value_my_share": 90000.0, "debt": [[100000.0, null]], "debt_total": 100000.0, "equity": -10000.0, "ltv": 111.11}
+  ],
+  "my_share": [
+    {"total": 400000.0, "share_percent": 50.0, "mine": 200000.0},
+    {"total": 1234.56, "share_percent": 33.33, "mine": 411.48},
+    {"total": null, "share_percent": 50.0, "mine": null}
+  ],
+  "split_ok": [
+    {"allocations": [60.0, 40.0], "ok": true},
+    {"allocations": [60.0, 41.0], "ok": false},
+    {"allocations": [100.0], "ok": true},
+    {"allocations": [0.0], "ok": false}
+  ],
+  "profitability": [
+    {
+      "name": "a rented flat over a calendar year, expected rent met",
+      "period": ["2026-01-01", "2026-12-31"],
+      "value": 200000.0, "purchase_price": 150000.0, "down_payment": 50000.0, "equity_now": 140000.0,
+      "rent_expected_monthly": 1000.0, "lease_start": "2026-01-01", "lease_end": null,
+      "entries": [
+        {"day": "2026-01-05", "amount": 12000.0, "kind": "rent"},
+        {"day": "2026-03-10", "amount": 900.0, "kind": "condominium"},
+        {"day": "2026-06-10", "amount": 600.0, "kind": "property_tax"},
+        {"day": "2026-07-01", "amount": 300.0, "kind": "insurance"},
+        {"day": "2026-09-01", "amount": 2400.0, "kind": "mortgage_interest"},
+        {"day": "2026-09-02", "amount": 3600.0, "kind": "mortgage_principal"}
+      ],
+      "expect": {"rent_received": 12000.0, "operating_costs": 1800.0, "noi": 10200.0, "gross_yield": 6.0, "net_yield": 5.1,
+                 "gross_yield_purchase": 8.0, "net_yield_purchase": 6.8, "cash_on_cash": 8.4, "cash_base": "down_payment",
+                 "versus_expected": 0.0, "reference": "value", "vacancy_months": ["2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]}
+    },
+    {
+      "name": "no movement: nothing is computed, never zero",
+      "period": ["2026-01-01", "2026-12-31"],
+      "value": 200000.0, "purchase_price": null, "down_payment": null, "equity_now": null,
+      "rent_expected_monthly": 1000.0, "lease_start": "2026-01-01", "lease_end": null,
+      "entries": [],
+      "expect": {"rent_received": null, "noi": null, "gross_yield": null, "net_yield": null, "cash_on_cash": null, "versus_expected": null}
+    },
+    {
+      "name": "no value, purchase price is the reference; equity is the cash base; the lease ends mid-year",
+      "period": ["2026-01-01", "2026-06-30"],
+      "value": null, "purchase_price": 100000.0, "down_payment": null, "equity_now": 40000.0,
+      "rent_expected_monthly": 500.0, "lease_start": "2026-01-01", "lease_end": "2026-04-30",
+      "entries": [
+        {"day": "2026-01-03", "amount": 500.0, "kind": "rent"},
+        {"day": "2026-02-03", "amount": 500.0, "kind": "rent"},
+        {"day": "2026-03-03", "amount": 500.0, "kind": "rent"},
+        {"day": "2026-04-03", "amount": 400.0, "kind": "rent"},
+        {"day": "2026-02-20", "amount": 200.0, "kind": "maintenance"}
+      ],
+      "expect": {"rent_received": 1900.0, "operating_costs": 200.0, "noi": 1700.0, "gross_yield": 1.9, "net_yield": 1.7,
+                 "cash_on_cash": 4.25, "cash_base": "equity", "versus_expected": -0.05, "reference": "purchase", "vacancy_months": []}
+    }
+  ]
+}
