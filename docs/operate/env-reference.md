@@ -1303,7 +1303,7 @@ to move class B into the admin UI is SPEC section "env audit".
 | `ERI_KNOWN_NETWORKS` | install/scripts |  | - |  |
 | `ERI_LOCAL_FOLDERS_ROOT` | brain_core |  | - |  |
 | `ERI_LOCAL_FOLDERS_USERS` | brain-assist, brain_core | `${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}` | example (commented) |  |
-| `ERI_MODULES` | brain_core |  | - |  |
+| `ERI_MODULES` | brain_core, eri-brain-api |  | - |  |
 | `ERI_OWNER` | integrations/mealie, integrations/open-wearables, integrations/wealthfolio |  | - |  |
 | `ERI_POSTGRES_CONTAINER` | install/scripts |  | - |  |
 | `ERI_PROJECT_PERMISSIONS` | eri-pi |  | - |  |
