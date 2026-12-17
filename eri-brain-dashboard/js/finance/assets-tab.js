@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: MPL-2.0
+/**
+ * ERI Finance (web), Assets («Beni», SPEC 922): the list with debt and equity, one asset's page (value history, estimates waiting for
+ * approval, debt, rental figures, movements, documents), the add form and the co-owned block of the household.
+ *
+ * Shown only where the server declares `asset_valuations` (the ERI store is on); otherwise the page keeps the read-only list of slice 1.
+ * Every write is a direct edit of the person's own data through `assets/write` (the agent asks a phone card instead). Nothing here
+ * computes money: it draws what the server answered, and a figure the server did not give (`null`) is a dash, never a zero.
+ * Pure `render*` (markup) + `createAssetsTab` (the actions, the DOM read at click time).
+ */
+import { escHtml } from './esc.js';
+import { basisHtml } from './screens.js';
+
+const DASH = '—';
+const CATS = ['real_estate', 'vehicle', 'watch', 'precious_metal', 'art', 'collection', 'jewellery', 'business', 'other'];
+const SUBTYPES = ['residence_primary', 'residence_secondary', 'rental', 'land', 'other'];
+const COST_KINDS = ['condominium', 'property_tax', 'insurance', 'maintenance', 'utilities', 'mortgage_interest', 'mortgage_principal', 'agency_fee', 'other'];
+
+/** The ERI store answers: the rich screens apply. */
+export function isRich(assets) { return !!(assets && assets.meta && assets.meta.capabilities && assets.meta.capabilities.asset_valuations === true); }
+
+const note = st => (st && st.as && st.as.msg ? `<p class="fx-hint" role="status">${escHtml(st.as.msg)}</p>` : '');
+const num = (v, ccy, h) => (v === null || v === undefined ? DASH : h.money(v, { currency: ccy }));
+const pct = (v, h) => (v === null || v === undefined ? DASH : h.pct(v / 100, { digits: 1, signed: false }));
+const cat = (c, h) => (CATS.includes(c) ? h.t(`finance.as.cat.${c}`) : c);
+
+function rowOf(a, h) {
+  const chipsHtml = [];
+  if (a.stale) chipsHtml.push(`<span class="fx-chip fx-chip-warn">${escHtml(h.t(a.value === null || a.value === undefined ? 'finance.as.novalue' : 'finance.as.overdue'))}</span>`);
+  if (a.pending_estimate) chipsHtml.push(`<span class="fx-chip">${escHtml(h.t('finance.as.estimate.pending'))}</span>`);
+  if (a.my_share_percent && a.my_share_percent < 100) chipsHtml.push(`<span class="fx-chip">${escHtml(h.t('finance.as.share', { pct: a.my_share_percent }))}</span>`);
+  const debtHtml = a.debt === null || a.debt === undefined ? '' : `<span class="fx-muted">${escHtml(h.t('finance.as.equity'))} ${escHtml(num(a.equity, a.currency, h))} · ${escHtml(h.t('finance.as.ltv'))} ${escHtml(pct(a.ltv, h))}</span>`;
+  const whenHtml = a.value_as_of ? escHtml(h.t('finance.as.asof', { date: h.day(a.value_as_of, 'medium') })) : escHtml(h.t('finance.as.novalue'));
+  return `<button type="button" class="fx-row fx-rowbtn" data-fx-as-open="${escHtml(a.id)}"><div class="fx-l"><span>${escHtml(a.name)}</span><span class="fx-muted">${escHtml(cat(a.category, h))}</span>${String(chipsHtml.join(''))}</div>` +
+    `<div class="fx-r"><span class="fx-num">${escHtml(num(a.value, a.currency, h))}</span><span class="fx-muted">${whenHtml}</span>${debtHtml}</div></button>`;
+}
+
+function addForm(h) {
+  const opt = (v, label, sel) => `<option value="${escHtml(v)}"${sel ? ' selected' : ''}>${escHtml(label)}</option>`;
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.addtitle'))}</h2></div><div class="fx-form">` +
+    `<label class="fx-lbl" for="fx-as-name">${escHtml(h.t('finance.as.f.name'))}</label><input id="fx-as-name" class="fx-field" maxlength="120" autocomplete="off">` +
+    `<label class="fx-lbl" for="fx-as-cat">${escHtml(h.t('finance.as.f.category'))}</label><select id="fx-as-cat" class="fx-field">${String(CATS.map(c => opt(c, h.t(`finance.as.cat.${c}`), c === 'real_estate')).join(''))}</select>` +
+    `<label class="fx-lbl" for="fx-as-sub">${escHtml(h.t('finance.as.f.subtype'))}</label><select id="fx-as-sub" class="fx-field">${String(opt('', DASH, true))}${String(SUBTYPES.map(c => opt(c, h.t(`finance.as.sub.${c}`))).join(''))}</select>` +
+    `<label class="fx-lbl" for="fx-as-ccy">${escHtml(h.t('finance.as.f.currency'))}</label><input id="fx-as-ccy" class="fx-field" maxlength="3" value="EUR" autocomplete="off">` +
+    `<label class="fx-lbl" for="fx-as-val">${escHtml(h.t('finance.as.f.value'))}</label><input id="fx-as-val" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
+    `<label class="fx-lbl" for="fx-as-date">${escHtml(h.t('finance.as.f.date'))}</label><input id="fx-as-date" class="fx-field" type="date">` +
+    `<button type="button" class="fx-btn" data-fx-as-save>${escHtml(h.t('finance.as.f.save'))}</button> <button type="button" class="fx-btn" data-fx-as-cancel>${escHtml(h.t('finance.as.f.cancel'))}</button>` +
+    `</div></section>`;
+}
+
+/** The list: every asset one row, the totals, the debts, and the add button. `d` = `{ assets, liabilities }`. */
+export function renderList(d, st, h) {
+  const rows = (d.assets && d.assets.assets) || [];
+  const debts = (d.liabilities && d.liabilities.liabilities) || [];
+  let html = `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.title'))}</h2><button type="button" class="fx-btn" data-fx-as-add>${escHtml(h.t('finance.as.add'))}</button></div>${note(st)}`;
+  html += rows.length ? rows.map(a => rowOf(a, h)).join('') : `<p class="fx-hint">${escHtml(h.t('finance.as.empty_eri'))}</p>`;
+  html += (d.assets.totals || []).map(t => `<div class="fx-grp fx-grp-h"><h3>${escHtml(h.t('finance.as.total', { count: t.count }))}</h3><span class="fx-num">${escHtml(h.money(t.value, { currency: t.currency }))}</span></div>`).join('');
+  html += basisHtml(d.assets.basis, h) + '</section>';
+  if (st.as && st.as.form) html += addForm(h);
+  if (debts.length) {
+    html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.liabilities'))}</h2></div>` + debts.map(l => {
+      const bits = [];
+      if (l.rate_annual !== null && l.rate_annual !== undefined) bits.push(`${l.rate_annual}%${l.rate_kind ? ' ' + h.t(`finance.as.rate.${l.rate_kind}`) : ''}`);
+      if (l.instalment) bits.push(`${h.money(l.instalment, { currency: l.currency })}/${h.t(`finance.as.every.${l.instalment_every || 'month'}`)}`);
+      return `<div class="fx-row"><div class="fx-l"><span>${escHtml(l.name)}</span><span class="fx-muted">${escHtml(bits.join(' · '))}</span></div>` +
+        `<div class="fx-r"><span class="fx-num fx-dn">${escHtml(l.principal_residual === null || l.principal_residual === undefined ? DASH : h.money(-Math.abs(l.principal_residual), { currency: l.currency }))}</span></div></div>`;
+    }).join('') + basisHtml(d.liabilities.basis, h) + '</section>';
+  }
+  return html;
+}
+
+function estimateBanner(a, h) {
+  const p = a.pending_estimate;
+  if (!p) return '';
+  const range = p.low !== null && p.low !== undefined && p.high !== null && p.high !== undefined ? ` (${h.money(p.low, { currency: p.currency })} – ${h.money(p.high, { currency: p.currency })})` : '';
+  return `<div class="fx-note" role="status"><p>${escHtml(h.t('finance.as.estimate.banner', { amount: h.money(p.amount, { currency: p.currency }), date: h.day(p.date, 'medium') }))}${escHtml(range)}</p>` +
+    `<button type="button" class="fx-btn" data-fx-as-accept="${escHtml(String(p.id))}">${escHtml(h.t('finance.as.estimate.approve'))}</button> ` +
+    `<button type="button" class="fx-btn" data-fx-as-ignore="${escHtml(String(p.id))}">${escHtml(h.t('finance.as.estimate.ignore'))}</button></div>`;
+}
+
+function profitCard(p, a, h) {
+  if (!p) return '';
+  const warnHtml = (p.meta.warnings || []).map(w => `<p class="fx-hint">${escHtml(w)}</p>`).join('');
+  const line = (k, v) => `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t(k))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(v)}</span></div></div>`;
+  const vs = p.versus_expected === null || p.versus_expected === undefined ? DASH : h.pct(p.versus_expected, { digits: 1 });
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.rental.title'))}</h2><span class="fx-muted">${escHtml(p.date_from)} → ${escHtml(p.date_to)}</span></div>` +
+    line('finance.as.rental.received', num(p.rent_received, p.currency, h)) + line('finance.as.rental.noi', num(p.noi, p.currency, h)) +
+    line('finance.as.yield.gross', pct(p.gross_yield, h)) + line('finance.as.yield.net', pct(p.net_yield, h)) + line('finance.as.cash_on_cash', pct(p.cash_on_cash, h)) +
+    line('finance.as.rental.vs_expected', vs) +
+    (p.vacancy_months && p.vacancy_months.length ? `<p class="fx-hint">${escHtml(h.t('finance.as.rental.vacancy', { months: p.vacancy_months.join(', ') }))}</p>` : '') +
+    `<p class="fx-hint">${escHtml(h.t('finance.as.tx.counted', { yes: p.n_confirmed, no: p.n_unconfirmed }))}</p>${warnHtml}${String(basisHtml(p.basis, h))}</section>`;
+}
+
+function txCard(t, h) {
+  if (!t || !t.transactions.length) return '';
+  const pending = t.transactions.filter(x => !x.confirmed).length;
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.tx.title'))}</h2>` +
+    (pending ? `<button type="button" class="fx-btn" data-fx-as-confirm>${escHtml(h.t('finance.as.tx.confirm_all', { count: pending }))}</button>` : '') + `</div>` +
+    t.transactions.slice(0, 40).map(x => `<div class="fx-row"><div class="fx-l"><span>${escHtml(x.description || DASH)}</span><span class="fx-muted">${escHtml(x.day ? h.day(x.day, 'medium') : DASH)} · ${escHtml(x.cost_kind)}</span>` +
+      (x.confirmed ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.tx.unconfirmed'))}</span>`) + `</div><div class="fx-r"><span class="fx-num">${escHtml(x.amount === null || x.amount === undefined ? DASH : h.money(x.amount))}</span></div></div>`).join('') + '</section>';
+}
+
+function docsCard(docs, recon, h) {
+  const rows = (docs && docs.documents) || [];
+  if (!rows.length) return '';
+  const pairs = (recon && recon.pairs) || [];
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.docs.title'))}</h2></div>` + rows.map(d => {
+    if (!d.available) return `<div class="fx-row"><div class="fx-l"><span class="fx-muted">${escHtml(h.t('finance.as.docs.unavailable'))}</span></div></div>`;
+    const stateHtml = d.state === 'paid' ? `<span class="fx-chip fx-chip-ok">${escHtml(h.t('finance.as.docs.invoice_paid', { date: d.paid_on ? h.day(d.paid_on, 'medium') : DASH }))}</span>`
+      : d.state === 'unpaid' ? `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.docs.invoice_unpaid'))}</span>` : '';
+    const pair = pairs.find(p => p.document_id === d.id);
+    const markHtml = pair ? `<button type="button" class="fx-btn" data-fx-as-pay="${escHtml(d.id)}|${escHtml(pair.transaction_id)}">${escHtml(h.t('finance.as.docs.mark_paid'))}</button>` : '';
+    return `<div class="fx-row"><div class="fx-l"><span>${escHtml(d.title || d.id)}</span><span class="fx-muted">${escHtml(h.t(`finance.as.docs.role.${d.role}`))}</span>${stateHtml}</div>` +
+      `<div class="fx-r"><span class="fx-num">${escHtml(d.amount === null || d.amount === undefined ? DASH : h.money(d.amount))}</span>${markHtml}</div></div>`;
+  }).join('') + '</section>';
+}
+
+function attachCard(a, h) {
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.attach.title'))}</h2></div><p class="fx-muted">${escHtml(h.t('finance.as.attach.body'))}</p>` +
+    `<div class="fx-form"><label class="fx-lbl" for="fx-as-asub">${escHtml(h.t('finance.as.f.subtype'))}</label><select id="fx-as-asub" class="fx-field"><option value="">—</option>` +
+    (a.category === 'real_estate' ? SUBTYPES.map(c => `<option value="${escHtml(c)}">${escHtml(h.t(`finance.as.sub.${c}`))}</option>`).join('') : '') + '</select>' +
+    `<button type="button" class="fx-btn" data-fx-as-attach="${escHtml(a.id)}" data-fx-as-aname="${escHtml(a.name)}" data-fx-as-acat="${escHtml(a.category)}" data-fx-as-accy="${escHtml(a.currency)}">${escHtml(h.t('finance.as.attach.go'))}</button></div></section>`;
+}
+
+function estimatesCard(p, h) {
+  const rows = (p && p.providers) || [];
+  if (!p || !p.enabled || !rows.length) return '';
+  const health = x => (x.health ? `<span class="fx-chip${x.health.state === 'ok' ? ' fx-chip-ok' : ' fx-chip-warn'}">${escHtml(h.t(`finance.as.prov.${x.health.state}`))}</span>` : '');
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.prov.title'))}</h2></div><p class="fx-muted">${escHtml(h.t('finance.as.prov.body'))}</p>` + rows.map(x =>
+    `<div class="fx-row"><div class="fx-l"><span>${escHtml(x.id)}</span><span class="fx-muted">${escHtml(h.t('finance.as.prov.needs', { needs: (x.needs || []).join(', ') }))}</span>` +
+    (x.suggested ? `<span class="fx-chip">${escHtml(h.t('finance.as.prov.suggested'))}</span>` : '') + health(x) + `</div>` +
+    `<div class="fx-r"><button type="button" class="fx-btn" data-fx-as-est="${escHtml(x.id)}|${x.on ? 'off' : 'on'}">${escHtml(h.t(x.on ? 'finance.as.prov.turn_off' : 'finance.as.prov.turn_on'))}</button></div></div>`).join('') +
+    (rows.some(x => x.on) ? `<button type="button" class="fx-btn" data-fx-as-refresh>${escHtml(h.t('finance.as.prov.refresh'))}</button>` : '') + '</section>';
+}
+
+/** One asset's page. `d` = `{ asset, valuations, profitability, transactions, documents, reconciliation }` (each may be null). */
+export function renderDetail(d, st, h) {
+  const a = d.asset;
+  const kind = a.value_kind === 'estimate' ? h.t('finance.as.kind.estimate') : h.t('finance.as.kind.declared');
+  let html = `<section class="fx-card"><div class="fx-grp"><button type="button" class="fx-btn" data-fx-as-back>${escHtml(h.t('finance.as.back'))}</button><h2>${escHtml(a.name)}</h2></div>` +
+    `<p class="fx-muted">${escHtml(cat(a.category, h))}${a.subtype ? ' · ' + escHtml(h.t(`finance.as.sub.${a.subtype}`)) : ''}${a.my_share_percent && a.my_share_percent < 100 ? ' · ' + escHtml(h.t('finance.as.share', { pct: a.my_share_percent })) : ''}</p>` +
+    `<div class="fx-grp fx-grp-h"><h3>${escHtml(h.t('finance.as.val'))}</h3><span class="fx-num">${escHtml(num(a.value, a.currency, h))}</span></div>` +
+    `<p class="fx-muted">${escHtml(a.value_as_of ? h.t('finance.as.asof', { date: h.day(a.value_as_of, 'medium') }) : h.t('finance.as.novalue'))} · ${escHtml(kind)}${a.stale ? ` · ${escHtml(h.t('finance.as.overdue'))}` : ''}</p>` +
+    note(st) + (a.scope ? estimateBanner(a, h) : '');
+  if (a.debt !== null && a.debt !== undefined) {
+    html += `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.debt'))}</span></div><div class="fx-r"><span class="fx-num fx-dn">${escHtml(num(a.debt, a.currency, h))}</span></div></div>` +
+      `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.equity'))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(num(a.equity, a.currency, h))}</span></div></div>` +
+      `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.t('finance.as.ltv'))}</span></div><div class="fx-r"><span class="fx-num">${escHtml(pct(a.ltv, h))}</span></div></div>`;
+  }
+  // a Wealthfolio asset with no ERI details yet has no `scope`: every write would be refused (404), so the controls are not offered
+  const formHtml = a.scope ? `<div class="fx-form"><h3>${escHtml(h.t('finance.as.setvalue.title'))}</h3>` +
+    `<label class="fx-lbl" for="fx-as-amt">${escHtml(h.t('finance.as.f.value'))}</label><input id="fx-as-amt" class="fx-field" type="number" min="0" step="0.01" inputmode="decimal" autocomplete="off">` +
+    `<label class="fx-lbl" for="fx-as-vdate">${escHtml(h.t('finance.as.f.date'))}</label><input id="fx-as-vdate" class="fx-field" type="date">` +
+    `<button type="button" class="fx-btn" data-fx-as-setvalue>${escHtml(h.t('finance.as.setvalue.save'))}</button></div>` : '';
+  html += `${formHtml}</section>`;
+  const vals = (d.valuations && d.valuations.valuations) || [];
+  if (vals.length) {
+    html += `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.history'))}</h2></div>` + vals.slice(0, 30).map(v =>
+      `<div class="fx-row"><div class="fx-l"><span>${escHtml(h.day(v.date, 'medium'))}</span><span class="fx-muted">${escHtml(v.source)}</span>` +
+      (v.kind === 'estimate' ? `<span class="fx-chip">${escHtml(h.t('finance.as.kind.estimate'))}</span>` : '') + (v.accepted ? '' : `<span class="fx-chip fx-chip-warn">${escHtml(h.t('finance.as.estimate.pending'))}</span>`) +
+      `</div><div class="fx-r"><span class="fx-num">${escHtml(h.money(v.amount, { currency: v.currency }))}</span></div></div>`).join('') + basisHtml(d.valuations.basis, h) + '</section>';
+  }
+  if (a.subtype === 'rental') html += profitCard(d.profitability, a, h);
+  html += (a.scope ? '' : attachCard(a, h)) + (a.scope ? estimatesCard(d.providers, h) : '') + txCard(d.transactions, h) + docsCard(d.documents, d.reconciliation, h);
+  return html;
+}
+
+/** The co-owned assets in the household screen (SPEC 922.3): names, category and share-weighted values; an owner who did not agree has no figure. */
+export function renderHouseholdAssets(rows, h) {
+  if (!rows || !rows.length) return '';
+  return `<section class="fx-card"><div class="fx-grp"><h2>${escHtml(h.t('finance.as.hh.title'))}</h2></div>` + rows.map(a =>
+    `<div class="fx-row"><div class="fx-l"><span>${escHtml(a.name)}</span><span class="fx-muted">${escHtml(cat(a.category, h))}</span>` +
+    a.owners.map(o => `<span class="fx-muted">${escHtml(o.person)}: ${escHtml(o.shared ? (o.value === null || o.value === undefined ? DASH : h.money(o.value, { currency: a.currency })) : h.t('finance.as.hh.not_shared'))}</span>`).join('') +
+    `</div><div class="fx-r"><span class="fx-num">${escHtml(a.counted === null || a.counted === undefined ? DASH : h.money(a.counted, { currency: a.currency }))}</span></div></div>`).join('') + '</section>';
+}
+
+/**
+ * The actions. `get(name, params)` reads, `client.post(name, body)` writes (`assets/write`), `reload()` repaints from the server.
+ * Every write is one `assets/write`; a refusal (409: the data moved) says so and reloads.
+ */
+export function createAssetsTab({ client, st, h, get, reload }) {
+  const say = m => { st.as = st.as || {}; st.as.msg = m; };
+  const val = id => { const n = typeof document !== 'undefined' ? document.getElementById(id) : null; return n ? n.value : ''; };
+  async function write(operation, args) {
+    try {
+      const r = await client.post('assets/write', { operation, args });
+      say(r && r.message ? r.message : h.t('finance.as.saved'));
+    } catch (e) {
+      say(e && e.status === 409 ? h.t('finance.as.moved') : (e && e.message) || h.t('finance.as.failed'));
+    }
+    await reload();
+  }
+  async function loadExtra(id) {
+    const safe = async (name, params) => { try { return await get(name, params); } catch (e) { if (e && e.name === 'AbortError') throw e; return null; } };
+    const base = `assets/${encodeURIComponent(id)}`;
+    const asset = (await get(base)).asset;
+    const out = { asset, valuations: await safe(`${base}/valuations`), profitability: null, transactions: await safe(`${base}/transactions`),
+      documents: await safe(`${base}/documents`), reconciliation: null };
+    out.providers = asset.scope ? await safe('assets/providers', { category: asset.category, asset: id }) : null;
+    if (asset.subtype === 'rental') out.profitability = await safe(`${base}/profitability`);
+    if (out.documents && out.documents.documents.length) out.reconciliation = await safe('assets/reconciliation', { asset: id });
+    return out;
+  }
+  function handle(e) {
+    const q = sel => e.target.closest(sel);
+    let n;
+    st.as = st.as || {};
+    if ((n = q('[data-fx-as-open]'))) { st.as.open = n.dataset.fxAsOpen; st.as.form = false; st.as.msg = ''; reload(); }
+    else if (q('[data-fx-as-back]')) { st.as.open = null; st.as.msg = ''; reload(); }
+    else if (q('[data-fx-as-add]')) { st.as.form = !st.as.form; reload(); }
+    else if (q('[data-fx-as-cancel]')) { st.as.form = false; reload(); }
+    else if (q('[data-fx-as-save]')) {
+      const args = { name: val('fx-as-name').trim(), category: val('fx-as-cat'), currency: val('fx-as-ccy').trim().toUpperCase() };
+      if (val('fx-as-sub')) args.subtype = val('fx-as-sub');
+      if (val('fx-as-val')) { args.value = val('fx-as-val'); if (val('fx-as-date')) args.value_date = val('fx-as-date'); }
+      st.as.form = false;
+      write('asset_create', args);
+    }
+    else if (q('[data-fx-as-setvalue]')) { const args = { asset: st.as.open, amount: val('fx-as-amt') }; if (val('fx-as-vdate')) args.date = val('fx-as-vdate'); write('asset_set_value', args); }
+    else if ((n = q('[data-fx-as-accept]'))) write('asset_accept_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsAccept) });
+    else if ((n = q('[data-fx-as-ignore]'))) write('asset_ignore_estimate', { asset: st.as.open, valuation_id: Number(n.dataset.fxAsIgnore) });
+    else if ((n = q('[data-fx-as-attach]'))) {
+      const args = { name: n.dataset.fxAsAname, category: n.dataset.fxAsAcat, currency: n.dataset.fxAsAccy, provider_asset_id: n.dataset.fxAsAttach };
+      if (val('fx-as-asub')) args.subtype = val('fx-as-asub');
+      write('asset_create', args);
+    }
+    else if ((n = q('[data-fx-as-est]'))) { const [provider, to] = n.dataset.fxAsEst.split('|'); write('asset_estimate_setting', { asset: st.as.open, provider, enabled: to === 'on' }); }
+    else if (q('[data-fx-as-refresh]')) write('asset_refresh_estimates', { asset: st.as.open });
+    else if (q('[data-fx-as-confirm]')) write('asset_confirm_links', { asset: st.as.open });
+    else if ((n = q('[data-fx-as-pay]'))) { const [document, transaction] = n.dataset.fxAsPay.split('|'); write('asset_confirm_payment', { asset: st.as.open, document, transaction }); }
+    else return false;
+    return true;
+  }
+  return { handle, loadExtra, write, COST_KINDS };
+}

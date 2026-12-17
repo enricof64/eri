@@ -9129,6 +9129,118 @@
         "jewellery": "Jewellery",
         "business": "Business",
         "other": "Other"
+      },
+      "overdue": "Value overdue",
+      "estimate": {
+        "pending": "Estimate waiting",
+        "banner": "A new estimate of {amount} dated {date} is waiting for your approval.",
+        "approve": "Approve",
+        "ignore": "Ignore"
+      },
+      "share": "{pct}% yours",
+      "equity": "Equity",
+      "ltv": "LTV",
+      "debt": "Debt",
+      "empty_eri": "No assets yet. Add one to start.",
+      "add": "Add",
+      "addtitle": "Add an asset",
+      "f": {
+        "name": "Name",
+        "category": "Category",
+        "subtype": "Type of property",
+        "currency": "Currency",
+        "value": "Value",
+        "date": "Dated",
+        "save": "Save",
+        "cancel": "Cancel"
+      },
+      "sub": {
+        "residence_primary": "Main home",
+        "residence_secondary": "Second home",
+        "rental": "Rented out",
+        "land": "Land",
+        "other": "Other"
+      },
+      "rate": {
+        "fixed": "fixed",
+        "variable": "variable"
+      },
+      "every": {
+        "month": "month",
+        "quarter": "quarter",
+        "year": "year"
+      },
+      "back": "Back",
+      "val": "Value",
+      "kind": {
+        "estimate": "Estimate",
+        "declared": "Declared"
+      },
+      "setvalue": {
+        "title": "Record a new value",
+        "save": "Record value"
+      },
+      "history": "Value history",
+      "rental": {
+        "title": "Rental",
+        "received": "Rent received",
+        "noi": "Net operating income",
+        "vs_expected": "Versus expected rent",
+        "vacancy": "No rent received in: {months}"
+      },
+      "yield": {
+        "gross": "Gross yield",
+        "net": "Net yield"
+      },
+      "cash_on_cash": "Cash on cash",
+      "tx": {
+        "title": "Linked movements",
+        "unconfirmed": "To confirm",
+        "confirm_all": "Confirm {count} proposed",
+        "counted": "{yes} confirmed movements counted, {no} waiting for confirmation are left out."
+      },
+      "docs": {
+        "title": "Documents",
+        "unavailable": "A linked document is unavailable",
+        "invoice_unpaid": "Unpaid",
+        "invoice_paid": "Paid on {date}",
+        "mark_paid": "Mark as paid",
+        "role": {
+          "deed": "Deed",
+          "insurance": "Insurance",
+          "invoice": "Invoice",
+          "lease": "Lease",
+          "certificate": "Certificate",
+          "tax": "Tax",
+          "other": "Other"
+        }
+      },
+      "hh": {
+        "title": "Shared assets",
+        "not_shared": "not shared"
+      },
+      "saved": "Saved.",
+      "moved": "The data changed meanwhile: nothing was saved. Try again.",
+      "failed": "It did not work.",
+      "attach": {
+        "title": "Add your own details",
+        "body": "This asset comes from Wealthfolio. Add ERI details (owners, rental, links, estimates) without changing Wealthfolio.",
+        "go": "Add details"
+      },
+      "prov": {
+        "title": "Estimates",
+        "body": "Turn a provider on for this asset: it only receives the descriptive details you entered, and an estimate counts only after you approve it.",
+        "needs": "needs: {needs}",
+        "suggested": "Suggested",
+        "ok": "Working",
+        "error": "Not answering",
+        "turn_on": "Turn on",
+        "turn_off": "Turn off",
+        "refresh": "Ask now"
+      },
+      "proj": {
+        "title": "Linked assets",
+        "hidden": "A linked asset you cannot see"
       }
     },
     "mode": {
@@ -9383,7 +9495,12 @@
         "overview": "Overview",
         "categories": "Categories",
         "flows": "Flows",
-        "recurring": "Recurring"
+        "recurring": "Recurring",
+        "limits": "Limits",
+        "month": "Month",
+        "transfers": "Transfers",
+        "subscriptions": "Subscriptions",
+        "afford": "Can I afford it?"
       },
       "prev": "Previous month",
       "next": "Next month",
@@ -9599,6 +9716,228 @@
         "generic": "Could not save. Try again.",
         "amount": "Type an amount above zero.",
         "income": "Type your monthly income."
+      }
+    },
+    "plan": {
+      "loading": "Loading…",
+      "excludes_links": "Transfers between your own accounts that you linked are left out.",
+      "write_done": "Done. You can undo it from this list.",
+      "write_failed": "Could not save the change.",
+      "needs_card": "Your settings require a phone approval for every change: ask ERI in the chat.",
+      "stale": "The data changed in the meantime: the screen was reloaded, try again.",
+      "limits": {
+        "title": "Limits for the month",
+        "none": "No limits yet. Ask ERI to set a limit for a category, or accept a suggestion below.",
+        "hint": "Each bar is what you spent against the limit. The vertical line is how much of the month has gone by: a bar past the line is ahead of the calendar."
+      },
+      "kind": {
+        "fixed": "fixed",
+        "flexible": "flexible",
+        "system": "everything else"
+      },
+      "rollover": {
+        "carry": "carries over",
+        "cap": "carries over, capped"
+      },
+      "left": "{amount} left",
+      "over": "{amount} over",
+      "projected": "Projected for the month: {amount}",
+      "pace": {
+        "none": "No pace yet",
+        "on": "On pace",
+        "ahead": "{n} points ahead of the calendar",
+        "behind": "{n} points behind the calendar"
+      },
+      "bar": {
+        "label": "{name}: spent {spent} of {target}"
+      },
+      "legend": {
+        "carried": "carried in",
+        "limit": "end of limit",
+        "elapsed": "share of the month gone"
+      },
+      "chart": {
+        "limits": "Limits against spending",
+        "heat": "Spending by day",
+        "wf": "From income to what is left",
+        "transfers": "Transfers between your accounts",
+        "subs": "Subscriptions and recurring payments",
+        "afford": "From what you have to what is left after the purchase",
+        "roll": "Carried in, limit and spent for the limits that roll over"
+      },
+      "col": {
+        "target": "Limit",
+        "carried": "Carried in",
+        "spent": "Spent",
+        "available": "Available",
+        "pace": "Pace",
+        "projected": "Projected",
+        "level": "Intensity (0 to 4)",
+        "payments": "Payments",
+        "from": "From",
+        "to": "To",
+        "amount": "Amount",
+        "status": "Status",
+        "cadence": "Cadence",
+        "yearly": "Per year",
+        "next": "Next due"
+      },
+      "suggested": {
+        "title": "Suggested limits",
+        "row": "now {current}, median of the last three full months suggests {suggested}",
+        "set": "Set to {amount}"
+      },
+      "heat": {
+        "title": "Spending by day",
+        "none": "No spending recorded this month yet.",
+        "hint": "Choose a day to read its total.",
+        "l0": "nothing",
+        "cell": "{day}: {amount} in {n} payments",
+        "cell0": "{day}: nothing spent",
+        "total": "Total {amount} on {n} days"
+      },
+      "wf": {
+        "title": "Month waterfall",
+        "none": "Not enough movements this month to draw it.",
+        "left": "Left at the end",
+        "income": "Income",
+        "fixed": "Fixed",
+        "recurring": "Recurring",
+        "variable": "Variable",
+        "invested": "Invested",
+        "remaining": "Left",
+        "deficit": "Shortfall"
+      },
+      "uncategorised": "Uncategorised",
+      "tr": {
+        "title": "Transfers between your own accounts",
+        "hint": "Money you move between your own accounts is neither spending nor income. Both movements stay exactly as the bank gave them; a link only keeps them out of the totals.",
+        "queue": {
+          "title": "To review ({n})",
+          "none": "Nothing to review."
+        },
+        "why": {
+          "review": "Needs your decision"
+        },
+        "option": "Option {n}",
+        "score": "match {n}%",
+        "fee": "fee {amount}",
+        "link": "Link as a transfer",
+        "reject": "Not the same money",
+        "linked": {
+          "title": "Linked ({n})",
+          "none": "No linked transfers yet."
+        },
+        "external": "outside your accounts",
+        "by_engine": "linked by ERI",
+        "by_you": "linked by you",
+        "undo": "Undo link",
+        "rules": {
+          "title": "Rules ({n})",
+          "none": "No rules learned yet."
+        },
+        "rule_delete": "Delete rule",
+        "review_only": "review only",
+        "unallocated": "Card settlements not matched ({n})",
+        "status": {
+          "linked": "linked",
+          "review": "to review"
+        },
+        "auto": {
+          "title": "Link sure matches automatically",
+          "on": "On",
+          "off": "Off",
+          "hint": "When on, ERI links only the pairs it is very sure about and lists each one here with an undo. Unsure ones always wait for you.",
+          "offer": "There are pairs waiting: you can turn this on to save the taps."
+        }
+      },
+      "sub": {
+        "title": "Subscriptions and recurring payments",
+        "none": "No recurring payments detected yet.",
+        "yearly": "About {amount} a year",
+        "calendar": {
+          "title": "Bills calendar",
+          "none": "No next due dates known."
+        },
+        "ranking": "Cost per year",
+        "price": {
+          "title": "Price changes",
+          "none": "No price changes seen.",
+          "label": "{name}: from {from} to {to}"
+        },
+        "events": "Worth a look",
+        "maybe": "Maybe recurring ({n})",
+        "note": "ERI reports what it sees. It never cancels, pauses or contacts anyone.",
+        "cad": {
+          "weekly": "weekly",
+          "biweekly": "every two weeks",
+          "monthly": "monthly",
+          "quarterly": "quarterly",
+          "semiannual": "twice a year",
+          "annual": "yearly"
+        },
+        "state": {
+          "paused": "paused",
+          "ended": "ended",
+          "maybe": "maybe"
+        },
+        "ev": {
+          "price_up": "Price went up",
+          "price_down": "Price went down",
+          "late": "Payment late",
+          "ended_candidate": "Seems to have stopped",
+          "renewal": "Renewal coming",
+          "trial_to_paid": "Trial became paid",
+          "overlap": "Overlapping services"
+        }
+      },
+      "af": {
+        "question": "Can I afford it?",
+        "title": "The answer",
+        "amount": "Amount",
+        "date": "Until (optional)",
+        "go": "Check",
+        "ask": "Type an amount to see what would be left.",
+        "buffer": "your buffer",
+        "verdict": {
+          "room": "Yes, with room to spare",
+          "tight": "Yes, but tight",
+          "buffer": "Only by using your buffer",
+          "no": "No",
+          "unknown": "Cannot tell: some data is missing"
+        },
+        "after": "Left after the purchase: {amount}, until {date}.",
+        "note": "This is arithmetic on your own data, not financial advice.",
+        "term": {
+          "L": "What you have",
+          "I": "Expected income",
+          "B": "Buffer",
+          "R": "Bills due",
+          "E": "Limits still to spend",
+          "V": "Usual spending",
+          "C": "Card settlements",
+          "safe": "Safe to spend",
+          "X": "The purchase",
+          "after": "After"
+        }
+      },
+      "edit": {
+        "label": "Limit for {name}",
+        "save": "Save limit",
+        "bad": "Type an amount above zero, for example 250 or 250.50."
+      },
+      "roll": {
+        "title": "Rollover and sinking funds",
+        "none": "No limit carries over yet. Ask ERI to set a rollover on a limit.",
+        "hint": "Top bar: what was carried in, then this month's limit. Bottom bar: what you spent. A hatched start means last month's overspend is already used.",
+        "label": "{name}: carried in {carried}, limit {target}, spent {spent}",
+        "carried": "carried in",
+        "target": "limit"
+      },
+      "day": {
+        "title": "Spending on {day}",
+        "none": "Nothing spent on this day.",
+        "more": "{n} more not shown."
       }
     }
   }

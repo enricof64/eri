@@ -126,3 +126,17 @@ def test_visible_reads_are_text_and_listed_as_operations(env):
     assert {"native_budget_status", "native_can_i_afford"} <= ops
     assert not any("/app/view" in p for p in c.app.openapi()["paths"])        # the screens' routes stay hidden
     assert c.get("/native/plan/budget-status", headers={"x-user": "bob"}).status_code == 404
+
+
+def test_daily_spend_day_lists_the_movements_behind_a_cell_and_validates_the_model(env):
+    from finance_agent.view import contract as C
+    c, mp = env
+    r = get(c, "/daily-spend/day?day=2026-03-03")
+    assert r.status_code == 200
+    m = C.DayMovements.model_validate(r.json())
+    assert m.total == 12000 and m.count == 1 and m.items[0].account == "Main" and m.items[0].amount_cents == 12000
+    assert get(c, "/daily-spend/day?day=2026-03-09").json()["count"] == 0
+    assert get(c, "/daily-spend/day?day=nope").status_code == 422 and get(c, "/daily-spend/day").status_code == 422
+    assert get(c, "/daily-spend/day?day=2026-03-03", "bob").status_code == 404
+    mp.delenv("FINANCE_PLAN_CHARTS")
+    assert get(c, "/daily-spend/day?day=2026-03-03").status_code == 404

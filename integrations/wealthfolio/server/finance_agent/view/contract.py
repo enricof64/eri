@@ -21,11 +21,12 @@ Rules the models encode:
 from __future__ import annotations
 
 from datetime import date
-from typing import Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
 CONTRACT_VERSION = "1"
+Day = date          # an alias for annotations of fields that are themselves called `date`
 
 PERIODS = ("1D", "7D", "1M", "3M", "6M", "YTD", "1Y", "ALL")
 Period = Literal["1D", "7D", "1M", "3M", "6M", "YTD", "1Y", "ALL"]
@@ -448,6 +449,31 @@ class HouseholdJoint(_M):
     reason: str = ""                      # `not_all_holders_shared` when it is left out of the totals
 
 
+class HouseholdAssetOwner(_M):
+    person: str
+    share_percent: Optional[float] = None     # absent for an owner who did not agree to share
+    shared: bool
+    value: Optional[float] = None
+
+
+class HouseholdAsset(_M):
+    """A CO-OWNED asset in the household (SPEC 922.3): name, category and share-weighted values only. Optional, additive."""
+    id: str
+    name: str
+    category: str
+    currency: str
+    as_of: Optional[date] = None
+    owners: List[HouseholdAssetOwner]
+    counted: Optional[float] = None           # counted once: the shares of the owners who agreed (or of all of them, with the `all` rule)
+
+
+class HouseholdAssets(_M):
+    """`GET assets/household` (SPEC 922.3): the co-owned assets of the household, a response of its own so the §917 household body is unchanged."""
+    meta: Meta
+    household_id: str
+    assets: List[HouseholdAsset]
+
+
 class Household(_M):
     meta: Meta
     household_id: str
@@ -547,6 +573,37 @@ class AssetOwner(_M):
     share_percent: float
 
 
+class AssetPurchase(_M):
+    price: Optional[float] = None
+    date: Optional[Day] = None
+    fees: Optional[float] = None
+    down_payment: Optional[float] = None
+
+
+class AssetLinks(_M):
+    """What an asset is linked to (SPEC 922.2): ids only; the screens resolve them. A link to something the caller cannot read is absent."""
+    liabilities: List[str] = Field(default_factory=list)
+    accounts: List[str] = Field(default_factory=list)
+    documents: List[str] = Field(default_factory=list)
+    projects: List[str] = Field(default_factory=list)
+
+
+class AssetValuation(_M):
+    """One dated value of an asset (SPEC 922.1). `accepted=false` is a provider estimate waiting for the person's approval: it never
+    changes the current value."""
+    id: Optional[int] = None
+    date: Day
+    amount: float
+    currency: str
+    source: str                               # manual | purchase | appraisal | import:<id> | provider:<id>
+    kind: Literal["declared", "estimate"] = "declared"
+    accepted: bool = True
+    note: Optional[str] = None
+    low: Optional[float] = None
+    high: Optional[float] = None
+    method: Optional[str] = None
+
+
 class Asset(_M):
     """One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a
     `kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent
@@ -566,6 +623,18 @@ class Asset(_M):
     stale_days: Optional[int] = None
     owners: List[AssetOwner] = Field(default_factory=list)
     my_share_percent: Optional[float] = None
+    # SPEC 922 phases 1-8, all optional (additive inside v1): present only where the ERI store (native, or the sidecar of the wrapper) knows them
+    scope: Optional[str] = None
+    value_total: Optional[float] = None       # the whole asset; `value` is the caller's share of it
+    review_interval_days: Optional[int] = None
+    purchase: Optional[AssetPurchase] = None
+    rental: Optional[Dict[str, Any]] = None
+    attributes: Dict[str, Any] = Field(default_factory=dict)
+    links: Optional[AssetLinks] = None
+    debt: Optional[float] = None              # Σ residual × allocation% of the linked liabilities
+    equity: Optional[float] = None            # value (my share) - debt
+    ltv: Optional[float] = None               # debt / value, percent
+    pending_estimate: Optional[AssetValuation] = None
 
 
 class AssetTotal(_M):
@@ -595,6 +664,15 @@ class Liability(_M):
     source: Literal["manual", "bank", "wealthfolio"] = "wealthfolio"
     stale: bool = False
     stale_days: Optional[int] = None
+    # SPEC 922.2 liability terms, optional: what the person (or the bank) told ERI about the loan
+    principal_initial: Optional[float] = None
+    rate_annual: Optional[float] = None
+    rate_kind: Optional[Literal["fixed", "variable"]] = None
+    instalment: Optional[float] = None
+    instalment_every: Optional[Literal["month", "quarter", "year"]] = None
+    maturity_date: Optional[date] = None
+    next_due: Optional[date] = None
+    asset_ids: List[str] = Field(default_factory=list)       # the assets this liability is linked to
 
 
 class Liabilities(_M):
@@ -604,8 +682,115 @@ class Liabilities(_M):
     basis: TotalBasis
 
 
+class AssetValuations(_M):
+    meta: Meta
+    asset_id: str
+    valuations: List[AssetValuation]
+    basis: TotalBasis
+
+
+class AssetProfitability(_M):
+    """SPEC 922.5: over the CONFIRMED movements only, in the asset's currency. Insufficient data is `None` with a warning, never 0."""
+    meta: Meta
+    asset_id: str
+    date_from: date
+    date_to: date
+    currency: str
+    rent_received: Optional[float] = None
+    costs_by_kind: Dict[str, float] = Field(default_factory=dict)
+    noi: Optional[float] = None
+    gross_yield: Optional[float] = None       # percent, on `reference`
+    net_yield: Optional[float] = None
+    gross_yield_purchase: Optional[float] = None
+    net_yield_purchase: Optional[float] = None
+    cash_on_cash: Optional[float] = None
+    cash_base: Optional[Literal["average_equity", "down_payment", "equity"]] = None
+    versus_expected: Optional[float] = None   # a ratio: 0.05 = 5 % above the expected rent
+    reference: Optional[Literal["value", "purchase"]] = None
+    vacancy_months: List[str] = Field(default_factory=list)
+    n_confirmed: int = 0
+    n_unconfirmed: int = 0
+    basis: TotalBasis
+
+
+class AssetTransaction(_M):
+    id: str
+    link_id: int
+    day: Optional[date] = None
+    amount: Optional[float] = None
+    description: Optional[str] = None
+    cost_kind: str = ""
+    origin: Literal["manual", "rule", "account_default"] = "manual"
+    confirmed: bool = True
+
+
+class AssetTransactions(_M):
+    meta: Meta
+    asset_id: str
+    transactions: List[AssetTransaction]
+    n_confirmed: int
+    n_unconfirmed: int
+
+
+class AssetDocument(_M):
+    id: str
+    role: str = "other"
+    available: bool = True                    # False: the document reader is off or the document is gone («unavailable»)
+    title: Optional[str] = None
+    date: Optional[Day] = None
+    amount: Optional[float] = None
+    due_date: Optional[Day] = None            # `Day`, not `date`: a field called `date` hides the type inside this class
+    state: Optional[Literal["paid", "unpaid"]] = None
+    paid_on: Optional[Day] = None
+
+
+class AssetDocuments(_M):
+    meta: Meta
+    asset_id: str
+    documents: List[AssetDocument]
+
+
+class ReconciliationPair(_M):
+    document_id: str
+    transaction_id: str
+    amount: float
+    document_date: Optional[date] = None
+    transaction_day: Optional[date] = None
+    score: float
+
+
+class Reconciliation(_M):
+    meta: Meta
+    asset_id: Optional[str] = None
+    pairs: List[ReconciliationPair]
+    unpaid_documents: List[str]
+    unmatched_transactions: List[str]
+    tolerance_percent: float
+    window_days: int
+
+
+
+
+class DayMovement(_M):
+    id: str
+    amount_cents: int                          # positive: money that left
+    description: str
+    category: Optional[str] = None
+    account: str
+
+
+class DayMovements(_M):
+    """SPEC 943.14: the outflows behind one cell of the daily-spend heatmap (additive, optional route `daily-spend/day`)."""
+    day: date
+    items: List[DayMovement]
+    total: int                                 # cents, the whole day even when `items` is capped
+    count: int
+    basis: str
+
+
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
-          Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities)
+          Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
+          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements)
 
 
 def json_schema() -> dict:

@@ -13,6 +13,8 @@ import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
 import { createDataTab } from './data-tab.js';
 import { renderSplit, createSplit } from './split-tab.js';
+import { isRich as assetsRich, renderList as renderAssetList, renderDetail as renderAssetDetail, renderHouseholdAssets, createAssetsTab } from './assets-tab.js';
+import { planViews, MONTH_VIEWS } from './plan-screens.js';
 import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderAssets, renderState } from './screens.js';
 
 export function createState() {
@@ -64,9 +66,10 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   // the household's shared expenses (SPEC §920): under the household totals, only when the server answered them
   const todayIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
   const split = createSplit({ client, st, h, setData: d => { data.split = d; }, repaint: () => paintHousehold() });
+  const assetsTab = createAssetsTab({ client, st, h, get: (n, p) => get(n, p), reload: () => load() });
   function paintHousehold() {
     if (st.view !== 'household' || !data.household) return;
-    paint(renderHousehold(data.household, st, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
+    paint(renderHousehold(data.household, st, h) + renderHouseholdAssets(data.hhAssets && data.hhAssets.assets, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
   }
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
@@ -137,11 +140,15 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         currency = data.assets.meta.currency;
         try { data.liabilities = await get('liabilities'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.liabilities = null; }
         if (mine !== seq) return;
-        paint(renderAssets(data.assets, data.liabilities, st, h));
+        if (assetsRich(data.assets)) {                      // SPEC 922: the ERI store answers (valuations, debt, links): the rich screens
+          if (st.as && st.as.open) { data.asset = await assetsTab.loadExtra(st.as.open); if (mine !== seq) return; paint(renderAssetDetail(data.asset, st, h)); } else paint(renderAssetList(data, st, h));
+        } else paint(renderAssets(data.assets, data.liabilities, st, h));
       } else if (st.view === 'household') {
         data.household = await get('household');
         if (mine !== seq) return;
         currency = data.household.meta.currency;
+        data.hhAssets = null;                                // SPEC 922.3: the co-owned assets, a read of their own (the §917 body is untouched)
+        if (st.caps && st.caps.assets === true) { try { data.hhAssets = await get('assets/household'); } catch (e) { if (e && e.name === 'AbortError') throw e; } }
         try { data.split = await get('household/split'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.split = null; }
         if (mine !== seq) return;
         paintHousehold();
@@ -169,6 +176,7 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
       paint(renderBudget({ recurring: data.recurring }, st, h));
       return;
     }
+    if (planViews(st.caps).includes(st.bd)) { await loadPlan(mine); return; }
     const budget = await get('budget', { month: st.month });
     if (mine !== seq) return;
     st.month = budget.month; currency = budget.meta.currency; data.budget = budget;
@@ -181,6 +189,71 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     if (mine !== seq) return;
     paint(renderBudget({ budget, cashflow: data.cashflow, sankey: data.sankey, drill: data.drill }, st, h));
     if (st.bd === 'categories' && st.cat) loadDrill();
+  }
+
+  const paintPlan = () => paint(renderBudget({ budget: data.budget, plan: data.plan }, st, h));
+  const sectionError = e => { if (e && e.name === 'AbortError') throw e; return { __error: classifyError(e) }; };
+
+  /** The plan's views (SPEC 943, behind their capabilities). Each section reads on its own and fails on its own: one broken chart never blanks the screen. */
+  async function loadPlan(mine) {
+    const plan = data.plan || (data.plan = {});
+    if (MONTH_VIEWS.has(st.bd)) {
+      const budget = await get('budget', { month: st.month });
+      if (mine !== seq) return;
+      st.month = budget.month; currency = budget.meta.currency; data.budget = budget;
+    }
+    const read = async (key, name, params) => {
+      plan[key] = undefined;
+      try { plan[key] = await get(name, params); } catch (e) { plan[key] = sectionError(e); }
+      if (mine === seq) paintPlan();
+    };
+    if (st.bd === 'limits') await read('envelopes', 'envelopes', { month: st.month });
+    else if (st.bd === 'month') { st.day = ''; plan.daily = undefined; plan.waterfall = undefined; paintPlan(); await read('daily', 'daily-spend', { month: st.month }); if (mine === seq) await read('waterfall', 'waterfall', { month: st.month }); }
+    else if (st.bd === 'transfers') await read('transfers', 'transfers', {});
+    else if (st.bd === 'subscriptions') await read('subs', 'subscriptions', {});
+    else paintPlan();
+  }
+
+  let dayToken = 0;
+  /** The movements behind one heatmap cell: its own request, its own loading and error state; an older answer never lands on a newer day. */
+  async function readDay(day) {
+    const mine = ++dayToken, plan = data.plan || (data.plan = {});
+    plan.dayMov = undefined; paintPlan();
+    try { plan.dayMov = await get('daily-spend/day', { day }); } catch (e) { if (e && e.name === 'AbortError') return; plan.dayMov = sectionError(e); }
+    if (mine === dayToken && st.day === day) paintPlan();
+  }
+
+  /** The person's own auto-link switch (SPEC 943.5.7): ERI links the sure pairs by itself, each one listed with one-tap undo. */
+  async function setAutoLink(on) {
+    ++seq;
+    try { await client.put('plan/setting', { transfers_auto: on }); st.planMsg = { text: '' }; } catch (e) { st.planMsg = { error: true, text: e && e.status === 403 ? t('finance.plan.needs_card') : '' }; }
+    load();
+  }
+
+  /** «Can I afford it?»: arithmetic with its basis, read only. */
+  async function askAfford(amount, date) {
+    const clean = String(amount || '').trim().replace(',', '.');
+    st.afAmount = clean; st.afDate = date || '';
+    const plan = data.plan || (data.plan = {});
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(clean) || Number(clean) <= 0) { plan.afford = { __error: 'error' }; paintPlan(); return; }
+    const mine = ++seq;
+    st.afBusy = true; paintPlan();
+    try { plan.afford = await get('affordability', { amount: clean, date: st.afDate }); } catch (e) { if (e && e.name === 'AbortError') { st.afBusy = false; return; } plan.afford = sectionError(e); }
+    if (mine !== seq) return;
+    st.afBusy = false; paintPlan();
+  }
+
+  /** A direct edit of the person's own plan data from their own screen (SPEC 943.11): prepare freezes a revision, write applies it; audited and undoable by the domain. */
+  async function planWrite(operation, args) {
+    ++seq;
+    try {
+      const prep = await client.post('plan/prepare', { operation, args });
+      await client.post('plan/write', { operation, args: { ...args, rev: prep && prep.rev } });
+      st.planMsg = { text: '' };
+    } catch (e) {
+      st.planMsg = { error: true, text: e && e.status === 403 ? t('finance.plan.needs_card') : e && e.status === 409 ? t('finance.plan.stale') : '' };
+    }
+    load();
   }
 
   /** The movements of a category: read from each bank account of the person (the contract's bank read takes a category and a range). */
@@ -234,7 +307,8 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   el.addEventListener('click', e => {
     const q = sel => e.target.closest(sel);
     let n;
-    if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
+    if (assetsTab.handle(e)) { /* SPEC 922: an action of the Assets tab */ }
+    else if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
     else if ((n = q('[data-fx-period]'))) { st.period = n.dataset.fxPeriod; load(); }
     else if ((n = q('[data-fx-nw]'))) { st.nw = n.dataset.fxNw; redraw(); }
     else if ((n = q('[data-fx-dim]'))) { st.dim = n.dataset.fxDim; load(); }
@@ -243,11 +317,25 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else if ((n = q('[data-fx-inv]'))) { st.invTab = n.dataset.fxInv; redraw(); }
     else if ((n = q('[data-fx-invperiod]'))) { st.invPeriod = n.dataset.fxInvperiod; load(); }
     else if ((n = q('[data-fx-dir]'))) { st.bank.dir = n.dataset.fxDir; load(); }
-    else if ((n = q('[data-fx-bd]'))) { st.bd = n.dataset.fxBd; st.cat = ''; load(); }
+    else if ((n = q('[data-fx-bd]'))) { st.bd = n.dataset.fxBd; st.cat = ''; st.planMsg = null; st.afBusy = false; load(); }
     else if ((n = q('[data-fx-month]'))) { st.month = shiftMonth(st.month, n.dataset.fxMonth === 'next' ? 1 : -1) || st.month; st.cat = ''; load(); }
     else if ((n = q('[data-fx-cat]'))) {
       st.cat = st.cat === n.dataset.fxCat ? '' : n.dataset.fxCat; data.drill = null;
       if (st.cat) { paint(renderBudget({ budget: data.budget, drill: null }, st, h)); loadDrill(); } else { drillSeq++; paint(renderBudget({ budget: data.budget }, st, h)); }
+    }
+    else if ((n = q('[data-fx-day]'))) { st.day = st.day === n.dataset.fxDay ? '' : n.dataset.fxDay; if (st.day) readDay(st.day); else { dayToken++; paintPlan(); } }
+    else if ((n = q('[data-fx-autolink]'))) setAutoLink(n.dataset.fxAutolink === 'on');
+    else if ((n = q('[data-fx-plan]'))) {
+      const op = n.dataset.fxPlan, d = n.dataset;
+      if (op === 'transfer_link' || op === 'transfer_reject') planWrite(op, { out_tx: d.fxOut, in_tx: d.fxIn });
+      else if (op === 'transfer_unlink') planWrite(op, { link_id: Number(d.fxLink) });
+      else if (op === 'transfer_rule_set') planWrite(op, { delete: true, rule_id: Number(d.fxRule) });
+      else if (op === 'limit_set') {
+        const inp = document.getElementById('fx-lim-' + d.fxEnvid), v = String((inp && inp.value) || '').trim().replace(',', '.');
+        if (!/^\d{1,9}(\.\d{1,2})?$/.test(v) || Number(v) <= 0) { st.planMsg = { error: true, text: t('finance.plan.edit.bad') }; paintPlan(); }
+        else planWrite(op, { id: d.fxEnvid, target: Number(v) });
+      }
+      else if (op === 'limits_apply_suggested') planWrite(op, { items: [{ category: d.fxSugcat, target: Number(d.fxSugtarget) }] });
     }
     else if (q('[data-fx-stmt-send]')) dataTab.sendStatement(document.getElementById('fx-stmt-acc') && document.getElementById('fx-stmt-acc').value);
     else if (q('[data-fx-acct-add]')) dataTab.addAccount();
@@ -267,6 +355,12 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
     else if (q('[data-ask-open]')) ask('');
     else if (q('[data-fx-retry]')) load();
     else if (q('[data-fx-settings]')) gotoSettings();
+  });
+  el.addEventListener('submit', e => {
+    if (!e.target.matches || !e.target.matches('[data-fx-af-form]')) return;
+    e.preventDefault();
+    const v = id => { const n = document.getElementById(id); return n ? n.value : ''; };
+    askAfford(v('fx-af-amount'), v('fx-af-date'));
   });
   el.addEventListener('change', e => {
     if (e.target.id === 'fx-cat') { st.bank.cat = e.target.value; load(); }

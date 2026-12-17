@@ -109,6 +109,11 @@
    "additionalProperties": false,
    "description": "One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a\n`kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent\nuntil the ERI sidecar (SPEC 922.2) supplies them.",
    "properties": {
+    "attributes": {
+     "additionalProperties": true,
+     "title": "Attributes",
+     "type": "object"
+    },
     "category": {
      "enum": [
       "real_estate",
@@ -128,9 +133,56 @@
      "title": "Currency",
      "type": "string"
     },
+    "debt": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Debt"
+    },
+    "equity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Equity"
+    },
     "id": {
      "title": "Id",
      "type": "string"
+    },
+    "links": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AssetLinks"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "ltv": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Ltv"
     },
     "my_share_percent": {
      "anyOf": [
@@ -155,6 +207,17 @@
      "title": "Owners",
      "type": "array"
     },
+    "pending_estimate": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AssetValuation"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
     "provider_kind": {
      "anyOf": [
       {
@@ -166,6 +229,54 @@
      ],
      "default": null,
      "title": "Provider Kind"
+    },
+    "purchase": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AssetPurchase"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "rental": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rental"
+    },
+    "review_interval_days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Review Interval Days"
+    },
+    "scope": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Scope"
     },
     "stale": {
      "default": false,
@@ -258,6 +369,18 @@
      ],
      "default": null,
      "title": "Value Source"
+    },
+    "value_total": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value Total"
     }
    },
    "required": [
@@ -267,6 +390,145 @@
     "currency"
    ],
    "title": "Asset",
+   "type": "object"
+  },
+  "AssetDocument": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Amount"
+    },
+    "available": {
+     "default": true,
+     "title": "Available",
+     "type": "boolean"
+    },
+    "date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Date"
+    },
+    "due_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Due Date"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "paid_on": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Paid On"
+    },
+    "role": {
+     "default": "other",
+     "title": "Role",
+     "type": "string"
+    },
+    "state": {
+     "anyOf": [
+      {
+       "enum": [
+        "paid",
+        "unpaid"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "State"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Title"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "title": "AssetDocument",
+   "type": "object"
+  },
+  "AssetLinks": {
+   "additionalProperties": false,
+   "description": "What an asset is linked to (SPEC 922.2): ids only; the screens resolve them. A link to something the caller cannot read is absent.",
+   "properties": {
+    "accounts": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Accounts",
+     "type": "array"
+    },
+    "documents": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Documents",
+     "type": "array"
+    },
+    "liabilities": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Liabilities",
+     "type": "array"
+    },
+    "projects": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Projects",
+     "type": "array"
+    }
+   },
+   "title": "AssetLinks",
    "type": "object"
   },
   "AssetOwner": {
@@ -286,6 +548,62 @@
     "share_percent"
    ],
    "title": "AssetOwner",
+   "type": "object"
+  },
+  "AssetPurchase": {
+   "additionalProperties": false,
+   "properties": {
+    "date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Date"
+    },
+    "down_payment": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Down Payment"
+    },
+    "fees": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Fees"
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Price"
+    }
+   },
+   "title": "AssetPurchase",
    "type": "object"
   },
   "AssetTotal": {
@@ -310,6 +628,187 @@
     "count"
    ],
    "title": "AssetTotal",
+   "type": "object"
+  },
+  "AssetTransaction": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Amount"
+    },
+    "confirmed": {
+     "default": true,
+     "title": "Confirmed",
+     "type": "boolean"
+    },
+    "cost_kind": {
+     "default": "",
+     "title": "Cost Kind",
+     "type": "string"
+    },
+    "day": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Day"
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Description"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "link_id": {
+     "title": "Link Id",
+     "type": "integer"
+    },
+    "origin": {
+     "default": "manual",
+     "enum": [
+      "manual",
+      "rule",
+      "account_default"
+     ],
+     "title": "Origin",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "link_id"
+   ],
+   "title": "AssetTransaction",
+   "type": "object"
+  },
+  "AssetValuation": {
+   "additionalProperties": false,
+   "description": "One dated value of an asset (SPEC 922.1). `accepted=false` is a provider estimate waiting for the person's approval: it never\nchanges the current value.",
+   "properties": {
+    "accepted": {
+     "default": true,
+     "title": "Accepted",
+     "type": "boolean"
+    },
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "date": {
+     "format": "date",
+     "title": "Date",
+     "type": "string"
+    },
+    "high": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "High"
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Id"
+    },
+    "kind": {
+     "default": "declared",
+     "enum": [
+      "declared",
+      "estimate"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "low": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Low"
+    },
+    "method": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Method"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Note"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "date",
+    "amount",
+    "currency",
+    "source"
+   ],
+   "title": "AssetValuation",
    "type": "object"
   },
   "AttentionCard": {
@@ -491,6 +990,47 @@
     "items"
    ],
    "title": "DayGroup",
+   "type": "object"
+  },
+  "DayMovement": {
+   "additionalProperties": false,
+   "properties": {
+    "account": {
+     "title": "Account",
+     "type": "string"
+    },
+    "amount_cents": {
+     "title": "Amount Cents",
+     "type": "integer"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Category"
+    },
+    "description": {
+     "title": "Description",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "amount_cents",
+    "description",
+    "account"
+   ],
+   "title": "DayMovement",
    "type": "object"
   },
   "Dividend": {
@@ -729,6 +1269,112 @@
    "title": "HistoryPoint",
    "type": "object"
   },
+  "HouseholdAsset": {
+   "additionalProperties": false,
+   "description": "A CO-OWNED asset in the household (SPEC 922.3): name, category and share-weighted values only. Optional, additive.",
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "category": {
+     "title": "Category",
+     "type": "string"
+    },
+    "counted": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Counted"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "owners": {
+     "items": {
+      "$ref": "#/$defs/HouseholdAssetOwner"
+     },
+     "title": "Owners",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "category",
+    "currency",
+    "owners"
+   ],
+   "title": "HouseholdAsset",
+   "type": "object"
+  },
+  "HouseholdAssetOwner": {
+   "additionalProperties": false,
+   "properties": {
+    "person": {
+     "title": "Person",
+     "type": "string"
+    },
+    "share_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Share Percent"
+    },
+    "shared": {
+     "title": "Shared",
+     "type": "boolean"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value"
+    }
+   },
+   "required": [
+    "person",
+    "shared"
+   ],
+   "title": "HouseholdAssetOwner",
+   "type": "object"
+  },
   "HouseholdJoint": {
    "additionalProperties": false,
    "description": "A joint account, listed once whoever of the holders published it.",
@@ -878,6 +1524,13 @@
   "Liability": {
    "additionalProperties": false,
    "properties": {
+    "asset_ids": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Asset Ids",
+     "type": "array"
+    },
     "currency": {
      "title": "Currency",
      "type": "string"
@@ -886,9 +1539,76 @@
      "title": "Id",
      "type": "string"
     },
+    "instalment": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Instalment"
+    },
+    "instalment_every": {
+     "anyOf": [
+      {
+       "enum": [
+        "month",
+        "quarter",
+        "year"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Instalment Every"
+    },
+    "maturity_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Maturity Date"
+    },
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "next_due": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Next Due"
+    },
+    "principal_initial": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Principal Initial"
     },
     "principal_residual": {
      "anyOf": [
@@ -901,6 +1621,34 @@
      ],
      "default": null,
      "title": "Principal Residual"
+    },
+    "rate_annual": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rate Annual"
+    },
+    "rate_kind": {
+     "anyOf": [
+      {
+       "enum": [
+        "fixed",
+        "variable"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rate Kind"
     },
     "residual_as_of": {
      "anyOf": [
@@ -1429,6 +2177,61 @@
     "value"
    ],
    "title": "Position",
+   "type": "object"
+  },
+  "ReconciliationPair": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "title": "Amount",
+     "type": "number"
+    },
+    "document_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Document Date"
+    },
+    "document_id": {
+     "title": "Document Id",
+     "type": "string"
+    },
+    "score": {
+     "title": "Score",
+     "type": "number"
+    },
+    "transaction_day": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Transaction Day"
+    },
+    "transaction_id": {
+     "title": "Transaction Id",
+     "type": "string"
+    }
+   },
+   "required": [
+    "document_id",
+    "transaction_id",
+    "amount",
+    "score"
+   ],
+   "title": "ReconciliationPair",
    "type": "object"
   },
   "RecurringItem": {
@@ -2358,6 +3161,291 @@
    "title": "AssetDetail",
    "type": "object"
   },
+  "AssetDocuments": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "documents": {
+     "items": {
+      "$ref": "#/$defs/AssetDocument"
+     },
+     "title": "Documents",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "documents"
+   ],
+   "title": "AssetDocuments",
+   "type": "object"
+  },
+  "AssetProfitability": {
+   "additionalProperties": false,
+   "description": "SPEC 922.5: over the CONFIRMED movements only, in the asset's currency. Insufficient data is `None` with a warning, never 0.",
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "cash_base": {
+     "anyOf": [
+      {
+       "enum": [
+        "average_equity",
+        "down_payment",
+        "equity"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash Base"
+    },
+    "cash_on_cash": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Cash On Cash"
+    },
+    "costs_by_kind": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Costs By Kind",
+     "type": "object"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "date_from": {
+     "format": "date",
+     "title": "Date From",
+     "type": "string"
+    },
+    "date_to": {
+     "format": "date",
+     "title": "Date To",
+     "type": "string"
+    },
+    "gross_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gross Yield"
+    },
+    "gross_yield_purchase": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Gross Yield Purchase"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "n_confirmed": {
+     "default": 0,
+     "title": "N Confirmed",
+     "type": "integer"
+    },
+    "n_unconfirmed": {
+     "default": 0,
+     "title": "N Unconfirmed",
+     "type": "integer"
+    },
+    "net_yield": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net Yield"
+    },
+    "net_yield_purchase": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net Yield Purchase"
+    },
+    "noi": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Noi"
+    },
+    "reference": {
+     "anyOf": [
+      {
+       "enum": [
+        "value",
+        "purchase"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Reference"
+    },
+    "rent_received": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rent Received"
+    },
+    "vacancy_months": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Vacancy Months",
+     "type": "array"
+    },
+    "versus_expected": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Versus Expected"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "date_from",
+    "date_to",
+    "currency",
+    "basis"
+   ],
+   "title": "AssetProfitability",
+   "type": "object"
+  },
+  "AssetTransactions": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "n_confirmed": {
+     "title": "N Confirmed",
+     "type": "integer"
+    },
+    "n_unconfirmed": {
+     "title": "N Unconfirmed",
+     "type": "integer"
+    },
+    "transactions": {
+     "items": {
+      "$ref": "#/$defs/AssetTransaction"
+     },
+     "title": "Transactions",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "transactions",
+    "n_confirmed",
+    "n_unconfirmed"
+   ],
+   "title": "AssetTransactions",
+   "type": "object"
+  },
+  "AssetValuations": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "valuations": {
+     "items": {
+      "$ref": "#/$defs/AssetValuation"
+     },
+     "title": "Valuations",
+     "type": "array"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "valuations",
+    "basis"
+   ],
+   "title": "AssetValuations",
+   "type": "object"
+  },
   "Assets": {
    "additionalProperties": false,
    "properties": {
@@ -2686,6 +3774,45 @@
    "title": "Categories",
    "type": "object"
   },
+  "DayMovements": {
+   "additionalProperties": false,
+   "description": "SPEC 943.14: the outflows behind one cell of the daily-spend heatmap (additive, optional route `daily-spend/day`).",
+   "properties": {
+    "basis": {
+     "title": "Basis",
+     "type": "string"
+    },
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "day": {
+     "format": "date",
+     "title": "Day",
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/$defs/DayMovement"
+     },
+     "title": "Items",
+     "type": "array"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "items",
+    "total",
+    "count",
+    "basis"
+   ],
+   "title": "DayMovements",
+   "type": "object"
+  },
   "Goals": {
    "additionalProperties": false,
    "properties": {
@@ -2752,6 +3879,33 @@
     "joint"
    ],
    "title": "Household",
+   "type": "object"
+  },
+  "HouseholdAssets": {
+   "additionalProperties": false,
+   "description": "`GET assets/household` (SPEC 922.3): the co-owned assets of the household, a response of its own so the \u00a7917 household body is unchanged.",
+   "properties": {
+    "assets": {
+     "items": {
+      "$ref": "#/$defs/HouseholdAsset"
+     },
+     "title": "Assets",
+     "type": "array"
+    },
+    "household_id": {
+     "title": "Household Id",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "household_id",
+    "assets"
+   ],
+   "title": "HouseholdAssets",
    "type": "object"
   },
   "HouseholdSplit": {
@@ -3137,6 +4291,65 @@
     "attention"
    ],
    "title": "Overview",
+   "type": "object"
+  },
+  "Reconciliation": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Asset Id"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "pairs": {
+     "items": {
+      "$ref": "#/$defs/ReconciliationPair"
+     },
+     "title": "Pairs",
+     "type": "array"
+    },
+    "tolerance_percent": {
+     "title": "Tolerance Percent",
+     "type": "number"
+    },
+    "unmatched_transactions": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Unmatched Transactions",
+     "type": "array"
+    },
+    "unpaid_documents": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Unpaid Documents",
+     "type": "array"
+    },
+    "window_days": {
+     "title": "Window Days",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "meta",
+    "pairs",
+    "unpaid_documents",
+    "unmatched_transactions",
+    "tolerance_percent",
+    "window_days"
+   ],
+   "title": "Reconciliation",
    "type": "object"
   },
   "Recurring": {
