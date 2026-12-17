@@ -283,6 +283,13 @@ services:
       BRAIN_PRIMARY_EMAIL: ${BRAIN_PRIMARY_EMAIL:-}
       BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
       BRAIN_AGENT_USER: ${BRAIN_AGENT_USER:-assistant}
+      # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).
+      # Empty = five generic buckets: personal, work, health, finance, travel. Stored categories
+      # outside the list keep working (shown, filterable); the list is what writers are offered.
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
+      # Optional modules this install has (`GET /v1/capabilities`). Empty or `all` = everything the
+      # defaults show, exactly as before; a list (e.g. `assist,finance`) hides what it does not name.
+      ERI_MODULES: ${ERI_MODULES:-}
 
       # ── External services the code takes for granted ──────────────────────
       # The code's fallbacks point to default container names
@@ -514,6 +521,10 @@ services:
       # the neutral "owner". Without these lines an MCP client would write memories
       # under a user that does not exist in the registry.
       BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).
+      # Empty = five generic buckets: personal, work, health, finance, travel. Stored categories
+      # outside the list keep working (shown, filterable); the list is what writers are offered.
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
       # Empty = an unmapped OIDC identity gets 401 (before: the default user).
       OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
       OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
@@ -608,6 +619,13 @@ services:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       # SPEC §217: the stop_grace_period above, in seconds (the shutdown budget).
       STOP_GRACE_S: ${STOP_GRACE_S:-45}
+      # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).
+      # Empty = five generic buckets: personal, work, health, finance, travel. Stored categories
+      # outside the list keep working (shown, filterable); the list is what writers are offered.
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
+      # Optional modules this install has (`GET /v1/capabilities`). Empty or `all` = everything the
+      # defaults show, exactly as before; a list (e.g. `assist,finance`) hides what it does not name.
+      ERI_MODULES: ${ERI_MODULES:-}
       # Work spaces (SPEC §53): the SAME value as eri-brain-api and eri-rag-api.
       # brain-assist does not read the .env (its env_file is brain-assist.env),
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
@@ -927,6 +945,10 @@ services:
       ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
       BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
+      # The memory category list, ONE setting for the whole stack (comma-separated lowercase words).
+      # Empty = five generic buckets: personal, work, health, finance, travel. Stored categories
+      # outside the list keep working (shown, filterable); the list is what writers are offered.
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
 
       # Owner of the documents coming from single-user connectors.
       # Must match BRAIN_PRIMARY_USER of eri-brain-api (see there).

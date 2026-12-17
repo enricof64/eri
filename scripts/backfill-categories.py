@@ -20,7 +20,10 @@ LLM_KEY = _secrets.llm_key()
 OWNER = _secrets.owner()
 OWNER_NAME = _secrets.owner_name()
 DRY_RUN = os.getenv("DRY_RUN", "") not in ("", "0")
-CATS = {"personal", "finance", "health", "homelab", "work", "travel", "coding"}
+# the install's list (ERI_CATEGORIES; unset = the five generic buckets), same rules as packages/brain_core/categories.py
+CAT_LIST = [w for w in dict.fromkeys(x.strip().lower() for x in os.getenv("ERI_CATEGORIES", "").replace(";", ",").split(","))
+            if re.match(r"^[a-z0-9][a-z0-9_-]{0,31}$", w)] or ["personal", "work", "health", "finance", "travel"]
+CATS = set(CAT_LIST)
 BATCH = 25
 
 def sql(query):
@@ -73,7 +76,7 @@ def classify(batch):
     prompt = (
         f"These are memories about {OWNER_NAME} (and sometimes their partner) in a "
         "personal memory system. For each, assign:\n"
-        "- category: personal|finance|health|homelab|work|travel|coding\n"
+        f"- category: {'|'.join(CAT_LIST)}\n"
         "- tags: 1-4 short lowercase keywords\n"
         f"- owner: \"family\" ONLY if the fact is clearly about both {OWNER_NAME} AND "
         "their partner (joint mortgage/insurance/home purchases/couple plans), else "

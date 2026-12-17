@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 import json
 import os
+import re
 from typing import Optional
 import httpx
 from fastmcp import FastMCP
@@ -127,6 +128,25 @@ async def _merge_users(c: httpx.AsyncClient, user_id: str, include_shared: bool)
 async def _is_shared_kind(c: httpx.AsyncClient, uid: str) -> bool:
     return (await _registry(c))["kinds"].get(uid) == "shared"
 
+# The memory category list: ONE install setting, ERI_CATEGORIES (comma-separated lowercase words; unset = five generic
+# buckets). The same rules as packages/brain_core/categories.py, copied here because this image does not ship
+# brain_core; tests/test_categories_parity.py keeps the two identical.
+_DEFAULT_CATEGORIES = ("personal", "work", "health", "finance", "travel")
+
+
+def _categories_list() -> list:
+    out: list = []
+    for part in (os.getenv("ERI_CATEGORIES", "") or "").replace(";", ",").split(","):
+        w = part.strip().lower()
+        if w and re.match(r"^[a-z0-9][a-z0-9_-]{0,31}$", w) and w not in out:
+            out.append(w)
+        if len(out) >= 24:
+            break
+    return out or list(_DEFAULT_CATEGORIES)
+
+
+CATEGORIES_TEXT = " | ".join(_categories_list())
+
 BRAIN_GUIDE = f"""\
 # {BRAIN_DISPLAY_NAME} — how to use it
 
@@ -194,9 +214,8 @@ Conventions:
   automatically; when STORING a fact that concerns the household rather than
   one person, write it with user_id='{SHARED_SCOPE}'. Never guess other ids;
   ask the user if unclear.
-- category is one broad bucket: personal | finance | health | homelab | work |
-  travel | coding.
-- tags are short lowercase keywords (e.g. ['homelab','mortgage','rtx5060']).
+- category is one broad bucket of this install's list: {CATEGORIES_TEXT}.
+- tags are short lowercase keywords (e.g. ['mortgage','insurance','warranty']).
 - project is a slug from the project registry (list_projects). If the user
   mentions a new project not in the registry, call create_project first.
 - source_ui identifies which app is writing: claude | claude-code | openwebui |
@@ -347,7 +366,7 @@ async def add_memory(content: str, user_id: str = DEFAULT_USER, source_ui: str =
                      tags: Optional[list] = None, category: str = "",
                      project: str = "") -> str:
     """Store a persistent personal memory: preferences, decisions, goals, important facts.
-    Optionally classify it: category (personal|finance|health|homelab|work|travel|coding),
+    Optionally classify it: category (one of this install's list, see how_this_brain_works),
     tags (lowercase keywords), project (slug, for project-scoped facts)."""
     async with httpx.AsyncClient(headers=_REST_H, timeout=60) as c:
         r = await c.post(f"{ERI_BRAIN_API_URL}/v1/memories/",
@@ -931,7 +950,7 @@ async def search_knowledge(query: str, limit: int = 10) -> str:
 @mcp.tool()
 async def save_note(path: str, markdown: str) -> str:
     """Create a new note in the personal knowledge base. path: e.g.
-    '/ideas/homelab-upgrade' (folders via slashes)."""
+    '/ideas/kitchen-renovation' (folders via slashes)."""
     _require_owner()
     async with httpx.AsyncClient(headers=_REST_H, timeout=30) as c:
         r = await c.post(f"{ERI_BRAIN_API_URL}/v1/knowledge/note", json={"path": path, "markdown": markdown})

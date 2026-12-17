@@ -2,6 +2,7 @@
 """Liveness and instance description (/health, /v1/about)."""
 
 from fastapi import APIRouter
+from brain_core import categories as _categories
 from brain_core.auth import actor as _actor
 from brain_core.auth.deps import current_actor
 from .config import BRAIN_DISPLAY_NAME, ERI_SOURCE_URL
@@ -40,8 +41,8 @@ def about():
         ),
         "conventions": {
             "user_id": "lowercase id from the registry; the shared scope holds household facts",
-            "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
-            "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+            "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
+            "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): " + " | ".join(_categories.categories()),
             "metadata.project": "project slug — must match a slug in GET /v1/projects/",
             "metadata.type": "'coding_session' for session logs; absent for normal memories",
             "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
