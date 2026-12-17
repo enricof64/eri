@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
 // A tiny fake DOM for the ERI Mail screens: enough for createElement/textContent/events, and it THROWS on innerHTML (mail text
 // must never become markup).
 export class Node_ {

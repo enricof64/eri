@@ -13,7 +13,13 @@ from assist import mailboxes
 from assist.mailclient import manage, service as V
 from conftest import bearer
 from _mailbackend import FakeBackend
-from test_mail_client_routes import AG, FM, GM, IM, env, get, keyfile  # noqa: F401 - the fixture and helpers of the read routes
+from test_mail_client_routes import AG, FM, GM, IM, get  # noqa: F401 - the helpers of the read routes
+from test_mail_client_routes import env as read_routes_env  # noqa: F401 - their fixture: fake providers, a store, the people
+
+
+@pytest.fixture
+def env(read_routes_env):
+    return read_routes_env
 
 
 def post(client, path, body=None, tok="sbmcp_erin", **kw):
