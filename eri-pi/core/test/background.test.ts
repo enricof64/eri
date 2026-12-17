@@ -2,6 +2,7 @@
 /** Commands in the background: the job table, the three tools, and the permissions that treat `bash_bg` as `bash`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { existsSync } from "node:fs";
 import { SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import { BackgroundJobs, jobCommand, killPlan, policyTool, type ShellSpec } from "../src/background.ts";
 import { createEriExtension } from "../src/index.ts";
@@ -34,11 +35,13 @@ describe("spawn plan (no platform needed)", () => {
 });
 
 describe("BackgroundJobs", { skip: !posix }, () => {
-  it("runs a command through the env transport: whole, multi-line, quoted, and not left in the job's environment", async () => {
+  // the runner is written for bash (`eval --` is not in dash, which is /bin/sh on Debian/Ubuntu runners)
+  const bash = ["/bin/bash", "/usr/bin/bash"].find((b) => existsSync(b));
+  it("runs a command through the env transport: whole, multi-line, quoted, and not left in the job's environment", { skip: !bash }, async () => {
     // the same runner Pi's getShellConfig() gives Git Bash
     const V = SHELL_COMMAND_ENV_VAR;
     const runner = `: "\${${V}?missing}"; eval -- "unset ${V}; $${V}"`;
-    const js = mk({ shell: () => ({ shell: "/bin/sh", args: ["-c", runner], commandTransport: "env" }) });
+    const js = mk({ shell: () => ({ shell: bash!, args: ["-c", runner], commandTransport: "env" }) });
     const j = js.start(`echo "it's $((1+1))"\nenv | grep -c ${V} || true`);
     assert.equal(await js.wait(j.id, 3000, /\u0000/), "ended");
     assert.equal(js.read(j.id)!.text, "it's 2\n0\n");
