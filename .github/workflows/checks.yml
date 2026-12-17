@@ -330,8 +330,20 @@ jobs:
 
       # Generated pages: the environment reference (from the code, compose and .env.example)
       # and the connector catalog (from packages/brain_core/connectors/*.py).
-      - name: env-reference and .env.full up to date
+      # The environment reference and .env.full are generated, git-ignored and never committed:
+      # --check validates the sources, the two files are published as an artifact.
+      - name: env sources consistent
         run: python3 scripts/env-audit.py --check
+      - name: generate the environment reference
+        run: python3 scripts/env-audit.py --write
+      - name: publish the environment reference
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: env-reference
+          path: |
+            .env.full
+            docs/operate/env-reference.md
+          retention-days: 30
       - name: connector catalog up to date
         run: python3 scripts/connectors-catalog.py --check
 

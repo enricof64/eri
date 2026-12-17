@@ -202,7 +202,7 @@ This repository is public. **No real personal data, ever** — not as an "exampl
 
 - [ ] Every CI command above that touches your change passes locally. New behaviour has an offline test.
 - [ ] Multi-user: you asked "what if a *second* person calls this?" and wrote a test where the second person is refused or sees only their own data.
-- [ ] No hard-coded person, host, domain, IP or secret. New config is an env var in `.env.example` (and in `docker-compose.yml` if a service needs it).
+- [ ] No hard-coded person, host, domain, IP or secret. New config is an env var in `.env.example` (and in `docker-compose.yml` if a service needs it). `.env.full` and `docs/operate/env-reference.md` are generated and git-ignored: **never commit them** (`python3 scripts/env-audit.py --write` only to read them).
 - [ ] Write paths go through approval; fetched URLs go through the SSRF guard.
 - [ ] Model-facing text (tool descriptions, summaries) is clear. UI strings are in `en.json` and `it.json`.
 - [ ] A SPEC section file (`scripts/spec-new.py`) is added or updated, if the contract changed; `SPEC.md` itself is not touched. `.github/images.json`, the `image-smoke.sh` case and `tests.yml` are updated, if you added a service or a test suite.
