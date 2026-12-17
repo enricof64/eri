@@ -9129,7 +9129,99 @@
         "jewellery": "Jewellery",
         "business": "Business",
         "other": "Other"
-      }
+      },
+      "overdue": "Value overdue",
+      "estimate": {
+        "pending": "Estimate waiting",
+        "banner": "A new estimate of {amount} dated {date} is waiting for your approval.",
+        "approve": "Approve",
+        "ignore": "Ignore"
+      },
+      "share": "{pct}% yours",
+      "equity": "Equity",
+      "ltv": "LTV",
+      "debt": "Debt",
+      "empty_eri": "No assets yet. Add one to start.",
+      "add": "Add",
+      "addtitle": "Add an asset",
+      "f": {
+        "name": "Name",
+        "category": "Category",
+        "subtype": "Type of property",
+        "currency": "Currency",
+        "value": "Value",
+        "date": "Dated",
+        "save": "Save",
+        "cancel": "Cancel"
+      },
+      "sub": {
+        "residence_primary": "Main home",
+        "residence_secondary": "Second home",
+        "rental": "Rented out",
+        "land": "Land",
+        "other": "Other"
+      },
+      "rate": {
+        "fixed": "fixed",
+        "variable": "variable"
+      },
+      "every": {
+        "month": "month",
+        "quarter": "quarter",
+        "year": "year"
+      },
+      "back": "Back",
+      "val": "Value",
+      "kind": {
+        "estimate": "Estimate",
+        "declared": "Declared"
+      },
+      "setvalue": {
+        "title": "Record a new value",
+        "save": "Record value"
+      },
+      "history": "Value history",
+      "rental": {
+        "title": "Rental",
+        "received": "Rent received",
+        "noi": "Net operating income",
+        "vs_expected": "Versus expected rent",
+        "vacancy": "No rent received in: {months}"
+      },
+      "yield": {
+        "gross": "Gross yield",
+        "net": "Net yield"
+      },
+      "cash_on_cash": "Cash on cash",
+      "tx": {
+        "title": "Linked movements",
+        "unconfirmed": "To confirm",
+        "confirm_all": "Confirm {count} proposed",
+        "counted": "{yes} confirmed movements counted, {no} waiting for confirmation are left out."
+      },
+      "docs": {
+        "title": "Documents",
+        "unavailable": "A linked document is unavailable",
+        "invoice_unpaid": "Unpaid",
+        "invoice_paid": "Paid on {date}",
+        "mark_paid": "Mark as paid",
+        "role": {
+          "deed": "Deed",
+          "insurance": "Insurance",
+          "invoice": "Invoice",
+          "lease": "Lease",
+          "certificate": "Certificate",
+          "tax": "Tax",
+          "other": "Other"
+        }
+      },
+      "hh": {
+        "title": "Shared assets",
+        "not_shared": "not shared"
+      },
+      "saved": "Saved.",
+      "moved": "The data changed meanwhile: nothing was saved. Try again.",
+      "failed": "It did not work."
     },
     "mode": {
       "region": "Where the numbers come from",

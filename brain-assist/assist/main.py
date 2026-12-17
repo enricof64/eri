@@ -82,6 +82,7 @@ from .finance_writes import router as finance_writes_router
 from .finance_source import router as finance_source_router
 from .finance_portfolio_switch import router as finance_portfolio_switch_router  # SPEC 942.11: the investment-source switch card and the portfolio export
 from . import finance_plan_tools as _finance_plan_tools  # noqa: F401  registers the three plan write tools (SPEC 943.10)
+from . import finance_asset_tools as _finance_asset_tools  # noqa: F401  registers the assets write tool (SPEC 922.8)
 from . import finance_portfolio_tools as _finance_portfolio_tools  # noqa: F401  registers the five portfolio write tools (SPEC 942.8.2); here, not in tools/, like the other finance tools
 from .safety_settings import router as safety_router
 from .agents.notes_routes import router as agent_notes_router

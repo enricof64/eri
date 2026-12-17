@@ -297,6 +297,7 @@ async def _need_store(request: Request) -> AssetStore:
     return s
 
 
+@router.post("/native/assets/prepare", dependencies=[Depends(R._on), Depends(_on)], include_in_schema=False)     # the path brain-assist's writes use
 @router.post("/assets/prepare", dependencies=[Depends(R._on), Depends(_on)])
 async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
     op = _op(body.operation)
@@ -309,6 +310,7 @@ async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_ca
     return {"operation": op.name, "args": {k: v for k, v in clean.items() if k != "rev"}, "rev": prep.rev, "preview": prep.preview}
 
 
+@router.post("/native/assets/write", dependencies=[Depends(R._on), Depends(_on)], include_in_schema=False)
 @router.post("/assets/write", dependencies=[Depends(R._on), Depends(_on)])
 async def assets_write(body: OpIn, request: Request, who: Caller = Depends(_caller), w: Optional[Wealthfolio] = Depends(R._wf)) -> Dict[str, Any]:
     op = _op(body.operation)

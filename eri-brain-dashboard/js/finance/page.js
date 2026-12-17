@@ -13,6 +13,7 @@ import { fmtMoney, fmtPct, fmtDay, monthRange, shiftMonth } from './format.js';
 import { classifyError } from './contract.js';
 import { createDataTab } from './data-tab.js';
 import { renderSplit, createSplit } from './split-tab.js';
+import { isRich as assetsRich, renderList as renderAssetList, renderDetail as renderAssetDetail, renderHouseholdAssets, createAssetsTab } from './assets-tab.js';
 import { renderShell, renderToday, renderPortfolio, renderInvestment, renderBank, renderBankList, renderBudget, renderHousehold, renderAssets, renderState } from './screens.js';
 
 export function createState() {
@@ -64,9 +65,10 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   // the household's shared expenses (SPEC §920): under the household totals, only when the server answered them
   const todayIso = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
   const split = createSplit({ client, st, h, setData: d => { data.split = d; }, repaint: () => paintHousehold() });
+  const assetsTab = createAssetsTab({ client, st, h, get: (n, p) => get(n, p), reload: () => load() });
   function paintHousehold() {
     if (st.view !== 'household' || !data.household) return;
-    paint(renderHousehold(data.household, st, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
+    paint(renderHousehold(data.household, st, h) + renderHouseholdAssets(data.household.assets, h) + (data.split ? renderSplit(data.split, st, h, todayIso()) : ''));
   }
 
   el.innerHTML = '<section class="fx" aria-label="' + escHtml(t('finance.region')) + '"><div class="fx-body" id="fx-body"></div></section>';
@@ -137,7 +139,9 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
         currency = data.assets.meta.currency;
         try { data.liabilities = await get('liabilities'); } catch (e) { if (e && e.name === 'AbortError') throw e; data.liabilities = null; }
         if (mine !== seq) return;
-        paint(renderAssets(data.assets, data.liabilities, st, h));
+        if (assetsRich(data.assets)) {                      // SPEC 922: the ERI store answers (valuations, debt, links): the rich screens
+          if (st.as && st.as.open) { data.asset = await assetsTab.loadExtra(st.as.open); if (mine !== seq) return; paint(renderAssetDetail(data.asset, st, h)); } else paint(renderAssetList(data, st, h));
+        } else paint(renderAssets(data.assets, data.liabilities, st, h));
       } else if (st.view === 'household') {
         data.household = await get('household');
         if (mine !== seq) return;
@@ -234,7 +238,8 @@ export function mount(el, { client, gotoSettings = () => {}, status = null, setC
   el.addEventListener('click', e => {
     const q = sel => e.target.closest(sel);
     let n;
-    if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
+    if (assetsTab.handle(e)) { /* SPEC 922: an action of the Assets tab */ }
+    else if ((n = q('[data-fx-view]'))) { st.view = n.dataset.fxView; st.detail = null; load(); }
     else if ((n = q('[data-fx-period]'))) { st.period = n.dataset.fxPeriod; load(); }
     else if ((n = q('[data-fx-nw]'))) { st.nw = n.dataset.fxNw; redraw(); }
     else if ((n = q('[data-fx-dim]'))) { st.dim = n.dataset.fxDim; load(); }

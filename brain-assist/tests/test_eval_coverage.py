@@ -45,6 +45,8 @@ EXCEPTIONS = {
     **{t: "SPEC 943.10: asks a `finance_write` approval card after the finance service validated and froze the request (flag FINANCE_WRITES_ENABLED, "
           "the Finance agent only): an eval turn refuses writes before any card; covered by tests/test_finance_plan_tools.py"
        for t in ("finance_transfer_write", "finance_plan_write", "finance_rule_write")},
+    "finance_asset_write": "SPEC 922.8: asks a `finance_write` approval card after the finance service validated and froze the request (flag "
+                           "FINANCE_WRITES_ENABLED, the Finance agent only): an eval turn refuses writes before any card; covered by tests/test_finance_asset_tools.py",
     "load_skill": BACKLOG,
     **{t: BACKLOG + " (SPEC §859: behaviour covered by tests/test_mail_attach_nextcloud.py)"
        for t in ("drive_search", "drive_read", "attachment_view", "nextcloud_list", "nextcloud_read", "nextcloud_mkdir", "nextcloud_write_text", "nextcloud_move",
