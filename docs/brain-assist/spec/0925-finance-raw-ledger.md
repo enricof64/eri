@@ -31,7 +31,7 @@ Planned, none run. **Dedup**, invented golden vectors: feed plus CSV over one pe
 
 **Not included, on purpose**: pending movements in totals, webhooks, a raw copy in wrapper mode, any write into the operator's table beyond an optional export file, automatic deletion at cutover, positions/prices/lots in native, tax reports, encryption of the neutral columns.
 
-### 925.5 Open decisions (Enrico)
+### 925.5 Open decisions (owner)
 
 1. Payload encryption mandatory with a key file ERI refuses to start without (recommended) or optional. 2. Mixed per-account sources for the operator's cutover, or all-or-nothing per person with the wrapper kept for investments (recommended). 3. Retention: forever with opt-in payload purge (recommended) or a default expiry.
 

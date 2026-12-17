@@ -23,7 +23,7 @@ class StubSource:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("MATRIX_LOGIN_PROXY_TOKEN", "test-secret")
-    monkeypatch.setenv("OWNER_MXID", "@enrico:matrix")
+    monkeypatch.setenv("OWNER_MXID", "@ellis:matrix")
     appmod.app.state.pg_source = StubSource(result={"status": "set", "login_id": "wa-fr"})
     with TestClient(appmod.app) as c:
         yield c
@@ -65,7 +65,7 @@ def test_correct_token_returns_the_result(client):
     r = client.get("/v1/whatsapp/preferred-login", params={"room_id": "!r:matrix"}, headers=auth())
     assert r.status_code == 200
     assert r.json() == {"room_id": "!r:matrix", "status": "set", "login_id": "wa-fr"}
-    assert client.app.state.pg_source.calls == [("!r:matrix", "@enrico:matrix")]
+    assert client.app.state.pg_source.calls == [("!r:matrix", "@ellis:matrix")]
 
 
 def test_room_id_is_required(client):

@@ -75,7 +75,7 @@ def test_size_cap_is_enforced_while_streaming(client, fake, monkeypatch, tmp_pat
 def test_users_are_separate(client, fake, monkeypatch, tmp_path):
     monkeypatch.setenv("VOICE_TEST_DIR", str(tmp_path))
     a = _tok(fake, "erin", "sbmcp_a")
-    b = _tok(fake, "chiara", "sbmcp_b")
+    b = _tok(fake, "casey", "sbmcp_b")
     assert _up(client, a, NAME, WAV).status_code == 200
     assert client.get("/v1/app/voice-test/files", headers=b).json()["files"] == []
     assert client.delete(f"/v1/app/voice-test/files/{NAME}", headers=b).status_code == 404
@@ -99,7 +99,7 @@ def test_retention_deletes_old_files_only(monkeypatch, tmp_path):
 
 def test_upload_runs_the_purge(client, fake, monkeypatch, tmp_path):
     monkeypatch.setenv("VOICE_TEST_DIR", str(tmp_path))
-    d = tmp_path / "chiara"
+    d = tmp_path / "casey"
     d.mkdir()
     old = d / "voce-20260101-000000.wav"
     old.write_bytes(WAV)
@@ -113,12 +113,12 @@ def test_erase_removes_the_folder(monkeypatch, tmp_path):
     monkeypatch.setenv("VOICE_TEST_DIR", str(tmp_path))
     (tmp_path / "erin").mkdir()
     (tmp_path / "erin" / NAME).write_bytes(WAV)
-    (tmp_path / "chiara").mkdir()
-    (tmp_path / "chiara" / NAME).write_bytes(WAV)
+    (tmp_path / "casey").mkdir()
+    (tmp_path / "casey" / NAME).write_bytes(WAV)
     assert voice_test.erase_user_files(["erin"], dry_run=True) == 1
     assert (tmp_path / "erin" / NAME).exists()
     assert voice_test.erase_user_files(["erin", "../etc"], dry_run=False) == 1
-    assert not (tmp_path / "erin").exists() and (tmp_path / "chiara" / NAME).exists()
+    assert not (tmp_path / "erin").exists() and (tmp_path / "casey" / NAME).exists()
 
 
 def test_nothing_here_touches_the_brain():

@@ -47,9 +47,9 @@ test('groups: overdue, today, next (later too), none; counts per list', () => {
 });
 
 test('items: the query keeps only the filters that are set and valid', () => {
-  assert.equal(TM.itemsQuery({}, 'enrico'), 'user_id=enrico');
-  assert.equal(TM.itemsQuery({ type: 'ticket', project: 'pr_1', due: 'overdue', who: 'me' }, 'enrico'),
-    'user_id=enrico&type=ticket&project=pr_1&due=overdue&assignee=me');
+  assert.equal(TM.itemsQuery({}, 'ellis'), 'user_id=ellis');
+  assert.equal(TM.itemsQuery({ type: 'ticket', project: 'pr_1', due: 'overdue', who: 'me' }, 'ellis'),
+    'user_id=ellis&type=ticket&project=pr_1&due=overdue&assignee=me');
   assert.equal(TM.itemsQuery({ type: 'bug', due: 'soon', who: 'x' }), '');
 });
 

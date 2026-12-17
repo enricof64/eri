@@ -7,16 +7,16 @@ import { movableProjects, filterProjects, dateLabel, showNone } from '../js/chat
 import { errorKind } from '../js/chat/errors-model.js';
 
 const P = [
-  { id: 'a', name: 'Android', owner: 'enrico', icon: '💡' },
+  { id: 'a', name: 'Android', owner: 'ellis', icon: '💡' },
   { id: 'w', name: 'Acme Micro Entreprise', owner: 'w-1', space_id: 'ws_1', managed: true },
-  { id: 's', name: 'Sys', owner: 'enrico', system: true },
-  { id: 'z', name: 'Old', owner: 'enrico', archived: true },
-  { id: 'o', name: 'Open WebUI', owner: 'enrico', description: 'chat ui' },
+  { id: 's', name: 'Sys', owner: 'ellis', system: true },
+  { id: 'z', name: 'Old', owner: 'ellis', archived: true },
+  { id: 'o', name: 'Open WebUI', owner: 'ellis', description: 'chat ui' },
 ];
 
 test('a chat is offered the folders of every space (not system, not archived), personal ones only the person\'s own', () => {
-  assert.deepEqual(movableProjects(P, { owner: 'enrico' }, 'enrico').map(p => p.id), ['a', 'w', 'o']);
-  assert.deepEqual(movableProjects(P, { owner: 'w-1', space_id: 'ws_1' }, 'enrico').map(p => p.id), ['a', 'w', 'o']);
+  assert.deepEqual(movableProjects(P, { owner: 'ellis' }, 'ellis').map(p => p.id), ['a', 'w', 'o']);
+  assert.deepEqual(movableProjects(P, { owner: 'w-1', space_id: 'ws_1' }, 'ellis').map(p => p.id), ['a', 'w', 'o']);
 });
 
 test('search matches name or description, case-insensitively', () => {
@@ -47,9 +47,9 @@ test('the server refusals of a move say what failed, not «deleted»', () => {
 import { groupProjects, filterGroups, moveNeedsConfirmation, confirmationKind, otherMembers, isSourceShared, undoRecord, movedToast } from '../js/chat/project-picker-model.js';
 import { describeChatError } from '../js/chat/errors-model.js';
 
-const SPACES = [{ id: 'personal:enrico', kind: 'personal' }, { id: 'ws_B', kind: 'work', name: 'Beta' }, { id: 'ws_A', kind: 'work', name: 'Acme' }];
+const SPACES = [{ id: 'personal:ellis', kind: 'personal' }, { id: 'ws_B', kind: 'work', name: 'Beta' }, { id: 'ws_A', kind: 'work', name: 'Acme' }];
 const PX = [
-  { id: 'a', name: 'Android', owner: 'enrico' },
+  { id: 'a', name: 'Android', owner: 'ellis' },
   { id: 'f', name: 'Family', owner: 'carol' },                       // someone else's personal folder: never offered
   { id: 'wa', name: 'Care', owner: 'w-a', space_id: 'ws_A', description: 'patients' },
   { id: 'wb', name: 'Android port', owner: 'w-b', space: { id: 'ws_B' } },
@@ -57,13 +57,13 @@ const PX = [
 ];
 
 test('every space of the person is offered, grouped Personal first then work spaces in spaces order', () => {
-  const g = groupProjects(movableProjects(PX, { owner: 'enrico', space_id: '' }, 'enrico'), SPACES);
+  const g = groupProjects(movableProjects(PX, { owner: 'ellis', space_id: '' }, 'ellis'), SPACES);
   assert.deepEqual(g.map(x => [x.kind, x.id, x.name, x.projects.map(p => p.id)]),
     [['personal', '', '', ['a']], ['work', 'ws_B', 'Beta', ['wb']], ['work', 'ws_A', 'Acme', ['wa']]]);
 });
 
 test('search keeps only the groups that still have rows', () => {
-  const g = groupProjects(movableProjects(PX, { owner: 'enrico' }, 'enrico'), SPACES);
+  const g = groupProjects(movableProjects(PX, { owner: 'ellis' }, 'ellis'), SPACES);
   assert.deepEqual(filterGroups(g, 'android').map(x => x.id), ['', 'ws_B']);
   assert.deepEqual(filterGroups(g, 'PATIENTS').map(x => x.id), ['ws_A']);
   assert.deepEqual(filterGroups(g, 'zzz'), []);
@@ -104,8 +104,8 @@ test('confirmation: unknown member count fails safe (asks)', () => {
 
 test('members: the person is not counted, an unreadable list is null', () => {
   assert.equal(otherMembers([{ user_id: 'alice' }, { user_id: 'carol' }], 'alice'), 1);
-  assert.equal(otherMembers([{ user_id: 'enrico' }], 'enrico'), 0);
-  assert.equal(otherMembers(undefined, 'enrico'), null);
+  assert.equal(otherMembers([{ user_id: 'ellis' }], 'ellis'), 0);
+  assert.equal(otherMembers(undefined, 'ellis'), null);
   assert.equal(isSourceShared({ space_id: 'ws_A', visibility: 'project' }), true);
   assert.equal(isSourceShared({ space_id: 'ws_A', visibility: 'private' }), false);
   assert.equal(isSourceShared({ space_id: '' }), false);
