@@ -35,6 +35,7 @@ def _env(tmp_path, monkeypatch):
     inbox.reset()
     monkeypatch.setenv("NOTIFY_DIGEST", "1")           # the suites' default is off (conftest)
     monkeypatch.setenv("NOTIFY_DEDUPE_S", "120")
+    monkeypatch.setenv("NOTIFY_TZ", "Europe/Paris")     # the slot arithmetic below is written in Paris time
     notify.reset_stats()
     notify.set_whatsapp_sender(None)
     sent = []

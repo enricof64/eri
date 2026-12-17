@@ -102,7 +102,7 @@ def _ensure_users_tables():
                 agent_name = os.getenv("BRAIN_AGENT_NAME", "") or agent.title()
                 seed_users = [
                     (owner, owner_name, "human", owner_mail, True, None),
-                    (shared, "Shared household scope", "shared", [], False, None),
+                    (shared, "Shared scope", "shared", [], False, None),
                     (agent, agent_name, "agent", [], False, _AGENT_PERSONA),
                 ]
                 for u in seed_users:

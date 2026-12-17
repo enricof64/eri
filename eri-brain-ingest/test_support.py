@@ -115,6 +115,8 @@ _BASE_ENV = {
     "AUTOTAG_ENABLED": "0",
     "DAV_DISCOVERY": "off", "OUTBOUND_GUARD_MODE": "off",   # no network in tests
     "HC_PING_URL": "",
+    # no default OCR/STT service any more: the tests that exercise them get a (faked) one
+    "OCR_PROXY_URL": "http://ocr.test", "SPEACHES_URL": "http://stt.test",
     "BRAIN_REST_TOKEN": "",
     "INGEST_USER": "alice",
     # The code's default no longer names anyone: the tests' rules do.

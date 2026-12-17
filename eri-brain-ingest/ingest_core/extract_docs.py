@@ -43,6 +43,9 @@ async def extract_pdf(pdf_bytes: bytes, fname: str = "") -> str:
             PDF_PAGES.set([(i + 1, t) for i, t in enumerate(pages_text)])
             return full_text
 
+        if not OCR_PROXY_URL:
+            log.warning(f"extract: '{fname}' has no text layer and OCR is off (OCR_PROXY_URL is not set): skipping")
+            return ""
         log.info(f"extract: '{fname}' → vision-fallback (sparse {avg_chars:.0f} chars/page)")
         pages_to_do = min(page_count, PDF_VISION_MAX_PAGES)
         extracted   = []
@@ -272,6 +275,9 @@ async def _extract_libreoffice(data: bytes, fname: str) -> str:
         return ""
 
 async def _extract_image_ocr(data: bytes, fname: str) -> str:
+    if not OCR_PROXY_URL:
+        log.warning(f"image OCR is off (OCR_PROXY_URL is not set): '{fname}' is indexed without text")
+        return ""
     # the proxy treats unknown extensions as plain text — force a known image ext
     if _file_ext(fname) not in {'.jpg', '.jpeg', '.png', '.webp', '.tif', '.tiff'}:
         fname = f"{fname}.jpg"
