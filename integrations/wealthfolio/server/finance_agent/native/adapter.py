@@ -128,6 +128,9 @@ class NativeAdapter(ViewAdapter):
     async def net_worth(self, period: str, today: date) -> NetWorth:
         await self.prepare(today)
         accs = await self._mine()
+        if self._assets is not None and hasattr(self._assets, "held_accounts"):      # SPEC 926: an account an entity holds is counted through the stake
+            held_acc = await self._assets.held_accounts(self.person)
+            accs = [a for a in accs if a.id not in held_acc]
         comps: List[Component] = []
         warnings: List[str] = []
         stale: List[StaleItem] = []
@@ -153,6 +156,8 @@ class NativeAdapter(ViewAdapter):
                     continue
                 comps.append(Component(key="asset:" + rec.id, label=rec.name, kind="asset", value=round(v, 2), manual=True))
             warnings += asset_notes
+            if hasattr(self._assets, "entity_excludes"):
+                asset_excl += await self._assets.entity_excludes(self.person)
         assets = [c for c in comps if c.kind == "asset"]
         liabs = [c for c in comps if c.kind == "liability"]
         total_assets = round(sum(c.value for c in assets), 2)

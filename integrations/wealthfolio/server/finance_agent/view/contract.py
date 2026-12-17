@@ -565,7 +565,7 @@ class HouseholdSplit(_M):
 
 # ── assets, «Beni» (SPEC 922 slice 1, wrapper, read only) ───────────────────
 
-AssetCategory = Literal["real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other"]
+AssetCategory = Literal["real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other", "equity_stake"]   # equity_stake: SPEC 926
 
 
 class AssetOwner(_M):
@@ -604,6 +604,20 @@ class AssetValuation(_M):
     method: Optional[str] = None
 
 
+class AssetStake(_M):
+    """SPEC 926.1: what an `equity_stake` asset says about the holding. `stake_percent` is how much of the entity the holding is (read from the
+    register row when one is linked); it is NOT the owner share of the asset (`my_share_percent`), and the net worth counts `value_total` times the
+    owner share only, never times the stake as well."""
+    entity_id: Optional[str] = None
+    entity_name: str
+    stake_percent: Optional[float] = None
+    shareholder_id: Optional[str] = None
+    units: Optional[float] = None
+    cost_basis: float                         # the initial basis adjusted by the confirmed contributions and capital returns, never below 0
+    valuation_method: Literal["stake_value", "net_equity", "historical_cost"] = "stake_value"
+    shareholders_summary: Optional[str] = None   # only for a member of the entity: «N holders, X% not listed», no name
+
+
 class Asset(_M):
     """One asset as the provider states it. Everything the provider does not say is `None`/empty, never guessed: Wealthfolio has a
     `kind` (property, vehicle, collectible...) but no owners, no residence/rental subtype and no review interval, so those stay absent
@@ -635,6 +649,7 @@ class Asset(_M):
     equity: Optional[float] = None            # value (my share) - debt
     ltv: Optional[float] = None               # debt / value, percent
     pending_estimate: Optional[AssetValuation] = None
+    stake: Optional[AssetStake] = None        # SPEC 926: only for an `equity_stake`, only with FINANCE_ENTITIES_ENABLED
 
 
 class AssetTotal(_M):
@@ -710,6 +725,13 @@ class AssetProfitability(_M):
     vacancy_months: List[str] = Field(default_factory=list)
     n_confirmed: int = 0
     n_unconfirmed: int = 0
+    # SPEC 926.1, for a stake only (the rental fields above stay null): over the period, except the last four which run since the first movement
+    distributions_received: Optional[float] = None
+    yield_on_cost: Optional[float] = None     # percent
+    yield_on_value: Optional[float] = None
+    total_gain: Optional[float] = None
+    multiple: Optional[float] = None          # (value + received) / invested
+    money_weighted_return: Optional[float] = None   # annualised percent; None with fewer than two flows
     basis: TotalBasis
 
 
@@ -771,6 +793,112 @@ class Reconciliation(_M):
 
 
 
+# ── participations and companies (SPEC 926): entities, registers, shareholder loans ──
+
+class RegisterRow(_M):
+    """One line of an entity's register. `holder_label` of an external holder is the free label the owner typed (or a generic word) and the row is
+    flagged `third_party`: an exported label is somebody else's data. Only members of the entity ever receive a register."""
+    holder_label: str
+    kind: Literal["me", "eri_member", "external", "treasury"]
+    percent: float
+    units: Optional[float] = None
+    as_of: Optional[date] = None
+    third_party: bool = False
+
+
+class EntityHeld(_M):
+    """An asset or an account an entity holds (SPEC 926.2). A value is given only for an item the CALLER can read: another member's is `None`."""
+    kind: Literal["asset", "account"]
+    id: str
+    name: Optional[str] = None
+    value: Optional[float] = None
+    currency: Optional[str] = None
+    mine: bool = False
+
+
+class EntityLookThrough(_M):
+    """Information BESIDE the personal total (SPEC 926.1): what the entity holds, as far as the caller can read it. Never added to any total."""
+    items: List[EntityHeld]
+    totals: List[AssetTotal]
+    basis: TotalBasis
+
+
+class Entity(_M):
+    id: str
+    name: str
+    kind: Literal["company", "vehicle", "partnership", "other"]
+    currency: str
+    status: Literal["active", "closed"] = "active"
+    role: Literal["owner", "member"]
+    accepted: bool = True                     # false: an invitation; then nothing below the name is given
+    equity: Optional[float] = None            # the net equity the owner declared (the whole entity, not the caller's part)
+    equity_as_of: Optional[date] = None
+    basis: Optional[TotalBasis] = None
+    holders: List[RegisterRow] = Field(default_factory=list, alias="register")     # `register` is a method of pydantic's metaclass: the JSON key stays `register`
+    unlisted_percent: Optional[float] = None
+    members: List[str] = Field(default_factory=list)
+
+
+class Entities(_M):
+    meta: Meta
+    entities: List[Entity]
+    basis: TotalBasis
+
+
+class EntityDetail(_M):
+    meta: Meta
+    entity: Entity
+    look_through: Optional[EntityLookThrough] = None
+
+
+class EntityRegister(_M):
+    meta: Meta
+    entity_id: str
+    holders: List[RegisterRow] = Field(alias="register")
+    unlisted_percent: float
+    basis: TotalBasis
+
+
+class EntityAccounts(_M):
+    meta: Meta
+    entity_id: str
+    look_through: EntityLookThrough
+
+
+class StakeDetail(_M):
+    meta: Meta
+    asset_id: str
+    stake: AssetStake
+    value_total: Optional[float] = None
+    value: Optional[float] = None             # the caller's share of `value_total`: the figure the net worth counts
+    currency: str
+    net_equity_estimate: Optional[float] = None   # entity equity times the stake, floored at 0: offered only as a pending estimate
+    basis: TotalBasis
+
+
+class ShareholderLoan(_M):
+    id: str
+    asset_id: str
+    entity_id: Optional[str] = None
+    principal_initial: float
+    principal_residual: float
+    residual_as_of: date
+    rate_annual: Optional[float] = None
+    maturity_date: Optional[date] = None
+    subordinated: bool = False
+    stale: bool = False
+
+
+class ShareholderLoans(_M):
+    """A receivable at its residual, NOT discounted, with the credit risk of the company, listed apart from the stake and not part of any total."""
+    meta: Meta
+    asset_id: str
+    currency: str
+    loans: List[ShareholderLoan]
+    total_residual: Optional[float] = None
+    basis: TotalBasis
+
+
 class DayMovement(_M):
     id: str
     amount_cents: int                          # positive: money that left
@@ -790,7 +918,8 @@ class DayMovements(_M):
 
 MODELS = (Meta, NetWorth, Allocation, Accounts, InvestmentAccount, Movers, Goals, BankAccount, Cashflow,
           Categories, Sankey, Recurring, Budget, Attention, Overview, Household, HouseholdSplit, Assets, AssetDetail, Liabilities,
-          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements)
+          AssetValuations, AssetProfitability, AssetTransactions, AssetDocuments, Reconciliation, HouseholdAssets, DayMovements,
+          Entities, EntityDetail, EntityRegister, EntityAccounts, StakeDetail, ShareholderLoans)
 
 
 def json_schema() -> dict:

@@ -124,7 +124,8 @@
       "collection",
       "jewellery",
       "business",
-      "other"
+      "other",
+      "equity_stake"
      ],
      "title": "Category",
      "type": "string"
@@ -277,6 +278,17 @@
      ],
      "default": null,
      "title": "Scope"
+    },
+    "stake": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/AssetStake"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
     },
     "stale": {
      "default": false,
@@ -604,6 +616,96 @@
     }
    },
    "title": "AssetPurchase",
+   "type": "object"
+  },
+  "AssetStake": {
+   "additionalProperties": false,
+   "description": "SPEC 926.1: what an `equity_stake` asset says about the holding. `stake_percent` is how much of the entity the holding is (read from the\nregister row when one is linked); it is NOT the owner share of the asset (`my_share_percent`), and the net worth counts `value_total` times the\nowner share only, never times the stake as well.",
+   "properties": {
+    "cost_basis": {
+     "title": "Cost Basis",
+     "type": "number"
+    },
+    "entity_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Entity Id"
+    },
+    "entity_name": {
+     "title": "Entity Name",
+     "type": "string"
+    },
+    "shareholder_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Shareholder Id"
+    },
+    "shareholders_summary": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Shareholders Summary"
+    },
+    "stake_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Stake Percent"
+    },
+    "units": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Units"
+    },
+    "valuation_method": {
+     "default": "stake_value",
+     "enum": [
+      "stake_value",
+      "net_equity",
+      "historical_cost"
+     ],
+     "title": "Valuation Method",
+     "type": "string"
+    }
+   },
+   "required": [
+    "entity_name",
+    "cost_basis"
+   ],
+   "title": "AssetStake",
    "type": "object"
   },
   "AssetTotal": {
@@ -1056,6 +1158,221 @@
     "amount"
    ],
    "title": "Dividend",
+   "type": "object"
+  },
+  "Entity": {
+   "additionalProperties": false,
+   "properties": {
+    "accepted": {
+     "default": true,
+     "title": "Accepted",
+     "type": "boolean"
+    },
+    "basis": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/TotalBasis"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "equity": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Equity"
+    },
+    "equity_as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Equity As Of"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "company",
+      "vehicle",
+      "partnership",
+      "other"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "members": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Members",
+     "type": "array"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "register": {
+     "items": {
+      "$ref": "#/$defs/RegisterRow"
+     },
+     "title": "Register",
+     "type": "array"
+    },
+    "role": {
+     "enum": [
+      "owner",
+      "member"
+     ],
+     "title": "Role",
+     "type": "string"
+    },
+    "status": {
+     "default": "active",
+     "enum": [
+      "active",
+      "closed"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "unlisted_percent": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Unlisted Percent"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "kind",
+    "currency",
+    "role"
+   ],
+   "title": "Entity",
+   "type": "object"
+  },
+  "EntityHeld": {
+   "additionalProperties": false,
+   "description": "An asset or an account an entity holds (SPEC 926.2). A value is given only for an item the CALLER can read: another member's is `None`.",
+   "properties": {
+    "currency": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Currency"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "asset",
+      "account"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "mine": {
+     "default": false,
+     "title": "Mine",
+     "type": "boolean"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Name"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value"
+    }
+   },
+   "required": [
+    "kind",
+    "id"
+   ],
+   "title": "EntityHeld",
+   "type": "object"
+  },
+  "EntityLookThrough": {
+   "additionalProperties": false,
+   "description": "Information BESIDE the personal total (SPEC 926.1): what the entity holds, as far as the caller can read it. Never added to any total.",
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/$defs/EntityHeld"
+     },
+     "title": "Items",
+     "type": "array"
+    },
+    "totals": {
+     "items": {
+      "$ref": "#/$defs/AssetTotal"
+     },
+     "title": "Totals",
+     "type": "array"
+    }
+   },
+   "required": [
+    "items",
+    "totals",
+    "basis"
+   ],
+   "title": "EntityLookThrough",
    "type": "object"
   },
   "Envelope": {
@@ -2307,6 +2624,67 @@
    "title": "RecurringItem",
    "type": "object"
   },
+  "RegisterRow": {
+   "additionalProperties": false,
+   "description": "One line of an entity's register. `holder_label` of an external holder is the free label the owner typed (or a generic word) and the row is\nflagged `third_party`: an exported label is somebody else's data. Only members of the entity ever receive a register.",
+   "properties": {
+    "as_of": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "As Of"
+    },
+    "holder_label": {
+     "title": "Holder Label",
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "me",
+      "eri_member",
+      "external",
+      "treasury"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "percent": {
+     "title": "Percent",
+     "type": "number"
+    },
+    "third_party": {
+     "default": false,
+     "title": "Third Party",
+     "type": "boolean"
+    },
+    "units": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Units"
+    }
+   },
+   "required": [
+    "holder_label",
+    "kind",
+    "percent"
+   ],
+   "title": "RegisterRow",
+   "type": "object"
+  },
   "Returns": {
    "additionalProperties": false,
    "description": "Two different questions, never merged: TWR is the strategy (flows\nremoved), MWR is the investor (timing of the money counts).",
@@ -2543,6 +2921,88 @@
     "bucket"
    ],
    "title": "SharedExpense",
+   "type": "object"
+  },
+  "ShareholderLoan": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "entity_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Entity Id"
+    },
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "maturity_date": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Maturity Date"
+    },
+    "principal_initial": {
+     "title": "Principal Initial",
+     "type": "number"
+    },
+    "principal_residual": {
+     "title": "Principal Residual",
+     "type": "number"
+    },
+    "rate_annual": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Rate Annual"
+    },
+    "residual_as_of": {
+     "format": "date",
+     "title": "Residual As Of",
+     "type": "string"
+    },
+    "stale": {
+     "default": false,
+     "title": "Stale",
+     "type": "boolean"
+    },
+    "subordinated": {
+     "default": false,
+     "title": "Subordinated",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "asset_id",
+    "principal_initial",
+    "principal_residual",
+    "residual_as_of"
+   ],
+   "title": "ShareholderLoan",
    "type": "object"
   },
   "Slice": {
@@ -3248,6 +3708,18 @@
      "title": "Date To",
      "type": "string"
     },
+    "distributions_received": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Distributions Received"
+    },
     "gross_yield": {
      "anyOf": [
       {
@@ -3274,6 +3746,30 @@
     },
     "meta": {
      "$ref": "#/$defs/Meta"
+    },
+    "money_weighted_return": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Money Weighted Return"
+    },
+    "multiple": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Multiple"
     },
     "n_confirmed": {
      "default": 0,
@@ -3349,6 +3845,18 @@
      "default": null,
      "title": "Rent Received"
     },
+    "total_gain": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total Gain"
+    },
     "vacancy_months": {
      "items": {
       "type": "string"
@@ -3367,6 +3875,30 @@
      ],
      "default": null,
      "title": "Versus Expected"
+    },
+    "yield_on_cost": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Yield On Cost"
+    },
+    "yield_on_value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Yield On Value"
     }
    },
    "required": [
@@ -3811,6 +4343,116 @@
     "basis"
    ],
    "title": "DayMovements",
+   "type": "object"
+  },
+  "Entities": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "entities": {
+     "items": {
+      "$ref": "#/$defs/Entity"
+     },
+     "title": "Entities",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "entities",
+    "basis"
+   ],
+   "title": "Entities",
+   "type": "object"
+  },
+  "EntityAccounts": {
+   "additionalProperties": false,
+   "properties": {
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "look_through": {
+     "$ref": "#/$defs/EntityLookThrough"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "entity_id",
+    "look_through"
+   ],
+   "title": "EntityAccounts",
+   "type": "object"
+  },
+  "EntityDetail": {
+   "additionalProperties": false,
+   "properties": {
+    "entity": {
+     "$ref": "#/$defs/Entity"
+    },
+    "look_through": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/EntityLookThrough"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    }
+   },
+   "required": [
+    "meta",
+    "entity"
+   ],
+   "title": "EntityDetail",
+   "type": "object"
+  },
+  "EntityRegister": {
+   "additionalProperties": false,
+   "properties": {
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "entity_id": {
+     "title": "Entity Id",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "register": {
+     "items": {
+      "$ref": "#/$defs/RegisterRow"
+     },
+     "title": "Register",
+     "type": "array"
+    },
+    "unlisted_percent": {
+     "title": "Unlisted Percent",
+     "type": "number"
+    }
+   },
+   "required": [
+    "meta",
+    "entity_id",
+    "register",
+    "unlisted_percent",
+    "basis"
+   ],
+   "title": "EntityRegister",
    "type": "object"
   },
   "Goals": {
@@ -4431,6 +5073,121 @@
     "basis"
    ],
    "title": "Sankey",
+   "type": "object"
+  },
+  "ShareholderLoans": {
+   "additionalProperties": false,
+   "description": "A receivable at its residual, NOT discounted, with the credit risk of the company, listed apart from the stake and not part of any total.",
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "loans": {
+     "items": {
+      "$ref": "#/$defs/ShareholderLoan"
+     },
+     "title": "Loans",
+     "type": "array"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "total_residual": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Total Residual"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "currency",
+    "loans",
+    "basis"
+   ],
+   "title": "ShareholderLoans",
+   "type": "object"
+  },
+  "StakeDetail": {
+   "additionalProperties": false,
+   "properties": {
+    "asset_id": {
+     "title": "Asset Id",
+     "type": "string"
+    },
+    "basis": {
+     "$ref": "#/$defs/TotalBasis"
+    },
+    "currency": {
+     "title": "Currency",
+     "type": "string"
+    },
+    "meta": {
+     "$ref": "#/$defs/Meta"
+    },
+    "net_equity_estimate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Net Equity Estimate"
+    },
+    "stake": {
+     "$ref": "#/$defs/AssetStake"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value"
+    },
+    "value_total": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Value Total"
+    }
+   },
+   "required": [
+    "meta",
+    "asset_id",
+    "stake",
+    "currency",
+    "basis"
+   ],
+   "title": "StakeDetail",
    "type": "object"
   }
  },

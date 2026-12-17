@@ -98,7 +98,8 @@ def net_worth_source(request: Request):
             return await store_of(request)
         except HTTPException:
             return None
-    return AssetsNetWorth(get, _base())
+    from . import entities_routes as ER
+    return AssetsNetWorth(get, _base(), ER.net_worth_hook(request))             # None while the entities flag is off (SPEC 926)
 
 
 async def household_block(request: Request, members, agreed) -> List[C.HouseholdAsset]:
@@ -132,9 +133,10 @@ def _reader(request: Request):
 
 
 def _caps(request: Request) -> Dict[str, bool]:
+    from . import entities_routes as ER
     return {"assets": True, "liabilities": True, "asset_valuations": True, "rental_profitability": True,
             "asset_documents": _reader(request) is not None,
-            "valuation_providers": valuation.enabled() and bool(valuation.REGISTRY)}
+            "valuation_providers": valuation.enabled() and bool(valuation.REGISTRY), **ER.caps()}      # SPEC 926: keys only while the entities flag is on
 
 
 def _meta(request: Request, today: date, warnings: Optional[List[str]] = None, provider: str = "eri") -> C.Meta:
@@ -170,8 +172,10 @@ class Snap:
         resolver = getattr(self, "projects", None)
         if resolver is not None:
             projects = resolver
-        return service.compose(r, self.vals.get(r.id, []), [l for l in self.links if l.asset_id == r.id], self.terms, self.loans, self.person,
-                               self.today, base_value, projects)
+        c = service.compose(r, self.vals.get(r.id, []), [l for l in self.links if l.asset_id == r.id], self.terms, self.loans, self.person,
+                            self.today, base_value, projects)
+        hook = getattr(self, "stake_hook", None)               # SPEC 926: set by `entities_routes.augment` only while the entities flag is on
+        return hook(r, c) if hook is not None else c
 
 
 async def loans_for(request: Request, who: Caller, w: Optional[Wealthfolio], native_mode: bool, today: date) -> Dict[str, LoanInfo]:
@@ -200,7 +204,24 @@ async def snapshot(request: Request, who: Caller, w: Optional[Wealthfolio]) -> O
     res = getattr(request.app.state, "assets_projects", None)
     if res is not None:
         snap.projects = list(await res(who.user))
+    from . import entities_routes as ER
+    if ER.enabled():
+        await ER.augment(request, snap)
     return snap
+
+
+def _counted(snap: Snap, rows: List[C.Asset]) -> List[C.Asset]:
+    """SPEC 926.1: an asset an entity holds is counted through the stake, so it is in the list and out of the totals. No entity: the rows as they were."""
+    held = getattr(snap, "held", None)
+    return [a for a in rows if a.id not in held] if held else rows
+
+
+def _with_held(snap: Snap, out: C.Assets, rows: List[C.Asset]) -> C.Assets:
+    held = getattr(snap, "held", None)
+    if not held:
+        return out
+    names = [a.name for a in rows if a.id in held]
+    return out.model_copy(update={"basis": out.basis.model_copy(update={"excludes": out.basis.excludes + [f"{n} (held by an entity: counted through the stake)" for n in names]})})
 
 
 def _filter(rows: List[C.Asset], category: str, status: str) -> List[C.Asset]:
@@ -209,8 +230,8 @@ def _filter(rows: List[C.Asset], category: str, status: str) -> List[C.Asset]:
 
 async def list_native(request: Request, snap: Snap, category: str, status: str) -> C.Assets:
     rows = _filter(sorted((snap.compose(r) for r in snap.recs), key=lambda a: (a.category, a.name.lower())), category, status)
-    return C.Assets(meta=_meta(request, snap.today, service.warnings(rows)), assets=rows, totals=service.totals(rows),
-                    basis=service.basis(rows, "ERI assets"))
+    return _with_held(snap, C.Assets(meta=_meta(request, snap.today, service.warnings(rows)), assets=rows, totals=service.totals(_counted(snap, rows)),
+                                     basis=service.basis(_counted(snap, rows), "ERI assets")), rows)
 
 
 async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: str, status: str) -> C.Assets:
@@ -228,8 +249,8 @@ async def list_overlay(request: Request, snap: Snap, base: C.Assets, category: s
     rows += [snap.compose(r) for r in snap.recs if r.provider is None]
     rows = _filter(sorted(rows, key=lambda a: (a.category, a.name.lower())), category, status)
     meta = base.meta.model_copy(update={"capabilities": {**base.meta.capabilities, **_caps(request)}})
-    return C.Assets(meta=meta, assets=rows, totals=service.totals(rows) if any(a.scope for a in rows) else base.totals,
-                    basis=service.basis(rows, "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis)
+    return _with_held(snap, C.Assets(meta=meta, assets=rows, totals=service.totals(_counted(snap, rows)) if any(a.scope for a in rows) else base.totals,
+                                     basis=service.basis(_counted(snap, rows), "Wealthfolio and ERI assets") if any(a.scope for a in rows) else base.basis), rows)
 
 
 async def liabilities_view(request: Request, snap: Snap) -> C.Liabilities:
@@ -261,7 +282,11 @@ async def _ctx(request: Request, who: Caller, w: Optional[Wealthfolio], store: A
     A = R._A()
     nat = R._is_native(request, who, w)
     today = A.oggi()
-    ctx = Ctx({"assets": store}, request=request, actor="agent_card" if via == "card" else "person")
+    stores: Dict[str, Any] = {"assets": store}
+    from . import entities_routes as ER
+    if ER.enabled():                                         # SPEC 926: the entity ops find their store by name
+        stores["entities"] = await ER._need(request)
+    ctx = Ctx(stores, request=request, actor="agent_card" if via == "card" else "person")
 
     async def loans(person: str):
         return await loans_for(request, who, w, nat, today)
@@ -291,6 +316,9 @@ async def _ctx(request: Request, who: Caller, w: Optional[Wealthfolio], store: A
 def _op(name: str):
     op = ops_assets.ASSET_OPS.get(name)
     if op is None:
+        from ..entities import enabled as _ent_on, ops as _eops
+        op = _eops.ENTITY_OPS.get(name) if _ent_on() else None
+    if op is None:
         raise HTTPException(422, "unknown operation")
     return op
 
@@ -299,7 +327,13 @@ def _err(e: Exception) -> HTTPException:
     if isinstance(e, StaleRequest):
         return HTTPException(409, "the data changed since the request: " + str(e)[:160])
     msg = str(e)[:200]
-    return HTTPException(404 if msg.startswith("finance.asset_not_found") else 422, msg)
+    code = 404 if msg.startswith(("finance.asset_not_found", "finance.entity_not_found")) else 403 if msg.startswith("finance.entity_forbidden") else 422
+    return HTTPException(code, msg)
+
+
+def _entity_card(name: str) -> str:
+    from ..entities import ops as _eops
+    return _eops.CARD_TEXT[name]
 
 
 async def _need_store(request: Request) -> AssetStore:
@@ -320,7 +354,7 @@ async def assets_prepare(body: OpIn, request: Request, who: Caller = Depends(_ca
     except (OpError, StaleRequest, StoreError) as e:
         raise _err(e) from None
     return {"operation": op.name, "args": {k: v for k, v in clean.items() if k != "rev"}, "rev": prep.rev, "preview": prep.preview,
-            "card": ops_assets.CARD_TEXT[op.name]}
+            "card": ops_assets.CARD_TEXT.get(op.name) or _entity_card(op.name)}
 
 
 @router.post("/native/assets/write", dependencies=[Depends(R._on), Depends(_on)], include_in_schema=False)
@@ -487,6 +521,9 @@ async def asset_transactions(request: Request, asset_id: str, confirmed: Optiona
 
 
 async def profit_of(request: Request, snap: Snap, who: Caller, r: AssetRec, d1: date, d2: date) -> C.AssetProfitability:
+    if r.id in getattr(snap, "stakes", {}):                  # SPEC 926: the returns of a stake, not rental yields
+        from . import entities_routes as ER
+        return ER.stake_profit(request, snap, r, d1, d2)
     a = snap.compose(r)
     idx = await _tx_index(request, who, d1, d2)
     links = [l for l in snap.links if l.asset_id == r.id and l.kind == "transaction"]
@@ -620,6 +657,8 @@ async def native_assets(request: Request, view: str = Query("list", pattern="^(l
 
 def install(app: Any) -> None:
     app.include_router(router)
+    from . import entities_routes as ER
+    ER.install(app)                                          # SPEC 926: its routes answer 404 `finance.entity_disabled` while the flag is off
     for r in visible.routes:
         app.router.add_api_route(r.path, r.endpoint, methods=sorted(r.methods or {"GET"}), operation_id=r.operation_id, summary=r.summary,
                                  dependencies=list(r.dependencies), response_class=r.response_class, route_class_override=AssetRoute)
