@@ -487,19 +487,41 @@ services:
     #   docker compose exec eri-brain-api curl -s http://reranker:7997/health
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  eri-brain-mcp: MCP server of the personal world
+  #  eri-mcp: the two MCP servers (Brain and Coding) in ONE container
   # ───────────────────────────────────────────────────────────────────────────
-  eri-brain-mcp:
-    # Old hostname still resolves for one release (SPEC 947.3.1); S6 removes this block.
+  #  One image, one process, up to four listeners. The host ports are the ones every MCP client already
+  #  knows, so no client configuration changes:
+  #
+  #      listener       host port (default)      container   auth
+  #      brain          8767  SB_BRAIN_MCP_PORT         8766   bearer (tokens from the dashboard)
+  #      coding         8768  SB_CODING_MCP_PORT        8767   bearer
+  #      brain-oauth    8777  SB_BRAIN_MCP_OAUTH_PORT   8776   OAuth, only when configured (see below)
+  #      coding-oauth   8778  SB_CODING_MCP_OAUTH_PORT  8777   OAuth, only when configured
+  #
+  #  MCP_ENDPOINTS (`brain`, `coding`, default both) picks the servers this container holds. An OAuth front
+  #  starts by itself when OIDC_ISSUER, OIDC_CLIENT_ID and that server's public URL (BRAIN_MCP_PUBLIC_URL /
+  #  CODING_MCP_PUBLIC_URL) are all set: the `auth` profile now only adds brain-auth (oauth2-proxy). It used to
+  #  start two more containers; a port that nothing listens on is just closed.
+  #
+  #  The two servers share one PROCESS, not just one image: the coding listener mounts the repos and the
+  #  graphs and runs graphify, so a brain listener that is exposed to the internet should live in its own
+  #  container: `docker-compose.mcp-split.yml` (same image, MCP_ENDPOINTS=brain / coding).
+  #
+  #  In-network names: `eri-brain-mcp:8766` still resolves (alias). The coding server is `eri-mcp:8767`: there
+  #  is deliberately NO `eri-coding-mcp` alias, because that name used to mean port 8766 and would now answer
+  #  with the brain tools.
+  # ───────────────────────────────────────────────────────────────────────────
+  eri-mcp:
+    # Old hostnames still resolve for one release (SPEC 947.3.1); S6 removes this block.
     networks:
       default:
-        aliases: [mem0-mcp]  # compat:old-name
+        aliases: [eri-brain-mcp, mem0-mcp]  # compat:old-name
     logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-mcp:${SB_TAG:-latest}
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-mcp:${SB_TAG:-latest}
     pull_policy: missing
     build:
       context: .
-      dockerfile: eri-brain-mcp/Dockerfile
+      dockerfile: eri-mcp/Dockerfile
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -510,12 +532,26 @@ services:
         condition: service_healthy
     environment:
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
-      # `bearer` = tokens created from the dashboard. The alternative (`oauth`) is for
-      # clients that do an OIDC login, and requires OIDC_ISSUER and a public
-      # domain: it is not the starting configuration.
+      MCP_ENDPOINTS: ${MCP_ENDPOINTS:-brain,coding}
+      # Which optional tools are advertised: the same ERI_MODULES the API and the dashboard read. Empty =
+      # every tool, as before. `memory` = only the memory/documents/journal/coding-session tools: the tools of
+      # tasks, CRM, wiki, map, work and the ticket tools (they need brain-assist) are left out.
+      ERI_MODULES: ${ERI_MODULES:-}
+      # `bearer` = tokens created from the dashboard (the two bearer listeners).
       AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
-      # These two servers do NOT read the whole .env (they have no env_file):
-      # what they need must be passed here, one line per variable. BRAIN_DEFAULT_USER
+      # The OAuth fronts: `oidc` = this server acts as the OAuth front end and delegates login to the provider;
+      # `oidc-direct` is for clients that already have their own client id/secret. `off` in MCP_OAUTH never
+      # starts them, even when the variables below are set.
+      MCP_OAUTH: ${MCP_OAUTH:-auto}
+      MCP_OAUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
+      OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      # URLs as seen from outside: what the server announces in the OAuth metadata.
+      BRAIN_MCP_PUBLIC_URL: ${BRAIN_MCP_PUBLIC_URL:-}
+      CODING_MCP_PUBLIC_URL: ${CODING_MCP_PUBLIC_URL:-}
+      # This server does NOT read the whole .env (it has no env_file):
+      # what it needs must be passed here, one line per variable. BRAIN_DEFAULT_USER
       # is "who you are when the caller does not say", and the fallback in the code is
       # the neutral "owner". Without these lines an MCP client would write memories
       # under a user that does not exist in the registry.
@@ -531,24 +567,47 @@ services:
       # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
       # 1 = refuse only an explicit false; 0 = the old behaviour.
       OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
-      # Owner-only tools (project registry, SiYuan): comma-separated
-      # user ids, empty = BRAIN_DEFAULT_USER. Other users get a refusal.
-      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
       OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
-      # Name of the deployment (OAuth resource, MCP guide) and name of the MCP server
-      # (prefix of the tools in the clients): default "ERI Brain" / "second-brain".
+      # Owner-only tools. Brain: project registry, SiYuan: comma-separated user ids, empty =
+      # BRAIN_DEFAULT_USER, other users get a refusal. Coding: the whole server is owner-only, same rule;
+      # a token with scope `all` always passes.
+      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
+      CODING_OWNERS: ${CODING_OWNERS:-}
+      # Name of the deployment (OAuth resource, MCP guide) and name of each MCP server (prefix of the
+      # tools in the clients): default "ERI Brain" / "second-brain" and "eri-coding". MCP_SERVER_NAME is the
+      # old single name: it names the Brain server (and the coding one only when it runs alone).
       BRAIN_DISPLAY_NAME: ${BRAIN_DISPLAY_NAME:-}
       MCP_SERVER_NAME: ${MCP_SERVER_NAME:-}
+      BRAIN_MCP_SERVER_NAME: ${BRAIN_MCP_SERVER_NAME:-}
+      CODING_MCP_SERVER_NAME: ${CODING_MCP_SERVER_NAME:-}
+      # SPEC §67: work-ticket tools of the coding server go through brain-assist (agent gateway, §66)
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+    volumes:
+      # Two volumes, empty at first start, and that is fine: the development-session
+      # journal lives in the database and works without them. They are needed by the
+      # coding listener's code graph, which reads the clones in /repos and the graphs generated by
+      # `update-graphs.sh` in /graphs.
+      #
+      # To point them at your real clones use an overlay, so this file stays
+      # valid for everyone:
+      #   # docker-compose.local.yml
+      #   services:
+      #     eri-mcp:
+      #       volumes: ["/path/to/your/repos:/repos:ro"]
+      - repos:/repos:ro
+      - graphs:/graphs:ro
     ports:
-      # The process listens on 8766 inside the container; 8767 is the historical
-      # port on the host, the one written in the README and in the MCP clients.
+      # The process listens on 8766 (brain), 8767 (coding), 8776 and 8777 (their OAuth fronts) inside the
+      # container; the left-hand side is the historical host port, the one written in the README and in the
+      # MCP clients. Loopback by default, like every other port.
       - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
+      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8767"
+      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8776"  # compat:old-name
+      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8777"
     healthcheck:
-      # Honesty about what it proves: it opens a socket and sees that someone answers. It does not
-      # say that the MCP handshake works (that would need a token). `curl` without
-      # -f returns 0 on any HTTP response and non-zero only if the connection
-      # fails: that is exactly the intended semantics.
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8766/mcp || exit 1"]
+      # Honesty about what it proves: every listener of THIS configuration accepts a connection. It does not
+      # say that the MCP handshake works (that would need a token). The image has no curl: the check is python's.
+      test: ["CMD", "python", "-m", "eri_mcp", "--check"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -739,63 +798,6 @@ services:
       # (docs/deploy/tracker-webhooks.md). Never point a proxy at 8790.
       - "${SB_HOOKS_PUBLISH:-127.0.0.1:8791}:8001"
     # healthcheck: in the Dockerfile (python, the slim image has no curl).
-
-  # ───────────────────────────────────────────────────────────────────────────
-  #  eri-coding-mcp — MCP server of the code world
-  #  (the service, folder and image share one name)
-  # ───────────────────────────────────────────────────────────────────────────
-  eri-coding-mcp:
-    logging: *default-logging
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
-    pull_policy: missing
-    build:
-      context: .
-      dockerfile: eri-coding-mcp/Dockerfile
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    depends_on:
-      eri-brain-api:
-        condition: service_healthy
-    environment:
-      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
-      AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
-      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
-      # Empty = an unmapped OIDC identity gets 401 (before: the default user).
-      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
-      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
-      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
-      # 1 = refuse only an explicit false; 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
-      # The whole coding server is owner-only: comma-separated user ids,
-      # empty = BRAIN_DEFAULT_USER. A token with scope `all` always passes.
-      CODING_OWNERS: ${CODING_OWNERS:-}
-      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
-      # SPEC §67: work-ticket tools go through brain-assist (agent gateway, §66)
-      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
-    volumes:
-      # Two volumes, empty at first start, and that is fine: the development-session
-      # journal lives in the database and works without them. They are needed by the
-      # code graph, which reads the clones in /repos and the graphs generated by
-      # `update-graphs.sh` in /graphs.
-      #
-      # To point them at your real clones use an overlay, so this file stays
-      # valid for everyone:
-      #   # docker-compose.local.yml
-      #   services:
-      #     eri-coding-mcp:
-      #       volumes: ["/path/to/your/repos:/repos:ro"]
-      - repos:/repos:ro
-      - graphs:/graphs:ro
-    ports:
-      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8766"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8766/mcp || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
 
   # ───────────────────────────────────────────────────────────────────────────
   #  eri-brain-dashboard: web interface and reverse proxy in front of the APIs
@@ -1100,98 +1102,18 @@ services:
       - "${SB_AUTH_PORT:-127.0.0.1:4180}:4180"
 
   # ───────────────────────────────────────────────────────────────────────────
-  #  `auth` PROFILE — the two MCP servers exposed over OAuth
+  #  `auth` PROFILE — the MCP servers over OAuth
   #
-  #  Why there are two extra containers instead of a switch on
-  #  eri-brain-mcp: a remote MCP client (Claude.ai's custom connector,
-  #  for example) cannot use a hand-pasted token, it wants to do OAuth with
-  #  Dynamic Client Registration. Local clients (Claude Code, scripts) want
-  #  the opposite: a bearer and nothing else. A single process cannot serve
-  #  both, because the mode is chosen at startup (AUTH_MODE) — so the
-  #  SAME image is started twice with two configurations.
+  #  There are no separate OAuth containers any more: `eri-mcp` holds the OAuth fronts of the MCP servers
+  #  next to the bearer listeners (see its block above) and starts them when OIDC_ISSUER, OIDC_CLIENT_ID and
+  #  BRAIN_MCP_PUBLIC_URL / CODING_MCP_PUBLIC_URL are set. A remote MCP client (Claude.ai's custom connector)
+  #  cannot use a hand-pasted token, it wants OAuth with Dynamic Client Registration; local clients want a
+  #  bearer and nothing else: both are served, on their own ports, by the same process.
   #
-  #  Consequence to remember: the two pairs must be updated TOGETHER. They run
-  #  the same code against the same eri-brain-api; leaving one behind
-  #  means two diverging versions of the same server.
-  #
-  #  They go behind YOUR public reverse proxy with TLS: PUBLIC_BASE_URL
-  #  must be the URL as seen from outside, because it is what the server announces in the OAuth
-  #  metadata. If it does not match, login starts and never comes back.
+  #  The public URLs go behind YOUR public reverse proxy with TLS: they must be the URL as seen from outside,
+  #  because it is what the server announces in the OAuth metadata. If it does not match, login starts and
+  #  never comes back.
   # ───────────────────────────────────────────────────────────────────────────
-  brain-mcp-oauth:
-    logging: *default-logging
-    profiles: ["auth"]
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-brain-mcp:${SB_TAG:-latest}
-    pull_policy: missing
-    build:
-      context: .
-      dockerfile: eri-brain-mcp/Dockerfile
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    depends_on:
-      eri-brain-api:
-        condition: service_healthy
-    environment:
-      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
-      # `oidc` = the server acts as the OAuth front end and delegates login to the provider.
-      # `oidc-direct` is for clients that already have their own client id/secret.
-      AUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
-      OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      PUBLIC_BASE_URL: ${BRAIN_MCP_PUBLIC_URL:-}
-      # The email -> brain user map. Without it, every identity that logs in
-      # falls back to the default scope: fine with one user, not with two.
-      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
-      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
-      # Empty = an unmapped OIDC identity gets 401 (before: the default user).
-      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
-      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
-      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
-      # 1 = refuse only an explicit false; 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
-      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
-    ports:
-      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8766"  # compat:old-name
-
-  coding-mcp-oauth:
-    logging: *default-logging
-    profiles: ["auth"]
-    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-coding-mcp:${SB_TAG:-latest}
-    pull_policy: missing
-    build:
-      context: .
-      dockerfile: eri-coding-mcp/Dockerfile
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    depends_on:
-      eri-brain-api:
-        condition: service_healthy
-    environment:
-      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
-      AUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
-      OIDC_ISSUER: ${OIDC_ISSUER_URL:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      PUBLIC_BASE_URL: ${CODING_MCP_PUBLIC_URL:-}
-      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
-      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
-      # Empty = an unmapped OIDC identity gets 401 (before: the default user).
-      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
-      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
-      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
-      # SPEC §788: `strict` = the token must carry `email_verified: true` (a missing claim is refused);
-      # 1 = refuse only an explicit false; 0 = the old behaviour.
-      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
-      CODING_OWNERS: ${CODING_OWNERS:-}
-    volumes:
-      - repos:/repos:ro
-      - graphs:/graphs:ro
-    ports:
-      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8766"
 
   # ───────────────────────────────────────────────────────────────────────────
   #  `code` PROFILE — code graph

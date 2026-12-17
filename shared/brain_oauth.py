@@ -11,6 +11,9 @@ admin-supplied OAuth client id/secret — we only advertise the AS and verify
 its JWTs, plus passthrough routes (see register_oauth_routes).
 
 Env: OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, PUBLIC_BASE_URL.
+`build_auth` and `register_oauth_routes` take the mode and the public URL as arguments (default: the
+process-wide AUTH_MODE / PUBLIC_BASE_URL), so ONE process can hold a bearer listener and an OAuth listener
+side by side (`eri-mcp`).
 The provider's endpoints come from its discovery document (any OIDC provider,
 ADR 0007); OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT and OIDC_JWKS_URI
 override it. Pocket ID's own paths are only the fallback when discovery is
@@ -58,9 +61,14 @@ def oidc_endpoints(issuer: str, fetch=None) -> dict:
     return out
 
 
-def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bool = False):
-    """Return the FastMCP auth provider for the configured AUTH_MODE."""
-    if AUTH_MODE == "oidc-direct":
+def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bool = False,
+               mode: str | None = None, public_base_url: str | None = None):
+    """Return the FastMCP auth provider for `mode` (default: the process-wide AUTH_MODE)."""
+    mode = mode or AUTH_MODE
+    public = public_base_url or os.environ.get("PUBLIC_BASE_URL", "")
+    if mode in ("oidc", "oidc-direct") and not public:
+        raise KeyError("PUBLIC_BASE_URL")
+    if mode == "oidc-direct":
         from fastmcp.server.auth import RemoteAuthProvider
         issuer = os.getenv("OIDC_ISSUER", "")
         ep = oidc_endpoints(issuer)
@@ -74,12 +82,12 @@ def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bo
                 issuer=issuer,
                 audience=os.environ["OIDC_CLIENT_ID"],
             ),
-            authorization_servers=[os.environ["PUBLIC_BASE_URL"]],
-            base_url=os.environ["PUBLIC_BASE_URL"],
+            authorization_servers=[public],
+            base_url=public,
             scopes_supported=["openid", "profile", "email"],
             resource_name=resource_name,
         )
-    if AUTH_MODE == "oidc":
+    if mode == "oidc":
         from fastmcp.server.auth import OAuthProxy
         issuer = os.getenv("OIDC_ISSUER", "")
         ep = oidc_endpoints(issuer)
@@ -93,7 +101,7 @@ def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bo
                 issuer=issuer,
                 audience=os.environ["OIDC_CLIENT_ID"],
             ),
-            base_url=os.environ["PUBLIC_BASE_URL"],
+            base_url=public,
             redirect_path="/auth/callback",
             valid_scopes=["openid", "profile", "email"],
         )
@@ -102,14 +110,14 @@ def build_auth(resource_name: str, bearer_scopes: list[str], accept_narrowed: bo
     return BrainTokenVerifier(scopes=bearer_scopes, accept_narrowed=accept_narrowed)
 
 
-def register_oauth_routes(mcp) -> None:
-    """AUTH_MODE=oidc-direct only (no-op otherwise): some OAuth clients
+def register_oauth_routes(mcp, mode: str | None = None, public_base_url: str | None = None) -> None:
+    """mode (default AUTH_MODE) = oidc-direct only (no-op otherwise): some OAuth clients
     (Claude connectors with legacy MCP-auth behavior, or with cached
     discovery) treat the MCP origin itself as the authorization server and
     hit /authorize, /token and the AS well-known HERE instead of following
     resource metadata to Pocket ID. Serve passthroughs so both behaviors
     land on Pocket ID with the same registered client."""
-    if AUTH_MODE != "oidc-direct":
+    if (mode or AUTH_MODE) != "oidc-direct":
         return
 
     from starlette.requests import Request
@@ -117,7 +125,7 @@ def register_oauth_routes(mcp) -> None:
 
     issuer = os.getenv("OIDC_ISSUER", "")
     ep = oidc_endpoints(issuer)
-    public = os.environ["PUBLIC_BASE_URL"].rstrip("/")
+    public = (public_base_url or os.environ["PUBLIC_BASE_URL"]).rstrip("/")
 
     @mcp.custom_route("/.well-known/oauth-authorization-server", methods=["GET"])
     async def _as_metadata(request: Request) -> JSONResponse:

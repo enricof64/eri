@@ -1,9 +1,8 @@
 [
   {"name": "eri-brain-api",          "percorsi": ["eri-brain-api", ":(exclude)eri-brain-api/tests", "packages", "shared/rest_auth.py"]},
   {"name": "eri-brain-ingest",       "percorsi": ["eri-brain-ingest", ":(exclude)eri-brain-ingest/fixtures", ":(exclude)eri-brain-ingest/test_*.py", "packages", "scripts"]},
-  {"name": "eri-brain-mcp",          "percorsi": ["eri-brain-mcp", "shared/brain_auth.py", "shared/brain_oauth.py", "shared/compat_env.py"]},
+  {"name": "eri-mcp",                "percorsi": ["eri-mcp/Dockerfile", "eri-mcp/requirements.lock", "eri-mcp/eri_mcp", "eri-brain-mcp", ":(exclude)eri-brain-mcp/tests", "eri-coding-mcp", ":(exclude)eri-coding-mcp/tests", "shared/brain_auth.py", "shared/brain_oauth.py", "shared/mcp_factory.py", "shared/compat_env.py", "packages/brain_core/modules.py"]},
   {"name": "eri-rag-api",    "percorsi": ["eri-rag-api", ":(exclude)eri-rag-api/test_*.py", "packages", "shared/rest_auth.py"]},
-  {"name": "eri-coding-mcp", "percorsi": ["eri-coding-mcp", "shared/brain_auth.py", "shared/brain_oauth.py", "shared/compat_env.py"]},
   {"name": "eri-brain-dashboard",    "percorsi": ["eri-brain-dashboard"]},
   {"name": "vdirsyncer",        "percorsi": ["vdirsyncer", "shared/compat_env.py"]},
   {"name": "codegraph",         "percorsi": ["codegraph"]},

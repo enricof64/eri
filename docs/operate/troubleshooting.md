@@ -15,7 +15,7 @@ docker compose logs --tail=200 brain-assist
 ```
 
 Service names are the keys under `services:` in `docker-compose.yml`
-(`postgres`, `eri-brain-api`, `eri-rag-api`, `eri-brain-mcp`, `brain-assist`,
+(`postgres`, `eri-brain-api`, `eri-rag-api`, `eri-mcp`, `brain-assist`,
 `eri-brain-dashboard`, `eri-brain-ingest`, and the profile services). Healthchecks exist
 for `postgres` (`pg_isready`) and `eri-brain-api` (`/health` on port 8050). On
 first start `eri-brain-api` has a 90 s grace period, because it creates its tables

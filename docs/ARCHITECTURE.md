@@ -39,7 +39,7 @@ flowchart TB
         ASSIST["brain-assist<br/>the assistant: turns, tools, agents,<br/>approvals, history, tasks, ERI Code API"]
         API["eri-brain-api<br/>people, tokens, scopes, memories,<br/>journal, /v1/ask, notes, tickets"]
         RAG["eri-rag-api<br/>chunks, hybrid search, rerank"]
-        MCP["eri-brain-mcp / eri-coding-mcp<br/>MCP servers"]
+        MCP["eri-mcp<br/>Brain MCP + Coding MCP"]
         ING["eri-brain-ingest<br/>scheduled connector ingest"]
         WAB["wa-bridge (Go)"]
     end
@@ -110,7 +110,7 @@ Two things the diagram cannot show:
 | brain-assist → tool server | HTTP described by OpenAPI; each operation becomes a tool `oapi__<slug>__<operation_id>` | `X-Brain-Identity`: Ed25519 JWS signed by brain-assist, public keys at `/v1/broker/jwks`; the caller's own connector config goes only to servers the operator trusts | `assist/mcp_client/broker.py`, `packages/brain_core/broker.py`, SPEC §32, `docs/dev/tool-servers.md` |
 | brain-assist → code-runner | HTTP, internal only; SSE for `GET /sessions/{id}/events` | `CODE_RUNNER_TOKEN` | docstring of `code-runner/code_runner/api.py` |
 | code-runner → host | unix socket to `code-hostd`, one JSON request per connection | every mutating call needs a phone-approval id | docstring of `code-runner/code_runner/hostd.py` |
-| MCP client → eri-brain-mcp / eri-coding-mcp | MCP streamable-http | `Bearer sbmcp_...` or OAuth (`brain-mcp-oauth`, `coding-mcp-oauth` profiles) | `docs/guide/modules/` |
+| MCP client → eri-mcp (Brain / Coding listener) | MCP streamable-http | `Bearer sbmcp_...` or OAuth (the OAuth listeners of `eri-mcp`) | `docs/guide/modules/` |
 | eri-brain-ingest → eri-brain-api | REST; reads each person's connector credentials from `/v1/internal/connections/{service}` | service token | `docs/dev/connectors.md` |
 
 Identity is resolved by `brain_core.auth` (`packages/brain_core/auth/`): OIDC
@@ -134,7 +134,7 @@ Discussions are off at the start.
 | `eri-brain-api/` | Main REST API: people, tokens, scopes, memories, journal, `/v1/ask`, notes store (`notes_store.py`), project registry, tickets | `docs/dev/architecture.md` |
 | `eri-brain-ingest/` | Scheduled import of every connector into RAG and memories (`ingest.py`, `ingest_core/sources/`) | `docs/dev/connectors.md` |
 | `eri-rag-api/` | Document search: chunking, pgvector + full-text, Reciprocal Rank Fusion, reranker | |
-| `eri-brain-mcp/`, `eri-coding-mcp/` | MCP servers (FastMCP) for personal memory, and for coding sessions + the code graph | |
+| `eri-brain-mcp/`, `eri-coding-mcp/`, `eri-mcp/` | MCP servers (FastMCP) for personal memory, and for coding sessions + the code graph; `eri-mcp/` is the image and the entrypoint (`python -m eri_mcp`) that runs both in one process | `docs/operate/modular-core.md` |
 | `packages/brain_core/` | Shared library: `auth/`, `scopes/`, `connectors/` (one file per service, no registry to edit), `broker.py`, `connector_crypto.py`, `db/migrations/` (+ `rollback/`), `retrieval/`, `facts/`. **Libraries must not import services** | `packages/README.md`, `connectors/CONTRIBUTING.md` |
 | `shared/` | Modules copied into several images (`rest_auth.py`, `brain_auth.py`, `brain_oauth.py`) and `board-golden/` (a fixture read by Python, JS and Kotlin) | |
 | `integrations/{mealie,wealthfolio,open-wearables}/` | OpenAPI **tool servers** (`server/`) behind the specialised agents (experimental) | `docs/dev/tool-servers.md` |
@@ -321,7 +321,7 @@ flowchart TB
         WAB["wa-bridge"]
         DASH["eri-brain-dashboard<br/>web UI · nginx"]
         ASSIST["brain-assist<br/>assistant runtime"]
-        MCP["eri-brain-mcp<br/>eri-coding-mcp"]
+        MCP["eri-mcp<br/>Brain MCP + Coding MCP"]
         API["eri-brain-api<br/>memories · /v1/ask"]
         RAG["eri-rag-api<br/>with reranker"]
     end
@@ -393,10 +393,9 @@ component that talks to agent tool servers on a person's behalf.
 | `eri-brain-ingest` | Pulls every connector on a schedule, writes chunks and a plain-Markdown mirror |
 | `eri-brain-dashboard` | Web UI — plain ES modules, no build step — and the nginx in front of the APIs and of brain-assist |
 | `brain-assist` | The assistant runtime: chat over WebSocket/REST, agents, tools, approvals, voice, history, schedules, notifications. Contract: [`docs/brain-assist/SPEC.md`](brain-assist/SPEC.md) |
-| `eri-brain-mcp` | MCP server for the personal world (memories, journal, documents, contacts, tasks) |
-| `eri-coding-mcp` | MCP server for the code world (coding sessions, code graph) |
+| `eri-mcp` | The two MCP servers in one container, one process, up to four listeners (`MCP_ENDPOINTS`): the **Brain** MCP for the personal world (memories, journal, documents, contacts, tasks; host port 8767) and the **Coding** MCP for the code world (coding sessions, code graph; 8768). `docker-compose.mcp-split.yml` runs the same image twice when they must be exposed differently |
 | `brain-auth` *(profile `auth`)* | [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy): OIDC login in front of the dashboard |
-| `brain-mcp-oauth`, `coding-mcp-oauth` *(profile `auth`)* | The same two MCP servers, exposed with OAuth for remote clients |
+| OAuth fronts of `eri-mcp` *(8777, 8778)* | The same two MCP servers with OAuth for remote clients; they start by themselves when `OIDC_*` and the public URLs are set (they used to be two more containers) |
 | `codegraph` *(profile `code`)* | Code-graph tooling for the coding MCP |
 | `searxng` *(profile `search`)*, `radicale` + `caldav` *(profile `calendar`)*, `gotenberg` *(profile `convert`)* | The bundled web search, CalDAV server (calendar and tasks) and file-to-PDF conversion that `--profile full` turns on |
 | `browser-agent`, `browser-egress` *(profile `browser`)* | ERI's browser (opt-in, SPEC §157), see [The assistant](guide/assistant.md#the-assistant) |

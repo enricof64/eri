@@ -35,7 +35,7 @@ is public, anonymous `docker pull` fails and every installer falls back to the l
 Visibility is a deliberate owner action (nothing in the workflows changes it):
 
 1. GitHub → your profile or organisation → **Packages**.
-2. Open a package (`eri/eri-brain-api`, `eri/eri-rag-api`, `eri/eri-brain-mcp`, `eri/brain-assist`,
+2. Open a package (`eri/eri-brain-api`, `eri/eri-rag-api`, `eri/eri-mcp` (the former `eri-brain-mcp` and `eri-coding-mcp`), `eri/brain-assist`,
    `eri/eri-brain-dashboard`, `eri/eri-brain-ingest`, and any optional service you publish).
 3. **Package settings** (right-hand side) → **Danger Zone** → **Change visibility** →
    **Public** → type the package name to confirm. This cannot be undone for a package that

@@ -145,11 +145,25 @@ effective_mode() { # service -> the mode the process really runs with
   compose exec -T "$1" printenv REST_AUTH_MODE 2>/dev/null | tr -d '\r\n'
 }
 
+# is_running SERVICE -> 0 when it is in $RUNNING (set by cmd_auth). A stack without the assistant (`--profile memory`)
+# has no brain-assist: asking it anything would roll a healthy install back to `log` forever.
+is_running() { case " ${RUNNING:-} " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+# the services of the core that this stack runs and that must be healthy after a change
+core_running() {
+  out=""
+  for s in eri-brain-api eri-rag-api brain-assist eri-brain-dashboard eri-mcp; do
+    is_running "$s" && out="$out $s"
+  done
+  echo "$out"
+}
+
 # Real requests. Prints one line per probe. Non-zero if any fails.
 run_probes() {
   rc=0
-  for pair in "eri-brain-api:probe-mem0" "eri-brain-api:probe-rag" "brain-assist:probe-peer"; do
+  for pair in "eri-brain-api:probe-mem0" "eri-brain-api:probe-rag" "brain-assist:probe-peer" "eri-mcp:probe-mcp"; do
     svc="${pair%%:*}"; cmd="${pair#*:}"
+    is_running "$svc" || { echo "      skip $cmd: $svc is not part of this install"; continue; }
     svc_exec "$svc" "$TOKEN_PY" "$cmd" 2>&1 | sed 's/^/      /' || rc=1
   done
   m="$(effective_mode eri-brain-api)"; r="$(effective_mode eri-rag-api)"
@@ -182,7 +196,7 @@ cmd_auth() {
   cur="$(effective_mode eri-brain-api)"
   # Only what is running now: a bare `up -d` would also start the services of the
   # full stack that this install never started (or that the operator stopped).
-  RUNNING="$(compose ps --services --status running | tr '\n' ' ')"
+  RUNNING="$(keep_known_services "$(compose ps --services --status running | tr '\n' ' ')")"
   [ -n "$RUNNING" ] || die "no service is running."
 
   # 1-2. the service token
@@ -204,7 +218,8 @@ cmd_auth() {
     say "recreating the services that carry it…"
     # shellcheck disable=SC2086
     compose up -d $RUNNING >/dev/null || die "docker compose up failed after the token change (.env.pre-harden has the previous .env)."
-    wait_healthy eri-brain-api eri-rag-api brain-assist eri-brain-dashboard || die "services not healthy after the token change (.env.pre-harden has the previous .env)."
+    # shellcheck disable=SC2046
+    wait_healthy $(core_running) || die "services not healthy after the token change (.env.pre-harden has the previous .env)."
     svc_exec eri-brain-api "$TOKEN_PY" verify >/dev/null 2>&1 || die "the new token does not verify: .env.pre-harden has the previous .env."
     ok "service token verified against /v1/mcp-tokens/verify (valid, scope all, no expiry)"
   fi
