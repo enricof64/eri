@@ -3,10 +3,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -314,10 +314,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -548,10 +548,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -738,10 +738,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -1049,10 +1049,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -1239,10 +1239,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },
@@ -1475,10 +1475,10 @@
   200,
   {
    "conventions": {
-    "metadata.category": "one broad bucket: personal | finance | health | homelab | work | travel | coding",
+    "metadata.category": "one broad bucket of this install's list (ERI_CATEGORIES, see GET /v1/capabilities): personal | work | health | finance | travel",
     "metadata.project": "project slug \u2014 must match a slug in GET /v1/projects/",
     "metadata.source_ui": "which client wrote it: claude | openwebui | librechat | claude-code | api",
-    "metadata.tags": "list of lowercase keywords, e.g. ['homelab','finance']",
+    "metadata.tags": "list of lowercase keywords, e.g. ['mortgage','insurance']",
     "metadata.type": "'coding_session' for session logs; absent for normal memories",
     "user_id": "lowercase id from the registry; the shared scope holds household facts"
    },

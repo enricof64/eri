@@ -188,6 +188,10 @@ async def _mealie_error(_: Request, e: MealieError):
     return JSONResponse({"detail": e.message}, status_code=status)
 
 
+from . import addon as _addon  # noqa: E402  the add-on manifest, /.well-known/eri-addon.json (SPEC «Add-on manifest»)
+app.include_router(_addon.router)
+
+
 @app.get("/health", include_in_schema=False)
 async def health() -> Dict[str, str]:
     return {"ok": "yes"}
