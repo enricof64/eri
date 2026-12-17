@@ -8332,7 +8332,6 @@
         "did": {
           "replied": "Ha risposto al mittente",
           "filed": "Ha archiviato {n} documento/i",
-          "proposed": "Ha proposto una transazione: una scheda di approvazione ti aspetta",
           "task": "Ha creato un compito",
           "notified": "Ti ha notificato",
           "discarded": "L'ha messa da parte",
@@ -8344,6 +8343,15 @@
             "sent": "Ha scritto una risposta, l'hai approvata ed è stata inviata",
             "rejected": "Ha scritto una risposta, l'hai rifiutata",
             "expired": "Ha scritto una risposta scaduta senza decisione"
+          },
+          "proposal": {
+            "pending": "Ha proposto una transazione: la scheda di approvazione aspetta te",
+            "approved": "Ha proposto una transazione: l'hai approvata",
+            "executed": "Ha proposto una transazione: l'hai approvata ed è stata registrata",
+            "failed": "Ha proposto una transazione: approvata, ma la registrazione è fallita",
+            "denied": "Ha proposto una transazione: l'hai negata",
+            "expired": "Ha proposto una transazione: la scheda è scaduta senza risposta",
+            "unknown": "Ha proposto una transazione"
           }
         },
         "timeline": "Registro",
@@ -8381,7 +8389,7 @@
         "approve_confirm": "Inviare questa risposta al mittente?",
         "approve_done": "Approvata: la risposta è stata inviata.",
         "reject_done": "Rifiutata: non è stato inviato nulla.",
-        "proposed_note": "La scheda di approvazione è sul telefono e in «Serve te»; qui ERI non può dire se hai già risposto.",
+        "proposed_note": "La scheda di approvazione è sul telefono e in «Serve te»: si risponde lì, non qui.",
         "mail": "La posta che ha ricevuto",
         "mail_gone": "Questo messaggio non è più nella casella. Cosa è successo è scritto sopra.",
         "mail_none": "Il messaggio non si può mostrare per questa voce.",

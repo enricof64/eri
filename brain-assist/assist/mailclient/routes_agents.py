@@ -19,7 +19,7 @@ from . import agents as AG
 from .routes_common import _person, _rate
 
 router = APIRouter()
-_ID = r"^[a-z]{3,8}:[A-Za-z0-9_.@-]{1,80}$"
+_ID = r"^[a-z]{3,10}:[A-Za-z0-9_.@-]{1,80}$"
 
 
 @router.get("/agents")
@@ -59,4 +59,5 @@ async def agent_entry(agent_id: str, entry_id: str, p: Principal = Depends(requi
     out = await AG.entry_view(sc, entry_id)
     if out is None or out["agent"] != agent_id:
         raise ApiError(404, "mail.no_agents", "there is no such entry")
+    out["can_decide"] = bool(sc.profile_owner)          # the approve and reject routes of the profiles need a feature owner: an administrator who is not one would only get a refusal
     return out

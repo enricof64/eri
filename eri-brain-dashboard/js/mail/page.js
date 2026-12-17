@@ -241,6 +241,10 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     }
     render();
   }
+  /** A person with an agent mailbox and no mailbox of their own lands on the agents, not on an empty list. */
+  function openAgentsIfOnlyThat() {
+    if (agentsOn && screen === 'mail' && s.mailboxes && !s.mailboxes.length) setScreen('agents');
+  }
   async function refreshThread() {
     if (!s.selected || !s.thread) return;
     const first = s.thread.messages[0] || {};
@@ -257,6 +261,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
     if (!d) return;
     s = M.reduce(s, { type: 'mailboxes', mailboxes: d.mailboxes });
     render();
+    openAgentsIfOnlyThat();
     if (s.mailbox) { loadFolders(); loadList(); }
   }
   async function loadFolders() {
@@ -346,7 +351,7 @@ export function mount(root, { client, t, lang = 'en', doc = document, win = wind
 
   render();
   loadMailboxes();
-  Promise.resolve().then(() => client.agents()).then(() => { agentsOn = true; render(); }).catch(() => { /* 404 mail.no_agents: this person has no agent mailbox, the screen stays out of the way */ });
+  Promise.resolve().then(() => client.agents()).then(() => { agentsOn = true; render(); openAgentsIfOnlyThat(); }).catch(() => { /* 404 mail.no_agents: this person has no agent mailbox, the screen stays out of the way */ });
   return {
     refresh: () => loadMailboxes(),
     destroy() { destroyed = true; if (sub) sub.destroy(); win.clearInterval(timer); doc.removeEventListener('keydown', onKey); doc.removeEventListener('visibilitychange', onVis); },

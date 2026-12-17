@@ -92,7 +92,7 @@ async def agents_for(sc: Scope) -> List[Dict[str, Any]]:
         out.append({"id": aid, "kind": kind, "label": label, "address": "", "account": acct, "preset": "", "reply_mode": "", "enabled": kind != "profile",
                     "project_id": None, "mode": _mode() if kind != "agent" else "live", "gone": kind == "profile"})
         have.add(aid)
-    counts = await asyncio.to_thread(ledger.counts, [a["id"] for a in out])
+    counts = await asyncio.to_thread(ledger.counts, [a["id"] for a in out], sc.may)
     pend = await asyncio.to_thread(_pending_drafts)
     for a in out:
         c = counts.get(a["id"]) or {}
@@ -135,7 +135,21 @@ def _public(e: Dict[str, Any], pending: Dict[str, Dict[str, Any]], audit: List[D
     if e["draft_id"]:
         d["draft"] = {"id": e["draft_id"], "state": _draft_state(e["draft_id"], pending, audit)}
         d["pending"] = d["draft"]["state"] == "pending"
+    if e["approval"]:                                                # the approval card of a proposed transaction: its state is looked up, not stored
+        d["proposal"] = {"state": _approval_state(e["approval"])}
+        d["pending"] = d["pending"] or d["proposal"]["state"] == "pending"
     return d
+
+
+def _approval_state(aid: str) -> str:
+    """`pending | approved | executed | failed | denied | expired | unknown` of one approval card (the row says nothing else about it)."""
+    try:
+        from ..approvals_pkg import store as astore
+        r = astore.get(aid)
+    except Exception:  # noqa: BLE001
+        return "unknown"
+    st = str((r or {}).get("status") or "")
+    return st if st in ("pending", "approved", "executed", "failed", "denied", "expired") else "unknown"
 
 
 def timeline(sc: Scope, agent_ids: List[str], *, outcome: str = "", before: Optional[float] = None, limit: int = 50) -> Dict[str, Any]:

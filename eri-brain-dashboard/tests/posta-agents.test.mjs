@@ -28,7 +28,7 @@ const ITEMS = [
   { id: 'b'.repeat(24), agent: 'profile:support', ts: T0, outcome: 'replied', replied: true, from_domain: 'other.example', category: 'message', actions: [], tools: [], filed: {}, would: [], source: 'profile' },
   { id: 'c'.repeat(24), agent: 'profile:support', ts: T0 - 90000, outcome: 'discarded', reason: 'spam (model)', from_domain: 'spam.example', filed: {}, would: [], source: 'profile' }];
 const EVIL = '<img src=x onerror=alert(1)> <script>alert(1)</script> [link: evil.example.net] \u0007';
-const ENTRY = { ...ITEMS[0], summary: 'asks about widgets', texts_kept: true, reply_text: 'Thanks, we will look.', account: 'assistant', draft: { id: 'dabc123456789', state: 'pending', subject: 'Re: <b>x</b>', to_domain: 'sender.example' },
+const ENTRY = { ...ITEMS[0], can_decide: true, summary: 'asks about widgets', texts_kept: true, reply_text: 'Thanks, we will look.', account: 'assistant', draft: { id: 'dabc123456789', state: 'pending', subject: 'Re: <b>x</b>', to_domain: 'sender.example' },
   message: { available: true, from: 'A <a@sender.example>', to: 'support@example.test', subject: '<b>Hi</b>', date: 'Wed', text: EVIL, attachments: ['inv.pdf'] } };
 
 function fake(over = {}) {
@@ -50,13 +50,15 @@ async function boot(over, dom = fakeDom()) {
 test('model: filters, outcomes in words, what an entry did, day grouping, counters, approval only for a waiting draft', () => {
   assert.ok(A.FILTERS.includes('pending') && A.FILTERS.includes('shadow') && A.FILTERS[0] === '');
   assert.equal(A.outcomeOf({ outcome: 'replied' }), 'replied'); assert.equal(A.outcomeOf({ outcome: 'zzz' }), 'received'); assert.equal(A.outcomeOf(null), 'received');
-  assert.deepEqual(A.didParts({ replied: true, filed: { filed: 2, processing: 1 }, proposed: 'created', notified: true }).map(p => p.key), ['did.replied', 'did.filed', 'did.proposed', 'did.notified']);
+  assert.deepEqual(A.didParts({ replied: true, filed: { filed: 2, processing: 1 }, proposed: 'created', proposal: { state: 'pending' }, notified: true }).map(p => p.key), ['did.replied', 'did.filed', 'did.proposal.pending', 'did.notified']);
+  assert.equal(A.didParts({ proposed: 'created' })[0].key, 'did.proposal.unknown');
   assert.deepEqual(A.didParts({ filed: { filed: 2, processing: 1 } })[0].vars, { n: 3 });
   assert.deepEqual(A.didParts({ shadow: true, would: ['reply', 'task'] }).map(p => p.key), ['would.reply', 'would.task']);
   assert.equal(A.didParts({ shadow: true, would: [] })[0].key, 'would.nothing');
   assert.equal(A.didParts({ drafted: true, draft: { state: 'rejected' } })[0].key, 'did.draft.rejected');
   assert.equal(A.didParts({ outcome: 'discarded' })[0].key, 'did.discarded'); assert.equal(A.didParts({})[0].key, 'did.received');
-  assert.ok(A.canDecide({ drafted: true, draft: { state: 'pending' } }) && !A.canDecide({ drafted: true, draft: { state: 'sent' } }) && !A.canDecide({ proposed: 'created' }) && !A.canDecide(null));
+  assert.ok(A.canDecide({ can_decide: true, drafted: true, draft: { state: 'pending' } }) && !A.canDecide({ drafted: true, draft: { state: 'pending' } }), 'only when the server says this person may');
+  assert.ok(!A.canDecide({ can_decide: true, drafted: true, draft: { state: 'sent' } }) && !A.canDecide({ can_decide: true, proposed: 'created' }) && !A.canDecide(null));
   const days = A.byDay(ITEMS, 'UTC');
   assert.deepEqual(days.map(d => [d.day, d.items.length]), [['2026-12-17', 2], ['2026-12-16', 1]]);
   assert.deepEqual(A.countFacts(AGENTS[0]), [{ outcome: 'replied', n: 3 }, { outcome: 'drafted', n: 1 }, { outcome: 'discarded', n: 2 }]);
@@ -127,11 +129,17 @@ test('screen: an entry shows what the agent did and the mail as plain text; host
 });
 
 test('screen: no buttons to decide on a draft that is not waiting; a message that is gone and a missing key file are said plainly', async () => {
-  const sent = { ...ENTRY, drafted: true, pending: false, draft: { id: 'dabc123456789', state: 'sent' }, message: { available: false, gone: true }, summary: '', texts_kept: false, reply_text: '' };
+  const sent = { ...ENTRY, can_decide: true, drafted: true, pending: false, draft: { id: 'dabc123456789', state: 'sent' }, message: { available: false, gone: true }, summary: '', texts_kept: false, reply_text: '' };
   const { root } = await boot({ agentEntry: async () => sent });
   byClass(root, 'pm-ag-ev')[0].fire('click'); await tick(); await tick();
   assert.equal(byText(root, 'Approve and send').length, 0); assert.equal(byText(root, 'Reject').length, 0);
   assert.match(text(root), /no longer in the mailbox/); assert.match(text(root), /not kept on this server/);
+});
+
+test('screen: a person who may not decide (an administrator who is not a profile owner) sees the draft but no buttons', async () => {
+  const { root } = await boot({ agentEntry: async () => ({ ...ENTRY, can_decide: false }) });
+  byClass(root, 'pm-ag-ev')[0].fire('click'); await tick(); await tick();
+  assert.match(text(root), /Thanks, we will look/); assert.equal(byText(root, 'Approve and send').length, 0); assert.equal(byText(root, 'Reject').length, 0);
 });
 
 test('screen: loading, empty and error states; no agents says so; another person\'s agent is the same plain error', async () => {
@@ -157,7 +165,7 @@ test('strings: every key of the agents screen exists in English and Italian with
   for (const k of keys) { assert.ok(k in EN, `en: ${k}`); assert.ok(k in IT, `it: ${k}`); }
   const dyn = { 'tab.posta.ag.kind': ['profile', 'assistant', 'intake', 'agent'], 'tab.posta.ag.mode': ['live', 'dry_run'], 'tab.posta.ag.mode_hint': ['live', 'dry_run'],
     'tab.posta.ag.filter': A.FILTERS.map(f => f || 'all'), 'tab.posta.ag.outcome': Object.keys(A.OUTCOME),
-    'tab.posta.ag.would': ['reply', 'task', 'notify', 'archive', 'propose', 'nothing'], 'tab.posta.ag.did': ['replied', 'filed', 'proposed', 'task', 'notified', 'discarded', 'deferred', 'failed', 'received', 'draft.pending', 'draft.sent', 'draft.rejected', 'draft.expired'],
+    'tab.posta.ag.would': ['reply', 'task', 'notify', 'archive', 'propose', 'nothing'], 'tab.posta.ag.did': ['replied', 'filed', 'task', 'notified', 'discarded', 'deferred', 'failed', 'received', 'draft.pending', 'draft.sent', 'draft.rejected', 'draft.expired', 'proposal.pending', 'proposal.approved', 'proposal.executed', 'proposal.failed', 'proposal.denied', 'proposal.expired', 'proposal.unknown'],
     'tab.posta.ag.f': ['time', 'from', 'to', 'subject', 'date', 'kind', 'mode', 'actions', 'tools', 'denied', 'reason', 'task', 'warning', 'error'], 'tab.posta.ag.error': ['generic', 'no_agents', 'person_only', 'rate', 'disabled'] };
   for (const [p, names] of Object.entries(dyn)) for (const n of names) { assert.ok(`${p}.${n}` in EN, `en: ${p}.${n}`); assert.ok(`${p}.${n}` in IT, `it: ${p}.${n}`); }
   const mine = o => Object.keys(o).filter(k => k.startsWith('tab.posta.ag.'));

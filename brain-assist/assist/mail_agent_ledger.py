@@ -32,7 +32,7 @@ log = logging.getLogger("brain-assist.mail-agent-ledger")
 RETENTION_S = 30 * 86400
 SOURCES = ("profile", "assistant", "agent")
 # primary outcome, best first: what the owner filters by
-OUTCOMES = ("proposed", "filed", "drafted", "replied", "task", "notified", "received", "discarded", "deferred", "shadow", "failed", "baseline")
+OUTCOMES = ("proposed", "filed", "drafted", "replied", "task", "notified", "received", "discarded", "deferred", "shadow", "failed")
 WOULD = (("would_reply_to", "reply"), ("would_task", "task"), ("would_notify", "notify"), ("would_archive", "archive"), ("would_propose", "propose"))
 _LOCK = threading.Lock()
 _READY: set = set()
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS entry (
   shadow INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL, category TEXT NOT NULL DEFAULT '', via TEXT NOT NULL DEFAULT '',
   actions TEXT NOT NULL DEFAULT '[]', would TEXT NOT NULL DEFAULT '[]', tools TEXT NOT NULL DEFAULT '[]', tools_denied INTEGER NOT NULL DEFAULT 0,
   reply_mode TEXT NOT NULL DEFAULT '', replied INTEGER NOT NULL DEFAULT 0, draft_id TEXT NOT NULL DEFAULT '', filed TEXT NOT NULL DEFAULT '{}',
-  proposed TEXT NOT NULL DEFAULT '', task TEXT NOT NULL DEFAULT '', notified INTEGER NOT NULL DEFAULT 0, trusted INTEGER NOT NULL DEFAULT 0,
+  proposed TEXT NOT NULL DEFAULT '', approval TEXT NOT NULL DEFAULT '', task TEXT NOT NULL DEFAULT '', notified INTEGER NOT NULL DEFAULT 0, trusted INTEGER NOT NULL DEFAULT 0,
   reason TEXT NOT NULL DEFAULT '', warning TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '',
   summary BLOB, reply BLOB
 );
@@ -167,19 +167,21 @@ def record_items(source: str, owner: str, account: str, items: Iterable[Dict[str
                     if not lk:
                         continue
                     out = outcome_of(it, shadow)
+                    if out == "baseline":
+                        continue                                   # a mark, not mail: never stored, and never allowed to replace a dry run's row
                     would = [w for f, w in WOULD if it.get(f)]
                     old = c.execute("SELECT ts_first, shadow, outcome FROM entry WHERE key=?", (lk,)).fetchone()
                     if old is not None and shadow and not old["shadow"]:
                         continue                                   # a dry run never overwrites what a live run already did
                     agent = it.get("agent") or (f"profile:{it['profile']}" if it.get("profile") else
                                                 f"intake:{account}" if it.get("via") == "intake" else f"assistant:{account}")
-                    row = {"key": lk, "owner": owner, "source": source, "agent": agent, "account": account, "ref": _clip(it.get("id"), 80),
+                    row = {"key": lk, "owner": str(it.get("person") or owner), "source": source, "agent": agent, "account": account, "ref": _clip(it.get("id"), 80),
                            "from_domain": _clip(it.get("from_domain"), 80), "ts_first": old["ts_first"] if old else now, "ts_last": now,
                            "shadow": int(shadow), "outcome": out, "category": _clip(it.get("kind"), 40), "via": _clip(it.get("via"), 12),
                            "actions": json.dumps([_clip(a, 40) for a in (it.get("actions") or [])][:10]), "would": json.dumps(would),
                            "tools": json.dumps([_clip(t, 40) for t in (it.get("tools_used") or [])][:10]), "tools_denied": int(it.get("tools_denied") or 0),
                            "reply_mode": _clip(it.get("reply_mode"), 12), "replied": int(bool(it.get("replied"))), "draft_id": _clip(it.get("drafted"), 32),
-                           "filed": json.dumps({str(a)[:20]: int(b) for a, b in (it.get("filed") or {}).items()}), "proposed": _clip(it.get("proposed"), 20),
+                           "filed": json.dumps({str(a)[:20]: int(b) for a, b in (it.get("filed") or {}).items()}), "proposed": _clip(it.get("proposed"), 20), "approval": _clip(it.get("approval"), 40),
                            "task": _clip(it.get("task"), 60), "notified": int(bool(it.get("notified"))), "trusted": int(bool(it.get("trusted"))),
                            "reason": _scrub(it.get("reason"), 120), "warning": _scrub(it.get("warning"), 120), "error": _scrub(it.get("error"), 120),
                            "summary": _seal(k, lk, "summary", _clip(it.get("summary"), 400)),
@@ -219,7 +221,7 @@ def _row(r: sqlite3.Row, k: Optional[bytes], texts: bool) -> Dict[str, Any]:
          "from_domain": r["from_domain"], "ts": r["ts_last"], "first_seen": r["ts_first"], "shadow": bool(r["shadow"]), "outcome": r["outcome"],
          "category": r["category"], "via": r["via"], "actions": json.loads(r["actions"]), "would": json.loads(r["would"]),
          "tools": json.loads(r["tools"]), "tools_denied": r["tools_denied"], "reply_mode": r["reply_mode"], "replied": bool(r["replied"]),
-         "draft_id": r["draft_id"], "filed": json.loads(r["filed"]), "proposed": r["proposed"], "task": r["task"], "notified": bool(r["notified"]),
+         "draft_id": r["draft_id"], "filed": json.loads(r["filed"]), "proposed": r["proposed"], "approval": r["approval"], "task": r["task"], "notified": bool(r["notified"]),
          "trusted": bool(r["trusted"]), "reason": r["reason"], "warning": r["warning"], "error": r["error"],
          "texts_kept": bool(r["summary"] or r["reply"])}
     if texts:
@@ -266,16 +268,20 @@ def get(entry_id: str, *, texts: bool = True) -> Optional[Dict[str, Any]]:
             c.close()
 
 
-def counts(agents: List[str]) -> Dict[str, Dict[str, int]]:
-    """{agent: {outcome: n, "_last": ts}} over the retained rows (baseline rows are not counted: they are a mark, not mail)."""
+def counts(agents: List[str], allow: Optional[Any] = None) -> Dict[str, Dict[str, int]]:
+    """{agent: {outcome: n, "_last": ts}} over the retained rows. `allow(source, owner, agent)` keeps out the rows of someone else under a shared
+    agent id (the document intake of two people, say)."""
     if not agents:
         return {}
     out: Dict[str, Dict[str, Any]] = {a: {} for a in agents}
     with _LOCK:
         c = _db()
         try:
-            for r in c.execute("SELECT agent, outcome, COUNT(*) n, MAX(ts_last) t FROM entry WHERE agent IN (%s) AND outcome<>'baseline' GROUP BY agent, outcome" % ",".join("?" * len(agents)), agents):
-                out[r["agent"]][r["outcome"]] = r["n"]
+            for r in c.execute("SELECT agent, source, owner, outcome, COUNT(*) n, MAX(ts_last) t FROM entry WHERE agent IN (%s) AND outcome<>'baseline' "
+                               "GROUP BY agent, source, owner, outcome" % ",".join("?" * len(agents)), agents):
+                if allow is not None and not allow(r["source"], r["owner"], r["agent"]):
+                    continue
+                out[r["agent"]][r["outcome"]] = out[r["agent"]].get(r["outcome"], 0) + r["n"]
                 out[r["agent"]]["_last"] = max(out[r["agent"]].get("_last", 0), r["t"])
         finally:
             c.close()

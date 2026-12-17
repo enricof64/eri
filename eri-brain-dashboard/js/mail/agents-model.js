@@ -34,7 +34,7 @@ export function didParts(e) {
   if (e.drafted) out.push({ key: `did.draft.${(e.draft && e.draft.state) || 'expired'}`, vars: {} });
   const filed = Object.entries(e.filed || {}).reduce((n, [, v]) => n + (Number(v) || 0), 0);
   if (filed) out.push({ key: 'did.filed', vars: { n: filed } });
-  if (e.proposed) out.push({ key: 'did.proposed', vars: {} });
+  if (e.proposed) out.push({ key: `did.proposal.${(e.proposal && e.proposal.state) || 'unknown'}`, vars: {} });
   if (e.task) out.push({ key: 'did.task', vars: {} });
   if (e.notified) out.push({ key: 'did.notified', vars: {} });
   if (e.outcome === 'discarded') out.push({ key: 'did.discarded', vars: {} });
@@ -44,8 +44,8 @@ export function didParts(e) {
   return out;
 }
 
-/** Can the owner act on this entry here? Only a reply draft that is still waiting (the existing approve/reject routes). */
-export const canDecide = e => !!(e && e.drafted && e.draft && e.draft.state === 'pending');
+/** Can the person act on this entry here? Only a reply draft that is still waiting AND only when the server says they may (the approve and reject routes need a profile owner). */
+export const canDecide = e => !!(e && e.can_decide === true && e.drafted && e.draft && e.draft.state === 'pending');
 
 /** The days of a timeline, newest first, each with its entries: `[{ day: '2026-12-01', items: [...] }]` (the day is the viewer's local day). */
 export function byDay(items, tz = undefined) {

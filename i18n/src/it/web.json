@@ -8682,7 +8682,6 @@
   "tab.posta.ag.would.nothing": "Non avrebbe fatto nulla",
   "tab.posta.ag.did.replied": "Ha risposto al mittente",
   "tab.posta.ag.did.filed": "Ha archiviato {n} documento/i",
-  "tab.posta.ag.did.proposed": "Ha proposto una transazione: una scheda di approvazione ti aspetta",
   "tab.posta.ag.did.task": "Ha creato un compito",
   "tab.posta.ag.did.notified": "Ti ha notificato",
   "tab.posta.ag.did.discarded": "L'ha messa da parte",
@@ -8726,7 +8725,7 @@
   "tab.posta.ag.approve_confirm": "Inviare questa risposta al mittente?",
   "tab.posta.ag.approve_done": "Approvata: la risposta è stata inviata.",
   "tab.posta.ag.reject_done": "Rifiutata: non è stato inviato nulla.",
-  "tab.posta.ag.proposed_note": "La scheda di approvazione è sul telefono e in «Serve te»; qui ERI non può dire se hai già risposto.",
+  "tab.posta.ag.proposed_note": "La scheda di approvazione è sul telefono e in «Serve te»: si risponde lì, non qui.",
   "tab.posta.ag.mail": "La posta che ha ricevuto",
   "tab.posta.ag.mail_gone": "Questo messaggio non è più nella casella. Cosa è successo è scritto sopra.",
   "tab.posta.ag.mail_none": "Il messaggio non si può mostrare per questa voce.",
@@ -8737,5 +8736,12 @@
   "tab.posta.ag.error.person_only": "Solo tu, con l'accesso fatto, puoi vedere le caselle degli agenti.",
   "tab.posta.ag.error.rate": "Troppe richieste. Rallenta un po'.",
   "tab.posta.ag.error.disabled": "ERI Mail non è attiva su questo server.",
-  "tab.posta.ag.filter_label": "Mostra solo"
+  "tab.posta.ag.filter_label": "Mostra solo",
+  "tab.posta.ag.did.proposal.pending": "Ha proposto una transazione: la scheda di approvazione aspetta te",
+  "tab.posta.ag.did.proposal.approved": "Ha proposto una transazione: l'hai approvata",
+  "tab.posta.ag.did.proposal.executed": "Ha proposto una transazione: l'hai approvata ed è stata registrata",
+  "tab.posta.ag.did.proposal.failed": "Ha proposto una transazione: approvata, ma la registrazione è fallita",
+  "tab.posta.ag.did.proposal.denied": "Ha proposto una transazione: l'hai negata",
+  "tab.posta.ag.did.proposal.expired": "Ha proposto una transazione: la scheda è scaduta senza risposta",
+  "tab.posta.ag.did.proposal.unknown": "Ha proposto una transazione"
 }

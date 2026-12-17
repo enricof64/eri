@@ -8568,7 +8568,6 @@
   "tab.posta.ag.would.nothing": "Would have done nothing",
   "tab.posta.ag.did.replied": "Replied to the sender",
   "tab.posta.ag.did.filed": "Filed {n} document(s)",
-  "tab.posta.ag.did.proposed": "Proposed a transaction: an approval card is waiting",
   "tab.posta.ag.did.task": "Created a task",
   "tab.posta.ag.did.notified": "Notified you",
   "tab.posta.ag.did.discarded": "Set it aside",
@@ -8612,7 +8611,7 @@
   "tab.posta.ag.approve_confirm": "Send this reply to the sender?",
   "tab.posta.ag.approve_done": "Approved: the reply was sent.",
   "tab.posta.ag.reject_done": "Rejected: nothing was sent.",
-  "tab.posta.ag.proposed_note": "The approval card is on your phone and in Needs you; ERI cannot say here whether you have answered it.",
+  "tab.posta.ag.proposed_note": "The approval card is on your phone and in Needs you; you answer it there, not here.",
   "tab.posta.ag.mail": "The mail it received",
   "tab.posta.ag.mail_gone": "This message is no longer in the mailbox. What happened to it is above.",
   "tab.posta.ag.mail_none": "The message cannot be shown for this entry.",
@@ -8623,5 +8622,12 @@
   "tab.posta.ag.error.person_only": "Only you, signed in, can see the agents' mailboxes.",
   "tab.posta.ag.error.rate": "Too many requests. Slow down a little.",
   "tab.posta.ag.error.disabled": "ERI Mail is not enabled on this server.",
-  "tab.posta.ag.filter_label": "Show only"
+  "tab.posta.ag.filter_label": "Show only",
+  "tab.posta.ag.did.proposal.pending": "Proposed a transaction: the approval card is waiting for you",
+  "tab.posta.ag.did.proposal.approved": "Proposed a transaction: you approved it",
+  "tab.posta.ag.did.proposal.executed": "Proposed a transaction: you approved it and it was recorded",
+  "tab.posta.ag.did.proposal.failed": "Proposed a transaction: approved, but recording it failed",
+  "tab.posta.ag.did.proposal.denied": "Proposed a transaction: you denied it",
+  "tab.posta.ag.did.proposal.expired": "Proposed a transaction: the card expired unanswered",
+  "tab.posta.ag.did.proposal.unknown": "Proposed a transaction"
 }

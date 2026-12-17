@@ -530,7 +530,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     fp_state = sent.setdefault("proposals", {})
     files_state = sent.setdefault("files", {})
     kind = verdict["kind"]
-    item["kind"], item["via"] = kind, "intake"
+    item["kind"], item["via"], item["person"] = kind, "intake", person
     sinks = sinks or SINKS
     if kind == "document":
         up: Dict[str, List[str]] = {}
@@ -610,6 +610,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
                     st = res.get("status")
                     if st == "created":
                         item["proposed"] = "created"                      # SPEC §941.5F: an approval card is waiting on the owner's phone
+                        item["approval"] = str((res.get("row") or {}).get("id") or "")
                         fp_state[fp] = {"ts": now}
                         lines.append(tx("proposed", lang, what=what, mins=res.get("mins", 15)))
                     elif st == "duplicate":

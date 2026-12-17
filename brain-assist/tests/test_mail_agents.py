@@ -98,6 +98,28 @@ def test_a_dry_run_seen_twice_is_one_shadow_row_and_the_live_run_replaces_it(wor
     assert live["key"] == r["key"] and live["shadow"] == 0 and live["outcome"] == "replied" and len(world.sent) == 1     # the same row, now what really happened
 
 
+def test_switching_from_dry_run_to_live_keeps_what_the_dry_run_would_have_done(world, monkeypatch):
+    """The default is a dry run, and the first LIVE run only marks the backlog (baseline): that mark must not erase the dry run's record."""
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "dry_run")
+    setup_profile()
+    world.add(1)
+    go(world)
+    go(world)
+    [r] = rows()
+    assert r["outcome"] == "shadow"
+    st = mr._state_path()
+    if os.path.exists(st):
+        os.remove(st)
+    monkeypatch.setenv("MAIL_AUTOREPLY_MODE", "live")
+    go(world)                                                              # the baseline run: it marks mail 1, it does not answer it
+    assert not world.sent
+    [after] = rows()
+    assert after["key"] == r["key"] and after["outcome"] == "shadow" and after["shadow"] == 1 and "reply" in json.loads(after["would"])
+    from assist.mailclient import agents as AG
+    sc = AG.Scope("erin", False, True)
+    assert [i["id"] for i in AG.timeline(sc, ["profile:support"])["items"]] == [r["key"]]
+
+
 def test_a_live_row_is_never_overwritten_by_a_later_dry_run(world, monkeypatch):
     start(world)
     world.add(1)
@@ -233,6 +255,58 @@ def test_a_profile_owner_who_is_not_the_job_owner_sees_profile_mailboxes_but_not
     assert "intake:assistant" not in [x["id"] for x in get(http, "/agents", "sbmcp_frank").json()["agents"]]
     assert get(http, f"/agents/intake:assistant/entries/{'d' * 24}", "sbmcp_erin").status_code == 200
     assert get(http, f"/agents/intake:assistant/entries/{'d' * 24}", "sbmcp_amy").status_code == 200
+
+
+def test_the_assistants_own_address_and_the_intake_are_reachable_by_their_owner(world, http, monkeypatch):
+    """`assistant` is nine letters: an id pattern that stops at eight would 404 on the very owner (a test that only checks the others cannot see it)."""
+    monkeypatch.setenv("MAIL_PROFILES_OWNERS", "erin,frank")
+    L.record_items("assistant", "erin", "assistant", [{"lk": "a" * 24, "id": "5", "action": "replied", "replied": True, "from_domain": "x.example"}], shadow=False)
+    L.record_items("profile", "erin", "assistant", [{"lk": "b" * 24, "via": "intake", "person": "erin", "kind": "document", "action": "intake", "filed": {"filed": 1}}], shadow=False)
+    ids = [x["id"] for x in get(http, "/agents").json()["agents"]]
+    assert "assistant:assistant" in ids and "intake:assistant" in ids
+    for agent, key in (("assistant:assistant", "a" * 24), ("intake:assistant", "b" * 24)):
+        t = get(http, f"/agents/{agent}/timeline")
+        assert t.status_code == 200 and [i["id"] for i in t.json()["items"]] == [key], agent
+        assert get(http, f"/agents/{agent}/entries/{key}").status_code == 200, agent
+
+
+def test_the_document_intake_belongs_to_the_person_who_forwarded_not_to_the_job_owner(world, http, monkeypatch):
+    """Two people forward documents to the same address: each sees only their own rows and counts, whoever the job runs for."""
+    monkeypatch.setenv("MAIL_PROFILES_OWNERS", "erin,frank")
+    L.record_items("profile", "erin", "assistant", [{"lk": "1" * 24, "via": "intake", "person": "erin", "kind": "document", "action": "intake", "filed": {"filed": 1}}], shadow=False)
+    L.record_items("profile", "erin", "assistant", [{"lk": "2" * 24, "via": "intake", "person": "frank", "kind": "order", "action": "intake", "proposed": "created", "approval": "ap_1"}], shadow=False)
+    assert {r["key"]: r["owner"] for r in rows()} == {"1" * 24: "erin", "2" * 24: "frank"}
+    e = get(http, "/agents").json()["agents"]
+    assert next(a for a in e if a["id"] == "intake:assistant")["counts"] == {"filed": 1}
+    assert [i["id"] for i in get(http, "/agents/intake:assistant/timeline").json()["items"]] == ["1" * 24]
+    assert get(http, "/agents/intake:assistant/entries/" + "2" * 24).status_code == 404            # frank's order is not erin's to read
+    f = get(http, "/agents", "sbmcp_frank").json()["agents"]
+    assert next(a for a in f if a["id"] == "intake:assistant")["counts"] == {"proposed": 1}
+    assert [i["id"] for i in get(http, "/agents/intake:assistant/timeline", "sbmcp_frank").json()["items"]] == ["2" * 24]
+    assert get(http, "/agents/intake:assistant/entries/" + "1" * 24, "sbmcp_frank").status_code == 404
+    amy = get(http, "/agents", "sbmcp_amy").json()["agents"]
+    assert next(a for a in amy if a["id"] == "intake:assistant")["counts"] == {"filed": 1, "proposed": 1}     # an administrator sees both
+
+
+def test_a_proposal_is_pending_while_its_approval_card_is(world, http, monkeypatch):
+    from assist.approvals_pkg import store as astore
+    L.record_items("profile", "erin", "assistant", [{"lk": "3" * 24, "via": "intake", "person": "erin", "kind": "order", "action": "intake", "proposed": "created", "approval": "ap_9"}], shadow=False)
+    states = {"v": "pending"}
+    monkeypatch.setattr(astore, "get", lambda aid: {"id": aid, "status": states["v"]})
+    t = get(http, "/agents/intake:assistant/timeline", params={"outcome": "pending"}).json()["items"]
+    assert [i["id"] for i in t] == ["3" * 24] and t[0]["proposal"] == {"state": "pending"}
+    states["v"] = "executed"
+    assert get(http, "/agents/intake:assistant/timeline", params={"outcome": "pending"}).json()["items"] == []
+    assert get(http, "/agents/intake:assistant/entries/" + "3" * 24).json()["proposal"]["state"] == "executed"
+
+
+def test_only_a_profile_owner_is_told_they_may_decide_on_a_draft(world, http, monkeypatch):
+    start(world, reply_mode="draft")
+    world.add(1)
+    go(world)
+    key = rows()[0]["key"]
+    assert get(http, f"/agents/profile:support/entries/{key}").json()["can_decide"] is True
+    assert get(http, f"/agents/profile:support/entries/{key}", "sbmcp_amy").json()["can_decide"] is False        # an administrator, not a profile owner
 
 
 def test_no_agent_mail_no_screen_and_the_flag_off_is_404(world, http, monkeypatch):
