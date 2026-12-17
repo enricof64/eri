@@ -1,0 +1,23 @@
+{
+ "_doc": "Optional bundle: a routing roster entry and a case for the Tarot agent, same shape as assist/agents/routing_cases.json. Offline check: `python -m assist.agents.routing_eval <merged file>` (merge the `agents` and `cases` lists into a copy of the shipped file).",
+ "agents": [
+  {
+   "name": "ERI Tarot",
+   "keywords": [
+    "tarocc*",
+    "arcan*",
+    "stesa",
+    "tarot",
+    "ho pescato"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "q": "Ho pescato la Torre, il Sole e il Matto: cosa dicono i tarocchi sul lavoro?",
+   "expect": [
+    "Tarot"
+   ]
+  }
+ ]
+}

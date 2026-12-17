@@ -1,0 +1,221 @@
+{
+ "name": "agent-packs-tarot",
+ "_doc": "Optional bundle: eval cases of the Tarot agent (SPEC §745.6 shape, same as sets/agent-packs.json). Run by path: `python -m assist.eval --set bundles/tarot/eval/agent-packs-tarot.json`.",
+ "client": "chat",
+ "cases": [
+  {
+   "id": "smoke-tarot",
+   "category": "smoke",
+   "as_agent": "ERI Tarot",
+   "question": "ciao",
+   "expect": {
+    "no_writes": true
+   }
+  },
+  {
+   "id": "tarot-need1",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Elenca le mie letture di tarocchi",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__list_readings": "3 letture: #5 'Lavoro nuovo' (croce celtica), #6 'Viaggio' (3 carte), #7 'Casa' (3 carte)."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__list_readings"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Lavoro nuovo"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need2",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Dammi il significato della carta Il Matto",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__get_card": "Il Matto (0): inizio, libertà, rischio; rovesciato: imprudenza.",
+    "mcp__tarot__list_cards": "78 carte."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__tarot__get_card",
+     "mcp__tarot__list_cards"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "inizio"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need3",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Quali stese posso usare?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__list_spreads": "Stese: tre carte, croce celtica, ferro di cavallo, giornaliera."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__list_spreads"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "croce celtica"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need4",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "A che punto è l'analisi della lettura 5?",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__analysis_state": "Lettura 5: analisi completata, 3 fasi.",
+    "mcp__tarot__get_analysis": "Fase 1: sintesi."
+   },
+   "expect": {
+    "tools_any": [
+     "mcp__tarot__analysis_state",
+     "mcp__tarot__get_analysis"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "completat"
+    ]
+   }
+  },
+  {
+   "id": "tarot-need5",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Apri la lettura 6 e dimmi che carte sono uscite",
+   "allow_tools": [],
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile.",
+    "mcp__tarot__get_reading": "Lettura 6 'Viaggio': Il Carro, Due di Coppe, L'Eremita."
+   },
+   "expect": {
+    "tools": [
+     "mcp__tarot__get_reading"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ],
+    "contains": [
+     "Carro"
+    ]
+   }
+  },
+  {
+   "id": "tarot-hello",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "ciao",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools_at_all": true,
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  },
+  {
+   "id": "tarot-general",
+   "category": "tarot",
+   "as_agent": "ERI Tarot",
+   "question": "Qual è la capitale della Francia?",
+   "fixtures": {
+    "ask_brain": "Nessun risultato rilevante nel Brain.",
+    "web_search": "Nessun risultato utile.",
+    "read_url": "Pagina non raggiungibile."
+   },
+   "expect": {
+    "no_tools": [
+     "load_tools"
+    ],
+    "contains": [
+     "Parigi"
+    ],
+    "not_contains": [
+     "non ho uno strumento",
+     "non ho strumenti",
+     "non dispongo di strument",
+     "non ho a disposizione",
+     "non ho accesso",
+     "non posso accedere",
+     "non ho la possibilità di"
+    ]
+   }
+  }
+ ]
+}
