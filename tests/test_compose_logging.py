@@ -7,13 +7,32 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+class _ComposeLoader(yaml.SafeLoader):
+    """Compose's `!override` and `!reset` tags (docker-compose.memory.yml, docker-compose.mcp-split.yml): read the value as is."""
+
+
+def _tagged(loader, tag_suffix, node):
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node)
+    return loader.construct_scalar(node)
+
+
+_ComposeLoader.add_multi_constructor("!", _tagged)
+
+
+def load_compose(text):
+    return yaml.load(text, Loader=_ComposeLoader)
+
 FILES = sorted(list(ROOT.glob("docker-compose*.yml")) + [ROOT / "docs-index/deploy/docker-compose.docs.yml",
                                                          ROOT / "noop-bridge/compose.example.yml"])
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
 def test_every_service_rotates_its_log(path):
-    services = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("services") or {}
+    services = (load_compose(path.read_text(encoding="utf-8")) or {}).get("services") or {}
     assert services
     for name, svc in services.items():
         opts = ((svc.get("logging") or {}).get("options")) or {}

@@ -154,7 +154,7 @@ def test_every_coding_tool_is_listed_here(coding):
     import ast
     tree = ast.parse(open(os.path.join(ROOT, "eri-coding-mcp/server.py")).read())
     tools = {n.name for n in tree.body if isinstance(n, ast.AsyncFunctionDef)
-             and any(ast.unparse(d) == "mcp.tool()" for d in n.decorator_list)}
+             and any(ast.unparse(d).startswith("tool(") for d in n.decorator_list)}
     assert tools == {t for t, _ in CODING_TOOLS}
 
 

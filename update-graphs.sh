@@ -8,7 +8,7 @@
 #
 # Image: GRAPHIFY_IMAGE if set; otherwise the image the running coding-MCP
 # container uses (GRAPHIFY_IMAGE_CONTAINERS, space-separated container names,
-# default eri-coding-mcp). Asking the live container is deliberate: an image
+# default eri-mcp). Asking the live container is deliberate: an image
 # that no container uses is removed by the first `docker image prune`, and a
 # tag written by hand goes stale when the service moves to a newer one. If
 # neither gives an image the job fails loudly instead of guessing.
@@ -93,7 +93,7 @@ if [ -n "${GRAPHIFY_IMAGE:-}" ]; then
   IMMAGINE="$GRAPHIFY_IMAGE"
 else
   IMMAGINE=""
-  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-coding-mcp}; do
+  for c in ${GRAPHIFY_IMAGE_CONTAINERS:-eri-mcp eri-coding-mcp}; do
     IMMAGINE=$(docker inspect -f '{{.Config.Image}}' "$c" 2>/dev/null) && [ -n "$IMMAGINE" ] && break
     IMMAGINE=""
   done
