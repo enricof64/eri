@@ -11,6 +11,15 @@ from typing import Any, Dict, List, Optional, Tuple
 from .calc import COST_KINDS, INCOME_KINDS
 
 CATEGORIES = ("real_estate", "vehicle", "watch", "precious_metal", "art", "collection", "jewellery", "business", "other")
+STAKE_CATEGORY = "equity_stake"       # SPEC 926: allowed only with FINANCE_ENTITIES_ENABLED
+
+
+def allowed_categories():
+    """The categories a write may name: SPEC 922's nine, plus `equity_stake` while the entities flag is on (flag off: exactly what it was)."""
+    from ..entities import enabled
+    return CATEGORIES + (STAKE_CATEGORY,) if enabled() else CATEGORIES
+
+
 SUBTYPES = ("residence_primary", "residence_secondary", "rental", "land", "other")
 STATUSES = ("held", "sold", "archived")
 LINK_KINDS = ("liability", "account", "document", "project", "transaction", "invoice_payment")
