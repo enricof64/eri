@@ -48,6 +48,8 @@ def capabilities() -> Dict[str, bool]:
         from ..assets import valuation
         if valuation.enabled() and valuation.REGISTRY:
             out["valuation_providers"] = True
+        from . import entities_routes as ER
+        out.update(ER.caps())                                 # SPEC 926: only while FINANCE_ENTITIES_ENABLED
     return out
 
 

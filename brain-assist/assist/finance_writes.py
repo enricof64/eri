@@ -375,9 +375,14 @@ PLAN_OPS = TRANSFER_OPS + PLAN_WRITE_OPS + RULE_OPS
 # SPEC 922.8: the approved writes of the assets («Beni») layer, `native/assets/{prepare,write}` on the finance service. The agent proposes the
 # first six (`finance_asset_write`); the screens may use all of them for the person's own direct edits.
 ASSET_AGENT_OPS = ("asset_create", "asset_set_value", "asset_link_transaction", "asset_link_document", "asset_link_liability", "asset_accept_estimate")
+# SPEC 926.4: participations and companies. Same two routes, same executor; the service refuses these unless FINANCE_ENTITIES_ENABLED. The agent tool
+# (`finance_entity_write`) exists only while that flag is on in this process; the AGENT proposes the first five, the screens may use all of them.
+ENTITY_AGENT_OPS = ("entity_create", "shareholder_set", "stake_create", "stake_set_value", "shareholder_loan_set")
+ENTITY_OPS = ENTITY_AGENT_OPS + ("entity_update", "entity_delete", "entity_invite", "entity_accept", "entity_leave", "stake_net_equity_estimate",
+                                 "stake_link_transaction", "entity_hold")
 ASSET_OPS = ASSET_AGENT_OPS + ("asset_update", "asset_delete", "asset_ignore_estimate", "asset_liability_terms", "asset_account_default",
                                "asset_rule_set", "asset_confirm_links", "asset_link_project", "asset_confirm_payment", "asset_estimate_setting",
-                               "asset_refresh_estimates")
+                               "asset_refresh_estimates") + ENTITY_OPS
 _OPS = ("import_statement", "start_link", "complete_link", "add_account", "adopt_session") + PORTFOLIO_OPS + PLAN_OPS + ASSET_OPS
 
 

@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from assist import orchestrator, undo_log
+from assist import finance_entity_tools, orchestrator, undo_log
 from assist.auth import Principal
 from assist.tools import REGISTRY, ServerTool, ToolContext, kiwix, mail, mail_attach, nextcloud, ops, ops_azione, report, valhalla, share
 from conftest import bearer
@@ -92,6 +92,7 @@ def full_registry():
     assert nextcloud.TOOLS
     ops.register_all()
     ops_azione.register_all()
+    finance_entity_tools.register_all()               # SPEC 926.4: registered only with FINANCE_ENTITIES_ENABLED
     for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
         REGISTRY.setdefault(t.name, t)
     yield REGISTRY
