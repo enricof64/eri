@@ -50,6 +50,7 @@ import { api, debounce, errMessage, RAG } from '../api.js';
 import { escHtml, toast, modal, spinner, empty, orb, icon } from '../ui.js';
 import { state } from '../app.js';
 import { t, d, n } from '../i18n.js';
+import * as Caps from '../capabilities.js';
 import * as MR from './memory-review-model.js';
 import * as MP from './memory-proposals-model.js';
 import { sourceDocHtml } from '../chat/citations.js';
@@ -785,11 +786,11 @@ function handleClick(e) {
 }
 
 // ── CRUD ─────────────────────────────────────────────────────────────────────
-/* The form's categories are the canonical list from the README (§Second Brain, «four
- * memory layers»), not those present in the archive: here you choose what to
+/* The form's categories are the install's own list (ERI_CATEGORIES, SPEC §950), not those present in the archive: here you choose what to
  * write, and offering as an option a category that an ingest invented once
  * would turn it into a convention. */
-const CATEGORIES = ['personal', 'finance', 'health', 'homelab', 'work', 'travel', 'coding'];
+/* The list is the install's own (ERI_CATEGORIES, via GET /v1/capabilities; the five generic buckets without it). */
+const categoryOptions = () => Caps.categories();
 
 function openAddModal() {
   const bk = modal(`
@@ -800,7 +801,7 @@ function openAddModal() {
     <div class="mm-modal-row">
       <select id="mm-add-cat" aria-label="${escHtml(t('tab.memorie.category_label'))}">
         <option value="">${escHtml(t('tab.memorie.category_none'))}</option>
-        ${CATEGORIES.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('')}
+        ${categoryOptions().map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('')}
       </select>
       <input id="mm-add-proj" placeholder="${escHtml(t('tab.memorie.project_placeholder'))}"
              aria-label="${escHtml(t('tab.memorie.project_label'))}">

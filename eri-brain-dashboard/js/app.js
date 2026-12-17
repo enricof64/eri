@@ -5,6 +5,7 @@ import { t, n, has, applyStatic, mountLanguagePicker } from './i18n.js';
 import * as SS from './space-state.js';
 import { initSpaces, spaceName, render as renderSpaces } from './spaces.js';
 import * as SM from './shell-model.js';
+import * as Caps from './capabilities.js';
 import * as M from './work/model.js';
 import { isWikiSectionHash } from './tabs/wiki-host-model.js';
 import { takeGithubReturn } from './github-return.js';
@@ -358,10 +359,15 @@ function defaultArchive() {
   workArchive = '';
 }
 
+/** What the menus filter on: the server's capabilities when it has them, else what the three probes found (the old shell). */
+function shellModules() {
+  return Caps.modules() || { needs_you: needsYouOn, crews: crewsOn, mail: postaOn };
+}
+
 function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const hw = SS.hasWorkSpaces();
-  const html = SM.navGroups(hw, needsYouOn, crewsOn, postaOn).map(g => `
+  const html = SM.navGroups(hw, shellModules()).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -417,7 +423,7 @@ function renderBottomNav(hasWork = false) {
 function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
-  const tilesHtml = SM.sheetItems(hasWork, needsYouOn, crewsOn, postaOn).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(hasWork, shellModules()).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -645,9 +651,10 @@ async function probePosta() {
 }
 
 export async function updateBadges() {
-  await probePosta();
-  await probeCrews();          // before: a menu re-render clears every badge
-  await probeNeedsYou();     // first: a menu re-render clears every badge
+  // With the capabilities the menus need no probe; «Serve a te» is still read once for its badge. Without them (an older server) the three probes feed the menus as before.
+  const caps = Caps.modules();
+  if (!caps) { await probePosta(); await probeCrews(); }   // before: a menu re-render clears every badge
+  if (!caps || caps.needs_you === true) await probeNeedsYou();     // first: a menu re-render clears every badge
   let d;
   // The person's own day, also while a section reads a work space's archive.
   try { d = await brainToday(personUser()); }
@@ -806,6 +813,7 @@ loadUsers()
   })
   .then(() => initSpaces(() => onSpacesChange()))
   .then(() => startSpaces())
+  .then(() => Caps.load())
   .then(() => { renderNavs(); return showTab(state.tab || SM.landing()); })
   .then(() => updateBadges())
   // The two shared fetches, after loadUsers because /v1/stats is per user. They are

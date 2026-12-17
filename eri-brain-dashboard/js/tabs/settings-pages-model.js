@@ -8,6 +8,7 @@
  * through js/settings-routes.js.
  */
 import { resolveSettingsLink } from '../settings-routes.js';
+import { needsOk } from '../capabilities-model.js';
 
 /** `intro` cards open the first-run flow instead of a legacy renderer. `also` = other old ids that land on the same card. */
 export const PAGES = [
@@ -17,17 +18,17 @@ export const PAGES = [
     { id: 'audit', legacy: 'gestisci', memberOnly: true },
   ] },
   { id: 'me-connections', area: 'me', cards: [
-    { id: 'status', legacy: 'funzioni' },
+    { id: 'status', legacy: 'funzioni', needs: ['assist'] },
     { id: 'connections', legacy: 'collegamenti' },
-    { id: 'setup', legacy: 'setup' },     // SPEC §838: the Settings chat
+    { id: 'setup', legacy: 'setup', needs: ['assist'] },     // SPEC §838: the Settings chat
   ] },
   { id: 'me-chat', area: 'me', cards: [
-    { id: 'prefs', legacy: 'chat' },
-    { id: 'keys', legacy: 'mymodels' },
-    { id: 'safety', legacy: 'sicurezza' },
+    { id: 'prefs', legacy: 'chat', needs: ['assist'] },
+    { id: 'keys', legacy: 'mymodels', needs: ['assist'] },
+    { id: 'safety', legacy: 'sicurezza', needs: ['assist'] },
   ] },
   { id: 'me-notifications', area: 'me', cards: [
-    { id: 'proactive', legacy: 'proattivo' },
+    { id: 'proactive', legacy: 'proattivo', needs: ['assist'] },
   ] },
   { id: 'me-devices', area: 'me', cards: [
     { id: 'app', legacy: 'app' },
@@ -43,11 +44,11 @@ export const PAGES = [
   ] },
   { id: 'admin-services', area: 'admin', cards: [
     { id: 'services', legacy: 'servizi' },
-    { id: 'automations', legacy: 'automazioni' },
+    { id: 'automations', legacy: 'automazioni', needs: ['assist'] },
   ] },
   { id: 'admin-models', area: 'admin', cards: [
-    { id: 'roles', legacy: 'modelli' },
-    { id: 'instance', legacy: 'istanza' },
+    { id: 'roles', legacy: 'modelli', needs: ['assist'] },
+    { id: 'instance', legacy: 'istanza', needs: ['assist'] },
   ] },
   { id: 'admin-people', area: 'admin', cards: [
     { id: 'people', legacy: 'utenti' },
@@ -60,12 +61,15 @@ export const PAGES = [
 
 export const pageOf = id => PAGES.find(p => p.id === id) || null;
 
-/** The pages and cards this person sees. A member never gets Admin; `audit` is the member's view of «who touched my profile». */
-export function visiblePages(me, spacesOn) {
+/**
+ * The pages and cards this person sees. A member never gets Admin; `audit` is the member's view of «who touched my profile».
+ * `modules` (GET /v1/capabilities, null = unknown): a card with `needs: ['assist']` is hidden when that module is off.
+ */
+export function visiblePages(me, spacesOn, modules = null) {
   const admin = !!(me && me.is_admin);
   return PAGES.filter(p => p.area === 'me' || admin).map(p => ({
     ...p,
-    cards: p.cards.filter(c => (!c.spaces || spacesOn) && (!c.memberOnly || !admin)),
+    cards: p.cards.filter(c => (!c.spaces || spacesOn) && (!c.memberOnly || !admin) && needsOk(c, modules)),
   })).filter(p => p.cards.length);
 }
 
@@ -77,9 +81,9 @@ export const legacyIds = c => [...(c.legacy ? [c.legacy] : []), ...(c.also || []
  * (`unknown` | `admin_only`) when the link was rerouted: never silent.
  * @returns {{page: string, card: string|null, notice?: string, step?: string}}
  */
-export function locate(section, focus, me, spacesOn) {
+export function locate(section, focus, me, spacesOn, modules = null) {
   const r = resolveSettingsLink({ section, focus, isAdmin: !!(me && me.is_admin) });
-  const pages = visiblePages(me, spacesOn);
+  const pages = visiblePages(me, spacesOn, modules);
   let page = pages.find(p => p.id === r.page) || pages[0];
   const out = { page: page.id, card: null };
   if (r.notice) out.notice = r.notice;

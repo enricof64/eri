@@ -12,6 +12,8 @@
  * The order of the groups and items is the design's (DESIGN.md §4), and
  * follows the day of whoever uses it, not the alphabet.
  */
+import { filterGroups, filterNeeds, needsOk } from './capabilities-model.js';
+
 export const NAV = [
   { group: 'giornata', items: [
     { id: 'oggi',       icon: 'wb_sunny' },
@@ -21,7 +23,7 @@ export const NAV = [
     { id: 'task',       icon: 'task_alt' },
     // ERI's own notes (ERI Note's, via brain-assist), not the wiki (SPEC §214).
     { id: 'note',       icon: 'edit_note' },
-    { id: 'news',       icon: 'inbox' },
+    { id: 'news',       icon: 'inbox', needs: ['news'] },
     { id: 'journal',    icon: 'menu_book', space: true },
     { id: 'timeline',   icon: 'timeline' },
   ]},
@@ -29,21 +31,21 @@ export const NAV = [
     { id: 'cerca',      icon: 'search', space: true },
     { id: 'memorie',    icon: 'neurology', space: true },
     { id: 'rag',        icon: 'description', space: true },
-    { id: 'wiki',       icon: 'article' },
+    { id: 'wiki',       icon: 'article', needs: ['wiki'] },
     { id: 'grafo',      icon: 'hub' },
     { id: 'sessioni',   icon: 'terminal', space: true },
   ]},
   { group: 'persone', items: [
-    { id: 'crm',        icon: 'group' },
+    { id: 'crm',        icon: 'group', needs: ['crm'] },
     // The SMS an ERI Messaggi app copied from its phone (SPEC §360.7).
     { id: 'messaggi',   icon: 'chat' },
-    { id: 'mappa',      icon: 'map' },
+    { id: 'mappa',      icon: 'map', needs: ['map'] },
   ]},
   // Finanza and Salute say what they miss (a connector) instead of appearing
   // months later: an item that explains itself is an invitation.
   { group: 'vita', items: [
-    { id: 'finanza',    icon: 'account_balance_wallet', beta: true },
-    { id: 'salute',     icon: 'favorite', beta: true },
+    { id: 'finanza',    icon: 'account_balance_wallet', needs: ['finance'], beta: true },
+    { id: 'salute',     icon: 'favorite', needs: ['health'], beta: true },
   ]},
   // «Accessi alle memorie» and «Gestisci utenti» are sub-sections of
   // Impostazioni since the redesign (DESIGN.md §4: «move them out of the main
@@ -62,14 +64,14 @@ export const NAV = [
  * (they key `sb-tab`, `./tabs/<id>.js` and `nav.tab.<id>`).
  */
 export const PROJECTS_GROUP = { group: 'progetti', items: [
-  { id: 'progetti', icon: 'folder', space: true, work: true },
+  { id: 'progetti', icon: 'folder', space: true, work: true, needs: ['work'] },
   // every open ticket across the projects
-  { id: 'ticket',   icon: 'task_alt', space: true, work: true },
+  { id: 'ticket',   icon: 'task_alt', space: true, work: true, needs: ['work'] },
   // what the agents are working on (SPEC §427); also reached by a board link, so it stays in HIDDEN_TABS (always allowed)
-  { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true },
+  { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true, needs: ['work'] },
   // the day across projects, until it becomes a widget of the customizable Today (follow-up, SPEC §834)
-  { id: 'lavoro',   icon: 'wb_sunny', space: true, work: true },
-  { id: 'altro',    icon: 'grid_view', space: true, work: true },
+  { id: 'lavoro',   icon: 'wb_sunny', space: true, work: true, needs: ['work'] },
+  { id: 'altro',    icon: 'grid_view', space: true, work: true, needs: ['work'] },
 ] };
 
 /** Flat list, for everything that reasons on «the sections» (personal). */
@@ -84,35 +86,34 @@ export const HIDDEN_TABS = [
   { id: 'eri', icon: 'auto_awesome', space: true, mobileOnly: true },
   // SPEC §427: one agent's board of hand-offs; reached by its address while AGENT_HANDOFF_RECORD is a server-side choice
   { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true },
-  // «Serve a te» (SPEC §421): reachable always, listed in the menus only while the server has it on (`withNeedsYou`).
-  { id: 'serve-a-te', icon: 'notifications', space: false },
-  // Crews (SPEC §854): reachable always, listed in the menus only while the server has CREWS on (`withCrews`).
-  { id: 'crews', icon: 'account_tree', space: false },
-  // Posta, the native mail client (SPEC §941): reachable always, listed in the menus only while the server has ERI Mail on (`withPosta`).
-  { id: 'posta', icon: 'mail', space: false },
+  // The three optional sections: reachable always, LISTED in the menus only while the server has the module
+  // (`optional`, `after`: the item they follow). `needs` is the module of GET /v1/capabilities (SPEC §950); with an older
+  // server the shell probes them instead (app.js) and feeds the same `modules` map.
+  // «Serve a te» (SPEC §421), right after Oggi.
+  { id: 'serve-a-te', icon: 'notifications', space: false, needs: ['needs_you'], optional: true, after: 'oggi' },
+  // Crews (SPEC §854), right after the assistant's chat.
+  { id: 'crews', icon: 'account_tree', space: false, needs: ['crews'], optional: true, after: 'chat' },
+  // Posta, the native mail client (SPEC §941), in the people group after Messaggi.
+  { id: 'posta', icon: 'mail', space: false, needs: ['mail'], optional: true, after: 'messaggi', beta: true },
 ];
 
-/** The «Serve a te» entry, offered by the menus only when the server answered the probe (NEEDS_YOU_ENABLED). */
-export const NEEDS_YOU_ITEM = HIDDEN_TABS.find(x => x.id === 'serve-a-te');
-/** `groups` with «Serve a te» right after Oggi when `on`; the same array otherwise (flag off = today's shell). */
-export function withNeedsYou(groups, on) {
-  if (!on) return groups;
-  return groups.map(g => (g.items.some(x => x.id === 'oggi') && !g.items.some(x => x.id === NEEDS_YOU_ITEM.id))
-    ? { ...g, items: g.items.flatMap(x => (x.id === 'oggi' ? [x, NEEDS_YOU_ITEM] : [x])) } : g);
-}
-/** The Crew entry, offered by the menus only when the server answered the probe (CREWS on). Right after the assistant's chat. */
-export const CREWS_ITEM = HIDDEN_TABS.find(x => x.id === 'crews');
-export function withCrews(groups, on) {
-  if (!on) return groups;
-  return groups.map(g => (g.items.some(x => x.id === 'chat') && !g.items.some(x => x.id === CREWS_ITEM.id))
-    ? { ...g, items: g.items.flatMap(x => (x.id === 'chat' ? [x, CREWS_ITEM] : [x])) } : g);
-}
-/** The Posta entry, offered by the menus only when the server answered the probe (MAIL_CLIENT_ENABLED on). In the people group, after Messaggi. */
-export const POSTA_ITEM = HIDDEN_TABS.find(x => x.id === 'posta');
-export function withPosta(groups, on) {
-  if (!on) return groups;
-  return groups.map(g => (g.items.some(x => x.id === 'messaggi') && !g.items.some(x => x.id === POSTA_ITEM.id))
-    ? { ...g, items: g.items.flatMap(x => (x.id === 'messaggi' ? [x, { ...POSTA_ITEM, beta: true }] : [x])) } : g);
+/** The optional entries (`serve-a-te`, `crews`, `posta`) the menus add when their module is on. */
+export const OPTIONAL_ITEMS = HIDDEN_TABS.filter(x => x.optional);
+
+/**
+ * THE filter of the shell (replaces withNeedsYou / withCrews / withPosta): the groups without the items whose module is
+ * off, plus the optional entries whose module is on, each right after the item it follows. `modules` is
+ * `{finance: false, crews: true, ...}` from GET /v1/capabilities, or null when unknown (nothing hidden, nothing added).
+ * The same array comes back when nothing changes: an install that has everything is today's shell, item for item.
+ */
+export function withModules(groups, modules) {
+  const base = filterGroups(groups, modules);
+  const add = OPTIONAL_ITEMS.filter(x => needsOk(x, modules));
+  if (!add.length) return base;
+  return base.map(g => {
+    const items = g.items.flatMap(x => [x, ...add.filter(o => o.after === x.id && !g.items.some(y => y.id === o.id))]);
+    return items.length === g.items.length ? g : { ...g, items };
+  });
 }
 export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x.id === id)
   || HIDDEN_TABS.find(x => x.id === id) || null;
@@ -185,8 +186,8 @@ export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
  * group first, as the entry point (SPEC §95.7); everyone else the personal
  * navigation only. There is no lens: nothing is hidden or reordered by a mode.
  */
-export function navGroups(hasWork = false, needsYou = false, crews = false, posta = false) {
-  return withPosta(withCrews(withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou), crews), posta);
+export function navGroups(hasWork = false, modules = null) {
+  return withModules(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, modules);
 }
 
 /**
@@ -252,13 +253,13 @@ export const WORK_MORE = [
  * space also the overview, Ticket and the project administration tiles (the
  * bar has Progetti instead of Cerca, so Cerca moves here too).
  */
-export function sheetItems(hasWork = false, needsYou = false, crews = false, posta = false) {
+export function sheetItems(hasWork = false, modules = null) {
   const inBar = new Set(bottomItems(hasWork).map(x => x.id).filter(Boolean));
-  const ny = [...(needsYou ? [NEEDS_YOU_ITEM] : []), ...(crews ? [CREWS_ITEM] : []), ...(posta ? [{ ...POSTA_ITEM, beta: true }] : [])];
+  const ny = OPTIONAL_ITEMS.filter(x => needsOk(x, modules));
   const projects = hasWork
     ? [...WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro'), ...WORK_MORE.map(x => ({ id: 'altro', ...x }))]
     : [];
-  return [...ny, ...TABS.filter(x => !inBar.has(x.id)), ...projects];
+  return [...ny, ...filterNeeds(TABS.filter(x => !inBar.has(x.id)), modules), ...filterNeeds(projects, modules)];
 }
 
 /** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts). Anything else: ''. */
