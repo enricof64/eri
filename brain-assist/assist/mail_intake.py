@@ -530,7 +530,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
     fp_state = sent.setdefault("proposals", {})
     files_state = sent.setdefault("files", {})
     kind = verdict["kind"]
-    item["kind"] = kind
+    item["kind"], item["via"] = kind, "intake"
     sinks = sinks or SINKS
     if kind == "document":
         up: Dict[str, List[str]] = {}
@@ -572,6 +572,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
             n = await (sinks.get("assets") or FinanceAssetHints()).hint(person, env.subject)     # SPEC 922.7: proposed, never linked silently
             if n:
                 lines.append(tx("asset_hint", lang, n=n))
+        item["filed"] = {k: len(v) for k, v in up.items() if k in ("filed", "processing") and v}     # SPEC §941.5F: counts, never names
         for st, key in (("filed", "filed"), ("processing", "processing"), ("duplicate", "paperless_dup"), ("failed", "paperless_failed")):
             if up.get(st):
                 lines.append(tx(key, lang, names=_names(up[st])))
@@ -608,6 +609,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
                     res = await (sinks.get("approvals") or CardApprovals()).propose(person, args, fp, what, lang)
                     st = res.get("status")
                     if st == "created":
+                        item["proposed"] = "created"                      # SPEC §941.5F: an approval card is waiting on the owner's phone
                         fp_state[fp] = {"ts": now}
                         lines.append(tx("proposed", lang, what=what, mins=res.get("mins", 15)))
                     elif st == "duplicate":
@@ -635,6 +637,7 @@ async def try_handle(acc: himalaya.Account, env: himalaya.Envelope, msg: himalay
         m = himalaya.build_message(acc, [sender], subj, text + "\n\n" + tx("sig", lang),
                                    in_reply_to=h.get("message-id", "")[:300], references=h.get("references", "")[:600], auto_reply=True)
         await (sinks.get("send") or himalaya.send_raw)(acc, m, autoreply_job=True)
+        item["replied"], item["reply_text"] = True, text
         out["replied"] = out.get("replied", 0) + 1
     except himalaya.SentButNotSaved:
         item["warning"] = "copy not saved in Sent"

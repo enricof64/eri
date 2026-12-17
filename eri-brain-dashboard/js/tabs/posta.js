@@ -14,8 +14,11 @@ const client = createClient();
 /** One GET, shared by the section and the menu probe: 404 `mail.disabled` while the switch is off. */
 export async function probe() {
   const d = await client.mailboxes();
-  // no mailbox, no section (SPEC §941.6): a 404 keeps it out of the menu like the switch being off
-  if (!d || !Array.isArray(d.mailboxes) || !d.mailboxes.length) throw Object.assign(new Error('no mailbox'), { status: 404 });
+  // no mailbox and no agent mailbox, no section (SPEC §941.6, §941.5F): a 404 keeps it out of the menu like the switch being off
+  if (!d || !Array.isArray(d.mailboxes) || !d.mailboxes.length) {
+    await client.agents();                       // 404 mail.no_agents when this person has none to see: it throws, the section stays out
+    return d;
+  }
   return d;
 }
 

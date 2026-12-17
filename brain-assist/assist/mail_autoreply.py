@@ -72,7 +72,7 @@ import time
 from datetime import date, timedelta
 from typing import Any, Dict, Optional, Tuple
 
-from . import himalaya, job_models, llm, mail_intake, mail_rules, mail_text, notify, owner
+from . import himalaya, job_models, llm, mail_agent_ledger as ledger, mail_intake, mail_rules, mail_text, notify, owner
 from .config import settings
 from .errors import ApiError
 from .untrusted import wrap_untrusted
@@ -425,7 +425,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             seen.setdefault(quick, {"ts": now, "a": "alias"})
             _skip(out, "già vista")
             continue
-        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1]}
+        item: Dict[str, Any] = {"id": env.id, "from_domain": env.from_addr.split("@")[-1], "lk": ledger.key(acc.name, key), "via": "autoreply"}
         out["items"].append(item)
 
         def mark(action: str) -> None:
@@ -493,7 +493,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             item["action"] = "deferred"
             continue
         reply, used_llm = await _compose(cfg, acc.email, msg, env)
-        item.update(kind=reply["kind"], llm=used_llm)
+        item.update(kind=reply["kind"], llm=used_llm, summary=mail_rules.clean_text(reply["summary"], 300))
         if reply["kind"] == "spam":
             mark("skip")
             item["reason"] = "spam (LLM)"
@@ -526,6 +526,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
                 item["warning"] = "copia in Inviati non salvata"
                 log.warning("mail-autoreply: risposta consegnata ma copia non salvata (folder.aliases.sent?)")
             mark("replied")
+            item["replied"], item["reply_text"] = True, reply["reply"]
             out["replied"] += 1
         except himalaya.MailError as e:
             # Uncertain outcome: mark it anyway (never two replies), and notify.
@@ -546,6 +547,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
         except Exception:  # noqa: BLE001 - the archive never blocks the notification already sent
             log.warning("mail-autoreply: secretary archive not written")
         if res.delivered:
+            item["notified"] = True
             out["notified"] += 1
             out["delivered"] += 1
         else:
@@ -557,6 +559,7 @@ async def _run(cfg: Dict[str, Any], acc: himalaya.Account, dry: bool,
             state["digest_day"], state["digest_ts"] = date.today().isoformat(), now
         _save(cfg["state"], state)
     out["baseline"] = baseline
+    ledger.record_items("assistant", cfg["owner"], acc.name, out["items"], shadow=dry)             # SPEC §941.5F: what each mail got
     if any(i.get("action") == "send_failed" for i in out["items"]):
         out["status"] = "error"
     skipped = sum(out["skipped"].values())

@@ -219,7 +219,10 @@ const SAMPLES = {
       'jobs/j0123456789abcdef', 'jobs/j0123456789abcdef/start', 'jobs/j0123456789abcdef/pause', 'jobs/j0123456789abcdef/resume',
       'jobs/j0123456789abcdef/cancel', 'jobs/j0123456789abcdef/retry', 'actions/u0123456789abcdef/undo', 'exports/x0123456789abcdef',
       'rules/r0123456789ab', 'rules/r0123456789ab/enable', 'rules/r0123456789ab/disable', 'rules/r0123456789ab/preview', 'rules/r0123456789ab/apply',
-      'rules/r0123456789ab/compile/sieve', 'rules/r0123456789ab/compile/gmail'].map(p => `/v1/mail/mailboxes/work-imap/${p}`)],
+      'rules/r0123456789ab/compile/sieve', 'rules/r0123456789ab/compile/gmail'].map(p => `/v1/mail/mailboxes/work-imap/${p}`),
+    // SPEC §941.5F: the agents' mailboxes (three reads) and the owner's existing draft decision
+    '/v1/mail/agents', '/v1/mail/agents/profile:support/timeline', '/v1/mail/agents/assistant:assistant/timeline', '/v1/mail/agents/agent:ag_0123abcd/timeline',
+    '/v1/mail/agents/profile:support/entries/0123456789abcdef01234567', '/v1/mail/profiles-drafts/d0123456789ab/approve', '/v1/mail/profiles-drafts/d0123456789ab/reject'],
   // SPEC §805 shared folders: invite/members/role/remove, accept/decline (the server's own routes)
   'js/chat/shared-folders.js': ['/v1/history/projects/0123456789abcdef/shares',
     '/v1/history/projects/0123456789abcdef/shares/bob', '/v1/history/projects/0123456789abcdef/share-candidates',
