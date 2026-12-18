@@ -112,8 +112,8 @@ Name these points in the integration's docs, give them generic defaults, and tes
 
 ### Checks every PR of an integration passes
 
-`ruff check --config .github/ruff.toml`, `scripts/spec-sections.py`, `scripts/env-audit.py --check` (new variables are
-documented), `.github/scripts/server-texts-check.py` (no new Italian literal in server code: user text goes through the
+`ruff check --config .github/ruff.toml`, `scripts/spec-sections.py`, `scripts/env-audit.py --check` (the env sources are consistent; the generated
+reference is never committed), `.github/scripts/server-texts-check.py` (no new Italian literal in server code: user text goes through the
 texts tables), `scripts/word-guard.py`, the privacy guard, `scripts/docs-language-check.py` and the link check (docs in
 English), the shared `tests/` suite including the import-cycle ratchet (no new function-local import), and the
 integration's own tests.

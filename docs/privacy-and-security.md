@@ -117,7 +117,7 @@ guaranteed, this page says so.
   ingest (it is incremental).
 - Logs: containers keep 3 files of 10 MB, and the logs hold identifiers, sizes and error
   classes, not the text of a memory, a question, a title or a transcription.
-- Variables and defaults: [env reference](operate/env-reference.md).
+- Variables and defaults: [configuration](operate/configuration.md#complete-variable-list-generated).
 
 ## Backups
 

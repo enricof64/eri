@@ -28,6 +28,20 @@ Column *Default / example*
 shows the value in `.env.example`; `(empty)` means the file leaves it blank.
 Descriptions are one line each; the comments in `.env.example` have the detail.
 
+## Complete variable list (generated)
+
+This page and `.env.example` cover the settings you are expected to touch. The list of **every** variable the
+stack reads (class, default, which service reads it, the dynamic families such as `WA_TOKEN_<ID>`) is not kept in
+git, because it changed in almost every PR that added a variable. Generate it when you need it:
+
+```bash
+python3 scripts/env-audit.py --write   # writes .env.full and docs/operate/env-reference.md (both git-ignored)
+python3 scripts/env-audit.py --summary # counts per class and per service, nothing written
+```
+
+CI runs `python3 scripts/env-audit.py --check` (the sources are consistent) and publishes the same two files as
+the `env-reference` artifact of the Checks workflow. Never commit them.
+
 Total variables: **300** (103 active lines, 197 commented examples).
 
 

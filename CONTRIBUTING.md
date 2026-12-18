@@ -112,6 +112,11 @@ One repository, one folder per part. The long version, with the files that matte
 - **Libraries must not import services.** If `brain_core` needs something from
   `server.py` or `ingest.py`, move it into `brain_core` rather than importing
   across the boundary.
+- **Do not commit generated references.** `.env.full` and
+  `docs/operate/env-reference.md` are git-ignored output of
+  `python3 scripts/env-audit.py --write`. A new variable goes in `.env.example`,
+  `docker-compose.yml` or the code that reads it; CI checks the sources and
+  publishes the generated files as an artifact.
 - **Never commit personal data.** Read `.gitignore` before adding paths: it
   excludes live datadirs that contain third-party personal information. A secret
   can be rotated; other people's data, once published, cannot be withdrawn.

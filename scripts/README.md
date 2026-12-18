@@ -10,7 +10,7 @@ and "One-off maintenance" act on a running stack's databases: read the header of
 - `docs-link-check.py`: fail when a relative Markdown link points to a file that is not tracked.
 - `docs-language-check.py` (+ `docs-language-baseline.txt`): English-first guard for docs and user-facing catalogues.
 - `spdx-headers.py`: check or add the SPDX licence line on every tracked source file.
-- `env-audit.py`: audit every environment variable the stack reads; `--write` regenerates `docs/operate/env-reference.md` and `.env.full`.
+- `env-audit.py`: audit every environment variable the stack reads; `--write` generates `docs/operate/env-reference.md` and `.env.full` locally (git-ignored, never commit them); `--check` validates the sources.
 - `ui-lint.mjs` (+ `ui-lint-baseline.json`): regex guard of the dashboard's non-negotiable constraints.
 - `i18n-check.mjs`, `i18n-lint.mjs`: validate the translation catalogues (ICU syntax, placeholders, plurals) and keep them in step with the code.
 - `i18n-generate.mjs`, `i18n-import.mjs`, `i18n-lib.mjs`, `i18n.test.mjs`: generate the per-platform catalogues from `i18n/src`, import translations back, shared helpers and their test.
