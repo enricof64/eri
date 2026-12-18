@@ -1,0 +1,84 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Install bundle, STABLE channel: publish (or demote) `install-vX.Y.Z`.
+#   channel=stable  builds the bundle from the dispatched commit with the image tag PINNED to one tested set,
+#                   verifies ANONYMOUSLY that every image the installer can start exists under that tag on GHCR
+#                   (scripts/verify-install-images.sh), then creates the release as the repository's LATEST:
+#                   https://github.com/OWNER/REPO/releases/latest/download/get.sh is always the last stable install.
+#   channel=dev     demotes an existing stable install release to a pre-release. REFUSED while it is the current
+#                   latest (a pre-release can never be "latest": promote a newer stable first).
+#
+# image_tag is the one decision: x.y.z (a v* release tag: publish.yml builds EVERY image for it) or sha-xxxxxxx.
+# After a merge only the touched services get a new sha- tag, so a sha- set is complete only if the check below
+# says so; the check fails the run instead of publishing a bundle that cannot be pulled.
+# Floating image tags: this workflow never writes any image tag (no retag here); see docs/install/quickstart.md.
+#
+# Gate: the `release` environment (its reviewer approves a publication), as android-promote.yml. The Android
+# releases use --latest=false, install-dev is a pre-release: this is the only workflow that sets latest.
+#   gh workflow run install-promote.yml -f version=1.2.0 -f image_tag=1.2.0
+# ─────────────────────────────────────────────────────────────────────────────
+name: Install promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Install bundle version X.Y.Z (tag install-vX.Y.Z)."
+        required: true
+        type: string
+      image_tag:
+        description: "Image tag every service is pinned to: X.Y.Z or sha-xxxxxxx (stable only)."
+        required: false
+        default: ""
+        type: string
+      channel:
+        description: "stable = publish as the latest (default); dev = demote to pre-release."
+        required: false
+        default: stable
+        type: choice
+        options: [stable, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Publish or demote the install release
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      # gh release create / edit.
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Validate, verify the images, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.2.0"; exit 1; }
+          tag="install-v$VERSION"
+          if [ "$CHANNEL" = dev ]; then
+            gh release view "$tag" >/dev/null || { echo "::error::No release $tag."; exit 1; }
+            cur=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+            if [ "$cur" = "$tag" ]; then echo "::error::$tag is the current latest release; promote a newer stable first."; exit 1; fi
+            gh release edit "$tag" --prerelease --latest=false
+            echo "- $tag demoted to a pre-release" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          [[ "$IMAGE_TAG" =~ ^([0-9]+\.[0-9]+\.[0-9]+|sha-[0-9a-f]{7})$ ]] || { echo "::error::image_tag must be X.Y.Z or sha-xxxxxxx (never latest)."; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then echo "::error::$tag exists: a stable bundle is never rebuilt; use a new version."; exit 1; fi
+          scripts/verify-install-images.sh "$IMAGE_TAG" "ghcr.io/${GITHUB_REPOSITORY}"
+          scripts/make-install-bundle.sh --out "$RUNNER_TEMP/out" --channel stable --version "$VERSION" --image-tag "$IMAGE_TAG"
+          printf 'Channel: stable\n\nInstall bundle %s, images pinned to `%s` (every image checked anonymously on GHCR before publishing).\nSHA-256 of eri-install.tar.gz: `%s`\n' "$VERSION" "$IMAGE_TAG" "$(awk '$2=="eri-install.tar.gz"{print $1}' "$RUNNER_TEMP/out/SHA256SUMS")" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=true --title "ERI install bundle $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/out/eri-install.tar.gz" "$RUNNER_TEMP/out/SHA256SUMS" "$RUNNER_TEMP/out/get.sh"
+          echo "- $tag published as latest, images $IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
