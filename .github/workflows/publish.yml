@@ -69,7 +69,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # Publish/retag `sha-<main>` and `latest`. The other place with
+      # Publish/retag `sha-<main>` and `dev` (`latest` only on a stable v*
+      # tag, see images.yml). The other place with
       # this permission is pr.yml, limited to the `pr-<N>`/`sha-<head>` tags.
       packages: write
 
@@ -88,7 +89,7 @@ jobs:
           sha="sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
           if [ -z "$TOCCATI" ]; then
             echo "## No image touched by this push" >> "$GITHUB_STEP_SUMMARY"
-            echo "Every service stays at its last \`sha-\` and at \`latest\`." >> "$GITHUB_STEP_SUMMARY"
+            echo "Every service stays at its last \`sha-\` and at \`dev\`." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -97,6 +98,7 @@ jobs:
             echo
             echo "Prefix: \`$prefisso/<service>\`"
             echo
+            echo "Moving tag: \`dev\` (newest main); \`latest\` is the newest stable release, not this run."
             echo "Immutable tag of this run: \`$sha\` — ONLY on the services"
             echo "touched (built or promoted from the PR). The others stay at their"
             echo "last \`sha-\`."

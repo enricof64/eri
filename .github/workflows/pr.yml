@@ -142,8 +142,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # Write to GHCR, but only with `pr-<N>`/`sha-<head>` tags: `latest`
-      # is moved only by main. The accepted risk: whoever has write access
+      # Write to GHCR, but only with `pr-<N>`/`sha-<head>` tags: `dev`
+      # is moved only by main (and `latest` only by a stable v* tag). The accepted risk: whoever has write access
       # to the repo (i.e. only the owner) can publish an image from an
       # unreviewed branch. From a fork the token stays read-only and
       # images.yml builds without publishing.

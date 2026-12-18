@@ -32,8 +32,8 @@ Then read these:
 Notes for operators who also develop:
 
 - **Pin your images.** `SB_TAG` pins every image at once, for example
-  `SB_TAG=sha-<commit>` or a release tag. `latest` changes whenever `main`
-  changes.
+  `SB_TAG=sha-<commit>` or a release tag. `dev` changes whenever `main`
+  changes; `latest` changes only at a stable release.
 - **Trust the identity header deliberately.** Keep
   `BRAIN_TRUST_IDENTITY_HEADER=0` until an authenticating proxy is really in
   front of the API.

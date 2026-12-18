@@ -22,14 +22,30 @@
 #      merged PR; if the service's paths are IDENTICAL between its head and
 #      main and `sha-<short head>` exists, it RETAGS without building
 #      (`docker buildx imagetools create`: seconds, not minutes) with
-#      `sha-<short main>` and `latest`. Otherwise (PR not up to date with
+#      `sha-<short main>` and `dev`. Otherwise (PR not up to date with
 #      main, direct push, missing image, any error) it builds.
 #   4. v* tags and workflow_dispatch: build EVERYTHING.
 #
-# WARNING, a consequence to know on the server: after a merge only the TOUCHED
-# services receive `sha-<short main>`. The others stay at their last `sha-`, and
-# each one's `latest` still points to that service's latest version.
-# The summary of publish.yml lists which services got the new tag.
+# WARNING, TAG CHANNELS (since 2026-12-18; `latest` no longer follows main):
+#
+#   dev         the newest main. Moved by every push to main, for the TOUCHED
+#               services only (build or retag). For developers, never for a
+#               server that restarts by itself.
+#   sha-<7>     one exact commit. Immutable. After a merge only the TOUCHED
+#               services receive `sha-<short main>`; the others stay at their
+#               last `sha-`. The summary of publish.yml lists which got it.
+#   X.Y.Z       a stable release (tag vX.Y.Z). ALL images are built together,
+#               so every service has it: one tag = one consistent, tested set.
+#               Also `X.Y` and `X`, which are skipped for a pre-release tag.
+#   latest      the newest STABLE release. Moved ONLY by a plain `vX.Y.Z` tag
+#               that is the highest stable v* tag (.github/scripts/image-channel.sh,
+#               tests/test_image_tag_channels.py): never by main, never by a
+#               pre-release (v1.5.0-rc.1), never backwards by an older tag.
+#               There is no separate `stable` tag: it would always equal `latest`.
+#   pr-<N>      a pull request. Testing only.
+#
+# Until the first stable v* tag exists, `latest` stays frozen at whatever the
+# old pipeline last published (nothing is deleted or retagged).
 
 name: images
 
@@ -158,8 +174,8 @@ jobs:
               img="${PREFISSO}/${nome}"
               sorgente="${img}:sha-${testa:0:7}"
               if docker buildx imagetools inspect "$sorgente" >/dev/null 2>&1 &&
-                 docker buildx imagetools create -t "${img}:sha-${MAIN_BREVE}" -t "${img}:latest" "$sorgente"; then
-                echo "- **$nome**: ♻️ promoted \`sha-${testa:0:7}\` → \`sha-${MAIN_BREVE}\`, \`latest\` (no build)" >> "$GITHUB_STEP_SUMMARY"
+                 docker buildx imagetools create -t "${img}:sha-${MAIN_BREVE}" -t "${img}:dev" "$sorgente"; then
+                echo "- **$nome**: ♻️ promoted \`sha-${testa:0:7}\` → \`sha-${MAIN_BREVE}\`, \`dev\` (no build)" >> "$GITHUB_STEP_SUMMARY"
                 continue
               fi
               echo "- **$nome**: \`$sorgente\` missing or retag failed → building" >> "$GITHUB_STEP_SUMMARY"
@@ -223,6 +239,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Does this run move `latest`? Only a plain stable vX.Y.Z tag that is the
+      # highest stable tag (rules and reasons in image-channel.sh). Main never does.
+      - name: Channel (does this run move latest?)
+        id: canale
+        run: .github/scripts/image-channel.sh "$GITHUB_REF" origin | tee -a "$GITHUB_OUTPUT"
+
       # Tags for a placeholder image `@@img@@` (lowercase: metadata-action
       # lowercases image names); images-build.sh puts each
       # service's name in its place. GHCR rejects names with capital letters: the
@@ -232,18 +254,25 @@ jobs:
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: "@@img@@"
+          # `latest=false`: the action's own automatic `latest` is off; the only
+          # `latest` is the explicit line below, driven by the Channel step.
+          flavor: |
+            latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=dev,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ steps.canale.outputs.latest == 'true' }}
             type=sha,prefix=sha-,format=short
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
             type=ref,event=pr
         # What it produces, concretely:
-        #   push to main   -> latest, sha-a1b2c3d
-        #   tag v1.4.2     -> 1.4.2, 1.4, 1, sha-a1b2c3d   (no latest:
-        #                     is_default_branch is false on tags, so a republished
-        #                     old tag does not move latest backwards)
+        #   push to main   -> dev, sha-a1b2c3d              (never latest)
+        #   tag v1.4.2     -> 1.4.2, 1.4, 1, sha-a1b2c3d, and latest ONLY if
+        #                     v1.4.2 is the highest stable v* tag (Channel step)
+        #   tag v1.5.0-rc.1 -> 1.5.0-rc.1, sha-a1b2c3d     (a pre-release gets
+        #                     neither 1.5 / 1 nor latest: the action skips them)
+        #   an old tag republished after v1.5.0 -> its own tags, no latest
         #   pull request   -> pr-42, sha-<PR head>  (published: the
         #                     merge retags them instead of rebuilding)
         # sha-<short> is always there and is the only immutable tag: it is the one to use

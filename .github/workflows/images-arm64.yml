@@ -12,11 +12,11 @@
 # What it publishes, for each service:
 #   <service>:arm64-sha-<main>   arm64 only, built from this commit
 #   <service>:multiarch          amd64 + arm64 index: the amd64 is the digest of
-#   <service>:multiarch-sha-<main>  `latest` read at the start of the run (the
+#   <service>:multiarch-sha-<main>  the version tag (on a v* run) or `dev` (else `latest`) read at the start of the run (the
 #                                 same service tree, see the CATALOGUE
 #                                 in images.yml), the arm64 the one just built
 # install.sh uses `multiarch` on arm64 machines when present, otherwise
-# it falls back to the emulated `latest` or to the local build.
+# it falls back to the emulated amd64 images (`SB_TAG`) or to the local build.
 #
 # When it runs: by hand (Actions -> Images arm64 -> Run workflow), on Monday
 # night and on version tags. Not after every merge: with QEMU a run costs

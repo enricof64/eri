@@ -17,7 +17,7 @@ your machine (15-25 minutes the first time). It tells you which, and why.
 The release images are published for `linux/amd64`. A `multiarch` index (amd64 + arm64: Apple
 Silicon, Raspberry Pi, ARM servers) is built by the workflow `Images arm64`
 (`.github/workflows/images-arm64.yml`): on version tags, on Monday night and by hand. Its
-amd64 half is the digest of `latest`, its arm64 half is built natively. The installer uses
+amd64 half is the digest of the matching version tag on a `v*` run, otherwise of `dev`, its arm64 half is built natively. The installer uses
 `SB_TAG=multiarch` on an arm64 machine when it exists; otherwise it uses the amd64 images
 emulated, or builds natively with `--build`.
 

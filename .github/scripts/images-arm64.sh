@@ -7,8 +7,9 @@
 #   1. build linux/arm64 from this commit (--load: nothing pushed yet);
 #   2. image-smoke.sh on it (under QEMU on an x86 runner);
 #   3. push <prefix>/<service>:arm64-sha-<short>;
-#   4. read the amd64 digest of <service>:latest (the image production-style
-#      deploys use, built by images.yml) and publish the index
+#   4. read the amd64 digest of the amd64 image of the SAME build (images.yml):
+#      on a v* tag run its version tag (X.Y.Z), otherwise `dev` (newest main),
+#      else `latest` as a last resort; and publish the index
 #      <service>:multiarch and :multiarch-sha-<short> = that amd64 digest +
 #      the arm64 image of step 3.
 #
@@ -69,9 +70,12 @@ for s in "$@"; do
 
   t=$SECONDS
   if ! docker push -q "$tag" > /dev/null; then ESITO[$s]="❌ push"; continue; fi
-  amd="$(amd64_digest "$img:latest")"
+  amd=""
+  case "${GITHUB_REF:-}" in refs/tags/v*) amd="$(amd64_digest "$img:${GITHUB_REF#refs/tags/v}")" ;; esac
+  [ -n "$amd" ] || amd="$(amd64_digest "$img:dev")"
+  [ -n "$amd" ] || amd="$(amd64_digest "$img:latest")"
   if [ -z "$amd" ]; then
-    ESITO[$s]="⚠️ arm64 pushed, no amd64 \`latest\` to pair (no multiarch)"
+    ESITO[$s]="⚠️ arm64 pushed, no amd64 \`dev\`/\`latest\` to pair (no multiarch)"
   elif docker buildx imagetools create -t "$img:multiarch" -t "$img:multiarch-sha-$SHORT" \
          "$img@$amd" "$tag" > "$LOGS/$s.index" 2>&1; then
     ESITO[$s]="✅ multiarch"
@@ -93,7 +97,7 @@ for s in "$@"; do case "${ESITO[$s]}" in ✅*) ;; *) fail=1 ;; esac; done
     echo "| $s | ${ESITO[$s]} | ${T_BUILD[$s]:-–} s | ${T_SMOKE[$s]:-–} s | ${T_PUSH[$s]:-–} s |"
   done
   echo
-  echo "Tags: \`multiarch\` and \`multiarch-sha-$SHORT\` (amd64 = digest of \`latest\`), \`arm64-sha-$SHORT\`."
+  echo "Tags: \`multiarch\` and \`multiarch-sha-$SHORT\` (amd64 = digest of the matching version tag or \`dev\`), \`arm64-sha-$SHORT\`."
   echo "The \`latest\`/\`sha-*\` tags used by deploys are untouched."
 } | tee -a "$SUMMARY"
 exit $fail
