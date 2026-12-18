@@ -154,3 +154,33 @@ modules_without_memory() {
   IFS="$_oldifs"
   case "$_out" in ""|all) echo "" ;; *",assist,"*|"assist,"*|*",assist"|assist) echo "$_out" ;; *) echo "$_out,assist" ;; esac
 }
+
+# ── topology: which compose service runs a role ─────────────────────────────────────────────────────────────
+# `.env` says (ERI_TOPOLOGY=core|split; absent = split, what every install made before the core image has). In the core
+# topology the services eri-brain-api, eri-rag-api, eri-brain-dashboard and eri-mcp are ROLES of one container, `eri-core`
+# (`eri-core-mcp` for the MCP when docker-compose.core-mcp.yml is in COMPOSE_FILE). The scripts keep speaking in the old names
+# (they are the names of the roles, the names on the network, and the names in the docs); this is the one place that says where
+# they run. Callers set ENV_FILE.
+svc_of() { # NAME -> the compose service to exec into / inspect
+  [ "$(get_kv "${ENV_FILE:-.env}" ERI_TOPOLOGY)" = core ] || { echo "$1"; return 0; }
+  case "$1" in
+    eri-brain-api|eri-rag-api|eri-brain-dashboard) echo eri-core ;;
+    eri-mcp)
+      case ":$(get_kv "${ENV_FILE:-.env}" COMPOSE_FILE):" in *":docker-compose.core-mcp.yml:"*) echo eri-core-mcp ;; *) echo eri-core ;; esac ;;
+    *) echo "$1" ;;
+  esac
+}
+map_svcs() { # NAMES... -> the services that run them, each once, in order
+  _out=""
+  for _s in "$@"; do
+    _m="$(svc_of "$_s")"
+    case " $_out " in *" $_m "*) ;; *) _out="${_out:+$_out }$_m" ;; esac
+  done
+  echo "$_out"
+}
+
+# http_ok SERVICE URL: GET from inside the container that runs SERVICE's role (the dashboard image has wget, the core image has curl).
+# Callers define compose().
+http_ok() {
+  compose exec -T "$(svc_of "$1")" sh -c 'wget -q -O /dev/null "$0" 2>/dev/null || curl -fsS -o /dev/null "$0"' "$2"
+}

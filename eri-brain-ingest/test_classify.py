@@ -171,11 +171,11 @@ class TestDistillWiring(unittest.TestCase):
         classify.classify_document = fake
         try:
             asyncio.run(distill.classify_candidate({"title": "t.md", "doc_id": "Alex/Notes/a%20b.md", "source": "nextcloud",
-                                                    "user_id": "enrico"}, "text"))
+                                                    "user_id": "ellis"}, "text"))
         finally:
             classify.classify_document = old
         self.assertEqual(seen["path"], "Alex/Notes/a b.md")
-        self.assertEqual(seen["owners"][0], "enrico")
+        self.assertEqual(seen["owners"][0], "ellis")
 
     def test_paperless_has_no_path(self):
         self.assertEqual(classify.path_of("paperless", "12345"), "")

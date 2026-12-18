@@ -5,8 +5,12 @@
     python3 scripts/env-audit.py                 # CSV on stdout
     python3 scripts/env-audit.py --csv out.csv   # CSV to a file
     python3 scripts/env-audit.py --summary       # counts per class and per service
-    python3 scripts/env-audit.py --write         # regenerate docs/operate/env-reference.md and .env.full
-    python3 scripts/env-audit.py --check         # CI: fail if env-reference.md or .env.full is stale
+    python3 scripts/env-audit.py --write         # generate docs/operate/env-reference.md and .env.full (git-ignored)
+    python3 scripts/env-audit.py --check         # CI: validate the SOURCES; needs none of the generated files
+
+`docs/operate/env-reference.md` and `.env.full` are GENERATED and git-ignored: never commit them (they
+conflicted in every PR that added a variable). Run `--write` when you want to read them; CI publishes
+them as the `env-reference` artifact.
 
 Sources (tracked files only, standard library only, no behaviour change):
 
@@ -172,7 +176,7 @@ def scan() -> dict[str, Var]:
         is_compose = Path(path).name.startswith("docker-compose") and suffix in (".yml", ".yaml")
         is_example = Path(path).name in (".env.example", "minimal.env.example", "memory.env.example", "second-brain-host.env.example")
         if suffix == ".md":
-            if path == "docs/operate/env-reference.md":
+            if path == "docs/operate/env-reference.md":     # generated locally, git-ignored: never a source
                 continue
             for t in set(TOKEN.findall(re.sub(r"https?://\S+", "", text))):
                 v_ = vars_.get(t)
@@ -549,6 +553,30 @@ def render_full(rs: list[dict[str, str]]) -> str:
     return "".join(out)
 
 
+def check(vars_: dict[str, Var], rs: list[dict[str, str]]) -> int:
+    """Validate the sources; the generated files are neither read nor required.
+
+    1. both generated documents still render from the sources (the generators did not break);
+    2. every variable named in `.env.essential` is known to the scan (typos, renamed or removed variables).
+    """
+    problems: list[str] = []
+    try:
+        render(rs)
+        render_full(rs)
+    except Exception as e:  # noqa: BLE001 - any generator failure is a finding
+        problems.append(f"the generated reference no longer renders: {e!r}")
+    essential = ROOT / ".env.essential"
+    if essential.exists():
+        for n in sorted(set(re.findall(r"^#?\s*(" + NAME + r")=", essential.read_text(encoding="utf-8"), re.M))):
+            if n not in vars_:
+                problems.append(f".env.essential names {n}, which no code, compose file or .env.example reads")
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    print(f"env sources ok ({len(rs)} variables; generated files are not required)")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--csv")
@@ -560,19 +588,13 @@ def main() -> int:
     if a.summary:
         sys.stdout.write(summary(rs))
         return 0
-    if a.write or a.check:
-        targets = ((REFERENCE, render(rs)), (ENV_FULL, render_full(rs)))
-        if a.write:
-            for path, text in targets:
-                path.write_text(text, encoding="utf-8")
-                print(f"wrote {path.relative_to(ROOT)} ({len(rs)} variables)")
-            return 0
-        stale = [p.name for p, text in targets if not p.exists() or p.read_text(encoding="utf-8") != text]
-        if stale:
-            print(f"{', '.join(stale)} out of date: run python3 scripts/env-audit.py --write", file=sys.stderr)
-            return 1
-        print("env-reference.md and .env.full are up to date")
+    if a.write:
+        for path, text in ((REFERENCE, render(rs)), (ENV_FULL, render_full(rs))):
+            path.write_text(text, encoding="utf-8")
+            print(f"wrote {path.relative_to(ROOT)} ({len(rs)} variables; git-ignored, do not commit)")
         return 0
+    if a.check:
+        return check(scan(), rs)
     data = to_csv(rs)
     if a.csv:
         Path(a.csv).write_text(data, encoding="utf-8")

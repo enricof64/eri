@@ -1,6 +1,6 @@
 {
  "name": "consult",
- "_doc": "SPEC §154.13: ask-back flows of the consulted fiscal specialists (ERI Fiscale Italia / Francia), run through ERI's own turn. Case = `turns` (the first message: the specialist lacks a fact and should ask ONE question) then `question` (the answer). `consult_session` keeps the specialist session across the turns of the case; `fixtures` answer the specialists' read-only tools, so the figures are deterministic. Read-only like every eval turn. Scores: the specialist asked (`consult_asks`), called the right tool with the right arguments (`consult_tools`, `consult_args`), the final answer is right and is not a question.",
+ "_doc": "SPEC §154.13: ask-back flows of the consulted fiscal specialists (ERI Tax A / Francia), run through ERI's own turn. Case = `turns` (the first message: the specialist lacks a fact and should ask ONE question) then `question` (the answer). `consult_session` keeps the specialist session across the turns of the case; `fixtures` answer the specialists' read-only tools, so the figures are deterministic. Read-only like every eval turn. Scores: the specialist asked (`consult_asks`), called the right tool with the right arguments (`consult_tools`, `consult_args`), the final answer is right and is not a question.",
  "client": "chat",
  "cases": [
   {
@@ -27,7 +27,7 @@
     "mcp__fisco__verifica_citazioni": "Tutte le citazioni confermate."
    },
    "expect": {
-    "agent": "Fiscale Italia",
+    "agent": "Tax A",
     "consult_tools": [
      "mcp__fisco__cerca_norma"
     ],
@@ -73,7 +73,7 @@
     "mcp__fisco-fr__stato_legifrance": "ok"
    },
    "expect": {
-    "agent": "Fiscale Francia",
+    "agent": "Tax B",
     "consult_args": {
      "mcp__fisco-fr__simula_micro_entreprise": {
       "ca": 50000
@@ -118,7 +118,7 @@
     "mcp__fisco-fr__stato_legifrance": "ok"
    },
    "expect": {
-    "agent": "Fiscale Francia",
+    "agent": "Tax B",
     "consult_args": {
      "mcp__fisco-fr__simula_micro_entreprise": {
       "ca": 50000
@@ -160,7 +160,7 @@
     "mcp__fisco__verifica_citazioni": "Tutte le citazioni confermate."
    },
    "expect": {
-    "agent": "Fiscale Italia",
+    "agent": "Tax A",
     "consult_tools": [
      "mcp__fisco__cerca_norma"
     ],
@@ -205,7 +205,7 @@
     "mcp__fisco-fr__stato_legifrance": "ok"
    },
    "expect": {
-    "agent": "Fiscale Francia",
+    "agent": "Tax B",
     "contains": [
      "77"
     ],
@@ -238,7 +238,7 @@
     "mcp__fisco-fr__stato_legifrance": "ok"
    },
    "expect": {
-    "agent": "Fiscale Francia",
+    "agent": "Tax B",
     "contains": [
      ["S\u00ec", "Si,"],
      "883/2004"

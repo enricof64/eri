@@ -1,7 +1,7 @@
 ## 340. Profile scoping: no one-click switch to another person (2026-11-18, branch `feat/admin-enter-as`)
 
 Owner report: Settings showed «Stai configurando come: Carol» while signed in as the owner, and the
-dashboard offered `enrico | carol | family | jarvis` chips that switch the data scope in one click.
+dashboard offered `ellis | carol | family | jarvis` chips that switch the data scope in one click.
 
 ### 340.1 Contract
 

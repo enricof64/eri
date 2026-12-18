@@ -24,6 +24,21 @@ class Wealthfolio(Connector):
     # the catalog key is the service, the source is the data's domain.
     source = "wealth"
     consumers = ["eri-brain-api"]
+    # The `/v1/ask` finance layer (only served while the legacy core feed is on, see
+    # docs/operate/legacy-core-feeds.md). The words come from the connector, per language.
+    ask_layer = "finance"
+    ask_terms = {
+        "en": ("worth", "portfolio", "etf", "wealthfolio"),
+        "it": ("patrimonio", "portafoglio", "soldi", "conto", "conti",
+               "investimenti", "investimento", "finanze", "finanza",
+               "risparmi", "risparmio", "borsa", "azioni",
+               "netto", "valore", "banca", "liquidità", "spese", "spesa", "speso",
+               "movimenti", "transazioni", "uscite", "entrate", "dividendi"),
+    }
+    ask_detail_terms = {
+        "it": ("spese", "spesa", "speso", "movimenti", "transazioni",
+               "uscite", "entrate", "dividendi", "pagato", "comprato"),
+    }
 
     # TODO(migration): today it is consumed only by eri-brain-api (read on demand);
     # there is no ingestor. Implement list/fetch if and when net worth has to

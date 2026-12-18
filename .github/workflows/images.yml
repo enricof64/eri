@@ -80,6 +80,7 @@ jobs:
       #   eri-mcp (the two MCP servers) → eri-brain-mcp/, eri-coding-mcp/, shared/brain_auth.py,
       #                     shared/brain_oauth.py, shared/mcp_factory.py, packages/brain_core/modules.py
       #   eri-rag-api → shared/rest_auth.py
+      #   eri-core    → everything the four services above copy (eri-brain-api, eri-rag-api, eri-mcp, eri-brain-dashboard)
       #   code-runner    → code-runner/code_runner (+ its requirements)
       #   code-sandbox   → code-sandbox/ + the requirements it preinstalls
       #                    (brain-assist/, code-runner/ requirements.txt)

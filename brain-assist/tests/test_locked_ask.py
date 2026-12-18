@@ -72,7 +72,7 @@ def test_marker_means_unlock_and_never_reaches_the_phone_as_text(client, fake, m
     async def fake_start_turn(p, sess, text, *a, **k):
         return _Res("[[NEEDS_UNLOCK]]")
     monkeypatch.setattr(locked_ask.orchestrator, "start_turn", fake_start_turn)
-    r = client.post("/v1/app/locked-ask", json={"question": "manda un messaggio a Chiara"}, headers=_tok(fake))
+    r = client.post("/v1/app/locked-ask", json={"question": "manda un messaggio a Casey"}, headers=_tok(fake))
     assert r.json() == {"answer": "", "needs_unlock": True}
 
 

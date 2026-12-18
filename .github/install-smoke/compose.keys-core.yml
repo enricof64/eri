@@ -1,0 +1,7 @@
+# Only for install-smoke.yml, core topology: the same as compose.keys.yml, for the one container that runs the API role.
+# (The runners' Docker daemon is remote: a bind mount of ./secrets/connectors would arrive empty; the workflow copies the key
+# into the named volume `keys` and this override mounts it where the real compose mounts the host directory.)
+services:
+  eri-core:
+    volumes:
+      - keys:/run/secrets/connectors:ro

@@ -2,7 +2,7 @@
 
 Environment variables that only tests, benchmarks and developer tooling read. They are **not**
 deployment settings: never put them in `.env`, and they are left out of the
-[environment reference](../operate/env-reference.md) and `.env.full` (class E of
+generated environment reference (`.env.full`, [how](../operate/configuration.md#complete-variable-list-generated)) (class E of
 `scripts/env-audit.py`).
 
 | Variable(s) | What it does | Where |
@@ -18,7 +18,7 @@ deployment settings: never put them in `.env`, and they are left out of the
 ## Names chosen by the operator
 
 A few variables have no fixed name; the pattern is what is documented (see the families table in
-the [environment reference](../operate/env-reference.md#dynamic-families)):
+the families table of the generated environment reference, [how to generate it](../operate/configuration.md#complete-variable-list-generated)):
 
 - `WA_TOKEN_<ID>`: the variable named by `token_env` of a person or group in the WhatsApp channels
   config ([pairing guide](../brain-assist/whatsapp-pairing.md)).

@@ -107,7 +107,7 @@ cp .env.essential .env        # fill the three model lines
 ./install.sh                # generates the secrets, starts the stack, checks it end to end
 ```
 
-Three env files: `.env.essential` (the minimum, start here), `.env.example` (the standard settings, the next step) and `.env.full` (every variable, generated, reference only). `.env.essential` is the whole first-install configuration (blank secrets are generated, blank user lines are asked; the embedding model cannot change after the first document):
+Three env files: `.env.essential` (the minimum, start here), `.env.example` (the standard settings, the next step) and `.env.full` (every variable; generated on demand with `python3 scripts/env-audit.py --write`, not in git). `.env.essential` is the whole first-install configuration (blank secrets are generated, blank user lines are asked; the embedding model cannot change after the first document):
 
 ```bash
 LLM_BASE_URL=
@@ -131,7 +131,7 @@ and trigger the first ingest. No services to connect? The
 Choose the size when the installer asks, or with flags: `--profile essential` (default, `core` still accepted; eight
 containers), `--profile full` (adds web search, a bundled CalDAV calendar and tasks server,
 file conversion), `--profile custom` with `--with-search --with-calendar --with-convert --with-rerank`,
-`--profile memory` (no assistant: only the memory layer and the MCP endpoint, [details](docs/install/memory-profile.md)),
+`--profile memory` (no assistant: only the memory layer and the MCP endpoint, two containers: PostgreSQL and one `eri-core`, [details](docs/install/memory-profile.md)),
 and `--with-models` to run local models (hardware tiers in [docs/install/models.md](docs/install/models.md)).
 The reranker is optional and large (about 5 GB image, amd64 only, about 2 GB of weights at first
 start). `-y` never asks and installs ERI essential. A casual visitor can keep the download small with
@@ -186,7 +186,7 @@ Details: [apps](apps/README.md), [connecting an AI client](docs/guide/authentica
 | Install and run it | [Quickstart](docs/install/quickstart.md), [Self-hosting](docs/self-hosting.md), [Upgrade](docs/operate/upgrade.md), [Record coding sessions](docs/install/code-session-capture.md) |
 | Know what it can do and what each feature needs | [What ERI can do](docs/guide/features.md), [Using ERI](docs/guide/using-eri.md) |
 | Understand how it fits together | [Architecture](docs/ARCHITECTURE.md), [Architecture FAQ: why it is built this way](docs/ARCHITECTURE-FAQ.md), [the assistant and agents](docs/guide/assistant.md), [SPEC](docs/brain-assist/SPEC.md), [ADRs](docs/adr/) |
-| Configure it | [`.env.essential`](.env.essential), [`.env.example`](.env.example), [`.env.full`](.env.full), [environment reference](docs/operate/env-reference.md), [configuration](docs/operate/configuration.md) |
+| Configure it | [`.env.essential`](.env.essential), [`.env.example`](.env.example), [configuration](docs/operate/configuration.md) (and [every variable, generated](docs/operate/configuration.md#complete-variable-list-generated)) |
 | Secure it and keep my data | [Privacy and security](docs/privacy-and-security.md), [erasure, export and compliance documents](docs/privacy/README.md), [authentication](docs/guide/authentication.md), [deploy and backup](docs/deploy/README.md) |
 | Connect my services or my own model | [Connectors and models](docs/guide/connectors-and-models.md), [connector catalog](packages/brain_core/connectors/README.md) |
 | Use the apps | [Apps](apps/README.md), [Android](apps/brain-android/README.md) |

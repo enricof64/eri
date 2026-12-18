@@ -7,7 +7,7 @@ import * as LM from '../js/settings/local-models-model.js';
 const DOC = {
   models: [
     { id: 'local-a', label: 'A', vision: true, size: '27B', in_registry: true,
-      surfaces: { chat: true, code: true, queri: false }, users: ['enrico'] },
+      surfaces: { chat: true, code: true, queri: false }, users: ['ellis'] },
     { id: 'local-b', surfaces: {} },
     null, {},
   ],

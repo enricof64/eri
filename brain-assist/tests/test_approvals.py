@@ -29,7 +29,7 @@ from conftest import bearer
 
 ERIN = Principal("erin", ("erin", "family"), "app-erin", "erin+family", display_name="Erin")
 KEY = bytes(range(32))
-PATCH = Path(__file__).resolve().parents[1] / "ops" / "hermes-ops-approvazione.patch"
+PATCH = Path(__file__).resolve().parents[2] / "docs" / "examples" / "ops-broker" / "hermes-ops-approvazione.patch"
 
 
 class FakeSSH:
@@ -538,7 +538,7 @@ def test_message_and_verbs_match_the_broker_patch():
 
 
 def test_broker_patches_are_host_neutral():
-    """Le patch del broker restano nel repo pubblico per chi usa Hermes:
+    """Le patch di esempio del broker (docs/examples/ops-broker):
     percorsi predefiniti come segnaposto (/srv/appdata), nessun percorso
     dell'host di chi le ha scritte."""
     for f in sorted(PATCH.parent.iterdir()):

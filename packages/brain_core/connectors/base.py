@@ -191,6 +191,20 @@ class Connector:
     # "Test" button. Only True is serialised, for historical parity.
     testable: bool = False
 
+    # ── ingest and ask hooks (declarative, NOT part of the catalog) ────────
+    # `ingest_sources`: the sources this connector brings into the nightly ingest cycle, as
+    # `(source_id, "package.module:function", order)`. The function is an `async def f()` with no
+    # arguments (it reads its own configuration). `order` fixes the position in the cycle (built-in
+    # sources use 10..140, an add-on that leaves the default runs after them and before `digest`).
+    # `source_id` is the name recorded in `ingest_source_status`: never change one.
+    ingest_sources: tuple = ()
+    # `ask_layer`: name of the `/v1/ask` layer this connector can feed ("" = none), with the words
+    # that make a query worth asking it, per language. `ask_terms` opens the layer, and
+    # `ask_detail_terms` asks for its fine-grained rows (e.g. individual transactions).
+    ask_layer: str = ""
+    ask_terms: dict = {}
+    ask_detail_terms: dict = {}
+
     # Position in the catalog. Used only by the UI; whoever adds a connector can
     # ignore it and it ends up at the bottom, in alphabetical order.
     order: int = 1000
@@ -199,6 +213,12 @@ class Connector:
     @classmethod
     def source_name(cls) -> str:
         return cls.source or cls.key
+
+    @classmethod
+    def vocabulary(cls, detail: bool = False) -> frozenset:
+        """Every trigger word of the ask layer, across all the languages declared."""
+        table = cls.ask_detail_terms if detail else cls.ask_terms
+        return frozenset(w for words in table.values() for w in words)
 
     @classmethod
     def is_shared(cls) -> bool:

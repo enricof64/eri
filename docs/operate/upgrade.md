@@ -233,7 +233,10 @@ What keeps working without any variable:
   `ERI_PUSH_SECRET` are unset (eri-brain-api, eri-brain-ingest and the host scripts).
 - `MAIL_JARVIS_*` are read when the matching `MAIL_AUTOREPLY_*` is unset; the
   job still answers to `POST /v1/internal/jobs/mail-jarvis`; an existing
-  `/data/mail_jarvis_state.json` is kept as the state file.
+  `/data/mail_jarvis_state.json` is kept as the state file. Each of these
+  fallbacks is read-only and logs one `deprecated:` line per process; set the
+  neutral names (`MAIL_AUTOREPLY_*`, job `mail-autoreply`, a copy of the state
+  file at `/data/mail_autoreply_state.json`) and the lines stop.
 - The agent id stored in the registry and the grants: unchanged, no migration.
 - The RAG table and its indexes are renamed by migration `0026_rename_rag_table`
   (reversible). Stop `eri-brain-ingest` and `eri-rag-api`, back up, run

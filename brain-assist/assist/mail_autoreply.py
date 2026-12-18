@@ -96,12 +96,24 @@ def _reply_target(h, env) -> str:
     return mail_rules.addr_of(h.get("from") or env.from_addr)
 
 
+_WARNED: set = set()
+
+
+def _deprecated(what: str, use: str) -> None:
+    """One log line per legacy name per process: the compatibility fallbacks below are read-only and will go away."""
+    if what not in _WARNED:
+        _WARNED.add(what)
+        log.warning("deprecated: %s is read as a fallback; use %s (the fallback will be removed)", what, use)
+
+
 def env(key: str, default: str = "") -> str:
-    """`MAIL_AUTOREPLY_<key>`, otherwise the historical name `MAIL_JARVIS_<key>`."""
+    """`MAIL_AUTOREPLY_<key>`, otherwise the historical name `MAIL_JARVIS_<key>` (read-only fallback, logged)."""
     e = os.environ
     v = e.get(PREFIX + key)
     if v is None:
         v = e.get(LEGACY_PREFIX + key)
+        if v is not None:
+            _deprecated(LEGACY_PREFIX + key, PREFIX + key)
     return default if v is None else v
 
 
@@ -114,6 +126,7 @@ def _state_path() -> str:
     if p:
         return p
     if not os.path.exists(STATE_DEFAULT) and os.path.exists(STATE_LEGACY):
+        _deprecated(STATE_LEGACY, STATE_DEFAULT + " (copy the file once)")
         return STATE_LEGACY
     return STATE_DEFAULT
 

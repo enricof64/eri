@@ -43,6 +43,7 @@ from .calendar import _cal_local_tz, _cal_only, _caldav_creds_for, _calendar_eve
 from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
 from . import connector_guard as _cg
 from .crm import _monica_headers, _monica_token_for
+from . import legacy_feeds as _legacy
 from .feeds import _eur, _wealthfolio_cookie, _wealthfolio_password_for, _wealthfolio_url_for
 from .graph import (
     _graph_related,
@@ -380,14 +381,15 @@ async def _collect_crm(query: str, layers: Dict[str, List[Dict]], user: str) -> 
 # Monica CRM, financial data is personal: the layer is active only
 # for the alice profile (_wealthfolio_password_for is empty for the others).
 # Light: login (cached) + 2 GETs; transactions only if the query evokes them.
+def _finance_connector():
+    from brain_core.connectors import registry as _conn_registry
+    return _conn_registry.connector("wealthfolio")
+
+
 async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str) -> None:
     qwords = {w for w in re.findall(r"\w+", query.lower()) if len(w) > 2}
-    _FIN_TERMS = {"patrimonio", "portafoglio", "soldi", "conto", "conti",
-                  "investimenti", "investimento", "finanze", "finanza",
-                  "risparmi", "risparmio", "borsa", "etf", "azioni",
-                  "netto", "valore", "banca", "liquidità", "wealthfolio",
-                  "worth", "portfolio", "spese", "spesa", "speso",
-                  "movimenti", "transazioni", "uscite", "entrate", "dividendi"}
+    # The words that open this layer come from the Wealthfolio connector (per language).
+    _FIN_TERMS = _finance_connector().vocabulary()
     if qwords & _FIN_TERMS:
         async with _cg.client(user, timeout=15) as c:
             hdr = {"Cookie": await _wealthfolio_cookie(c, user)}
@@ -427,8 +429,7 @@ async def _collect_finance(query: str, layers: Dict[str, List[Dict]], user: str)
                     "score": 5.0 + overlap, "date": v.get("valuationDate") or "",
                     "meta": {"title": name, "source": "wealthfolio"}})
             # movimenti recenti (ultimi 45 giorni) con overlap lessicale
-            if qwords & {"spese", "spesa", "speso", "movimenti", "transazioni",
-                         "uscite", "entrate", "dividendi", "pagato", "comprato"}:
+            if qwords & _finance_connector().vocabulary(detail=True):
                 d_from = (datetime.now(timezone.utc) - timedelta(days=45)).date().isoformat()
                 rx = await c.post(f"{wf_url}/api/v1/activities/search",
                                   json={"page": 1, "pageSize": 50, "dateFrom": d_from},
@@ -554,7 +555,9 @@ async def _fan_out(query: str, user: str, users: List[str], layers: Dict[str, Li
     _act = _actor()
     if _monica_token_for(user) and _act.can_write(user):
         jobs.append(_timed(timings, "crm", _collect_crm(query, layers, user)))
-    if _wealthfolio_password_for(user) and _act.can_write(user):
+    # Legacy core feed: served only while ERI_LEGACY_FEEDS allows it (see legacy_feeds.py);
+    # otherwise the layer stays an empty list and no Wealthfolio call is made.
+    if _legacy.enabled("finance") and _wealthfolio_password_for(user) and _act.can_write(user):
         jobs.append(_timed(timings, "finance", _collect_finance(query, layers, user)))
     # One calendar pass for each readable scope that has one configured.
     # Credentials are deduplicated: if two scopes resolve to the same agenda

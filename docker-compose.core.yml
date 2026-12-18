@@ -1,0 +1,198 @@
+# The core topology: ONE container for the API, the document search, the dashboard and the MCP endpoint.
+#
+#   ./install.sh --profile memory                       # new installs: this overlay is the default (postgres + eri-core = 2 containers)
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.core.yml  docker compose up -d      # by hand (add :docker-compose.memory.yml for the memory profile)
+#
+# `eri-core` is the eri-core image (eri-core/Dockerfile): a small supervisor that starts the ROLES ERI_ROLES names
+# (api, rag, dashboard, mcp; auth opt-in), prefixes their logs, restarts the one that dies and reports health per
+# role. The per-service images and services of docker-compose.yml are not removed: this overlay moves them to the
+# profile `split`, and an install that does not use this file keeps today's topology.
+#
+# Honest costs, so nobody finds them out in production:
+#   * ONE restart and rollback unit: a bad image, a crash loop or an OOM kill takes the API, the search, the dashboard
+#     and the MCP down together (the supervisor restarts a single role that dies on its own; a kill by the kernel's OOM
+#     killer of the container's cgroup is the whole unit). Set ERI_CORE_MEM_LIMIT for your host.
+#   * ONE trust domain: the roles share a uid, a network namespace and /proc. The MCP role gets an allowlisted
+#     environment (no database password, no connector keys) but a bug in an exposed role is not contained by that.
+#     An MCP you publish to the internet should be its OWN container of this image: ERI_ROLES=mcp (docker-compose.mcp-split.yml
+#     shows the pattern; docs/operate/modular-core.md).
+#   * A supervisor to maintain (stdlib Python, ~300 lines, eri-core/eri_core/), and a bigger image than any single service.
+#   * ingest stays a separate container (it parses untrusted files with LibreOffice and ffmpeg: its own image and cgroup).
+#
+# Needs Docker Compose 2.24 or newer (`!override`, as docker-compose.memory.yml).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  eri-core:
+    # The names every other service, script and phone already uses for the four services all resolve to this container.
+    # (Not on a second container of the same image that runs only ERI_ROLES=mcp: it must NOT carry these aliases.)
+    networks:
+      default:
+        aliases: [eri-brain-api, eri-rag-api, eri-brain-dashboard, eri-mcp, eri-brain-mcp, mem0-api, mem0-dashboard, mem0-mcp]  # compat:old-name
+    logging: *default-logging
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/eri-core:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: eri-core/Dockerfile
+    restart: unless-stopped
+    # tini as PID 1 reaps what a role leaves behind (graphify runs as a child of the MCP role); the supervisor does it too.
+    init: true
+    # The supervisor stops the roles in reverse order and waits ERI_STOP_TIMEOUT (25 s) before SIGKILL.
+    stop_grace_period: 40s
+    mem_limit: ${ERI_CORE_MEM_LIMIT:-3g}
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      ERI_ROLES: ${ERI_ROLES:-all}
+      ERI_STACK_LLM_BASE_URL: ${LLM_BASE_URL:-}
+      ERI_STACK_LLM_KEY: ${LLM_API_KEY:-}
+      ERI_STACK_MODEL: ${ASSIST_MODEL:-${LLM_MODEL:-}}
+      ERI_STACK_MODEL_DEEP: ${ASSIST_MODEL_DEEP:-${LLM_MODEL_DEEP:-}}
+      ERI_STACK_MODEL_FAST: ${LLM_MODEL_FAST:-}
+      OUTBOUND_ALLOWED_HOSTS: ${OUTBOUND_ALLOWED_HOSTS:-${MCP_ALLOWED_HOSTS:-}},caldav
+      ERI_SOURCE_URL: ${ERI_SOURCE_URL:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-mem0}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-mem0}
+      LLM_BASE_URL: ${LLM_BASE_URL:?set LLM_BASE_URL in .env - an OpenAI-compatible endpoint}
+      LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL in .env}
+      BATCH_MODEL: ${BATCH_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-dummy}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-${LLM_BASE_URL}}
+      EMBED_API_KEY: ${EMBED_API_KEY:-${LLM_API_KEY:-none}}
+      EMBED_MODEL: ${EMBED_MODEL:?set EMBED_MODEL in .env - it cannot be changed afterwards}
+      EMBED_DIMENSIONS: ${EMBED_DIMENSIONS:-}
+      EMBED_DIMENSIONS_MODE: ${EMBED_DIMENSIONS_MODE:-}
+      RERANK_URL: ${RERANK_URL-http://reranker:7997}
+      BRAIN_ADMIN_TOKEN: ${BRAIN_ADMIN_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?generate one with openssl rand -hex 32 and put it in .env}
+      REST_AUTH_MODE: ${REST_AUTH_MODE:-enforce}
+      BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      BRAIN_PROXY_SECRET: ${BRAIN_PROXY_SECRET:-${ASSIST_PROXY_SECRET:-}}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8769}
+      BRAIN_PRIMARY_USER: ${BRAIN_PRIMARY_USER:-${BRAIN_DEFAULT_USER:-owner}}
+      BRAIN_PRIMARY_NAME: ${BRAIN_PRIMARY_NAME:-}
+      BRAIN_PRIMARY_EMAIL: ${BRAIN_PRIMARY_EMAIL:-}
+      BRAIN_SHARED_SCOPE: ${BRAIN_SHARED_SCOPE:-family}
+      BRAIN_AGENT_USER: ${BRAIN_AGENT_USER:-assistant}
+      ERI_CATEGORIES: ${ERI_CATEGORIES:-}
+      ERI_MODULES: ${ERI_MODULES:-}
+      MONICA_URL: ${MONICA_URL:-}
+      SIYUAN_URL: ${SIYUAN_URL:-}
+      WEALTHFOLIO_URL: ${WEALTHFOLIO_URL:-}
+      ASSIST_URL: ${ASSIST_URL:-http://brain-assist:8000}
+      ASSIST_INTERNAL_TOKEN: ${ASSIST_INTERNAL_TOKEN:-}
+      WEARABLES_OWNER: ${WEARABLES_OWNER:-${BRAIN_DEFAULT_USER:-owner}}
+      CALDAV_OWNER: ${CALDAV_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      CALDAV_FAMILY_CALENDARS: ${CALDAV_FAMILY_CALENDARS:-}
+      SIYUAN_OWNER: ${SIYUAN_OWNER:-${INGEST_USER:-${BRAIN_DEFAULT_USER:-owner}}}
+      WIKI_ENABLED: ${WIKI_ENABLED:-0}
+      KNOWLEDGE_BACKEND: ${KNOWLEDGE_BACKEND:-siyuan}
+      KNOWLEDGE_WIKI_MAP: ${KNOWLEDGE_WIKI_MAP:-}
+      WIKI_SIYUAN_SOURCE: ${WIKI_SIYUAN_SOURCE:-on}
+      GRAPH_WIKI_SOURCE: ${GRAPH_WIKI_SOURCE:-off}
+      WIKI_ROOT: /data/wiki
+      ERI_API_DOCS: ${ERI_API_DOCS:-}
+      BRAIN_SERVICE_TOKEN_NAMES: ${BRAIN_SERVICE_TOKEN_NAMES:-internal-services}
+      SPACES_ENABLED: ${SPACES_ENABLED:-0}
+      MCP_ENDPOINTS: ${MCP_ENDPOINTS:-brain,coding}
+      MCP_AUTH_MODE: ${MCP_AUTH_MODE:-bearer}
+      MCP_OAUTH: ${MCP_OAUTH:-auto}
+      MCP_OAUTH_MODE: ${MCP_OAUTH_MODE:-oidc}
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      BRAIN_MCP_PUBLIC_URL: ${BRAIN_MCP_PUBLIC_URL:-}
+      CODING_MCP_PUBLIC_URL: ${CODING_MCP_PUBLIC_URL:-}
+      BRAIN_DEFAULT_USER: ${BRAIN_DEFAULT_USER:-owner}
+      OIDC_DEFAULT_SCOPE: ${OIDC_DEFAULT_SCOPE:-}
+      OIDC_SUB_MAP: ${OIDC_SUB_MAP:-}
+      OIDC_REQUIRE_SUB: ${OIDC_REQUIRE_SUB:-0}
+      OIDC_REQUIRE_VERIFIED_EMAIL: ${OIDC_REQUIRE_VERIFIED_EMAIL:-strict}
+      OIDC_SCOPE_MAP: ${OIDC_SCOPE_MAP:-}
+      BRAIN_MCP_OWNERS: ${BRAIN_MCP_OWNERS:-}
+      CODING_OWNERS: ${CODING_OWNERS:-}
+      BRAIN_DISPLAY_NAME: ${BRAIN_DISPLAY_NAME:-}
+      MCP_SERVER_NAME: ${MCP_SERVER_NAME:-}
+      BRAIN_MCP_SERVER_NAME: ${BRAIN_MCP_SERVER_NAME:-}
+      CODING_MCP_SERVER_NAME: ${CODING_MCP_SERVER_NAME:-}
+      VOICE_URL: ${VOICE_URL:-http://127.0.0.1:8884}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+      MAP_TILE_ORIGIN: ${MAP_TILE_ORIGIN:-}
+      MATRIX_HOMESERVER_ORIGIN: ${MATRIX_HOMESERVER_ORIGIN:-}
+      ASSIST_PROXY_SECRET: ${ASSIST_PROXY_SECRET:-}
+      ASSIST_LAN_EMAIL: ${ASSIST_LAN_EMAIL:-}
+      ASSIST_REASONING_MODEL: ${ASSIST_REASONING_MODEL:-}
+      VOICE_CHAT_VOICE: ${VOICE_CHAT_VOICE:-}
+      VOICE_CHAT_MODEL: ${VOICE_CHAT_MODEL:-}
+      DASHBOARD_LAN_HOSTS: ${DASHBOARD_LAN_HOSTS:-}
+      ERI_PUBLISHED: ${SB_DASHBOARD_PORT:-127.0.0.1:8769}
+    volumes:
+      - kuzu:/data/kuzu
+      - wiki:/data/wiki
+      - ${CONNECTOR_SECRETS_DIR:-./secrets/connectors}:/run/secrets/connectors:ro
+      - repos:/repos:ro
+      - graphs:/graphs:ro
+      - graphs-global:/graphs-global:ro
+    ports:
+      - "127.0.0.1:${SB_API_PORT:-8050}:8050"
+      - "${SB_BRAIN_MCP_PORT:-${SB_MEM0_MCP_PORT:-127.0.0.1:8767}}:8766"  # compat:old-name
+      - "${SB_CODING_MCP_PORT:-127.0.0.1:8768}:8767"
+      - "${SB_BRAIN_MCP_OAUTH_PORT:-${SB_MEM0_MCP_OAUTH_PORT:-127.0.0.1:8777}}:8776"  # compat:old-name
+      - "${SB_CODING_MCP_OAUTH_PORT:-127.0.0.1:8778}:8777"
+      - "${SB_DASHBOARD_PORT:-127.0.0.1:8769}:8769"
+    healthcheck:
+      # Every enabled role must be running and pass its own probe; `docker exec eri-core python -m eri_core --status` says which.
+      test: ["CMD", "python", "-m", "eri_core", "--check"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 90s
+
+  # Who waited for one of the four services waits for the core container.
+  eri-brain-ingest:
+    logging: *default-logging
+    depends_on: !override
+      eri-core:
+        condition: service_healthy
+  brain-assist:
+    logging: *default-logging
+    depends_on: !override
+      eri-core:
+        condition: service_healthy
+  brain-auth:
+    logging: *default-logging
+    depends_on: !override
+      eri-core:
+        condition: service_healthy
+
+  # The four per-service containers are the `split` topology: out of the way, still there for whoever wants them
+  # (COMPOSE_PROFILES=split with this overlay removed from COMPOSE_FILE; never both: the ports are the same).
+  eri-brain-api:
+    logging: *default-logging
+    profiles: !override ["split"]
+  eri-rag-api:
+    logging: *default-logging
+    profiles: !override ["split"]
+  eri-mcp:
+    logging: *default-logging
+    profiles: !override ["split"]
+  eri-brain-dashboard:
+    logging: *default-logging
+    profiles: !override ["split"]

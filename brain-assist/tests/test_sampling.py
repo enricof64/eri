@@ -39,13 +39,13 @@ def test_code_entry_carries_the_profile_for_local_models_only(monkeypatch):
     monkeypatch.setattr(chat_prefs, "get", lambda u: {"sampling_code": "creativo"})
     local = mr.Model.__new__(mr.Model)
     object.__setattr__(local, "paid", False)
-    row = model_choice.with_sampling({"id": "x"}, local, mr.REASONING_ON, "enrico")
+    row = model_choice.with_sampling({"id": "x"}, local, mr.REASONING_ON, "ellis")
     assert row["sampling"] == sampling.params("creativo", True)
-    off = model_choice.with_sampling({"id": "x"}, local, mr.REASONING_OFF, "enrico")
+    off = model_choice.with_sampling({"id": "x"}, local, mr.REASONING_OFF, "ellis")
     assert off["sampling"] == sampling.params("creativo", False)
     paid = mr.Model.__new__(mr.Model)
     object.__setattr__(paid, "paid", True)
-    assert "sampling" not in model_choice.with_sampling({"id": "x"}, paid, None, "enrico")
+    assert "sampling" not in model_choice.with_sampling({"id": "x"}, paid, None, "ellis")
 
 
 def test_tool_steps_never_get_a_presence_penalty(monkeypatch):

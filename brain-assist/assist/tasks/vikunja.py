@@ -3,9 +3,8 @@
 
 `DirectVikunja(url, token)`: the person's own API token (connector `tasks`,
 `backend = vikunja`, fields `vikunja_url` / `vikunja_token`). Full model:
-labels, subtasks, reminders, repeat. It is also the source of the one-shot
-migration to CalDAV (`tasks/migrate.py`). The install's single legacy account
-behind eri-brain-api (`Mem0Vikunja`) was removed on 2026-10-13.
+labels, subtasks, reminders, repeat. It is also the source of the optional
+one-shot migration to CalDAV (`tasks/migrate.py`, docs/operate/vikunja-migration.md).
 
 Mapping notes (lossy where Vikunja has no equivalent): no "all day" in
 Vikunja — a due at local midnight reads back as a day; priority 4–5 read as

@@ -33,6 +33,8 @@ TARGETS=(
   "eri-brain-ingest/requirements.lock         3.14.8  gnu  eri-brain-ingest/requirements.txt"
   "eri-mcp/requirements.lock                  3.14.8  gnu  eri-mcp/requirements.txt"
   "eri-rag-api/requirements.lock      3.14.8  gnu  eri-rag-api/requirements.txt"
+  # The core image (ERI_ROLES): the api, rag and mcp roles share ONE environment, the union of the three.
+  "eri-core/requirements.lock         3.14.8  gnu  eri-brain-api/requirements.txt eri-rag-api/requirements.txt eri-mcp/requirements.txt"
   "docs-index/requirements.lock       3.14.8  gnu  docs-index/requirements.txt"
   "noop-bridge/requirements.lock         3.14.8  gnu  noop-bridge/requirements.txt"
   "integrations/mealie/server/requirements.lock          3.14.8  gnu  integrations/mealie/server/requirements.txt"

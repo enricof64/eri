@@ -54,7 +54,7 @@ def test_put_get_roundtrip_and_encrypted_at_rest(client, fake, _store):
 
 
 def test_profile_is_per_user_and_never_crosses(client, fake):
-    a, b = _h(fake, "erin", "sbmcp_a"), _h(fake, "chiara", "sbmcp_b")
+    a, b = _h(fake, "erin", "sbmcp_a"), _h(fake, "casey", "sbmcp_b")
     client.put("/v1/app/voice-profile", json=_p([_c("it", "normal", 100)]), headers=a)
     assert client.get("/v1/app/voice-profile", headers=b).status_code == 404
     client.put("/v1/app/voice-profile", json=_p([_c("en", "loud", 50, 2.0)]), headers=b)

@@ -29,6 +29,9 @@ class SiYuan(Connector):
                "help": "Si configura taccuino per taccuino, con la possibilità "
                        "di attivare la distillazione in memorie."}
     consumers = ["eri-brain-api", "eri-brain-ingest"]
+    ingest_sources = (
+        ("siyuan", "ingest_core.sources.notes:ingest_siyuan", 50),
+    )
 
     # TODO(migration): port `ingest_siyuan` here. `list()` = SQL query on
     # `/api/query/sql` for the documents of the enabled notebooks, with `updated`

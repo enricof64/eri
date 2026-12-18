@@ -75,6 +75,7 @@ eri-rag-api/test_*.py
 eri-brain-mcp/tests/
 eri-coding-mcp/tests/
 eri-mcp/tests/
+eri-core/tests/
 # tests/ è alla radice; i test dentro packages/ (test_auth.py, test_registry.py)
 # restano nell'immagine di proposito: sono accanto al codice che verificano e
 # pesano pochi KB.

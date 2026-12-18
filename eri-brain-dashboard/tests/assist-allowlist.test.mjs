@@ -69,7 +69,7 @@ function assistRoutes() {
 // ── dashboard literals ──────────────────────────────────────────────────────
 const U = '01J0000000000000000000000Z'; // 26 Crockford chars, as the ULIDs
 const IDS = {
-  spaces: ['ws_' + U, 'personal:enrico'], projects: ['pr_' + U], tickets: ['tk_' + U, 'ERI-12'],
+  spaces: ['ws_' + U, 'personal:ellis'], projects: ['pr_' + U], tickets: ['tk_' + U, 'ERI-12'],
   attachments: ['ta_' + U, '0'],   // ta_: a ticket's attachment; 0: the position of an e-mail card's attachment (SPEC §865)
   sessions: ['0123456789abcdef0123456789abcdef', '0123456789abcdef'],
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],

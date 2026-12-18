@@ -3,7 +3,7 @@
 
 Why this exists (full story in commit `fix(messaggi): stop guessing which WA
 account a shared group is sending from`, #268): a WhatsApp group bridged on
-more than one of the owner's numbers (e.g. "Amore") has a bridge-internal
+more than one of the owner's WhatsApp numbers (a shared group) has a bridge-internal
 notion of which number is currently sending — mautrix-whatsapp's own
 `!wa set-preferred-login` sets `user_portal.preferred` — but never publishes
 it anywhere a Matrix client can read (verified live: neither the portal's

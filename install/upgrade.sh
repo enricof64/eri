@@ -20,7 +20,7 @@ set -o pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 ENV_FILE="$ROOT/.env"
-BUILT="eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
+BUILT="eri-core eri-brain-api eri-rag-api eri-mcp brain-assist eri-brain-dashboard eri-brain-ingest"
 YES=0; WANT=""; CHECK_NAMES=0
 for a in "$@"; do
   case "$a" in
@@ -62,7 +62,7 @@ if [ "$CHECK_NAMES" = 1 ]; then
   for f in $FILES; do
     [ -f "$f" ] || continue
     for v in $OLDVARS; do
-      if grep -qE "^[[:space:]]*${v}[=:]" "$f" 2>/dev/null; then say "$f sets $v: still read as a fallback, but rename it to the ERI_/BRAIN_ name (docs/operate/env-reference.md)."; fi
+      if grep -qE "^[[:space:]]*${v}[=:]" "$f" 2>/dev/null; then say "$f sets $v: still read as a fallback, but rename it to the ERI_/BRAIN_ name (docs/operate/configuration.md)."; fi
     done
     for s in $OLDSVC; do
       if grep -q "$s" "$f" 2>/dev/null; then say "$f mentions the hostname $s: resolves through the alias for one release, then edit it."; fi

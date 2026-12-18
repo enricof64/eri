@@ -46,4 +46,4 @@ and the Markdown mirror are **not** covered by them. Read
 ## 6. Keep it up to date
 
 `git pull && bash install/upgrade.sh`, with an immutable `SB_TAG`: [Upgrade guide](operate/upgrade.md).
-Retention (chat history, trash) and every other option: [Environment reference](operate/env-reference.md).
+Retention (chat history, trash) and every other option: [Configuration, incl. the generated list of every variable](operate/configuration.md#complete-variable-list-generated).
