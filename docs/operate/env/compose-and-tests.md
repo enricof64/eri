@@ -101,6 +101,7 @@ are pinned by digest, so overriding them is a reviewed change.
 | `ERI_MODELS_IMAGE` | `ghcr.io/mostlygeek/llama-swap:v278-cpu-b12921@sha256:...`; `v278-cuda-b12921` with the GPU overlay | Image of the bundled `models` service (llama-swap with llama.cpp, profile `models`). `docker-compose.models-gpu.yml` switches the default to the CUDA build. |
 | `ERI_VOICE_IMAGE` | `ghcr.io/speaches-ai/speaches:0.9.0-rc.3-cpu@sha256:...` | Image of the `speaches` speech-to-text service (profile `voice`). |
 | `ERI_VOICE_MEM_LIMIT` | `3g` | Memory limit of the `speaches` container, in Docker notation (`3g`, `4096m`). Raise it for a larger Whisper model. |
+| `ERI_CORE_MCP_MEM_LIMIT` | `768m` | Memory limit of the `eri-mcp` container in the combined core and MCP Compose file, in Docker notation (`768m`, `1g`). |
 
 `./install.sh --with-models` and `--with-rerank` write the compose-file and profile selection for you.
 
