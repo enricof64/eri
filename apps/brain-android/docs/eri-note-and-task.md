@@ -112,9 +112,9 @@ optional integration, the person's own Vikunja; the app talks only to `/v1/tasks
 - Settings via Gradle properties: `brain.tasks.applicationId` (`io.github.enricof64.eri.tasks`),
   `brain.tasks.appName` (`ERI Task`), `brain.chat.applicationId` / `brain.chat.appName`,
   `brain.defaultServerUrl`, `brain.assistantName`. CI: `android-apk.yml` (manuale: `android-tasks-apk.yml`), artifact
-  `eri-task-debug`, file `eri-task-<ver>-debug.apk`, published under `<server>/app/eri-task/`
-  (Obtainium regex `eri-task-([0-9.]+)`).
+  `eri-task-debug`, file `eri-task-<ver>-debug.apk`; signed release APKs come from the
+  `task-vX.Y.Z` GitHub releases (Obtainium filter `^eri-task-`, see `docs/guide/obtainium.md`).
 - **Run** (2026-10-13): emulator Android 35 against a fake `/v1/tasks`: onboarding, Today
   with overdue, quick add «chiamare Anna domani alle 18 #casa !alta» (chips, POST to the
-  right list), editor, completing a monthly task moved its due date on the server. Not yet
-  run on the test phone nor against the real brain-assist.
+  right list), editor, completing a monthly task moved its due date on the server. Not
+  recorded here: a run on a real phone (the apps were run on the emulator in this entry).

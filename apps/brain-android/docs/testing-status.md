@@ -51,10 +51,16 @@ tests green), **run** (actually run, with evidence).
 | §183 ERI Chat in the car: secondary shortcuts "Take me home"/"Music"/"Read my messages", installation origin check | ✅ | ✅ `CarExtrasTest` | ❌ to be tried in the car |
 | §172 ERI Chat in the car does things on the phone: hands-free calls (ERI paused during the call), SMS, "read me my messages", navigation on the car screen, music, volume, timer, contacts, calendar; voice confirmation; "ERI in the car" page for permissions | ✅ | ✅ `CarPhoneToolsTest` (order, confirmations, permissions, pause during call) + 3 in `VoiceSessionTest` | ❌ no DHU here; to be tried in the car (steps below) |
 
-**"Run" means Android 35 emulator + fake server** (fixed replies,
-same shape as the real server read from its code), on 2026-10-06. It has **not**
-yet been run on the test phone nor against the real `brain-assist`:
-a test `sbmcp_*` token is needed.
+**"Run" in the table means Android 35 emulator + fake server** (fixed replies,
+same shape as the real server read from its code), from 2026-10-06 on; a ❌ in the
+"Run" column means no recorded run of that part, not that it fails.
+
+**Real phone.** ERI Chat and ERI Brain (pairing, Today, chat, the Assist, voice) are
+used every day on a real Android phone against a real server, so those paths have had
+far more use than this table records. The satellite apps (ERI Note, ERI Task, ERI Message,
+ERI Telefono) and other hardware are less proven, and the ❌ rows (P2 "Hands" tools, P3 "Eyes",
+Deep Search, the live chat view, ERI Code sessions in the app, Android Auto in a real car,
+Gemma 4 on the phone) have no recorded run.
 
 ### What running found, that compiling did not see
 
