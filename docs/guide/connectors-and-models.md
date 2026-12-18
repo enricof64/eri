@@ -50,7 +50,7 @@ decides what they may see.
 | Jellyfin, Radarr, Sonarr, Prowlarr, SABnzbd, Deluge, Aurral, slskd, Navidrome, Jellyseerr, Audiobookshelf | The media agent |
 | Tasks | Which task store a person uses (stores register themselves, see *Adding a Task Backend*): CalDAV VTODO by default (bundled Radicale, Nextcloud or any CalDAV server). Optional, for whoever already runs Vikunja: in *Connected modules*, connector `tasks`, set `backend = vikunja` plus `vikunja_url` and `vikunja_token`; it then takes precedence over CalDAV for that person only (the URL can also default install-wide through the `VIKUNJA_URL` env of brain-assist). The old install-wide Vikunja account (`TASKS_LEGACY_VIKUNJA`) was removed on 2026-10-13 |
 
-Credentials go in the dashboard (**Settings → My connections**) or in the
+Credentials go in the dashboard (**Settings → My links**) or in the
 environment. The resolution order is always registry first, environment second,
 so an existing deployment configured through `.env` keeps working and can move
 to the UI one service at a time. Secret fields are **encrypted at rest** with
@@ -94,7 +94,7 @@ a connector. Nothing else is edited (no resolver, route, feature list or Dockerf
    `tasks.unsupported`). The slug is public API: it never changes once shipped.
 2. **The connector** (only if it has its own credentials):
    `packages/brain_core/connectors/<slug>.py`, as in "Adding a connector is one file". The person
-   then sets `backend = <slug>` in *Attivita (ERI Task)*.
+   then sets `backend = <slug>` in *Tasks (ERI Task)*.
 
 [`vikunja.py`](../../brain-assist/assist/tasks/vikunja.py) is the reference (adapter, mapping,
 `_build`, `STORE`). Run `tests/test_tasks_registry.py` (a module that is neither an adapter nor

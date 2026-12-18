@@ -11,8 +11,8 @@ Any distribution with Docker Engine works (amd64 or arm64).
 
 ## Install
 
-Follow the [Quickstart](quickstart.md): `./install.sh` sets up the minimal
-profile. Your user must be able to run `docker` (member of the `docker`
+Follow the [Quickstart](quickstart.md): `./install.sh` sets up the
+`essential` profile by default. Your user must be able to run `docker` (member of the `docker`
 group, or rootless Docker).
 
 ## A model server on the same machine

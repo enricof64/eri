@@ -30,6 +30,8 @@ pull requests.
 
 ## For the owner: make the packages public
 
+The `enricof64/eri` packages are public: an anonymous `docker pull` works (checked 2026-12-18 for `eri-brain-api`, `eri-core`, `eri-mcp`, `brain-assist`). This section is for a fork, or for a package that is new.
+
 A repository being public does **not** make its container packages public. Until each package
 is public, anonymous `docker pull` fails and every installer falls back to the long local build.
 Visibility is a deliberate owner action (nothing in the workflows changes it):

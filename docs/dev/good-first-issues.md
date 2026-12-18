@@ -3,7 +3,7 @@
 Twenty small, well-bounded jobs for someone who has just arrived. Each one
 was found by reading the code or the SPEC, and every file named here exists on
 `main` today. They are **not yet GitHub issues**: this list is the draft that
-the maintainers turn into issues on the day the repository goes public (title,
+the maintainers turn into issues (none is open yet; title,
 labels and body below are ready to paste). If you read this on GitHub and the
 issue already exists, go to the issue: it has the discussion.
 

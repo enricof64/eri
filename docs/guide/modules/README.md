@@ -1,7 +1,7 @@
 # Module setup guides
 
 Each page explains what ERI does with one service, what you need, how to set it up, how to test it,
-and its known limits. Most services are linked **per person** from *Settings → I miei collegamenti*
+and its known limits. Most services are linked **per person** from *Settings → My links*
 in the dashboard. Some are set up by the administrator on the server.
 
 | Guide | Service | Who sets it up |

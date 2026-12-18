@@ -2,8 +2,8 @@
 
 > Optional Linux pre-check (klib compile of all modules, no Mac, runs on PRs touching `core/**` or `app-ios-*`): `.github/workflows/ios-compile-linux.yml`, not part of "Checks result"; it does not verify link or tests.
 
-Workflow: `.github/workflows/ios-build.yml`. **Manual only** (`workflow_dispatch`): the repository is private and GitHub's hosted macOS runners
-cost about ten times a Linux minute, so nothing here runs on a pull request or a push.
+Workflow: `.github/workflows/ios-build.yml`. **Manual only** (`workflow_dispatch`): macOS jobs are slow and scarce (and were billed at about ten times a Linux minute while the
+repository was private), so nothing here runs on a pull request or a push.
 
 ## How to run it
 
@@ -53,7 +53,7 @@ launch one app when you changed one app. `tests=true` adds the simulator unit te
 
 ## TestFlight workflow: per-app, affected-only, with automatic retries
 
-Workflow `ios-testflight.yml` (calls `ios-testflight-build.yml`, one call per app). Four apps: `chat`, `brain`, `note`, `task`.
+Workflow `ios-testflight.yml` (calls `ios-testflight-build.yml` on `macos-15` with `secrets: inherit`, one call per app). This is the normal release path; the Mac script of [testflight.md](testflight.md) is the fallback. Four apps: `chat`, `brain`, `note`, `task`.
 
 **Which apps.** Owner rule: never release every app every time. Dispatch input `apps` defaults to `auto`: only the apps whose code
 changed since THEIR last iOS release, each at its own next version, chosen by the shared planner `.github/scripts/release-plan.py

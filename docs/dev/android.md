@@ -1,8 +1,8 @@
 # Android apps
 
 The apps live in `apps/brain-android/`. It is one Gradle build: Kotlin
-Multiplatform `core:*` libraries, plus four Android apps that talk to
-brain-assist. The full status table, the design choices and per-app notes are
+Multiplatform `core:*` libraries, plus the Android apps (ERI Brain, Chat, Note,
+Task, Phone, Messaggi and the Android Auto app) that talk to brain-assist. The full status table, the design choices and per-app notes are
 in [`apps/brain-android/README.md`](../../apps/brain-android/README.md), which
 is in Italian. The client–server contract is
 [`docs/brain-assist/SPEC.md`](../brain-assist/SPEC.md) (§1–§2, plus the
@@ -38,7 +38,7 @@ Rules:
 
 - **`commonMain` is platform-free.** No `android.*` or `java.*` in KMP
   modules; `PureCommonMainTest` enforces this. Only the Android target is
-  enabled, and iOS is planned on the same `core:*`.
+  enabled in the platform-free modules checked by that test, and the iOS apps (`app-ios-*`) build on the same `core:*`.
 - **Apps never depend on each other.** At runtime they talk only through
   intents (for example, profile sharing behind a `signature` permission).
 - **Convention plugins.** `build-logic/convention` provides
@@ -80,7 +80,7 @@ cd apps/brain-android
   :app-tasks:testDebugUnitTest :app-tasks:lintDebug :app-tasks:assembleDebug
 ```
 
-`.github/android-apps.json` lists exactly the tasks CI runs for each app; use
+`.github/android-apps.json` lists exactly the tasks CI runs for each app (including the Phone, Messaggi and Auto apps, not in the table below); use
 the ones for the app you touched.
 
 | App | Workflow | Tests | Lint |
@@ -211,7 +211,7 @@ what the PR checks build. To install an R8 build on a test phone, add
 `-Pbrain.release.signWithDebugKey=true`, which signs the APK with the debug
 key. **Never publish** an APK built that way.
 
-**Building it.** Start from a clean checkout of the commit you release. Use a
+**Building it.** This is the manual route; the normal one is the `android-release.yml` workflow below. Start from a clean checkout of the commit you release. Use a
 container like the one above, and pass the version numbers CI would compute:
 
 ```bash
@@ -233,7 +233,7 @@ signature before you hand them out. All four must show the same certificate
 digest:
 
 ```bash
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs <apk>
+$ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs <apk>
 ```
 
 **Publishing a release (CI).** `.github/workflows/android-release.yml` is started **by hand only**
@@ -241,8 +241,8 @@ $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs <apk>
 tag. Owner rule: only the apps that were actually updated get a new version and a release.
 
 ```bash
-gh workflow run android-release.yml            # apps=auto, bump=patch
-gh workflow run android-release.yml -f apps=chat,note -f bump=minor
+gh workflow run android-release.yml            # apps=auto, bump=patch, channel=dev (pre-release)
+gh workflow run android-release.yml -f apps=chat,note -f bump=minor -f channel=stable
 gh workflow run android-release.yml -f apps=all
 ```
 
@@ -284,19 +284,35 @@ released whether or not they changed. The planner is reusable for other platform
 prints the JSON plan (`.github/scripts/release-plan.py --help`). Tests:
 `tests/test_release_plan.py`, `tests/test_android_release_carry.py`, `tests/test_android_affected.py`.
 
-**Obtainium (per app, once).** Checked in Obtainium's source (`github.dart`,
+**Channels (stable and dev).** Same app, same package name, same signing key, same tag and version
+scheme: only the GitHub Release flag differs. A **dev** release is a GitHub *pre-release*; a **stable**
+release is a normal one. The `android-release.yml` input `channel` is `dev` by default, so nothing reaches
+everyone by accident, and the first line of the release notes says `Channel: dev (pre-release)` or
+`Channel: stable`. Obtainium and similar trackers skip pre-releases unless asked, so everyone gets stable
+and only people who opt in get dev. To follow dev, open the app's entry in Obtainium and turn on
+**Include prereleases**. The workflow `android-promote.yml` (gated by the `release` environment like the release job; a dispatch from `main` is allowed by its deployment policy) promotes a tested dev release without rebuilding it, and can pull a bad
+stable back to dev:
+
+```
+gh workflow run android-promote.yml -f app=chat -f version=1.1.25
+gh workflow run android-promote.yml -f app=chat -f version=1.1.25 -f channel=dev
+```
+
+Every release published before channels existed is stable.
+
+**Obtainium (per app, once).** User-facing guide: [docs/guide/obtainium.md](../guide/obtainium.md). Checked in Obtainium's source (`github.dart`,
 `apps_provider_updates.dart`): the version of a GitHub release is its tag (or its title),
 the update test is «installed versionName differs from that string», and nothing is read
 from the APK. So set, for each of the six entries:
 
 | Setting | Value |
 |---|---|
-| Filter APKs by regular expression | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
+| Filter links by regex (older builds: Filter APKs by regular expression) | `^eri-chat-` (and `brain`, `note`, `task`, `phone`, `messaggi`) |
 | Fallback to older releases | on (the newest release is often another app's) |
-| Trim version string with RegEx | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
+| Version regex (older builds: Trim version string with RegEx) | `\d+\.\d+\.\d+` (`chat-v1.1.21` and `1.1.21` then match) |
 | Reconcile version string with version detected from OS | on (default) |
 
-Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
+Add **Include prereleases** only to follow the dev channel. Each app's Obtainium entry sees only its own releases moving, so an app that was not updated
 shows no update.
 
 **What is pinned.** The repo pins every version: Gradle in

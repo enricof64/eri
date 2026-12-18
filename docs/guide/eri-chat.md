@@ -22,12 +22,18 @@ without your data.
 | Client | State (verified in the repository) |
 |---|---|
 | Web | The **Chat** tab of the dashboard (`http://<host>:8769`). Served by your own server. |
-| Android | `ERI Chat` is released as an APK on [GitHub Releases](https://github.com/enricof64/eri/releases) (tags `chat-v1.1.N`), signed with the project's release key, with `SHA256SUMS`. Install and update with [Obtainium](../../apps/README.md#install-the-apps). Many parts were run on an emulator only: [testing status](../../apps/brain-android/docs/testing-status.md). |
-| iOS | Internal TestFlight testing on physical devices; not on the App Store. |
+| Android | `ERI Chat` is released as an APK on [GitHub Releases](https://github.com/enricof64/eri/releases) (tags `chat-v1.1.N`), signed with the project's release key, with `SHA256SUMS`. Install and update with [Obtainium](obtainium.md) (stable by default, dev builds are opt-in pre-releases). Many parts were run on an emulator only: [testing status](../../apps/brain-android/docs/testing-status.md). |
+| iOS | Internal TestFlight testing on physical devices (Brain, Chat, Note, Task); not on the App Store and not yet a daily driver. |
 | Desktop (macOS, Windows) | `ERI Chat` as a Tauri shell around the web client, GitHub **pre-release**, unsigned: [`apps/eri-desktop`](../../apps/eri-desktop/README.md). |
 | Terminal | QuERI, the `eri` command, below. |
 
 Android Auto (a voice call with ERI in the car) is in ERI Chat only.
+
+**The other apps.** ERI Brain is the memory layer on the server *and* the hub app on the phone: it holds your
+server profile and the other apps of the same signature can reuse it (**Use the ERI Brain profile**, confirmed
+each time). Every app can also pair and run on its own. ERI Note and ERI Task are light companions (notes and
+tasks); ERI Message (a client for your own Matrix server) and ERI Telefono (a secondary dialer) are optional
+Android-only extras. See [Android apps](modules/android-apps.md).
 
 ## What you can do
 
@@ -68,7 +74,9 @@ without an ERI server if you give it a local model or your own API key. Install 
 
 ## Proactive agents and Crews
 
-Everything in this section is off by default and enabled by the server's operator. The facts below were
+Everything in this section is opt-in: off by default and enabled by the server's operator. A write or a send
+from an autonomous run is never executed on its own: it waits for your approval on a chat card or a phone
+notification. The facts below were
 checked against the code under `brain-assist/assist/` (`agents/autonomy.py`, `agents/triggers.py`,
 `schedules/capability.py`, `proactive/agent_events.py`, `proactive/prefs.py`, `proactive/store.py`,
 `crews/`).
@@ -109,7 +117,8 @@ LAN or VPN only), `event` and `mail` (a second switch, `AGENT_MAIL_TRIGGER`). Th
 
 Defaults: **12 triggers per hour and 60 per day** per person (`AGENT_TRIGGERS_PER_HOUR`,
 `AGENT_TRIGGERS_PER_DAY`), a **30 s cooldown** after an event is handled, and **30 days** of history.
-The person's **quiet hours (22:30 to 07:30)** delay a trigger until they end. The payload is data, never
+The person's **quiet hours (22:30 to 07:30)** delay a trigger until they end; they apply to event triggers
+only, not to cron schedules or Crews. The payload is data, never
 instructions.
 
 ### Crews (Experimental)
@@ -130,6 +139,15 @@ A Crew is a team of agents with one lead. Needs `CREWS=1`.
 
 Specifications: SPEC 264 (autonomy), 424 (schedule checks), 425 (roster), 426 (triggers), 854 (Crews),
 880 (capability classes), in [`docs/brain-assist/spec/`](../brain-assist/spec/).
+
+## Mail and settings
+
+Agents can have their own mailboxes. The agents' mailboxes view in the Mail client is read-only (a record of
+what each agent did with each mail, with Approve and Reject only for a reply draft that is still waiting:
+[Mail client](../operate/mail-client.md)), and `mail_read` reads a long message page by page with `offset`.
+The server's operator can change module toggles, modes, mailboxes and retention from the dashboard (System,
+Instance) instead of the environment; a variable set in the environment wins and locks the field
+([configuration](../operate/configuration.md#settings-you-can-change-from-the-ui-spec-8378)).
 
 ## Configuration
 

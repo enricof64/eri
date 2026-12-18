@@ -5,20 +5,22 @@ answers it.
 
 | I need to… | Read |
 |---|---|
-| Install ERI Brain on my computer | [Quickstart](install/quickstart.md) |
+| Install ERI (the memory and the assistant) on my computer | [Quickstart](install/quickstart.md) |
 | Install on Linux, macOS or Unraid (platform notes) | [Install by platform](install/README.md) |
 | Know what hardware it needs | [Hardware requirements](#hardware-requirements) below |
-| Learn to use it | [Using ERI](guide/using-eri.md) |
+| Learn to use it | [ERI Chat](guide/eri-chat.md), [Using ERI](guide/using-eri.md) |
+| Install the Android apps | [Android apps](guide/modules/android-apps.md), [Obtainium](guide/obtainium.md) |
 | Share projects with other people | [Spaces and projects](guide/spaces-and-projects.md) |
 | Connect Nextcloud, calendar, mail, Home Assistant or other services | [Modules](guide/modules/README.md) |
 | Know which parts are stable and which are experimental | [Stable and experimental](guide/features.md#stable-and-experimental) |
-| Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [Architecture for developers](dev/architecture.md) |
+| Understand how the parts fit together | [Architecture](ARCHITECTURE.md), [memory layer through MCP](how-it-works/memory-via-mcp.md), [the full stack](how-it-works/full-stack.md), [Architecture for developers](dev/architecture.md) |
 | Upgrade, fix a problem, change a setting | [Upgrade](operate/upgrade.md), [Troubleshooting](operate/troubleshooting.md), [Configuration](operate/configuration.md) |
 | Put it on the internet or on my LAN | [Deployment and exposure](deploy/README.md) |
 | Back up and restore my data | [Backup and restore](deploy/backup-restore.md) |
 | Contribute code or documentation | [CONTRIBUTING](../CONTRIBUTING.md), [Developer guides](dev/README.md), [AGENTS](../AGENTS.md) |
 | Report a vulnerability or read the security model | [SECURITY](../SECURITY.md), [Security for developers](dev/security.md) |
-| Check the licence and third-party code | [LICENSE](../LICENSE), [Third-party notices](../THIRD_PARTY_NOTICES.md) |
+| Check the licence and third-party code | [LICENSE](../LICENSE), [Licensing in practice](LICENSING.md), [Third-party notices](../THIRD_PARTY_NOTICES.md) |
+| Know how the project is built and where it is going | [How this is built](how-this-is-built.md), [Roadmap](ROADMAP.md) |
 
 ## Hardware requirements
 

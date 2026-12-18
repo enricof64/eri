@@ -1,4 +1,4 @@
-# apps/brain-android: the "ERI Brain" app (formerly Second Brain) + Brain Assist, "ERI Chat", "ERI Note", "ERI Task"
+# apps/brain-android: ERI Brain (with the Assist), ERI Chat, ERI Note, ERI Task, ERI Message, ERI Telefono
 
 One Gradle build, **several apps on a common core** (Kotlin Multiplatform
 libraries under `core/`, the apps do not depend on one another). Contract with the
@@ -8,17 +8,17 @@ server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).
 
 | App | Module | In one line |
 |---|---|---|
-| **ERI Brain** | `androidApp` | The complete app (launcher) and the **Assist**: the panel that rises over the current app with the side key (SPEC §0) |
-| **ERI Chat** | `app-chat` | Chat by projects on the server's history (SPEC §16); the only ERI in Android Auto (SPEC §179) |
+| **ERI Brain** | `androidApp` | The hub: the complete app (launcher, Today view), the **Assist** (the panel that rises over the current app with the side key, SPEC §0) and the profile the other apps can reuse |
+| **ERI Chat** | `app-chat` | Chat by projects on the server's history (SPEC §16), agents, ERI Code sessions; the only ERI in Android Auto (SPEC §179) |
 | **ERI Note** | `app-notes` | Offline-first notes on the user's Nextcloud Notes or ERI's own notes store (SPEC §24) |
-| **ERI Task** | `app-tasks` | Offline-first tasks behind brain-assist's `TaskBackend` (SPEC §36) |
+| **ERI Task** | `app-tasks` | Offline-first tasks behind brain-assist's `TaskBackend`: CalDAV on your Nextcloud by default (SPEC §36) |
 | **ERI Telefono** | `app-phone` | Released as `phone-v1.1.N`: secondary dialer with T9, recents, contacts, WhatsApp "Call with", experimental recording (SPEC §189) |
-| **ERI Message** | `app-messaggi` | Messaging client (SPEC 530+) |
-| **ERI Auto** | `app-auto` | ERI in Android Auto only, a small companion app meant for Google Play: microphone, calls and contacts, no SMS (SPEC §901) |
-| iOS entry points | `app-ios-*` | iOS shells over the same KMP modules (nothing of them is built on Linux) |
+| **ERI Message** | `app-messaggi` | Client for your own Matrix server (SPEC 530+) |
+| **ERI Auto** | `app-auto` | ERI in Android Auto only, a small companion app meant for Google Play (not in the GitHub releases): microphone, calls and contacts, no SMS (SPEC §901) |
+| iOS entry points | `app-ios-{brain,chat,note,task}` | iOS shells over the same KMP modules (internal TestFlight only; they are not built on Linux, only compiled to klib) |
 
 Shared libraries live in `core/` (`model`, `network`, `assist`, `designsystem`,
-`onboarding`, `push`, `sync`, `today`, `phone`, `brainshell`, `messaggi`): see
+`onboarding`, `push`, `sync`, `today`, `phone`, `brainshell`, `messaggi`, plus `chatui`, `finance`, `kanban`, `notes`, `store`, `tasks`, `wiki`): see
 [docs/architecture.md](docs/architecture.md) for the dependency graph and the module table.
 
 ## How to build
@@ -35,9 +35,11 @@ libraries: [docs/build-and-ci.md](docs/build-and-ci.md).
 
 ## How to install
 
-- Signed APKs are published in the **GitHub releases** of `enricof64/eri` (tags `v1.0.N`).
-- Point **Obtainium** at the repository to install and update all the apps in place
-  (they share one signing key). Debug APKs from CI come from the workflow artifacts.
+- Signed APKs are published in the **GitHub releases** of `enricof64/eri`: one release per app, tag `<app>-vX.Y.Z` (for example `chat-v1.1.24`, apps `brain`, `chat`, `note`, `task`, `phone`, `messaggi`).
+- Point **Obtainium** at the repository to install and update the apps in place
+  (they share one signing key; per-app settings in [docs/guide/obtainium.md](../../docs/guide/obtainium.md)). You get **stable** releases by default; to try **dev** builds
+  (GitHub pre-releases, same app and key) turn on *Include prereleases* in that app's Obtainium entry.
+  Debug APKs from CI come from the workflow artifacts.
 - Assist role on the phone: Settings, Apps, Default apps, **Digital assistant**, ERI Brain.
 - Android Auto needs a Play-origin install: see [docs/android-auto.md](docs/android-auto.md).
 
@@ -46,9 +48,10 @@ libraries: [docs/build-and-ci.md](docs/build-and-ci.md).
 "Compiles" (CI green), "tested" (automated tests green) and "run" (actually run, with
 evidence) are three different things. Most of the core, the Assist, the voice session,
 ERI Chat, ERI Note and ERI Task compile, have unit tests and were run on an Android 35
-emulator against a fake server (2026-10-06 and later). Not yet done: running on the
-test phone and against the real `brain-assist` with a real token; the P2 "Hands" device
-tools and the P3 "Eyes" paths were never run; Gemma 4 on the phone was never run (only a
+emulator against a fake server. ERI Chat and ERI Brain are also used daily on a real
+Android phone against a real server; the satellite apps (Note, Task, Message, Telefono)
+and other hardware are less proven. Not yet shown by a recorded run: the P2 "Hands" device
+tools and the P3 "Eyes" paths; Gemma 4 on the phone was never run (only a
 small test model); Android Auto needs trying in a real car or the DHU. The full table
 and what running found that compiling did not see: [docs/testing-status.md](docs/testing-status.md).
 

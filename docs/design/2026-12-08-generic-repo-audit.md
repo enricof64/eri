@@ -1,5 +1,7 @@
 # Is the repository generic, or shaped around its author? (audit of 2026-12-08)
 
+Status: **audit, point in time (2026-12-08)**. The guard it asks for exists as `tests/test_no_people_in_defaults.py`; the findings are those of that day.
+
 **Question.** ERI is going public for everybody. Is the code written for a stranger's install, or for one
 person's server? Three checks, all read-only on production:
 

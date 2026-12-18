@@ -102,16 +102,25 @@ works. See [Nextcloud and CalDAV](modules/nextcloud-caldav.md).
 
 ## Apps
 
-Four apps share the same server:
+ERI is one server with a few small clients, in three tiers. You do not need all of them:
+start with ERI Chat or the web UI.
 
-- **ERI Brain**: the full app, with the Today view and a voice assistant.
-- **ERI Chat**: chat by project, with agents, artifacts and voice.
-- **ERI Note**: notes on your Nextcloud Notes, offline first.
-- **ERI Task**: tasks on CalDAV.
+- **Core:** **ERI Chat** (the assistant you talk to every day: chat by project, agents,
+  artifacts and voice) and **ERI Brain** (the hub app: the Today view, the side-key
+  assistant and your server profile, which the other apps can reuse). The web UI and its
+  desktop wrapper are core too.
+- **Light companions** (optional): **ERI Note** (notes on your Nextcloud Notes or ERI's
+  own notes store, offline first) and **ERI Task** (tasks on CalDAV).
+- **Personal extras** (optional, Android only): **ERI Message**, a client for your own
+  Matrix server, and **ERI Telefono**, a secondary dialer.
 
-To pair a phone, open *Settings → Connect the app*. The QR code works
+Every app can pair and run on its own. On iOS only Brain, Chat, Note and Task exist, in
+internal TestFlight testing, and they are not yet a daily driver.
+
+To pair a phone, open *Settings → Link the app*. The QR code works
 once, within 5 minutes. In the app, choose *Scan a QR*. Details and install
-steps: [Android apps](modules/android-apps.md).
+steps: [Android apps](modules/android-apps.md). The assistant itself, with its agents, ERI Code
+and the opt-in proactive agents and Crews, is described in [ERI Chat](eri-chat.md).
 
 ## Connecting an AI client (MCP)
 

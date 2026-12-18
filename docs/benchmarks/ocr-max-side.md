@@ -2,7 +2,7 @@
 
 Question from the owner: cap the longest side of an image before it reaches
 paddle-ocr, *"if there is no impact and it improves performance"*. The cap is
-in [`mem0-ingest/extractors/ocr_image.py`](../../eri-brain-ingest/extractors/ocr_image.py).
+in [`eri-brain-ingest/extractors/ocr_image.py`](../../eri-brain-ingest/extractors/ocr_image.py).
 
 The cap keeps the aspect ratio and never upscales. The EXIF orientation is
 applied first. Photos stay JPEG at quality 95 without chroma subsampling;
@@ -18,7 +18,7 @@ reasonable opt-in for a memory-tight host; the numbers are below.
 
 ## Where images reach OCR
 
-- `mem0-ingest` → `ocr-proxy` → `paddle-ocr` (PP-OCRv6 medium, OpenVINO, CPU).
+- `eri-brain-ingest` → `ocr-proxy` → `paddle-ocr` (PP-OCRv6 medium, OpenVINO, CPU).
 - **Images** (`_extract_image_ocr`) were sent at their original size. Phone
   photos are 12–48 MP, and scans are up to 14 000 px on the longest side.
 - **Scanned PDFs** are rendered at 150 dpi (an A4 is 1240×1754). The cap
@@ -114,7 +114,7 @@ Reading the table:
 - On a known truth it is not worse, so the change is probably neutral or
   positive. "Probably" is not "measured on the real corpus", so nothing
   changes for anyone until the owner opts in.
-- **Opt-in**: `OCR_MAX_SIDE=3000` in `.env` (mem0-ingest).
+- **Opt-in**: `OCR_MAX_SIDE=3000` in `.env` (eri-brain-ingest).
   - It cuts the OCR service's peak memory from 7.5 to 5.6 GB on this set,
     below the paddle-ocr `mem_limit` (11 GB) with a wider margin.
   - It leaves time unchanged (the detector already limits its own input to
@@ -131,7 +131,7 @@ Reading the table:
 T=/tmp/ocr-bench; mkdir -p $T/out
 for v in orig orig2 noise cap3000 cap2500 cap2000; do
   docker run --rm --network none -m 10g -v $T/models:/root/.paddlex -v $T/imgs:/imgs:ro \
-    -v $T/out:/out -v $PWD/docs/benchmarks/tools:/code:ro -v $PWD/mem0-ingest/extractors/ocr_image.py:/code/ocr_image.py:ro \
+    -v $T/out:/out -v $PWD/docs/benchmarks/tools:/code:ro -v $PWD/eri-brain-ingest/extractors/ocr_image.py:/code/ocr_image.py:ro \
     paddle-ocr:1.1.0-memfix python /code/ocr_max_side.py run $v /imgs /out/$v.json
 done
 docker run --rm -v $T/out:/out:ro -v $PWD/docs/benchmarks/tools:/code:ro paddle-ocr:1.1.0-memfix \

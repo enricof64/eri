@@ -1,5 +1,7 @@
 # Wiki research, Obsidian gap, and the one-or-two MCP question (2026-12-01)
 
+Status: **research and recommendation (2026-12-01)**; what was adopted is in SPEC §806-§809.
+
 Companion of SPEC §806 (wiki), §807 (memory), §808 (graph), §809 (project hub). Everything about **our** code was read on `origin/main`
 (32a21ae8f). Everything about **other projects** was read from the page cited next to it on 2026-12-01; a claim that a page did not
 state is marked «not stated». Rule: we are **MPL-2.0**; we take ideas and open formats, never code from an incompatible licence.

@@ -21,9 +21,9 @@ account can see and control. Access is decided by Home Assistant, not by ERI.
 
 1. In Home Assistant, open your profile (your name, bottom left) → **Sicurezza**. The screen names
    follow the language of your Home Assistant.
-2. At the bottom, **Token di accesso a lunga durata** → **Crea token**. Give it a name, for example «ERI».
+2. At the bottom, **Long-lived access tokens** (in an Italian Home Assistant: *Token di accesso a lunga durata*) → **Create token**. Give it a name, for example «ERI».
 3. Copy the token now: Home Assistant shows it only once.
-4. In the dashboard, go to **Settings → I miei collegamenti**, open the card **Home Assistant**.
+4. In the dashboard, go to **Settings → My links**, open the card **Home Assistant**.
    Paste the token into **Token di accesso a lunga durata**. Leave **URL istanza** empty.
 5. Press **Salva**, then **Prova**.
 

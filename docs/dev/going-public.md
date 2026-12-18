@@ -1,6 +1,10 @@
 # Going public: the day-of runbook
 
-The repository `enricof64/eri` is private. This is the exact sequence for
+> **Status (2026-12-18): done. The repository `enricof64/eri` is public.** This page is now the
+> historical runbook (and the one to repeat for a fork); the text below is written in the
+> tense of the day before the switch.
+
+The repository `enricof64/eri` was private. This is the exact sequence for
 switching it to **public with its full history** (pull requests, releases and
 download URLs stay as they are, so the installed apps and Obtainium keep
 working). Nothing here is done by a script on its own: the switch is the
@@ -121,7 +125,7 @@ pushes.
 | D2 | **Switch to public.** | `gh repo edit enricof64/eri --visibility public --accept-visibility-change-consequences` (or Settings, Danger zone) | `gh repo view --json visibility` says `PUBLIC` |
 | D3 | **Lock down Actions first.** Outside contributors' workflows wait for approval, the token is read-only, only the listed actions are allowed. | `scripts/public-launch.sh --apply --only actions` | no workflow is queued from a fork |
 | D4 | **Security and rules.** Secret scanning, push protection, private vulnerability reporting, the `main` ruleset (PR required, required checks `Checks result` + `Privacy guard` only, no force push, no deletion), release-tag protection, description, topics, Discussions off. | `scripts/public-launch.sh --apply --only security --only ruleset --only repo` | `--only verify` |
-| D4b | **Release environment reviewer (mandatory).** The `release` environment holds the `BRAIN_RELEASE_*` secrets and `android-release.yml` uses it, and **today it has no required reviewer and no deployment-branch/tag policy**: until D4b is done, anyone who can push a tag on the public repository can run a release job with those secrets. Add the owner as Required reviewer (Settings, Environments, `release`) and restrict deployment tags to `v*`. | Settings, Environments | an Android release waits for approval |
+| D4b | **Release environment reviewer (mandatory).** The `release` environment holds the `BRAIN_RELEASE_*` secrets and `android-release.yml` uses it, and, before this step, had no required reviewer and no deployment-branch/tag policy (**done: both are set now**): until D4b is done, anyone who can push a tag on the public repository can run a release job with those secrets. Add the owner as Required reviewer (Settings, Environments, `release`) and restrict deployment tags to `v*`. | Settings, Environments | an Android release waits for approval |
 | D5 | **Images public.** For each package in `.github/images.json` (none is marked private; for `code-sandbox` see T-minus 8: only a package built after the agentmemory removal): GitHub profile, Packages, the package, Package settings, Change visibility, Public (no API for this). Do not touch the legacy `second-brain/*` and `jarvis-*` packages. | web UI | from a machine **logged out of ghcr.io**: `docker pull ghcr.io/enricof64/eri/eri-brain-api:dev` works |
 | D6 | **Self-hosted runners off.** Stop the three runner containers on the server first (a job that starts on a runner while it is being removed fails), then run the script step. It saves each variable's value in the backup directory first, then deletes `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER` (`tests.yml` reads `CI_RUNNER_TESTS` before `CI_RUNNER`: leaving it would queue the tests forever). | server: stop the containers; then `scripts/public-launch.sh --apply --only runners` | `gh api repos/enricof64/eri/actions/runners` shows 0; `gh variable list` has **no `CI_RUNNER*` variable** (`CI_RUNNER`, `CI_RUNNER_TESTS`) and no `ARM64_RUNNER`: `gh variable list --json name --jq '[.[].name|select(test("^(CI_RUNNER|ARM64_RUNNER)"))]|length'` prints `0`, and so does the `runner variables left:` line of `--only verify` |
 | D7 | **Prove the walls hold.** Open a throwaway PR from a second account's fork: its workflows must wait for approval; after approving, check that the jobs run on `ubuntu-24.04`, see no secret, and that `Checks result` and `Privacy guard` can turn green (the ruleset needs nothing else from a fork). Close it. | web UI | PR shows "workflows awaiting approval" |
@@ -192,7 +196,7 @@ After a rollback:
   deliberately **not** required: it is a commit status `pr.yml` writes with
   `github.token`, which is read-only on a fork PR (the write only warns), so it
   would stay pending forever and block every outside contribution. It is
-  enforced where the code is trusted: the merge tool (`merge2.sh`) merges only
+  enforced where the code is trusted: the maintainer's merge routine (a private script) merges only
   with `Full CI` = `success`, and the promotion on `main` only reuses a head
   whose `Full CI` starts with `full`. `Checks result` is correct for forks: it
   is computed from `needs.*.result` and the step summary, and a failed status

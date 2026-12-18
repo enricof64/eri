@@ -1,5 +1,7 @@
 # Dashboard Wiki: making it navigable (2026-11-16)
 
+Status: **design / audit (2026-11-16)**. Path names such as `mem0-dashboard` are historical: the dashboard is now `eri-brain-dashboard` (the wiki tab is `js/tabs/wiki.js`). Check the SPEC wiki sections for what shipped.
+
 Owner's complaint: «the Wiki page of the dashboard is very hard to navigate».
 
 ## What the tab does today (read from `mem0-dashboard/js/tabs/wiki.js`, seen in a headless browser on a synthetic 49-note wiki)

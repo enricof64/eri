@@ -1,5 +1,7 @@
 # Hub discovery (SPEC §852)
 
+Status: **phase 1 specified in SPEC §852** (`docs/brain-assist/spec/0852-hub-discovery.md`); later phases are design only.
+
 **Problem.** The Hub has (soon) hundreds of skills and agent presets, many from third parties. A person who asks for something hard does not know a
 ready-made skill or agent exists, and browsing the Hub tab is a separate trip. The idea: ERI knows the Hub exists, looks when the task is complex,
 says "there is a skill for this, want it?" and installs it on one tap.

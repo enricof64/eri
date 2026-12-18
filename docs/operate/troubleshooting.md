@@ -21,6 +21,12 @@ for `postgres` (`pg_isready`) and `eri-brain-api` (`/health` on port 8050). On
 first start `eri-brain-api` has a 90 s grace period, because it creates its tables
 and warms the embedder.
 
+**Core topology** (the default of a new `--profile memory` install, or `--topology core`): the API, the search, the
+dashboard and the MCP are roles of one container, **`eri-core`**. Use `docker compose logs -f eri-core` (lines are
+prefixed `[api]`, `[rag]`, `[mcp]`, `[dashboard]`, `[supervisor]`) and `docker compose exec eri-core python -m eri_core --status`
+for one line per role; where this page says `eri-brain-api`, `docker compose exec` and `logs` need `eri-core`
+([modular-core.md](modular-core.md#the-core-image-eri_roles)).
+
 ## Symptoms
 
 | Symptom | Cause | Fix |
