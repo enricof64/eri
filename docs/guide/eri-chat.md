@@ -54,6 +54,10 @@ A coding agent driven from the chat or the terminal. It runs in a sandbox contai
 **experimental** in [Stable and experimental](features.md#stable-and-experimental).
 Details: [the assistant, ERI Code and the agents](assistant.md#eri-code-experimental).
 
+![The ERI Code page with sessions in different states (running, queued, waiting for approval, interrupted, archived, done), the new-session form, and a chat turn that ends with a multi-question card (synthetic data)](../assets/eri-code-tasks.webp)
+
+*The Code page lists every long-running task with its status; the multi-question card is the assistant's `ask_user` tool in the chat (up to 8 questions, one page each), not a feature of the Code agent itself. Recorded from the real page with synthetic data ([how](../../scripts/readme-gifs/README.md)).*
+
 ### QuERI, the `eri` command line
 
 `eri` is ERI Code in a terminal (package `@enricof64/eri`, version 0.5.0, Node.js 22.19 or newer). It works
@@ -66,6 +70,10 @@ Everything in this section is off by default and enabled by the server's operato
 checked against the code under `brain-assist/assist/` (`agents/autonomy.py`, `agents/triggers.py`,
 `schedules/capability.py`, `proactive/agent_events.py`, `proactive/prefs.py`, `proactive/store.py`,
 `crews/`).
+
+![The agents gallery, then ERI consulting two specialist agents with their own tool calls, then a Crew run with each member's state (synthetic data)](../assets/eri-chat-agents.webp)
+
+*The gallery and the consult cards are ERI Chat; the Crew run is the Crew section of the web dashboard. Recorded from the real pages with synthetic data ([how](../../scripts/readme-gifs/README.md)).*
 
 ### Agent autonomy
 
