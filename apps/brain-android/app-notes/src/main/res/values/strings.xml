@@ -27,7 +27,6 @@
     <string name="ask_wiki_truncated">[… page shortened]</string>
     <string name="chat_missing_title">%1$s is not installed</string>
     <string name="chat_missing_text">Install it from %1$s, then try again.</string>
-    <string name="chat_missing_text_no_server">Install it from your server\'s download page, then try again.</string>
     <string name="open_download">Open download page</string>
     <string name="dictation_failed">Dictation failed, try again</string>
     <string name="mic_denied">Without the microphone permission there is no dictation.</string>

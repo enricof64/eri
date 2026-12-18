@@ -84,7 +84,7 @@ and favorites (drawer), sort by modified; Markdown editor with preview and real 
 two panes from 600 dp; share-in (`text/plain`); dictation (online only); **«Chiedi a ERI su
 questa nota»** opens ERI Chat on a new chat with the note in the composer
 (`brain://chat` + `EXTRA_TEXT`, explicit package; never sent for the user; ≤ 8,000
-characters) — ERI Chat missing → `<server>/app/eri-chat/`. CI: `android-notes-apk.yml`,
+characters) — ERI Chat missing → its GitHub releases (`https://github.com/enricof64/eri/releases?q=chat-v`, `ChatLink.DOWNLOAD_URL`). CI: `android-notes-apk.yml`,
 artifact `eri-note-debug`, file `eri-note-<ver>-debug.apk`; published under
 `<server>/app/eri-note/`.
 

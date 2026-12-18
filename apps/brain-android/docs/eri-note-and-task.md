@@ -37,7 +37,7 @@ talks only to `brain-assist` (`/v1/notes`), never to Nextcloud.
   two panes from 600 dp (unfolded foldable); Settings: Sincronizzazione, Tema,
   Dimensione testo, ERI (may it read notes). «Chiedi in ERI Chat» (menu) →
   `brain://chat` + `EXTRA_TEXT`: a new chat with the note in the composer,
-  nothing sent for the user; ERI Chat missing → `<server>/app/eri-chat/`.
+  nothing sent for the user; ERI Chat missing → its GitHub releases (`https://github.com/enricof64/eri/releases?q=chat-v`, `ChatLink.DOWNLOAD_URL`).
 - Debug build: `NotesGalleryActivity` draws every screen with mock data for
   emulator screenshots (`--es theme dark|light --es screen list|drawer|note|eri|eri-tasks|settings`).
 - Settings via Gradle properties: `brain.notes.applicationId`

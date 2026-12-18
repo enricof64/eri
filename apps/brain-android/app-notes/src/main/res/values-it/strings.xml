@@ -23,7 +23,6 @@
     <string name="ask_wiki_truncated">[… pagina accorciata]</string>
     <string name="chat_missing_title">%1$s non è installata</string>
     <string name="chat_missing_text">Installala da %1$s, poi riprova.</string>
-    <string name="chat_missing_text_no_server">Installala dalla pagina di download del tuo server, poi riprova.</string>
     <string name="open_download">Apri la pagina di download</string>
     <string name="dictation_failed">Dettatura non riuscita, riprova</string>
     <string name="mic_denied">Senza il permesso del microfono non si può dettare.</string>

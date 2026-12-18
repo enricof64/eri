@@ -13,8 +13,11 @@ package io.github.enricof64.eri.shared.nav
 object ChatLink {
     const val MAX_ID_LENGTH = 64
 
-    /** Where a server publishes the chat app's APK (an Obtainium-friendly page), relative to its URL. */
-    const val DOWNLOAD_PATH = "/app/eri-chat/"
+    /**
+     * Where to get the chat app when it is not installed: the project's GitHub releases, filtered to the
+     * chat app's tags (`chat-vX.Y.Z`). The one place this URL is defined; no server has to publish a page.
+     */
+    const val DOWNLOAD_URL = "https://github.com/enricof64/eri/releases?q=chat-v"
 
     private val ID = Regex("^[A-Za-z0-9_-]{1,$MAX_ID_LENGTH}$")
 
@@ -50,18 +53,4 @@ object ChatLink {
      */
     fun approvalOpenLink(raw: String?): String? =
         codeSessionId(raw)?.let(::codeUri) ?: conversationId(raw)?.let(::conversationUri)
-
-    /**
-     * The page where [serverUrl] publishes the chat app (`<server>/app/eri-chat/`),
-     * or null when the server URL is not an http(s) URL. Query and fragment are dropped.
-     */
-    fun downloadPage(serverUrl: String?): String? {
-        val s = serverUrl?.trim().orEmpty()
-        val lower = s.lowercase()
-        if (!lower.startsWith("https://") && !lower.startsWith("http://")) return null
-        val base = s.substringBefore('#').substringBefore('?').trimEnd('/')
-        val host = base.substringAfter("://", "").substringBefore('/')
-        if (host.isEmpty() || base.any { it.isWhitespace() }) return null
-        return base + DOWNLOAD_PATH
-    }
 }

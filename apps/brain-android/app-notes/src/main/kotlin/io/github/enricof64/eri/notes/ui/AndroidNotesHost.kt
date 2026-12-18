@@ -226,14 +226,14 @@ private class AndroidNotesHost(
         var missing by remember { mutableStateOf(false) }
         if (missing) {
             val uri = LocalUriHandler.current
-            val page = ChatLink.downloadPage(profile.serverUrl)
+            val page = ChatLink.DOWNLOAD_URL
             AlertDialog(
                 onDismissRequest = { missing = false },
                 containerColor = BrainTheme.colors.s1,
                 title = { Text(stringResource(R.string.chat_missing_title, BuildConfig.CHAT_APP_NAME)) },
-                text = { Text(if (page != null) stringResource(R.string.chat_missing_text, page) else stringResource(R.string.chat_missing_text_no_server)) },
+                text = { Text(stringResource(R.string.chat_missing_text, page)) },
                 confirmButton = {
-                    if (page != null) TextButton(onClick = { missing = false; runCatching { uri.openUri(page) } }) { Text(stringResource(R.string.open_download)) }
+                    TextButton(onClick = { missing = false; runCatching { uri.openUri(page) } }) { Text(stringResource(R.string.open_download)) }
                 },
                 dismissButton = { TextButton(onClick = { missing = false }) { Text(stringResource(R.string.cancel)) } },
             )
