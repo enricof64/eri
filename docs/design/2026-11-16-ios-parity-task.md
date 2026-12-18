@@ -1,5 +1,7 @@
 # ERI Task: iOS parity audit (2026-11-16)
 
+Status: **audit, point in time (2026-11-16)**. The iOS ERI Task has moved on since; re-derive the gaps from the code before relying on this list.
+
 Goal: ERI Task on iOS should look and behave as close as possible to the Android app before the first real-iPhone test.
 Android is the reference (`apps/brain-android/app-tasks`, ~5,000 lines of UI), iOS is `:core:tasks` (shared engine + one
 481-line `TasksApp.kt`) hosted by `:app-ios-task` and `apps/brain-ios/ERITask/`. Verified with the simulator fixture

@@ -1,5 +1,7 @@
 # ERI Chat: iOS vs Android parity (2026-11-16)
 
+Status: **audit, point in time (2026-11-16)**. The iOS ERI Chat has moved on since: the gap list below is superseded by later iOS PRs; re-derive it from the code before relying on it.
+
 Android reference: `apps/brain-android/app-chat` (about 31k lines, Android view-models) and `:core:chatui` (shared, about 2k lines).
 iOS: `:app-ios-chat` + `apps/brain-ios/ERIChat` (a 20-line SwiftUI host) + the shared `:core:chatui`.
 Effort: S under a day, M a day or two, L more. "Common" = Compose Multiplatform in a shared module, "Swift" = needs a native piece.

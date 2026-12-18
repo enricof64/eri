@@ -1,5 +1,9 @@
 # TestFlight: archive and upload the iOS apps from the Mac, over SSH
 
+> **This is the fallback path.** The normal way to release is the GitHub workflow `ios-testflight.yml` (hosted macOS runner, approval gate,
+> tags `ios-<app>-vX.Y.Z`): see [ios-build-ci.md](ios-build-ci.md), "TestFlight workflow". The script below is the same one the workflow runs,
+> so it also serves for a manual run when CI is not available.
+
 **In breve (italiano).** `apps/brain-ios/scripts/testflight.sh <brain|chat|note|task> <archive|export|check|validate|upload>` genera il progetto
 Xcode (squadra, entitlement, icona, privacy manifest), fa l'archivio Release firmato per l'App Store, lo esporta in `.ipa`, lo controlla e lo
 valida, senza GUI e senza toccare il Portachiavi di login (usa un Portachiavi temporaneo con il certificato Apple Distribution). Il numero
@@ -36,7 +40,7 @@ extensions with one setting). For a manual archive the entitlements need `aps-en
 
 `ERI_SIGNING=auto`: Xcode's cloud signing with the API key (`-allowProvisioningUpdates -authenticationKey*`). It registers the identifiers
 and creates the profiles and a cloud-managed distribution certificate itself, but it needs a key with the **Admin** (or App Manager) role;
-the key `U98U384LWS` is **Developer**, which very probably cannot. Not verified: needs the issuer id.
+a key with the **Developer** role very probably cannot. Not verified.
 
 `~/.eri-testflight.env` on the Mac (0600, never in the repo):
 

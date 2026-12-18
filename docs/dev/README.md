@@ -20,6 +20,7 @@ pages assume you have read it.
 | [eval.md](eval.md) | write or run an answer-quality eval case (fixtures, memories, writes, repetitions, smoke set) |
 | [eval-ab.md](eval-ab.md) | compare two models or two prompts on a fixed synthetic set (`scripts/eval/run.py`, no ERI needed) |
 | [manual-device-checklist.md](manual-device-checklist.md) | run the 15 by-hand checks on real devices after a release (30 minutes; also for contributors) |
+| [ci-for-humans.md](ci-for-humans.md) | read the whole CI flow in ten lines and a red run in a minute |
 | [ci-policy.md](ci-policy.md) | know what CI runs when, and what to run locally first (`scripts/precheck.sh`) |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [code-quality-notes.md](code-quality-notes.md) | know what the 2026-12 code-quality audit left deliberately undone (cycles, god functions, status codes, hooks) |
@@ -27,6 +28,14 @@ pages assume you have read it.
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |
 | [privacy-guard.md](privacy-guard.md) | understand why a commit/push was blocked for personal data, or set the guard up on your machine |
 | [deploy.md](deploy.md) | run your own instance |
+| [demo-server.md](demo-server.md) | set up a public demo instance for store reviewers |
+| [settings-smoke.md](settings-smoke.md) | run or extend the headless Settings smoke test |
+| [queri-plugin-registry.md](queri-plugin-registry.md) | add a QuERI (`eri`) command or feature without touching shared files |
+| [graphify-update.md](graphify-update.md) | run the bounded nightly code-graph update |
+| [ios-build-ci.md](ios-build-ci.md) | build-check the iOS apps in CI and release them to TestFlight from GitHub |
+| [testflight.md](testflight.md) | archive and upload an iOS app from the Mac (the fallback path) |
+| [apple-ids-needed.md](apple-ids-needed.md) | the Apple identifiers and profiles an account holder creates once |
+| [go-public-checklist.md](go-public-checklist.md), [going-public.md](going-public.md) | the GitHub settings the workflows depend on, and the runbook of the switch to public (done) |
 | [pinning.md](pinning.md) | add or bump a dependency, a base image or an action (everything is pinned) |
 
 The sources of truth these guides point to:
@@ -35,6 +44,6 @@ The sources of truth these guides point to:
 - [`docs/adr/`](../adr/): architecture decision records.
 - [`packages/brain_core/connectors/CONTRIBUTING.md`](../../packages/brain_core/connectors/CONTRIBUTING.md): the connector template.
 - [`docs/i18n.md`](../i18n.md): dashboard translations.
-- [`docs/translating.md`](../translating.md) and [`i18n/README.md`](../../i18n/README.md): add a language, central i18n source; [`weblate/README.md`](../../weblate/README.md): Weblate setup (inactive until the repository is public).
+- [`docs/translating.md`](../translating.md) and [`i18n/README.md`](../../i18n/README.md): add a language, central i18n source; [`weblate/README.md`](../../weblate/README.md): Weblate setup (hosted Weblate, libre-hosting approval pending).
 - [`apps/brain-android/README.md`](../../apps/brain-android/README.md): the Android build in depth.
 - [`docs/deploy/`](../deploy/README.md): reverse proxy, OIDC, backups.

@@ -1,5 +1,7 @@
 # ERI Note: iOS vs Android parity audit (2026-11-16)
 
+Status: **audit, point in time (2026-11-16)**. The iOS ERI Note has moved on since; re-derive the gaps from the code before relying on this list.
+
 Android reference: `apps/brain-android/app-notes` (NotesHome, NoteEditor, NotesTrash, SettingsScreen, widget) plus the shared
 `:core:notes`. The iOS app (`:app-ios-note`) runs only the *simplified* shared screens `core/notes/.../ui/NotesApp.kt`
 (written for the first iOS cut); the rich Android screens live in `app-notes` and use Android APIs (R.string, java.time,

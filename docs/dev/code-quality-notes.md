@@ -39,7 +39,7 @@ alias is `local-*`: the default should move there in a change that also regenera
 
 The CI workflows use Italian identifiers (`modo`, `rilevante`, `completo`, `piano`, `esegui`, `percorsi` in `images.json`). They are
 referenced across reusable workflows, scripts and `images.json`, and a job id (or its `name:`) is the status-check name that branch
-protection or a ruleset may wait for; the protection settings could not be read from here (the API refuses on a private repo without a paid plan).
+protection or a ruleset may wait for; the `main` ruleset (checked 2026-12-18) requires the checks `Checks result` and `Privacy guard`, whose names must therefore not change.
 Comments and `ruff.toml` were translated; the identifiers were left until a change can rename them together with the protection rules.
 
 ## Edition hook

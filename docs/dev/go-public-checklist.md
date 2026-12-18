@@ -1,5 +1,17 @@
 # Go-public checklist for the owner (GitHub settings and secrets)
 
+> **State (2026-12-18): the repository is already PUBLIC.** The sections below
+> are kept as the list of GitHub-side settings the workflows depend on; read
+> them as "what must be true", not as steps still to do. Checked live on
+> 2026-12-18: the environments `release` and `testflight` have a required
+> reviewer, `testflight-build` has none, all three have a deployment policy; the
+> ruleset `main` requires the checks `Checks result` and `Privacy guard`; the
+> ruleset `release tags` protects `v*`, `desktop-v*` and the per-app Android
+> tags `brain-v*`, `chat-v*`, `note-v*`, `task-v*`, `phone-v*`, `messaggi-v*`
+> (deletion and non-fast-forward blocked); the runner variables `CI_RUNNER*`
+> and `ARM64_RUNNER` are gone. The `ios-*-v*` tags are NOT in that ruleset
+> yet (section 7).
+
 What the workflows in this repository assume once it is public, and what only
 the owner can set up. Names only: no secret value is ever written here.
 The day-of runbook is [`going-public.md`](going-public.md); this file is the
@@ -22,22 +34,21 @@ Restrict deployment branches/tags: `release` to tags `v*` and `desktop-v*` (and
 `main` for manual runs), `testflight` AND `testflight-build` both to `main` and tags `ios-*-v*` (the iOS tags `ios-<app>-vX.Y.Z`; never `chat-v*`, those are the Android per-app release tags).
 
 Why two TestFlight environments: the retries on a missing macOS runner run inside one workflow run
-([`ios-build-ci.md`](ios-build-ci.md), "Automatic retries"); a re-run would ask the reviewer again. So the reviewer sits on
+([`ios-build-ci.md`](ios-build-ci.md), "Retries when GitHub gives no macOS runner"); a re-run would ask the reviewer again. So the reviewer sits on
 `testflight` (job `gate`, approved once) and the secrets sit on `testflight-build` (no reviewer), which every attempt uses.
 The secrets must NOT be on `testflight`, otherwise the gate job would be able to read them.
 
-**State of `release`.** The environment exists and already holds the
-`BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD` and
-`BRAIN_RELEASE_KEY_ALIAS` secrets; `android-release.yml` declares
-`environment: release`. The **required reviewer is set after the switch to
-public** (environment protection rules need a public repository or a paid
-plan). `desktop-release.yml` does NOT declare it yet (a
+**State of `release`.** The environment exists with a required reviewer and
+holds the `BRAIN_RELEASE_KEYSTORE_B64`, `BRAIN_RELEASE_KEYSTORE_PASSWORD` and
+`BRAIN_RELEASE_KEY_ALIAS` secrets; `android-release.yml` and
+`android-promote.yml` declare `environment: release`.
+`desktop-release.yml` does NOT declare it yet (a
 `TODO(roadmap: go-public-release-env)` marks the line): first move the
 `APPLE_*` and `TAURI_SIGNING_*` secrets into the environment, then add the line
 in a pull request; the other order makes the next desktop release run without
 its secrets.
-`ios-testflight.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`, so it
-stays blocked until both environments exist and `testflight-build` holds the secrets.
+`ios-testflight.yml` declares `environment: testflight` (gate) and its build workflow `testflight-build`; the build
+fails with the list of the missing secret names until `testflight-build` holds them.
 
 Other secrets stay at repository level: `BRAIN_DEBUG_KEYSTORE_B64`,
 `BRAIN_KEYSTORE_PASSWORD`, `BRAIN_KEY_ALIAS`, `BRAIN_KEY_PASSWORD` (debug
@@ -72,6 +83,9 @@ The first run should be a `workflow_dispatch` with `upload` off and `apps` set t
 `ios-<app>-vX.Y.Z` (one app per tag).
 
 ## 3. Runners
+
+Done at the switch (the variables are gone, jobs run on GitHub-hosted runners). What it was, for a fork or a
+rollback:
 
 - Delete the repository variables `CI_RUNNER`, `CI_RUNNER_TESTS` and
   `ARM64_RUNNER` (`scripts/public-launch.sh --apply --only runners` does it and
@@ -114,10 +128,11 @@ private vulnerability reporting.
 
 Settings, Rules, Rulesets (no bypass for anyone except the owner):
 
-- `main`: require a pull request, required status checks (`Checks result` and
-  the `Full CI` status), block force pushes and deletions, linear history.
-- Tags `v*`, `desktop-v*`, `chat-v*` (and the other Android per-app tags), `ios-*-v*`: only the owner can create, and no one can
-  update or delete (a tag triggers a signed release or a TestFlight upload).
+- `main`: require a pull request, required status checks `Checks result` and
+  `Privacy guard` (not `Full CI`: a fork PR cannot write that status, see
+  [`ci-policy.md`](ci-policy.md); the maintainer enforces it when merging), block force pushes and deletions, linear history.
+- Tags `v*`, `desktop-v*`, the Android per-app tags (`brain-v*`, `chat-v*`, `note-v*`, `task-v*`, `phone-v*`, `messaggi-v*`) and `ios-*-v*`: only the owner can create, and no one can
+  update or delete (a tag triggers a signed release or a TestFlight upload). `scripts/public-launch.sh` applies the first ones; add `ios-*-v*` by hand if it is not there.
 
 ## 8. One-off full-history privacy scan
 
@@ -134,7 +149,8 @@ committer of the whole graph. The project's public role address is on the explic
 the 96 historical commits with the owner's former personal address are an accepted, documented
 exposure: no rewrite, no purge. The check must be clean on the main graph.
 
-## 9. Flip visibility
+## 9. Flip visibility (done)
 
-Only after 1 to 8: Settings, General, Danger zone, Change visibility, then the
-runbook of [`going-public.md`](going-public.md) from step D1.
+The visibility was switched to public following the runbook of
+[`going-public.md`](going-public.md). Kept for a fork that repeats it: only after 1 to 8,
+Settings, General, Danger zone, Change visibility, then the runbook from step D1.

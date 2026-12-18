@@ -41,7 +41,7 @@ OpenAI-compatible model. The architecture diagram is in
 | `wa-bridge/` | WhatsApp linked-device bridge, in **Go** (whatsmeow) |
 | `integrations/eri-capture/` | Records coding sessions of any CLI into the Second Brain (SPEC §810) |
 | `noop-bridge/`, `vdirsyncer/`, `codegraph/` | Small sidecars: wearables bridge, CardDAV sync, code-graph MCP |
-| `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, plus `core:*` libraries |
+| `apps/brain-android/` | Kotlin Multiplatform Gradle build: apps `androidApp` (ERI Brain + Assist), `app-chat`, `app-notes`, `app-tasks`, `app-phone`, `app-messaggi`, `app-auto`, the iOS framework modules `app-ios-*`, plus `core:*` libraries. The iOS shells (Swift) are in `apps/brain-ios/`, the desktop shells in `apps/eri-desktop/` |
 | `integrations/` | Per external service ERI Brain relies on (`mealie/`, `wealthfolio/`, `open-wearables/`: tool server + agent preset + scripts), plus code run by *other* hosts: `hermes/` (optional Hermes memory-provider plugin), `broker-example/` (minimal tool server) |
 | `scripts/` | Cron jobs (consolidation, digests), backfills, backup/restore, and the dashboard linters `i18n-lint.mjs` / `ui-lint.mjs` |
 | `tests/` | Repo-level regression tests for `shared/` and cross-service rules |
@@ -89,7 +89,7 @@ node --test eri-brain-dashboard/tests/*.test.mjs
 for d in eri-brain-api brain-assist code-runner code-docker-proxy \
          integrations/mealie/server integrations/wealthfolio/server \
          integrations/open-wearables/server noop-bridge browser-agent \
-         eri-brain-mcp eri-coding-mcp eri-mcp; do
+         eri-brain-mcp eri-coding-mcp eri-mcp eri-core attachment-gate; do
   (cd $d && python -m pytest tests -q) || break
 done
 
@@ -107,7 +107,7 @@ fine. From `apps/brain-android/`:
 ./gradlew --no-daemon :core:model:testDebugUnitTest :core:network:testDebugUnitTest \
   :core:assist:testDebugUnitTest :core:onboarding:testDebugUnitTest \
   :<app>:testDebugUnitTest :<app>:lintDebug :<app>:assembleDebug
-# <app> = androidApp | app-chat | app-notes | app-tasks
+# <app> = androidApp | app-chat | app-notes | app-tasks | app-phone | app-messaggi | app-auto (tasks per app: .github/android-apps.json)
 ```
 
 Details, including the containerised build: [`docs/dev/android.md`](docs/dev/android.md).
@@ -140,7 +140,7 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
   - Big trade-offs also get an ADR in `docs/adr/NNNN-title.md`.
 - **Dependencies.** Standard library plus what is already used (`fastapi`, `httpx`, `cryptography`). A new dependency needs a reason in the PR.
 - **Pinned versions.** Nothing installed by an image or a workflow may float ([`docs/dev/pinning.md`](docs/dev/pinning.md)). `requirements.txt` holds the intent (ranges); images install only the hashed `requirements.lock`, so after editing a `requirements.txt` run `scripts/lock-requirements.sh <service>` and commit both. Base images are `repo:x.y.z@sha256:…`, npm packages `name@x.y.z` (or `npm ci` with a lockfile), actions `@<commit sha> # vX.Y.Z`. `pin-check.py` enforces it; exceptions go in `.github/pin-allowlist.txt` with a reason.
-- **Commits.** Use the Conventional Commits style used in history: `feat(scope): …`, `fix(scope): …`, `docs: …`. Mention the SPEC § when there is one.
+- **Commits.** Use the Conventional Commits style used in history: `feat(scope): …`, `fix(scope): …`, `docs: …`. Mention the SPEC § when there is one. If an AI helped, end the message with the single trailer `Assisted-by: AI` (no model name); never a session link or a `Co-Authored-By:` naming an AI (CI fails the PR). There is no sign-off requirement: contributions are MPL-2.0 inbound = outbound ([CONTRIBUTING.md](CONTRIBUTING.md#licence-of-contributions)).
 
 ## Hard rules (a PR that breaks one is not mergeable)
 
@@ -186,18 +186,18 @@ This repository is public. **No real personal data, ever** — not as an "exampl
 
 ## CI and publishing
 
-- **PR** (`pr.yml`) runs the fast gates in `checks.yml` first (gitleaks, licences, pins always; ruff and the linters only when the PR touches code they read). Only when they are green do `tests.yml`, `images.yml` and the touched Android apps start (`needs:`). Docs-only PRs skip the tests.
+- **PR** (`pr.yml`) runs the light checks on every push: the fast gates in `checks.yml` (gitleaks, licences, pins always; ruff and the linters only when the PR touches code they read), privacy and the path-scoped extras. The heavy set (`tests.yml`, `images.yml`, the touched Android apps, the iOS compile check) runs only with the label `ci:full` (add it once, when the branch is ready) or at `ready_for_review`, and only after the gates are green (`needs:`). The commit status `Full CI` is `pending` until then and `success` at once for docs-only PRs. One feature is one PR, merged one at a time. See [`docs/dev/ci-policy.md`](docs/dev/ci-policy.md).
 - **Images.** `images.yml` builds only the services whose Dockerfile inputs changed. The catalog in `.github/images.json` maps each service to the paths its `COPY` lines read (`tests/test_image_catalog.py` fails if a `COPY` is missing from it).
   - One job builds every touched image, then `.github/scripts/image-smoke.sh` starts each one offline (imports resolved inside the image, real import, or the real CMD + health check). Only an image that passes is pushed: tests run the source tree and cannot see a file the Dockerfile forgot (eri-brain-api/app_login.py, 2026-10-20). A new service needs a case in `image-smoke.sh`.
   - Same-repo PRs publish to GHCR as `pr-<N>` and `sha-<head>`.
-  - The merge to `main` (`publish.yml`) retags the PR image `sha-<main>` and `latest` without rebuilding.
-  - A new service, or a new `COPY`, **must be added to the `CATALOGO` (the image catalog in `images.yml`)**.
-- **Merge gate.** The required check is the single "Checks result" job.
-- **Android.** `_android-app.yml`: unit tests, lint, then a debug APK, in one Gradle run for all the apps a PR touches (catalog: `.github/android-apps.json`). `android-*-apk.yml` call it on `main` for one app each.
-  - `versionCode = git rev-list --count HEAD`, `versionName = 0.1.<code>`.
+  - The merge to `main` (`publish.yml`) retags the PR image `sha-<main>` and `latest` without rebuilding. A `vX.Y.Z` tag publishes `X.Y.Z`, `X.Y` and `X`.
+  - A new service, or a new `COPY`, **must be added to `.github/images.json`**.
+- **Merge gate.** The `main` ruleset requires two checks: "Checks result" (the job that summarises all the others) and "Privacy guard". The `Full CI` commit status is enforced by the maintainer when merging, not by GitHub.
+- **Android.** `_android-app.yml`: unit tests, lint, then a debug APK, in one Gradle run for all the apps a PR touches (catalog: `.github/android-apps.json`). `android-apk.yml` calls it on `main` for the apps a merge touched; the per-app `android-*-apk.yml` are manual.
+  - `versionCode = BRAIN_VERSION_OFFSET + git rev-list --count HEAD`, `versionName = 1.0.<code>` (debug builds). Releases are separate: `android-release.yml` (manual, per app, `channel` dev or stable, tags `<app>-vX.Y.N`) and `ios-testflight.yml` (tags `ios-<app>-vX.Y.Z`); only the apps actually changed get a release. See `docs/dev/android.md`.
   - All apps are signed with one key, taken from a CI secret.
   - A PR's APK is promoted on merge if the app files did not change.
-- **Runners.** They come from the `CI_RUNNER` variable (default `ubuntu-24.04`; `tests.yml` reads `CI_RUNNER_TESTS` first). Every `runs-on` carries a fork guard (fork PRs fall back to `ubuntu-24.04`; gate `runner-guard-check.py`): copy it into new jobs, never use `pull_request_target`. Still avoid self-hosted runners on a public repo.
+- **Runners.** The repository is public and runs on GitHub-hosted runners: the `CI_RUNNER` variable is unset (default `ubuntu-24.04`; `tests.yml` reads `CI_RUNNER_TESTS` first, also unset). Every `runs-on` carries a fork guard (fork PRs fall back to `ubuntu-24.04`; gate `runner-guard-check.py`): copy it into new jobs, never use `pull_request_target`. Still avoid self-hosted runners on a public repo.
 
 ## Definition of done
 

@@ -169,7 +169,7 @@ effect.
     even though the code is served from disk.
 - **Production.** The production image copies `index.html`, `js`, `css`,
   `icons`, `locales`, `vendor` and `fonts`. A new top-level folder must be
-  added to the `Dockerfile`. The `CATALOGO` entry in `images.yml` already
+  added to the `Dockerfile`. The entry in `.github/images.json` already
   watches the whole `eri-brain-dashboard` directory.
 
 ## Security notes specific to the UI

@@ -31,7 +31,10 @@ offline. See [ci-policy.md](ci-policy.md#before-you-push-scriptsprecheck-sh).
 | code-runner | `cd code-runner && python -m pytest tests -q` | real `git` on temporary repos, a fake engine and egress |
 | code-docker-proxy | `cd code-docker-proxy && python -m pytest tests -q` | a fake daemon on a unix socket; `DOCKER_PROXY_IT=1` enables a dev-only real-dockerd test |
 | chef / finance / health agents | `cd <x>-agent && python -m pytest tests -q` | `tests/conftest.py`: upstream fakes behind `MockTransport` |
-| noop-bridge | `cd <dir> && python -m pytest tests -q` | |
+| noop-bridge, browser-agent, matrix-login-proxy, attachment-gate, docs-index, eri-capture (`integrations/eri-capture`) | `cd <dir> && python -m pytest tests -q` | upstream fakes behind `MockTransport`; a fake clamd for attachment-gate |
+| MCP servers and the core image | `cd eri-brain-mcp && python -m pytest tests -q` (same for `eri-coding-mcp`, `eri-mcp`, `eri-core`) | tool-name snapshots, a fake supervisor child |
+| eri-pi (TypeScript) | `cd eri-pi && npm ci && npm run lint && npm run build && npm test` | a fake OpenAI endpoint on loopback |
+| Settings smoke | `eri-brain-dashboard/tests/smoke/settings_smoke.py`, see [settings-smoke.md](settings-smoke.md) | fixtures, headless Chromium |
 | Dashboard | `node --test eri-brain-dashboard/tests/*.test.mjs` | pure modules, fictional data |
 | wa-bridge (Go) | `cd wa-bridge && gofmt -l . && go vet ./... && go test ./... -count=1` | a fake WhatsApp, a local ntfy |
 | Android | see [android.md](android.md) | Ktor `MockEngine`, fakes |
@@ -93,6 +96,7 @@ The workflows are in `.github/workflows/`:
 | `images.yml` | called by pr/publish | builds or promotes the Docker images of the touched services only |
 | `privacy.yml` | every PR; push to `main` and tags only | privacy-guard on the commits the push adds. One trigger per case: a branch push is NOT scanned separately from its PR. A new push to a PR cancels the superseded scan; on main and tags nothing is cancelled. |
 | `publish.yml` | push to `main`, tags `v*`, manual | re-runs the checks (skipped if the same tree was already green on the PR), publishes images |
+| `android-release.yml`, `android-promote.yml`, `ios-testflight.yml`, `desktop-release.yml`, `install-smoke.yml`, `migrations.yml`, `providers.yml`, `dependency-audit.yml`, `renovate.yml`, `ios-build.yml`, `ios-compile-linux.yml` | manual, tag or own paths (a few, such as `install-smoke.yml` and `ios-compile-linux.yml`, also join a `ci:full` run) | releases and specialised checks; see [android.md](android.md), [ios-build-ci.md](ios-build-ci.md) and the header comment of each file |
 | `_android-app.yml` | PRs (from `pr.yml`) and push to `main` (from `android-apk.yml`): all touched apps in one job. The other `android-*-apk.yml` are manual only | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
 
 ### Selective runs ("build once, on the PR")
@@ -102,17 +106,20 @@ The workflows are in `.github/workflows/`:
   (except the few files there that a test reads: step `letti` in `checks.yml`, SPEC §702), and some
   workflow files. A docs-only PR costs about two minutes, and gitleaks still
   runs.
-- **Images.** The `CATALOGO` in `images.yml` maps each service to the paths
+- **Images.** The catalogue `.github/images.json` (read by `images.yml`) maps each service to the paths
   its Dockerfile `COPY`s. Only services whose paths changed are built.
-  - A PR from a branch of the same repo pushes `ghcr.io/<owner>/second-brain/<service>:pr-<N>`
+  - A PR from a branch of the same repo pushes `ghcr.io/<owner>/eri/<service>:pr-<N>`
     and `:sha-<head>`.
   - A PR from a fork builds without pushing.
 - **On merge**, if a service's paths are identical between the PR head and
   `main`, the PR image is **retagged** as `sha-<main>` and `latest` without
   rebuilding. Anything else is rebuilt. Tags `v*` and manual runs rebuild
   everything.
-- After a merge, only the touched services get the new `sha-` tag. Pin
-  deployments with `SB_TAG`.
+- Tags in short: `pr-<N>` and `sha-<7>` on a PR; `sha-<7>` and `latest` on a push to
+  `main`; `X.Y.Z`, `X.Y` and `X` on a `vX.Y.Z` tag (a tag build never moves `latest`
+  in the current `images.yml`). `sha-<7>` is the only immutable one. After a
+  merge, only the touched services get the new `sha-` tag. Pin deployments with
+  `SB_TAG`.
 
 The shared logic is in `.github/actions/build-una-volta` and
 `.github/scripts/build-una-volta.sh`.
@@ -120,11 +127,11 @@ The shared logic is in `.github/actions/build-una-volta` and
 ### When you add or change a service
 
 - **A new Dockerfile `COPY`** must be added to that service's `percorsi` in
-  `CATALOGO`; otherwise a change there will not rebuild the image. Build
+  `.github/images.json`; otherwise a change there will not rebuild the image. Build
   context is always the repo root:
   `docker build -f <service>/Dockerfile .`.
 - **A new service** needs:
-  - a `CATALOGO` entry;
+  - an entry in `.github/images.json`;
   - a `docker-compose.yml` service, with `image:` and `build:`;
   - a `tests.yml` test step;
   - `.env.example` entries.
@@ -149,17 +156,16 @@ reads a variable without the guard, on a literal `self-hosted` label, and on
 `pull_request_target`; copy the expression from any existing job when adding
 one. `images-arm64.yml` (`ARM64_RUNNER`) has no PR trigger and is exempt.
 
-**Public repository: the real model.** A fork PR does enter CI: the light checks
+**Public repository (it is public since the switch): the real model.** A fork PR does enter CI: the light checks
 run on it (after the approval GitHub asks for, see below), on GitHub-hosted
 runners, with a read-only token and no secrets. What a fork PR never gets is the
 heavy part, which needs the `ci:full` label a maintainer adds. The runner-label
-guard above is **not** the protection to rely on: the protection is that, before
-the repository goes public, `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER`
+guard above is **not** the protection to rely on: the protection is that, at the switch to public, `CI_RUNNER`, `CI_RUNNER_TESTS` and `ARM64_RUNNER`
 are deleted (or set to `ubuntu-24.04`) and the self-hosted runners are deregistered, so no workflow, whoever triggers it, can
 land on a home machine. The guard only keeps a fork PR off a self-hosted label
-while the runners still exist. Same for the secrets: signing material lives in
-the `release` and `testflight` environments with a required reviewer, and the
-approval of workflow runs from outside collaborators is switched on. The
+while the runners still exist. Same for the secrets: the Android release key lives in the `release`
+environment and the iOS signing material in `testflight-build`, behind the approval gates `release` and `testflight`
+(required reviewer), and the approval of workflow runs from outside collaborators is switched on. The
 owner's steps are in [`go-public-checklist.md`](go-public-checklist.md).
 
 ### Reading a red run
@@ -167,8 +173,9 @@ owner's steps are in [`go-public-checklist.md`](go-public-checklist.md).
 Each failing job writes a summary that says what broke and the exact local
 command to reproduce it. The usual causes:
 
-- **Red only on 3.12.** A deprecation. Production runs on 3.11, so this needs
-  fixing but is not urgent.
+- **Red only in CI, on Python 3.14.** CI runs one version, 3.14, the same as
+  the production images; a deprecation that your older local Python hides is a
+  real failure.
 - **Green locally, red in CI.** Either a dependency missing from
   `requirements-ci.txt` (and its `.lock`), or an absolute path that exists only
   on your machine.

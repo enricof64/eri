@@ -300,7 +300,7 @@ small hooks: `pre-commit` → `scan --staged`, `commit-msg` → `scan --commit-m
 
 ## Before a repository goes public
 
-A private repository that becomes public publishes **everything**: every commit,
+A private repository that becomes public (this one did, on the runbook of `going-public.md`) publishes **everything**: every commit,
 the identity of whoever made it, every branch and tag, annotated tag messages.
 `scan` only sees what a change adds, so the one-off check before the switch is
 `prepublish.py audit` (same folder, read-only, standard library only, no values

@@ -1,5 +1,7 @@
 # iOS vs Android visual parity (2026-11-16)
 
+Status: **method and tooling, implemented**: the Android reference shots come from `recordParityShots` and the manual `android-parity-shots` workflow (see `docs/dev/android.md`). The comparison itself is a point-in-time record of 2026-11-16.
+
 Goal: before the iOS apps go on a real iPhone, compare them with the Android apps **side by side, on the same screens, with the same
 data and the same logical size**. There is no Android device here, so the Android references are rendered **on the server, on the JVM**,
 from the real Compose screens of the four Android apps. The iOS side is the simulator, driven with the apps' debug launch arguments.

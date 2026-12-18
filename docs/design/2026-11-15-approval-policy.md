@@ -1,5 +1,7 @@
 # Approval policy: fewer questions, same safety (2026-11-15)
 
+Status: **design with measurements** (2026-11-15). The contract and what shipped are in SPEC §225 (`docs/brain-assist/spec/0225-approval-policy-fewer-questions-same-safety.md`); this note keeps the measurements behind it.
+
 Goal: ask the owner fewer authorization questions without weakening safety. SPEC §225.
 
 ## 1. Measurement (last 30 days, aggregates only)

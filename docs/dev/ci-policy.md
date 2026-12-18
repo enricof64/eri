@@ -8,10 +8,12 @@
   path-scoped extras). When the branch is ready, `ci:full` is added **once**
   (or the draft is marked ready); the heavy set (tests, images, Android) then
   runs. Merge only when `Full CI` is green.
-- **One runner.** The heavy jobs queue on a single machine, which is why a push
-  must not trigger them and why nobody adds the label twice. (Until the
-  repository goes public: after `docs/dev/going-public.md` D6 the runner
-  variables are gone and the jobs run on GitHub-hosted runners, in parallel.)
+- **Heavy once.** Heavy jobs cost real minutes, which is why a push must not
+  trigger them and why nobody adds the label twice. The repository is public
+  since the switch of `docs/dev/going-public.md`: the runner variables
+  (`CI_RUNNER*`) are gone and the jobs run on GitHub-hosted runners, in
+  parallel. (Some measurements and notes below were taken on the earlier
+  single self-hosted runner and the host build lock; they are kept as history.)
 - **Pull requests from forks never enter the heavy CI automatically.** They run
   the light checks (after GitHub's approval for outside collaborators) on
   GitHub-hosted runners with a read-only token and no secrets. A maintainer
@@ -59,6 +61,22 @@ Not covered: Gradle tests, images, whole suites (use `--all`), gitleaks without 
 binary. It does not replace CI and changes no workflow. Tests: `tests/test_precheck.py`.
 
 
+## Images and releases, in short
+
+- **Image tags.** PR (same repository): `pr-<N>` and `sha-<7>`. Push to `main`: the touched
+  services get `sha-<7>` and `latest` (a retag of the PR image when its paths match, else a
+  rebuild). A `vX.Y.Z` tag builds `X.Y.Z`, `X.Y` and `X`. `sha-<7>` is the only immutable tag
+  (`images.yml`, `publish.yml`). Whether `latest` should move only on a stable `vX.Y.Z` tag is
+  an open change at the time of writing: read `images.yml` for the current rule.
+- **Android.** `android-release.yml` (manual, `release` environment, reviewer approval) releases
+  only the apps whose code changed, one GitHub Release per app, tag `<app>-vX.Y.N`, `channel`
+  `dev` (pre-release, default) or `stable`; `android-promote.yml` moves a release between the two.
+  Details: [android.md](android.md).
+- **iOS.** `ios-testflight.yml` (manual or tag `ios-<app>-vX.Y.Z`, never `chat-v*`) calls
+  `ios-testflight-build.yml` on `macos-15` with `secrets: inherit`; environments `testflight`
+  (approval) and `testflight-build` (secrets). Details: [ios-build-ci.md](ios-build-ci.md).
+- **Rule:** only the apps actually updated get a release.
+
 ## What runs when (pull requests to `main`, `pr.yml`)
 
 | | Every push (opened / synchronize / reopened) | With label `ci:full` (event `labeled`, and every later push while the label stays) or at `ready_for_review` |
@@ -85,7 +103,7 @@ binary. It does not replace CI and changes no workflow. Tests: `tests/test_prech
 - **What GitHub enforces and what the merge tool enforces.** The `main`
   ruleset requires `Checks result` and `Privacy guard` only: the checks a PR
   from a fork can produce. `Full CI` is NOT in the ruleset (a fork PR cannot
-  write it, see above), so the merge tool (`merge2.sh`) must enforce it: merge
+  write it, see above), so the maintainer's merge routine (a private script, not in this repository) must enforce it: merge
   only when `Full CI` is `success` on the head SHA and no check failed.
   `Checks result` itself works for forks: it is derived from the jobs' results
   and a failed status write is only a warning. Add the label **before** waiting:
@@ -169,7 +187,7 @@ When a heavy job of a PR run (Tests, Settings smoke, eri-pi, Build images,
 Android Gradle step) fails for a real reason, `.github/actions/fail-fast` writes
 `Full CI` = **failure** ("fail-fast: <job> failed, rest of the run cancelled"),
 adds a line to the job summary, and cancels **this run only** (`github.run_id`,
-never another PR's). The cancelled jobs show as CANCELLED, which `merge3.sh`
+never another PR's). The cancelled jobs show as CANCELLED, which the maintainer's merge routine
 already counts as failed (they read the LAST run of each check
 and treat CANCELLED like FAILURE), and `Full CI` is explicit, not pending.
 
