@@ -1,0 +1,160 @@
+[Index](README.md)
+
+# Brain API, RAG, models and shared core
+
+These variables are read by `eri-brain-api`, `eri-rag-api`, the shared `brain_core` package, the shared REST authentication
+module, the bundled-models helper and the repository graph tooling at the repository root. In the default
+`docker-compose.yml`, `eri-brain-api` and `eri-brain-ingest` receive the whole `.env` file (`env_file`), so a variable
+listed here is set by adding a line to `.env` and recreating the service. Variables that are not passed to
+`eri-rag-api` by compose must be added to its `environment:` block. The settings people usually change are in
+[`configuration.md`](../configuration.md) and [`.env.example`](../../../.env.example).
+
+## Retrieval and reranking
+
+`/v1/ask` fans one query across the memory, document, journal and other layers. The memory layer is reordered by the
+cross-encoder reranker (the compose `reranker` service, URL in `RERANK_URL`). These variables tune that step. `RERANK_PATH`
+is also read by `eri-rag-api` for the document layer, so one value serves both.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `RERANK_PATH` | `/rerank` | HTTP path appended to `RERANK_URL` when calling the reranker. Infinity (the bundled reranker) uses `/rerank`; some servers use `/v1/rerank`. Read by `eri-brain-api` (`ask.py`), `eri-rag-api` (`server.py`) and `scripts/eval/rag_modes.py`. Change only if you point `RERANK_URL` at a different reranker. |
+| `ASK_RERANK_MEMORIES` | `1` (on) | Safety switch for the memory-layer rerank in `/v1/ask`. Any of `0`, `false`, `no` turns it off, and memories then keep their fused order. Use it if the reranker is slow or degraded instead of rolling back. |
+| `ASK_RERANK_MEM_TOPN` | `12` | How many top memory candidates are sent to the reranker (each truncated to 800 characters). The rest keep their order behind them. Cost grows linearly with this number. |
+| `ASK_RERANK_K` | `60` | The `K` constant of the reciprocal-rank fusion that merges the existing order with the reranker order (float). Lower values weight the top ranks more. 60 is the usual value. |
+
+## Embeddings and ingest jobs (eri-rag-api)
+
+`eri-rag-api` embeds document chunks through an OpenAI-compatible `/v1/embeddings` endpoint (`EMBED_BASE_URL`, `EMBED_MODEL`).
+These variables bound how long and how big those calls are, and how often a failing ingest job is retried.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `EMBED_BATCH` | `4` | Number of chunks embedded in one request while storing a document. Raise it on a fast GPU embedder, lower it if the embedder times out on large batches. |
+| `EMBED_TIMEOUT` | `240` | Per-request timeout in seconds for one embeddings call. Generous on purpose: a cold GPU load or the CPU fallback can be slow. |
+| `EMBED_TOTAL_DEADLINE_S` | `300` | Total time budget in seconds for one `embed_batch` call, covering the batch attempt plus the one-by-one fallback. When the embedder is unreachable the call fails at once instead of retrying text by text. |
+| `INGEST_JOB_MAX_ATTEMPTS` | `8` | How many times a queued ingest job is tried, whether it fails cleanly or dies holding its lease (crash, out-of-memory kill). After the last attempt the job becomes `failed`. Retries wait an exponential backoff (2 to the power of attempts minutes, capped at 6 hours). |
+
+## PostgreSQL connection limits
+
+Both APIs open short connections with a connect timeout and a per-statement timeout, so a database in recovery or stalled
+cannot leave requests hanging until the TCP timeout. Start-up DDL, index builds, pruning and migrations are exempt from
+the statement timeout.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PG_CONNECT_TIMEOUT_S` | `5` | Seconds to wait when opening a database connection. Same default in `eri-brain-api` and `eri-rag-api`. |
+| `PG_STATEMENT_TIMEOUT_MS` | `120000` in `eri-brain-api`, `60000` in `eri-rag-api` | Server-side `statement_timeout` in milliseconds for request-time queries. `0` or less disables it. The two services have different defaults. |
+
+## Shared REST authentication
+
+`shared/rest_auth.py` is the front door of the REST APIs (`eri-brain-api`, `eri-rag-api`). Tokens that the cache does not
+know must be checked in the database; these limits stop a flood of invalid tokens from exhausting it.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `REST_AUTH_FAIL_LIMIT` | `60` | Denied lookups per client address per minute. Past this, unknown tokens from that address get HTTP 429 without touching the database. Tokens already cached keep working. Behind a reverse proxy the address is the proxy's. |
+| `REST_AUTH_MAX_DB_VERIFY` | `6` | Maximum number of token lookups against the database at the same time. When all slots are taken the request is refused with HTTP 503 instead of queueing or opening more connections. Also sizes the gate in `eri-brain-api` token verification. |
+| `VERIFY_FAIL_LIMIT` | `120` | Same idea for the public `POST /v1/mcp-tokens/verify` endpoint of `eri-brain-api`: failed verifications per address per minute before further unknown hashes are answered as invalid without a database lookup. |
+
+These are security limits. Lowering them can lock out a legitimate client behind a shared address; raising them weakens
+the flood protection described in [`hardening.md`](../hardening.md).
+
+## Connector secrets, Google client and wiki
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CONNECTOR_KEY` | unset: no inline key | Inline form of the connector-encryption keyring: one `kid:base64key` line per key (32 bytes, standard or URL-safe base64; commas or literal `\n` also separate keys). The first key encrypts, every key decrypts. Meant for tests; real installs use `CONNECTOR_KEY_FILE` (a mode 600 file mounted read-only). Without any key, and unless `CONNECTOR_ENCRYPTION=required`, connector secrets stay in clear text. See `docs/deploy/backup-restore.md`. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | unset | OAuth client secret of your own Google Cloud project, used by the Google connectors in `eri-brain-api`. `GOOGLE_OAUTH_CLIENT_SECRET_FILE` is read first when set, and the compose file only passes the `_FILE` form. See [`google-calendar-mirror.md`](../google-calendar-mirror.md). |
+| `WIKI_SCAN_S` | `300` | Seconds between scans of the wiki vault for files edited outside ERI (an editor, a `git pull`). Values below 60 are raised to 60. The scan runs only when the wiki is enabled. |
+| `WIKI_NIGHT_HOUR` | `03` | Hour of day, two digits `00` to `23`, in the container's local time (`TZ`), at which the scan also does a full resync and the optional mirror. The value is compared as text, so write `03`, not `3`. |
+| `WIKI_MIRROR_DIR` | unset: mirror off | Folder (inside the container, on a real filesystem, never a FUSE share) that a wiki is mirrored with, two-way and conservatively. Unset means the mirror is not configured and the mirror route answers 404. Mount the folder into `eri-brain-api` yourself. |
+| `WIKI_MIRROR_APPLY` | `0` | Set to `1` to let the nightly pass actually write to `WIKI_MIRROR_DIR`. With `0` the mirror is a dry run that you trigger on demand. Needs `WIKI_MIRROR_DIR`. |
+
+Never commit `CONNECTOR_KEY` or `GOOGLE_OAUTH_CLIENT_SECRET`: use a `*_FILE` mount or a secret store, keep the key
+outside the database dump, and back it up separately. A lost connector key makes the stored connector secrets unreadable.
+
+## System updates, graph reference rules and coding sessions
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SYSTEM_UPDATES_FILE` | `/data/updates/containers.json` | Path inside `eri-brain-api` of the container-update snapshot that the host collector (`scripts/container_updates.py`) writes. Read-only; the API never touches the Docker socket. Without the file the System page shows "snapshot not yet available". |
+| `SYSTEM_UPDATES_STALE_H` | `13` | Age in hours after which the snapshot is flagged `stale` (13 hours is two missed 6-hour runs). Float; an unparsable value falls back to 13. |
+| `GRAPH_REFERENCE_PAGES` | `100` | A wiki notebook with more than this many pages under one top-level folder is treated as reference material (a manual) and kept out of the knowledge graph. It stays searchable. A page flag `graph: true` forces a page back in. |
+| `GRAPH_REFERENCE_PDF_PAGES` | `40` | A PDF import with more pages than this is treated as reference material and kept out of the graph. |
+| `NON_CODING_PROJECTS` | `hermes_chat` | Comma-separated project names (case-insensitive) whose sessions are chat conversations, not development work. Such sessions are skipped by coding-session recall. Read by `eri-brain-api` and `eri-coding-mcp`. See also `NON_CODING_SOURCE_UIS` in the same code. |
+| `PYTEST_CURRENT_TEST` | unset | Set by pytest, never by an operator. `eri-brain-api` uses it only to avoid starting the wiki scan thread during tests. |
+
+`GRAPH_EXCLUDE_SOURCES` (not covered here) is the companion switch that excludes whole sources from the graph.
+
+## Memory facts, beliefs and ingest windows
+
+The beliefs feature stores inferences with a confidence and their evidence, never as facts. Both switches default to off.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BRAIN_BELIEFS_ENABLED` | `0` (off) | Feature flag. Any value other than empty, `0`, `false`, `no`, `off` turns it on: recall then shows beliefs (labelled as inferences) and the beliefs routes work. Off, beliefs are invisible to search. |
+| `BRAIN_REFLECT_ENABLED` | `0` (off) | Second flag, effective only when `BRAIN_BELIEFS_ENABLED` is also on: enables the nightly reflect step (`scripts/insights.py`) and `reflect: true` in `/v1/ask`. Budgeted by `REFLECT_MAX_LLM_CALLS` and `REFLECT_MAX_NEW` in that script. |
+| `BRAIN_FACT_DATED_YEARS` | `5` | Years of gap between a memory's `valid_from` and its creation date above which (for the majority of the candidates) `valid_from` is taken as the date of the fact itself (a birth date) instead of the document date. It switches single-valued fact supersession from "most recent wins" to "consensus wins". |
+| `DAWARICH_DAYS` | `60` | Days of GPS timeline imported by the Dawarich connector. It is the environment fallback of the connector's "days to import" setting; a value saved in the connector settings wins. Read by `eri-brain-api`, `eri-brain-ingest` and `brain_core`. See [`retention.md`](../retention.md). |
+| `WEARABLES_DAYS` | `21` | Same for the Open Wearables health connector: days of data imported on each pass. |
+
+## Models catalogue (compose profile `models`)
+
+The bundled-models helper `models/eri_models.py` runs as the one-shot `models-init` service (and on the host) to download
+the models of the chosen tier from the catalogue, verify their SHA-256 and write the llama-swap configuration.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_MODELS_CATALOG` | `models/catalog.json` next to the script | Path of the catalogue JSON. The compose file sets it to `/opt/eri-models/catalog.json`. Only entries from this file can be downloaded: arbitrary URLs are refused on purpose. |
+| `MODELS_DIR` | `/models` | Mount point of the models volume inside the container, where the GGUF files and the generated `config.yaml` are written. The compose file sets it to `/models`. |
+| `ERI_MODELS_BUDGET_GB` | `0` (no budget) | Memory budget in GB used only by `eri_models.py list` to mark each catalogue entry as "fits" or "too big" against its `min_mem_gb`. It does not limit downloads. The tier and extras variables (`ERI_MODELS_TIER`, `ERI_MODELS_EXTRA`) choose what is installed. |
+
+## Model aliases (legacy names)
+
+Since the instance settings, the default models are chosen under Settings > Models or with `ASSIST_MODEL`,
+`ASSIST_MODEL_DEEP` and `FAST_MODEL` (see [`model-names.md`](../model-names.md)). The older names below are still read as
+fallbacks, and the default `docker-compose.yml` still passes them to `eri-brain-api`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_STACK_MODEL` | built-in `eri-tastiera` | Legacy name of `ASSIST_MODEL`. Compose sets it from `ASSIST_MODEL`, then `LLM_MODEL`. Read as the second name of the default-model setting. |
+| `ERI_STACK_MODEL_DEEP` | built-in `eri-high` | Legacy name of `ASSIST_MODEL_DEEP`. Compose sets it from `ASSIST_MODEL_DEEP`, then `LLM_MODEL_DEEP`. |
+| `ERI_STACK_MODEL_FAST` | unset (empty) | Legacy name of `FAST_MODEL` and `LLM_MODEL_FAST`. Compose sets it from `LLM_MODEL_FAST`. Empty means the fast role follows the default model. |
+
+Use the newer names in new installs; the `ERI_STACK_*` names exist so that a by-hand install, where compose passes only
+those, keeps working.
+
+## ERI Code agent (eri-pi)
+
+`eri-pi` is the terminal agent and the in-sandbox agent core built on the Pi coding agent. Operators rarely set these.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `AI_AGENT` | set by the program | The `eri` executable sets it to `eri` at start-up so that tools running under the agent can detect that an AI agent is driving them. Internal: do not change. |
+| `PI_CODING_AGENT` | set by the program | The `eri` executable sets it to `true` at start-up, as Pi's own launcher does for the `pi` binary. Internal: do not change. |
+| `ERI_PROJECT_SECRETS` | unset | `1` makes the in-sandbox gate send every tool result through the runner's scrubber, which replaces project secret values with `[REDACTED]`. Set by `code-runner` (to `1`) when the session has project secrets enabled, which is controlled by `CODE_PROJECT_SECRETS`. Internal: do not set it by hand. |
+| `ERI_UPDATE_SIGNING_KEY` | unset: release is unsigned | Release-time only (`eri-pi/scripts/pack.mjs`): path of the PEM Ed25519 private key that signs `latest.json` for `eri update`. Without it the script warns and writes an unsigned release. Keep the key outside the repository, never commit it. |
+
+## Repository graph tooling
+
+The scripts at the repository root (`update-graphs.sh`, `graphify_guard.py`, `build-index.py`) rebuild the code knowledge
+graphs for the coding MCP at night, inside a container, with a budgeted model. They run on the host, not in the compose stack.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `GIT_FORGE_BASE` | unset: no link | Base URL of your git forge (for example `https://git.example.org/team`) used by `build-index.py` to add an "open the repo" link to each graph in `index.json`. A trailing slash is removed. |
+| `PROJECT_META_JSON` | unset: `{}` | JSON object read by `build-index.py` that customises the label, colour and group per project, so local preferences and customer names stay out of the source. Invalid JSON is ignored. |
+| `OLLAMA_MODEL` | `local-nothink` from `update-graphs.sh` | Model name that Graphify sends to the OpenAI-compatible endpoint (`OLLAMA_BASE_URL`, from `GRAPHIFY_LLM_BASE_URL` or `LLM_BASE_URL`). `update-graphs.sh` sets it from `GRAPHIFY_MODEL`; set `GRAPHIFY_MODEL` rather than this one. It is also part of the guard's cache key, so changing it re-extracts. |
+| `GRAPHIFY_GUARD_STATE` | set by `update-graphs.sh` | Directory where `graphify_guard.py` keeps its persistent state (fragment cache, failure counters, run budget). Required by the guard; `update-graphs.sh` sets it to `<base>/graphify-state`. Internal: do not change. |
+| `GRAPHIFY_RUN_ID` | set by `update-graphs.sh` | Identifier of one nightly run (UTC timestamp plus process id), used for the log folder and the run budget. Falls back to a nanosecond timestamp when unset. Internal. |
+| `GRAPHIFY_MAX_RETRIES` | forced to `0` by the guard | The guard sets it to `0` so that all retries go through its own persistent failure counter. Internal: do not set. |
+| `GRAPHIFY_MAX_RETRY_DEPTH` | forced to `0` by the guard | The guard sets it to `0` to disable Graphify's adaptive recursion for the same reason. Internal: do not set. |
+
+The nightly budgets are tuned with other `GRAPHIFY_*` variables that `update-graphs.sh` passes to the guard (for example
+`GRAPHIFY_CALL_BUDGET`, `GRAPHIFY_TOKEN_BUDGET`, `GRAPHIFY_JOB_SECONDS`).
+
+## Unused
+
+| Variable | Default | What it does |
+|---|---|---|
+| none | | Every variable in this page has a reader in the code. |

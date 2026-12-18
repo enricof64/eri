@@ -193,6 +193,10 @@ def c_word_guard(ctx: Ctx) -> Result:
     return py_script(ctx, "scripts/word-guard.py", "--base", ctx.base)
 
 
+def c_env_docs(ctx: Ctx) -> Result:
+    return py_script(ctx, "scripts/env-audit.py", "--check")
+
+
 def c_old_names(ctx: Ctx) -> Result:
     return py_script(ctx, "tests/test_old_service_names.py")
 
@@ -451,6 +455,7 @@ CHECKS: list[Check] = [
     Check("licence-check", 1, True, lambda c: _deps_touched(c) or _any(c, "apps/brain-android", suffix=(".toml", ".kts")), c_licence, "dependencies listed in THIRD_PARTY_NOTICES"),
     Check("spdx-headers", 0.5, True, lambda c: bool(c.live()), c_spdx, "SPDX-License-Identifier in new source files"),
     Check("word-guard", 0.5, True, lambda c: True, c_word_guard, "the former name does not spread (baseline only shrinks)"),
+    Check("env-documented", 7, True, lambda c: True, c_env_docs, "every environment variable the code or compose reads is documented"),
     Check("old-service-names", 0.5, True, lambda c: True, c_old_names, "the mem0-* service names do not come back (SPEC 947)"),
     Check("migrations-gate", 0.5, True, lambda c: _any(c, "packages/brain_core/db", "scripts/migrations"), c_migrations, "reversible migrations"),
     Check("i18n-lint", 1, True, lambda c: _any(c, "eri-brain-dashboard", "scripts/i18n"), c_i18n_lint, "dashboard keys, dynamic keys"),

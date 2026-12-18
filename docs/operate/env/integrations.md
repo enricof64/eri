@@ -1,0 +1,154 @@
+[Index](README.md)
+
+# Integrations: finance, health, chef, capture and bridges
+
+This page covers the optional services that sit next to brain-assist: the finance, health and chef tool servers (compose profiles `finance`, `health` and `chef` in `docker-compose.yml`), the coding-session capture CLI, the WhatsApp bridge, the NOOP bridge, the Matrix login proxy (`docker-compose.matrix.yml`), the contacts sync (`docker-compose.contacts.yml`) and the browser agent (profile `browser`). Secrets go in the env file the service reads (for the three agents `finance-agent.env`, `health-agent.env` and `chef-agent.env`, or the path set by `FINANCE_AGENT_ENV`, `HEALTH_AGENT_ENV` and `CHEF_AGENT_ENV`) or in a secret file mounted read-only; never commit them. See also [`.env.example`](../../../.env.example) and [hardening](../hardening.md).
+
+## Finance agent (Wealthfolio)
+
+`finance-agent` is an OpenAPI tool server for the "ERI Finance" agent. brain-assist calls it by name on the internal network and sends a signed identity header; the service verifies it with the broker keys.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `FINANCE_API_KEY` | unset: no bearer check | Service key. When set, every request must carry `Authorization: Bearer <key>`. Read from `FINANCE_API_KEY_FILE` when that is set (the compose file mounts `/run/secrets/finance/api_key`). If the file is set but unreadable the key is treated as empty and the check is skipped, so keep the mount in place. The registration script sends the same key as the tool server's auth header. |
+| `FINANCE_URL` | required by the registration script | Base URL of finance-agent as brain-assist sees it, for example `http://finance-agent:8000`. Read only by `integrations/wealthfolio/scripts/register.py`, not by the service. Add exactly the same URL to `MCP_BROKER_TRUSTED` in brain-assist. |
+| `FINANCE_BROKER_JWKS` | `http://brain-assist:8000/v1/broker/jwks` (compose) \| unset in the code | Where the service gets the public keys that verify the signed identity: a URL, or an inline JSON key set (a value starting with `{`). Unset: every request is refused with 503 unless `FINANCE_ALLOW_UNSIGNED_IDENTITY` is true. |
+| `FINANCE_BROKER_AUDIENCE` | `http://finance-agent:8000` | Audience the identity token must name. Comma-separated list accepted. Change it only if the service is reached under another internal URL. |
+| `WEALTHFOLIO_ALLOWED_URLS` | empty (compose passes `FINANCE_WEALTHFOLIO_ALLOWED_URLS`) | Extra Wealthfolio base URLs, comma-separated, that a person's connector may point to. `WEALTHFOLIO_URL` is always allowed. A connector URL outside the list is refused with 400, so a connector cannot turn the service into a proxy to arbitrary hosts. |
+| `FINANCE_ASSETS_PAPERLESS_TOKEN_FILE` | unset: Paperless references off | Path of a host file holding a Paperless API token. The Paperless reader is enabled only when this and `FINANCE_ASSETS_PAPERLESS_URL` are both set and the file is readable; it reads document metadata only, never the files. |
+| `FINANCE_TODAY` | unset: today in the `TZ` zone | Fixed date (`YYYY-MM-DD`) the service uses as "today". For tests and reproducible demos only. |
+| `FINANCE_PRICE_ALPHAVANTAGE_MAX_CALLS_DAY` | 20 | Daily call cap for the Alpha Vantage price provider. Non-negative integer; invalid or empty values are ignored. |
+| `FINANCE_PRICE_CUSTOM_MAX_CALLS_DAY` | 50 | Daily call cap for custom price providers (all `custom_*` providers share it). |
+| `FINANCE_PRICE_FINNHUB_MAX_CALLS_DAY` | 300 | Daily call cap for the Finnhub provider. |
+| `FINANCE_PRICE_MARKETDATA_MAX_CALLS_DAY` | 80 | Daily call cap for the MarketData provider. |
+| `FINANCE_PRICE_METALPRICE_MAX_CALLS_DAY` | 3 | Daily call cap for the metal price provider (it also has a built-in monthly cap of 60). |
+| `FINANCE_PRICE_USTREASURY_MAX_CALLS_DAY` | 10 | Daily call cap for the US Treasury provider. |
+| `FINANCE_PRICE_YAHOO_MAX_CALLS_DAY` | 300 | Daily call cap for the Yahoo provider. |
+
+The per-provider caps keep free tiers from being burnt by a loop. Without an override the cap is the smaller of the provider's own default (the numbers above) and `FINANCE_PORTFOLIO_MAX_CALLS_PER_PROVIDER_DAY` (default 300). The service refuses to call a provider at all if its call ledger cannot be read or written. See [finance market data](../finance-market-data.md).
+
+## Health agent (Open Wearables)
+
+`health-agent` is the tool server of the "ERI Health" agent. It stores labs, medicines and the health card encrypted at rest and reads wearable data from Open Wearables.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `HEALTH_API_KEY` | unset: no bearer check | Service key, checked as `Authorization: Bearer <key>`. `HEALTH_API_KEY_FILE` takes precedence (compose mounts `/run/secrets/health/api_key`); an unreadable file means an empty key and no check. The registration script sends it as the tool server's auth header. |
+| `HEALTH_MASTER_KEY` | unset: the store refuses to read or write | Master key that encrypts the health data. At least 32 bytes: URL-safe base64 of 32 random bytes, or a raw string of 32 or more characters. `HEALTH_MASTER_KEY_FILE` takes precedence (compose mounts `/run/secrets/health/master_key`). Losing it makes the stored data unreadable: back it up apart from the data. |
+| `HEALTH_EMBED_KEY` | empty | Bearer key sent to the embeddings endpoint of the optional knowledge-manual search. Used only when `HEALTH_EMBED_URL` and `HEALTH_EMBED_MODEL` are both set (compose passes both). Plain variable only, no `_FILE` form. |
+| `HEALTH_NOOP_MAP` | unset: use `HEALTH_NOOP_ROOT` | JSON object mapping a Brain user to a NOOP database, for example `{"alice": "/noop/alice/noop_sync.sqlite3"}`. When set it replaces the folder convention completely; a user not in the map has no NOOP data. Operator setting on purpose: a per-person setting would let anyone point at another person's file. |
+| `HEALTH_NOOP_ROOT` | `/noop` | Folder holding one sub-folder per Brain user, each with `noop_sync.sqlite3`; the folder name is the user. Compose sets it to `/noop` and mounts `HEALTH_NOOP_DIR` there. The database is opened read-only. |
+| `HEALTH_AGENT_FILE` | unset: `integrations/open-wearables/agent/eri-health.json` | Path of a local copy of the agent preset for the registration script, kept outside the repository (for example with the household's own context). |
+| `HEALTH_TODAY` | unset: today in the `TZ` zone | Fixed date (`YYYY-MM-DD`) used as "today". Tests and reproducible demos only. |
+
+Health data is sensitive: keep `HEALTH_MASTER_KEY` in a secret file mounted read-only (`HEALTH_SECRETS_DIR` in compose), never in a committed file. Identity verification uses the `HEALTH_BROKER_JWKS` and `HEALTH_BROKER_AUDIENCE` settings that compose passes to the service. See the [Open Wearables integration notes](../../../integrations/open-wearables/README.md).
+
+## Chef agent (Mealie)
+
+`chef-agent` is the tool server of the "ERI Chef" agent on top of Mealie. It no longer holds a Mealie token: each person links their own account in brain-assist.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CHEF_EMBED_URL` | unset: no embeddings | Base URL of an OpenAI-compatible embeddings API for the optional cooking-manual search (`/embeddings` is appended when missing). Both this and `CHEF_EMBED_MODEL` must be set, otherwise the manual is searched by keywords only. |
+| `CHEF_EMBED_MODEL` | unset: no embeddings | Embeddings model name sent to that endpoint. |
+| `CHEF_EMBED_KEY` | empty | Bearer key for that endpoint. Plain variable only; put it in `chef-agent.env`, not in a committed file. |
+| `CHEF_VIDEO_PER_USER_HOUR` | 12 | Videos one person may have read per hour (1 to 1000). Over the limit the call returns a clear 429. |
+| `CHEF_VIDEO_PER_USER_DAY` | 40 | Videos one person may have read per day (1 to 10000). Same 429 behaviour. |
+| `CHEF_YTDLP` | unset: `python -m yt_dlp` from the image | Path of an alternative yt-dlp binary used to fetch recipe videos. |
+| `CHEF_FFMPEG` | unset: the system `ffmpeg`, then the static binary bundled in the image | Path of the ffmpeg used to extract a few frames from a video. Without any ffmpeg only the frame reading is skipped. |
+| `CHEF_AGENT_FILE` | unset: `integrations/mealie/agent/eri-chef.json` | Path of a local copy of the agent preset for the registration script, for an operator's own household or country context kept outside the repository. |
+
+The video limits are per person and apply before the global concurrency cap, so one person cannot hold the queue. The per-person concurrency (one video at a time) is fixed by default in the code.
+
+## Registration scripts
+
+The scripts `integrations/*/scripts/register.py` create the tool server and the agent in brain-assist. They are dry runs unless called with `--commit`, and read their settings from the environment of the shell that runs them.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_OWNER` | unset: the caller owns the server | Read by the finance, health and chef registration scripts. A lowercase account name, for example `family`, that owns the tool server when it is created, so a shared account can offer the agent to its members. Applied on creation only. |
+
+## Broker example
+
+`integrations/broker-example` is a minimal tool server that shows how to verify the signed identity brain-assist sends with each call. It is a sample, not a production service.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BRAIN_BROKER_JWKS` | `http://brain-assist:8000/v1/broker/jwks` | URL of the public key set used to verify the identity header. |
+| `BRAIN_BROKER_JWKS_JSON` | empty | Inline JSON key set. When set it is used instead of the URL, so the example can run without reaching brain-assist. |
+| `BROKER_AUDIENCE` | empty | Audience the identity token must name, normally the base URL brain-assist registers for the server, for example `http://broker-example:8000`. With an empty value no token verifies. |
+
+## Session capture CLI
+
+`eri-capture` records coding-session summaries from Claude Code, Codex and Pi and sends them to the Brain. It never disturbs the CLI that calls it. See the [eri-capture README](../../../integrations/eri-capture/README.md).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ERI_CAPTURE_MIN_TURNS` | 6 | Sessions with fewer text turns than this are skipped. A non-numeric value falls back to 6. |
+| `ERI_CAPTURE_DEBUG` | unset | Any non-empty value makes every hook log its run time to `capture.log`. |
+| `ERI_CAPTURE_BIN` | the path written by `eri-capture install` | Path of the `eri-capture` executable the Pi extension runs. Override only if you move the install. |
+| `ERI_CAPTURE_PYTHON` | `python3` | Python interpreter the Pi extension uses to run `eri-capture`. |
+
+## WhatsApp bridge
+
+`wa-bridge` is the Go service behind the `whatsapp` compose profile. Compose reads the two alert settings from `WA_ALERT_NTFY_URL` and `WA_ALERT_NTFY_TOKEN`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ALERT_NTFY_TOKEN` | empty | Bearer token sent to the ntfy topic named by `ALERT_NTFY_URL`. Optional: without a token the alert is sent unauthenticated; without the URL it stays in the log and `/health`. |
+
+The bridge alerts ntfy directly when WhatsApp gets unlinked, even if brain-assist is down, at most once per event every six hours. Treat the token as a secret and keep it in `.env` or a secret store.
+
+## NOOP bridge
+
+`noop-bridge` copies wearable data from each person's NOOP receiver database into Open Wearables on a timer. It is built from `noop-bridge/` and has no block in the base compose file: run it as a separate container with the NOOP data mounted at `/noop`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `NOOP_BRIDGE_CHUNK` | 2000 | Records per request to Open Wearables. Lower it if a proxy rejects large bodies. |
+| `NOOP_BRIDGE_HEARTBEAT` | `/state/heartbeat` | File the bridge rewrites with the current Unix time after each cycle. The image healthcheck reads it, and reports unhealthy when it is older than three intervals plus five minutes. |
+| `NOOP_BRIDGE_HTTP_TIMEOUT_S` | 60 | Timeout in seconds for HTTP calls to the Brain API and Open Wearables. |
+
+## Matrix login proxy
+
+`matrix-login-proxy` is a read-only service in `docker-compose.matrix.yml` that tells brain-assist which WhatsApp login is preferred for a bridged room. It listens only on internal networks and requires a bearer token.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MATRIX_LOGIN_PROXY_PG_DSN` | empty | Postgres connection string of the read-only role on the bridge database, used when no `_FILE` is given. Prefer the file form: a DSN contains a password. |
+| `MATRIX_LOGIN_PROXY_PG_DSN_FILE` | required by the overlay | Path of a secret file holding that DSN. Takes precedence over the plain variable; an unreadable file gives an empty DSN and the service answers that it is not configured. Use a read-only database role, never the bridge owner's. |
+| `MATRIX_LOGIN_PROXY_TOKEN_FILE` | unset | Path of a file holding the shared bearer token, used only when `MATRIX_LOGIN_PROXY_TOKEN` is empty. The overlay requires the plain `MATRIX_LOGIN_PROXY_TOKEN`; the same value must be set for brain-assist. Without any token the service refuses every request with 503. |
+
+## Contacts sync (vdirsyncer)
+
+`vdirsyncer` in `docker-compose.contacts.yml` syncs CardDAV address books with Monica. Per-person pairs come from the Brain API; the variables here define the historical single pair taken from the environment. Copy the lines you need from [`docker-compose.contacts.env.example`](../../../docker-compose.contacts.env.example).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `NC_DAV_USER` | empty | Nextcloud user of the historical pair. The pair stays off unless `NEXTCLOUD_URL`, this, `NC_DAV_APP_PASSWORD`, `MONICA_TOKEN` and `MONICA_DAV_EMAIL` are all set. |
+| `NC_DAV_APP_PASSWORD` | empty | Nextcloud app password for that user (create one under the user's security settings; never the account password). The value `CHANGE_ME` counts as unset. Keep it in `.env` only. |
+| `SYNC_INTERVAL_S` | 1800 | Seconds between sync runs. Compose does not set it. |
+| `VDIR_PROFILE` | `owner` | Name used in the pair and storage names (`nc_monica_<profile>`). vdirsyncer binds its saved state to it: keep the value an instance started with. |
+
+## Browser agent
+
+`browser-agent` and `browser-egress` run under the compose profile `browser`. The agent drives Chromium; all its traffic goes through the egress proxy. See [hardening](../hardening.md) and the browser specification under `docs/brain-assist/spec/`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `BROWSER_PROFILE_KEY_FILE` | unset: saved logins off | Path of a file holding the key that encrypts saved-login cookies (AES-256-GCM, a per-owner key derived from it). At least 32 bytes: hex of 32 random bytes (for example from `openssl rand -hex 32`) or a raw string of 32 or more bytes. Takes precedence over the plain `BROWSER_PROFILE_KEY` that compose passes. Without a valid key saving a login returns 503. Losing the key makes the saved cookies unreadable. |
+| `BROWSER_PROXY_SECRET_FILE` | unset: use `BROWSER_PROXY_SECRET` | Path of a file whose first line is the secret for `Proxy-Authorization: Basic` on the egress proxy. Must be the same value on `browser-agent` and `browser-egress`. The proxy refuses to start with no secret unless `BROWSER_PROXY_ALLOW_ANON=1`. |
+| `ERI_SELFTEST_BREAK_SCRUB` | unset | Test only: set to `1` by `browser_agent/credential_selftest.py` for its negative control, which runs a deliberately leaky agent. Never set it in production. |
+| `GROUNDING_EVAL_VERBOSE` | unset | Test only: any non-empty value makes `browser_agent/grounding_eval.py` print its full log even when it passes. |
+
+## Shared logging
+
+| Variable | Default | What it does |
+|---|---|---|
+| `LOG_LEVEL` | `INFO` | Log verbosity of `browser-agent` and its egress proxy, `eri-mcp`, `noop-bridge` and `wa-bridge`. Use `DEBUG`, `INFO`, `WARNING` or `ERROR`; write it in capitals, because the Python services other than `eri-mcp` pass the value to `logging` unchanged. `wa-bridge` hands it to the WhatsApp library, which also knows `WARN`. Compose does not set it. |
+
+## Unused
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MEALIE_TOKEN_FILE` | none | No reader in the code except a start-up warning. `chef-agent` only logs a warning at start when it or `MEALIE_TOKEN` is set, because the single shared Mealie token was replaced by per-person tokens from brain-assist. |

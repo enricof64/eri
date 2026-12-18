@@ -6,7 +6,8 @@
     python3 scripts/env-audit.py --csv out.csv   # CSV to a file
     python3 scripts/env-audit.py --summary       # counts per class and per service
     python3 scripts/env-audit.py --write         # generate docs/operate/env-reference.md and .env.full (git-ignored)
-    python3 scripts/env-audit.py --check         # CI: validate the SOURCES; needs none of the generated files
+    python3 scripts/env-audit.py --check         # CI: validate the SOURCES (needs none of the generated files) and
+                                                 # fail on any variable that is read but documented nowhere
 
 `docs/operate/env-reference.md` and `.env.full` are GENERATED and git-ignored: never commit them (they
 conflicted in every PR that added a variable). Run `--write` when you want to read them; CI publishes
@@ -557,7 +558,10 @@ def check(vars_: dict[str, Var], rs: list[dict[str, str]]) -> int:
     """Validate the sources; the generated files are neither read nor required.
 
     1. both generated documents still render from the sources (the generators did not break);
-    2. every variable named in `.env.essential` is known to the scan (typos, renamed or removed variables).
+    2. every variable named in `.env.essential` is known to the scan (typos, renamed or removed variables);
+    3. every variable the code or a compose file reads is documented (ratchet at zero, no baseline): its name
+       appears in `.env.example` or in a tracked Markdown page. The reference pages by area live in
+       `docs/operate/env/`.
     """
     problems: list[str] = []
     try:
@@ -570,6 +574,16 @@ def check(vars_: dict[str, Var], rs: list[dict[str, str]]) -> int:
         for n in sorted(set(re.findall(r"^#?\s*(" + NAME + r")=", essential.read_text(encoding="utf-8"), re.M))):
             if n not in vars_:
                 problems.append(f".env.essential names {n}, which no code, compose file or .env.example reads")
+    undocumented = [r for r in rs if r["documented"] == "-"]
+    if undocumented:
+        problems.append(
+            f"{len(undocumented)} environment variable(s) are read by the code or compose files but documented nowhere:\n"
+            + "\n".join(f"  {r['name']}  (read by: {r['services']}; class {r['class']})" for r in undocumented)
+            + "\nA new variable is documented in the same PR: add a row `| `NAME` | default | what it does |` to the page for its"
+            "\narea in docs/operate/env/ (see docs/operate/env/README.md), or a commented example line in .env.example if it is"
+            "\na user-facing setting. The audit counts a variable as documented when its exact name appears in either place."
+            "\nIf the variable is no longer read by any code, delete it instead (scripts/env-audit.py shows who reads it)."
+        )
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
